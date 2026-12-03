@@ -1,3 +1,4 @@
+import { ENGLISH_WRITTEN_QUESTION_SQL } from './english-written-scope.mjs';
 import { QBANK_USABLE_SQL } from '../qbank-library.mjs';
 import { ART_FOUNDATION_QUESTION_SQL, gradeQbankExactAnswer } from '../qbank-practice.mjs';
 
@@ -15,7 +16,7 @@ const DIFFICULTY = "lower(trim(coalesce(q.difficulty,'')))";
 const RANK = 'CASE WHEN ' + DIFFICULTY + ' IN (' + BASIC + ') THEN 0 ELSE 1 END';
 const COLUMNS = 'q.q_id, q.manual_node_id, n.title, q.question_type, q.stem_text, q.options_json, q.answer_text, CASE WHEN length(q.diagram_svg) <= 30000 THEN q.diagram_svg END AS diagram_svg, q.image_url, ' + RANK + ' AS difficulty_rank';
 const SOURCE = ' FROM question_bank q JOIN manual_nodes n ON n.node_id=q.manual_node_id AND n.stage=q.stage AND n.subject_key=q.subject_key' +
-  ' WHERE q.stage=?1 AND q.subject_key=?2 AND ' + QBANK_USABLE_SQL + ' AND ' + DIFFICULTY + ' IN (' + BASIC + ',' + MID + ')' +
+  ' WHERE q.stage=?1 AND q.subject_key=?2 AND ' + QBANK_USABLE_SQL + ' AND ' + ENGLISH_WRITTEN_QUESTION_SQL + ' AND ' + DIFFICULTY + ' IN (' + BASIC + ',' + MID + ')' +
   " AND (?3 <> 'art' OR (" + ART_FOUNDATION_QUESTION_SQL + '))' +
   " AND length(q.stem_text) <= 1800 AND n.node_level = 3" +
   " AND (q.subject_key <> 'en' OR (n.title NOT LIKE '%听力%' AND n.title NOT LIKE '%听说考试%' AND lower(n.title) NOT LIKE '%listening%'))";
