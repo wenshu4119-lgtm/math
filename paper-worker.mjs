@@ -10283,7 +10283,28 @@ const ENROLLMENT_ACCOUNT_PATHS = new Map([
   ['/api/v1/enrollment/diagnoses', 'GET']
 ]);
 
-export default {
+const HTML_ENTRIES = new Set([
+  '/', '/login', '/register', '/admin', '/student', '/teacher', '/parent', '/knowledge', '/qbank', '/deeptutor',
+  '/burst', '/full-time', '/exam-photo-diagnosis', '/brochure', '/xiaodeng-preview',
+  '/public/enrollment', '/public/offline-recitation'
+]);
+
+function isHtmlNavigation(request) {
+  if (request.method !== 'GET' && request.method !== 'HEAD') return false;
+  const path = new URL(request.url).pathname;
+  return !path.startsWith('/api/') && (HTML_ENTRIES.has(path.replace(/\/$/, '') || '/') ||
+    /\.html$/i.test(path) || /(?:^|[\s,])text\/html(?:[\s,;]|$)/i.test(request.headers.get('Accept') || ''));
+}
+
+function withoutHtmlCacheValidators(request) {
+  if (!request.headers.has('If-None-Match') && !request.headers.has('If-Modified-Since')) return request;
+  const headers = new Headers(request.headers);
+  headers.delete('If-None-Match');
+  headers.delete('If-Modified-Since');
+  return new Request(request, { headers });
+}
+
+const worker = {
   async scheduled(_controller, env) {
     if (env.DB) await archiveExpiredMemberships(env.DB);
   },
@@ -10495,5 +10516,21 @@ export default {
     }
 
     return env.ASSETS.fetch(request);
+  }
+};
+
+export default {
+  scheduled: worker.scheduled,
+  async fetch(request, env, ctx) {
+    const navigation = isHtmlNavigation(request);
+    const response = await worker.fetch(navigation ? withoutHtmlCacheValidators(request) : request, env, ctx);
+    const html = /^text\/html(?:;|$)/i.test(response.headers.get('Content-Type') || '');
+    if (!html && !(navigation && response.status >= 300 && response.status < 400)) return response;
+    const headers = new Headers(response.headers);
+    headers.set('Cache-Control', 'no-store, no-cache, must-revalidate');
+    headers.set('Pragma', 'no-cache');
+    headers.delete('ETag');
+    headers.delete('Last-Modified');
+    return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
   }
 };

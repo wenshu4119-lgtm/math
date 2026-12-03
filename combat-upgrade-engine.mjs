@@ -27,6 +27,8 @@ import {
 } from './art-recitation-pack.mjs';
 import { sanitizeBrokenLatexText, safeSlicePreservingMath } from './latex-math-utils.mjs';
 import { configureLearnerCategory, normalizeUserScene, sceneCategory, NORMALIZED_SCENE_SQL } from './scene-routing.mjs';
+import { QBANK_USABLE_SQL } from './qbank-library.mjs';
+import { ENGLISH_WRITTEN_QUESTION_SQL } from './src/english-written-scope.mjs';
 
 export const ALLOWED_HELP_TAGS = Object.freeze([
   '看解析仍不懂',
@@ -411,20 +413,19 @@ export async function getStudentHelpAndDispatches(db, { studentId = '', onlyMine
 }
 
 const IN_PERSON_DISPATCH_FILTER = `(
-  ((${NORMALIZED_SCENE_SQL}) = 'zhongkao_full' AND teacher_help_requests.node_id LIKE 'junior_%') OR
-  ((${NORMALIZED_SCENE_SQL}) IN ('senior_full','art_full','senior_burst') AND teacher_help_requests.node_id NOT LIKE 'junior_%') OR
-  ((${NORMALIZED_SCENE_SQL}) = 'junior_burst' AND teacher_help_requests.node_id LIKE 'junior_%'
-    AND teacher_help_requests.subject_key = 'math')
+  ((${NORMALIZED_SCENE_SQL}) = 'zhongkao_full' AND h.node_id LIKE 'junior_%') OR
+  ((${NORMALIZED_SCENE_SQL}) IN ('senior_full','art_full','senior_burst') AND h.node_id NOT LIKE 'junior_%') OR
+  ((${NORMALIZED_SCENE_SQL}) = 'junior_burst' AND h.node_id LIKE 'junior_%' AND h.subject_key = 'math')
 )`;
 
 export async function loadPendingDispatchStudents(db) {
   const { results = [] } = await db.prepare(`
-    SELECT teacher_help_requests.student_id AS studentId,MAX(teacher_help_requests.updated_at) AS latest
-    FROM teacher_help_requests LEFT JOIN users u ON u.student_id=teacher_help_requests.student_id
-    WHERE teacher_help_requests.need_teacher=1 AND teacher_help_requests.status='pending'
+    SELECT h.student_id AS studentId,MAX(h.updated_at) AS latest
+    FROM teacher_help_requests AS h LEFT JOIN users AS u ON u.student_id=h.student_id
+    WHERE h.need_teacher=1 AND h.status='pending'
       AND ${IN_PERSON_DISPATCH_FILTER}
       AND (u.id IS NULL OR u.status='active')
-    GROUP BY teacher_help_requests.student_id
+    GROUP BY h.student_id
   `).all();
   return results;
 }
@@ -440,15 +441,15 @@ export async function getAdminRedDispatchBoard(db, { subjectKey = 'all', status 
 
   const subj = String(subjectKey || 'all').trim();
   const selectedCategory = dispatchCategoryFilter(category);
-  const whereParts = ['(need_teacher = 1 OR status = \'second_review\')'];
+  const whereParts = ["(h.need_teacher = 1 OR h.status = 'second_review')"];
   if (requireScene) whereParts.push(IN_PERSON_DISPATCH_FILTER);
   const binds = [];
   if (subj && subj !== 'all') {
-    whereParts.push('subject_key = ?');
+    whereParts.push('h.subject_key = ?');
     binds.push(subj);
   }
   if (status && status !== 'all') {
-    whereParts.push('status = ?');
+    whereParts.push('h.status = ?');
     binds.push(status);
   }
   if (selectedCategory) {
@@ -457,9 +458,9 @@ export async function getAdminRedDispatchBoard(db, { subjectKey = 'all', status 
   }
 
   const reqRes = await db.prepare(
-    `SELECT teacher_help_requests.*, (${NORMALIZED_SCENE_SQL}) AS learner_category FROM teacher_help_requests
-      LEFT JOIN users u ON u.student_id=teacher_help_requests.student_id
-      WHERE ${whereParts.join(' AND ')} ORDER BY teacher_help_requests.updated_at DESC`
+    `SELECT h.*, (${NORMALIZED_SCENE_SQL}) AS learner_category FROM teacher_help_requests AS h
+      LEFT JOIN users AS u ON u.student_id=h.student_id
+      WHERE ${whereParts.join(' AND ')} ORDER BY h.updated_at DESC`
   ).bind(...binds).all();
   const rows = reqRes?.results || [];
 
@@ -533,20 +534,20 @@ export async function getAdminRedDispatchBoard(db, { subjectKey = 'all', status 
   const dispatchFilters = [];
   const dispatchArgs = [];
   if (subj && subj !== 'all') {
-    dispatchFilters.push('subject_key = ?');
+    dispatchFilters.push('d.subject_key = ?');
     dispatchArgs.push(subj);
   }
   if (selectedCategory) {
-    dispatchFilters.push(`EXISTS (SELECT 1 FROM json_each(teacher_dispatch_handouts.student_ids_json) target
-      JOIN users u ON u.student_id = target.value WHERE (${NORMALIZED_SCENE_SQL}) = ?)`);
+    dispatchFilters.push(`EXISTS (SELECT 1 FROM json_each(d.student_ids_json) AS target
+      JOIN users AS u ON u.student_id = target.value WHERE (${NORMALIZED_SCENE_SQL}) = ?)`);
     dispatchArgs.push(selectedCategory);
   }
   const dispRes = await db.prepare(
-    `SELECT dispatch_id, subject_key, subject_label, title, teacher_name, node_ids_json, student_ids_json,
-            docx_file_id, status, effective_delivery_count, second_review_count, created_at
-     FROM teacher_dispatch_handouts
+    `SELECT d.dispatch_id, d.subject_key, d.subject_label, d.title, d.teacher_name, d.node_ids_json, d.student_ids_json,
+            d.docx_file_id, d.status, d.effective_delivery_count, d.second_review_count, d.created_at
+     FROM teacher_dispatch_handouts AS d
      ${dispatchFilters.length ? `WHERE ${dispatchFilters.join(' AND ')}` : ''}
-     ORDER BY created_at DESC LIMIT 30`
+     ORDER BY d.created_at DESC LIMIT 30`
   ).bind(...dispatchArgs).all().catch(() => ({ results: [] }));
 
   const dispatches = (dispRes?.results || []).map(d => ({
@@ -630,12 +631,12 @@ export async function generateTeacherDispatchHandout(db, {
 
   const ph = cleanNodeIds.map(() => '?').join(',');
   const selectedCategory = dispatchCategoryFilter(category);
-  const requestFilter = `node_id IN (${ph}) AND need_teacher = 1${requireScene ? ` AND subject_key = ? AND ${IN_PERSON_DISPATCH_FILTER}` : ''}
+  const requestFilter = `h.node_id IN (${ph}) AND h.need_teacher = 1${requireScene ? ` AND h.subject_key = ? AND ${IN_PERSON_DISPATCH_FILTER}` : ''}
     ${selectedCategory ? ` AND (${NORMALIZED_SCENE_SQL}) = ?` : ''}`;
   const requestBindings = [...cleanNodeIds, ...(requireScene ? [resolvedSubject] : []), ...(selectedCategory ? [selectedCategory] : [])];
   const helpRes = await db.prepare(
-    `SELECT teacher_help_requests.*, (${NORMALIZED_SCENE_SQL}) AS learner_category FROM teacher_help_requests
-      LEFT JOIN users u ON u.student_id=teacher_help_requests.student_id WHERE ${requestFilter}`
+    `SELECT h.*, (${NORMALIZED_SCENE_SQL}) AS learner_category FROM teacher_help_requests AS h
+      LEFT JOIN users AS u ON u.student_id=h.student_id WHERE ${requestFilter}`
   ).bind(...requestBindings).all();
   const helpRows = helpRes?.results || [];
   if (requireScene && cleanNodeIds.some(nodeId => !helpRows.some(row => row.node_id === nodeId))) {
@@ -785,9 +786,9 @@ export async function generateTeacherDispatchHandout(db, {
   const markDispatched = db.prepare(
     `UPDATE teacher_help_requests
      SET status = 'dispatched', dispatch_id = ?, updated_at = datetime('now')
-     WHERE request_id IN (SELECT teacher_help_requests.request_id FROM teacher_help_requests
-       LEFT JOIN users u ON u.student_id=teacher_help_requests.student_id
-       WHERE request_id IN (SELECT value FROM json_each(?)) AND ${requestFilter})`
+     WHERE teacher_help_requests.request_id IN (SELECT h.request_id FROM teacher_help_requests AS h
+       LEFT JOIN users AS u ON u.student_id=h.student_id
+       WHERE h.request_id IN (SELECT value FROM json_each(?)) AND ${requestFilter})`
   ).bind(dispatchId, selectedRequests, ...requestBindings);
   await db.batch([createHandout, markDispatched]);
 
@@ -1891,19 +1892,19 @@ export async function getGuestQuickTestQuestions(db, { subjectKey = 'math', coun
 
   if (db) {
     const res = await db.prepare(
-      `SELECT q_id, stage, subject_key, manual_node_id, difficulty, question_type,
-              stem_text, options_json, answer_text, analysis_text,
-              diagram_svg, image_url, math_study_json, en_study_json, hist_study_json, politics_study_json
-       FROM question_bank
-       WHERE stage = ? AND subject_key = ?
-         ${curatedJuniorMath ? "AND manual_node_id LIKE 'junior_math_pep_%' AND review_status = 'approved'" : ''}
-         ${allowed ? 'AND manual_node_id IN (SELECT value FROM json_each(?))' : ''}
-         AND COALESCE(review_status, 'unreviewed') NOT IN ('discarded', 'invalid_incomplete', 'invalid_listening')
-         AND length(trim(COALESCE(stem_text, ''))) >= 12
-         AND length(trim(COALESCE(answer_text, ''))) >= 1
-       ORDER BY ${curatedJuniorMath ? "CASE WHEN options_json != '[]' AND LENGTH(options_json) > 8 THEN 0 ELSE 1 END, CASE WHEN is_variant = 0 THEN 0 ELSE 1 END, LENGTH(answer_text), q_id," : ''}
-                (CASE WHEN difficulty IN ('基础','中等') THEN 0 ELSE 1 END) ASC,
-                (CASE WHEN options_json != '[]' AND length(options_json) > 8 THEN 0 ELSE 1 END) ASC
+      `SELECT q.q_id, q.stage, q.subject_key, q.manual_node_id, q.difficulty, q.question_type,
+              q.stem_text, q.options_json, q.answer_text, q.analysis_text,
+              q.diagram_svg, q.image_url, q.math_study_json, q.en_study_json, q.hist_study_json, q.politics_study_json
+       FROM question_bank AS q
+       WHERE q.stage = ? AND q.subject_key = ?
+         ${curatedJuniorMath ? "AND q.manual_node_id LIKE 'junior_math_pep_%' AND q.review_status = 'approved'" : ''}
+         ${allowed ? 'AND q.manual_node_id IN (SELECT value FROM json_each(?))' : ''}
+         AND ${QBANK_USABLE_SQL}
+         ${sk === 'en' ? `AND ${ENGLISH_WRITTEN_QUESTION_SQL}` : ''}
+         AND length(trim(COALESCE(q.stem_text, ''))) >= 12
+       ORDER BY ${curatedJuniorMath ? "CASE WHEN q.options_json != '[]' AND LENGTH(q.options_json) > 8 THEN 0 ELSE 1 END, CASE WHEN q.is_variant = 0 THEN 0 ELSE 1 END, LENGTH(q.answer_text), q.q_id," : ''}
+                (CASE WHEN q.difficulty IN ('基础','中等') THEN 0 ELSE 1 END) ASC,
+                (CASE WHEN q.options_json != '[]' AND length(q.options_json) > 8 THEN 0 ELSE 1 END) ASC
        LIMIT 250`
     ).bind(bankStage, sk, ...(allowed ? [JSON.stringify(allowedNodeIds)] : [])).all();
 

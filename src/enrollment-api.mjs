@@ -7,6 +7,8 @@ import { handleQuickEnrollment, QUICK_ENROLLMENT_ACTIONS } from './enrollment-qu
 import { deleteExamPhotos, readVisionFormData, recognizeExamPhotos, validateVisionImages } from './vision-ocr-api.mjs';
 import { archiveIndexStatement, canArchiveForStudent, prepareStudentFileArchive } from './student-file-archive.mjs';
 
+import { ENGLISH_WRITTEN_QUESTION_SQL } from './english-written-scope.mjs';
+
 const DIAGNOSE = '/api/public/enrollment/diagnose';
 const CATALOG = '/api/public/enrollment/catalog';
 const SAMPLE = '/api/public/enrollment/sample';
@@ -206,7 +208,7 @@ async function readCatalog(db, { subdomain, stage, subjects }) {
             AND q.paper_region NOT LIKE '%模拟%' AND q.paper_region NOT LIKE '%原创%'
             THEN q.paper_year || '|' || trim(q.paper_region) END AS exam_key
         FROM question_bank q WHERE q.stage = ? AND q.subject_key IN (SELECT value FROM json_each(?))
-          AND q.manual_node_id IS NOT NULL AND ${QBANK_USABLE_SQL}
+          AND q.manual_node_id IS NOT NULL AND ${QBANK_USABLE_SQL} AND ${ENGLISH_WRITTEN_QUESTION_SQL}
       ), counts AS (
         SELECT subject_key, manual_node_id, SUM(is_mother) AS mother_count,
           json_group_array(DISTINCT exam_key) FILTER (WHERE exam_key IS NOT NULL) AS exam_keys,
@@ -483,7 +485,7 @@ async function buildTrialHandout(db, scope, redNodes, cards, items) {
       trim(COALESCE(q.diagram_svg, '')) <> '' AS illustrated
     FROM links JOIN question_bank q ON q.manual_node_id = links.candidate_node_id
     JOIN manual_nodes n ON n.node_id = q.manual_node_id
-    WHERE q.stage = ?1 AND q.subject_key = ?2 AND ${QBANK_USABLE_SQL}
+    WHERE q.stage = ?1 AND q.subject_key = ?2 AND ${QBANK_USABLE_SQL} AND ${ENGLISH_WRITTEN_QUESTION_SQL}
       AND COALESCE(q.is_variant, 0) = 0 AND q.q_id NOT IN (SELECT value FROM json_each(?4))
       AND length(trim(COALESCE(q.analysis_text, ''))) > 0
   ), distinct_questions AS (
@@ -583,7 +585,8 @@ async function advancedRecommendations(db, scope, summary) {
     SELECT q.q_id, q.manual_node_id, n.title, q.stem_text,
       q.subject_key = ?2 AS same_subject, ROW_NUMBER() OVER (PARTITION BY q.manual_node_id ORDER BY q.q_id) AS position
     FROM question_bank q JOIN manual_nodes n ON n.node_id = q.manual_node_id
-    WHERE q.stage = ?1 AND (q.subject_key = ?2 OR ?1 = 'junior') AND ${difficulty} AND ${QBANK_USABLE_SQL}
+    WHERE q.stage = ?1 AND (q.subject_key = ?2 OR ?1 = 'junior') AND ${difficulty}
+      AND ${QBANK_USABLE_SQL} AND ${ENGLISH_WRITTEN_QUESTION_SQL}
       AND COALESCE(q.is_variant, 0) = 0 AND q.manual_node_id NOT IN (SELECT value FROM json_each(?3))
   ) SELECT * FROM ranked WHERE position = 1 ORDER BY same_subject DESC, q_id LIMIT 2`)
     .bind(scope.stage, scope.subjectKey, passed).all();
@@ -788,7 +791,7 @@ async function sampleDiagnosis(db, url) {
       ROW_NUMBER() OVER (PARTITION BY q.manual_node_id ORDER BY q.paper_year DESC, q.q_id) AS number,
       COUNT(*) OVER (PARTITION BY q.manual_node_id) AS occurrences
     FROM question_bank q JOIN manual_nodes n ON n.node_id = q.manual_node_id
-    WHERE q.stage = ? AND q.subject_key = ? AND ${QBANK_USABLE_SQL} AND ${QBANK_MOTHER_SQL}
+    WHERE q.stage = ? AND q.subject_key = ? AND ${QBANK_USABLE_SQL} AND ${QBANK_MOTHER_SQL} AND ${ENGLISH_WRITTEN_QUESTION_SQL}
     AND TRIM(q.analysis_text) <> ''
   ) SELECT * FROM ranked WHERE number = 1 ORDER BY occurrences DESC, q_id LIMIT 4`).bind(scope.stage, scope.subjectKey).all();
   if (!results.length) fail(404, 'sample_unavailable', '这一科暂时没有样卷，请切换科目后再体验。');

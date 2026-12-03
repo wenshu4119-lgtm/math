@@ -358,6 +358,38 @@ test('相邻照片的小问并入同号大题，部分失分亮红灯并返回�
   assert.equal(topic.missingQuestionCount, 0);
 });
 
+test('英语招生样卷及拍卷报告只保留笔试，纯音频页不扣诊断次数', async t => {
+  const { env, responses, sqlite } = fixture(t);
+  sqlite.exec(`INSERT INTO manual_nodes(node_id,stage,subject_key,subject_label,node_level,title)
+    VALUES ('english_written_node','junior','en','英语',3,'阅读材料');`);
+  const insert = sqlite.prepare(`INSERT INTO question_bank(q_id,stage,subject_key,manual_node_id,difficulty,question_type,
+    stem_text,answer_text,analysis_text,text_hash,semantic_sig,source_file_name,review_status)
+    VALUES (?,'junior','en','english_written_node','基础','选择',?,'A','在阅读材料中寻找关键词。',?,?, '测试母题','approved')`);
+  const reading = 'Read the written school notice and find the date.';
+  insert.run('a_legacy_english_audio', '根据录音内容，回答下一道试题。', 'fixture_english_audio', 'fixture_english_audio');
+  insert.run('b_written_english', reading, 'fixture_english_written', 'fixture_english_written');
+  const sample = await handleEnrollmentRequest(new Request(`${JUNIOR}${API}/sample?subjectKey=en`), env);
+  assert.equal(sample.status, 200);
+  assert.deepEqual((await sample.json()).items.map(item => item.questionId), ['b_written_english']);
+
+  const base = { ...PHOTO, detectedSubjectKey: 'en' };
+  responses.push({ ...base, items: [], listeningOnly: true });
+  const audio = await diagnosis(env, { subjectKey: 'en' });
+  assert.equal(audio.status, 422);
+  const rejected = await audio.json();
+  assert.equal(rejected.error, 'english_written_only');
+  assert.equal(rejected.quotaCharged, false);
+  assert.equal(rejected.remainingToday, 5);
+
+  responses.push({ ...base, items: [{ ...WRONG, stemText: 'Where are they meeting?', questionNumber: '1', section: 'listening' },
+    { ...WRONG, stemText: reading, questionNumber: '3' }] }, { ...base, items: [], listeningOnly: true });
+  const mixed = await diagnosis(env, { subjectKey: 'en', images: [IMG, IMG] });
+  assert.equal(mixed.status, 200);
+  const report = await mixed.json();
+  assert.deepEqual(report.items.map(item => item.stemText), [reading]);
+  assert.equal(report.remainingToday, 4);
+});
+
 test('短时 IP 限流在识图前拦截，保留当天试用余额', async t => {
   const { env, sqlite, stats } = fixture(t);
   const keys = [];

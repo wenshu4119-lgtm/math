@@ -94,7 +94,7 @@ async function learnerNotices(db, actor, now) {
   const parent = actor.role === 'parent';
   const students = parent ? await listRoleStudents(db, actor, 'parent')
     : actor.studentId ? [actor] : [];
-  const accountIds = [...new Set([actor.accountId, ...students.map(student => student.accountId)].filter(Boolean))];
+  const accountIds = [...new Set(students.map(student => student.accountId).filter(Boolean))];
   const [grants, ...lists] = await Promise.all([
     expiringMemberships(db, now, accountIds),
     ...students.map(student => listStudentFileArchives(db, actor, student.studentId, {

@@ -6,6 +6,7 @@ import {
 } from '../question-ingestor.mjs';
 import { QBANK_USABLE_SQL } from '../qbank-library.mjs';
 import { SUBJECT_ORDER } from '../manual-catalog.mjs';
+import { containsEnglishAudio, ENGLISH_WRITTEN_QUESTION_SQL } from './english-written-scope.mjs';
 
 export const MAX_VISION_IMAGE_BYTES = 4 * 1024 * 1024;
 export const MAX_EXAM_IMAGE_BYTES = 10 * 1024 * 1024;
@@ -19,7 +20,6 @@ const GRADING_STATUSES = ['correct', 'partial', 'incorrect', 'unclear'];
 const LOSS_MARKS = ['red_cross', 'blank', 'correction', 'deduction'];
 const CONSTRUCTED_TYPES = /解答|简答|综合|计算|实验|证明|作图|论述|阅读|作文|大题|constructed|essay/iu;
 const DIAGRAM_TYPES = ['geometry', 'circuit', 'flowchart', 'graph', 'other'];
-const ENGLISH_AUDIO = /听\s*力|听说考试|听录音|听对话|听下面|\blistening\s+(?:test|comprehension|practice|exercise|section)\b|\blisten\s+to\s+(?:the|an?)\s+(?:following\s+)?(?:recording|dialogue|conversation|audio)\b/i;
 const TITLE_SEGMENTER = new Intl.Segmenter('zh', { granularity: 'word' });
 const TITLE_STOP_WORDS = new Set(['的', '与', '及', '和', '题', '性质', '题型', '综合', '应用', '考查', '基础']);
 
@@ -214,6 +214,7 @@ function normalizeExamItem(value, asSubquestion = false) {
     (!options.length && /[（(]\s*[12]\s*[)）][\s\S]*[（(]\s*[23]\s*[)）]/u.test(stemText));
   const grading = normalizeExamGrading(value);
   return { questionNumber, questionType, stemText, options, ...grading, subquestions,
+    ...(value.section === 'listening' ? { listeningSection: true } : {}),
     isConstructedResponse, hasLossEvidence: grading.hasLossEvidence || subquestions.some(part => part.hasLossEvidence),
     formulas: asTextList(value.formulas), diagramFeatures: examDiagramFeatures(value.diagramFeatures),
     topicHints: asTextList(value.topicHints), needsReview: grading.needsReview || !stemText };
@@ -239,12 +240,14 @@ function validateExamPage(text, out) {
     items,
     stage: scope,
     subjectKey: subject,
+    listeningOnly: subject === 'en' && data.listeningOnly === true && items.length === 0,
     scopeConfidence: asScore(data.scopeConfidence, 1) ?? 0
   } };
 }
 
 function validateTutorQuestion(text, out) {
   const data = parseModelJson(text, out);
+  if (data?.listening === true) return { ok: true, value: { error: 'english_scope' } };
   if (data?.unreadable === true || data?.multipleQuestions === true) {
     return { ok: true, value: { error: data.unreadable ? 'unreadable_image' : 'multiple_questions' } };
   }
@@ -273,13 +276,13 @@ const EXAM_PROMPT = COMMON_PROMPT + `
 先在 visibleQuestionNumbers 列出画面里所有应转写的大题编号，再按卷面顺序逐字转写每道题，包含共用材料、完整题干、全部选项、所有数字与公式符号、单位、图中标注，以及学生的手写作答和批改痕迹。禁止概括、缩写、跳题、跳小问。公式可用 LaTeX，正确转义反斜杠。图形关系只记录明确可见的条件，不推断。选项按原顺序列出。
 含多小问的大题保留大题编号和共用题干，每个小问按卷面顺序写入 subquestions，独立逐字记录题干、手写步骤、教师批注与实际分值，无独立评语也必须保留小问题干。不要用小问分值推定大题总分。gradingAnnotations 转写批注原文并描述可见标记，gradingMarks 记录确实可见的 red_cross（红叉）、blank（可见作答区明确空白）、correction（涂改）、deduction（明确扣分）；照片未覆盖作答区不能标为 blank。
 JSON: {"isExam":true,"unreadable":false,"complete":true,"detectedStage":"junior|senior|","detectedSubjectKey":"cn|math|en|phys|chem|bio|politics|hist|geo|","scopeConfidence":0.9,"visibleQuestionNumbers":["21"],"items":[{"questionNumber":"21","questionType":"解答题","stemText":"共用印刷题干","options":[],"formulas":[],"diagramFeatures":[],"studentAnswer":"手写原文","gradingAnnotations":[],"gradingMarks":[],"gradingStatus":"correct|partial|incorrect|unclear","maxScore":null,"earnedScore":null,"scoreSource":"teacher|ai|unknown","lossReasons":[],"topicHints":["细粒度主考点"],"confidence":0.9,"needsReview":true,"subquestions":[{"questionNumber":"(1)","stemText":"完整小问题干","studentAnswer":"手写原文","gradingAnnotations":[],"gradingMarks":[],"gradingStatus":"unclear","maxScore":null,"earnedScore":null,"scoreSource":"unknown","lossReasons":[],"confidence":0.9}]}]}
-根据照片实际内容判断学科和学段，无法判断时留空并降低 scopeConfidence。照片反光、模糊导致无法识读题目时标记 unreadable=true；非试卷标记 isExam=false；若未能转写全部可读内容，标记 complete=false。英语图片只转写笔试题。
+根据照片实际内容判断学科和学段，无法判断时留空并降低 scopeConfidence。照片反光、模糊导致无法识读题目时标记 unreadable=true；非试卷标记 isExam=false；若未能转写全部可读内容，标记 complete=false。英语试卷只转写笔试题；听力部分及其小题跳过，也不列入 visibleQuestionNumbers。若画面只含英语听力，返回 {"isExam":true,"detectedSubjectKey":"en","scopeConfidence":0.95,"items":[],"listeningOnly":true}。
 teacher 只表示确实看见教师评分或批改，没有教师标记时可根据清晰题干和答案保守判断为 ai。无需推算分值。无法评价时用 unclear、unknown 和 null。lossReasons 只写实际失分原因。`;
 
 const TUTOR_PROMPT = COMMON_PROMPT + `
 只识别一题，关联小问仍是同一道题。转写印刷材料、题干、选项、单位和符号，状态不清时 needsReview=true。公式按原题写成 LaTeX 字符串，正确转义反斜杠；图形特征只描述画面中明确可见的标注和关系，包括几何点线角、元件连接、流程方框箭头、坐标轴等，图示关系不得反推猜测。不要解答或改写题意。
 JSON: {"stem":"完整题干","formulas":["LaTeX"],"diagramFeatures":[{"type":"geometry|circuit|flowchart|graph|other","description":"可见特征"}],"needsReview":false,"unreadable":false,"multipleQuestions":false}。
-完全看不清时返回 {"unreadable":true}；明确包含多道互相独立的题时返回 {"multipleQuestions":true}。`;
+完全看不清时返回 {"unreadable":true}；明确包含多道互相独立的题时返回 {"multipleQuestions":true}；英语听力题返回 {"listening":true}。`;
 
 async function runVision(service, image, { mode, stage, subjectKey, gradeLevel, signal }) {
   const tutor = mode === 'tutor';
@@ -333,6 +336,9 @@ export async function recognizeTutorPhoto({ env, image, stage, subjectKey, signa
   const result = await runVision(visionService(env), normalized, { mode: 'tutor', stage, subjectKey, signal });
   if (result.error === 'multiple_questions') fail(422, result.error, '请裁剪照片，每次只上传一道题。');
   if (result.error === 'unreadable_image') fail(422, result.error, '无法读取照片题干，请重新拍摄完整、清晰的题目。');
+  if (result.error === 'english_scope' || (subjectKey === 'en' && containsEnglishAudio(result.questionText))) {
+    fail(403, 'english_scope', '英语答疑支持阅读、语法、词汇和写作等笔试题型。');
+  }
   return result;
 }
 
@@ -533,7 +539,8 @@ async function lookupMultipartQuestions(db, items, stage, subjectKey) {
       json_extract(value, '$.anchor') AS anchor FROM json_each(?3)
   ) SELECT q.q_id, q.manual_node_id, q.question_type, q.stem_text, probes.number, count(DISTINCT probes.part) AS matched_parts
     FROM question_bank q JOIN probes ON instr(q.stem_text, probes.anchor) > 0
-    WHERE q.stage = ?1 AND q.subject_key = ?2 AND COALESCE(q.is_variant, 0) = 0 AND ${QBANK_USABLE_SQL}
+    WHERE q.stage = ?1 AND q.subject_key = ?2 AND COALESCE(q.is_variant, 0) = 0
+      AND ${QBANK_USABLE_SQL} AND ${ENGLISH_WRITTEN_QUESTION_SQL}
     GROUP BY q.q_id, probes.number HAVING matched_parts >= 2
     ORDER BY matched_parts DESC, q.q_id LIMIT 300`).bind(stage, subjectKey, JSON.stringify(probes)).all();
   const matches = new Map();
@@ -596,7 +603,7 @@ async function matchExamItems(db, items, stage, subjectKey) {
       .slice(0, 3).map(candidate => candidate.nodeId)
   ]));
   const select = 'SELECT q.q_id,q.manual_node_id,q.question_type,q.stem_text,q.options_json FROM question_bank q';
-  const filters = `q.stage = ? AND q.subject_key = ? AND ${QBANK_USABLE_SQL}`;
+  const filters = `q.stage = ? AND q.subject_key = ? AND ${QBANK_USABLE_SQL} AND ${ENGLISH_WRITTEN_QUESTION_SQL}`;
   for (let offset = 0; offset < stems.length; offset += 40) {
     const chunk = stems.slice(offset, offset + 40);
     const hashes = chunk.map(computeTextHash);
@@ -711,7 +718,7 @@ export async function recognizeExamPhotos({
     pageAbort.abort();
     throw error;
   }
-  const scopedPages = pages.filter(page => page.items.length && page.scopeConfidence >= 0.85);
+  const scopedPages = pages.filter(page => (page.items.length || page.listeningOnly) && page.scopeConfidence >= 0.85);
   const stages = new Set(scopedPages.map(page => page.stage).filter(Boolean));
   const subjects = new Set(scopedPages.map(page => page.subjectKey).filter(Boolean));
   if ([...stages].some(value => value !== stage) || subjects.size > 1) {
@@ -722,13 +729,16 @@ export async function recognizeExamPhotos({
     fail(422, 'exam_scope_mismatch', '识别出的科目超出当前招生端范围，请更换站点或上传本学段试卷。');
   }
   validateScope(stage, detectedSubjectKey);
-  const readable = pages.map(page => page.items.filter(item =>
-    detectedSubjectKey !== 'en' || !ENGLISH_AUDIO.test(fullExamStem(item))));
+  const isListening = item => item.listeningSection || containsEnglishAudio(item.questionType) || containsEnglishAudio(fullExamStem(item));
+  const readable = pages.map(page => page.items.filter(item => detectedSubjectKey !== 'en' || !isListening(item)));
   const identified = distinctItems(readable);
+  if (!identified.length && detectedSubjectKey === 'en' && pages.some(page => page.listeningOnly || page.items.some(isListening))) {
+    fail(422, 'english_written_only', '请拍摄英语试卷中的阅读、语法、词汇或写作等笔试题。');
+  }
   if (!identified.length) fail(422, 'unreadable_image', '画面可能反光或模糊，无法看清字迹。请换个角度重拍后再试。');
   const items = await matchExamItems(env.DB, identified, stage, detectedSubjectKey);
   signal?.throwIfAborted();
   const imageKeys = cipher ? await archivePhotos(env, diagId, cipher, normalized) : [];
-  const unreadableImageIndexes = pages.flatMap((page, index) => page.items.some(item => fullExamStem(item)) ? [] : [index]);
+  const unreadableImageIndexes = pages.flatMap((page, index) => page.listeningOnly || page.items.some(item => fullExamStem(item)) ? [] : [index]);
   return { items, imageKeys, unreadableImageIndexes, subjectKey: detectedSubjectKey };
 }

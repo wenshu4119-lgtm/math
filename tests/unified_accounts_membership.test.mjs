@@ -734,4 +734,11 @@ test('workbench notices follow live assignments, cabinet and expiry with four-ro
   assert.equal(adminNotices[0].message.match(/\d+ 名学员/)?.[0], `${placement.length} 名学员`);
   assert.deepEqual(adminNotices.slice(1).map(item => item.message.match(/\d+ 名学员/)?.[0]), ['1 名学员', '1 名学员']);
   assert.equal(adminNotices[2].target.students[0].studentId, studentId);
+
+  // Legacy family activation stores the same expiry on the parent and student rows.
+  setExpiry.run(later, accountId, 'math');
+  sql.prepare(`UPDATE users SET membership_status='active',membership_expires_at=?
+    WHERE id=? OR username='notice-parent'`).run(shortly, accountId);
+  const familyExpiry = (await notices(parent)).notices.filter(item => item.target.kind === 'membership');
+  assert.deepEqual(familyExpiry.map(item => item.target), [{ kind: 'membership', studentId }]);
 });

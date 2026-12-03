@@ -173,6 +173,43 @@ async function callApi(env, path, { method = 'GET', body = null, code = '' } = {
   return await worker.fetch(req, env);
 }
 
+test('正式账号与派单联表时，状态、学科及学员类别筛选按派单数据生效', async t => {
+  const sqliteDb = new DatabaseSync(':memory:');
+  t.after(() => sqliteDb.close());
+  sqliteDb.exec(readFileSync(new URL('../schema.sql', import.meta.url), 'utf8'));
+  const addStudent = sqliteDb.prepare('INSERT INTO users(student_id,user_scene,status) VALUES (?,?,?)');
+  addStudent.run('dispatch-art', 'art_full', 'active');
+  addStudent.run('dispatch-senior', 'senior_full', 'active');
+  const addRequest = sqliteDb.prepare(`INSERT INTO teacher_help_requests
+    (request_id,student_id,subject_key,node_id,need_teacher,status,updated_at) VALUES (?,?,?,?,?,?,?)`);
+  addRequest.run('math-pending', 'dispatch-art', 'math', 'senior_math_c1_i1', 1, 'pending', '2026-12-03T04:00:00Z');
+  addRequest.run('math-review', 'dispatch-art', 'math', 'senior_math_c1_i2', 0, 'second_review', '2026-12-03T05:00:00Z');
+  addRequest.run('math-senior', 'dispatch-senior', 'math', 'senior_math_c1_i1', 1, 'pending', '2026-12-03T06:00:00Z');
+  addRequest.run('en-pending', 'dispatch-art', 'en', 'senior_en_c1_i1', 1, 'pending', '2026-12-03T07:00:00Z');
+  const addDispatch = sqliteDb.prepare(`INSERT INTO teacher_dispatch_handouts
+    (dispatch_id,subject_key,title,student_ids_json,created_at) VALUES (?,?,'课堂派单',?,?)`);
+  addDispatch.run('math-art-old', 'math', '["dispatch-art"]', '2026-12-02T04:00:00Z');
+  addDispatch.run('math-art-new', 'math', '["dispatch-art"]', '2026-12-03T04:00:00Z');
+  addDispatch.run('math-senior', 'math', '["dispatch-senior"]', '2026-12-03T05:00:00Z');
+  addDispatch.run('en-art', 'en', '["dispatch-art"]', '2026-12-03T06:00:00Z');
+
+  const env = makeEnv(sqliteDb, createMockR2Bucket());
+  const route = '/api/v1/combat/admin/dispatch-board?subjectKey=math&category=art_full';
+  assert.equal((await callApi(env, route, { code: 'stu-pass' })).status, 403);
+  const all = await callApi(env, route, { code: 'adm-pass' });
+  assert.equal(all.status, 200, await all.clone().text());
+  const board = await all.json();
+  assert.deepEqual(board.aggregatedNodes.flatMap(node => node.students.map(student => student.requestId)),
+    ['math-review', 'math-pending']);
+  assert.deepEqual(board.dispatches.map(dispatch => dispatch.dispatchId), ['math-art-new', 'math-art-old']);
+
+  const filtered = await callApi(env, route + '&status=pending', { code: 'adm-pass' });
+  assert.equal(filtered.status, 200, await filtered.clone().text());
+  const pending = await filtered.json();
+  assert.deepEqual(pending.aggregatedNodes.flatMap(node => node.students.map(student => student.requestId)), ['math-pending']);
+  assert.deepEqual(pending.secondReviewQueue, []);
+});
+
 test('学员类别迁移保留师生数据与激活码预分配，重复执行结果一致', () => {
   const sqliteDb = new DatabaseSync(':memory:');
   sqliteDb.exec(`PRAGMA foreign_keys=ON;
