@@ -1286,6 +1286,52 @@
     }
   }
 
+  function openExpiryNotice(students, opener) {
+    const dialog = document.createElement('dialog');
+    dialog.className = 'workbench-drawer';
+    dialog.dataset.wyjDrawer = '';
+    dialog.setAttribute('aria-label', '近期即将到期学员');
+    dialog.innerHTML = `<header class="workbench-page-head"><h2>近期即将到期学员</h2>
+      <button type="button" class="v2-btn" data-wyj-drawer-close autofocus>关闭</button></header>
+      <ul class="membership-admin-list">${students.map((student, index) => `<li>
+        <strong>${esc(student.studentAlias || student.displayName || student.studentId)}</strong>
+        <button type="button" class="v2-btn v2-btn-sm" data-expiring-student="${index}">查看会员权益</button>
+      </li>`).join('')}</ul><div data-expiring-membership></div>`;
+    document.body.append(dialog);
+    dialog.addEventListener('close', () => dialog.remove(), { once: true });
+    const panel = dialog.querySelector('[data-expiring-membership]');
+    for (const button of dialog.querySelectorAll('[data-expiring-student]')) {
+      button.addEventListener('click', () => {
+        const student = students[Number(button.dataset.expiringStudent)];
+        const selected = document.createElement('div');
+        panel.replaceChildren(selected);
+        void window.MingshiV2Modules.ModuleAdminAccounts.renderStudentMembership(selected, {
+          ...student, displayName: student.studentAlias || student.displayName
+        }).then(() => { if (selected.isConnected) selected.scrollIntoView({ block: 'nearest' }); });
+      });
+    }
+    window.WYJMotion.openDrawer(dialog, opener);
+  }
+
+  function openNotice(target, opener) {
+    const root = document.getElementById('v2ModuleRoot');
+    if (!isAdmin() || root?.dataset.activeModule !== 'admin') return;
+    if (target.panel === 'expiry' && target.students?.length) {
+      openExpiryNotice(target.students, opener);
+    } else if (target.panel === 'dispatch') {
+      root.querySelector('[data-adm-tab="dispatch"]')?.click();
+      const tab = root.querySelector('[data-adm-tab="dispatch"]');
+      tab?.scrollIntoView({ block: 'nearest' });
+      tab?.focus({ preventScroll: true });
+    } else if (target.panel === 'placement') {
+      if (localUi.activeTab === 'direct') root.querySelector('[data-adm-tab="today"]')?.click();
+      if (localUi.workbench?.placement) openQueue(root, 'placement', opener);
+      else root.querySelector('[data-adm-tab="accounts"]')?.click();
+    } else if (target.panel === 'expiry') {
+      root.querySelector('[data-adm-tab="users"]')?.click();
+    }
+  }
+
   window.MingshiV2Modules = window.MingshiV2Modules || {};
-  window.MingshiV2Modules.ModuleAdmin = { render };
+  window.MingshiV2Modules.ModuleAdmin = { render, openNotice };
 })();

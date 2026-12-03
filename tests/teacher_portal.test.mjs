@@ -18,6 +18,8 @@ function fixture() {
   sqlite.exec(load('../migrations/20261204_four_role_accounts.sql'));
   sqlite.exec(load('../migrations/20261208_teacher_classroom.sql'));
   sqlite.exec(load('../migrations/20261208_teacher_classroom.sql'));
+  sqlite.exec(load('../migrations/20261220_student_file_archives.sql'));
+  sqlite.exec(load('../migrations/20261220_teacher_lesson_notice_reads.sql'));
   const DB = {
     prepare(sql) {
       const bind = (...args) => ({
@@ -41,8 +43,9 @@ function fixture() {
     }
   };
   const archives = new Map();
-  const env = {DB,ADMIN_ACCESS_CODE:'legacy-test-admin',DOWNLOADS_BUCKET:{
-    put:async (key,bytes) => archives.set(key,bytes),delete:async key => archives.delete(key)
+  const env = {DB,ADMIN_ACCESS_CODE:'legacy-test-admin',VISION_PHOTO_SECRET:'fixture-archive-key',RBAC_STRICT_ACCOUNTS:'true',DOWNLOADS_BUCKET:{
+    put:async (key,bytes) => archives.set(key,bytes),delete:async key => archives.delete(key),
+    get:async key => archives.has(key) ? {arrayBuffer:async () => new Response(archives.get(key)).arrayBuffer()} : null
   }};
   const create = (role,loginName,extra={}) => writeRbacAccount(DB,{role:'admin'}, {role,loginName,displayName:loginName,...extra});
   const call = (path,opts={}) => worker.fetch(new Request('https://mrxu.uk'+path,{
@@ -68,12 +71,13 @@ function seedLesson(sqlite, studentId, lessonId, ids) {
   sqlite.prepare("INSERT INTO user_lesson_plans(lesson_id,user_id,plan_id,group_id,stage,subject,lesson_number,lesson_date,lesson_json) VALUES (?,?,?,?,'senior','math',1,'2026-12-03',?)").run(lessonId,studentId,planId,planId,JSON.stringify(data));
 }
 
-test('Teacher workspace reads assigned roster and streams both Word types without persistent copies', async () => {
+test('Teacher exports archive both Word types with scoped access for the learner and bound parent', async () => {
   const {sqlite,archives,create,call} = fixture();
   const t = await create('teacher','teacher_alpha');
   const otherTeacher = await create('teacher','teacher_beta');
   const z = t.account.accountId;
-  const mine = await create('student','student_alpha',{userScene:'senior_full',teacherAccountId:z});
+  const parent = await create('parent','parent_alpha');
+  const mine = await create('student','student_alpha',{userScene:'senior_full',teacherAccountId:z,parentAccountId:parent.account.accountId});
   const burst = await create('student','student_burst',{userScene:'junior_burst',subjectKeys:['math'],teacherAccountId:z});
   const unrelated = await create('student','student_beta',{userScene:'senior_full',teacherAccountId:otherTeacher.account.accountId});
   seedQuestions(sqlite,'senior',senior,['lesson_m','lesson_a','lesson_b']);
@@ -91,12 +95,35 @@ test('Teacher workspace reads assigned roster and streams both Word types withou
   assert.equal((await call('/api/qbank/stats',{code:t.accessCode})).status,403);
   const lesson = await call('/api/teacher/lesson/docx',{code:t.accessCode,body:{studentId:mine.account.studentId,lessonId:'lesson_public'}});
   assert.equal(lesson.status,200);
-  assert.equal(Buffer.from(await lesson.arrayBuffer()).subarray(0,2).toString(),'PK');
+  const lessonBytes = Buffer.from(await lesson.arrayBuffer());
+  assert.equal(lessonBytes.subarray(0,2).toString(),'PK');
   const burstWord = await call('/api/teacher/burst/docx',{code:t.accessCode,body:{studentId:burst.account.studentId,subjectKey:'math',nodeIds:[junior.nodeId]}});
   assert.equal(burstWord.status,200);
   assert.equal(Buffer.from(await burstWord.arrayBuffer()).subarray(0,2).toString(),'PK');
   assert.equal((await call('/api/teacher/burst/docx',{code:t.accessCode,body:{studentId:burst.account.studentId,subjectKey:'math',nodeIds:[senior.nodeId]}})).status,422);
-  assert.equal(archives.size,0);
+  assert.equal(archives.size,2);
+  assert.equal(sqlite.prepare('SELECT count(*) AS n FROM student_file_archives').get().n,2);
+  for (const encrypted of archives.values()) assert.equal(encrypted[0],1);
+  const route = '/api/v1/student-file-archives';
+  const target = route + '?studentId=' + mine.account.studentId + '&category=lesson_handout&subject=math';
+  const own = await call(target,{code:mine.accessCode});
+  assert.equal(own.status,200,await own.clone().text());
+  const [{downloadUrl, source, ...metadata}] = (await own.json()).files;
+  assert.equal(source,'授课老师派发');
+  assert.equal(Object.hasOwn(metadata,'r2Key'),false);
+  for (const code of [mine.accessCode,parent.accessCode,t.accessCode,'legacy-test-admin']) {
+    const list = await call(target,{code});
+    assert.equal(list.status,200,await list.clone().text());
+    assert.equal((await list.json()).files.length,1);
+    const download = await call(downloadUrl,{code});
+    assert.equal(download.status,200,await download.clone().text().catch(() => ''));
+    assert.equal(download.headers.get('Cache-Control'),'private, no-store');
+    assert.deepEqual(Buffer.from(await download.arrayBuffer()),lessonBytes);
+  }
+  assert.equal((await call(downloadUrl,{code:unrelated.accessCode})).status,403);
+  assert.equal((await call(downloadUrl,{code:otherTeacher.accessCode})).status,403);
+  assert.equal((await call(target,{code:unrelated.accessCode})).status,403);
+  assert.equal((await call(downloadUrl)).status,401);
   assert.equal(lesson.headers.get('Cache-Control'),'private, no-store');
   assert.equal(sqlite.prepare('SELECT count(*) AS n FROM user_download_files WHERE user_id=?').get(mine.account.studentId).n,0);
 });

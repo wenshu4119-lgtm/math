@@ -1,0 +1,137 @@
+#v2WorkbenchNoticeRoot[hidden],
+.workbench-archives [hidden] { display: none; }
+
+#v2WorkbenchNoticeRoot {
+  max-width: 1440px;
+  margin-inline: auto;
+  padding: 0 clamp(10px, 2.5vw, 28px) 5px;
+  color: #172033;
+}
+
+#v2WorkbenchNoticeRoot[data-collapsed="true"]:not([hidden]) {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.workbench-notice-bar {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 34px;
+  padding: 2px 6px 2px 11px;
+  border: 1px solid #c8d7e9;
+  border-radius: 12px;
+  background: #f0f6ff;
+}
+
+.workbench-notice-icon { flex: none; }
+
+.workbench-notice-action,
+.workbench-notice-toggle,
+.workbench-notice-next {
+  border: 0;
+  background: transparent;
+  color: #194578;
+  font: inherit;
+  font-size: .875rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.workbench-notice-action {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 3px 2px;
+  text-align: start;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workbench-notice-action:hover { text-decoration: underline; }
+.workbench-notice-toggle,
+.workbench-notice-next {
+  flex: none;
+  min-height: 28px;
+  padding: 2px 8px;
+  border-radius: 20px;
+  white-space: nowrap;
+}
+
+.workbench-notice-toggle:hover,
+.workbench-notice-next:hover { background: #dceafd; }
+
+[data-collapsed="true"] > .workbench-notice-toggle {
+  background: #f0f6ff;
+  border: 1px solid #c8d7e9;
+}
+
+.workbench-archives,
+[data-teacher-handout] { scroll-margin-top: 9rem; }
+
+.workbench-archives.workbench-card {
+  color: #172033;
+  background: #fff;
+  border: 1px solid #d6deea;
+  padding: 0;
+}
+
+.workbench-archives summary {
+  padding: 13px 16px;
+  cursor: pointer;
+  color: #172033;
+  font-weight: 750;
+  line-height: 1.4;
+  border-radius: inherit;
+}
+
+.workbench-archive-body { padding: 0 16px 14px; }
+.workbench-archive-filters,
+.workbench-archive-categories,
+.workbench-archive-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.workbench-archive-filters {
+  justify-content: space-between;
+  gap: 8px;
+  margin-block: 0 9px;
+}
+
+.workbench-archive-categories button {
+  border: 1px solid #bdc9da;
+  border-radius: 20px;
+  background: #fff;
+  color: #253651;
+  font: inherit;
+  font-size: .82rem;
+  padding: 5px 10px;
+  cursor: pointer;
+}
+
+.workbench-archive-categories button[aria-pressed="true"] {
+  border-color: #164477;
+  background: #164477;
+  color: #fff;
+}
+
+.workbench-archive-status { margin: 8px 0 0; color: #3c4d67; }
+.workbench-archive-status:empty { display: none; }
+.workbench-archive-files { list-style: none; margin: 0; padding: 0; }
+.workbench-archive-file {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-block-end: 1px solid #e0e6ef;
+}
+
+.workbench-archive-file-info { min-width: 0; overflow-wrap: anywhere; }
+.workbench-archive-meta { color: #425571; font-size: .82rem; margin-top: 4px; }
+.workbench-archive-subject { color: #194578; background: #eaf2fd; border-radius: 12px; padding-inline: 7px; }
+.workbench-archive-download { flex: none; }
+.workbench-archive-files + [data-archive-more] { margin-top: 8px; }

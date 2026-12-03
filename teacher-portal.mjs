@@ -50,6 +50,31 @@ async function listedLessons(db, actor, { studentId, today, limit }) {
   return (results || []).map(compactLesson);
 }
 
+export async function listUnviewedTeacherLessons(db, actor) {
+  ensureTeacher(actor);
+  const { results = [] } = await db.prepare(`
+    SELECT l.lesson_id AS lessonId,l.user_id AS studentId,l.lesson_number AS lessonNumber,
+      s.display_alias AS studentAlias,l.updated_at AS version,COUNT(*) OVER () AS total
+    FROM user_lesson_plans l JOIN student_profiles s ON s.student_id=l.user_id
+    JOIN user_subject_plans p ON p.plan_id=l.plan_id AND p.user_id=l.user_id AND p.subject=l.subject
+    WHERE l.status='pending' AND ${teacherLink(actor, 'l.user_id', 'l.subject')}
+      AND NOT EXISTS (
+        SELECT 1 FROM teacher_lesson_notice_reads r
+        WHERE r.teacher_account_id=? AND r.lesson_id=l.lesson_id AND r.lesson_version=l.updated_at
+      )
+    ORDER BY l.lesson_date,l.lesson_number,l.lesson_id LIMIT 20
+  `).bind(actor.accountId, actor.accountId).all();
+  return results;
+}
+
+export async function markTeacherLessonViewed(db, actor, row) {
+  ensureTeacher(actor);
+  await db.prepare(`INSERT INTO teacher_lesson_notice_reads(teacher_account_id,lesson_id,lesson_version)
+    VALUES(?,?,?) ON CONFLICT(teacher_account_id,lesson_id) DO UPDATE SET lesson_version=excluded.lesson_version
+    WHERE excluded.lesson_version>teacher_lesson_notice_reads.lesson_version`)
+    .bind(actor.accountId, row.lesson_id, row.updated_at).run();
+}
+
 export async function loadTeacherRoster(db, actor) {
   ensureTeacher(actor);
   const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Shanghai' });
@@ -138,8 +163,8 @@ export async function buildTeacherLesson(db, actor, studentId, lessonId) {
 }
 
 export async function teacherLessonWord(db, actor, studentId, lessonId) {
-  const { handout } = await buildTeacherLesson(db, actor, studentId, lessonId);
-  return buildScoreLessonHandoutDocx({ handout });
+  const { handout, lesson, stage, row } = await buildTeacherLesson(db, actor, studentId, lessonId);
+  return { ...buildScoreLessonHandoutDocx({ handout }), subjectKey: lesson.subjectKey, stage, row };
 }
 
 export async function teacherBurstWord(db, actor, studentId, subjectKey, nodeIds) {
@@ -157,7 +182,7 @@ export async function teacherBurstWord(db, actor, studentId, subjectKey, nodeIds
   })) fail(422, 'handout_node_scope', '所选考点与该学员的学段或科目不符。');
   const handout = await buildSceneHandoutData(db, { studentId, stage, scene: 'weekend_burst', learnerCategory: account.learnerCategory, subjectKey, nodeIds });
   await requireRoleStudent(db, actor, studentId, 'teacher', subjectKey);
-  return buildSceneHandoutDocx({ handout });
+  return { ...buildSceneHandoutDocx({ handout }), subjectKey, stage };
 }
 
 function outcomesFor(unitRows, payload) {

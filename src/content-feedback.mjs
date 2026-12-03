@@ -3,6 +3,8 @@ import { findManualNodeById } from '../manual-catalog.mjs';
 import { QBANK_USABLE_SQL } from '../qbank-library.mjs';
 import { requireRoleStudent } from '../rbac-account-store.mjs';
 import { enforceSceneScope, loadSceneAccount } from '../scene-routing.mjs';
+import { archiveStudentFile } from './student-file-archive.mjs';
+import { membershipAllows } from './membership-api.mjs';
 
 const NOTE_ROUTE = '/api/v1/content/pitfall-note';
 const STUDENT_EXPORT = '/api/v1/content/pitfall-handbook/docx';
@@ -150,7 +152,8 @@ export function buildPitfallHandbook({ rows, studentName, subjectKey, date }) {
   return { bytes: doc.toUint8Array(), fileName: sanitizeDocxFileName(`${title}${subjectKey ? '-' + SUBJECTS[subjectKey] : ''}.docx`) };
 }
 
-async function handbook(db, actor, input, teacher, dependencies) {
+async function handbook(env, actor, input, teacher, dependencies) {
+  const db = env.DB;
   const subjectKey = input.subjectKey ?? '';
   if (typeof subjectKey !== 'string' || (subjectKey !== '' && !Object.hasOwn(SUBJECTS, subjectKey))) {
     fail(400, 'invalid_subject', '请选择有效学科。');
@@ -186,20 +189,26 @@ async function handbook(db, actor, input, teacher, dependencies) {
     ORDER BY n.subject_key, COALESCE(m.sort_order,0), n.node_id, n.updated_at DESC, n.id`)
     .bind(userId, subjectKey, subjectKey).all();
   if (teacher) account = await requireRoleStudent(db, actor, userId, 'teacher', subjectKey);
+  const access = teacher ? null : await dependencies.getMembershipAccess(db, actor);
   const rows = (results || []).filter(row => {
     if (account.assignedSubjectKeys && !account.assignedSubjectKeys.includes(row.subjectKey)) return false;
     if (row.subjectKey === 'en' && EN_AUDIO.test([row.title, row.summary, row.questionStem].join(' '))) return false;
     try {
-      scopeFor(account, { ...row, stage: resolveStage(row) });
-      return true;
+      const scope = scopeFor(account, { ...row, stage: resolveStage(row) });
+      row.archiveStage = scope.stage;
+      return teacher || membershipAllows(access, scope.stage, row.subjectKey);
     } catch (error) {
       if (error.status === 403) return false;
       throw error;
     }
   });
   if (!rows.length) fail(409, 'pitfall_handbook_empty', '所选范围还没有避坑笔记。');
-  return buildPitfallHandbook({ rows, studentName: account.displayAlias || account.studentAlias || (teacher ? '' : actor.displayName) || '学员',
+  const docx = buildPitfallHandbook({ rows, studentName: account.displayAlias || account.studentAlias || (teacher ? '' : actor.displayName) || '学员',
     subjectKey, date: new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Shanghai' }) });
+  await archiveStudentFile(env, { ...docx, studentId: userId, category: 'pitfall_handbook',
+    scopes: rows.map(row => ({ subject: row.subjectKey, stage: row.archiveStage })),
+    createdByRole: teacher ? 'teacher' : 'student', source: teacher ? '授课老师派发' : '学员导出' });
+  return docx;
 }
 
 async function reportErrata(db, actor, input) {
@@ -269,7 +278,7 @@ export async function handleContentFeedback(request, env, url, dependencies) {
   switch (path) {
     case NOTE_ROUTE: return reply(await note(env.DB, actor, input, method, dependencies));
     case STUDENT_EXPORT:
-    case TEACHER_EXPORT: return replyDocx(await handbook(env.DB, actor, input, path === TEACHER_EXPORT, dependencies));
+    case TEACHER_EXPORT: return replyDocx(await handbook(env, actor, input, path === TEACHER_EXPORT, dependencies));
     case ERRATA_REPORT: return reply(await reportErrata(env.DB, actor, input), 201);
     case ERRATA_RESOLVE: return reply(await resolveErrata(env.DB, actor, input));
   }

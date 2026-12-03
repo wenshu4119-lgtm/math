@@ -196,15 +196,16 @@
     const detail = view.detail;
     const panel = view.panel;
     const selectedStudent = !view.loading && detail?.student?.studentId === view.selected ? view.selected : '';
-    const content = panel ? card(esc(panel.handout.title), whenLesson(panel, view))
+    const content = panel ? '<div data-teacher-handout tabindex="-1">' + card(esc(panel.handout.title), whenLesson(panel, view)) + '</div>'
       : detail ? card('红灯滞后与课后反馈', followUpMarkup(detail) + feedbackMarkup(detail)) + card('学员灯盘与红灯清单', lightMarkup(view, detail)) + card('本学员排课表', lessonRows(detail.lessons))
         : card('我的排课表', view.loading ? '<p>正在读取排课…</p>' : lessonRows(view.roster?.lessons));
     view.root.innerHTML = '<div class="teacher-portal workbench-page"><header class="workbench-page-head"><h1>授课老师工作台</h1><div class="teacher-actions">'
       + tool('刷新工作台','refresh') + '</div></header><p data-teacher-message role="status">' + esc(view.error || '') + '</p>'
       + todayBoard(view) + '<div class="teacher-grid">' + card('我的名下学员', rosterMarkup(view))
       + '<div class="teacher-stack" data-teacher-acceptance tabindex="-1">'
-      + (selectedStudent ? '<div data-teacher-pitfall-export></div><div data-teacher-deeptutor-hotspots></div>' : '') + content + '</div></div></div>';
+      + (selectedStudent ? '<div data-workbench-archive></div><div data-teacher-pitfall-export></div><div data-teacher-deeptutor-hotspots></div>' : '') + content + '</div></div></div>';
     if (selectedStudent) {
+      view.fileArchive = window.MingshiV2Components?.FileArchive?.mount(view.root.querySelector('[data-workbench-archive]'), { studentId: selectedStudent, previous: view.fileArchive });
       window.ContentFeedback?.mountExport(view.root.querySelector('[data-teacher-pitfall-export]'), {
         studentId: selectedStudent, subjects: detail.subjects.map(subject => subject.key)
       });
@@ -334,6 +335,7 @@
       view.loading = false;
       view.error = '';
       draw(view);
+      window.dispatchEvent?.(new Event('mrxu-workbench-update'));
     } catch (error) {
       if (sequence === view.sequence) message(view,error.message || '未能读取该课次。');
     }
@@ -353,6 +355,7 @@
       anchor.remove();
       setTimeout(() => URL.revokeObjectURL(blob), 2000);
       message(view,'已生成讲义。');
+      window.dispatchEvent?.(new Event('mrxu-workbench-update'));
     } catch (error) { message(view,error.message); }
     finally { button.disabled = false; }
   }
@@ -404,6 +407,16 @@
     void load(current);
   }
 
+  async function openNoticeLesson(studentId, lessonId) {
+    const view = current;
+    if (!view || !isCurrent(view) || !studentId || !lessonId) return;
+    await openLesson(view, studentId, lessonId);
+    if (!isCurrent(view) || view.lessonId !== lessonId || view.selected !== studentId) return;
+    const target = view.root.querySelector('[data-teacher-handout]');
+    target?.scrollIntoView({ block: 'start' });
+    target?.focus({ preventScroll: true });
+  }
+
   window.MingshiV2Modules ||= {};
-  window.MingshiV2Modules.ModuleTeacherPortal = { render };
+  window.MingshiV2Modules.ModuleTeacherPortal = { render, openNoticeLesson };
 })();

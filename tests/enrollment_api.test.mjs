@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
+import worker from '../paper-worker.mjs';
 import { claimEnrollmentFromRequest, getEnrollmentClaimProof, handleEnrollmentRequest } from '../src/enrollment-api.mjs';
 
 const MAIN = 'https://mrxu.uk';
@@ -23,7 +24,7 @@ const ANALYSIS = '【① 题眼】超过 1 步。\n【② 拆解】理清关系�
 function fixture(t) {
   const sqlite = new DatabaseSync(':memory:');
   t.after(() => sqlite.close());
-  for (const file of ['schema.sql', 'migrations/20261214_exam_photo_diagnoses.sql']) {
+  for (const file of ['schema.sql', 'migrations/20261214_exam_photo_diagnoses.sql', 'migrations/20261220_student_file_archives.sql']) {
     sqlite.exec(readFileSync(new URL(`../${file}`, import.meta.url), 'utf8'));
   }
   const db = {
@@ -72,7 +73,9 @@ function fixture(t) {
   const env = {
     DB: db, PAPER_AI_ENABLED: 'true', AI_ROUTING_MODE: 'cloudflare_only', ENROLLMENT_RATE_LIMIT_SECRET: 'fixture-only',
     VISION_PHOTO_SECRET: 'enrollment-fixture-photo-secret', DOWNLOADS_BUCKET: {
-      async put(key, data) { objects.set(key, data); }, async delete(keys) { keys.forEach(key => objects.delete(key)); }
+      async put(key, data) { objects.set(key, data); },
+      async delete(keys) { [keys].flat().forEach(key => objects.delete(key)); },
+      async get(key) { return objects.has(key) ? { arrayBuffer: () => new Response(objects.get(key)).arrayBuffer() } : null; }
     },
     AI: { async run() {
       stats.calls++;
@@ -92,6 +95,86 @@ function diagnosis(env, options = {}, origin = JUNIOR) {
   const body = { deviceFingerprint: DEVICE, subjectKey: 'math', images: [IMG], ...options };
   return handleEnrollmentRequest(post(`${origin}${API}/diagnose`, body), env);
 }
+
+test('已登录学员与绑定家长的完整拍卷原图和 Word 加密归档，存储失败可重试', async t => {
+  const { sqlite, env, stats, objects } = fixture(t);
+  env.RBAC_STRICT_ACCOUNTS = 'true';
+  const archivePath = '/api/v1/student-file-archives';
+  const register = async (username, role) => {
+    const response = await worker.fetch(post(MAIN + '/api/auth/register', { username, role,
+      gradeBand: 'junior', password: 'enrollment-fixture-password' }), env);
+    assert.ok(response.ok, await response.clone().text());
+    return response.headers.getSetCookie()[0].split(';')[0];
+  };
+  const owner = await register('photo-student', 'student');
+  const stranger = await register('photo-stranger', 'student');
+  const parent = await register('photo-parent', 'parent');
+  const account = sqlite.prepare("SELECT id,student_id,bind_code FROM users WHERE username='photo-student'").get();
+  const parentId = sqlite.prepare("SELECT id FROM users WHERE username='photo-parent'").get().id;
+  sqlite.prepare("UPDATE users SET membership_status='active',membership_expires_at='2099-01-01T00:00:00.000Z' WHERE id=?").run(account.id);
+  sqlite.prepare(`INSERT INTO parent_student_links(id,parent_id,student_id,bind_code,created_at)
+    VALUES('linked-fixture-parent',?,?,?,?)`).run(parentId, account.id, account.bind_code, new Date().toISOString());
+  const read = (path, cookie) => worker.fetch(new Request(MAIN + path, { headers: { Cookie: cookie } }), env);
+  const upload = (path, cookie, requestId) => worker.fetch(post(MAIN + path,
+    { deviceFingerprint: DEVICE, images: [IMG], subjectKey: 'math', subdomain: 'junior', requestId }, cookie), env);
+
+  const uploadPath = API + '/diagnose';
+  const requestId = crypto.randomUUID();
+  const originalPut = env.DOWNLOADS_BUCKET.put;
+  let documentWrites = 0;
+  env.DOWNLOADS_BUCKET.put = async (key, bytes) => {
+    if (key.startsWith('student-file-archives/') && ++documentWrites === 2) throw new Error('simulated object write failure');
+    return originalPut(key, bytes);
+  };
+  const failed = await upload(uploadPath, owner, requestId);
+  assert.equal(failed.status, 503, await failed.clone().text());
+  assert.equal((await failed.json()).quotaCharged, false);
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM student_file_archives').get().n, 0);
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM exam_photo_diagnoses').get().n, 0);
+  assert.equal(objects.size, 0);
+
+  env.DOWNLOADS_BUCKET.put = originalPut;
+  const response = await upload(uploadPath, owner, requestId);
+  assert.equal(response.status, 200, await response.clone().text());
+  const diagnosis = await response.json();
+  assert.equal(typeof diagnosis.claimedAt, 'string');
+  assert.equal(diagnosis.fourColorSummary.counts.red, 1);
+  assert.equal(diagnosis.remainingToday, 4);
+  assert.equal(diagnosis.docxUrl.startsWith(ARCHIVE + '?'), true);
+  assert.equal(response.headers.get('Set-Cookie'), null);
+  assert.equal(objects.size, 3);
+  assert.equal(sqlite.prepare('SELECT claimed_user_id FROM exam_photo_diagnoses').get().claimed_user_id, account.student_id);
+  const retry = await upload(uploadPath, owner, requestId);
+  assert.equal(retry.status, 200, await retry.clone().text());
+  assert.equal((await retry.json()).diagId, diagnosis.diagId);
+  assert.equal(stats.calls, 2);
+  for (const encrypted of objects.values()) assert.equal(encrypted[0], 1);
+
+  const responseList = await read(archivePath + '?subject=math', owner);
+  assert.equal(responseList.status, 200, await responseList.clone().text());
+  const files = (await responseList.json()).files;
+  assert.deepEqual(files.map(item => item.category).sort(), ['photo_diagnosis', 'photo_diagnosis', 'practice_paper']);
+  assert.ok(files.every(file => file.createdByRole === 'student' && file.source === '拍卷自动生成'));
+  const parentList = await read(archivePath + '?studentId=' + account.student_id, parent);
+  assert.equal(parentList.status, 200, await parentList.clone().text());
+  assert.deepEqual((await parentList.json()).files.map(item => item.id), files.map(item => item.id));
+  assert.deepEqual((await (await read(archivePath, stranger)).json()).files, []);
+  for (const file of files) {
+    const allowed = await read(file.downloadUrl, parent);
+    assert.equal(allowed.status, 200, await allowed.clone().text().catch(() => ''));
+    const bytes = Buffer.from(await allowed.arrayBuffer());
+    if (file.fileExt === 'png') assert.deepEqual(bytes, Buffer.from(IMG.split(',')[1], 'base64'));
+    else assert.equal(bytes.subarray(0, 2).toString(), 'PK');
+    assert.equal((await read(file.downloadUrl, stranger)).status, 403);
+  }
+
+  const parentUpload = await upload('/api/parent/diagnoses/upload?studentId=' + account.student_id, parent, crypto.randomUUID());
+  assert.equal(parentUpload.status, 200, await parentUpload.clone().text());
+  assert.equal((await parentUpload.json()).docxUrl.startsWith('/api/parent/diagnoses?'), true);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM student_file_archives WHERE created_by_role='parent'").get().n, 3);
+  sqlite.prepare('DELETE FROM parent_student_links WHERE parent_id=? AND student_id=?').run(parentId, account.id);
+  assert.equal((await read(files[0].downloadUrl, parent)).status, 403);
+});
 
 test('模糊图和学段不符不扣额度，多图合并、明确题号和科目纠正只占一次', async t => {
   const { sqlite, env, responses, objects } = fixture(t);

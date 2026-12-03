@@ -637,7 +637,7 @@ async function matchExamItems(db, items, stage, subjectKey) {
   });
 }
 
-async function archiveCipher(env) {
+export async function archiveCipher(env, purpose = 'vision-photo') {
   const secret = env.VISION_PHOTO_SECRET || env.QBANK_PROOF_SECRET;
   if (!secret || !env.DOWNLOADS_BUCKET?.put || !env.DOWNLOADS_BUCKET?.delete) {
     fail(503, 'vision_storage_unavailable', '试卷照片存储暂不可用。');
@@ -645,8 +645,19 @@ async function archiveCipher(env) {
   const material = await crypto.subtle.importKey('raw', ENCODER.encode(secret), 'HKDF', false, ['deriveKey']);
   return crypto.subtle.deriveKey({
     name: 'HKDF', hash: 'SHA-256', salt: ENCODER.encode('mrxu.uk:vision-photo:v1'),
-    info: ENCODER.encode('R2 exam photo encryption')
-  }, material, { name: 'AES-GCM', length: 256 }, false, ['encrypt']);
+    info: ENCODER.encode(purpose === 'vision-photo' ? 'R2 exam photo encryption' : 'R2 student file archive encryption')
+  }, material, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+
+export async function openArchivedExamPhoto(env, key) {
+  if (!ARCHIVE_KEY.test(key)) return null;
+  const object = await env.DOWNLOADS_BUCKET.get(key);
+  if (!object) return null;
+  const payload = new Uint8Array(await object.arrayBuffer());
+  if (payload[0] !== 1 || payload.length < 30) throw new Error('Invalid exam photo payload.');
+  const cipher = await archiveCipher(env);
+  return crypto.subtle.decrypt({ name: 'AES-GCM', iv: payload.subarray(1, 13),
+    additionalData: ENCODER.encode(key) }, cipher, payload.subarray(13));
 }
 
 export async function deleteExamPhotos(env, imageKeys) {

@@ -1,3 +1,4 @@
+import { isStudentFileArchivePath } from './student-file-archive.mjs';
 import {
   activateMembership, bindFamilyStudent, createActivationCodes, getStudentBindCode, listAccountAudit,
   listActivationCodes, listTeacherAssignments, listUnifiedAccounts, loginAccount, registerAccount,
@@ -109,6 +110,7 @@ export function guardUnifiedApi(identity, path, method, reply) {
   const read = method === 'GET';
   const sharedRead = read && (SHARED_KNOWLEDGE.has(path) || path === '/api/v1/auth/status');
   const contentFeedback = method === 'POST' && path === '/api/v1/content/errata';
+  if (read && (isStudentFileArchivePath(path) || path === '/api/workbench/notices')) return null;
   const membershipService = (read && path === '/api/v1/membership') ||
     (method === 'POST' && ['/api/v1/membership/redeem', '/api/v1/membership/opening'].includes(path));
   if (membershipService && ['student', 'parent'].includes(identity.role)) return null;

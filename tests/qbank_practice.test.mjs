@@ -24,9 +24,12 @@ test('高中数学单科激活只允许本学段本科解析、刷题、答疑�
     VALUES (?,'senior',?,?,'基础','单项选择题','测试题干','["A. 甲","B. 乙"]','A','仅限本科解析',?,?,'approved')`);
   add.run('scoped-math', 'math', 'senior_math_c1_i1', 'scoped-math', 'scoped-math');
   add.run('scoped-physics', 'phys', 'senior_phys_c1_i1', 'scoped-physics', 'scoped-physics');
+  add.run('scoped-variant', 'math', 'senior_math_c1_i1', 'scoped-variant', 'scoped-variant');
+  sqlite.prepare("UPDATE question_bank SET variant_of_id='scoped-math',is_variant=1,stem_text='求两个给定集合的并集所含元素。' WHERE q_id='scoped-variant'").run();
   const bucket = new Map();
-  const env = { DB: db, RBAC_STRICT_ACCOUNTS: 'true', DOWNLOADS_BUCKET: {
-    put: async (key, body, options) => bucket.set(key, { body, httpMetadata: options?.httpMetadata }),
+  const env = { DB: db, RBAC_STRICT_ACCOUNTS: 'true', VISION_PHOTO_SECRET: 'test-only-practice-archive', DOWNLOADS_BUCKET: {
+    put: async (key, body, options) => bucket.set(key, { body, httpMetadata: options?.httpMetadata,
+      arrayBuffer: async () => new Response(body).arrayBuffer() }),
     get: async key => bucket.get(key), delete: async key => bucket.delete(key)
   } };
   const call = (route, cookie, body) => worker.fetch(new Request(`https://mrxu.uk/api/${route}`, {
@@ -74,14 +77,36 @@ test('高中数学单科激活只允许本学段本科解析、刷题、答疑�
   const exported = await call('qbank/export', student, { stage: 'senior', subjectKey: 'math', questionIds: ['scoped-math'] });
   assert.equal(exported.status, 200, await exported.clone().text());
   const file = (await exported.json()).file;
+  assert.equal(bucket.size, 2);
+  for (const object of bucket.values()) {
+    assert.equal(object.body[0], 1);
+    assert.equal(object.httpMetadata.contentType, 'application/octet-stream');
+  }
   assert.equal((await call(file.downloadUrl.replace(/^\/api\//, ''), student)).status, 200);
   const pitfall = await call('qbank/pitfall-handbook?stage=senior&subjectKey=math', student);
   assert.equal(pitfall.status, 200, await pitfall.clone().text());
   assert.match(pitfall.headers.get('Content-Disposition'), /%E9%81%BF%E5%9D%91%E6%89%8B%E5%86%8C/);
+  const archived = await call('v1/student-file-archives', student);
+  assert.equal(archived.status, 200, await archived.clone().text());
+  const archiveFiles = (await archived.json()).files;
+  assert.deepEqual(archiveFiles.map(file => file.category).sort(), ['pitfall_handbook', 'practice_paper']);
+  assert.equal((await call(archiveFiles[0].downloadUrl.replace(/^\/api\//, ''), student)).status, 200);
+  const variants = await call('v1/combat/wrong-book/variants', student, {
+    stage: 'senior', subjectKey: 'math', questionIds: ['scoped-math']
+  });
+  assert.equal(variants.status, 200, await variants.clone().text());
+  assert.deepEqual((await variants.json()).questions.map(question => question.qId), ['scoped-variant']);
+  const practiceList = await call('v1/student-file-archives?category=practice_paper', student);
+  const generatedPractice = (await practiceList.json()).files.find(item => item.source === '同源练习生成');
+  assert.ok(generatedPractice);
+  const practiceFile = await call(generatedPractice.downloadUrl.replace(/^\/api\//, ''), student);
+  assert.equal(practiceFile.status, 200);
+  assert.equal(Buffer.from(await practiceFile.arrayBuffer()).subarray(0, 2).toString(), 'PK');
   await locked('qbank/export', { stage: 'senior', subjectKey: 'phys', questionIds: ['scoped-physics'] });
   await locked('qbank/pitfall-handbook?stage=senior&subjectKey=phys');
   await locked('v1/deeptutor/ask', { stage: 'senior', subjectKey: 'phys', questionText: '为什么这样计算？' });
   sqlite.prepare("UPDATE user_subscriptions SET expires_at='2000-01-01T00:00:00Z'").run();
+  assert.equal((await call(archiveFiles[0].downloadUrl.replace(/^\/api\//, ''), student)).status, 403);
   const expired = await call(`qbank/question?${math}&analysis=1`, student);
   assert.equal(expired.status, 403);
   assert.equal((await expired.json()).error, 'membership_required');
@@ -90,6 +115,7 @@ test('高中数学单科激活只允许本学段本科解析、刷题、答疑�
 function fixture({ unified = false } = {}) {
   const sqlite = new DatabaseSync(':memory:');
   sqlite.exec(SCHEMA);
+  sqlite.exec(readFileSync(new URL('../migrations/20261220_student_file_archives.sql', import.meta.url), 'utf8'));
   if (!unified) sqlite.exec(MIGRATION);
   // Reapplying the migration must keep learner rows and allow the same API shape.
   sqlite.prepare('INSERT INTO users (student_id,user_scene) VALUES (?,?)').run(OWNER, 'qbank_practice');

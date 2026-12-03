@@ -26,6 +26,8 @@ function fixture(t) {
   sql.exec(read('migrations/20261211_art_foundation_items.sql'));
   sql.exec(read('migrations/20261214_exam_photo_diagnoses.sql'));
   sql.exec(read('migrations/20261216_unified_accounts.sql'));
+  sql.exec(read('migrations/20261220_student_file_archives.sql'));
+  sql.exec(read('migrations/20261220_teacher_lesson_notice_reads.sql'));
   sql.prepare(`INSERT INTO rbac_accounts (account_id,login_name,display_name,role,credential_hash,created_at,updated_at)
     VALUES (?, 'suite-admin', '教务管理员', 'admin', ?, datetime('now'), datetime('now'))`)
     .run(adminId, hash(`mrxu-account-v1:${adminPassword}`));
@@ -646,4 +648,90 @@ test('浏览器提交艺考数学单科表单后显示课次与接口业务提�
   const { message } = await invalidResponse.json();
   const status = page.locator('[data-dynamic-status]');
   await status.getByText(message, { exact: true }).waitFor();
+});
+
+test('workbench notices follow live assignments, cabinet and expiry with four-role scope', async t => {
+  const { call, login, register, sql } = fixture(t);
+  const path = '/api/workbench/notices';
+  assert.equal((await call(path)).res.status, 401);
+
+  const admin = await login('suite-admin', adminPassword);
+  const teacher = await call('/api/admin/accounts', { cookie: admin.cookie, body: {
+    role: 'teacher', username: 'notice-teacher', displayName: '授课老师', password, subjectKeys: ['math']
+  } });
+  successful(teacher);
+  const teacherLogin = await login('notice-teacher');
+  const studentLogin = await register('student', 'notice-student', { body: { gradeBand: 'senior' } });
+  const student = successful(studentLogin);
+  const unrelated = await register('student', 'notice-unrelated', { body: { gradeBand: 'senior' } });
+  const parent = await register('parent', 'notice-parent');
+  successful(await call('/api/parent/bind', { cookie: parent.cookie, body: { bindCode: student.bindCode } }));
+  const { id: accountId, student_id: studentId } = sql.prepare('SELECT id,student_id FROM users WHERE username=?')
+    .get('notice-student');
+  const { id: teacherId } = sql.prepare('SELECT id FROM users WHERE username=?').get('notice-teacher');
+  const { student_id: otherStudentId } = sql.prepare('SELECT student_id FROM users WHERE username=?').get('notice-unrelated');
+
+  const now = Date.now();
+  const time = new Date(now - 60_000).toISOString();
+  const shortly = new Date(now + 3 * 86_400_000 - 60_000).toISOString();
+  const later = new Date(now + 15 * 86_400_000).toISOString();
+  successful(await call('/api/v1/membership/admin/grant', { cookie: admin.cookie, body: {
+    studentId, planCode: 'senior_single', allowed_subjects: ['math', 'en']
+  } }));
+  const setExpiry = sql.prepare('UPDATE user_subscriptions SET expires_at=? WHERE account_id=? AND allowed_subject=?');
+  assert.equal(Number(setExpiry.run(shortly, accountId, 'math').changes), 1);
+  assert.equal(Number(setExpiry.run(later, accountId, 'en').changes), 1);
+
+  const addFile = sql.prepare(`INSERT INTO student_file_archives
+    (id,student_id,subject,category,title,r2_key,file_ext,file_size,created_by_role,created_at,source,scopes_json)
+    VALUES (?,?,?,?,?,?,'docx',100,'teacher',?,'teacher_dispatch',?)`);
+  function seedFile(id, learner, subject, category, title, stamp = time) {
+    addFile.run(id, learner, subject, category, title, 'test/' + id, stamp, JSON.stringify(['senior:' + subject]));
+  }
+  const fileId = 'archive_notice_math';
+  seedFile(fileId, studentId, 'math', 'lesson_handout', '高中数学函数模型攻坚讲义');
+  seedFile('archive_notice_phys', studentId, 'phys', 'lesson_handout', '高中物理专属讲义');
+  seedFile('archive_notice_other', otherStudentId, 'math', 'lesson_handout', '无关学员讲义');
+  for (let index = 0; index < 14; index++) {
+    seedFile(`archive_notice_photo_${index}`, studentId, 'math', 'photo_diagnosis',
+      '原卷照片', new Date(now).toISOString());
+  }
+
+  sql.prepare(`INSERT INTO teacher_student_assignments(id,teacher_id,student_id,subject_key,assigned_by,created_at)
+    VALUES ('assignment-notice',?,?,'math',?,?)`).run(teacherId, accountId, adminId, time);
+  sql.prepare("UPDATE users SET user_scene='senior_full' WHERE id=?").run(accountId);
+  sql.prepare(`INSERT INTO teacher_help_requests (request_id,student_id,subject_key,node_id)
+    VALUES ('request-notice',?,'math','senior_math_c1_i1')`).run(studentId);
+  sql.prepare(`INSERT INTO user_subject_plans
+    (plan_id,user_id,subject,stage,start_score,target_score,exam_date,daily_minutes,plan_json,started_at,created_at,updated_at)
+    VALUES ('plan-notice',?,'math','senior',20,100,'2027-06-07',120,'{}',?,?,?)`).run(studentId, time, time, time);
+  const lessonId = 'lesson-notice';
+  sql.prepare(`INSERT INTO user_lesson_plans
+    (lesson_id,user_id,plan_id,group_id,stage,subject,lesson_number,lesson_date,lesson_json,updated_at)
+    VALUES (?,?,'plan-notice','plan-notice','senior','math',1,'2027-01-01','{}',?)`).run(lessonId, studentId, time);
+
+  const notices = async session => successful(await call(path, { cookie: session.cookie }));
+  for (const session of [studentLogin, parent]) {
+    const { notices: items } = await notices(session);
+    assert.deepEqual(items.map(item => item.target), [
+      { kind: 'archive', studentId, fileId }, { kind: 'membership', studentId }
+    ]);
+    assert.match(items[0].message, /新讲义已归档：《高中数学函数模型攻坚讲义》/);
+    assert.match(items[1].message, /高中数学单科爆破.*3 天后到期/);
+  }
+  assert.deepEqual((await notices(unrelated)).notices, []);
+  const teacherBefore = await notices(teacherLogin);
+  assert.match(teacherBefore.notices[0].message, /1 条新教学派单/);
+  assert.deepEqual(teacherBefore.notices[0].target, { kind: 'lesson', studentId, lessonId });
+  sql.prepare('INSERT INTO teacher_lesson_notice_reads VALUES (?,?,?)').run(teacherId, lessonId, time);
+  assert.deepEqual((await notices(teacherLogin)).notices, []);
+  sql.prepare('UPDATE user_lesson_plans SET updated_at=? WHERE lesson_id=?').run(new Date(now).toISOString(), lessonId);
+  assert.notEqual((await notices(teacherLogin)).notices[0].id, teacherBefore.notices[0].id);
+
+  const adminNotices = (await notices(admin)).notices;
+  assert.deepEqual(adminNotices.map(item => item.target.panel), ['placement', 'dispatch', 'expiry']);
+  const { placement } = successful(await call('/api/v1/combat/admin/workbench', { cookie: admin.cookie }));
+  assert.equal(adminNotices[0].message.match(/\d+ 名学员/)?.[0], `${placement.length} 名学员`);
+  assert.deepEqual(adminNotices.slice(1).map(item => item.message.match(/\d+ 名学员/)?.[0]), ['1 名学员', '1 名学员']);
+  assert.equal(adminNotices[2].target.students[0].studentId, studentId);
 });

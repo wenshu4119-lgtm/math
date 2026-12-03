@@ -202,6 +202,7 @@
       button.disabled = true;
       try {
         await membership('/grant', { studentId: student.studentId, ...fields });
+        window.dispatchEvent?.(new Event('mrxu-workbench-update'));
         if (root.isConnected) await renderStudentMembership(root, student, message);
       } catch (error) { feedback.textContent = error.message; }
       finally { button.disabled = false; }

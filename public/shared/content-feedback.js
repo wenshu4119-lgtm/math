@@ -199,6 +199,7 @@
           fileName: `考前个人避坑手册${subjectKey ? '-' + SUBJECTS[subjectKey] : ''}.docx`
         });
         message.textContent = '手册已下载';
+        window.dispatchEvent?.(new Event('mrxu-workbench-update'));
       } catch (error) {
         message.textContent = error.message || '手册导出失败，请重试。';
       } finally {

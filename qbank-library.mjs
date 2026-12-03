@@ -527,9 +527,7 @@ export async function exportQbankPaper(env, body, options = {}) {
   const subjectLabel = scope.subjects.find(subject => subject.key === scope.subjectKey)?.short || scope.subjectKey;
   const { bytes, fileName, profileName } = await buildPaperDocument(env, { questions, stage: scope.stage, subjectLabel,
     studentAlias, paperId, origin, createdAt });
-  const r2Key = `downloads/${encodeURIComponent(userId)}/${fileId}.docx`;
-  await env.DOWNLOADS_BUCKET.put(r2Key, bytes, { httpMetadata: { contentType: DOCX_MIME },
-    customMetadata: { userId, fileType, fileName, paperId } });
+  const r2Key = options.privateStudentFileKey?.(fileId) || `downloads/${encodeURIComponent(userId)}/${fileId}.docx`;
   const fileStatement = options.membershipScope
     ? env.DB.prepare(`INSERT INTO user_download_files
         (file_id,user_id,profile_name,file_type,file_name,file_size,r2_key,membership_band,membership_subject)
@@ -538,14 +536,20 @@ export async function exportQbankPaper(env, body, options = {}) {
     : env.DB.prepare(`INSERT INTO user_download_files
         (file_id,user_id,profile_name,file_type,file_name,file_size,r2_key)
         VALUES (?,?,?,?,?,?,?)`).bind(fileId, userId, profileName, fileType, fileName, bytes.byteLength, r2Key);
+  let archive;
   try {
+    if (options.putPrivateStudentFile) await options.putPrivateStudentFile(env, r2Key, bytes);
+    else await env.DOWNLOADS_BUCKET.put(r2Key, bytes, { httpMetadata: { contentType: DOCX_MIME },
+      customMetadata: { userId, fileType, fileName, paperId } });
+    archive = await options.prepareArchive?.({ bytes, fileName, createdAt, stage: scope.stage, subject: scope.subjectKey });
     await env.DB.batch([
       fileStatement,
       env.DB.prepare(`INSERT INTO user_qbank_papers (paper_id,user_id,stage,subject,question_ids_json,created_at)
-        VALUES (?,?,?,?,?,?)`).bind(paperId, userId, scope.stage, scope.subjectKey, JSON.stringify(questionIds), createdAt)
+        VALUES (?,?,?,?,?,?)`).bind(paperId, userId, scope.stage, scope.subjectKey, JSON.stringify(questionIds), createdAt),
+      ...(archive ? [archive.statement] : [])
     ]);
   } catch (error) {
-    await env.DOWNLOADS_BUCKET.delete(r2Key).catch(() => {});
+    await Promise.allSettled([env.DOWNLOADS_BUCKET.delete(r2Key), ...(archive ? [archive.cleanup()] : [])]);
     throw error;
   }
   return {

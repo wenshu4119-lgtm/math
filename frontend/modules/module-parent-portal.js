@@ -238,6 +238,7 @@
       feedback.textContent = '正在识别试卷，请稍候…';
       try {
         await api().requestJson(path + '/upload?' + params, { method: 'POST', body, timeoutMs: 180000 });
+        window.dispatchEvent?.(new Event('mrxu-workbench-update'));
         form.reset();
         busy = false;
         await load();
@@ -308,9 +309,12 @@
       </header>
       ${ui.notice ? `<p role="status" class="notice-box">${esc(ui.notice)}</p>` : ''}
       ${ui.students?.length === 0 ? '<p>当前没有绑定孩子，可输入孩子账号中的六位绑定码。</p>' : reportMarkup(ui)}
-      ${!ui.demo && ui.selected ? archiveMarkup(!archived, gradeBand) : ''}
+      ${!ui.demo && ui.selected ? '<div data-workbench-archive></div>' + archiveMarkup(!archived, gradeBand) : ''}
       ${!ui.demo && !ui.students && !ui.busy ? '<button type="button" class="v2-btn v2-btn-sm" data-parent-retry>重新读取</button>' : ''}
     </section>`;
+    if (!ui.demo && ui.selected) {
+      ui.fileArchive = window.MingshiV2Components?.FileArchive?.mount(ui.root.querySelector('[data-workbench-archive]'), { studentId: ui.selected, previous: ui.fileArchive });
+    }
     mountDiagnosisArchive(ui.root.querySelector('[data-diagnosis-archive]'), { parent: true, studentId: ui.selected, gradeBand });
     ui.root.querySelector('[data-parent-bind]')?.addEventListener('click', () => openBindDialog(ui));
     ui.root.querySelector('[data-parent-member]')?.addEventListener('click', () => app()?.openMembership({ studentId: ui.selected }));
@@ -418,12 +422,26 @@
     }
     if (view?.owner !== owner || view.demo !== demo || !root.querySelector('[data-parent-portal]')) {
       view = { owner, demo, root, version: 0, report: demo ? demoData() : null };
-      if (!demo) { void loadStudents(view); return; }
+      if (!demo) { view.studentsRequest = loadStudents(view); return; }
     }
     view.root = root;
     draw(view);
   }
 
+  async function openArchive(fileId, studentId) {
+    const ui = view;
+    if (!ui || ui.demo || !isCurrent(ui)) return;
+    await ui.studentsRequest;
+    if (!isCurrent(ui) || !ui.students?.some(student => student.studentId === studentId)) return;
+    if (studentId !== ui.selected) {
+      ui.selected = studentId;
+      ui.report = null;
+      ui.notice = '';
+      await refreshReport(ui);
+    }
+    if (isCurrent(ui) && studentId === ui.selected) await window.MingshiV2Components?.FileArchive?.open(ui.fileArchive, fileId);
+  }
+
   window.MingshiV2Modules = window.MingshiV2Modules || {};
-  window.MingshiV2Modules.ModuleParentPortal = { render, archiveMarkup, mountDiagnosisArchive };
+  window.MingshiV2Modules.ModuleParentPortal = { render, archiveMarkup, mountDiagnosisArchive, openArchive };
 })();

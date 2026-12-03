@@ -4,6 +4,7 @@ import { JUNIOR_MATH_TEXTBOOK } from '../junior-math-textbook.mjs';
 import { DEFAULT_TRAFFIC_THRESHOLDS, findManualNodeById, getPublicCatalogPayload, SUBJECT_ORDER } from '../manual-catalog.mjs';
 import { QBANK_MOTHER_SQL, QBANK_USABLE_SQL } from '../qbank-library.mjs';
 import { deleteExamPhotos, readVisionFormData, recognizeExamPhotos, validateVisionImages } from './vision-ocr-api.mjs';
+import { archiveIndexStatement, canArchiveForStudent, prepareStudentFileArchive } from './student-file-archive.mjs';
 
 const DIAGNOSE = '/api/public/enrollment/diagnose';
 const CATALOG = '/api/public/enrollment/catalog';
@@ -618,46 +619,49 @@ async function unzipHandout(value) {
 
 async function saveDiagnosis(env, row) {
   const { diagId, claimTokenHash, deviceHash, imageKeys, subdomain, subjectKey, gradeLevel, createdAt,
-    recognizedItems, fourColorSummary, ownerStudentId, ownerParentId, expiresAt } = row;
+    recognizedItems, fourColorSummary, ownerStudentId, ownerRole, ownerAccountId, expiresAt, archives } = row;
   const recognizedJson = JSON.stringify(recognizedItems);
   const summaryJson = JSON.stringify(fourColorSummary);
-  const parentScope = ownerStudentId ? `AND EXISTS (SELECT 1 FROM parent_student_links l
+  const ownerScope = ownerRole === 'parent' ? `AND EXISTS (SELECT 1 FROM parent_student_links l
     JOIN users guardian ON guardian.id=l.parent_id AND guardian.role='parent' AND guardian.status='active'
     JOIN users learner ON learner.id=l.student_id AND learner.role='student' AND learner.status='active'
-    WHERE l.parent_id=? AND learner.student_id=?)` : '';
+    WHERE l.parent_id=? AND learner.student_id=?)`
+    : ownerRole === 'student' ? "AND EXISTS (SELECT 1 FROM users WHERE id=? AND student_id=? AND role='student' AND status='active')" : '';
   const db = env.DB;
   const save = db.prepare(`INSERT INTO exam_photo_diagnoses (diag_id, claim_token_hash, device_fingerprint, image_keys_json,
     subdomain, subject_key, grade_level, created_at, recognized_items_json, four_color_summary_json, trial_handout_json,
     claimed_user_id, claimed_at) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '{}', ?, ?
     WHERE EXISTS (SELECT 1 FROM enrollment_photo_attempts WHERE attempt_id = ? AND reserved_until = ? AND reserved_until >= ?)
-    ${parentScope}`)
+    ${ownerScope}`)
     .bind(diagId, claimTokenHash, deviceHash, JSON.stringify(imageKeys), subdomain, subjectKey, gradeLevel, createdAt,
       recognizedJson, summaryJson, ownerStudentId || null, ownerStudentId ? createdAt : null,
-      diagId, expiresAt, Date.now(), ...(ownerStudentId ? [ownerParentId, ownerStudentId] : []));
+      diagId, expiresAt, Date.now(), ...(ownerStudentId ? [ownerAccountId, ownerStudentId] : []));
   const charge = db.prepare(`UPDATE enrollment_photo_attempts SET reserved_until = NULL
     WHERE attempt_id = ? AND reserved_until = ? AND EXISTS (SELECT 1 FROM exam_photo_diagnoses WHERE diag_id = ?)`)
     .bind(diagId, expiresAt, diagId);
   const prune = db.prepare(`DELETE FROM enrollment_photo_attempts WHERE quota_day < date(?, '-2 days')`)
     .bind(shanghaiDate(Date.parse(createdAt)));
-  const [saved] = await db.batch([save, charge, prune]);
+  const [saved] = await db.batch([save, charge, prune, ...archives]);
   if (!saved.meta?.changes) {
     if (ownerStudentId) fail(403, 'student_not_assigned', '当前账号无权为该学员上传试卷。');
     fail(504, 'recognition_timeout', '网络波动或识图超时，请再试一次。');
   }
 }
 
-function diagnosisResponse(diagnosis, { quota, url, claimToken, selectedSubject, focus, remainingToday, ownerStudentId }) {
+function diagnosisResponse(diagnosis, { quota, url, claimToken, selectedSubject, focus, remainingToday, ownerStudentId, ownerRole }) {
   const { diagId, subdomain, subjectKey, createdAt, recognizedItems } = diagnosis;
   const focused = focus.length ? focusItems(recognizedItems, focus).map(item => item.itemId) : [];
   const payload = { ok: true, ...diagnosis, items: recognizedItems, focusItemIds: focused,
     remainingToday, quotaResetAt: quota.quotaResetAt, correctedSubject: subjectKey !== selectedSubject,
     registrationUrl: registrationUrl(subdomain, diagId), docxUrl: `${HANDOUT}?diagId=${diagId}` };
-  return ownerStudentId ? reply({ ...payload, claimedAt: createdAt,
-    docxUrl: '/api/parent/diagnoses?' + new URLSearchParams({ studentId: ownerStudentId, diagId, format: 'docx' }) })
-    : reply(payload, 200, claimCookie(url, diagId, claimToken));
+  if (!ownerStudentId) return reply(payload, 200, claimCookie(url, diagId, claimToken));
+  const params = new URLSearchParams({ diagId, format: 'docx' });
+  if (ownerRole === 'parent') params.set('studentId', ownerStudentId);
+  const archivePath = ownerRole === 'parent' ? '/api/parent/diagnoses' : ARCHIVE;
+  return reply({ ...payload, claimedAt: createdAt, docxUrl: archivePath + '?' + params });
 }
 
-async function diagnose(request, env, url, { ownerStudentId, ownerParentId } = {}) {
+async function diagnose(request, env, url, { ownerStudentId, ownerRole, ownerAccountId } = {}) {
   const body = await readBody(request, MAX_UPLOAD_BYTES, true);
   const selectedSubject = field(body.subjectKey) || 'math';
   const scope = resolveScope(url, body.subdomain || body.track, selectedSubject);
@@ -677,11 +681,11 @@ async function diagnose(request, env, url, { ownerStudentId, ownerParentId } = {
   const imageHashes = requestId ? await Promise.all(images.map(async image =>
     hex(await crypto.subtle.digest('SHA-256', image.bytes)))) : [];
   const replayKey = JSON.stringify([quota.deviceHash, requestId, scope.subdomain, selectedSubject, gradeLevel,
-    focus, ownerStudentId, ownerParentId, imageHashes]);
+    focus, ownerStudentId, ownerAccountId, imageHashes]);
   const diagId = `diag_${requestId ? (await quota.hash('diagnosis-id', replayKey)).slice(0, 32) : crypto.randomUUID().replace(/-/gu, '')}`;
   const claimToken = requestId ? await quota.hash('diagnosis-claim', replayKey) : hex(crypto.getRandomValues(new Uint8Array(32)).buffer);
   const claimTokenHash = await claimHash(claimToken);
-  const responseInfo = { quota, url, claimToken, selectedSubject, focus, ownerStudentId };
+  const responseInfo = { quota, url, claimToken, selectedSubject, focus, ownerStudentId, ownerRole };
   const replay = async () => {
     if (!requestId) return null;
     const row = await env.DB.prepare(`SELECT ${REPORT_FIELDS} FROM exam_photo_diagnoses
@@ -703,11 +707,12 @@ async function diagnose(request, env, url, { ownerStudentId, ownerParentId } = {
     throw error;
   }
   let imageKeys = [];
+  const storedFiles = [];
   const timeout = AbortSignal.timeout(RECOGNITION_TIMEOUT_MS);
   const signal = AbortSignal.any([request.signal, timeout]);
   try {
     const result = await recognizeExamPhotos({ env, ...scope, gradeLevel, images, diagId, allowedSubjectKeys,
-      archive: env.VISION_ARCHIVE_PHOTOS === 'true', signal });
+      archive: Boolean(ownerStudentId) || env.VISION_ARCHIVE_PHOTOS === 'true', signal });
     imageKeys = result.imageKeys;
     const unreadable = result.unreadableImageIndexes;
     if (unreadable.length) fail(422, 'unreadable_image',
@@ -717,9 +722,39 @@ async function diagnose(request, env, url, { ownerStudentId, ownerParentId } = {
     const createdAt = new Date(now).toISOString();
     const diagnosis = { diagId, subdomain: scope.subdomain, stage: scope.stage, subjectKey, gradeLevel, createdAt,
       recognizedItems, ...report };
+    const archives = [];
+    if (ownerStudentId) {
+      const stage = scope.subdomain === 'art' ? 'art_culture' : scope.stage;
+      const label = scope.subjects.find(subject => subject.key === subjectKey)?.short ||
+        SUBJECT_ORDER[scope.stage]?.find(subject => subject.key === subjectKey)?.short || subjectKey;
+      const date = shanghaiDate(now);
+      const common = { studentId: ownerStudentId, subject: subjectKey, stage, createdAt,
+        createdByRole: ownerRole, source: '拍卷自动生成', guard: {
+          sql: 'EXISTS (SELECT 1 FROM exam_photo_diagnoses WHERE diag_id=? AND claimed_user_id=?)',
+          args: [diagId, ownerStudentId]
+        } };
+      const trialHandout = await generateTrialHandout(env.DB, diagnosis, diagnosis.fourColorSummary, recognizedItems);
+      const reportForWord = { ...diagnosis, trialHandout };
+      for (const [part, category, labelSuffix] of [
+        ['summary', 'photo_diagnosis', '四色灯盘诊断摘要'],
+        ['practice', 'practice_paper', '同源巩固讲义']
+      ]) {
+        const file = await prepareStudentFileArchive(env, { ...common, category, title: label + ' · ' + labelSuffix + ' · ' + date,
+          bytes: buildDiagnosisDocx(reportForWord, part) });
+        storedFiles.push(file);
+        archives.push(file.statement);
+      }
+      const extensions = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+      for (const [index, r2Key] of imageKeys.entries()) {
+        const image = images[index];
+        archives.push(archiveIndexStatement(env.DB, { ...common,
+          id: crypto.randomUUID(), category: 'photo_diagnosis', title: label + ' · 批改原卷第 ' + (index + 1) + ' 页 · ' + date,
+          r2Key, fileExt: extensions[image.contentType], fileSize: image.bytes.byteLength }));
+      }
+    }
     signal.throwIfAborted();
     await saveDiagnosis(env, { ...diagnosis, imageKeys, claimTokenHash, deviceHash: quota.deviceHash,
-      ownerStudentId, ownerParentId, expiresAt });
+      ownerStudentId, ownerRole, ownerAccountId, expiresAt, archives });
     const remainingToday = await remainingAttempts(env.DB, quota).catch(() => null);
     return diagnosisResponse(diagnosis, { ...responseInfo, remainingToday });
   } catch (caught) {
@@ -727,7 +762,8 @@ async function diagnose(request, env, url, { ownerStudentId, ownerParentId } = {
     if (finished) return finished;
     await Promise.allSettled([
       env.DB.prepare('DELETE FROM enrollment_photo_attempts WHERE attempt_id = ? AND reserved_until = ?').bind(diagId, expiresAt).run(),
-      deleteExamPhotos(env, imageKeys)
+      deleteExamPhotos(env, imageKeys),
+      ...storedFiles.map(file => file.cleanup())
     ]);
     const error = signal.aborted ? Object.assign(new Error('网络波动或识图超时，请再试一次。'),
       { status: 504, code: 'recognition_timeout' }) : caught;
@@ -772,7 +808,7 @@ async function sampleDiagnosis(db, url) {
     docxUrl: `${HANDOUT}?sample=1&subdomain=${scope.subdomain}&subjectKey=${scope.subjectKey}` };
 }
 
-function writeReportDocx(report) {
+function buildDiagnosisDocx(report, part = 'combined') {
   const { fourColorSummary: summary, trialHandout } = report;
   const document = new DocxDocument();
   const addText = value => {
@@ -780,17 +816,21 @@ function writeReportDocx(report) {
       document.addParagraph(line);
     }
   };
-  document.addHeading(1, '四色考点过关表与薄弱点靶向提高讲义');
-  if (report.sample) document.addParagraph('样卷示例。分数仅用于展示诊断流程。');
-  const labels = { red: '红灯', yellow: '黄灯', green: '绿灯', gray: '灰灯' };
-  document.addParagraph(Object.entries(labels).map(([light, label]) => `${label} ${summary.counts?.[light] || 0} 个`).join('  ·  '));
-  for (const topic of summary.topics || []) {
-    document.addHeading(2, `${labels[topic.light]} · ${topic.title}`);
-    for (const reference of topic.textbookReferences || topic.textbookPages || []) addText(reference);
-    for (const reason of topic.lossReasons || topic.lossReason || []) addText(reason);
+  if (part !== 'practice') {
+    document.addHeading(1, part === 'summary' ? '四色灯盘诊断摘要' : '四色考点过关表与薄弱点靶向提高讲义');
+    if (report.sample) document.addParagraph('样卷示例。分数仅用于展示诊断流程。');
+    const labels = { red: '红灯', yellow: '黄灯', green: '绿灯', gray: '灰灯' };
+    document.addParagraph(Object.entries(labels).map(([light, label]) => `${label} ${summary.counts?.[light] || 0} 个`).join('  ·  '));
+    for (const topic of summary.topics || []) {
+      document.addHeading(2, `${labels[topic.light]} · ${topic.title}`);
+      for (const reference of topic.textbookReferences || topic.textbookPages || []) addText(reference);
+      for (const reason of topic.lossReasons || topic.lossReason || []) addText(reason);
+    }
   }
-  if (trialHandout.topics?.length) document.addHeading(1, trialHandout.title);
-  for (const topic of trialHandout.topics || []) {
+  const topics = part === 'summary' ? [] : trialHandout.topics || [];
+  if (part === 'practice' || topics.length) document.addHeading(1, part === 'practice' ? '同源巩固讲义' : trialHandout.title);
+  if (part === 'practice' && !topics.length) document.addParagraph('本次诊断暂无匹配的薄弱点巩固题目。');
+  for (const topic of topics) {
     document.addHeading(2, topic.title);
     for (const card of topic.knowledgeCards || []) {
       document.addHeading(3, card.title);
@@ -821,7 +861,11 @@ function writeReportDocx(report) {
       if (question.solutionDiagramSvg) document.addQuestionImage({ svg: question.solutionDiagramSvg, description: '解析图解' });
     }
   }
-  const bytes = document.toUint8Array();
+  return document.toUint8Array();
+}
+
+function writeReportDocx(report) {
+  const bytes = buildDiagnosisDocx(report);
   return new Response(bytes, { headers: {
     'Content-Type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     'Content-Disposition': `attachment; filename="diagnosis-handout.docx"; filename*=UTF-8''${encodeURIComponent('考点消灯-四色诊断与试用讲义.docx')}`,
@@ -1022,7 +1066,12 @@ export async function handleEnrollmentRequest(request, env, { identity = null, p
     if (!env.DB) fail(503, 'd1_not_configured', '诊断数据暂不可用，请稍后再试。');
     if (path === CATALOG) return await serveCatalog(env.DB, url);
     if (path === SAMPLE) return reply(await sampleDiagnosis(env.DB, url), 200, { 'Cache-Control': 'public, max-age=60' });
-    if (path === DIAGNOSE) return await diagnose(request, env, url, { ownerStudentId, ownerParentId: identity?.accountId });
+    if (path === DIAGNOSE) {
+      const ownedStudent = identity?.sessionAccount && canArchiveForStudent(identity) ? identity.studentId : undefined;
+      return await diagnose(request, env, url, { ownerStudentId: ownerStudentId || ownedStudent,
+        ownerRole: ownerStudentId ? 'parent' : ownedStudent ? 'student' : undefined,
+        ownerAccountId: ownerStudentId || ownedStudent ? identity?.accountId : undefined });
+    }
     if (path === HANDOUT) return await publicHandout(request, env.DB, url);
     if (path === TRIAL_HANDOUT) return await startTrialHandout(request, env.DB, url);
     if (path === SHARE) return reply(request.method === 'POST' ? await createReportShare(request, env, url, identity) : await readSharedReport(env, url));

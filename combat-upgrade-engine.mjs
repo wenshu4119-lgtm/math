@@ -417,6 +417,18 @@ const IN_PERSON_DISPATCH_FILTER = `(
     AND teacher_help_requests.subject_key = 'math')
 )`;
 
+export async function loadPendingDispatchStudents(db) {
+  const { results = [] } = await db.prepare(`
+    SELECT teacher_help_requests.student_id AS studentId,MAX(teacher_help_requests.updated_at) AS latest
+    FROM teacher_help_requests LEFT JOIN users u ON u.student_id=teacher_help_requests.student_id
+    WHERE teacher_help_requests.need_teacher=1 AND teacher_help_requests.status='pending'
+      AND ${IN_PERSON_DISPATCH_FILTER}
+      AND (u.id IS NULL OR u.status='active')
+    GROUP BY teacher_help_requests.student_id
+  `).all();
+  return results;
+}
+
 function dispatchCategoryFilter(raw) {
   const category = raw && raw !== 'all' ? normalizeUserScene(raw) : '';
   if (raw && raw !== 'all' && !category) throw Object.assign(new Error('请选择有效的学员类别。'), { status:400 });

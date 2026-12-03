@@ -499,6 +499,7 @@
     shell.dataset.juniorBridge = String(Boolean(bridge));
 
     window.MingshiV2Components.TopNav.render($('v2TopNavRoot'), state);
+    window.MingshiV2Components.WorkbenchNotices?.render($('v2WorkbenchNoticeRoot'), session, state);
     window.MingshiV2Components.StatusBar.render($('v2StatusBarRoot'), state);
     renderLagBanner(state);
     $('v2GuestFooter')?.classList.toggle('hidden', layout !== 'landing');

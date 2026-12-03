@@ -504,7 +504,7 @@
     return requestJson(`/api/v1/cloud/student?studentId=${encodeURIComponent(studentId)}`, { timeoutMs: 8000 });
   }
 
-  async function downloadBinaryDocx(url, { method = 'GET', body = null, fileName = '学习讲义.docx' } = {}) {
+  async function downloadBinaryFile(url, { method = 'GET', body = null, fileName = '学习讲义.docx', feature = '下载 Word 讲义' } = {}) {
     const res = await fetch(url, {
       method,
       headers: buildHeaders(),
@@ -513,7 +513,7 @@
     });
     if (!res.ok) {
       const errData = await res.json().catch(() => ({}));
-      if (res.status === 403) openMembershipForError(errData, { includeFree: true, feature: '下载 Word 讲义' });
+      if (res.status === 403) openMembershipForError(errData, { includeFree: true, feature });
       throw new Error(errData.message || errData.error || `导出失败 (${res.status})`);
     }
     const blob = await res.blob();
@@ -546,7 +546,7 @@
   }
 
   async function downloadGuestSampleDocx(subjectKey = 'math', stage = 'senior', targetScoreTier = 400) {
-    return await downloadBinaryDocx('/api/v1/combat/guest/sample-handout-docx', {
+    return await downloadBinaryFile('/api/v1/combat/guest/sample-handout-docx', {
       method: 'POST',
       body: { subjectKey, stage, targetScoreTier },
       fileName: `示例九维母题讲义_${subjectKey}.docx`
@@ -594,7 +594,7 @@
   }
 
   async function downloadDispatchDocx(dispatchId, fileName = '面授攻坚讲义.docx') {
-    return await downloadBinaryDocx(`/api/v1/combat/dispatch-handout/${encodeURIComponent(dispatchId)}/docx`, {
+    return await downloadBinaryFile(`/api/v1/combat/dispatch-handout/${encodeURIComponent(dispatchId)}/docx`, {
       method: 'GET',
       fileName
     });
@@ -691,7 +691,7 @@
   }
 
   async function downloadLessonDocument(path, payload, fileName) {
-    const result = await downloadBinaryDocx(path, { method: 'POST', body: payload, fileName });
+    const result = await downloadBinaryFile(path, { method: 'POST', body: payload, fileName });
     window.MingshiDownloads?.refreshList?.({ silent: true });
     return result;
   }
@@ -709,7 +709,7 @@
   }
 
   async function downloadSceneHandout(payload, fileName) {
-    const result = await downloadBinaryDocx('/api/v1/combat/scene-handout/docx', {
+    const result = await downloadBinaryFile('/api/v1/combat/scene-handout/docx', {
       method: 'POST',
       body: payload,
       fileName
@@ -740,7 +740,8 @@
     logout,
     requestJson,
     openMembershipForError,
-    downloadBinaryDocx,
+    downloadBinaryDocx: downloadBinaryFile,
+    downloadBinaryFile,
     loadBootstrapCatalog,
     fetchNodeQuestions,
     verifyHandwriting,

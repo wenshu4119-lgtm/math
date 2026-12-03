@@ -1,20 +1,27 @@
 import { QBANK_USABLE_SQL } from './qbank-library.mjs';
 
+const active = `NOT EXISTS (SELECT 1 FROM rbac_accounts a
+  WHERE a.student_id=s.student_id AND a.role='student' AND a.active=0)`;
+const identity = `s.student_id AS studentId,s.display_alias AS studentAlias,s.stage`;
+const placementQuery = `SELECT ${identity} FROM student_profiles s WHERE (
+  EXISTS (SELECT 1 FROM users u WHERE u.student_id=s.student_id AND u.role='student' AND u.status='active' AND u.id IS NOT NULL)
+  OR (${active} AND NOT EXISTS (SELECT 1 FROM users u WHERE u.student_id=s.student_id AND u.id IS NOT NULL)
+    AND EXISTS (SELECT 1 FROM rbac_accounts a WHERE a.student_id=s.student_id AND a.role='student' AND a.active=1)))
+  AND NOT EXISTS (SELECT 1 FROM user_subject_plans p WHERE p.user_id=s.student_id)
+  ORDER BY s.updated_at DESC`;
+
+export async function loadAdminPlacementQueue(db) {
+  const { results = [] } = await db.prepare(placementQuery).all();
+  return results;
+}
+
 export async function loadAdminWorkbench(db, now = Date.now()) {
   const today = new Date(now + 8 * 3600000).toISOString().slice(0, 10);
   const monday = new Date(today);
   monday.setUTCDate(monday.getUTCDate() - (monday.getUTCDay() + 6) % 7);
   const weekStart = monday.toISOString().slice(0, 10);
-  const active = `NOT EXISTS (SELECT 1 FROM rbac_accounts a
-    WHERE a.student_id=s.student_id AND a.role='student' AND a.active=0)`;
-  const identity = `s.student_id AS studentId,s.display_alias AS studentAlias,s.stage`;
   const queries = [
-    db.prepare(`SELECT ${identity} FROM student_profiles s WHERE (
-      EXISTS (SELECT 1 FROM users u WHERE u.student_id=s.student_id AND u.role='student' AND u.status='active' AND u.id IS NOT NULL)
-      OR (${active} AND NOT EXISTS (SELECT 1 FROM users u WHERE u.student_id=s.student_id AND u.id IS NOT NULL)
-        AND EXISTS (SELECT 1 FROM rbac_accounts a WHERE a.student_id=s.student_id AND a.role='student' AND a.active=1)))
-      AND NOT EXISTS (SELECT 1 FROM user_subject_plans p WHERE p.user_id=s.student_id)
-      ORDER BY s.updated_at DESC`),
+    db.prepare(placementQuery),
     db.prepare(`SELECT ${identity},l.lesson_id AS lessonId,l.subject AS subjectKey,l.lesson_number AS lessonNumber,
       t.display_name AS teacherName FROM user_lesson_plans l
       JOIN student_profiles s ON s.student_id=l.user_id

@@ -242,7 +242,9 @@
   }
 
   function render(root, state) {
-    const key = [state.studentId, state.sceneCategory, state.scenePreview].join(':');
+    const account = app().getSession();
+    const showArchives = !state.scenePreview && account?.role === 'student' && !account.trial;
+    const key = [account?.accountId, state.studentId, state.sceneCategory, state.scenePreview].join(':');
     if (view?.key !== key || view.root !== root) view = { key, root, stage: state.stage === 'junior' ? 'junior' : 'senior',
       subject: state.selectedSubject || 'math', light: 'all', page: 0, sequence: 0, practiceLabel: '正在读取刷题进度…', recitationLabel: '正在读取背诵进度…' };
     const ui = view;
@@ -282,6 +284,7 @@
         <div data-student-matrix></div>
         <div class="workbench-subject-row" data-student-subjects></div>
       </section>
+      ${showArchives ? '<div data-workbench-archive></div>' : ''}
       ${state.scenePreview ? '' : '<section class="workbench-card workbench-diagnoses" data-student-diagnoses></section>'}
       <div data-student-task tabindex="-1"></div>
     </section>`;
@@ -343,6 +346,7 @@
       app().navigateModule('exam', { examSubTab: 'targeted' });
     }));
     mountMatrix(root, ui, state);
+    if (showArchives) ui.fileArchive = window.MingshiV2Components.FileArchive?.mount(root.querySelector('[data-workbench-archive]'), { previous: ui.fileArchive });
     mountDiagnosisArchive(ui);
     const filter = root.querySelector('[data-student-subjects]');
     function drawFilters() {
@@ -369,8 +373,15 @@
     refreshMetrics(ui, state, !previousTask);
   }
 
+  async function openArchive(fileId, studentId) {
+    const account = app().getSession();
+    if (account?.role === 'student' && (!studentId || account.studentId === studentId) && view?.fileArchive?.isConnected) {
+      await window.MingshiV2Components.FileArchive?.open(view.fileArchive, fileId);
+    }
+  }
+
   window.MingshiV2Modules = window.MingshiV2Modules || {};
-  window.MingshiV2Modules.ModuleStudentDashboard = { render, unmount: () => {
+  window.MingshiV2Modules.ModuleStudentDashboard = { render, openArchive, unmount: () => {
     if (nodeDrawer?.open) window.WYJMotion.closeDrawer(nodeDrawer);
     if (diagnosisDrawer?.open) window.WYJMotion.closeDrawer(diagnosisDrawer);
   } };

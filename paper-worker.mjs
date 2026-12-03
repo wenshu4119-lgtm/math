@@ -226,7 +226,7 @@ import {
   listRoleStudents as listParentStudents, requireRoleStudent as requireParentStudent
 } from './rbac-account-store.mjs';
 import { buildTeacherLesson, confirmTeacherLesson, loadTeacherRoster, loadTeacherStudent, recordTeacherAcceptance,
-  recordTeacherFeedback, teacherBurstWord, teacherLessonWord } from './teacher-portal.mjs';
+  recordTeacherFeedback, teacherBurstWord, teacherLessonWord, markTeacherLessonViewed } from './teacher-portal.mjs';
 import { accountRoleDenied, bindParentAccount, cookieSession, guardUnifiedApi, guardWorkspace,
   handleUnifiedAccountApi, unifiedMembershipRequired } from './src/unified-account-api.mjs';
 import { getTeacherClassroomLights, getTeacherLessonOutcomes } from './teacher-classroom-store.mjs';
@@ -237,11 +237,15 @@ import {
   getKnowledgeViewer, listKnowledgeCards, writeKnowledgeState
 } from './knowledge-hub.mjs';
 import { loadAdminWorkbench } from './admin-workbench.mjs';
+import { loadWorkbenchNotices } from './workbench-notices.mjs';
 import { handleDeepTutorQa, isDeepTutorStaffRead } from './src/deeptutor-qa-api.mjs';
 import { handleContentFeedback, isContentFeedbackPath } from './src/content-feedback.mjs';
 import { serveEnrollmentPage } from './src/enrollment-page.mjs';
 import { GLOBAL_SEARCH_PATHS, handleGlobalSearch } from './src/global-search.mjs';
 import * as enrollmentApi from './src/enrollment-api.mjs';
+import { archiveStudentFile, canArchiveForStudent, handleStudentFileArchive, isPrivateStudentFileKey,
+  isStudentFileArchivePath, prepareStudentFileArchive, privateStudentFileKey, putPrivateStudentFile,
+  readPrivateStudentFile } from './src/student-file-archive.mjs';
 import { getMembershipAccess, handleMembershipRequest, isMembershipProtectedRoute, isRegisteredStudentToken,
   membershipAllows, membershipRequired, membershipSubjectKeys, resolveRegisteredStudent } from './src/membership-api.mjs';
 import {
@@ -658,18 +662,27 @@ function insertDownload(db, { fileId, userId, profileName, fileType, fileName, f
     fileSize, r2Key, ...(membershipScope ? [membershipScope.band, membershipScope.subject] : []));
 }
 
-async function archiveSceneDocx(env, { studentId, studentAlias, docx, fileType = 'scene_handout', membershipScope }) {
-  if (!env.DOWNLOADS_BUCKET) return;
+async function archiveSceneDocx(env, { studentId, studentAlias, docx, fileType = 'scene_handout', membershipScope, cabinetFile }) {
+  if (!env.DOWNLOADS_BUCKET && !cabinetFile) return;
   const fileId = `dl_${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`;
-  const r2Key = `downloads/${studentId}/${fileId}.docx`;
-  await env.DOWNLOADS_BUCKET.put(r2Key, docx.bytes, {
+  const protectedFile = fileType === ART_LESSON1_KICKOFF_TYPE;
+  const r2Key = protectedFile ? privateStudentFileKey(fileId) : `downloads/${studentId}/${fileId}.docx`;
+  if (protectedFile) await putPrivateStudentFile(env, r2Key, docx.bytes);
+  else await env.DOWNLOADS_BUCKET.put(r2Key, docx.bytes, {
     httpMetadata: { contentType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }
   });
+  let archive;
   try {
-    await insertDownload(env.DB, { fileId, userId: studentId, profileName: studentAlias || '', fileType,
-      fileName: docx.fileName, fileSize: docx.bytes.byteLength, r2Key, membershipScope }).run();
+    const download = insertDownload(env.DB, { fileId, userId: studentId, profileName: studentAlias || '', fileType,
+      fileName: docx.fileName, fileSize: docx.bytes.byteLength, r2Key, membershipScope });
+    if (cabinetFile) {
+      archive = await prepareStudentFileArchive(env, { ...docx, ...cabinetFile });
+      await env.DB.batch([download, archive.statement]);
+    } else {
+      await download.run();
+    }
   } catch (err) {
-    await env.DOWNLOADS_BUCKET.delete(r2Key).catch(() => {});
+    await Promise.allSettled([env.DOWNLOADS_BUCKET.delete(r2Key), ...(archive ? [archive.cleanup()] : [])]);
     throw err;
   }
 }
@@ -889,8 +902,9 @@ const KNOWLEDGE_STATE_PATH = '/api/v1/knowledge/state';
 
 function allowedIsolatedRoleApi(role, path, method) {
   return path.startsWith(`/api/${role}/`) ||
+    (method === 'GET' && path === '/api/workbench/notices') ||
     (method === 'POST' && path === '/api/v1/auth/verify') ||
-    (method === 'GET' && KNOWLEDGE_READ_ROUTES.has(path)) ||
+    (method === 'GET' && (KNOWLEDGE_READ_ROUTES.has(path) || isStudentFileArchivePath(path))) ||
     (role === 'teacher' && isDeepTutorStaffRead(path, method)) ||
     (role === 'teacher' && ((method === 'GET' && path === '/api/v1/downloads/kickoff-options') ||
       (method === 'POST' && (path === '/api/v1/downloads/generate' || path === KNOWLEDGE_STATE_PATH)))) ||
@@ -3733,7 +3747,7 @@ async function handleApiV1(request, env, url) {
       fileType: r.file_type,
       fileName: r.file_name,
       fileSize: Number(r.file_size || 0),
-      r2Key: r.r2_key,
+      ...(!isPrivateStudentFileKey(r.r2_key) ? { r2Key: r.r2_key } : {}),
       createdAt: r.created_at,
       downloadUrl: `/api/v1/downloads/file/${encodeURIComponent(r.file_id)}?userId=${encodeURIComponent(uid || r.user_id)}`
     });
@@ -4028,8 +4042,9 @@ async function handleApiV1(request, env, url) {
       }
 
       const fileId = `dl_${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`;
-      const r2Key = `downloads/${userId}/${fileId}.docx`;
-      await env.DOWNLOADS_BUCKET.put(r2Key, built.bytes, {
+      const r2Key = isKickoff ? privateStudentFileKey(fileId) : `downloads/${userId}/${fileId}.docx`;
+      if (isKickoff) await putPrivateStudentFile(env, r2Key, built.bytes);
+      else await env.DOWNLOADS_BUCKET.put(r2Key, built.bytes, {
         httpMetadata: {
           contentType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
         },
@@ -4060,7 +4075,7 @@ async function handleApiV1(request, env, url) {
           fileType: built.fileType || docType,
           fileName: built.fileName,
           fileSize: built.bytes.byteLength,
-          r2Key,
+          ...(!isKickoff ? { r2Key } : {}),
           createdAt: new Date().toISOString(),
           downloadUrl: `/api/v1/downloads/file/${encodeURIComponent(fileId)}?userId=${encodeURIComponent(userId)}`
         }
@@ -4102,9 +4117,11 @@ async function handleApiV1(request, env, url) {
         if (!env.DOWNLOADS_BUCKET) return reply({ error: 'r2_not_configured' }, 503);
         const obj = await env.DOWNLOADS_BUCKET.get(row.r2_key);
         if (!obj) return reply({ error: 'r2_object_missing', message: '云端文件实体已不存在。' }, 404);
-        const payloadBody = obj.body !== undefined
-          ? obj.body
+        const protectedFile = isPrivateStudentFileKey(row.r2_key);
+        const payloadBody = protectedFile ? await readPrivateStudentFile(env, row.r2_key, obj)
+          : obj.body !== undefined ? obj.body
           : (typeof obj.arrayBuffer === 'function' ? await obj.arrayBuffer() : obj);
+        const contentLength = protectedFile ? payloadBody.byteLength : obj.size || row.file_size;
         const encoded = encodeURIComponent(row.file_name || 'document.docx');
         const asciiName = String(row.file_name || 'mingshi-document.docx').replace(/[^\x20-\x7E]/g, '_') || 'mingshi-document.docx';
         return new Response(payloadBody, {
@@ -4112,7 +4129,7 @@ async function handleApiV1(request, env, url) {
           headers: {
             'Content-Type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
             'Content-Disposition': `attachment; filename="${asciiName.replace(/"/g, '')}"; filename*=UTF-8''${encoded}`,
-            ...((obj.size || row.file_size) ? { 'Content-Length': String(obj.size || row.file_size) } : {}),
+            ...(contentLength ? { 'Content-Length': String(contentLength) } : {}),
             'Cache-Control': 'private, no-store',
             'X-Content-Type-Options': 'nosniff'
           }
@@ -4357,18 +4374,17 @@ async function handleApiV1(request, env, url) {
       const nodeFilter = scope.allowedNodeIds ? ' AND manual_node_id IN (SELECT value FROM json_each(?))' : '';
       const nodeBindings = scope.allowedNodeIds ? [JSON.stringify(scope.allowedNodeIds)] : [];
       const { results: originals } = await env.DB.prepare(
-        `SELECT q_id, manual_node_id, variant_of_id FROM question_bank
-           WHERE stage = ? AND subject_key = ? AND q_id IN (SELECT value FROM json_each(?))${nodeFilter}`
+        `SELECT q_id, manual_node_id, variant_of_id FROM question_bank q
+           WHERE stage = ? AND subject_key = ? AND ${QBANK_USABLE_SQL} AND q_id IN (SELECT value FROM json_each(?))${nodeFilter}`
       ).bind(stage, subjectKey, JSON.stringify(ids), ...nodeBindings).all();
       const used = new Set(ids);
       const questions = [];
       const missingSources = ids.filter(id => !originals.some(row => row.q_id === id));
       for (const original of originals) {
         const { results } = await env.DB.prepare(
-          `SELECT q_id FROM question_bank
+          `SELECT q_id FROM question_bank q
             WHERE stage = ? AND subject_key = ? AND length(trim(COALESCE(stem_text, ''))) > 7
-              AND length(trim(COALESCE(answer_text, ''))) > 0
-              AND COALESCE(review_status, 'unreviewed') NOT IN ('discarded','invalid_incomplete','invalid_listening')
+              AND ${QBANK_USABLE_SQL}
               AND (variant_of_id = ? OR q_id = ? OR (manual_node_id <> '' AND manual_node_id = ?)
                    OR (variant_of_id <> '' AND variant_of_id = ?))${nodeFilter}
             ORDER BY CASE WHEN variant_of_id = ? THEN 0 ELSE 1 END, q_id LIMIT 16`
@@ -4381,10 +4397,24 @@ async function handleApiV1(request, env, url) {
       }
       const hydrated = await hydrateTaskQuestions(env.DB, questions.map(row => row.q_id));
       const byId = new Map(hydrated.map(question => [question.qId, question]));
-      return reply({ ok: true, missingSources, questions: questions.flatMap(row => {
+      const practiceQuestions = questions.flatMap(row => {
         const question = byId.get(row.q_id);
         return question ? [{ ...question, sourceQId: row.sourceQId }] : [];
-      }) });
+      });
+      if (practiceQuestions.length && canArchiveForStudent(identity)) {
+        const title = (SUBJECT_LABELS[subjectKey] || subjectKey) + ' · 同源变式巩固卷';
+        const docx = buildGenericDocx({ title, profileName: account.studentAlias || '学员',
+          sections: practiceQuestions.map((question, index) => ({
+            heading: '第 ' + (index + 1) + ' 题',
+            paragraphs: [question.stem, ...(Array.isArray(question.options) ? question.options.map(option =>
+              typeof option === 'string' ? option : [option.label, option.text].filter(Boolean).join(' ')) : []),
+            '作答：________________________']
+          })).concat({ heading: '参考答案', paragraphs: practiceQuestions.map((question, index) =>
+            (index + 1) + '. ' + (question.answer || '见题库解析')) }) });
+        await archiveStudentFile(env, { ...docx, title, studentId: identity.studentId, subject: subjectKey, stage: scope.stage || stage,
+          category: 'practice_paper', createdByRole: 'student', source: '同源练习生成' });
+      }
+      return reply({ ok: true, missingSources, questions: practiceQuestions });
     }
 
     // 4. 五科挖空背诵包（会员无限次，访客预览3条）
@@ -10003,7 +10033,12 @@ async function handleQbank(request, env, url) {
       const { wrongQuestions } = await getQbankStats(env.DB, { ...options, stage: scope.bankStage || 'senior', subject: subjectKey });
       const questions = wrongQuestions.filter(question => subjectKey !== 'en' ||
         (!/听力|听说考试|\blistening\b/i.test(question.questionType) && !String(question.nodeId).startsWith('senior_en_c26'))).slice(0, 120);
-      return replyDocx(buildQbankPitfallHandbook({ questions, stage, subjectKey, studentAlias: actor.studentAlias }));
+      const docx = buildQbankPitfallHandbook({ questions, stage, subjectKey, studentAlias: actor.studentAlias });
+      if (canArchiveForStudent(identity)) {
+        await archiveStudentFile(env, { ...docx, studentId: identity.studentId, subject: subjectKey, stage,
+          category: 'pitfall_handbook', createdByRole: 'student', source: '学员导出' });
+      }
+      return replyDocx(docx);
     }
     case 'GET /api/qbank/paper':
       if (!actor.userId) return qbankAccessRequired(identity);
@@ -10019,7 +10054,11 @@ async function handleQbank(request, env, url) {
       const body = await readJsonBody(request, MAX_SMALL_JSON);
       assertScope(body);
       const selected = qbankScope(actor, scopedPlan ? { ...body, stage: stageFor(body) } : body);
-      return reply(await exportQbankPaper(env, selected.params, { ...practiceOptions(selected),
+      const prepareArchive = canArchiveForStudent(identity) ? file => prepareStudentFileArchive(env, {
+        ...file, studentId: identity.studentId, category: 'practice_paper', createdByRole: 'student', source: '学员导出'
+      }) : null;
+      return reply(await exportQbankPaper(env, selected.params, { ...practiceOptions(selected), prepareArchive,
+        ...(prepareArchive ? { privateStudentFileKey, putPrivateStudentFile } : {}),
         membershipScope: scopedPlan ? { band: selected.params.stage, subject: selected.params.subjectKey } : null, origin:url.origin }));
     }
     case 'POST /api/qbank/submit': {
@@ -10133,7 +10172,8 @@ async function handleTeacherPortal(request, env, url) {
       }
       case 'GET /api/teacher/lesson/preview': {
         const lessonId = url.searchParams.get('lessonId');
-        const { handout, lesson, artKickoff } = await buildTeacherLesson(env.DB, actor, studentId, lessonId);
+        const { handout, lesson, row, artKickoff } = await buildTeacherLesson(env.DB, actor, studentId, lessonId);
+        await markTeacherLessonViewed(env.DB, actor, row);
         return reply({ ok: true, handout, lesson: { lessonId, status: lesson.status, completedAt: lesson.completedAt },
           artKickoff,
           latestOutcomes: await getTeacherLessonOutcomes(env.DB, studentId, lessonId) });
@@ -10152,7 +10192,9 @@ async function handleTeacherPortal(request, env, url) {
     case 'POST /api/teacher/lesson/kickoff/docx': {
       const handout = await buildArtLesson1Kickoff(env.DB, actor, { studentId, subjectKey, lessonId });
       const docx = buildArtLesson1KickoffDocx({ handout });
-      await archiveSceneDocx(env, { studentId: actor.studentId, studentAlias: docx.profileName, docx, fileType: ART_LESSON1_KICKOFF_TYPE });
+      await archiveSceneDocx(env, { studentId: actor.studentId, studentAlias: docx.profileName, docx, fileType: ART_LESSON1_KICKOFF_TYPE,
+        cabinetFile: { studentId, subject: subjectKey, stage: 'art_culture', category: 'lesson_handout',
+          createdByRole: 'teacher', source: '授课老师派发' } });
       return replyDocx(docx);
     }
     case 'POST /api/teacher/lesson/docx':
@@ -10160,6 +10202,9 @@ async function handleTeacherPortal(request, env, url) {
       const burst = route.includes('/burst/');
       const docx = burst ? await teacherBurstWord(env.DB, actor, studentId, subjectKey, nodeIds)
         : await teacherLessonWord(env.DB, actor, studentId, lessonId);
+      await archiveStudentFile(env, { ...docx, studentId, subject: docx.subjectKey, stage: docx.stage,
+        category: 'lesson_handout', createdByRole: 'teacher', source: '授课老师派发' });
+      if (docx.row) await markTeacherLessonViewed(env.DB, actor, docx.row);
       return replyDocx(docx);
     }
     default: return reply({ error: 'teacher_route_not_found' }, 404);
@@ -10262,7 +10307,7 @@ export default {
     if (enrollmentAccountMethod || ENROLLMENT_PUBLIC_PATHS.has(url.pathname)) {
       try {
         const canResolveIdentity = enrollmentAccountMethod === request.method ||
-          (url.pathname === '/api/public/enrollment/share' && request.method === 'POST');
+          (['/api/public/enrollment/share', '/api/public/enrollment/diagnose'].includes(url.pathname) && request.method === 'POST');
         const identity = canResolveIdentity && sameOrigin(request, url)
           ? await resolveAccessIdentity(request, env, url)
           : null;
@@ -10281,6 +10326,25 @@ export default {
       if (actor && ['teacher','parent'].includes(actor.role) && !allowedIsolatedRoleApi(actor.role, url.pathname, request.method)) {
         return reply({ error: 'role_not_allowed', message: '当前角色无权访问该接口。' }, 403);
       }
+    }
+
+    if (url.pathname === '/api/workbench/notices') {
+      if (request.method !== 'GET') return reply({ error: 'method_not_allowed' }, 405, { Allow: 'GET' });
+      if (!env.DB) return reply({ error: 'd1_not_configured' }, 503);
+      try {
+        const actor = await resolveAccessIdentity(request, env, url);
+        if (!actor) return reply({ error: 'login_required' }, 401);
+        const notices = await loadWorkbenchNotices(env.DB, actor);
+        return notices ? reply(notices) : reply({ error: 'role_not_allowed' }, 403);
+      } catch (error) {
+        if (error.status) return reply({ error: error.code, message: error.message }, error.status);
+        console.error('Workbench notices unavailable', error?.name || 'Error', error?.message || '');
+        return reply({ error: 'workbench_notices_unavailable' }, 503);
+      }
+    }
+
+    if (isStudentFileArchivePath(url.pathname)) {
+      return handleStudentFileArchive(request, env, url, { resolveAccessIdentity, reply });
     }
 
     if (url.pathname.startsWith('/api/teacher/')) {

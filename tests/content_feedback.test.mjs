@@ -21,7 +21,7 @@ async function fixture(t) {
   const sqlite = new DatabaseSync(':memory:');
   t.after(() => sqlite.close());
   for (const path of ['schema.sql', 'migrations/20261204_four_role_accounts.sql',
-    'migrations/20261217_content_feedback.sql', 'migrations/20261217_content_feedback.sql']) {
+    'migrations/20261217_content_feedback.sql', 'migrations/20261217_content_feedback.sql', 'migrations/20261220_student_file_archives.sql']) {
     sqlite.exec(load(path));
   }
   const DB = {
@@ -67,12 +67,14 @@ async function fixture(t) {
       ('audio_204','senior','en','senior_en_c36_i1','基础','选择','听录音后选择正确的回答。',
       'A','播放后继续','hashen','sigen','approved');`);
 
+  const objects = new Map();
+  const DOWNLOADS_BUCKET = { put: async (key, bytes) => objects.set(key, bytes), delete: async key => objects.delete(key) };
   function call(path, { code, cookie, body, method = body ? 'POST' : 'GET', origin = SITE, base = SITE } = {}) {
     return worker.fetch(new Request(base + path, {
       method, headers: { Origin: origin, ...(code ? { 'X-Paper-Access-Code': code } : {}), ...(cookie ? { Cookie: cookie } : {}),
         ...(body ? { 'Content-Type': 'application/json' } : {}) },
       ...(body ? { body: JSON.stringify(body) } : {})
-    }), { DB, ADMIN_ACCESS_CODE: ADMIN, RBAC_STRICT_ACCOUNTS: 'true' });
+    }), { DB, ADMIN_ACCESS_CODE: ADMIN, RBAC_STRICT_ACCOUNTS: 'true', VISION_PHOTO_SECRET: 'test-only-content-archive', DOWNLOADS_BUCKET });
   }
   const put = (actor, target, value, extra = {}) => call(NOTE, {
     code: actor.accessCode, method: 'PUT', body: { ...target, noteText: value, ...extra }
