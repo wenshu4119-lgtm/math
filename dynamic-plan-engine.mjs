@@ -789,19 +789,29 @@ function buildRecommendation(goal, pools, capacity, maximum) {
 }
 
 function deliveryForTarget(goal,pools,dates,studyMode,input,greens) {
+  const artIntensiveSingle = (input.artSingle || goal.stage === 'art_culture') &&
+    goal.subject !== 'all' && input.learningAbility === 'intensive';
+  const withinLevel = unit => !artIntensiveSingle || unit.difficultyTier <= 3;
   const cohorts = pools.map(pool => {
-    const credits = pool.units.filter(unit => unit.isGreen);
+    const credits = pool.units.filter(unit => unit.isGreen && withinLevel(unit));
     const remainingGain = Math.max(0,pool.subject.requiredGain-sum(credits.map(unit => unit.scoreGain)));
-    return {...pool,subject:{...pool.subject,requiredGain:remainingGain},units:pool.units.filter(unit => !unit.isGreen)};
+    return {...pool,subject:{...pool.subject,requiredGain:remainingGain},
+      units:pool.units.filter(unit => !unit.isGreen && withinLevel(unit))};
   });
   const topics = selectDeliveryTopics(cohorts, { stage: goal.stage,
-    learningAbility: input.learningAbility, greenNodeIds: [...greens, ...(input.prerequisiteGreenNodeIds || [])] });
+    learningAbility: input.learningAbility, greenNodeIds: [...greens, ...(input.prerequisiteGreenNodeIds || [])],
+    maxDifficultyTier: artIntensiveSingle ? 3 : undefined });
   const selected = topics?.selected ?? chooseRequired(cohorts,Number.MAX_SAFE_INTEGER).picked;
+  const minimumEstimate = artIntensiveSingle && !selected.length;
+  if (minimumEstimate) {
+    const first = cohorts[0].units[0] || cohorts[0].catalogueNodes.filter(node => !node.isGreen && node.slotId && withinLevel(node)).sort(compareCheap)[0];
+    if (first) selected.push({...first,scoreGain:Math.min(goal.subjects[0].requiredGain,first.scoreGain || .1)});
+  }
   const subjectPlans = describeSubjects(pools,selected,Number.MAX_SAFE_INTEGER,{strategicMath:true}).map(lane => ({...lane,bufferedTargetScore:lane.targetScore}));
   const result = buildScoreDelivery({goal,selected,subjectPlans,calendar:dates,studyMode,options:{
     taskPrefix:String(input.profileId || 'draft'),recitationBySubject:input.recitationBySubject,
     chineseQuestionBank:input.coverageBySubject?.cn,
-    topicProfiles:topics?.bySubject,learningAbility:input.learningAbility
+    topicProfiles:topics?.bySubject,learningAbility:input.learningAbility,artIntensiveSingle,minimumEstimate
   }});
   const baselineGreenNodeIds = [...new Set([...greens,...pools.flatMap(pool => pool.catalogueNodes.filter(node => node.isGreen).map(node => node.nodeId))])];
   return {...goal,...dates,...result,studyMode,bufferPct:0,bufferedTargetScore:goal.targetScore,

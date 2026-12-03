@@ -218,7 +218,7 @@ import { buildClozeForRecitationItem, enrichAndOrderRecitationEntry } from './ar
 import { loadOfflineRecitationPack, syncOfflineRecitation } from './src/offline-recitation.mjs';
 import { getPresetRecitation,withExplicitRecitationFields } from './preset-recitation.mjs';
 import { generateDynamicStudyPlan, getDynamicStudyPlan, adjustDynamicStudyPlan, completeDynamicPlanActivity,
-  getDynamicPlanLesson, completeDynamicPlanLesson, getAssignedPlanRecitations, readLockedTargetScore } from './dynamic-plan-store.mjs';
+  getDynamicPlanLesson, completeDynamicPlanLesson, getAssignedPlanRecitations, readLockedTargetScore, dynamicPlanSubject } from './dynamic-plan-store.mjs';
 import { buildFamilyReportDocx, loadFamilyPhaseMocks, loadFamilyReport, loadParentReport, recordFamilyPhaseGrade, signParentReport } from './family-report.mjs';
 import { buildZipStore } from './docx-builder.mjs';
 import {
@@ -4717,9 +4717,10 @@ async function handleApiV1(request, env, url) {
       if (request.method === 'POST' && ['/api/v1/combat/admin/plan-manage','/api/v1/combat/admin/lessons/docx-batch'].includes(path)) {
         if (!sameOrigin(request,url)) return reply({error:'origin_not_allowed'},403);
         const body = await readJsonBody(request,MAX_SMALL_JSON);
-        const student = await lessonBoardStudent(env.DB,body?.studentId);
-        if (path.endsWith('/docx-batch')) return adminLessonZip(env,student,body);
-        return manageStudentPlan(env.DB,student,body);
+        if (path.endsWith('/docx-batch')) {
+          return adminLessonZip(env,await lessonBoardStudent(env.DB,body?.studentId),body);
+        }
+        return manageStudentPlan(env.DB,identity,body);
       }
 
       if (path === '/api/v1/combat/admin/dispatch-board' && request.method === 'GET') {
@@ -9727,9 +9728,10 @@ async function lessonBoardStudent(db,value) {
   const studentId = typeof value === 'string' ? value.trim() : '';
   if (!studentId || studentId.length > 96) throw Object.assign(new Error('请选择要查看课次的学员。'),{status:400,code:'student_required'});
   const account = await loadSceneAccount(db,studentId);
-  const profile = await db.prepare('SELECT display_alias,stage FROM student_profiles WHERE student_id=?').bind(studentId).first();
+  const profile = await db.prepare(`SELECT p.display_alias,p.stage,u.grade_band
+    FROM student_profiles p LEFT JOIN users u ON u.student_id=p.student_id WHERE p.student_id=?`).bind(studentId).first();
   if (!profile) throw Object.assign(new Error('未找到该学员。'),{status:404,code:'student_not_found'});
-  return { studentId,displayAlias:profile.display_alias || '学员',stage:account.stage || profile.stage,
+  return { studentId,displayAlias:profile.display_alias || '学员',stage:account.stage || profile.stage,gradeBand:profile.grade_band,
     lockedStage:account.lockedStage,learnerCategory:account.learnerCategory,categoryLabel:account.categoryLabel,
     sceneMode:account.sceneMode,subjectKeys:account.subjectKeys,allowedSubjectKeys:account.allowedSubjectKeys,
     allowedSubjects:account.sceneMode === 'weekend_burst' ? account.allowedSubjectKeys : null };
@@ -9760,21 +9762,34 @@ async function serveScoreLesson(env,path,options) {
   return replyDocx(docx);
 }
 
-async function manageStudentPlan(db, student, body) {
-  const { action, plan } = body;
-  if (!plan || typeof plan !== 'object' || !['preview','commit','catchup','lower'].includes(action)) {
+function studyPlanStage(requested, scoped) {
+  return requested === 'art_culture' && scoped === 'senior' ? requested : scoped;
+}
+
+async function adminStudyPlanOptions(db, identity, body, studentId, requireStudent = false) {
+  const selected = studentId != null && studentId !== '';
+  if (!selected && !requireStudent) {
+    return { userId:identity.accountId || identity.studentId || 'admin', body:{...body,stage:memberStage(identity,body.stage)} };
+  }
+  const student = await lessonBoardStudent(db,studentId);
+  const stage = memberStage(student,body.stage || student.stage);
+  const scope = enforceSceneScope(student,stage,dynamicPlanSubject(body),{oneSubject:student.sceneMode === 'weekend_burst'});
+  return { userId:student.studentId, allowedSubjects:student.allowedSubjects,
+    studyMode:student.sceneMode === 'full_time' ? 'full_time' : 'part_time',
+    body:{ ...body,stage:studyPlanStage(stage,scope.stage),subject:scope.subjectKey || 'total' } };
+}
+
+async function manageStudentPlan(db, identity, body) {
+  const { action, plan, studentId } = body || {};
+  if (!plan || typeof plan !== 'object' || Array.isArray(plan) || !['preview','commit','catchup','lower'].includes(action)) {
     return reply({error:'invalid_plan_review',message:'请选择有效的计划操作。'},400);
   }
   const { today, startDate, now, userId, ...input } = plan;
-  const scope = enforceSceneScope(student,input.stage || student.stage,input.subject || '',{
-    oneSubject:student.sceneMode === 'weekend_burst'
-  });
-  const options = { userId:student.studentId, allowedSubjects:student.allowedSubjects,
-    body:{ ...input,stage:scope.stage,subject:scope.subjectKey || 'total' } };
+  const options = await adminStudyPlanOptions(db,identity,input,studentId,action !== 'preview');
   if (action === 'catchup' || action === 'lower') {
     return reply(await adjustDynamicStudyPlan(db,{ ...options,body:{...options.body,choice:action} }));
   }
-  return reply(await generateDynamicStudyPlan(db,{ ...options,studyMode:student.sceneMode === 'full_time' ? 'full_time' : 'part_time',
+  return reply(await generateDynamicStudyPlan(db,{ ...options,
     body:{ ...options.body,delivery:true,confirm:action === 'commit',suggestOnly:false } }));
 }
 
@@ -9801,7 +9816,8 @@ async function handleDynamicStudyPlan(request, env, url) {
   if (!env.DB) return reply({ error: 'd1_not_configured', message: '学习规划数据暂不可用。' }, 503);
   if (request.method !== 'GET' && !sameOrigin(request, url)) return reply({ error: 'origin_not_allowed' }, 403);
   const identity = await resolveAccessIdentity(request, env, url);
-  if (!identity?.studentId) return reply({ error: 'login_required', message: '登录后可生成和查看个人定量计划。' }, 401);
+  if (!identity) return reply({ error: 'login_required', message: '登录后可生成和查看个人定量计划。' }, 401);
+  if (!['student','admin'].includes(identity.role)) return reply({error:'role_not_allowed',message:'当前角色无权访问该接口。'},403);
   const access = await memberAccess(env.DB, identity);
   if (isMembershipProtectedRoute(url.pathname, request.method)) {
     if (access.selfRegistered && !access.premium) return membershipRequired(reply);
@@ -9836,21 +9852,27 @@ async function handleDynamicStudyPlan(request, env, url) {
       if (!input || typeof input !== 'object' || Array.isArray(input)) {
         return reply({ error: 'invalid_plan_request', message: '请提交有效的规划参数。' }, 400);
       }
-      const { today, startDate, now, studyMode, userId, ...body } = input;
+      const { today, startDate, now, studyMode, userId, studentId, ...body } = input;
+      const generating = url.pathname === '/api/plan/generate';
+      if (generating && identity.role === 'admin') {
+        const options = await adminStudyPlanOptions(env.DB,identity,body,studentId,body.confirm === true);
+        return reply(await generateDynamicStudyPlan(env.DB,options));
+      }
       if (identity.role === 'student' && url.pathname === '/api/plan/resolve-lag' && body.choice === 'lower') {
         return reply({error:'target_locked',message:'请由家长确认方案并交教务审核。'},403);
       }
-      const burstPlan = url.pathname === '/api/plan/generate' && actor.account.sceneMode === 'weekend_burst';
-      const selectedStage = scopedPlan ? bandFor(body.stage) : body.stage;
+      const burstPlan = generating && actor.account?.sceneMode === 'weekend_burst';
+      const selectedStage = scopedPlan ? bandFor(body.stage) : memberStage(identity,body.stage);
       const allowedSubjects = scopedPlan ? scopedSubjects(selectedStage) : actor.allowedSubjects;
-      const requestedSubject = body.subject || body.subjectKey;
+      const requestedSubject = generating ? dynamicPlanSubject(body) : body.subject || body.subjectKey;
       const selectedSubject = scopedPlan && !requestedSubject && allowedSubjects.length === 1 ? allowedSubjects[0] : requestedSubject;
       const scope = enforceSceneScope(learner,selectedStage,selectedSubject,{oneSubject:burstPlan && !scopedPlan});
+      const stage = studyPlanStage(selectedStage,scope.stage);
       if (scopedPlan && (!allowedSubjects.length || !['/api/plan/generate', '/api/plan/resolve-lag'].includes(url.pathname) ||
           (selectedSubject && !['total','all'].includes(selectedSubject)))) {
-        checkMembershipScope(access, scope.stage, scope.subjectKey);
+        checkMembershipScope(access, stage, scope.subjectKey);
       }
-      body.stage = scope.stage;
+      body.stage = stage;
       if (burstPlan || (scopedPlan && selectedSubject)) body.subject = scope.subjectKey;
       const lessonRequest = { ...body,userId:actor.userId,studentAlias:actor.studentAlias,
         subject:scope.subjectKey,allowedSubjects,admin:false };

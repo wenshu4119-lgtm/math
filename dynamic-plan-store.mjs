@@ -22,14 +22,14 @@ function dateAt(now = Date.now()) {
 }
 
 function dateKey(value) {
-  const source = String(value || '');
+  const source = String(value || '').replace(/^(\d{4})\/(\d\d)\/(\d\d)$/, '$1-$2-$3');
   if (!/^\d{4}-\d\d-\d\d$/.test(source)) return '';
   const parsed = Date.parse(source + 'T00:00:00Z');
   return Number.isFinite(parsed) && new Date(parsed).toISOString().slice(0,10) === source ? source : '';
 }
 
 function stageFor(value) {
-  return value === 'art_culture' ? 'senior' : (value === 'junior' || value === 'senior' ? value : '');
+  return value === 'art_culture' || value === 'art' ? 'senior' : (value === 'junior' || value === 'senior' ? value : '');
 }
 
 function normalizeSubject(value) {
@@ -58,11 +58,21 @@ function inputNumber(value) {
   return typeof value === 'number' || (typeof value === 'string' && value.trim()) ? Number(value) : NaN;
 }
 
+export function dynamicPlanSubject(body) {
+  if (body.scope !== 'single_subject') return body.subject || body.subjectKey;
+  const subject = typeof body.target_subject === 'string' ? body.target_subject.trim() : '';
+  if (!subject || ['all', 'total', 'combined'].includes(subject)) {
+    fail(400, 'invalid_subject', '请选择有效的学科。');
+  }
+  return subject;
+}
+
 function cleanInput(body, { studyMode, allowedSubjects, now, scoresOnly = false }) {
   const stage = stageFor(body.stage);
   if (!stage) fail(400, 'invalid_stage', '请选择有效的初中或高中学段。');
   const catalog = FULL_MANUAL_CATALOG[stage];
-  const subject = normalizeSubject(body.subject || body.subjectKey);
+  const subject = normalizeSubject(dynamicPlanSubject(body));
+  const single = body.scope === 'single_subject';
   if (subject !== 'total' && !Object.hasOwn(catalog, subject)) fail(400, 'invalid_subject', '请选择有效的学科。');
   const scoped = Array.isArray(allowedSubjects) ? allowedSubjects : null;
   if (subject !== 'total' && scoped && !scoped.includes(subject)) {
@@ -70,14 +80,15 @@ function cleanInput(body, { studyMode, allowedSubjects, now, scoresOnly = false 
   }
   const today = dateAt(now);
   const startDate = dateKey((!scoresOnly && body.startDate) || today);
-  const examDate = dateKey((!scoresOnly && (body.examDate || body.deadline)) || (startDate ? nextDynamicExamDate(startDate) : ''));
-  if (!startDate || startDate < today || !examDate || examDate < startDate
+  const defaultExamDate = startDate ? nextDynamicExamDate(startDate) : '';
+  const examDate = dateKey(scoresOnly ? defaultExamDate : single ? body.exam_date : body.examDate || body.deadline || defaultExamDate);
+  if (!startDate || startDate < today || !examDate || examDate < startDate || (single && !scoresOnly && examDate === startDate)
       || Date.parse(examDate) - Date.parse(startDate) > MAX_PLAN_DAYS * DAY_MS) {
-    fail(400, 'invalid_exam_date', '请选择有效的计划开始日期与考试日期。');
+    fail(400, 'invalid_exam_date', single ? '请选择有效的考试截止日。' : '请选择有效的计划开始日期与考试日期。');
   }
   const defaultMinutes = studyMode === 'full_time' ? 630 : 120;
-  const delivery = body.delivery === true;
-  const learningAbility = body.learningAbility ?? 'regular';
+  const delivery = single || body.delivery === true;
+  const learningAbility = (single ? body.ability_level : body.learningAbility) ?? 'regular';
   if (!['fast','regular','intensive'].includes(learningAbility)) {
     fail(400, 'invalid_learning_ability', '请选择有效的学员接受能力档位。');
   }
@@ -90,8 +101,9 @@ function cleanInput(body, { studyMode, allowedSubjects, now, scoresOnly = false 
   if (!Number.isFinite(dailyMinutes) || dailyMinutes < 1 || dailyMinutes > 1440) {
     fail(400, 'invalid_daily_minutes', '请填写有效的每日净学习时间。');
   }
-  const inputSubjects = Array.isArray(body.subjects) ? body.subjects.map(item => typeof item === 'string'
-    ? { subjectKey: item } : { ...item, subjectKey: item?.subjectKey || item?.subject || item?.key }) : [];
+  const inputSubjects = !single && Array.isArray(body.subjects) ? body.subjects.map(item => typeof item === 'string'
+    ? { subjectKey: item } : { ...item, subjectKey: item?.subjectKey || item?.subject || item?.key })
+    .filter(item => subject === 'total' || item.subjectKey === subject) : [];
   if (inputSubjects.length > Object.keys(catalog).length || new Set(inputSubjects.map(item => item.subjectKey)).size !== inputSubjects.length
       || inputSubjects.some(item => !Object.hasOwn(catalog, item.subjectKey))) {
     fail(400, 'invalid_subjects', '分科目标包含重复或不支持的学科。');
@@ -106,18 +118,19 @@ function cleanInput(body, { studyMode, allowedSubjects, now, scoresOnly = false 
     for (const subjectKey of scoped) if (Object.hasOwn(catalog, subjectKey)) subjects.push({ subjectKey });
     if (!subjects.length) fail(403, 'subject_not_bound', '请先绑定至少一个学科。');
   }
-  const suppliedStart = body.startScore ?? body.baselineTotal ?? body.baselineScore;
+  const suppliedStart = single ? body.current_score : body.startScore ?? body.baselineTotal ?? body.baselineScore;
   const starts = (subject === 'total' ? subjects : subjects.filter(lane => lane.subjectKey === subject)).map(lane => inputNumber(lane.startScore));
   const inferredStart = starts.length && starts.every(Number.isFinite) ? starts.reduce((sum, score) => sum + scorePrecision(score), 0) : NaN;
   const startScore = suppliedStart == null ? inferredStart : inputNumber(suppliedStart);
-  const targetScore = inputNumber(body.targetScore ?? body.targetTotal);
+  const targetScore = inputNumber(single ? body.target_score : body.targetScore ?? body.targetTotal);
   if (!Number.isFinite(startScore) || !Number.isFinite(targetScore) || startScore < 0 || targetScore <= startScore) {
-    fail(400, 'invalid_score', '目标分须高于当前摸底分。');
+    fail(400, 'invalid_score', single ? '目标分需高于当前起步分。' : '目标分须高于当前摸底分。');
   }
   return {
     stage, subject, startScore, targetScore, maxScore: body.maxScore === undefined ? undefined : Number(body.maxScore),
     startDate, examDate, dailyMinutes, studyMode: studyMode === 'full_time' ? 'full_time' : 'part_time',
-    subjects, delivery, learningAbility, juniorMathMax, profileId: String(body.profileId || '').trim().slice(0, 96)
+    subjects, delivery, learningAbility, juniorMathMax, profileId: String(body.profileId || '').trim().slice(0, 96),
+    ...((body.stage === 'art_culture' || body.stage === 'art') && subject !== 'total' ? { artSingle: true } : {})
   };
 }
 

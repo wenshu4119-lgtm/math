@@ -62,18 +62,28 @@
       event.preventDefault();
       if (submit.disabled) return;
       const plan = scopes.get(form.elements.scope.value);
-      const input = {stage:plan.stage,subject:plan.subject,startScore:Math.round(plan.startScore),targetScore:Math.round(Number(form.elements.target.value)),
-        examDate:form.elements.examDate.value,learningAbility:plan.learningAbility || 'regular',
-        ...(plan.stage === 'junior' && plan.subject === 'math' ? {juniorMathMax:plan.maxScore} : {}),
-        ...(plan.subject === 'total' ? {subjects:plans.map(row=>({subjectKey:row.subject,startScore:row.startScore}))} : {})};
+      const startScore = Math.round(plan.startScore);
+      const targetScore = Math.round(Number(form.elements.target.value));
+      const examDate = form.elements.examDate.value;
+      const learningAbility = plan.learningAbility || 'regular';
+      const input = plan.subject === 'total' ? {
+        stage: plan.stage, subject: plan.subject, startScore, targetScore, examDate, learningAbility,
+        subjects: plans.map(row => ({ subjectKey: row.subject, startScore: row.startScore }))
+      } : {
+        stage: plan.stage, scope: 'single_subject', target_subject: plan.subject, current_score: startScore,
+        target_score: targetScore, exam_date: examDate, ability_level: learningAbility,
+        ...(plan.stage === 'junior' && plan.subject === 'math' ? { juniorMathMax: plan.maxScore } : {})
+      };
       submit.disabled = true;
       result.textContent = '正在测算…';
       try {
         const data = await send('preview',input);
         if (!host.isConnected) return;
-        if (Number(form.elements.target.value) !== input.targetScore || form.elements.examDate.value !== input.examDate || form.elements.scope.value !== input.subject) return;
+        if (Number(form.elements.target.value) !== targetScore || form.elements.examDate.value !== examDate || form.elements.scope.value !== plan.subject) return;
         const candidate = data.preview;
-        result.innerHTML = `<p role="status">${Math.round(candidate.startScore)} → ${Math.round(candidate.targetScore)} 分 · ${Number(candidate.delivery?.lessonCount || 0)} 节 · ${esc(candidate.feasibility?.message)}</p>
+        const delivery = candidate.delivery;
+        const effort = delivery ? ` · 总需 ${delivery.requiredMinutes} 分钟 · 每日净学习 ${delivery.requiredDailyMinutes ?? '—'} 分钟 · ${delivery.lessonCount} 节 × 2 小时面授` : '';
+        result.innerHTML = `<p role="status">${Math.round(candidate.startScore)} → ${Math.round(candidate.targetScore)} 分${esc(effort)} · ${esc(candidate.feasibility?.message)}</p>
           ${candidate.feasible ? '<button type="button" class="v2-btn v2-btn-primary" data-adm-target-commit>确认更新目标与排课</button>' : ''}`;
         result.querySelector('[data-adm-target-commit]')?.addEventListener('click', async event => {
           event.currentTarget.disabled = true;
@@ -81,7 +91,7 @@
             app().toast('已更新学员目标与排课。','success'); onSaved?.(); }
           catch (error) { result.textContent=error.message; }
         });
-      } catch (error) { result.textContent=error.message; }
+      } catch (error) { result.textContent=error.data?.message || error.message; }
       finally { submit.disabled=false; }
     };
     host.querySelectorAll('[data-adm-plan-action]').forEach(button=>button.onclick=async()=>{

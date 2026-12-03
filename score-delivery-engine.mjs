@@ -485,6 +485,8 @@ function workCounts(tasks,netQuestions) {
 
 export function buildScoreDelivery({goal,selected,subjectPlans,calendar,studyMode,options={}}) {
   const effectiveDays = calendar.studyDates.length;
+  const minimumEstimate = options.minimumEstimate && !selected.length;
+  const dailyEstimate = minutes => (effectiveDays || options.artIntensiveSingle) ? Math.ceil(minutes/Math.max(1,effectiveDays)) : null;
   const dailyLimit = goal.subject==='all' ? 630 : 240;
   const usedQuestions = new Set();
   const bankByNode = new Map(selected.map(unit => [unit.nodeId,questionRows(unit)]));
@@ -510,7 +512,7 @@ export function buildScoreDelivery({goal,selected,subjectPlans,calendar,studyMod
       return {...subject,...profile,baseMinutes:topicProfile.chineseTrack.lessonCount*LESSON_MINUTES,
         mockCount:0,mockDuration:0,chineseTrack:topicProfile.chineseTrack,units};
     }
-    const baseMinutes = units.length*profile.baseTopicMinutes;
+    const baseMinutes = (minimumEstimate ? 1 : units.length)*profile.baseTopicMinutes;
     return {...subject,...profile,baseMinutes,units};
   });
   const dailyPasses = lanes.flatMap(lane=>lane.chineseTrack
@@ -520,7 +522,8 @@ export function buildScoreDelivery({goal,selected,subjectPlans,calendar,studyMod
   const weightedMinutes = distribute(frictionMinutes,weighted);
   const reserveMinutes = clustered ? lanes.map(lane => lane.mockCount*lane.mockDuration)
     : distribute(Math.ceil(sum(weighted)*(1+MOCK_RESERVE)-1e-9)-frictionMinutes,weighted);
-  const regularLaneMinutes = weightedMinutes.map((minutes,index) => minutes+reserveMinutes[index]+(lanes[index].prerequisiteMinutes||0));
+  const regularLaneMinutes = weightedMinutes.map((minutes,index) =>
+    Math.max(minimumEstimate ? LESSON_MINUTES : 0,minutes+reserveMinutes[index]+(lanes[index].prerequisiteMinutes||0)));
   const regularRequired = sum(regularLaneMinutes);
   const regularAllocation = splitTime(regularRequired);
   const faceMinutes = distribute(regularAllocation.faceToFaceMinutes,regularLaneMinutes);
@@ -543,13 +546,13 @@ export function buildScoreDelivery({goal,selected,subjectPlans,calendar,studyMod
     const timeLessonCount = subject.chineseTrack?.lessonCount ?? Math.ceil(required*0.30/LESSON_MINUTES);
     const physicalTimeCount = Math.ceil(lane.allocation.faceToFaceMinutes/LESSON_MINUTES);
     const lessonCount = subject.chineseTrack?.lessonCount ?? Math.max(timeLessonCount,physicalTimeCount,Math.ceil(units.length/(topicProfile?3:4)));
-    const laneGroups = lessonGroups(laneTasks,lessonCount,Boolean(topicProfile));
+    const laneGroups = minimumEstimate ? [] : lessonGroups(laneTasks,lessonCount,Boolean(topicProfile));
     groupedLessons.push({lane,groups:laneGroups,topicProfile});
     tasks.push(...laneTasks);
     subjectSummaries.push({...subject,...workCounts(laneTasks,0),baseMinutes:lane.baseMinutes,frictionMinutes:lane.frictionMinutes,mockMinutes:lane.mockMinutes,
-      requiredMinutes:required,requiredDailyMinutes:effectiveDays ? Math.ceil(required/effectiveDays) : null,
+      requiredMinutes:required,requiredDailyMinutes:dailyEstimate(required),
       dailyLimit,allocation:lane.allocation,lessonCount,timeLessonCount,coverageAdjustment:lessonCount-timeLessonCount,
-      netNodes:units.length,requiredNodeIds:units.map(unit => unit.nodeId)});
+      netNodes:minimumEstimate ? 1 : units.length,requiredNodeIds:units.map(unit => unit.nodeId)});
   }
   const lessonOrders = groupedLessons.map(({lane,groups,topicProfile}) => {
     const checkpointIndex = new Map(Array.from({length:Math.min(groups.length,lane.mockCount||0)},(_,i) =>
@@ -561,12 +564,17 @@ export function buildScoreDelivery({goal,selected,subjectPlans,calendar,studyMod
     });
   });
   const lessons = orderLessons(lessonOrders);
-  const requiredDailyMinutes = effectiveDays ? Math.ceil(requiredMinutes/effectiveDays) : null;
+  const requiredDailyMinutes = dailyEstimate(requiredMinutes);
   const timeLessonCount = Math.ceil(regularRequired*0.30/LESSON_MINUTES)+chineseAllocation.faceToFaceMinutes/LESSON_MINUTES;
+  const lessonCount = minimumEstimate ? timeLessonCount : lessons.length;
   const questionTotals = phaseTotals(lessons.flatMap(lesson => lesson.phaseQuestions),{
     mother:tasks.length,homework:tasks.length*2,acceptance:tasks.length*2,review:sum(lessons.map(lesson => lesson.phaseBindings.review.requested))
   });
-  const workloadWarnings = workloadWarning(dailyLimit,requiredDailyMinutes,effectiveDays,lessons.length,studyMode);
+  const workloadWarnings = workloadWarning(dailyLimit,requiredDailyMinutes,effectiveDays,lessonCount,studyMode);
+  if (minimumEstimate) workloadWarnings.unshift({code:'no_eligible_topics',
+    message:'当前难度范围内暂无可排课的考点。以下为最低测算值，请复核基础考点后重新测算。'});
+  else if (options.minimumEstimate) workloadWarnings.unshift({code:'insufficient_eligible_topics',
+    message:'当前难度范围内可用考点不足。以下为最低测算值，请复核基础考点后重新测算。'});
   const scheduleInput = {tasks,lessons,studyDates:calendar.studyDates,dailyLimit,dailyPasses};
   const evenlySpaced = assembleDeliverySchedule({...scheduleInput,spread:true});
   const scheduled = evenlySpaced.feasible ? evenlySpaced : assembleDeliverySchedule(scheduleInput);
@@ -574,8 +582,8 @@ export function buildScoreDelivery({goal,selected,subjectPlans,calendar,studyMod
     message:'当前日程无法同时容纳完整的两小时面授、课后训练和次日复盘。请增加有效学习日或调整目标分。'});
   const feasible = !workloadWarnings.length;
   const delivery = {version:clustered?2:1,effectiveDays,requiredMinutes,requiredDailyMinutes,availableMinutes:effectiveDays*dailyLimit,
-    availableDailyMinutes:dailyLimit,dailyLimit,workloadWarnings,allocation,timeLessonCount,lessonCount:lessons.length,
-    coverageAdjustment:lessons.length-timeLessonCount,lessons:scheduled.lessons,dailySchedule:scheduled.dailySchedule,
+    availableDailyMinutes:dailyLimit,dailyLimit,workloadWarnings,allocation,timeLessonCount,lessonCount,
+    coverageAdjustment:lessonCount-timeLessonCount,lessons:scheduled.lessons,dailySchedule:scheduled.dailySchedule,
     ...(clustered ? {learningAbility,learningAbilityCoefficient:ABILITY_COEFFICIENTS[learningAbility],
       prerequisiteMinutes:sum(lanes.map(lane => lane.prerequisiteMinutes)),prerequisites:lanes.flatMap(lane => lane.prerequisites),
       mockCount:lessons.filter(lesson => lesson.stageMock).length}:{}),
@@ -583,7 +591,8 @@ export function buildScoreDelivery({goal,selected,subjectPlans,calendar,studyMod
     questionTotals,subjectSummaries:subjectSummaries.map(lane => {
       const local = lessons.filter(lesson => lesson.subjectKey===lane.subjectKey);
       const localTotals = phaseTotals(local.flatMap(lesson => lesson.phaseQuestions),{
-        mother:lane.netNodes,homework:lane.netNodes*2,acceptance:lane.netNodes*2,review:sum(local.map(lesson => lesson.phaseBindings.review.requested))});
+        mother:lane.requiredNodeIds.length,homework:lane.requiredNodeIds.length*2,acceptance:lane.requiredNodeIds.length*2,
+        review:sum(local.map(lesson => lesson.phaseBindings.review.requested))});
       return {...lane,questionTotals:localTotals,totalWorkItems:lane.masteryWorkItems+localTotals.total.bound,estimatedMinutes:lane.requiredMinutes,
         plannedMinutes:lane.requiredMinutes,netQuestions:localTotals.total.bound,targetQuestionCount:localTotals.total.bound};
     }),
@@ -591,7 +600,7 @@ export function buildScoreDelivery({goal,selected,subjectPlans,calendar,studyMod
     physicalRequiredDailyMinutes:effectiveDays ? Math.ceil(scheduled.physicalRequiredMinutes/effectiveDays) : null};
   return {delivery,subjectPlans:delivery.subjectSummaries,tasks:scheduled.tasks,schedule:scheduled.schedule,
     unplacedTaskIds:scheduled.unplacedTaskIds,feasible,requiredMinutes,estimatedMinutes:requiredMinutes,
-    availableMinutes:delivery.availableMinutes,dailyMinutes:dailyLimit,netNodes:tasks.length,netQuestions:questionTotals.total.bound,
+    availableMinutes:delivery.availableMinutes,dailyMinutes:dailyLimit,netNodes:minimumEstimate ? 1 : tasks.length,netQuestions:questionTotals.total.bound,
     targetQuestionCount:questionTotals.total.bound,...workCounts(tasks,questionTotals.total.bound),
     feasibility:{feasible,targetFeasible:feasible,reason:feasible?'covered':workloadWarnings[0]?.code,
       message:workloadWarnings[0]?.message||'已按目标安排教学、训练与验收日程。',requiredMinutes,

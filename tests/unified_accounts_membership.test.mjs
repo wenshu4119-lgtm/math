@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import worker from '../paper-worker.mjs';
@@ -80,7 +82,7 @@ function fixture(t) {
     body: { role, username, password, displayName: `验收 ${username}`, gradeBand: 'junior', ...extra.body },
     cookie: extra.cookie
   });
-  return { sql, call, login, register };
+  return { sql, call, login, register, env };
 }
 
 function successful(result) {
@@ -380,4 +382,175 @@ test('极速建档支持手机号账号和零天免费体验，免费建档不�
   assert.equal(learner.res.status, 200, learner.text);
   assert.equal(learner.json.membershipStatus, 'free');
   assert.equal((await call('/api/plan/lesson-handout/docx', { cookie: learner.cookie, body: { subject: 'math' } })).res.status, 403);
+});
+
+test('艺考数学单科 40→90 在管理员沙盘、指定学员和单科会员会话中均能测算', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-03T04:00:00Z') });
+  const { sql, call, login } = fixture(t);
+  const admin = await login('suite-admin', adminPassword);
+  successful(admin);
+  const body = {
+    stage: 'art_culture', scope: 'single_subject', target_subject: 'math', current_score: 40, target_score: 90,
+    exam_date: '2027-03-01', ability_level: 'intensive', delivery: true, confirm: false
+  };
+  const route = '/api/plan/generate';
+  const manage = '/api/v1/combat/admin/plan-manage';
+  const sandbox = await call(route, { cookie: admin.cookie, body });
+  assert.equal(sandbox.res.status, 200, sandbox.text);
+  const { preview, previewToken } = successful(sandbox);
+  assert.equal(preview.startScore, 40);
+  assert.equal(preview.targetScore, 90);
+  assert.equal(preview.examDate, '2027-03-01');
+  assert.deepEqual(preview.subjectPlans.map(lane => lane.subjectKey), ['math']);
+  assert.equal(preview.netNodes, 55);
+  assert.ok(preview.tasks.every(task => task.difficultyTier <= 3));
+  const { delivery } = preview;
+  assert.equal(delivery.learningAbilityCoefficient, 1.30);
+  assert.equal(delivery.requiredMinutes, 11482);
+  assert.equal(delivery.requiredDailyMinutes, 131);
+  assert.equal(delivery.lessonCount, 29);
+  assert.equal(preview.requiredMinutes, delivery.requiredMinutes);
+  assert.equal(delivery.requiredMinutes, Object.values(delivery.allocation).reduce((total, minutes) => total + minutes, 0));
+  assert.equal(delivery.requiredDailyMinutes, Math.ceil(delivery.requiredMinutes / delivery.effectiveDays));
+  assert.equal(delivery.timeLessonCount, Math.ceil(delivery.requiredMinutes * 0.30 / 120));
+  assert.equal(delivery.lessonCount, delivery.lessons.length);
+  assert.ok(delivery.lessonCount >= delivery.timeLessonCount);
+  assert.ok(delivery.lessons.every(lesson => lesson.subjectKey === 'math' && lesson.minutes === 120));
+  assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM user_subject_plans').get().n, 0);
+
+  const sandboxReview = successful(await call(manage, { cookie: admin.cookie, body: {
+    action: 'preview', plan: { ...body, stage: 'art', exam_date: '2027/03/01' }
+  } }));
+  assert.deepEqual(sandboxReview.preview.delivery, delivery);
+  const sandboxWrite = await call(route, { cookie: admin.cookie, body: { ...body, confirm: true, previewToken } });
+  assert.equal(sandboxWrite.res.status, 400, sandboxWrite.text);
+  assert.equal(sandboxWrite.json.error, 'student_required');
+
+  const { student } = successful(await call('/api/admin/students/direct-grant', { cookie: admin.cookie, body: {
+    student_name: '艺考数学测试学员', username: 'art-planner-student', password, band: 'art', study_mode: 'art_full',
+    plan_code: 'art_single', allowed_subjects: ['math'], valid_days: 90, current_score: 40, target_score: 85
+  } }));
+  const studentLogin = await login('art-planner-student');
+  successful(studentLogin);
+  const selected = successful(await call(route, { cookie: admin.cookie, body: {
+    ...body, studentId: student.studentId, subjects: [null, { subjectKey: 'en', startScore: null, targetScore: null }]
+  } }));
+  assert.deepEqual(selected.preview.subjectPlans.map(lane => lane.subjectKey), ['math']);
+  assert.notEqual(selected.previewToken, previewToken);
+  assert.deepEqual(selected.currentRevisions, { math: 1 });
+  const review = successful(await call(manage, { cookie: admin.cookie, body: { studentId: student.studentId, action: 'preview', plan: body } }));
+  assert.deepEqual(review.preview.delivery, selected.preview.delivery);
+  const own = successful(await call(route, { cookie: studentLogin.cookie, body }));
+  assert.deepEqual(own.preview.delivery, selected.preview.delivery);
+  assert.equal((await call(route, { cookie: studentLogin.cookie, body: { ...body, target_subject: 'en' } })).res.status, 403);
+  assert.equal((await call(manage, { cookie: studentLogin.cookie, body: { action: 'preview', plan: body } })).res.status, 403);
+  assert.deepEqual(sql.prepare('SELECT user_id,subject,revision,target_score FROM user_subject_plans').all().map(row => ({ ...row })), [
+    { user_id: student.studentId, subject: 'math', revision: 1, target_score: 85 }
+  ]);
+  const wrongOwner = await call(route, { cookie: admin.cookie, body: { ...body, confirm: true, studentId: student.studentId, previewToken } });
+  assert.equal(wrongOwner.res.status, 409, wrongOwner.text);
+  successful(await call(manage, { cookie: admin.cookie, body: { studentId: student.studentId, action: 'commit', plan: {
+    ...body, previewToken: review.previewToken, expectedRevisions: review.currentRevisions
+  } } }));
+  assert.deepEqual(sql.prepare('SELECT user_id,subject,revision,target_score FROM user_subject_plans').all().map(row => ({ ...row })), [
+    { user_id: student.studentId, subject: 'math', revision: 2, target_score: 90 }
+  ]);
+
+  const badScore = await call(route, { cookie: admin.cookie, body: { ...body, target_score: 40 } });
+  assert.equal(badScore.res.status, 400, badScore.text);
+  assert.match(badScore.json.message, /目标分.*高于.*起步分/);
+  const badDate = await call(route, { cookie: admin.cookie, body: { ...body, exam_date: '2027-02-30' } });
+  assert.equal(badDate.res.status, 400, badDate.text);
+  assert.match(badDate.json.message, /有效.*考试.*日期|有效.*考试.*截止日/);
+  const sameDay = await call(route, { cookie: admin.cookie, body: { ...body, exam_date: '2026-12-03' } });
+  assert.equal(sameDay.res.status, 400, sameDay.text);
+  assert.equal(sameDay.json.error, 'invalid_exam_date');
+});
+
+test('浏览器提交艺考数学单科表单后显示课次与接口业务提示', async t => {
+  const require = createRequire(import.meta.url);
+  const bundled = join(process.env.USERPROFILE || '', '.cache', 'codex-runtimes', 'codex-primary-runtime', 'dependencies', 'node', 'node_modules', 'playwright');
+  let chromium;
+  try { ({ chromium } = require(existsSync(bundled) ? bundled : 'playwright')); }
+  catch { t.skip('Playwright is unavailable'); return; }
+  const executablePath = [process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH, chromium.executablePath(),
+    'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe']
+    .find(path => path && existsSync(path));
+  if (!executablePath) { t.skip('Chromium is unavailable'); return; }
+
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-03T04:00:00Z') });
+  const { env } = fixture(t);
+  const browser = await chromium.launch({ executablePath });
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  const site = 'https://art.mrxu.uk';
+  const requests = [];
+  let forceDateError = false;
+  await page.route(`${site}/**`, async route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (url.pathname === '/') {
+      await route.fulfill({ contentType: 'text/html', body: '<!doctype html><meta charset="utf-8"><main></main>' });
+      return;
+    }
+    let postData = request.postData();
+    if (url.pathname === '/api/plan/generate') {
+      const payload = JSON.parse(postData);
+      requests.push(payload);
+      if (forceDateError) postData = JSON.stringify({ ...payload, exam_date: '2027-02-30' });
+    }
+    const response = await worker.fetch(new Request(url, {
+      method: request.method(), headers: await request.allHeaders(), body: postData ?? undefined
+    }), env);
+    await route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers), body: await response.text() });
+  });
+  await page.goto(site);
+  for (const path of ['frontend/services/api-bridge.js', 'frontend/modules/module-dynamic-plan.js']) {
+    await page.addScriptTag({ content: read(path) });
+  }
+  await page.evaluate(async ({ inputPassword }) => {
+    const session = await window.MingshiV2Api.login({ account: 'suite-admin', password: inputPassword });
+    window.MingshiV2App = { getSession: () => session };
+    window.MingshiV2Store = {
+      todayShanghaiIso: () => '2026-12-03',
+      getSubjectsForStage: () => [
+        { key: 'math', label: '数学', maxScore: 150 }, { key: 'en', label: '英语', maxScore: 150 }
+      ]
+    };
+    window.MingshiV2Modules.ModuleDynamicPlan.renderSetup(document.querySelector('main'), {
+      stage: 'art_culture', activeScene: 'online_member'
+    });
+  }, { inputPassword: adminPassword });
+  await page.locator('[name=subject]').selectOption({ label: '单科爆破（数学）' });
+  await page.locator('[data-dynamic-baseline=math]').fill('40');
+  await page.locator('[name=targetScore]').fill('90');
+  await page.locator('[name=examDate]').fill('2027-03-01');
+  await page.locator('[name=learningAbility]').selectOption('intensive');
+  const generate = page.getByRole('button', { name: '测算用时与课次' });
+  const responsePromise = page.waitForResponse(`${site}/api/plan/generate`);
+  await generate.click();
+  const response = await responsePromise;
+  assert.equal(response.status(), 200, await response.text());
+  assert.deepEqual(requests[0], {
+    stage: 'art_culture', scope: 'single_subject', target_subject: 'math', current_score: 40, target_score: 90,
+    exam_date: '2027-03-01', ability_level: 'intensive', delivery: true, confirm: false
+  });
+  const { preview: { delivery } } = await response.json();
+  const estimate = page.locator('[data-dynamic-delivery-effort]');
+  await estimate.waitFor();
+  const totalHours = Math.floor(delivery.requiredMinutes / 60);
+  const totalRemainder = delivery.requiredMinutes % 60;
+  assert.equal(await estimate.getByRole('heading', { name: '总需用小时数' }).locator('..').locator('strong').textContent(),
+    `${totalHours} 小时${totalRemainder ? ` ${totalRemainder} 分钟` : ''}`);
+  assert.equal(await estimate.locator('[data-dynamic-required-daily] strong').textContent(), `${delivery.requiredDailyMinutes} 分钟`);
+  assert.match(await estimate.locator('[data-dynamic-lesson-count]').textContent(), new RegExp(`${delivery.lessonCount} 节.*2 小时面授`));
+
+  forceDateError = true;
+  const invalidResponsePromise = page.waitForResponse(`${site}/api/plan/generate`);
+  await generate.click();
+  const invalidResponse = await invalidResponsePromise;
+  assert.equal(invalidResponse.status(), 400, await invalidResponse.text());
+  const { message } = await invalidResponse.json();
+  const status = page.locator('[data-dynamic-status]');
+  await status.getByText(message, { exact: true }).waitFor();
 });

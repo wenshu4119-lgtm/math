@@ -84,3 +84,21 @@ test('六科 310→450 采用语文少课时，其他五科面授课次沿用原
   assert.ok(plan.delivery.dailySchedule.every(day=>day.usedMinutes<=630));
   assert.equal(countCalendarMinutes(plan),plan.delivery.physicalRequiredMinutes);
 });
+
+test('艺考数学压轴节点全部筛除时给出最低估算，且不生成待学考点或正式课次', () => {
+  const plan = buildDynamicPlan({ ...mathInput, stage: 'art_culture', startScore: 40, learningAbility: 'intensive',
+    catalogBySubject: { math: [{ chapterId: 'filtered_art_math', title: '函数压轴', items: [
+      { nodeId: 'filtered_art_math_final', title: '压轴证明', difficultyLevel: 'advanced' }
+    ] }] }
+  });
+  const { delivery } = plan;
+  assert.equal(plan.netNodes, 1);
+  assert.deepEqual(plan.tasks, []);
+  assert.deepEqual(delivery.lessons, []);
+  assert.equal(delivery.lessonCount, 1);
+  assert.ok(delivery.requiredMinutes >= 120);
+  assert.ok(delivery.requiredDailyMinutes > 0);
+  assert.equal(delivery.requiredDailyMinutes, Math.ceil(delivery.requiredMinutes / delivery.effectiveDays));
+  assert.equal(plan.feasible, false);
+  assert.equal(plan.feasibility.reason, 'no_eligible_topics');
+});

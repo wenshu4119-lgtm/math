@@ -213,14 +213,15 @@ function coveredQuestions(canonicalUnits,clusters,selected,seniorMath) {
   return {byChapter,byCluster};
 }
 
-export function selectDeliveryTopics(pools,{stage,greenNodeIds=[],learningAbility}={}) {
+export function selectDeliveryTopics(pools,{stage,greenNodeIds=[],learningAbility,maxDifficultyTier=5}={}) {
   const catalogStage = stage==='junior'?'junior':'senior';
   const catalogs = pools.map(pool => canonicalCatalog(pool,catalogStage));
   if (!catalogs.every(Boolean)) return null;
   const green = new Set(greenNodeIds);
   const selected = [];
   const bySubject = {};
-  for (const [index,pool] of pools.entries()) {
+  for (const [index,cohort] of pools.entries()) {
+    const pool = {...cohort,catalogueNodes:cohort.catalogueNodes.filter(unit => unit.difficultyTier<=maxDifficultyTier)};
     const {subject} = pool;
     const isSeniorMath = catalogStage==='senior'&&subject.subjectKey==='math';
     const chineseTrack = catalogStage==='senior'&&subject.subjectKey==='cn' ? chineseStudyTrack(subject.targetScore,learningAbility) : null;

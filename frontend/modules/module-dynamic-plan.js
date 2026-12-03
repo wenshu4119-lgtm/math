@@ -52,7 +52,9 @@
 
   const toast = (message, type = 'warn') => app()?.toast?.(message, type);
   const today = () => store().todayShanghaiIso();
-  const loggedIn = () => Boolean(api().isLoggedIn() && app()?.getSession?.()?.studentId);
+  const isAdmin = () => app()?.getSession?.()?.role === 'admin';
+  const loggedIn = () => Boolean(api().isLoggedIn() && !isAdmin() && app()?.getSession?.()?.studentId);
+  const canEstimate = () => isAdmin() ? api().isLoggedIn() : loggedIn();
   const canWrite = state => loggedIn() && !state.scenePreview;
   const isStudent = () => app()?.getSession?.()?.role === 'student';
   const lockedTotalScore = () => isStudent() ? firstScore(app()?.getSession?.()?.lockedTargetScore) : null;
@@ -64,12 +66,21 @@
       (view.plans || []).some(entry => selected === 'total' || planScope(entry.plan || entry) === selected));
   }
 
-  function subjectIndex(state) {
+  function singleMembershipSubjects(state, account = app()?.getSession?.()) {
+    if (!account?.scopedMembership || state.scenePreview) return null;
+    const band = state.stage === 'art_culture' || (state.stage === 'senior' && account.gradeBand === 'art') ? 'art' : state.stage;
+    const grants = (account.subscriptions || []).filter(item => item.allowedBand === band || item.allowedBand === 'all');
+    if (!grants.length || grants.some(item => ['full_sprint', 'all_subjects'].includes(item.scopeType))) return null;
+    return new Set(grants.filter(item => item.scopeType === 'single_subject').map(item => item.allowedSubject));
+  }
+
+  function subjectIndex(state, granted) {
     const account = app()?.getSession?.();
     const weekend = state.activeScene === 'weekend_burst' || account?.user_scene === 'weekend_burst';
     const bound = state.sceneSubjects?.length ? state.sceneSubjects : account?.subjectKeys || [];
     const fallback = (window.MingshiV2Data?.SUBJECT_ORDER || {})[state.stage === 'art_culture' ? 'senior' : state.stage] || [];
-    const subjects = store().getSubjectsForStage(state.stage).filter(subject => !weekend || bound.includes(subject.key));
+    const subjects = store().getSubjectsForStage(state.stage)
+      .filter(subject => granted ? granted.has(subject.key) : !weekend || bound.includes(subject.key));
     return subjects.map(subject => ({
       ...subject, maxScore: firstScore(subject.maxScore, fallback.find(item => item.key === subject.key)?.maxScore,
         state.stage === 'junior' ? 100 : 150)
@@ -151,19 +162,24 @@
 
   function viewFor(state, fixedSubject = '') {
     const account = app()?.getSession?.();
-    const owner = account?.studentId || state.studentId || 'guest';
-    const key = [owner, state.sceneCategory || state.activeScene, state.stage, Boolean(state.scenePreview), fixedSubject].join(':');
+    const owner = (account?.role === 'admin' ? account.accountId : account?.studentId || state.studentId) || 'guest';
+    const granted = singleMembershipSubjects(state, account);
+    const subjects = subjectIndex(state, granted);
+    const preferred = subjects.find(item => item.key === state.selectedSubject)?.key || subjects[0]?.key || '';
+    if (granted && !subjects.some(item => item.key === fixedSubject)) fixedSubject = subjects.length === 1 ? preferred : '';
+    const key = [owner, state.sceneCategory || state.activeScene, state.stage, Boolean(state.scenePreview), fixedSubject,
+      granted ? [...granted].sort().join(',') : ''].join(':');
     if (!viewByScope.has(key)) {
-      const subjects = subjectIndex(state);
-      const subject = fixedSubject || (subjects.length === 1 ? subjects[0].key : 'total');
+      const subject = fixedSubject || (granted || subjects.length === 1 ? preferred : 'total');
       viewByScope.set(key, {
-        key, owner, stage: state.stage, state, subjects, fixedSubject, draft: draftFor(state, subject, subjects),
+        key, owner, stage: state.stage, state, subjects, fixedSubject, singleMembership: Boolean(granted),
+        draft: draftFor(state, subject, subjects),
         plan: undefined, progress: null, editing: false, message: '', error: ''
       });
     }
     const view = viewByScope.get(key);
     view.state = state;
-    view.subjects = subjectIndex(state);
+    view.subjects = subjects;
     return view;
   }
 
@@ -174,7 +190,8 @@
     const draft = view.draft;
     const rows = config.subjects || plan.subjectPlans || [];
     const scope = planScope(plan);
-    if (view.fixedSubject && scope !== view.fixedSubject) return;
+    if ((view.fixedSubject && scope !== view.fixedSubject) ||
+        (view.singleMembership && !view.subjects.some(item => item.key === scope))) return;
     draft.subject = scope;
     const subjectKeys = rows.map(item => item.subjectKey).filter(Boolean);
     if (scope === 'total' && subjectKeys.length) {
@@ -206,7 +223,7 @@
 
   async function refresh(view, { force = false } = {}) {
     if (!loggedIn()) return;
-    const scope = view.fixedSubject || view.dashboardSubject || 'total';
+    const scope = view.fixedSubject || view.dashboardSubject || (view.singleMembership ? view.draft.subject : 'total');
     if (view.loading && view.requestScope === scope) return view.loading;
     if (!force && view.activeScope === scope && view.lastRead && (Date.now() - view.lastRead < 4000)) return;
     view.requestScope = scope;
@@ -283,12 +300,24 @@
 
   function formPayload(view, model) {
     const { draft, state } = view;
+    if (draft.subject !== 'total') {
+      return {
+        stage: state.stage,
+        scope: 'single_subject',
+        target_subject: draft.subject,
+        current_score: model.startScore,
+        target_score: model.targetScore,
+        exam_date: draft.examDate,
+        ability_level: draft.learningAbility,
+        delivery: true,
+        ...(view.stage === 'junior' && draft.subject === 'math' ? { juniorMathMax: draft.juniorMathMax } : {})
+      };
+    }
     return {
       stage: state.stage, subject: draft.subject, startScore: model.startScore, targetScore: model.targetScore,
       examDate: draft.examDate, delivery: true, learningAbility: draft.learningAbility,
-      ...(view.stage === 'junior' && draft.subject === 'math' ? { juniorMathMax: draft.juniorMathMax } : {}),
       subjects: model.rows.map(row => ({ subjectKey: row.key, maxScore: row.maxScore, startScore: row.start,
-        ...(draft.subject !== 'total' || (draft.manualTargets.has(row.key) && row.target !== null) ? { targetScore: row.target } : {}) }))
+        ...(draft.manualTargets.has(row.key) && row.target !== null ? { targetScore: row.target } : {}) }))
     };
   }
 
@@ -526,7 +555,9 @@
     const attainable = firstScore(result.upper) ?? baseline;
     const safeTarget = result.upper === null ? baseline : Math.floor(result.upper);
     const locked = savedCalendarLocked(view);
-    const message = plan.delivery ? (result.feasible === false ? '当前截止日期前无法排下全部训练。可延后日期或调整目标后重新评估。' : '可按以下时长与课次安排学习。确认后生成课表和落实任务。')
+    const canConfirm = previewToken && canWrite(view.state);
+    const message = plan.delivery ? (result.feasible === false ? plan.feasibility?.message || '当前截止日期前无法排下全部训练。可延后日期或调整目标后重新评估。'
+      : `可按以下时长与课次安排学习。${canConfirm ? '确认后生成课表和落实任务。' : ''}`)
       : result.feasible === false
       ? `按当前每日可用时间与剩余天数测算，稳步可达成最高目标约为 ${attainable} 分，建议适当增加每日学习时间或调整目标分`
       : '可以在当前学习时间内安排此目标所需的练习与学习任务。';
@@ -542,9 +573,9 @@
       </dl>
       ${previewBreakdown(plan)}</details>
       <div class="dyn-actions">
-        <button type="button" class="v2-btn v2-btn-primary" data-dynamic-confirm
-          ${view.saving || locked || !previewToken || !canWrite(view.state) || result.feasible === false ? 'disabled' : ''}>
-          ${view.saving ? '正在保存…' : '确认生成排课与每日任务'}</button>
+        ${canConfirm ? `<button type="button" class="v2-btn v2-btn-primary" data-dynamic-confirm
+          ${view.saving || locked || result.feasible === false ? 'disabled' : ''}>
+          ${view.saving ? '正在保存…' : '确认生成排课与每日任务'}</button>` : ''}
         ${!locked && result.feasible === false && safeTarget > baseline && !view.draft.manualTargets.size
           ? `<button type="button" class="v2-btn" data-dynamic-cap="${safeTarget}">改用 ${safeTarget} 分</button>` : ''}
       </div>
@@ -575,7 +606,10 @@
 
   function updateSetupIndicators(view, model = draftAssessment(view)) {
     const { draft, setupRoot: root } = view;
-    root.querySelector('[data-dynamic-baseline-total]').textContent = `${model.startScore} / ${model.maxScore} 分`;
+    const baselineTotal = root.querySelector('[data-dynamic-baseline-total]');
+    if (baselineTotal) baselineTotal.textContent = `${model.startScore} / ${model.maxScore} 分`;
+    const netGain = root.querySelector('[data-dynamic-net-gain]');
+    if (netGain) netGain.textContent = model.scoreError ? '—' : `${model.targetScore - model.startScore} 分`;
     const balance = root.querySelector('[data-dynamic-target-balance]');
     if (balance) {
       const gap = (model.targetScore ?? 0) - model.totalAllocated;
@@ -583,9 +617,9 @@
       balance.dataset.balanced = String(!model.allocationError && model.targetScore !== null);
     }
     const suggestion = root.querySelector('[data-dynamic-suggest]');
-    if (suggestion) suggestion.disabled = Boolean(setupBusy(view) || !loggedIn() || model.scoreError);
+    if (suggestion) suggestion.disabled = Boolean(setupBusy(view) || !canEstimate() || model.scoreError);
     const evaluate = root.querySelector('[data-dynamic-evaluate]');
-    evaluate.disabled = Boolean(setupBusy(view) || !loggedIn() || model.scoreError || model.allocationError || model.timingError);
+    evaluate.disabled = Boolean(setupBusy(view) || !canEstimate() || model.scoreError || model.allocationError || model.timingError);
     const guidance = root.querySelector('[data-dynamic-guidance]');
     guidance.textContent = model.scoreError || model.allocationError || model.timingError;
     root.querySelectorAll('[data-dynamic-score]').forEach(button => {
@@ -659,9 +693,9 @@
         <fieldset class="dyn-step" ${disabled ? 'disabled' : ''}>
           <legend>第一步 · 录入学情起点</legend>
           <div class="dyn-fields">
-            ${view.fixedSubject ? '' : `<label>规划范围<select name="subject" class="v2-select">
-              ${subjects.length > 1 ? `<option value="total"${multi ? ' selected' : ''}>全科总分</option>` : ''}
-              ${subjects.map(item => `<option value="${esc(item.key)}"${draft.subject === item.key ? ' selected' : ''}>${esc(item.short || item.label)}</option>`).join('')}
+            ${view.fixedSubject ? (view.singleMembership ? `<span>单科爆破（${esc(subjects[0]?.short || subjects[0]?.label)}）</span>` : '') : `<label>规划范围<select name="subject" class="v2-select">
+              ${!view.singleMembership && subjects.length > 1 ? `<option value="total"${multi ? ' selected' : ''}>全科总分</option>` : ''}
+              ${subjects.map(item => `<option value="${esc(item.key)}"${draft.subject === item.key ? ' selected' : ''}>单科爆破（${esc(item.short || item.label)}）</option>`).join('')}
             </select></label>`}
             ${multi && isSenior(state) && configuredOptions.length ? `<label>高考选科组合<select name="combo" class="v2-select">
               ${configuredOptions.map(([key, row]) => `<option value="${key}"${draft.combo === key ? ' selected' : ''}>${row.label}</option>`).join('')}</select></label>` : ''}
@@ -673,7 +707,7 @@
               name="totalSubject" value="${esc(item.key)}"${draft.subjectKeys.includes(item.key) ? ' checked' : ''}>${esc(item.short || item.label)}</label>`).join('')}</div></details>` : ''}
           <div class="dyn-fields dyn-scores">${model.rows.map(row => scoreInput('data-dynamic-baseline', row.key,
             `${row.short || row.label}起步分 / ${row.maxScore}`, draft.baselines[row.key], { max: row.maxScore })).join('')}</div>
-          <div class="dyn-actions dyn-score-summary"><strong>${multi ? '起步总分' : '起步分'} <output data-dynamic-baseline-total aria-live="polite"></output></strong>
+          <div class="dyn-actions dyn-score-summary">${multi ? '<strong>起步总分 <output data-dynamic-baseline-total aria-live="polite"></output></strong>' : ''}
             <button type="button" class="v2-btn v2-btn-sm" data-dynamic-cold-fill>用冷启动测评填分</button></div>
         </fieldset>
         <fieldset class="dyn-step" ${disabled ? 'disabled' : ''}>
@@ -688,7 +722,8 @@
             <button type="button" class="v2-btn v2-btn-sm" data-dynamic-suggest>${view.suggesting ? '正在拆分…' : '智能拆解各科目标'}</button>
             <output class="dyn-balance" data-dynamic-target-balance aria-live="polite"></output></div>
             <div class="dyn-fields dyn-scores">${model.rows.map(row => scoreInput('data-dynamic-lane-target', row.key,
-              `${row.short || row.label}目标分 / ${row.maxScore}`, draft.targets[row.key], { min: row.start ?? 0, max: row.maxScore })).join('')}</div>` : ''}
+              `${row.short || row.label}目标分 / ${row.maxScore}`, draft.targets[row.key], { min: row.start ?? 0, max: row.maxScore })).join('')}</div>`
+            : '<p>预计净提分 <output data-dynamic-net-gain aria-live="polite"></output></p>'}
         </fieldset>
         <fieldset class="dyn-step" ${disabled ? 'disabled' : ''}>
           <legend>第三步 · 按考试截止日测算</legend>
@@ -699,7 +734,7 @@
           </div>
           <p class="dyn-message">按目标分和剩余学习日倒推总时长、每日净学习时长和面授课次。</p>
           <div class="dyn-actions"><button type="submit" class="v2-btn v2-btn-primary" data-dynamic-evaluate>${view.generating ? '正在评估…' : '测算用时与课次'}</button></div>
-          ${!loggedIn() ? '<p class="dyn-message">登录后可拆分目标并保存训练计划。</p>' : ''}
+          ${!canEstimate() ? '<p class="dyn-message">登录后可拆分目标并保存训练计划。</p>' : ''}
           <p class="dyn-message" data-dynamic-guidance></p>
         </fieldset>
       </form>
@@ -757,6 +792,10 @@
       } else return;
       editSetup(view);
       drawSetup(view);
+      if (field.name === 'subject' && view.singleMembership) {
+        view.dashboardSubject = '';
+        void refresh(view);
+      }
       scheduleSuggestion(view);
     });
     root.querySelectorAll('[data-dynamic-score]').forEach(button => button.addEventListener('click', () => {
@@ -805,14 +844,14 @@
   function scheduleSuggestion(view) {
     clearTimeout(view.suggestionTimer);
     const model = draftAssessment(view);
-    if (view.draft.subject !== 'total' || !model.allocationError || model.scoreError || setupBusy(view) || !loggedIn()) return;
+    if (view.draft.subject !== 'total' || !model.allocationError || model.scoreError || setupBusy(view) || !canEstimate()) return;
     view.suggestionTimer = setTimeout(() => {
       if (view.setupRoot?.isConnected) suggest(view, { automatic: true });
     }, 400);
   }
 
   async function suggest(view, { automatic = false } = {}) {
-    if (setupBusy(view) || !loggedIn()) return;
+    if (setupBusy(view) || !canEstimate()) return;
     const model = draftAssessment(view);
     view.error = model.scoreError;
     if (view.error) return drawSetup(view);
@@ -843,7 +882,7 @@
   }
 
   async function generate(view) {
-    if (setupBusy(view) || !loggedIn()) return;
+    if (setupBusy(view) || !canEstimate()) return;
     const model = draftAssessment(view);
     view.error = currentSetupError(view);
     view.message = '';
@@ -862,7 +901,7 @@
       view.preview = { plan, payload, previewToken: response.previewToken, expectedRevision: response.currentRevision,
         expectedRevisions: response.currentRevisions };
     } catch (error) {
-      view.error = error.message || '暂时无法评估此计划。';
+      view.error = error.data?.message || error.message || '暂时无法评估此计划。';
     } finally {
       view.generating = false;
       drawSetup(view);
@@ -1686,5 +1725,5 @@
   }
 
   window.MingshiV2Modules = window.MingshiV2Modules || {};
-  window.MingshiV2Modules.ModuleDynamicPlan = { renderSetup, renderDashboard, activatePlan, invalidateProgress };
+  window.MingshiV2Modules.ModuleDynamicPlan = { renderSetup, renderDashboard, activatePlan, invalidateProgress, singleMembershipSubjects };
 })();
