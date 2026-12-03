@@ -21,9 +21,11 @@ test('先保目标与考点，再计算时间红线。85/90 分钟、摩擦档�
   const summary=math.delivery.subjectSummaries[0];
   assert.equal(summary.baseTopicMinutes,90);
   assert.equal(summary.friction,1.35);
-  assert.equal(math.requiredMinutes,Math.ceil(8*90*1.35*1.15));
-  assert.equal(math.delivery.mockMinutes,math.requiredMinutes-972);
-  assert.equal(math.delivery.timeLessonCount,Math.ceil(math.requiredMinutes*.3/120));
+  const unweighted = Math.ceil(8*90*1.35*1.15);
+  assert.equal(math.delivery.mockMinutes,unweighted-972);
+  assert.equal(math.delivery.timeLessonCount,Math.ceil(unweighted*.30*1.35*1.05/120));
+  assert.equal(math.delivery.allocation.faceToFaceMinutes,math.delivery.lessonCount*120);
+  assert.equal(math.delivery.allocation.soloMinutes+math.delivery.allocation.closedBookMinutes,unweighted-Math.ceil(unweighted*.30));
   assert.equal(math.requiredMinutes,Object.values(math.delivery.allocation).reduce((a,b)=>a+b,0));
   assert.equal(math.delivery.effectiveDays,15);
   assert.equal(math.feasible,true);
@@ -32,9 +34,13 @@ test('先保目标与考点，再计算时间红线。85/90 分钟、摩擦档�
   assert.equal(folded.delivery.workloadWarnings[0].code,'daily_overload');
   assert.deepEqual(folded.tasks.map(task=>task.nodeId),math.tasks.map(task=>task.nodeId));
   assert.equal(build('en',1,48,120).delivery.subjectSummaries[0].baseTopicMinutes,85);
-  assert.equal(build('en',1,48,120).requiredMinutes,Math.ceil(85*1.15));
+  const english = build('en',1,48,120).delivery;
+  const enUnweighted = Math.ceil(85*1.15);
+  assert.equal(english.allocation.soloMinutes+english.allocation.closedBookMinutes,enUnweighted-Math.ceil(enUnweighted*.30));
   assert.equal(build('en',1,78,120).delivery.subjectSummaries[0].friction,1);
-  assert.equal(build('en',1,79,120).requiredMinutes,Math.ceil(85*1.25*1.15));
+  const highBaseline = build('en',1,79,120).delivery;
+  const highUnweighted = Math.ceil(85*1.25*1.15);
+  assert.equal(highBaseline.requiredMinutes,120+highUnweighted-Math.ceil(highUnweighted*.30));
 });
 
 test('真实题库阶段 IDs 不重用，缺题实名列缺口，复习在后续有效学习日',() => {

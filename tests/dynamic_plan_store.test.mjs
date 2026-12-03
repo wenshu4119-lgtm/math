@@ -8,6 +8,7 @@ import { adjustDynamicStudyPlan, completeDynamicPlanActivity, generateDynamicStu
 import { buildSceneHandoutData } from '../combat-upgrade-engine.mjs';
 import { buildSceneHandoutDocx } from '../art-docx-exports.mjs';
 import { buildDynamicPlan } from '../dynamic-plan-engine.mjs';
+import { estimateFaceToFaceLessons } from '../score-delivery-engine.mjs';
 import { FULL_MANUAL_CATALOG, SUBJECT_ORDER, getPublicCatalogPayload } from '../manual-catalog.mjs';
 import { CHINESE_BANK_SERIES, CHINESE_PASS_COMPLETION } from '../chinese-score-track.mjs';
 
@@ -130,8 +131,8 @@ test('语文每日过关包落入 D1，限定计划取题和实际日期的自�
   const body={delivery:true,stage:'senior',subject:'cn',startScore:75,targetScore:92,examDate:'2027-06-07'};
   const assessment=await previewFor(db,body);
   const saved=(await save(db,body,assessment)).plan;
-  assert.equal(saved.delivery.lessonCount,9);
-  assert.equal(saved.delivery.timeLessonCount,9);
+  assert.equal(saved.delivery.lessonCount,5);
+  assert.equal(saved.delivery.timeLessonCount,saved.delivery.lessonCount);
   const day=saved.delivery.dailySchedule[0];
   const pass=day.dailyPasses[0];
   assert.equal(pass.minutes,25);
@@ -339,6 +340,66 @@ test('蓝线分数只计到期计划，实测近期效率支持时降目标操�
   assert.equal(lower.plan.revision,plan.revision);
 });
 
+test('高中全脱产两科按学科权重测算，预览与保存的两小时课次一致', async t => {
+  const {db,sqlite} = fixture();
+  t.after(() => sqlite.close());
+  const body = {stage:'senior',subject:'total',scope:'enrolled_subjects',startScore:100,targetScore:190,
+    examDate:'2027-03-03',delivery:true,learningAbility:'regular',
+    subjects:[{subjectKey:'math',startScore:40,targetScore:90},{subjectKey:'en',startScore:60,targetScore:100}]};
+  const options = {userId,body,studyMode:'full_time',allowedSubjects:['math','en'],enrolledSubjectScope:true,
+    now:'2026-12-03T04:00:00.000Z'};
+  const {preview,previewToken,currentRevisions} = await generateDynamicStudyPlan(db,options);
+  assert.equal(preview.feasible,true,preview.feasibility.message);
+  assert.equal(preview.delivery.effectiveDays,77);
+  const estimates = new Map(preview.delivery.subjectSummaries.map(course => [course.subjectKey,course]));
+  const math = estimates.get('math');
+  const english = estimates.get('en');
+  assert.ok(math.lessonCount >= 34 && math.lessonCount <= 38);
+  assert.ok(english.lessonCount >= 18 && english.lessonCount <= 22);
+  assert.equal(math.allocation.faceToFaceMinutes,math.lessonCount*120);
+  assert.equal(english.allocation.faceToFaceMinutes,english.lessonCount*120);
+  assert.equal(math.allocation.soloMinutes + math.allocation.closedBookMinutes,7183);
+  assert.equal(english.allocation.soloMinutes + english.allocation.closedBookMinutes,10325);
+  assert.equal(preview.delivery.timeLessonCount,math.timeLessonCount+english.timeLessonCount);
+  assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM user_lesson_plans').get().n,0);
+
+  const {plan:saved} = await generateDynamicStudyPlan(db,{...options,body:{
+    ...body,confirm:true,previewToken,expectedRevisions:currentRevisions
+  }});
+  assert.equal(saved.delivery.lessonCount,preview.delivery.lessonCount);
+  assert.equal(saved.delivery.timeLessonCount,preview.delivery.timeLessonCount);
+  assert.deepEqual(saved.delivery.allocation,preview.delivery.allocation);
+  assert.equal(saved.estimatedMinutes,preview.delivery.requiredMinutes);
+  const lessons = sqlite.prepare(
+    'SELECT subject,lesson_date,lesson_json FROM user_lesson_plans WHERE user_id=? ORDER BY lesson_number'
+  ).all(userId);
+  assert.equal(lessons.length,math.lessonCount+english.lessonCount);
+  for (const course of [math,english]) {
+    const persisted = saved.delivery.subjectSummaries.find(item => item.subjectKey === course.subjectKey);
+    assert.equal(persisted.timeLessonCount,course.timeLessonCount);
+    assert.equal(persisted.faceToFaceWeight,course.faceToFaceWeight);
+    assert.equal(persisted.foundationCoefficient,course.foundationCoefficient);
+    assert.equal(lessons.filter(lesson => lesson.subject === course.subjectKey).length,course.lessonCount);
+  }
+  assert.ok(lessons.every(lesson => lesson.lesson_date >= '2026-12-03' && lesson.lesson_date < body.examDate
+    && new Date(lesson.lesson_date + 'T00:00:00Z').getUTCDay() !== 1 && JSON.parse(lesson.lesson_json).minutes === 120));
+  assert.equal(new Set(lessons.flatMap(row => JSON.parse(row.lesson_json).topics
+    .filter(topic => !topic.revisit).map(topic => topic.nodeId))).size,preview.netNodes);
+
+  const removeWeight = sqlite.prepare(`UPDATE user_subject_plans
+    SET plan_json=json_remove(plan_json,'$.delivery.course.faceToFaceWeight') WHERE user_id=? AND subject=?`);
+  const reread = async () => (await getDynamicStudyPlan(db,{
+    userId, stage:'senior', subject:'total', allowedSubjects:options.allowedSubjects, now:options.now
+  })).plan.delivery;
+  removeWeight.run(userId,'en');
+  const mixed = await reread();
+  assert.equal(mixed.timeLessonCount,math.timeLessonCount+Math.ceil(english.requiredMinutes*.30/120));
+  removeWeight.run(userId,'math');
+  const legacy = await reread();
+  assert.equal(legacy.timeLessonCount,Math.ceil(legacy.requiredMinutes*.30/120));
+  assert.equal(legacy.lessonCount,lessons.length);
+});
+
 test('逆算课次、真题与背诵按同一版本写入，课堂母题通过不冒充验收，听课确认可重试', async () => {
   const {db,sqlite} = fixture();
   const memorization = sqlite.prepare(`INSERT INTO art_recitation_bank (item_id,subject_key,category,title,content_text,manual_node_id,content_hash)
@@ -349,7 +410,10 @@ test('逆算课次、真题与背诵按同一版本写入，课堂母题通过�
   assert.equal(assessment.preview.feasible,true);
   const model = assessment.preview.delivery;
   assert.equal(model.dailyLimit,240);
-  assert.equal(model.timeLessonCount,Math.ceil(model.requiredMinutes*.30/120));
+  const [course] = model.subjectSummaries;
+  const nominalMinutes = course.frictionMinutes + course.mockMinutes + (course.prerequisiteMinutes || 0);
+  assert.equal(model.timeLessonCount,estimateFaceToFaceLessons(nominalMinutes,1.35));
+  assert.equal(model.allocation.faceToFaceMinutes,model.lessonCount*120);
   const reviewRequests = model.lessons.reduce((sum,lesson) => sum+lesson.phaseBindings.review.requested,0);
   assert.equal(model.questionTotals.total.requested,5*assessment.preview.netNodes+reviewRequests);
   assert.equal(model.questionTotals.total.requested,model.questionTotals.total.bound+model.questionTotals.total.missing);
@@ -391,6 +455,10 @@ test('逆算课次、真题与背诵按同一版本写入，课堂母题通过�
   const catchup = (await adjustDynamicStudyPlan(db,{userId,now:late,body:{...scope,choice:'catchup',expectedRevision:warning.revision}})).plan;
   assert.equal(catchup.targetScore,saved.targetScore);
   assert.ok(catchup.adjustment.catchupDays.length);
+  assert.equal(catchup.delivery.allocation.faceToFaceMinutes,catchup.delivery.lessonCount*120);
+  assert.equal(catchup.delivery.requiredMinutes,Object.values(catchup.delivery.allocation).reduce((sum,minutes) => sum+minutes,0));
+  assert.equal(catchup.subjectPlan.timeLessonCount,catchup.delivery.timeLessonCount);
+  assert.equal(catchup.estimatedMinutes,catchup.delivery.requiredMinutes);
   assert.equal(catchup.delivery.lessons.find(lesson=>lesson.lessonId===lessonRequest.lessonId).status,'done');
   assert.ok(catchup.delivery.lessons.find(lesson=>lesson.lessonId===pendingLesson.lessonId).date>=late.slice(0,10));
   const overdueAgain = timestampAfter(catchup.adjustment.catchupDays.at(-1),3);

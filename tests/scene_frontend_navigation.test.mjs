@@ -107,9 +107,9 @@ test('首页精算示例随目标分读取真实引擎快照', () => {
   const { window } = bootNav();
   const at = (mode, score) => JSON.parse(JSON.stringify(window.WYJHome.scorePreview(mode, score)));
   assert.deepEqual(at('art', 300), { lessons: 0, minutes: 0 });
-  assert.deepEqual(at('art', 480), { lessons: 174, minutes: 483 });
-  assert.deepEqual(at('chinese', 90), { lessons: 9, minutes: 33 });
-  assert.deepEqual(at('chinese', 120), { lessons: 15, minutes: 53 });
+  assert.deepEqual(at('art', 480), { lessons: 134, minutes: 452 });
+  assert.deepEqual(at('chinese', 90), { lessons: 5, minutes: 30 });
+  assert.deepEqual(at('chinese', 120), { lessons: 9, minutes: 48 });
   assert.equal(window.WYJHome.scorePreview('art', 481), null);
 });
 

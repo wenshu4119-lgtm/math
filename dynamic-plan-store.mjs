@@ -1,8 +1,9 @@
 import { addDaysIso } from './art-sprint-engine.mjs';
 import { FULL_MANUAL_CATALOG } from './manual-catalog.mjs';
 import { buildDynamicPlan, deriveSubjectGoals, nextDynamicExamDate, workingDays, reflowDynamicPlan } from './dynamic-plan-engine.mjs';
-import { isDeliveryDay, materializeDelivery, partitionDelivery, lessonWriteStatements, readScoreDelivery, deliveryForReader, deliveryChunks } from './score-delivery-store.mjs';
-import { assembleDeliverySchedule } from './score-delivery-engine.mjs';
+import { isDeliveryDay, materializeDelivery, partitionDelivery, lessonWriteStatements, readScoreDelivery,
+  deliveryForReader, deliveryChunks, deliveryTimeLessonCount, hasFaceToFaceWeight } from './score-delivery-store.mjs';
+import { assembleDeliverySchedule, estimateFaceToFaceLessons } from './score-delivery-engine.mjs';
 import { CHINESE_BANK_SERIES, CHINESE_PASS_COMPLETION, chinesePassHasMaterials } from './chinese-score-track.mjs';
 import { normalizeMembershipSubject } from './src/membership-api.mjs';
 
@@ -266,6 +267,11 @@ async function fingerprint(userId, inputs, plan, revisions) {
     tasks: (plan.tasks || []).map(task => [task.nodeId,task.requiredCorrect,task.plannedDate,task.questionIds,task.workItems,task.timeSlices]),
     subjectPlans: (plan.subjectPlans || []).map(item => [item.subjectKey,item.targetScore,item.plannedMinutes,item.requiredGain]),
     delivery: plan.delivery ? [plan.delivery.lessons,plan.delivery.dailySchedule] : undefined,
+    ...((plan.delivery?.subjectSummaries || []).some(hasFaceToFaceWeight) ? {
+      lessonEstimates: plan.delivery.subjectSummaries.map(course => [
+        course.subjectKey,course.faceToFaceWeight,course.foundationCoefficient,course.timeLessonCount
+      ])
+    } : {}),
     upper: plan.scoreUpperBound
   };
   const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(tokenData)));
@@ -736,6 +742,12 @@ function overallPlan(lanes, suppliedTasks, today, deliveryEntries = []) {
   const goals = lanes.flatMap(lane => lane.subjectPlans);
   const groupIds = new Set(lanes.map(lane => lane.groupId));
   const sameGroup = groupIds.size === 1;
+  const delivery = deliveryForReader(deliveryEntries,true);
+  const weightedDelivery = delivery?.subjectSummaries.some(hasFaceToFaceWeight);
+  const deliveredSubjects = new Set(weightedDelivery ? delivery.subjectSummaries.map(course => course.subjectKey) : []);
+  const estimatedMinutes = (weightedDelivery ? delivery.requiredMinutes : 0)
+    + suppliedTasks.filter(task => task.status !== gray && !deliveredSubjects.has(task.subjectKey))
+      .reduce((sum,task) => sum + Number(task.minutes || 0),0);
   const plan = {
     planId: sameGroup ? lanes[0].groupId : '', groupId: sameGroup ? lanes[0].groupId : '',
     revision: Math.max(...lanes.map(lane => lane.revision)), stage: lanes[0].stage, subject: 'total',
@@ -753,7 +765,7 @@ function overallPlan(lanes, suppliedTasks, today, deliveryEntries = []) {
     adjustment: sameGroup ? lanes[0].adjustment : null,
     baselineGreenNodeIds: [...new Set(lanes.flatMap(lane => lane.baselineGreenNodeIds))],
     strategicSkipNodeIds: [...new Set(lanes.flatMap(lane => lane.strategicSkipNodeIds))],
-    estimatedMinutes: suppliedTasks.filter(task => task.status!==gray).reduce((sum,t) => sum+Number(t.minutes||0),0),
+    estimatedMinutes,
     availableMinutes: sameGroup ? lanes[0].availableMinutes : lanes.reduce((sum,lane) => sum+Number(lane.availableMinutes || 0),0),
     bufferedTargetScore: lanes.reduce((sum,lane) => sum+lane.bufferedTargetScore,0),
     scoreUpperBound: sameGroup && Number.isFinite(lanes[0].groupScoreUpperBound) ? lanes[0].groupScoreUpperBound
@@ -765,7 +777,6 @@ function overallPlan(lanes, suppliedTasks, today, deliveryEntries = []) {
     feasible: lanes.every(lane => lane.feasible), targetFeasible: lanes.every(lane => lane.targetFeasible),
     tasks: suppliedTasks.map(taskForReader)
   };
-  const delivery = deliveryForReader(deliveryEntries,true);
   const progress = deliveryProgressFor(plan,summaryFor(plan,suppliedTasks,today),delivery,today);
   return { ...plan,schedule:groupedSchedule(plan,plan.tasks,today),progress,lagStatus:progress.lagStatus,
     ...(delivery ? {delivery,deliveryProgress:delivery.progress} : {}) };
@@ -1054,11 +1065,19 @@ function adjustmentRecords(rows,loaded,reflow,choice,today) {
     const course = delivery.get(row.subject);
     const grayTasks = tasks.filter(task => task.status === gray);
     const dropped = grayTasks.map(t => ({ nodeId:t.nodeId,nodeTitle:t.nodeTitle,reason:t.grayReason || '暂缓' }));
+    const courseSummary = course?.summary.course;
+    const weighted = hasFaceToFaceWeight(courseSummary);
     const subjectPlan = {
       ...previous.subjectPlan,
+      ...(weighted ? {
+        allocation:courseSummary.allocation,requiredMinutes:courseSummary.requiredMinutes,
+        requiredDailyMinutes:courseSummary.requiredDailyMinutes,lessonCount:courseSummary.lessonCount,
+        timeLessonCount:courseSummary.timeLessonCount,coverageAdjustment:courseSummary.coverageAdjustment
+      } : {}),
       targetScore, requiredGain: Math.max(0,targetScore-scorePrecision(row.start_score)),
       bufferedTargetScore: choice === 'lower' && targetScore < Number(row.target_score) ? targetScore : previous.subjectPlan?.bufferedTargetScore,
-      plannedTaskCount: retained.length, plannedMinutes: retained.reduce((sum,task) => sum+Number(task.minutes||0),0),
+      plannedTaskCount: retained.length, plannedMinutes: weighted ? courseSummary.requiredMinutes
+        : retained.reduce((sum,task) => sum+Number(task.minutes||0),0),
       plannedScore: scorePrecision(Math.min(Number(previous.maxScore),scorePrecision(row.start_score) + retained.reduce((sum,t) => sum+addScore(t.scoreGain),0))),
       lockedGrayNodes:[...(previous.subjectPlan?.lockedGrayNodes || []).filter(t => !dropped.some(skip => skip.nodeId === t.nodeId)),...dropped],
       strategicSkipNodeIds:[...new Set([...(previous.subjectPlan?.strategicSkipNodeIds || []),...dropped.map(t=>t.nodeId)])]
@@ -1115,14 +1134,21 @@ function rebuildDeliverySummary(original,tasks,lessons,days,dates,physicalRequir
       [key,course.reduce((sum,task) => sum + Number(task.allocation?.[key] || 0),0)]));
     allocation.soloMinutes += actualMockMinutes;
     allocation.closedBookMinutes += autonomousFoundationMinutes;
+    const weighted = hasFaceToFaceWeight(previous);
+    let timeLessonCount = Math.ceil(requiredMinutes * .30 / 120);
     if (previous.chineseTrack) {
+      timeLessonCount = courseLessons.length;
       const sections = days.flatMap(day=>(day.dailyPasses || []).filter(pass=>pass.subjectKey===previous.subjectKey).flatMap(pass=>pass.sections || []));
       allocation = {faceToFaceMinutes:courseLessons.reduce((total,lesson)=>total+Number(lesson.minutes || 120),0),
         soloMinutes:sections.filter(section=>section.questionIds).reduce((total,section)=>total+section.minutes,0),
         closedBookMinutes:sections.filter(section=>section.itemIds).reduce((total,section)=>total+section.minutes,0)};
       requiredMinutes=Object.values(allocation).reduce((total,minutes)=>total+minutes,0);
+    } else if (weighted) {
+      // The tasks still carry their original independent study budget.
+      timeLessonCount = estimateFaceToFaceLessons(requiredMinutes,previous.faceToFaceWeight,previous.foundationCoefficient);
+      allocation.faceToFaceMinutes = courseLessons.reduce((total,lesson) => total + Number(lesson.minutes || 120),0);
+      requiredMinutes = allocation.faceToFaceMinutes + allocation.soloMinutes + allocation.closedBookMinutes;
     }
-    const timeLessonCount = previous.chineseTrack ? courseLessons.length : Math.ceil(requiredMinutes*.30/120);
     const baseMinutes = course.length*Number(previous.baseTopicMinutes || 90);
     const frictionMinutes = Math.ceil(baseMinutes*Number(previous.friction || 1));
     return { ...previous,targetScore:targets.get(previous.subjectKey) ?? previous.targetScore,baseMinutes,frictionMinutes,
@@ -1134,9 +1160,7 @@ function rebuildDeliverySummary(original,tasks,lessons,days,dates,physicalRequir
       netNodes:course.length,requiredNodeIds:course.map(task => task.nodeId),questionTotals };
   });
   const requiredMinutes = courseSummaries.reduce((sum,course) => sum+course.requiredMinutes,0);
-  const fixedCourses=courseSummaries.filter(course=>course.chineseTrack);
-  const timeLessonCount = Math.ceil((requiredMinutes-fixedCourses.reduce((sum,course)=>sum+course.requiredMinutes,0))*.30/120)
-    + fixedCourses.reduce((sum,course)=>sum+course.lessonCount,0);
+  const timeLessonCount = deliveryTimeLessonCount(courseSummaries);
   const allocation = Object.fromEntries(['faceToFaceMinutes','soloMinutes','closedBookMinutes'].map(key =>
     [key,courseSummaries.reduce((sum,course) => sum+course.allocation[key],0)]));
   return { ...original,subjectSummaries:courseSummaries,lessons,dailySchedule:days,lessonCount:lessons.length,

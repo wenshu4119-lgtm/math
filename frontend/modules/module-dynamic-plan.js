@@ -408,9 +408,9 @@
   }
 
   const deliveryPhases = [
-    ['faceToFaceMinutes', '老师精讲', '30%'],
-    ['soloMinutes', '靶向训练', '45%'],
-    ['closedBookMinutes', '背诵复盘', '25%']
+    ['faceToFaceMinutes', '面授精讲'],
+    ['soloMinutes', '靶向自学'],
+    ['closedBookMinutes', '背诵复盘']
   ];
 
   const lessonQuestionPhases = [
@@ -442,20 +442,24 @@
     const overloaded = relativeLoad > 1;
     const rating = overloaded ? '超负荷' : relativeLoad === null ? '待评估' : relativeLoad >= .75 ? '紧凑' : '有余量';
     const allocation = delivery.allocation || {};
+    const total = asNumber(delivery.requiredMinutes);
     const reserve = asNumber(delivery.mockMinutes);
     const formulaLessons = asNumber(delivery.timeLessonCount);
     const chinese = (delivery.subjectSummaries || []).find(course => course.chineseTrack);
     return `<section class="dyn-delivery-effort" data-dynamic-delivery-effort>
       <div class="dyn-planning-bills">
-        <article><h4>总需用小时数</h4><strong>${effortText(delivery.requiredMinutes)}</strong>
+        <article><h4>总需用小时数</h4><strong>${effortText(total)}</strong>
           ${delivery.prerequisiteMinutes > 0 ? `<p data-dynamic-prerequisite-time>含初中关联知识补充 ${effortText(delivery.prerequisiteMinutes)}</p>` : ''}
           ${reserve > 0 ? `<p>${delivery.mockCount > 0 ? `含 ${delivery.mockCount} 次阶段模考，共 ` : '含阶段测评 '}${effortText(reserve)}</p>` : ''}</article>
-        <article data-dynamic-required-daily><h4>每日必须投入分钟数</h4><strong>${showNumber(daily, '分钟')}</strong>
-          <p>${showNumber(delivery.effectiveDays, '个有效学习日')}${actualDaily !== daily && actualDaily !== null ? ` · 整节课排入后 ${showNumber(actualDaily, '分钟/天')}` : ''}</p></article>
-        <article class="dyn-bill-distribution"><h4>学习时长分配</h4>
-          <dl class="dyn-delivery-split">${deliveryPhases.map(([key, label, ratio]) => `<div><dt><span>${chinese && delivery.requiredMinutes > 0 ? `${Math.round((allocation[key] || 0) * 100 / delivery.requiredMinutes)}%` : ratio}</span> ${label}</dt>
-            <dd>${effortText(allocation[key])}</dd></div>`).join('')}</dl>
-          <p data-dynamic-lesson-count><strong>${showNumber(delivery.lessonCount, '节')}</strong> × 2 小时面授${formulaLessons !== null && formulaLessons !== delivery.lessonCount ? ` · 按时长折算 ${formulaLessons} 节，课次按专题编排` : ''}</p>
+        <article data-dynamic-required-daily><h4>日均净学习时间</h4><strong>${showNumber(daily, '分钟')}</strong>
+          <p>${showNumber(delivery.effectiveDays, '个有效学习日')}${actualDaily !== daily && actualDaily !== null ? ` · 按完整课表日均 ${showNumber(actualDaily, '分钟')}` : ''}</p></article>
+        <article class="dyn-bill-distribution"><h4>净学习时长分配</h4>
+          <dl class="dyn-delivery-split">${deliveryPhases.map(([key, label]) => {
+            const minutes = asNumber(allocation[key]);
+            const share = total > 0 && minutes !== null ? `<span>${Math.round(minutes * 100 / total)}%</span> ` : '';
+            return `<div><dt>${share}${label}</dt><dd>${effortText(minutes)}</dd></div>`;
+          }).join('')}</dl>
+          <p data-dynamic-lesson-count><strong>${showNumber(delivery.lessonCount, '节')}</strong> × 2 小时面授${formulaLessons !== null && formulaLessons !== delivery.lessonCount ? ` · 按学科工作量估算 ${formulaLessons} 节，已按专题编排` : ''}</p>
           ${chinese ? `<p data-dynamic-chinese-track>语文 ${esc(chinese.chineseTrack.label)} · ${showNumber(chinese.lessonCount,'节面授')} · 每有效学习日 ${effortText(chinese.chineseTrack.dailyMinutes)}过关包</p>` : ''}
           ${deliveryQuestionMarkup(delivery) || ''}${lessonBindingsMarkup(delivery.phaseBindings || delivery.questionTotals)}
           ${curriculumMarkup(delivery, state)}

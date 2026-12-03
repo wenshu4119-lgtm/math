@@ -11,16 +11,17 @@ const recitationBySubject={cn:[['名篇名句默写','names'],['文言实词','w
 const context={delivery:true,stage:'senior',subject:'cn',startDate:'2026-12-02',examDate:'2027-06-07',learningAbility:'regular',
   coverageBySubject,recitationBySubject};
 
-test('语文 75→92 保底 9 节、98→122 拔尖 15 节，每有效学习日绑定相应定量材料',()=>{
+test('语文 75→92 保底 5 节、98→122 拔尖 9 节，每有效学习日绑定相应定量材料',()=>{
   for (const [startScore,targetScore,key,lessons,daily,sectionKinds,capacities] of [
-    [75,92,'foundation',9,25,['quotes','words','basicReading'],[5,5,1]],
-    [98,122,'advanced',15,40,['quotes','translation','advancedReading','essay'],[5,2,1,1]]
+    [75,92,'foundation',5,25,['quotes','words','basicReading'],[5,5,1]],
+    [98,122,'advanced',9,40,['quotes','translation','advancedReading','essay'],[5,2,1,1]]
   ]) {
     const plan=buildDynamicPlan({...context,startScore,targetScore});
     assert.ok(plan.feasible);
     const course=plan.delivery.subjectSummaries[0];
     assert.equal(course.chineseTrack.key,key);
     assert.equal(course.chineseTrack.dailyMinutes,daily);
+    assert.equal(course.faceToFaceWeight,.55);
     assert.equal(course.lessonCount,lessons);
     assert.equal(course.allocation.faceToFaceMinutes,lessons*120);
     assert.equal(plan.delivery.lessonCount,lessons);
@@ -47,7 +48,7 @@ test('课时衔接符合能力档位，没有原始材料的过关项目标记�
   assert.deepEqual(['fast','regular','intensive'].map(ability=>chineseStudyTrack(100,ability).lessonCount),[8,9,10]);
   assert.deepEqual(['fast','regular','intensive'].map(ability=>chineseStudyTrack(115,ability).lessonCount),[14,15,16]);
   const bridge=buildDynamicPlan({...context,coverageBySubject:{},recitationBySubject:{},startScore:86,targetScore:108});
-  assert.equal(bridge.delivery.lessonCount,12);
+  assert.equal(bridge.delivery.lessonCount,7);
   assert.equal(bridge.delivery.subjectSummaries[0].chineseTrack.dailyMinutes,33);
   const first=bridge.delivery.dailySchedule[0].dailyPasses[0];
   assert.ok(first.sections.every(section=>section.missing===section.required&&(section.itemIds||section.questionIds).length===0));

@@ -2,6 +2,15 @@ import {chineseDailyPasses} from './chinese-score-track.mjs';
 
 const LESSON_MINUTES = 120;
 const MAX_LESSONS = 200;
+const FACE_TO_FACE_SHARE = 0.30;
+const MATH_FOUNDATION_COEFFICIENT = 1.05;
+const FACE_TO_FACE_WEIGHTS = Object.freeze({
+  math:1.35,phys:1.30,chem:1.30,en:0.55,cn:0.55,hist:0.75,geo:0.75,politics:0.75,bio:0.75
+});
+
+export function estimateFaceToFaceLessons(unweightedMinutes, faceToFaceWeight, foundationCoefficient = 1) {
+  return Math.ceil(unweightedMinutes * FACE_TO_FACE_SHARE * faceToFaceWeight * foundationCoefficient / LESSON_MINUTES - 1e-9);
+}
 const MOCK_RESERVE = 0.15;
 const MEMORY_SUBJECTS = new Set(['cn','en','hist','politics','geo']);
 const QUESTION_PHASES = ['mother','homework','acceptance','review'];
@@ -30,7 +39,7 @@ function distribute(total,weights) {
 }
 
 function splitTime(minutes) {
-  const faceToFaceMinutes = Math.ceil(minutes*3/10);
+  const faceToFaceMinutes = Math.ceil(minutes*FACE_TO_FACE_SHARE - 1e-9);
   const [soloMinutes,closedBookMinutes] = distribute(minutes-faceToFaceMinutes,[45,25]);
   return {faceToFaceMinutes,soloMinutes,closedBookMinutes};
 }
@@ -161,7 +170,7 @@ function makeTasks(lane,units,options,usedQuestions) {
   });
 }
 
-function lessonGroups(tasks,number,clustered=false) {
+function lessonGroups(tasks,number,clustered,maxTopics) {
   const groups = [];
   const introduced = new Set();
   let offset = 0;
@@ -170,7 +179,7 @@ function lessonGroups(tasks,number,clustered=false) {
     const seats = number-i;
     const minGroup = clustered?2:3;
     const count = Math.min(pending,Math.max(i===0 ? Math.min(minGroup,tasks.length) : 0,Math.ceil(pending/seats)));
-    const primary = tasks.slice(offset,offset+Math.min(clustered?3:4,count));
+    const primary = tasks.slice(offset,offset+Math.min(maxTopics,count));
     offset+=primary.length;
     const topics = primary.map(task => ({task,revisit:false}));
     primary.forEach(task => introduced.add(task.nodeId));
@@ -508,12 +517,18 @@ export function buildScoreDelivery({goal,selected,subjectPlans,calendar,studyMod
       .sort((a,b) => (a.topicClusterOrder||0)-(b.topicClusterOrder||0) || a.order-b.order || a.nodeId.localeCompare(b.nodeId));
     const topicProfile = options.topicProfiles?.[subject.subjectKey];
     const profile = topicProfile ? clusterWorkProfile(subject,topicProfile,learningAbility,units.length) : workProfile(subject);
+    const faceToFaceWeight = FACE_TO_FACE_WEIGHTS[subject.subjectKey] ?? 1;
+    const foundationCoefficient = subject.subjectKey==='math' && subject.startScore<55 ? MATH_FOUNDATION_COEFFICIENT : 1;
+    const maxTopics = topicProfile && !['cn','en'].includes(subject.subjectKey) ? 3 : 4;
+    const density = {faceToFaceWeight,foundationCoefficient,maxTopics};
     if (topicProfile?.chineseTrack) {
-      return {...subject,...profile,baseMinutes:topicProfile.chineseTrack.lessonCount*LESSON_MINUTES,
-        mockCount:0,mockDuration:0,chineseTrack:topicProfile.chineseTrack,units};
+      const lessonCount = Math.max(Math.ceil(topicProfile.chineseTrack.lessonCount*faceToFaceWeight),Math.ceil(units.length/maxTopics));
+      const chineseTrack = {...topicProfile.chineseTrack,lessonCount};
+      return {...subject,...profile,...density,baseMinutes:lessonCount*LESSON_MINUTES,
+        mockCount:0,mockDuration:0,chineseTrack,units};
     }
     const baseMinutes = (minimumEstimate ? 1 : units.length)*profile.baseTopicMinutes;
-    return {...subject,...profile,baseMinutes,units};
+    return {...subject,...profile,...density,baseMinutes,units};
   });
   const dailyPasses = lanes.flatMap(lane=>lane.chineseTrack
     ? chineseDailyPasses(lane.chineseTrack,calendar.studyDates,options.recitationBySubject?.cn,options.chineseQuestionBank) : []);
@@ -531,10 +546,8 @@ export function buildScoreDelivery({goal,selected,subjectPlans,calendar,studyMod
   const chineseAllocation = {faceToFaceMinutes:sum(lanes.filter(lane=>lane.chineseTrack).map(lane=>lane.baseMinutes)),
     soloMinutes:sum(dailyPasses.flatMap(pass=>pass.sections.filter(section=>section.questionIds).map(section=>section.minutes))),
     closedBookMinutes:sum(dailyPasses.flatMap(pass=>pass.sections.filter(section=>section.itemIds).map(section=>section.minutes)))};
-  const allocation = Object.fromEntries(Object.keys(regularAllocation).map(key=>[key,regularAllocation[key]+chineseAllocation[key]]));
-  const requiredMinutes = sum(Object.values(allocation));
   for (const [index,source] of lanes.entries()) {
-    const {units,...subject} = source;
+    const {units,maxTopics,...subject} = source;
     const required = subject.chineseTrack ? sum(Object.values(chineseAllocation)) : regularLaneMinutes[index];
     const topicProfile = options.topicProfiles?.[subject.subjectKey];
     const separateMinutes = topicProfile ? reserveMinutes[index]+subject.autonomousFoundationMinutes : 0;
@@ -542,16 +555,20 @@ export function buildScoreDelivery({goal,selected,subjectPlans,calendar,studyMod
     const lane = {...subject,frictionMinutes:weightedMinutes[index],mockMinutes:reserveMinutes[index],requiredMinutes:required,topicMinutes,
       allocation:subject.chineseTrack ? chineseAllocation
         : {faceToFaceMinutes:faceMinutes[index],soloMinutes:soloMinutes[index],closedBookMinutes:required-faceMinutes[index]-soloMinutes[index]}};
+    // The existing task split budgets independent study. Weight only the scheduled face-to-face blocks.
     const laneTasks = makeTasks(lane,units,taskOptions,usedQuestions);
-    const timeLessonCount = subject.chineseTrack?.lessonCount ?? Math.ceil(required*0.30/LESSON_MINUTES);
-    const physicalTimeCount = Math.ceil(lane.allocation.faceToFaceMinutes/LESSON_MINUTES);
-    const lessonCount = subject.chineseTrack?.lessonCount ?? Math.max(timeLessonCount,physicalTimeCount,Math.ceil(units.length/(topicProfile?3:4)));
-    const laneGroups = minimumEstimate ? [] : lessonGroups(laneTasks,lessonCount,Boolean(topicProfile));
+    const timeLessonCount = subject.chineseTrack?.lessonCount ??
+      estimateFaceToFaceLessons(required,subject.faceToFaceWeight,subject.foundationCoefficient);
+    const lessonCount = Math.max(timeLessonCount,Math.ceil(units.length/maxTopics));
+    const laneAllocation = minimumEstimate ? lane.allocation
+      : {...lane.allocation,faceToFaceMinutes:lessonCount*LESSON_MINUTES};
+    const laneRequiredMinutes = sum(Object.values(laneAllocation));
+    const laneGroups = minimumEstimate ? [] : lessonGroups(laneTasks,lessonCount,Boolean(topicProfile),maxTopics);
     groupedLessons.push({lane,groups:laneGroups,topicProfile});
     tasks.push(...laneTasks);
     subjectSummaries.push({...subject,...workCounts(laneTasks,0),baseMinutes:lane.baseMinutes,frictionMinutes:lane.frictionMinutes,mockMinutes:lane.mockMinutes,
-      requiredMinutes:required,requiredDailyMinutes:dailyEstimate(required),
-      dailyLimit,allocation:lane.allocation,lessonCount,timeLessonCount,coverageAdjustment:lessonCount-timeLessonCount,
+      requiredMinutes:laneRequiredMinutes,requiredDailyMinutes:dailyEstimate(laneRequiredMinutes),
+      dailyLimit,allocation:laneAllocation,lessonCount,timeLessonCount,coverageAdjustment:lessonCount-timeLessonCount,
       netNodes:minimumEstimate ? 1 : units.length,requiredNodeIds:units.map(unit => unit.nodeId)});
   }
   const lessonOrders = groupedLessons.map(({lane,groups,topicProfile}) => {
@@ -564,8 +581,11 @@ export function buildScoreDelivery({goal,selected,subjectPlans,calendar,studyMod
     });
   });
   const lessons = orderLessons(lessonOrders);
+  const allocation = Object.fromEntries(Object.keys(regularAllocation).map(key =>
+    [key,sum(subjectSummaries.map(lane => lane.allocation[key]))]));
+  const requiredMinutes = sum(Object.values(allocation));
   const requiredDailyMinutes = dailyEstimate(requiredMinutes);
-  const timeLessonCount = Math.ceil(regularRequired*0.30/LESSON_MINUTES)+chineseAllocation.faceToFaceMinutes/LESSON_MINUTES;
+  const timeLessonCount = sum(subjectSummaries.map(lane => lane.timeLessonCount));
   const lessonCount = minimumEstimate ? timeLessonCount : lessons.length;
   const questionTotals = phaseTotals(lessons.flatMap(lesson => lesson.phaseQuestions),{
     mother:tasks.length,homework:tasks.length*2,acceptance:tasks.length*2,review:sum(lessons.map(lesson => lesson.phaseBindings.review.requested))

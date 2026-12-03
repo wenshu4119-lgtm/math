@@ -16,6 +16,21 @@ function settledNumber(value) {
 
 export const isDeliveryDay = task => task.kind === 'delivery_day';
 
+export function hasFaceToFaceWeight(course) {
+  return Number.isFinite(course?.faceToFaceWeight) && course.faceToFaceWeight > 0;
+}
+
+export function deliveryTimeLessonCount(courses) {
+  let legacyMinutes = 0;
+  let courseLessons = 0;
+  for (const course of courses) {
+    if (course.chineseTrack) courseLessons += settledNumber(course.lessonCount);
+    else if (hasFaceToFaceWeight(course)) courseLessons += settledNumber(course.timeLessonCount);
+    else legacyMinutes += settledNumber(course.requiredMinutes);
+  }
+  return Math.ceil(legacyMinutes * .30 / 120) + courseLessons;
+}
+
 export function deliveryChunks(items,size) {
   return Array.from({length:Math.ceil(items.length/size)},(_,index) => items.slice(index*size,(index+1)*size));
 }
@@ -199,9 +214,7 @@ export function deliveryForReader(entries, total = false) {
   const dailySchedule = [...byDate.values()].sort((a,b) => a.date.localeCompare(b.date));
   const requiredMinutes = subjectSummaries.reduce((sum,row) => sum+settledNumber(row.requiredMinutes),0);
   const effectiveDays = Math.max(...entries.map(entry => settledNumber(entry.summary.effectiveDays)));
-  const fixedCourses=subjectSummaries.filter(summary=>summary.chineseTrack);
-  const timeLessonCount = Math.ceil((requiredMinutes-fixedCourses.reduce((sum,row)=>sum+settledNumber(row.requiredMinutes),0))*.30/120)
-    + fixedCourses.reduce((sum,row)=>sum+settledNumber(row.lessonCount),0);
+  const timeLessonCount = deliveryTimeLessonCount(subjectSummaries);
   const physicalRequiredMinutes = dailySchedule.reduce((sum,day) => sum+day.minutes,0);
   const allocation = Object.fromEntries(['faceToFaceMinutes','soloMinutes','closedBookMinutes'].map(key =>
     [key,subjectSummaries.reduce((sum,summary) => sum+settledNumber(summary.allocation?.[key]),0)]));

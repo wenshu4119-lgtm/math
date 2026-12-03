@@ -332,7 +332,7 @@
             const subjectLessons = lessons.filter(lesson => lessonSubject(lesson) === key);
             const nextForSubject = nextPendingLesson(subjectLessons);
             const score = plan?.startScore != null && plan?.targetScore != null ? `${Math.round(plan.startScore)} → ${Math.round(plan.targetScore)}` : '—';
-            const forecast = plan?.delivery?.timeLessonCount ?? subjectLessons.length;
+            const forecast = plan?.delivery?.lessonCount ?? plan?.delivery?.timeLessonCount ?? subjectLessons.length;
             return `<tr><th scope="row">${esc(subjects[key] || key)}</th><td>${esc(score)}</td><td>${esc(forecast)} 节</td><td>${subjectLessons.filter(lesson => lesson.date).length} 节</td>
               <td>${subjectLessons.filter(lessonCompleted).length} 节</td><td>${nextForSubject ? `第 ${esc(lessonNumber(nextForSubject))} 节 · ${esc(nextForSubject.date || '待安排')}` : '—'}</td></tr>`;
           }).join('') || '<tr><td colspan="6">该学员尚未保存带面授的学习计划。</td></tr>'}</tbody>

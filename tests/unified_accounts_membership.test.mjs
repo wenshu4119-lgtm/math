@@ -415,16 +415,27 @@ test('艺考数学单科 40→90 在管理员沙盘、指定学员和单科会�
   assert.ok(preview.tasks.every(task => task.difficultyTier <= 3));
   const { delivery } = preview;
   assert.equal(delivery.learningAbilityCoefficient, 1.30);
-  assert.equal(delivery.requiredMinutes, 11482);
-  assert.equal(delivery.requiredDailyMinutes, 131);
-  assert.equal(delivery.lessonCount, 29);
+  assert.equal(delivery.requiredMinutes, 12957);
+  assert.equal(delivery.requiredDailyMinutes, 148);
+  assert.equal(delivery.lessonCount, 41);
+  assert.deepEqual(delivery.allocation, { faceToFaceMinutes: 4920, soloMinutes: 5167, closedBookMinutes: 2870 });
   assert.equal(preview.requiredMinutes, delivery.requiredMinutes);
   assert.equal(delivery.requiredMinutes, Object.values(delivery.allocation).reduce((total, minutes) => total + minutes, 0));
   assert.equal(delivery.requiredDailyMinutes, Math.ceil(delivery.requiredMinutes / delivery.effectiveDays));
-  assert.equal(delivery.timeLessonCount, Math.ceil(delivery.requiredMinutes * 0.30 / 120));
+  assert.equal(delivery.subjectSummaries[0].faceToFaceWeight, 1.35);
+  assert.equal(delivery.subjectSummaries[0].foundationCoefficient, 1.05);
+  assert.equal(delivery.timeLessonCount, Math.ceil(11482 * 0.30 * 1.35 * 1.05 / 120));
   assert.equal(delivery.lessonCount, delivery.lessons.length);
   assert.ok(delivery.lessonCount >= delivery.timeLessonCount);
   assert.ok(delivery.lessons.every(lesson => lesson.subjectKey === 'math' && lesson.minutes === 120));
+  for (const [subject, start, target, lessonCount] of [['math', 40, 90, 37], ['en', 60, 100, 21]]) {
+    const regular = successful(await call(route, { cookie: admin.cookie, body: {
+      ...body, target_subject: subject, current_score: start, target_score: target, ability_level: 'regular', exam_date: '2027-03-03'
+    } })).preview;
+    assert.equal(regular.feasible, true);
+    assert.equal(regular.delivery.lessonCount, lessonCount);
+    assert.equal(regular.delivery.allocation.faceToFaceMinutes, lessonCount * 120);
+  }
   assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM user_subject_plans').get().n, 0);
 
   const sandboxReview = successful(await call(manage, { cookie: admin.cookie, body: {
@@ -458,9 +469,13 @@ test('艺考数学单科 40→90 在管理员沙盘、指定学员和单科会�
   ]);
   const wrongOwner = await call(route, { cookie: admin.cookie, body: { ...body, confirm: true, studentId: student.studentId, previewToken } });
   assert.equal(wrongOwner.res.status, 409, wrongOwner.text);
-  successful(await call(manage, { cookie: admin.cookie, body: { studentId: student.studentId, action: 'commit', plan: {
-    ...body, previewToken: review.previewToken, expectedRevisions: review.currentRevisions
-  } } }));
+  const committed = successful(await call(manage, { cookie: admin.cookie, body: {
+    studentId: student.studentId, action: 'commit', plan: {
+      ...body, previewToken: review.previewToken, expectedRevisions: review.currentRevisions
+    }
+  } }));
+  assert.equal(committed.plan.delivery.lessons.length, delivery.lessonCount);
+  assert.deepEqual(committed.plan.delivery.allocation, delivery.allocation);
   assert.deepEqual(sql.prepare('SELECT user_id,subject,revision,target_score FROM user_subject_plans').all().map(row => ({ ...row })), [
     { user_id: student.studentId, subject: 'math', revision: 2, target_score: 90 }
   ]);
@@ -638,6 +653,9 @@ test('浏览器提交艺考数学单科表单后显示课次与接口业务提�
   assert.equal(await estimate.getByRole('heading', { name: '总需用小时数' }).locator('..').locator('strong').textContent(),
     `${totalHours} 小时${totalRemainder ? ` ${totalRemainder} 分钟` : ''}`);
   assert.equal(await estimate.locator('[data-dynamic-required-daily] strong').textContent(), `${delivery.requiredDailyMinutes} 分钟`);
+  assert.deepEqual(await estimate.locator('.dyn-delivery-split dt span').allTextContents(),
+    ['faceToFaceMinutes', 'soloMinutes', 'closedBookMinutes'].map(key =>
+      `${Math.round(delivery.allocation[key] * 100 / delivery.requiredMinutes)}%`));
   assert.match(await estimate.locator('[data-dynamic-lesson-count]').textContent(), new RegExp(`${delivery.lessonCount} 节.*2 小时面授`));
 
   forceDateError = true;
