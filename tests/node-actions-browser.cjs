@@ -46,7 +46,9 @@ async function desktop(browser) {
             nodes: nodes.map(node => ({ id: node.nodeId, label: node.title, questionCount: 2 })) }] }]
         };
         if (path.startsWith('/api/qbank/questions')) return { items: [], total: 0 };
-        if (path.startsWith('/api/qbank/stats')) return { stats: {} };
+        if (path.startsWith('/api/qbank/stats')) return new Promise(resolve => {
+          window.finishQbankStats = () => resolve({ stats: { total: 17 } });
+        });
         throw new Error(`未配置测试请求 ${path}`);
       }
     };
@@ -106,6 +108,10 @@ async function desktop(browser) {
   await page.locator('[data-qb-facet="chapterId"]').selectOption('function-model');
   const qbankCard = page.locator('[data-qb-node-menu="function-model-1"]');
   await qbankCard.click();
+  await page.mouse.move(0, 0);
+  await page.evaluate(() => window.finishQbankStats());
+  await page.getByText('17', { exact: true }).waitFor();
+  assert.equal(await qbankCard.getAttribute('aria-expanded'), 'true', 'statistics refresh leaves the clicked menu open');
   await menu.getByRole('button', { name: '查看九维讲义' }).click();
   assert.deepEqual(await page.evaluate(() => testActions.at(-1)), ['handout', 'function-model-1']);
   await qbankCard.press('ArrowDown');
@@ -113,6 +119,10 @@ async function desktop(browser) {
   await page.keyboard.press('Escape');
   await menu.waitFor({ state: 'hidden' });
   assert.equal(await page.evaluate(() => document.activeElement.dataset.qbNodeMenu), 'function-model-1');
+  await qbankCard.press('Enter');
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.nodeMenuAction), 'details');
+  await qbankCard.click();
+  await menu.waitFor({ state: 'hidden' });
   await qbankCard.click();
   await page.locator('#blank').click();
   await menu.waitFor({ state: 'hidden' });

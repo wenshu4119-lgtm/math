@@ -134,7 +134,8 @@ const recognizedItems = [{ itemId:'choice-21', questionNumber: '21', stemText: '
     { name:'camera2.png', mimeType:'image/png', buffer:logoImage }
   ]);
   await page.clock.install();
-  await page.locator('#diagnose-submit').click();
+  await page.clock.pauseAt(new Date(Date.now() + 5000));
+  await page.locator('#diagnose-submit').evaluate(button => button.click());
   await page.locator('#diagnosis-progress').waitFor();
   assert.match(await page.locator('#diagnosis-phase').innerText(), /正在高清上传完整试卷/);
   await page.clock.runFor(3500);
@@ -144,6 +145,7 @@ const recognizedItems = [{ itemId:'choice-21', questionNumber: '21', stemText: '
   await page.clock.runFor(7200);
   assert.match(await page.locator('#diagnosis-phase').innerText(), /四色灯盘生成/);
   assert.match(await page.locator('#diagnosis-elapsed').innerText(), /已耗时 15 秒/);
+  await page.clock.resume();
   endFirstDiagnosis();
   const failure = page.locator('#upload-failure');
   await failure.waitFor();

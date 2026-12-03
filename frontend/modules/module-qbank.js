@@ -121,6 +121,17 @@
     </div>`;
   }
 
+  function renderStats(root, view) {
+    const region = root.querySelector('[data-qb-stats]');
+    if (!region) return;
+    const report = root.querySelector('[data-qb-action="report"]');
+    if (report) report.disabled = !view.stats;
+    region.innerHTML = `${canPractice(view) ? statCards(view) : ''}
+      ${view.statsError ? `<div class="qb-message" role="status">${esc(view.statsError)} ${button('刷新统计', 'stats')}</div>` : ''}`;
+    bind(region, 'lights', () => openGreenLamps(view));
+    bind(region, 'stats', () => loadStats(view));
+  }
+
   function isMother(question) {
     return Boolean(question.isMother || question.isCoreMother || question.mother || question.status?.mother || question.status?.isMother);
   }
@@ -246,8 +257,7 @@
       <div class="qb-head"><h2>题库实战中心</h2><div class="qb-actions">
         ${canPractice(view) ? button('生成今日刷题战报', 'report', { disabled: !view.stats }) : !view.member ? button('登录记录练习', 'login') : ''}
       </div></div>
-      ${canPractice(view) ? statCards(view) : ''}
-      ${view.statsError ? `<div class="qb-message" role="status">${esc(view.statsError)} ${button('刷新统计', 'stats')}</div>` : ''}
+      <div data-qb-stats></div>
       ${view.planQuestionIds?.length || view.scopeLabel ? `<div class="qb-actions qb-message"><strong>${esc(view.scopeLabel || '定量计划题组')}${view.pending ? '' : ` · ${view.total} 道`}</strong>
         ${button(view.knowledgeBridge ? '返回本学段题库' : '查看完整题库', 'clear-plan')}</div>` : ''}
       ${view.membershipMessage ? `<p class="qb-hint" role="status">${esc(view.membershipMessage)}</p>` : !view.member ? '<p class="qb-hint">可浏览目录和题干。查看解析、作答与导出需解锁学习权益。</p>' : ''}
@@ -283,6 +293,7 @@
       </div>` : ''}
     </section>`;
 
+    renderStats(root, view);
     bindNodeMenus(root, view, nodes, chapters);
 
     root.querySelectorAll('[data-qb-facet]').forEach(control => control.addEventListener('change', () => {
@@ -340,7 +351,6 @@
     });
     bind(root, 'login', () => app()?.openLogin?.());
     bind(root, 'locked-export', () => openLocked('导出练习卷', view));
-    bind(root, 'lights', () => openGreenLamps(view));
     bind(root, 'report', async () => {
       await loadStats(view);
       if (view.root?.isConnected) openReport(view);
@@ -349,7 +359,6 @@
     bind(root, 'pitfall-handbook', () => exportPitfallHandbook(view));
     bind(root, 'offline', () => view.paper ? openOffline(view, view.paper) : openPaperLookup(view));
     bind(root, 'reload', () => view.catalog ? loadQuestions(view) : loadScope(view));
-    bind(root, 'stats', () => loadStats(view));
     bind(root, 'clear-plan', () => {
       view.planQuestionIds = [];
       view.offset = 0;
@@ -493,7 +502,7 @@
       if (view.statsSequence !== sequence) return;
       view.statsError = error.message || '刷题统计暂时无法读取。';
     }
-    draw(view);
+    if (view === renderedView && view.root?.isConnected) renderStats(view.root, view);
   }
 
   function openGreenLamps(view) {

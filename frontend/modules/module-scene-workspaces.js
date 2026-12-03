@@ -260,7 +260,8 @@
 
   function mountWeekend(root, state, ui) {
     const modules = window.MingshiV2Modules;
-    const subjects = store().getSubjectsForStage(state.stage);
+    const grant = state.activeModule === 'planner' ? modules.ModuleDynamicPlan?.singleMembershipSubjects?.(state) : null;
+    const subjects = store().getSubjectsForStage(state.stage).filter(subject => !grant || grant.has(subject.key));
     const subjectKey = subjects.find(subject => subject.key === state.selectedSubject)?.key || subjects[0]?.key;
     if (!subjectKey) {
       root.innerHTML = section('爆破科目暂未加载', '题库目录加载后即可选择科目。', '');

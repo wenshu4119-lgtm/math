@@ -80,7 +80,9 @@
     close();
     const { trigger, popup } = entry;
     const observer = new MutationObserver(() => {
-      if (active?.entry === entry && !trigger.isConnected) close();
+      if (active?.entry !== entry) return;
+      if (!trigger.isConnected) close();
+      else positionOnFrame();
     });
     active = { ...entry, entry, pinned, observer, originalParent: popup.parentNode, before: popup.nextSibling };
     popup.hidden = false;
@@ -101,6 +103,9 @@
     popup.id ||= `node-action-menu-${++sequence}`;
     trigger.setAttribute('aria-controls', popup.id);
     trigger.setAttribute('aria-expanded', 'false');
+    const focusFirstAction = () => {
+      if (active?.entry === entry) popup.querySelector('button:not(:disabled)')?.focus();
+    };
     const cameFromMenu = node => node?.nodeType && (trigger.contains(node) || popup.contains(node));
     const enter = () => {
       if (active?.entry === entry) clearTimeout(active.timer);
@@ -112,7 +117,11 @@
         if (active?.entry === entry && !active.pinned && !popup.contains(document.activeElement)) close();
       }, closeDelay);
     };
-    trigger.addEventListener('click', () => open(entry, true));
+    trigger.addEventListener('click', event => {
+      if (active?.entry === entry && active.pinned) return close({ restoreFocus: true });
+      open(entry, true);
+      if (event.detail === 0) focusFirstAction();
+    });
     trigger.addEventListener('pointerenter', event => {
       if (event.pointerType === 'mouse' && hoverPointer.matches) open(entry, false);
     });
@@ -124,7 +133,7 @@
       if (event.key !== 'ArrowDown') return;
       event.preventDefault();
       open(entry, true);
-      popup.querySelector('button:not(:disabled)')?.focus();
+      focusFirstAction();
     });
     popup.addEventListener('click', event => {
       const action = event.target.closest('[data-node-menu-action]')?.dataset.nodeMenuAction;
