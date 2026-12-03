@@ -7,6 +7,8 @@
   <link rel="manifest" href="/public/manifest.json">
   <link rel="apple-touch-icon" href="/public/assets/pwa/apple-touch-icon.png">
   <link rel="stylesheet" href="/public/styles/pwa.css">
+  <link rel="stylesheet" href="/public/shared/wechat-download.css">
+  <script src="/public/shared/wechat-download.js" defer></script>
   <script src="/public/shared/pwa.js" defer></script>
   <script src="/public/shared/offline-recitation.js" defer></script>
   <title>考点消灯｜自主提分规划与学习效果检测系统 (mrxu.uk)</title>
@@ -23,9 +25,9 @@
   <link rel="stylesheet" href="frontend/styles/scene-planning.css?v=20261203_workbench">
   <link rel="stylesheet" href="frontend/styles/scene-study.css?v=20261203_workbench">
   <link rel="stylesheet" href="frontend/styles/nine-dimensions.css?v=20261203_workbench">
-  <link rel="stylesheet" href="frontend/styles/family-report.css?v=20261203_workbench">
+  <link rel="stylesheet" href="frontend/styles/family-report.css?v=20261203_four_portals">
   <link rel="stylesheet" href="frontend/styles/role-accounts.css?v=20261203_enrolled_subjects">
-  <link rel="stylesheet" href="frontend/styles/teacher-portal.css?v=20261203_workbench">
+  <link rel="stylesheet" href="frontend/styles/teacher-portal.css?v=20261203_four_portals">
   <link rel="stylesheet" href="frontend/styles/art-foundation.css?v=20261203_workbench">
   <link rel="stylesheet" href="/frontend/styles/knowledge-hub.css?v=20261203_master">
   <link rel="stylesheet" href="/frontend/styles/workbench.css?v=20261203_master">
@@ -202,15 +204,15 @@
 
   <!-- 既有公共能力脚本（防误触手写板 & R2 下载中心） -->
   <script src="handwriting-pad.js?v=20261202_qbank"></script>
-  <script src="downloads-center.js?v=20261203_membership_tiers"></script>
+  <script src="downloads-center.js?v=quick-assessment"></script>
 
   <!-- 重构后的四大模块与实战升级前端脚本 -->
   <script src="frontend/data/catalog-fallback.js?v=20261202_qbank"></script>
-  <script src="frontend/services/api-bridge.js?v=20261203_archive"></script>
+  <script src="frontend/services/api-bridge.js?v=20261203_four_portals"></script>
   <script type="module" src="frontend/services/junior-math-answer.js?v=20261203_workbench"></script>
-  <script src="frontend/store/learning-store.js?v=20261203_deeptutor"></script>
+  <script src="frontend/store/learning-store.js?v=20261203_blind_practice"></script>
   <script src="/public/js/wyj-home-plan.js?v=20261203_wyj"></script>
-  <script src="/public/js/wyj-home.js?v=20261203_wyj"></script>
+  <script src="/public/js/wyj-home.js?v=quick-assessment"></script>
   <script src="/public/js/wyj-motion.js?v=20261203_conversion"></script>
   <script src="/public/shared/research-updates.js"></script>
   <script src="/public/js/drill-shortcuts.js"></script>
@@ -230,7 +232,7 @@
   <script src="frontend/modules/module1-lights.js?v=20261203_node_actions"></script>
   <script src="frontend/modules/module2-planner.js?v=20261203_workbench"></script>
   <script src="frontend/modules/module3-daily.js?v=20261203_membership_tiers"></script>
-  <script src="frontend/modules/module4-exam.js?v=20261203_membership_tiers"></script>
+  <script src="frontend/modules/module4-exam.js?v=20261203_blind_practice"></script>
   <script src="frontend/modules/module-acceptance.js?v=20261203_workbench"></script>
   <script src="frontend/modules/module-battle-report.js?v=20261203_workbench"></script>
   <script src="frontend/modules/module-quick-test.js?v=20261203_workbench"></script>
@@ -240,18 +242,19 @@
   <script src="frontend/modules/module-admin-accounts.js?v=20261203_archive"></script>
   <script src="frontend/modules/module-admin-review.js?v=20261203_enrolled_subjects"></script>
   <script src="frontend/modules/module-admin-direct-grant.js?v=20261203_enrolled_subjects"></script>
-  <script src="frontend/modules/module-admin.js?v=20261203_archive"></script>
+  <script src="frontend/modules/module-admin.js?v=20261203_four_portals"></script>
   <script src="frontend/modules/module-scene-foundation.js?v=20261203_workbench"></script>
   <script src="frontend/modules/module-scene-planning.js?v=20261203_enrolled_subjects"></script>
   <script src="frontend/modules/module-scene-study.js?v=20261203_workbench"></script>
   <script src="frontend/modules/module-family-report.js?v=20261203_workbench"></script>
-  <script src="frontend/modules/module-parent-portal.js?v=20261203_archive"></script>
-  <script src="frontend/modules/module-teacher-portal.js?v=20261203_archive"></script>
-  <script src="frontend/modules/module-scene-assessment.js?v=20261203_deeptutor"></script>
-  <script src="frontend/modules/module-dynamic-plan.js?v=20261203_enrolled_subjects"></script>
+  <script src="frontend/modules/module-parent-portal.js?v=20261203_four_portals"></script>
+  <script src="frontend/modules/module-teacher-portal.js?v=20261203_four_portals"></script>
+  <script src="frontend/modules/module-scene-assessment.js?v=20261203_blind_practice"></script>
+  <script src="frontend/modules/module-dynamic-plan.js?v=20261203_four_portals"></script>
   <script src="frontend/modules/module-qbank.js?v=20261203_click_lock"></script>
   <script src="/frontend/modules/module-knowledge.js?v=20261203_node_actions"></script>
-  <script src="/frontend/modules/module-student-dashboard.js?v=20261203_archive"></script>
+  <script src="/frontend/components/student-blind-practice.js?v=20261203_blind_practice"></script>
+  <script src="/frontend/modules/module-student-dashboard.js?v=20261203_blind_practice"></script>
   <script src="frontend/modules/module-scene-workspaces.js?v=20261203_enrolled_subjects"></script>
   <script src="/frontend/modules/module-deeptutor.js?v=20261203_chat_workbench"></script>
   <script src="frontend/main.js?v=20261203_chat_workbench"></script>

@@ -352,7 +352,7 @@ async function storedResults(db, userId, submissionId, ids = []) {
   return ids.map(questionId => byId.get(questionId)).filter(Boolean);
 }
 
-async function persistResults(db, userId, input, payloadDigest, grades) {
+async function persistResults(db, userId, input, payloadDigest, grades, requireBlindRetest) {
   const token = crypto.randomUUID();
   const batchRows = grades.map(row => ({
     id: crypto.randomUUID(), questionId: row.q_id, nodeId: row.manual_node_id || '', stage: row.stage,
@@ -386,7 +386,12 @@ async function persistResults(db, userId, input, payloadDigest, grades) {
           100.0 * SUM(CASE WHEN rn=1 THEN is_correct ELSE 0 END) / SUM(CASE WHEN rn=1 THEN 1 ELSE 0 END) mastery
         FROM ranked GROUP BY user_id,node_id
       ), colors AS (
-        SELECT *, CASE WHEN mastery>=90 THEN 'green' WHEN mastery>=80 THEN 'yellow' ELSE 'red' END light FROM aggregation
+        SELECT a.*, CASE
+          ${requireBlindRetest ? `WHEN m.light_status IN ('red','yellow') THEN m.light_status
+          WHEN p.light='red' AND (COALESCE(m.light_status,'')<>'green' OR julianday(m.updated_at)<julianday(p.last_attempt_at)) THEN 'red'` : ''}
+          WHEN a.mastery>=90 THEN 'green' WHEN a.mastery>=80 THEN 'yellow' ELSE 'red' END light
+        FROM aggregation a LEFT JOIN user_qbank_node_progress p ON p.user_id=a.user_id AND p.node_id=a.node_id
+        ${requireBlindRetest ? 'LEFT JOIN student_manual_progress m ON m.student_id=a.user_id AND m.node_id=a.node_id' : ''}
       )
       INSERT INTO user_qbank_node_progress (user_id,node_id,stage,subject,attempts,correct,wrong,light,mastery_accuracy,first_green_at,last_green_at,last_attempt_at)
       SELECT user_id,node_id,stage,subject,attempts,correct,attempts-correct,light,mastery,
@@ -405,7 +410,7 @@ async function persistResults(db, userId, input, payloadDigest, grades) {
   return Number(done?.[0]?.meta?.changes || 0) === 1;
 }
 
-export async function submitQbankPractice(db, { userId, body, verifyHandwritingProof, allowedSubjects,allowedNodeIds,checkScope,statsByBankStage,artFoundationOnly } = {}) {
+export async function submitQbankPractice(db, { userId, body, verifyHandwritingProof, allowedSubjects,allowedNodeIds,checkScope,statsByBankStage,artFoundationOnly,requireBlindRetest = false } = {}) {
   if (!userId) fail(401, 'login_required', '请登录后保存刷题记录。');
   const input = normalizeBody(body);
   const digest = await payloadHash(input);
@@ -423,7 +428,7 @@ export async function submitQbankPractice(db, { userId, body, verifyHandwritingP
     const grades = input.mode === 'online'
       ? await gradeOnline(questions, input.answers, { userId, verifyHandwritingProof })
       : questions.map(row => ({ ...row, is_correct: Number(!wrongIds.has(row.q_id)), grading_method: 'offline_self_check' }));
-    wrote = await persistResults(db, userId, input, digest, grades);
+    wrote = await persistResults(db, userId, input, digest, grades, requireBlindRetest);
     if (!wrote) {
       reused = await lookup();
       if (reused?.payload_hash !== digest) fail(409, 'submission_conflict', '此记录编号已保存了其他作答，请刷新后再试。');

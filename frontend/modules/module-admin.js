@@ -591,12 +591,43 @@
             <a href="https://${hostname}" target="_blank" rel="noopener">${hostname}</a>
             <a class="v2-btn" href="${file}" download="${hostname}.png">下载高清 PNG</a></article>`;
         }).join('')}
-      </div></section>`;
+      </div>
+      <details class="workbench-promotion-card">
+        <summary>极速摸底预约（最近 50 条）</summary>
+        <div data-quick-booking-list>展开后读取预约。</div>
+      </details></section>`;
   }
 
   async function loadEnrollment(root) {
     const feedback = root.querySelector('[data-enrollment-summary]');
     if (!feedback) return;
+    const bookingList = root.querySelector('[data-quick-booking-list]');
+    bookingList?.closest('details').addEventListener('toggle', async event => {
+      if (!event.currentTarget.open) return;
+      bookingList.textContent = '正在读取预约…';
+      try {
+        const { bookings } = await window.MingshiV2Api.requestJson('/api/admin/enrollment/quick-bookings');
+        if (!bookings?.length) {
+          bookingList.textContent = '暂无预约。';
+          return;
+        }
+        const list = document.createElement('ul');
+        list.append(...bookings.map(booking => {
+          const item = document.createElement('li');
+          const at = new Date(booking.bookedAt.replace(' ', 'T') + 'Z');
+          const date = new Intl.DateTimeFormat('zh-CN', {
+            timeZone: 'Asia/Shanghai', dateStyle: 'short', timeStyle: 'short'
+          }).format(at);
+          const phone = document.createElement('a');
+          phone.href = 'tel:' + booking.phone;
+          phone.textContent = booking.phone;
+          item.append(document.createTextNode(date + ' · ' + booking.subject + ' · ' + booking.name + ' · '), phone,
+            document.createTextNode(' · 预计 ' + booking.estimatedLessons + ' 次 2h 面授课'));
+          return item;
+        }));
+        bookingList.replaceChildren(list);
+      } catch (error) { bookingList.textContent = error.message || '预约暂时无法读取。'; }
+    });
     try {
       const { tracks } = await window.MingshiV2Api.requestJson('/api/admin/enrollment');
       for (const track of tracks || []) {

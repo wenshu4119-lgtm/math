@@ -1373,7 +1373,7 @@ function workspaceNodeLight(record, thresholds) {
 }
 
 export async function loadReportProgress(db, studentId, stage, userScene, storedProfile = null, plannedSubjects = []) {
-  const [profile, artRows, passedManualRows, qbankRows, classroomLights] = await Promise.all([
+  const [profile, artRows, passedManualRows, qbankRows, classroomLights, blindLights] = await Promise.all([
     storedProfile || db.prepare(
       'SELECT display_alias, stage, workspace_state_json FROM student_profiles WHERE student_id = ?'
     ).bind(studentId).first(),
@@ -1389,7 +1389,15 @@ export async function loadReportProgress(db, studentId, stage, userScene, stored
     ).bind(studentId).all() : null,
     db.prepare(`SELECT node_id,subject,light,last_attempt_at,last_green_at FROM user_qbank_node_progress
       WHERE user_id = ?`).bind(studentId).all().catch(() => ({ results: [] })),
-    getTeacherClassroomLights(db, studentId)
+    getTeacherClassroomLights(db, studentId),
+    db.prepare(`SELECT b.node_id,b.subject_key,b.state,b.reviewed_at,b.passed_at,b.updated_at FROM student_blind_mastery b
+      LEFT JOIN student_manual_progress m ON m.student_id=b.student_id AND m.node_id=b.node_id
+      WHERE b.student_id=? AND b.state IN ('yellow','green')
+        AND COALESCE(m.updated_at,'')=b.authority_updated_at
+        AND COALESCE(m.light_status,'')=b.authority_light`).bind(studentId).all().catch(error => {
+      if (String(error.message).includes('no such table: student_blind_mastery')) return { results: [] };
+      throw error;
+    })
   ]);
   const workspace = safeParseJsonObj(profile?.workspace_state_json)?.v2State || {};
   const bankStage = resolveBankStage(stage || workspace.stage || profile?.stage);
@@ -1481,13 +1489,26 @@ export async function loadReportProgress(db, studentId, stage, userScene, stored
     const earlier = String(prior?.transitionAt || '');
     const earlierTime = Date.parse(earlier.includes(' ') ? earlier.replace(' ', 'T') + 'Z' : earlier) || 0;
     if (earlierTime > Date.parse(row.recordedAt) || prior?.strategicLocked) continue;
-    const before = prior?.after || 'gray';
+    const before = row.beforeLight || prior?.after || 'gray';
     progress.set(row.nodeId,{ nodeId:row.nodeId, title:node.title, subjectKey:row.subjectKey,
       before:prior?.before || before, after:row.nextLight, transitionAt:row.recordedAt,
       redSince:row.nextLight === 'red' ? prior?.redSince || row.recordedAt : null,
       changes:[...(prior?.changes || []), ...(before !== row.nextLight ? [
         { beforeLight:before, afterLight:row.nextLight, date:row.recordedAt, type:'teacher_classroom' }
       ] : [])] });
+  }
+  for (const row of blindLights.results || []) {
+    const node = findManualNodeById(row.node_id);
+    if (!node || node.stage !== bankStage || node.subjectKey !== row.subject_key) continue;
+    const prior = progress.get(node.nodeId);
+    const previous = String(prior?.transitionAt || '');
+    const previousTime = Date.parse(previous.includes(' ') ? previous.replace(' ', 'T') + 'Z' : previous) || 0;
+    if (prior?.strategicLocked || previousTime > Date.parse(row.updated_at)) continue;
+    const blindChanges = [{ beforeLight: 'red', afterLight: 'yellow', date: row.reviewed_at, type: 'blind_review' }];
+    if (row.state === 'green') blindChanges.push({ beforeLight: 'yellow', afterLight: 'green', date: row.passed_at, type: 'blind_practice' });
+    progress.set(node.nodeId, { nodeId: node.nodeId, title: node.title, subjectKey: node.subjectKey,
+      before: prior?.before || 'red', after: row.state, transitionAt: row.passed_at || row.reviewed_at,
+      changes: [...(prior?.changes || []), ...blindChanges] });
   }
   return { profile, progress: [...progress.values()] };
 }

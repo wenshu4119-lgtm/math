@@ -49,3 +49,9 @@
   .teacher-grid { grid-template-columns: 1fr; }
   .teacher-list li { flex-wrap: wrap; }
 }
+
+.teacher-close-lights { display:grid; gap:.75rem; margin-block:1rem; padding:1rem; border:1px solid #a7d7bf; background:#f0faf4; border-radius:12px; color:#123b2c; }
+.teacher-close-lights h3,.teacher-close-lights p { margin:0; }
+.teacher-close-lights label { display:grid; gap:.35rem; font-weight:600; }
+.teacher-close-lights button[data-close-node] { font:inherit; font-weight:700; cursor:pointer; padding:.35rem .6rem; }
+.teacher-close-lights button[type=submit] { justify-self:start; }

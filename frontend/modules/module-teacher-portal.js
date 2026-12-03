@@ -107,13 +107,93 @@
       + (row.status === 'second_review' ? '待复讲' : '待讲解') + '</span></li>').join('') + '</ul>' : '<p>暂无需要老师处理的待办。</p>';
   }
 
+
+  const closureTitle = '⚡ 课后 1 分钟批量结课消灯';
+  const closureLights = { red: '🔴 未掌握', yellow: '🟡 课上已懂待练', green: '🟢 独立过关' };
+  const quickComments = ['核心模型已通，需强化独立演算', '能独立写出关键步骤，下次复查计算', '基础思路已理解，明天练习同类题'];
+
+  function closureMarkup(panel) {
+    if (!panel) return '';
+    const lessonLabel = `${panel.date} · ${subjects[panel.subjectKey] || panel.subjectKey} · 第 ${panel.lessonNumber} 节`;
+    const heading = `<div><h3>${closureTitle}</h3><p>${esc(lessonLabel)}</p></div>`;
+    if (panel.saved) return `<section class="teacher-close-lights">${heading}
+      <p role="status">已结课并同步家长</p><p>${esc(panel.comment)}</p><ul class="teacher-list">${panel.nodes.map(node =>
+        `<li><strong>${esc(node.nodeTitle)}</strong><span class="teacher-status ${node.nextLight}">${closureLights[node.nextLight]}</span></li>`).join('')}</ul></section>`;
+    if (!panel.nodes.length) return `<section class="teacher-close-lights">${heading}<p>这份讲义暂无待消灯红灯考点。</p></section>`;
+    return `<form class="teacher-close-lights" data-teacher-close-lights>${heading}<ul class="teacher-list">${panel.nodes.map(node =>
+      `<li><strong>${esc(node.nodeTitle)}</strong><button type="button" class="teacher-status red"
+        data-close-node="${esc(node.nodeId)}" data-light="red" aria-label="${esc(node.nodeTitle)} · ${closureLights.red}">${closureLights.red}</button></li>`).join('')}</ul>
+      <label>课后学情简评 <input class="v2-input" name="comment" minlength="1" maxlength="240" placeholder="写一句家长能看懂的课后小结" required></label>
+      <div class="teacher-actions">${quickComments.map((comment, index) =>
+        `<button class="v2-btn v2-btn-sm" type="button" data-quick-comment="${index}">${esc(comment)}</button>`).join('')}</div>
+      <button type="submit" class="v2-btn v2-btn-primary">确认结课并同步家长</button>
+      <p role="status"></p></form>`;
+  }
+
+  function bindClosure(view, panel) {
+    const form = view.root.querySelector('[data-teacher-close-lights]');
+    if (!form || !panel) return;
+    const states = Object.keys(closureLights);
+    const nodes = [...form.querySelectorAll('[data-close-node]')];
+    for (const button of nodes) button.addEventListener('click', () => {
+      const before = button.dataset.light;
+      const next = states[(states.indexOf(before) + 1) % states.length];
+      button.classList.replace(before, next);
+      button.dataset.light = next;
+      button.textContent = closureLights[next];
+      const node = panel.nodes.find(item => item.nodeId === button.dataset.closeNode);
+      button.setAttribute('aria-label', `${node.nodeTitle} · ${closureLights[next]}`);
+    });
+    for (const button of form.querySelectorAll('[data-quick-comment]')) button.addEventListener('click', () => {
+      form.elements.comment.value = quickComments[Number(button.dataset.quickComment)];
+      form.elements.comment.focus();
+    });
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      const button = form.querySelector('button[type=submit]');
+      if (button.disabled || !form.reportValidity()) return;
+      const sequence = view.sequence;
+      const controls = [...form.querySelectorAll('button,input')];
+      controls.forEach(control => { control.disabled = true; });
+      try {
+        const response = await request('lesson/close-lights', { studentId: panel.studentId, lessonId: panel.lessonId,
+          sourceToken: panel.sourceToken, comment: form.elements.comment.value,
+          outcomes: nodes.map(item => ({ nodeId: item.dataset.closeNode, nextLight: item.dataset.light })) });
+        if (!isCurrent(view) || sequence !== view.sequence) return;
+        if (view.panel?.closeLights === panel) {
+          view.panel.closeLights = response.closeLights;
+          view.panel.lesson.status = 'done';
+          view.panel.lesson.completedAt ||= response.closeLights.recordedAt;
+        }
+        if (view.detail?.closeLights === panel || view.detail?.closeLights?.lessonId === panel.lessonId) view.detail.closeLights = response.closeLights;
+        for (const lesson of [...(view.roster?.todayLessons || []), ...(view.roster?.lessons || []), ...(view.detail?.lessons || [])]) {
+          if (lesson.lessonId === panel.lessonId) lesson.status = 'done';
+        }
+        const lane = view.detail?.subjects.find(item => item.key === panel.subjectKey);
+        for (const outcome of response.closeLights.nodes) {
+          if (lane && outcome.nextLight !== 'red' && lane.redNodes.some(node => node.nodeId === outcome.nodeId)) {
+            lane.redNodes = lane.redNodes.filter(node => node.nodeId !== outcome.nodeId);
+            lane.counts.red--;
+            lane.counts[outcome.nextLight]++;
+          }
+        }
+        view.error = '已结课并同步家长。' + (response.closeLights.nodes.some(node => node.nextLight === 'yellow') ? '黄灯考点已安排次日巩固。' : '');
+        draw(view);
+      } catch (error) {
+        form.querySelector('[role=status]').textContent = error.message || '提交失败，请重试。';
+      } finally {
+        controls.forEach(control => { control.disabled = false; });
+      }
+    });
+  }
+
   function whenLesson(panel, view) {
     const { handout, lesson } = panel;
     return '<div class="teacher-actions">' + tool('返回排课表','close')
       + tool('下载两小时面授攻坚讲义','word')
       + (panel.artKickoff ? tool('导出艺考首课讲义','art-kickoff') : '')
       + (lesson.status === 'done' ? '<span class="teacher-status green">已确认授课</span>' : tool('确认已授课','complete')) + '</div>'
-      + '<p>' + esc(handout.date) + ' · 120 分钟 · ' + esc(handout.displayName) + '</p>'
+      + '<p>' + esc(handout.date) + ' · 120 分钟 · ' + esc(handout.displayName) + '</p>' + closureMarkup(panel.closeLights)
       + (handout.warmupQuestions?.length ? '<details><summary>课前 15 分钟 · 初中关联知识补充</summary><ol>' + handout.warmupQuestions.map(question =>
         '<li><p>' + esc(question.stem) + '</p><details><summary>答案与讲评</summary><p>' + esc(question.answer) + '</p><p>' + esc(question.analysis) + '</p></details></li>').join('') + '</ol></details>' : '')
       + '<div class="teacher-stack">' + handout.units.map(unit => {
@@ -201,7 +281,7 @@
         : card('我的排课表', view.loading ? '<p>正在读取排课…</p>' : lessonRows(view.roster?.lessons));
     view.root.innerHTML = '<div class="teacher-portal workbench-page"><header class="workbench-page-head"><h1>授课老师工作台</h1><div class="teacher-actions">'
       + tool('刷新工作台','refresh') + '</div></header><p data-teacher-message role="status">' + esc(view.error || '') + '</p>'
-      + todayBoard(view) + '<div class="teacher-grid">' + card('我的名下学员', rosterMarkup(view))
+      + todayBoard(view) + '<div class="teacher-grid">' + card('我的名下学员', rosterMarkup(view) + (!panel && detail ? closureMarkup(detail.closeLights) : ''))
       + '<div class="teacher-stack" data-teacher-acceptance tabindex="-1">'
       + (selectedStudent ? '<div data-workbench-archive></div><div data-teacher-pitfall-export></div><div data-teacher-deeptutor-hotspots></div>' : '') + content + '</div></div></div>';
     if (selectedStudent) {
@@ -247,6 +327,7 @@
     });
     invoke(view,'burst',button => download(view,button,'burst/docx',{studentId:view.selected,subjectKey:button.dataset.subject,nodeIds:[button.dataset.node]},'单科靶向爆破讲义.docx'));
     invoke(view,'complete',button => confirmLesson(view,button));
+    bindClosure(view, panel?.closeLights || detail?.closeLights);
     view.root.querySelectorAll('form[data-teacher-grade]').forEach(form => form.addEventListener('submit', event => {
       event.preventDefault();
       saveGrade(view,form);
@@ -342,6 +423,7 @@
   }
 
   async function download(view, button, path, payload, fileName) {
+    if (window.MingshiWechatDownload?.block()) return;
     button.disabled = true;
     try {
       const reply = await fetch(base + path, { method:'POST', headers:{'Content-Type':'application/json',

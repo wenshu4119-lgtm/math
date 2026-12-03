@@ -42,6 +42,8 @@ const recognizedItems = [{ itemId:'choice-21', questionNumber: '21', stemText: '
   let files;
   const attempts = [];
   const trialRequests = [];
+  const quickRequests = [];
+  const docRequests = [];
   let endFirstDiagnosis;
   const firstDiagnosis = new Promise(resolve => { endFirstDiagnosis = resolve; });
   let endHandout;
@@ -59,6 +61,31 @@ const recognizedItems = [{ itemId:'choice-21', questionNumber: '21', stemText: '
     if (['/', '/exam-photo-diagnosis'].includes(url.pathname)) {
       const body = await serveEnrollmentPage(new Request(request.url()), { ASSETS:{ fetch:() => new Response(template) } });
       return route.fulfill({ contentType:'text/html; charset=UTF-8', body:await body.text() });
+    }
+    if (url.pathname.endsWith('/quick-start')) {
+      quickRequests.push(request.postDataJSON());
+      return route.fulfill({ json: { ok:true, proof:'fixture-questions', questions:Array.from({ length:5 }, (_, index) => ({
+        id:'quick-' + index, stem:'Complete the sentence ' + (index + 1), mode:'single',
+        difficulty:index < 3 ? '基础' : '中档', options:['went','goes','going','go']
+      })) } });
+    }
+    if (url.pathname.endsWith('/quick-submit')) {
+      quickRequests.push(request.postDataJSON());
+      return route.fulfill({ json:{ ok:true, bookingProof:'fixture-booking',
+        report:{ subjectLabel:'高考英语', correctCount:3, questionCount:5, estimatedLessons:1,
+          counts:{ green:2, yellow:1, red:1, gray:1 },
+          groups:{ green:['一般过去时','主谓一致'], yellow:['非谓语'], red:['定语从句'], gray:['语篇推断'] } } } });
+    }
+    if (url.pathname.endsWith('/quick-lead')) {
+      quickRequests.push(request.postDataJSON());
+      return route.fulfill({ json:{ ok:true, booked:true } });
+    }
+    if (url.pathname === '/test-handout.pdf' || url.pathname.endsWith('/handout')) {
+      docRequests.push(url.pathname);
+      return route.fulfill({ status:200, headers:{
+        'Content-Type':url.pathname.endsWith('.pdf') ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'Content-Disposition':url.pathname.endsWith('.pdf') ? 'attachment; filename="test-handout.pdf"' : 'attachment; filename="diagnosis.docx"'
+      }, body:'test-document' });
     }
     if (url.pathname.endsWith('/catalog')) return route.fulfill({ json: catalog });
     if (url.pathname.endsWith('/sample')) return route.fulfill({ json: payload });
@@ -90,6 +117,36 @@ const recognizedItems = [{ itemId:'choice-21', questionNumber: '21', stemText: '
     }
     return route.abort();
   });
+  await page.goto('https://mrxu.uk/exam-photo-diagnosis?quick=1');
+  const quick = page.locator('#quick-assessment-dialog');
+  await quick.waitFor({ state:'visible' });
+  await quick.locator('[name=track]').selectOption('senior');
+  await quick.locator('[name=subjectKey]').selectOption('en');
+  await quick.getByRole('button', { name:'开始答题' }).click();
+  await quick.locator('[data-quick-progress]').getByText('第 1 / 5 题 · 基础').waitFor();
+  for (let index = 0; index < 5; index += 1) {
+    if (index === 3) {
+      await quick.getByRole('button', { name:'暂时跳过' }).click();
+      continue;
+    }
+    await quick.getByRole('radio').nth(index === 1 ? 1 : 0).check();
+    if (index === 2) await quick.getByRole('checkbox', { name:'我对这题不确定' }).check();
+    await quick.locator('[data-quick-advance]').click();
+  }
+  await quick.locator('[data-quick-report]').getByText(/预计 1 次 2h 面授课/).waitFor();
+  assert.equal(await quick.locator('[data-quick-light]').count(), 4);
+  assert.deepEqual(quickRequests[0], { track:'senior', subjectKey:'en' });
+  assert.deepEqual(quickRequests[1].answers.map(item => [item.answer, item.unsure]), [['A',false],['B',false],['A',true],['',false],['A',false]]);
+  await quick.getByRole('button', { name:'保存摸底报告' }).click();
+  await page.waitForFunction(() => document.querySelector('[data-quick-preview] img').naturalWidth === 840);
+  await quick.getByRole('button', { name:'预约诊断' }).click();
+  await quick.getByLabel('家长称呼').fill('测试家长');
+  await quick.getByLabel('手机号码', { exact:true }).fill('13800000000');
+  await quick.getByRole('checkbox', { name:/同意老师/ }).check();
+  await quick.getByRole('button', { name:'提交预约' }).click();
+  await quick.getByText(/已提交预约/).waitFor();
+  assert.deepEqual(quickRequests[2], { proof:'fixture-booking', name:'测试家长', phone:'13800000000', consent:true });
+
   await page.goto('https://senior.mrxu.uk/');
   await page.waitForSelector('#catalog-content .catalog-card');
   assert.match(await page.title(), /高中九科/);
@@ -117,7 +174,38 @@ const recognizedItems = [{ itemId:'choice-21', questionNumber: '21', stemText: '
   await page.locator('.trial-solution summary').click();
   assert.equal(await page.locator('.trial-solution svg').isVisible(), true);
   await page.locator('#download-handout').click();
-  assert.match(await page.locator('#download-handout-status').innerText(), /选择默认浏览器/);
+  const wechatGuide = page.locator('dialog.wechat-doc-download');
+  await wechatGuide.getByRole('heading', { name:'在默认浏览器中保存文档' }).waitFor();
+  assert.match(await wechatGuide.innerText(), /右上角 ··· 选择「在默认浏览器中打开」/);
+  await wechatGuide.getByRole('button', { name:'我知道了' }).click();
+  await page.evaluate(() => {
+    const pdf = document.createElement('a');
+    pdf.href = '/test-handout.pdf';
+    pdf.id = 'test-pdf-download';
+    pdf.textContent = '下载 PDF 讲义';
+    document.body.prepend(pdf);
+  });
+  await page.locator('#test-pdf-download').click();
+  assert.equal(await wechatGuide.isVisible(), true);
+  assert.deepEqual(docRequests, []);
+  await wechatGuide.getByRole('button', { name:'我知道了' }).click();
+  const ordinaryContext = await browser.newContext({ acceptDownloads:true });
+  await ordinaryContext.route('**/*', route => {
+    const url = new URL(route.request().url());
+    if (url.pathname === '/plain') return route.fulfill({ contentType:'text/html', body:'<!doctype html><script defer src="/public/shared/wechat-download.js"></script><a href="/test-handout.pdf">PDF</a><a href="/api/public/enrollment/handout">Word</a>' });
+    if (url.pathname === '/public/shared/wechat-download.js') return route.fulfill({ path:'.' + url.pathname });
+    if (url.pathname === '/test-handout.pdf') return route.fulfill({ headers:{ 'Content-Disposition':'attachment; filename="test.pdf"' }, body:'pdf' });
+    if (url.pathname.endsWith('/handout')) return route.fulfill({ headers:{ 'Content-Disposition':'attachment; filename="test.docx"' }, body:'word' });
+    return route.abort();
+  });
+  const plain = await ordinaryContext.newPage();
+  await plain.goto('https://senior.mrxu.uk/plain');
+  for (const [name, file] of [['PDF','test.pdf'],['Word','test.docx']]) {
+    const [download] = await Promise.all([plain.waitForEvent('download'), plain.getByRole('link', { name }).click()]);
+    assert.equal(download.suggestedFilename(), file);
+  }
+  assert.equal(await plain.locator('.wechat-doc-download').count(), 0);
+  await ordinaryContext.close();
   await page.locator('#save-diagnosis').click();
   await page.waitForFunction(() => document.querySelector('#share-image').naturalWidth === 1080);
   const png = await page.evaluate(async () => {
@@ -220,13 +308,13 @@ const recognizedItems = [{ itemId:'choice-21', questionNumber: '21', stemText: '
   const embedded = page.frameLocator('.dtqa-paper-dialog iframe');
   await embedded.getByRole('heading', { name:'完整试卷诊断' }).waitFor();
   assert.equal(await embedded.locator('html').getAttribute('data-enrollment-track'), 'art');
-  await embedded.getByRole('button', { name:/拍照上传试卷/ }).click();
+  await embedded.getByRole('button', { name:/完整拍卷诊断/ }).first().click();
   assert.match(await embedded.locator('.upload-tip').innerText(), /支持完整试卷上传/);
   assert.equal(await embedded.locator('#diagnosis-subject').inputValue(), 'math');
   await page.getByRole('button', { name:'关闭试卷诊断' }).click();
   assert.equal(await page.locator('.dtqa-paper-dialog').isVisible(), false);
   assert.deepEqual(errors, []);
-  console.log('Playwright: 3 enrollment hosts and DeepTutor, staged progress, quota-safe retry, preserved photos, sample and contact fallbacks, complete transcription and deferred handout passed');
+  console.log('Playwright: enrollment hosts, WeChat document guidance, standard downloads, quick diagnosis and booking, DeepTutor photo recognition, and deferred handout passed');
  } finally {
   await browser.close();
  }

@@ -23,6 +23,8 @@
     const base = family().demoReport();
     const pendingReplan = [{ subject: '数学', targetScore: 90, forecastScore: 84, overdueDays: 2 }];
     return { ...base, completedLessons: base.weekLessons, pendingReplan, tokens: { weekly: 'sample-weekly', replan: 'sample-replan', lag: 'sample-lag' },
+      weeklyGains: { since: base.week.start, through: base.week.end, greenCount: 4, yellowCount: 2, clearedRedCount: 4,
+        cumulativeGreenPercent: 56, summary: '本周有 4 个考点独立过关，另有 2 个课堂已懂。下周优先练熟 2 个待练考点。'},
       weeklyClearedRedCount: 4, targetProgress: [{ subject: '数学', startScore: 60, currentScore: 84, targetScore: 90 }],
       phaseScores: [{ number: 1, subject: '数学', score: 84, maxScore: 100, recordedAt: new Date().toISOString(), snapshotId: 'sample-score' }],
       parentAcknowledgement: {}, signatureHistory: [] };
@@ -129,10 +131,108 @@
         }).join('')}</tbody></table></div>` : '<p>暂无模考记录。</p>'}</section>`;
   }
 
+
+  function gainsMarkup(gains) {
+    if (!gains) return '';
+    const contactText = '💬 联系专属老师扩科 / 续期';
+    const advisor = gains.advisor?.url;
+    return `<section class="parent-weekly-gains" aria-labelledby="parentWeeklyGainsTitle">
+      <h2 id="parentWeeklyGainsTitle">📈 本周提分战报</h2>
+      <p>${esc(gains.summary)}</p>
+      <dl class="parent-gain-metrics">
+        <div><dt>近 7 天独立过关</dt><dd>${Number(gains.greenCount)} 个</dd></div>
+        <div><dt>课堂已懂待练</dt><dd>${Number(gains.yellowCount)} 个</dd></div>
+        <div><dt>累计绿灯占比</dt><dd>${Number(gains.cumulativeGreenPercent)}%</dd></div>
+      </dl>
+      <div class="parent-lesson-comment"><strong>老师最新课后学情简评</strong>
+        <p>${esc(gains.latestComment?.text || '老师提交结课简评后会显示在这里。')}</p>
+        ${gains.latestComment ? `<small>${esc(gains.latestComment.subject || '面授课')} · ${esc(family().formatAck(gains.latestComment))}</small>` : ''}
+      </div>
+      <div class="scene-actions"><button class="v2-btn" type="button" data-parent-gain-poster>🖼️ 生成本周提分打卡海报</button>
+        ${advisor ? `<a class="v2-btn v2-btn-primary" href="${esc(advisor)}" target="_blank" rel="noopener noreferrer">${contactText}</a>`
+          : `<button class="v2-btn v2-btn-primary" type="button" data-offline-enrollment>${contactText}</button>`}
+      </div><p role="status" data-parent-poster-status></p>
+    </section>`;
+  }
+
+  async function openGainsPoster(ui, button) {
+    const gains = ui.report?.weeklyGains;
+    if (!gains || button.disabled) return;
+    button.disabled = true;
+    const status = ui.root.querySelector('[data-parent-poster-status]');
+    status.textContent = '正在生成海报…';
+    try {
+      const { default: createQr } = await import('/public/membership/qrcode.js');
+      const qr = createQr(0, 'M');
+      qr.addData('https://mrxu.uk/');
+      qr.make();
+      const canvas = document.createElement('canvas');
+      canvas.width = 900;
+      canvas.height = 1110;
+      const context = canvas.getContext('2d');
+      if (!context) throw new Error('当前浏览器无法生成海报。');
+      const write = (message, x, y, size, color, weight = 500) => {
+        context.fillStyle = color;
+        context.font = `${weight} ${size}px "PingFang SC","Microsoft YaHei",sans-serif`;
+        context.fillText(message, x, y);
+      };
+      context.fillStyle = '#e2f4e9';
+      context.fillRect(0, 0, 900, 1110);
+      context.fillStyle = '#fff';
+      context.fillRect(44, 44, 812, 1022);
+      context.fillStyle = '#116442';
+      context.fillRect(44, 44, 812, 242);
+      write('考点消灯', 96, 132, 30, '#ceefdc', 700);
+      write('本周提分打卡', 96, 220, 62, '#fff', 700);
+      write(`${gains.since} 至 ${gains.through}`, 96, 353, 30, '#295b47');
+      write('近 7 天消灯数', 96, 475, 29, '#295b47');
+      write(`${gains.clearedRedCount} 个`, 96, 566, 74, '#116442', 700);
+      write('累计绿灯占比', 490, 475, 29, '#295b47');
+      write(`${gains.cumulativeGreenPercent}%`, 490, 566, 74, '#116442', 700);
+      context.fillStyle = '#d3eadc';
+      context.fillRect(96, 635, 708, 2);
+      write(`独立过关 ${gains.greenCount} 个  ·  已懂待练 ${gains.yellowCount} 个`, 96, 719, 35, '#153e2b', 700);
+      write('扫码了解考点消灯', 96, 873, 32, '#153e2b', 700);
+      write('mrxu.uk', 96, 931, 28, '#295b47');
+      const modules = qr.getModuleCount();
+      const cell = 6;
+      const left = 758 - modules * cell;
+      const top = 800;
+      context.fillStyle = '#123e2b';
+      for (let row = 0; row < modules; row++) for (let column = 0; column < modules; column++) {
+        if (qr.isDark(row, column)) context.fillRect(left + column * cell, top + row * cell, cell, cell);
+      }
+      if (!isCurrent(ui) || ui.report?.weeklyGains !== gains) return;
+      const data = canvas.toDataURL('image/png');
+      const dialog = document.createElement('dialog');
+      dialog.className = 'parent-gains-poster';
+      dialog.setAttribute('aria-label', '本周提分打卡海报');
+      dialog.innerHTML = '<h2>本周提分打卡海报</h2><p>长按图片即可保存或分享。</p><div class="scene-actions"></div>';
+      const image = new Image();
+      image.alt = `本周消灯 ${gains.clearedRedCount} 个，累计绿灯占比 ${gains.cumulativeGreenPercent}%`;
+      image.src = data;
+      dialog.insertBefore(image, dialog.lastElementChild);
+      const download = Object.assign(document.createElement('a'), { className: 'v2-btn v2-btn-primary',
+        href: data, download: '本周提分打卡海报.png', textContent: '保存图片' });
+      const close = Object.assign(document.createElement('button'), { className: 'v2-btn', type: 'button', textContent: '关闭' });
+      close.addEventListener('click', () => dialog.close());
+      dialog.lastElementChild.append(download, close);
+      dialog.addEventListener('close', () => dialog.remove(), { once: true });
+      ui.root.append(dialog);
+      dialog.showModal();
+      status.textContent = '';
+    } catch (error) {
+      status.textContent = error.message || '暂时无法生成海报。';
+    } finally {
+      button.disabled = false;
+    }
+  }
+
   function reportMarkup(ui) {
     const report = ui.report;
     if (!report) return ui.busy ? '<p role="status">正在读取学情…</p>' : '';
-    return `<div class="workbench-grid workbench-grid-two" data-wyj-reveal>${scoreSummary(report)}${recentScores(report)}</div>
+    return `${gainsMarkup(report.weeklyGains)}
+      <div class="workbench-grid workbench-grid-two" data-wyj-reveal>${scoreSummary(report)}${recentScores(report)}</div>
       ${confirmationsMarkup(ui, report)}
       <p class="family-lesson-banner">两小时面授课 <strong>已上 ${report.lessonsCompleted} / 已安排 ${report.lessonsScheduled} 次</strong></p>
       ${family().reportBody(report)}${gradesMarkup(ui, report)}${lessonsMarkup(report)}
@@ -331,6 +431,7 @@
       (target?.querySelector('input[name="confirmed"]') || target)?.focus({ preventScroll: true });
     });
     ui.root.querySelector('[data-parent-retry]')?.addEventListener('click', () => void loadStudents(ui));
+    ui.root.querySelector('[data-parent-gain-poster]')?.addEventListener('click', event => void openGainsPoster(ui, event.currentTarget));
     ui.root.querySelector('[data-parent-png]')?.addEventListener('click', () => family().downloadImage(ui.report).catch(error => {
       ui.notice = error.message || '周报长图未能导出。';
       draw(ui);

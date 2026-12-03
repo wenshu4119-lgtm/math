@@ -36,10 +36,20 @@
     const store = window.MingshiV2Store;
     const state = store.getState();
     const allNodes = store.getAllNodesForStage(stage, subjectKey);
-    const coveredNodes = allNodes.filter(n => store.getNodeLightInfo(n.nodeId).light !== 'gray');
+    const emergency = store.isExamEmergencyMode?.() === true;
+    const coveredNodes = allNodes.filter(n => {
+      const light = store.getNodeLightInfo(n.nodeId).light;
+      return emergency ? ['red', 'yellow'].includes(light) : light !== 'gray';
+    });
+    if (emergency && !coveredNodes.length) {
+      localUi.activePaper = null;
+      window.MingshiV2App.toast('该学科没有待练红黄灯。', 'warn');
+      return;
+    }
     const sourceNodes = coveredNodes.length ? coveredNodes : allNodes.slice(0, Math.min(6, allNodes.length));
-
-    const wrongPool = (state.wrongBank || []).filter(w => w.stage === stage && w.subjectKey === subjectKey && !w.resolved);
+    const eligibleNodes = new Set(sourceNodes.map(node => node.nodeId));
+    const wrongPool = (state.wrongBank || []).filter(w => w.stage === stage && w.subjectKey === subjectKey
+      && !w.resolved && (!emergency || eligibleNodes.has(w.nodeId)));
     const questions = [];
     const seenQIds = new Set();
 
@@ -76,7 +86,7 @@
       for (const bq of backendExam.questions) {
         if (questions.length >= count) break;
         const qid = bq.qId || `be_${questions.length + 1}`;
-        if (seenQIds.has(qid)) continue;
+        if (seenQIds.has(qid) || (emergency && !eligibleNodes.has(bq.manualNodeId))) continue;
         seenQIds.add(qid);
         questions.push({
           qId: qid,
@@ -512,17 +522,20 @@
       } finally { localUi.savingPaper = false; }
     }
 
+    const emergency = store.isExamEmergencyMode?.() === true;
+    const needsReview = item => ['red', 'yellow'].includes(store.getNodeLightInfo(item.nodeId).light);
     const coveredNodes = store.getAllNodesForStage(state.stage, localUi.targetedSubject)
-      .filter(n => store.getNodeLightInfo(n.nodeId).light !== 'gray');
+      .filter(n => emergency ? needsReview(n) : store.getNodeLightInfo(n.nodeId).light !== 'gray');
     const pendingWrong = (state.wrongBank || [])
-      .filter(w => w.stage === state.stage && w.subjectKey === localUi.targetedSubject && !w.resolved);
+      .filter(w => w.stage === state.stage && w.subjectKey === localUi.targetedSubject && !w.resolved && (!emergency || needsReview(w)));
 
     const deepTutor = window.MingshiV2Modules?.ModuleDeepTutor;
     const canAskDeepTutor = !state.scenePreview && deepTutor?.isStudent();
+    const canBlind = window.StudentBlindPractice?.canUse(state);
     let tabBodyHtml = '';
     if (state.examSubTab === 'wrongbook') {
       const wrongList = (state.wrongBank || []).filter(w => !w.resolved && (!view || !w.stage || w.stage === state.stage)
-        && (!subjectKey || w.subjectKey === subjectKey));
+        && (!subjectKey || w.subjectKey === subjectKey) && (!emergency || needsReview(w)));
       tabBodyHtml = `
         <section class="v2-card">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
@@ -556,6 +569,7 @@
                   <div style="margin-top:6px;padding:10px;background:#F8FAFC;border-radius:8px;">
                     <div><strong>标准答案：</strong>${esc(w.answer || '略')}</div>
                     ${window.MingshiV2NineDimensions?.render(w) || `<div style="margin-top:4px;"><strong>解析思路：</strong>${esc(w.analysis || '结合核心考点思路逐步作答。')}</div>`}
+                    ${canBlind && needsReview(w) ? `<button type="button" class="v2-btn v2-btn-sm" data-m4-blind="${esc(w.qId)}">已看完解析，开始变式盲测</button>` : ''}
                   </div>
                 </details>
               </div>
@@ -651,7 +665,7 @@
         <section class="v2-card">
           <h3 class="v2-card-title">🎯 入口一：靶向组卷检测（仅考已学考点 + 高优先级错题）</h3>
           <p style="margin:0 0 12px;font-size:14.5px;color:var(--text-sub);">
-            当前学科已覆盖非灰灯考点 <strong>${coveredNodes.length}</strong> 个，模块三沉淀未消错题 <strong style="color:var(--light-red);">${pendingWrong.length}</strong> 道。
+            ${emergency ? '考前急救 · 当前学科待练红黄灯' : '当前学科已覆盖非灰灯考点'} <strong>${coveredNodes.length}</strong> 个，未消错题 <strong style="color:var(--light-red);">${pendingWrong.length}</strong> 道。
           </p>
 
           <div class="v2-filter-row">
@@ -763,6 +777,13 @@
       store.setActiveModule('acceptance');
     });
 
+    rootEl.querySelectorAll('[data-m4-blind]').forEach(button => button.onclick = () => {
+      const question = (state.wrongBank || []).find(item => item.qId === button.dataset.m4Blind);
+      if (!question) return;
+      window.StudentBlindPractice.launch({ nodeId: question.nodeId, title: question.nodeTitle }, button, {
+        sourceQuestionId: question.qId, reviewed: true, restart: store.getNodeLightInfo(question.nodeId).light === 'red'
+      });
+    });
     rootEl.querySelectorAll('[data-m4-wb-knowledge]').forEach(button => button.onclick = () => {
       const row = (state.wrongBank || []).find(item => item.qId === button.dataset.m4WbKnowledge);
       if (row) window.MingshiV2Components.ArtFoundation.openKnowledge({ ...row, stage: row.stage || state.stage, opener: button });

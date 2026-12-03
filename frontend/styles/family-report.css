@@ -149,3 +149,14 @@
   #v2PrintSheet .family-days { grid-template-columns: repeat(7, minmax(0, 1fr)); }
 }
 
+
+.parent-weekly-gains { display:grid; gap:1rem; padding:clamp(1rem,3vw,2rem); margin-block:1rem; border:1px solid #a7d7bf; border-radius:16px; background:#edf9f2; color:#123b2c; }
+.parent-weekly-gains h2,.parent-weekly-gains p,.parent-gain-metrics,.parent-gain-metrics dd { margin:0; }
+.parent-gain-metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(8rem,1fr)); gap:.6rem; }
+.parent-gain-metrics > div,.parent-lesson-comment { background:#fff; padding:.8rem; border-radius:10px; }
+.parent-gain-metrics dd { color:#0c6340; font-size:1.55rem; font-weight:800; }
+.parent-lesson-comment p { margin-block:.3rem; overflow-wrap:anywhere; }
+.parent-weekly-gains [data-parent-poster-status]:empty { display:none; }
+.parent-gains-poster { border:0; border-radius:14px; color:#123b2c; max-width:min(92vw, 480px); max-height:90vh; padding:1rem; }
+.parent-gains-poster img { display:block; max-width:100%; max-height:63vh; object-fit:contain; margin:0 auto 1rem; }
+.parent-gains-poster::backdrop { background:rgba(12,43,31,.62); }

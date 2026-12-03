@@ -1587,6 +1587,7 @@
   }
 
   async function exportDeliveryPaper(view, group, part, button) {
+    if (window.MingshiWechatDownload?.block()) return;
     button.disabled = true;
     try {
       const questionIds = splitQuestionIds(group.questionIds, 30)[part];

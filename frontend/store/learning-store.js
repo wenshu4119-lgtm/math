@@ -429,7 +429,7 @@
 
   const localOnlyUpdates = new Set([
     'catalog_loaded', 'nav_change', 'cloud_loaded', 'scene_context', 'member_info_updated', 'help_requests_synced',
-    'junior_math_bridge', 'qbank_progress_synced', 'dynamic_plan_synced', 'teacher_classroom_synced'
+    'junior_math_bridge', 'qbank_progress_synced', 'dynamic_plan_synced', 'teacher_classroom_synced', 'student_blind_synced', 'exam_emergency_changed'
   ]);
 
   function persistState(reason) {
@@ -899,6 +899,41 @@
     notify('teacher_classroom_synced');
   }
 
+  let studentBlindOwner = '';
+  let studentBlindLights = new Map();
+
+  function studentBlindEnabled() {
+    return !isDemoMode && window.MingshiV2Api?.getSessionAuth?.()?.role === 'student';
+  }
+
+  function syncStudentBlindLights(rows, { replace = false } = {}) {
+    if (!studentBlindEnabled() || !Array.isArray(rows)) return;
+    const prior = studentBlindOwner === state.studentId ? studentBlindLights : new Map();
+    const next = replace ? new Map() : new Map(prior);
+    for (const row of rows) {
+      if (!row?.nodeId || !['yellow', 'green'].includes(row.light)) continue;
+      if (eventTime(row.updatedAt) < eventTime(prior.get(row.nodeId)?.updatedAt)) next.set(row.nodeId, prior.get(row.nodeId));
+      else next.set(row.nodeId, row);
+    }
+    if (studentBlindOwner === state.studentId && JSON.stringify([...next]) === JSON.stringify([...prior])) return;
+    studentBlindOwner = state.studentId;
+    studentBlindLights = next;
+    notify('student_blind_synced');
+  }
+
+  function isExamEmergencyMode() {
+    if (isDemoMode) return false;
+    try { return localStorage.getItem(`${getStorageKey()}_exam_emergency`) === '1'; }
+    catch { return false; }
+  }
+
+  function setExamEmergencyMode(enabled) {
+    if (isDemoMode) return;
+    try { localStorage.setItem(`${getStorageKey()}_exam_emergency`, enabled ? '1' : '0'); }
+    catch {}
+    notify('exam_emergency_changed');
+  }
+
   function getNodeLightInfo(nodeId, nodeObj = null) {
     const rec = state.nodeStats[nodeId];
     const helpRec = state.teacherHelpMap?.[nodeId] || null;
@@ -929,12 +964,25 @@
     const yellowMin = Number(state.thresholds.yellowMin || 80);
     const qbank = state.qbankNodeProgress?.[nodeId];
     const classroom = classroomLightsOwner === state.studentId ? classroomLights.get(nodeId) : null;
-    if (classroom && eventTime(classroom.recordedAt) >= Math.max(eventTime(qbank?.lastAttemptAt), eventTime(rec?.lastUpdatedAt))) {
+    const blind = studentBlindEnabled() && studentBlindOwner === state.studentId ? studentBlindLights.get(nodeId) : null;
+    if (classroom && eventTime(classroom.recordedAt) >= Math.max(eventTime(blind?.updatedAt), eventTime(qbank?.lastAttemptAt), eventTime(rec?.lastUpdatedAt))) {
       const light = classroom.nextLight;
       return { light, label:{ green:'已过关', yellow:'待巩固', red:'薄弱红灯' }[light], accuracy:classroom.accuracy,
         attempts:qbank?.attempts || rec?.attempts || 0, wrong:qbank?.wrong || rec?.wrong || 0,
         wrongBankCount:getWrongCountForNode(nodeId),examVeto:false,examDirectGreen:false,
         needTeacher:light === 'red' && needTeacher,teacherHelpTags,reviewQueueStatus,lockedGray:false,badgeNote:'授课老师课堂验收' };
+    }
+    if (studentBlindEnabled()) {
+      const newExamRed = rec?.studentBlindRequired && eventTime(rec.studentBlindRequired) > eventTime(blind?.updatedAt);
+      const color = newExamRed ? 'red' : blind?.light;
+      if (color) return {
+        light: color, label: { red: '薄弱红灯', yellow: '已看解析·待变式盲测', green: '独立过关' }[color],
+        accuracy: qbank?.masteryAccuracy ?? rec?.lastDailyAccuracy ?? null,
+        attempts: qbank?.attempts || rec?.attempts || 0, wrong: qbank?.wrong || rec?.wrong || 0,
+        wrongBankCount: getWrongCountForNode(nodeId), examVeto: Boolean(newExamRed), examDirectGreen: false,
+        needTeacher: color === 'red' && needTeacher, teacherHelpTags, reviewQueueStatus, lockedGray: false,
+        badgeNote: color === 'red' ? '先看原题解析，再做变式盲测' : color === 'yellow' ? '变式盲测待通过' : '变式盲测已通过'
+      };
     }
     if (qbank && eventTime(qbank.lastAttemptAt) >= eventTime(rec?.lastUpdatedAt)) {
       const vetoed = rec?.examOverride === 'red';
@@ -1538,7 +1586,9 @@
 
     for (const [nid, stat] of byNode.entries()) {
       const rec = ensureNodeRecord(nid);
-      const priorRedSince = getNodeLightInfo(nid).light === 'red' ? rec.redSinceAt || rec.lastUpdatedAt : '';
+      const hadRed = getNodeLightInfo(nid).light === 'red';
+      const priorRedSince = hadRed ? rec.redSinceAt || rec.lastUpdatedAt : '';
+      if (studentBlindEnabled() && hadRed) rec.studentBlindRequired ||= now;
       rec.attempts += stat.total;
       rec.correct += (stat.total - stat.wrong);
       rec.wrong += stat.wrong;
@@ -1783,6 +1833,7 @@
     const taskAccuracy = Math.round((correctCount / total) * 100);
 
     const rec = ensureNodeRecord(task.nodeId);
+    if (studentBlindEnabled() && prevLight === 'red') rec.studentBlindRequired ||= now;
     rec.attempts += total;
     rec.correct += correctCount;
     rec.wrong += wrongCount;
@@ -1885,6 +1936,7 @@
       const before = getNodeLightInfo(nid);
       const rec = ensureNodeRecord(nid);
       const priorRedSince = before.light === 'red' ? rec.redSinceAt || rec.lastUpdatedAt : '';
+      if (studentBlindEnabled() && before.light === 'red') rec.studentBlindRequired ||= now;
       rec.attempts += b.total;
       rec.correct += (b.total - b.wrong);
       rec.wrong += b.wrong;
@@ -1893,6 +1945,7 @@
 
       let ruleTag = '正常刷新';
       if (b.wrong > 0) {
+        if (studentBlindEnabled()) rec.studentBlindRequired = now;
         rec.examOverride = 'red';
         rec.examVeto = true;
         weakNodeIds.push(nid);
@@ -1917,6 +1970,9 @@
 
       rec.history.push({ at: now, type: `exam_${type}`, total: b.total, wrong: b.wrong });
       const after = getNodeLightInfo(nid);
+      if (!b.wrong && after.light !== 'green' && studentBlindEnabled() && ['red', 'yellow'].includes(before.light)) {
+        ruleTag = '继续完成变式盲测';
+      }
       rec.redSinceAt = after.light === 'red' ? priorRedSince || now : '';
       const examAcc = Math.round(((b.total - b.wrong) / b.total) * 100);
       nodeChanges.push({
@@ -2072,6 +2128,9 @@
     markNodeNeedTeacher,
     syncMyHelpRequests,
     syncTeacherClassroomLights,
+    syncStudentBlindLights,
+    isExamEmergencyMode,
+    setExamEmergencyMode,
     applyAcceptanceOutcomes,
     setMemberInfo,
     addBattleReport,

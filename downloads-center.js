@@ -175,7 +175,7 @@
   }
 
   async function triggerBrowserDownload(downloadUrl, fileName = 'document.docx') {
-    if (!downloadUrl) return;
+    if (!downloadUrl || window.MingshiWechatDownload?.block()) return;
     const url = new URL(downloadUrl, window.location.origin);
     let objectUrl;
     if (url.origin === window.location.origin && url.pathname.startsWith('/api/v1/downloads/file/')) {
@@ -384,6 +384,7 @@
     if (guardGuestExport()) {
       return { ok: false, blocked: true, message: GUEST_EXPORT_LOCK_MSG };
     }
+    if (window.MingshiWechatDownload?.block()) return { ok: false, blocked: true };
     const uid = resolveCurrentUserId();
     const origText = triggerBtn ? triggerBtn.textContent : '';
     if (triggerBtn) {
