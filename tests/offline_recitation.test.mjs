@@ -171,7 +171,13 @@ test('Chromium reopens the installed shell offline, queues an answer, and resync
         ...(cookie ? { 'Set-Cookie': 'offline_fixture=test-session; Path=/; HttpOnly; SameSite=Lax' } : {}) }).end(signedInPage(cookie));
     }
     if (path === '/sw.js') return res.writeHead(200, { 'content-type': 'text/javascript' }).end(read('public/sw.js'));
-    if (fixtureAssets.has(path)) return res.writeHead(200, { 'content-type': `${types[path.slice(path.lastIndexOf('.'))]}; charset=utf-8` }).end(read(path.slice(1)));
+    if (fixtureAssets.has(path)) {
+      const content = read(path.slice(1));
+      const html = path === '/public/offline-recitation.html';
+      return res.writeHead(200, { 'content-type': `${types[path.slice(path.lastIndexOf('.'))]}; charset=utf-8`,
+        ...(html ? { 'cache-control': 'no-store, no-cache, must-revalidate' } : {}) })
+        .end(html && run.onlineShellMarker ? content.toString().replace('</body>', '<p>在线外壳已更新</p></body>') : content);
+    }
     res.writeHead(404).end();
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -194,6 +200,14 @@ test('Chromium reopens the installed shell offline, queues an answer, and resync
         await page.goto(url);
         await page.getByText('数学 · 三角形', { exact: true }).waitFor();
         await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+        if (method === 'header') {
+          run.onlineShellMarker = true;
+          await page.goto(new URL('/public/offline-recitation.html', url).href);
+          await page.getByText('在线外壳已更新').waitFor();
+          run.onlineShellMarker = false;
+          await page.goto(url);
+          await page.getByText('数学 · 三角形', { exact: true }).waitFor();
+        }
         await context.setOffline(true);
         if (method === 'installed-cookie') {
           await page.close();

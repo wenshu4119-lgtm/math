@@ -7,6 +7,7 @@
   const endpoint = '/api/v1/combat/family-report';
   const labels = { weekly: '家长已知晓本周学情', replan: '家长已确认重排方案' };
   const weekdays = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+  const points = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 1 });
   let reportView;
   let phaseView;
 
@@ -62,8 +63,8 @@
   }
 
   function lightsMarkup(report) {
-    const colors = [['green', '绿灯'], ['yellow', '黄灯'], ['red', '红灯'], ['gray', '灰锁'], ['unstarted', '未学']];
-    return `<section class="family-block"><h3>各科消灯进度</h3><div class="family-subjects">
+    const colors = [['green', '已掌握'], ['yellow', '待巩固'], ['red', '要重点练'], ['gray', '暂缓练习'], ['unstarted', '还没学']];
+    return `<section class="family-block"><h3>各科掌握情况</h3><div class="family-subjects">
       ${report.subjects.map(subject => `<article class="family-subject"><header><strong>${esc(subject.label)}</strong>
         <span>${subject.rate == null ? '暂无有效考点' : '过关 ' + subject.rate + '%'}${subject.targetScore == null ? '' : ' · 目标 ' + subject.targetScore + ' 分'}</span></header>
         <div class="family-light-counts">${colors.map(([color, label]) => `<span><i data-family-light="${color}" aria-hidden="true"></i>${label} ${subject.counts[color]}</span>`).join('')}</div>
@@ -73,7 +74,7 @@
   }
 
   function dailyMarkup(report) {
-    return `<section class="family-block"><h3>本周每日达标率</h3>
+    return `<section class="family-block"><h3>每天的学习任务完成了多少</h3>
       <div class="family-days">${report.days.map((day, index) => `<article class="family-day">
         <header><strong>${weekdays[index]}</strong><time datetime="${esc(day.date)}">${shortDate(day.date)}</time></header>
         <b>${day.future ? '未到' : day.rate == null ? '—' : day.rate + '%'}</b>
@@ -125,10 +126,28 @@
     return (report.phaseScores || []).map(grade => `${grade.number ? `第 ${grade.number} 阶段` : '历史阶段'} · ${grade.subject} · ${grade.score} / ${grade.maxScore} 分 · ${formatAck(grade)}`);
   }
 
+  function clearedTopicsText(count) {
+    if (count == null) return '完成练习后，这里会更新本周进展。';
+    if (count === 0) return '本周还没有薄弱考点通过练习。';
+    return `本周有 ${count} 个原来薄弱的考点通过了练习。`;
+  }
+
+  function targetScoreText({ subject, currentScore, targetScore }) {
+    const remaining = targetScore - currentScore;
+    return `${subject}预计 ${points.format(currentScore)} 分，目标 ${points.format(targetScore)} 分，` +
+      (remaining > 0 ? `还差 ${points.format(remaining)} 分。` : '预计已达到目标。');
+  }
+
+  function progressLines(report) {
+    if (!Array.isArray(report.targetProgress)) return [];
+    return [clearedTopicsText(report.weeklyClearedRedCount), ...report.targetProgress.map(targetScoreText)];
+  }
+
   function printReport(report) {
     api().printHtmlDocument({
       title: report.title, subtitle: reportSubtitle(report), htmlBody:
-        `<p>累计已上 ${report.lessonsCompleted} / 已安排 ${report.lessonsScheduled} 次两小时面授课</p>${reportBody(report)}
+        `${progressLines(report).map(line => `<p>${esc(line)}</p>`).join('')}
+          <p>累计已上 ${report.lessonsCompleted} / 已安排 ${report.lessonsScheduled} 次两小时面授课</p>${reportBody(report)}
           ${report.phaseScores ? `<section class="family-block"><h3>阶段全真模考成绩单</h3>${phaseResultLines(report).map(text => `<p>${esc(text)}</p>`).join('')}</section>` : ''}
           <section class="family-block"><h3>家长知晓与重排确认</h3>
           ${[...report.adjustments.map(adjustmentText), ...receiptsText(report)].map(text => `<p>${esc(text)}</p>`).join('')}</section>`
@@ -138,12 +157,14 @@
   function pngRows(report) {
     const block = (label, lines) => [{ text: label, color: '#125c56', weight: 'bold', size: 36, gap: 27 },
       ...lines.map(text => ({ text, color: '#162d31', weight: 'normal', size: 29, gap: 8 }))];
+    const progress = progressLines(report);
     return [
       { text: report.title, color: '#162d31', weight: 'bold', size: 55, gap: 0 },
       { text: reportSubtitle(report), color: '#506267', weight: 'normal', size: 30, gap: 14 },
-      ...block('各科消灯进度', report.subjects.map(({ label, counts, rate }) =>
-        `${label} 绿 ${counts.green} · 黄 ${counts.yellow} · 红 ${counts.red} · 灰锁 ${counts.gray} · 未学 ${counts.unstarted}${rate == null ? '' : ' · 过关 ' + rate + '%'}`)),
-      ...block('本周每日达标率', report.days.map((day, index) => `${weekdays[index]} ${shortDate(day.date)}   ${day.future ? '未到' :
+      ...(progress.length ? block('本周进展和提分目标', progress) : []),
+      ...block('各科掌握情况', report.subjects.map(({ label, counts, rate }) =>
+        `${label} 已掌握 ${counts.green} · 待巩固 ${counts.yellow} · 要重点练 ${counts.red} · 暂缓 ${counts.gray} · 还没学 ${counts.unstarted}${rate == null ? '' : ' · 过关 ' + rate + '%'}`)),
+      ...block('每天的学习任务完成了多少', report.days.map((day, index) => `${weekdays[index]} ${shortDate(day.date)}   ${day.future ? '未到' :
         day.rate == null ? '无安排' : day.rate + '%（' + day.completed + ' / ' + day.planned + '）'}`)),
       ...block('两小时面授课', [`累计已上 ${report.lessonsCompleted} / 已安排 ${report.lessonsScheduled} 次`,
         ...report.weekLessons.map(lesson => `${lesson.completedDate} · ${lesson.subject}第 ${lesson.number} 次 · ${lesson.topics?.join('、') || '已完成'}`)]),
@@ -152,7 +173,7 @@
     ];
   }
 
-  async function downloadImage(report) {
+  async function downloadImage(report, { preview = false } = {}) {
     const canvas = document.createElement('canvas');
     canvas.width = 1080;
     const ctx = canvas.getContext('2d');
@@ -187,6 +208,26 @@
     if (!blob) throw new Error('浏览器未能生成长图。');
     const url = URL.createObjectURL(blob);
     const link = Object.assign(document.createElement('a'), { href: url, download: `${report.title}_${report.week.start}.png` });
+    const wechat = window.MingshiDownloads?.isWechatBrowser?.();
+    if (preview || wechat) {
+      const dialog = document.createElement('dialog');
+      dialog.className = 'account-dialog family-poster';
+      dialog.setAttribute('aria-label', '提分战报长图');
+      const image = Object.assign(document.createElement('img'), { src: url, alt: '本周提分战报长图' });
+      const heading = document.createElement('p');
+      heading.textContent = wechat ? '微信内可以长按图片保存或转发。' : '保存图片后即可在微信中转发。';
+      const close = Object.assign(document.createElement('button'), { className: 'v2-btn v2-btn-sm', type: 'button', textContent: '关闭' });
+      close.addEventListener('click', () => dialog.close());
+      link.className = 'v2-btn v2-btn-primary v2-btn-sm';
+      link.textContent = '下载 PNG 长图';
+      dialog.append(close, heading);
+      if (!wechat) dialog.append(link);
+      dialog.append(image);
+      dialog.addEventListener('close', () => { URL.revokeObjectURL(url); dialog.remove(); }, { once: true });
+      document.body.append(dialog);
+      dialog.showModal();
+      return;
+    }
     document.body.append(link);
     link.click();
     setTimeout(() => { URL.revokeObjectURL(url); link.remove(); }, 1500);
@@ -352,6 +393,6 @@
 
   window.MingshiV2Modules = window.MingshiV2Modules || {};
   window.MingshiV2Modules.ModuleFamilyReport = { render, renderPhaseMocks, closePhasePaper, reportBody, reportSubtitle,
-    printReport, downloadImage, formatAck, adjustmentText, demoReport };
+    printReport, downloadImage, formatAck, adjustmentText, demoReport, clearedTopicsText, targetScoreText };
 })();
 

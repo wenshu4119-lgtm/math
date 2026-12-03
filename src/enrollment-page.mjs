@@ -49,13 +49,14 @@ export async function serveEnrollmentPage(request, env, url = new URL(request.ur
   const body = (await template.text())
     .replace('data-enrollment-track="junior"', `data-enrollment-track="${track}"${view}`)
     .replace(/<title>[^<]*<\/title>/, `<title>${attribute(title)}</title>`)
+    .replace('track=junior#/guest_landing/quick-test', `track=${track}#/guest_landing/quick-test`)
     .replace(/(<meta name="description" content=")[^"]*(">)/, `$1${attribute(profile.description)}$2`)
     .replace('<!-- enrollment-share -->', `${shareTags}\n  <link rel="canonical" href="${canonical}">`)
     .replace(/(data-track-label>)[^<]*/, `$1当前：${attribute(profile.label)}`)
     .replace(/(data-track-scope>)[^<]*/, `$1${attribute(profile.scope)}`)
     .replace(/(data-track-note>)[^<]*/, `$1${attribute(profile.note)}`);
   return new Response(request.method === 'HEAD' ? null : body, { headers: {
-    'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=300',
+    'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store, no-cache, must-revalidate',
     ...(diagnosisView && { 'X-Frame-Options': 'SAMEORIGIN', 'X-Robots-Tag': 'noindex' }),
     'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': url.searchParams.has('report') ? 'no-referrer' : 'strict-origin-when-cross-origin'
   } });

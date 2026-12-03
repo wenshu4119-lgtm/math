@@ -174,8 +174,30 @@
     updateHeaderBadge();
   }
 
+  function isWechatBrowser() {
+    return /MicroMessenger/i.test(window.navigator?.userAgent || '');
+  }
+
+  function showWechatDownloadGuide() {
+    if (!isWechatBrowser()) return false;
+    if ($('wechatDownloadGuide')?.open) return true;
+    const dialog = document.createElement('dialog');
+    dialog.id = 'wechatDownloadGuide';
+    dialog.className = 'account-dialog';
+    dialog.setAttribute('aria-labelledby', 'wechatDownloadGuideTitle');
+    dialog.innerHTML = `<h2 id="wechatDownloadGuideTitle">在浏览器中下载</h2>
+      <p>点击微信右上角的「···」，选择「在浏览器打开」，回到此页面后再点下载。</p>
+      <p>如果浏览器要求登录，请使用同一个账号。</p>
+      <form method="dialog"><button type="submit" class="v2-btn v2-btn-primary">知道了</button></form>`;
+    dialog.addEventListener('close', () => dialog.remove(), { once: true });
+    document.body.append(dialog);
+    dialog.showModal();
+    return true;
+  }
+
   async function triggerBrowserDownload(downloadUrl, fileName = 'document.docx') {
     if (!downloadUrl) return;
+    if (showWechatDownloadGuide()) return false;
     const url = new URL(downloadUrl, window.location.origin);
     let objectUrl;
     if (url.origin === window.location.origin && url.pathname.startsWith('/api/v1/downloads/file/')) {
@@ -198,6 +220,7 @@
       a.remove();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     }, 1200);
+    return true;
   }
 
   function showDownloadSuccessBanner(file) {
@@ -405,8 +428,7 @@
         dlState.userId = uid;
         dlState.files = [file, ...dlState.files.filter(x => x.fileId !== file.fileId)];
         updateHeaderBadge();
-        await triggerBrowserDownload(file.downloadUrl, file.fileName);
-        showDownloadSuccessBanner(file);
+        if (await triggerBrowserDownload(file.downloadUrl, file.fileName)) showDownloadSuccessBanner(file);
         if (!$('downloadsCenterModalBackdrop')?.classList.contains('hidden')) {
           markDownloadsSeen();
           renderDownloadsList();
@@ -507,6 +529,8 @@
     closeModal,
     exportDocx,
     triggerBrowserDownload,
+    isWechatBrowser,
+    showWechatDownloadGuide,
     showDownloadSuccessBanner
   };
 

@@ -181,7 +181,8 @@ export async function loadFamilyReport(db, scope, now = Date.now()) {
     lessonRows(db, scope)
   ]);
   const lights = await loadReportProgress(db, userId, stage, sceneMode, null, lanes.map(lane => lane.subject));
-  const subjects = subjectsFor(stage, allowedSubjects, lanes);
+  const subjects = subjectsFor(stage, allowedSubjects, lanes)
+    .filter(({ key }) => !scope.viewOnly || !allowedSubjects || allowedSubjects.includes(key));
   const labels = new Map(subjects.map(subject => [subject.key, subject.short]));
   const weekLessons = lessons.filter(lesson => lesson.completedDate >= week.start && lesson.completedDate <= week.today)
     .map(lesson => ({ ...lesson, subject: labels.get(lesson.subjectKey) || lesson.subjectKey }));
@@ -191,8 +192,28 @@ export async function loadFamilyReport(db, scope, now = Date.now()) {
     subjects: subjectProgress(stage, subjects, lanes, lights.progress, targetScoreTier), days: dailySummary(week, lanes), weekLessons,
     lessonsScheduled: lessons.length, lessonsCompleted: lessons.filter(lesson => lesson.status === 'done').length
   };
+  const availableSubjects = new Set(overview.subjects.map(subject => subject.key));
+  const recordedProgress = scope.viewOnly
+    ? lights.progress.some(row => availableSubjects.has(row.subjectKey))
+    : lights.progress.length > 0;
+  const hasLearningData = Boolean(lanes.length || recordedProgress || lessons.some(lesson => lesson.status === 'done'));
+  const skipped = new Set(lanes.flatMap(lane => lane.strategicSkipNodeIds || []));
+  const inWeek = time => {
+    const date = dateAt(time);
+    return date >= week.start && date <= week.today;
+  };
+  const weeklyClearedRedCount = lights.progress.filter(row => availableSubjects.has(row.subjectKey) &&
+    row.after === 'green' && !row.strategicLocked && !skipped.has(row.nodeId) &&
+    (row.changes?.some(change => change.beforeLight === 'red' && change.afterLight !== 'red' && inWeek(change.date))
+      || (row.before === 'red' && inWeek(row.transitionAt)))).length;
+  if (scope.viewOnly) return { ...overview, hasLearningData, weeklyClearedRedCount };
   const adjustments = adjustmentsFor(lanes, labels);
   const pendingReplan = pendingReplanFor(lanes, labels);
+  const completedLessons = lessons.filter(lesson => lesson.status === 'done')
+    .map(lesson => ({ ...lesson, subject: labels.get(lesson.subjectKey) || lesson.subjectKey }));
+  const targetProgress = lanes.filter(lane => lane.targetScore > 0 && Number.isFinite(lane.progress?.actual?.estimatedScore))
+    .map(lane => ({ subjectKey: lane.subject, subject: labels.get(lane.subject) || lane.subject,
+      currentScore: lane.progress.actual.estimatedScore, targetScore: lane.targetScore, startScore: lane.startScore }));
   const snapshots = { weekly: { id: await digest(overview), value: overview } };
   if (adjustments.length) snapshots.replan = { id: await digest(adjustments), value: adjustments };
   const entries = Object.values(snapshots);
@@ -205,22 +226,6 @@ export async function loadFamilyReport(db, scope, now = Date.now()) {
     if (acknowledgement[kind]) recentConfirmations.unshift({ kind, ...acknowledgement[kind] });
     acknowledgement[kind] = signed;
   }
-  const hasLearningData = Boolean(lanes.length || lights.progress.length || lessons.some(lesson => lesson.status === 'done'));
-  const completedLessons = lessons.filter(lesson => lesson.status === 'done')
-    .map(lesson => ({ ...lesson, subject: labels.get(lesson.subjectKey) || lesson.subjectKey }));
-  const availableSubjects = new Set(overview.subjects.map(subject => subject.key));
-  const skipped = new Set(lanes.flatMap(lane => lane.strategicSkipNodeIds || []));
-  const inWeek = time => {
-    const date = dateAt(time);
-    return date >= week.start && date <= week.today;
-  };
-  const weeklyClearedRedCount = lights.progress.filter(row => availableSubjects.has(row.subjectKey) &&
-    row.after === 'green' && !row.strategicLocked && !skipped.has(row.nodeId) &&
-    (row.changes?.some(change => change.beforeLight === 'red' && change.afterLight !== 'red' && inWeek(change.date))
-      || (row.before === 'red' && inWeek(row.transitionAt)))).length;
-  const targetProgress = lanes.filter(lane => lane.targetScore > 0 && Number.isFinite(lane.progress?.actual?.estimatedScore))
-    .map(lane => ({ subjectKey: lane.subject, subject: labels.get(lane.subject) || lane.subject,
-      currentScore: lane.progress.actual.estimatedScore, targetScore: lane.targetScore, startScore: lane.startScore }));
   return { ...overview, adjustments, pendingReplan, completedLessons, acknowledgement, recentConfirmations, parentSignatureHistory, hasLearningData,
     weeklyClearedRedCount, targetProgress,
     tokens: { ...(hasLearningData ? { weekly: snapshots.weekly.id } : {}), ...(snapshots.replan ? { replan: snapshots.replan.id } : {}) },

@@ -159,6 +159,7 @@
                   <td><div class="v2-filter-row">
                     <button type="button" class="v2-btn v2-btn-sm" data-adm-user-hotspots>查看卡壳提问</button>
                     <button type="button" class="v2-btn v2-btn-sm" data-adm-user-membership>会员权益</button>
+                    ${window.MingshiV2Modules.ModuleAdminAccounts?.parentLinkMarkup?.() || ''}
                     <button type="button" class="v2-btn v2-btn-primary v2-btn-sm" data-adm-save-user>保存</button>
                   </div></td>
                 </tr>
@@ -1036,6 +1037,7 @@
     rootEl.querySelectorAll('[data-adm-user]').forEach(row => {
       const scene = row.querySelector('[data-adm-user-scene]');
       const bindings = row.querySelector('[data-adm-user-binding]');
+      window.MingshiV2Modules.ModuleAdminAccounts?.bindParentLink?.(row, row.dataset.admUser);
       row.querySelector('[data-adm-user-hotspots]').addEventListener('click', event => openUserHotspots(rootEl, row.dataset.admUser, event.currentTarget));
       row.querySelector('[data-adm-user-membership]').addEventListener('click', event => {
         const student = localUi.users.find(user => user.studentId === row.dataset.admUser);

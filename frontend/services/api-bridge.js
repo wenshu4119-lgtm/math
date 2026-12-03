@@ -516,6 +516,10 @@
       if (res.status === 403) openMembershipForError(errData, { includeFree: true, feature });
       throw new Error(errData.message || errData.error || `导出失败 (${res.status})`);
     }
+    if (window.MingshiDownloads?.showWechatDownloadGuide?.()) {
+      void res.body?.cancel().catch(() => {});
+      return { ok: true, downloadGuided: true };
+    }
     const blob = await res.blob();
     const objUrl = URL.createObjectURL(blob);
     const a = document.createElement('a');

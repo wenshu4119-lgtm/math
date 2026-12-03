@@ -218,7 +218,7 @@ export function checkSceneRumination(gate, payload) {
   });
 }
 
-export async function saveGuestSceneProfile(db, { phone, stage, subjectKey, targetScore, answers }, quizForStage) {
+export async function saveGuestSceneProfile(db, { phone, stage, subjectKey, targetScore, answers }, quizForStage, prepareAttribution) {
   const mobile = String(phone || '').trim();
   const score = Number(targetScore);
   if (!/^1[3-9]\d{9}$/.test(mobile)) {
@@ -272,6 +272,7 @@ export async function saveGuestSceneProfile(db, { phone, stage, subjectKey, targ
     studentId: sid, manualStage: stage === 'junior' ? 'junior' : 'senior', manualSubject: subjectKey,
     v2State: { stage, targetScoreTier: score, studyMode: 'part_time', nodeStats }
   };
+  const attribution = prepareAttribution ? await prepareAttribution(sid, timestamp) : [];
   await db.batch([
     db.prepare(`INSERT INTO student_profiles (
       student_id, display_alias, stage, grade_label, enrollment_category, province,
@@ -282,7 +283,8 @@ export async function saveGuestSceneProfile(db, { phone, stage, subjectKey, targ
     db.prepare(`INSERT INTO guest_learning_profiles (
       student_id, access_hash, phone, stage, subject_key, target_score, result_json
     ) VALUES (?, ?, ?, ?, ?, ?, ?)`)
-      .bind(sid, await hashToken(token), mobile, stage, subjectKey, score, JSON.stringify(tested))
+      .bind(sid, await hashToken(token), mobile, stage, subjectKey, score, JSON.stringify(tested)),
+    ...attribution
   ]);
   return { ok: true, verified: true, profileSaved: true, role: 'student', accessRole: 'student', trial: true,
     studentId: sid, studentAlias: '自检学员', user_scene: 'online_member', subjectKeys: [], stage, accessToken: token };

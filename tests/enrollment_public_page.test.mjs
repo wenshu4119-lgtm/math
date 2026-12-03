@@ -16,7 +16,9 @@ test('招生域名由 Host 固定学段，返回服务端生成的分享标题�
     assert.equal(response.status, 200);
     assert.match(response.headers.get('content-type'), /text\/html/);
     const body = await response.text();
+    assert.equal(response.headers.get('cache-control'), 'no-store, no-cache, must-revalidate');
     assert.ok(body.includes(`data-enrollment-track="${track}"`));
+    assert.ok(body.includes(`data-quick-check href="https://mrxu.uk/?track=${track}#/guest_landing/quick-test"`));
     assert.ok(body.includes(`property="og:url" content="https://${track}.mrxu.uk/"`));
     assert.doesNotMatch(body, /enrollment-share/);
     for (const [, asset] of body.matchAll(/(?:href|src)="\/(public\/[^"?]+)"/g)) {

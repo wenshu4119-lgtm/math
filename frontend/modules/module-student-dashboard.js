@@ -19,6 +19,16 @@
     return new Date(value).toLocaleDateString('sv-SE', { timeZone: 'Asia/Shanghai' });
   }
 
+  function emergencyPlan(state, account, today) {
+    if (state.scenePreview || account?.role !== 'student' || !api().hasPremiumAccess(account)) return null;
+    const eligible = Array.isArray(account.enrolledSubjects) ? new Set(account.enrolledSubjects) : null;
+    const dates = (store().getDynamicPlanSummaries?.(state.stage) || []).flatMap(plan => {
+      const days = (Date.parse(plan.examDate) - Date.parse(today)) / 86400000;
+      return (!eligible || eligible.has(plan.subject)) && days >= 0 && days <= 7 ? [{ subject: plan.subject, days }] : [];
+    });
+    return dates.length ? { subjects: new Set(dates.map(item => item.subject)), days: Math.min(...dates.map(item => item.days)) } : null;
+  }
+
   function subjects(stage) {
     return store().getSubjectsForStage(stage).filter(subject => stage !== 'junior' || juniorSubjects.has(subject.key));
   }
@@ -60,6 +70,59 @@
       .catch(() => update('recitationLabel', recitation, '背诵进度暂不可用'));
   }
 
+  function mountReviewQueue(ui, state, force = false) {
+    if (!ui.root.querySelector('[data-student-review-queue]')) return;
+    const subject = state.activeScene === 'weekend_burst' ? state.selectedSubject || 'all' : 'all';
+    const key = [store().todayShanghaiIso(), state.stage, subject].join(':');
+    const draw = () => {
+      const panel = ui.root.querySelector('[data-student-review-queue]');
+      if (view !== ui || ui.reviewKey !== key || !panel) return;
+      const current = store().getState();
+      const nodes = new Map(store().getAllNodesForStage(state.stage, subject).map((node, sortOrder) =>
+        [node.nodeId, { ...node, sortOrder }]));
+      const entries = (ui.reviewItems || []).filter(item => {
+        const node = nodes.get(item.nodeId);
+        if (!node) return false;
+        const progress = store().getNodeLightInfo(node.nodeId, node);
+        if (progress.lockedGray) return false;
+        const record = current.nodeStats?.[item.nodeId];
+        const latest = Math.max(Date.parse(record?.lastDailyAt) || 0, Date.parse(record?.lastExamAt) || 0,
+          Date.parse(current.qbankNodeProgress?.[item.nodeId]?.lastAttemptAt) || 0);
+        const interval = item.intervalDays * 86400000;
+        // On this device a result can precede the cloud snapshot by one sync cycle.
+        return latest <= Date.parse(item.dueAt) - interval ||
+          (progress.light === item.light && Date.now() - latest > interval);
+      });
+      const list = rows => `<div class="workbench-node-grid">${rows.map(item => `<button type="button" class="workbench-node" data-student-review-node="${esc(item.nodeId)}">
+        <strong>${esc(item.title)}</strong><small>${esc(item.subjectLabel)} · ${Number(item.daysSinceActivity)} 天未练</small>
+        <span class="workbench-node-badge"><i class="v2-dot ${esc(item.light)}" aria-hidden="true"></i>${esc(lightLabels[item.light])}</span></button>`).join('')}</div>`;
+      panel.innerHTML = `<h2>今日防遗忘复盘</h2>${entries.length ? list(entries.slice(0, 6)) : `<p role="status">${ui.reviewItems
+        ? '今天暂无到期考点。' : ui.reviewFailed ? '复盘队列暂时无法读取。' : '正在读取复盘队列…'}</p>`}
+        ${entries.length > 6 ? `<details><summary>查看其余 ${entries.length - 6} 个考点</summary>${list(entries.slice(6))}</details>` : ''}`;
+      panel.querySelectorAll('[data-student-review-node]').forEach(button => button.addEventListener('click',
+        () => openNode(ui, state, nodes.get(button.dataset.studentReviewNode), button)));
+    };
+    if (ui.reviewKey !== key) {
+      ui.reviewItems = null;
+      ui.reviewKey = key;
+      force = true;
+    }
+    if (force) {
+      ui.reviewFailed = false;
+      const sequence = (ui.reviewSequence || 0) + 1;
+      ui.reviewSequence = sequence;
+      const params = new URLSearchParams({ stage: state.stage, subject });
+      api().requestJson('/api/student/review-queue?' + params).then(result => {
+        if (view === ui && ui.reviewSequence === sequence) ui.reviewItems = result.items || [];
+      }).catch(() => {
+        if (view === ui && ui.reviewSequence === sequence) ui.reviewFailed = true;
+      }).finally(() => {
+        if (ui.reviewSequence === sequence) draw();
+      });
+    }
+    draw();
+  }
+
   function openNode(ui, state, node, opener) {
     if (nodeDrawer?.open) return;
     const progress = store().getNodeLightInfo(node.nodeId, node);
@@ -74,7 +137,7 @@
       <p><span class="workbench-node-badge" data-student-drawer-light><i class="v2-dot ${progress.light === 'locked_gray' ? 'gray' : esc(progress.light)}"></i>${esc(lightLabels[progress.light])}</span>
       ${progress.accuracy == null ? '尚无正确率记录' : `累计正确率 ${Number(progress.accuracy)}%`}</p>
       <div class="workbench-actions"><a class="v2-btn" href="/knowledge?${esc(query.toString())}">查看关联知识卡</a>
-      ${progress.lockedGray || state.scenePreview ? '' : '<button type="button" class="v2-btn v2-btn-primary" data-student-start-node>开始考点练习</button>'}</div>
+      ${progress.lockedGray || state.scenePreview ? '' : '<button type="button" class="v2-btn v2-btn-primary" data-student-start-node>开始考点练习</button><button type="button" class="v2-btn" data-student-variant-check>做变式锁绿灯</button>'}</div>
       <p role="status" data-student-drawer-status></p><div data-student-practice-body></div>`;
     nodeDrawer = dialog;
     document.body.append(dialog);
@@ -85,7 +148,8 @@
       if (nodeDrawer === dialog) nodeDrawer = null;
       dialog.remove();
       if (!opener.isConnected && ui.root.dataset.activeModule === 'dashboard') {
-        const replacement = [...ui.root.querySelectorAll('[data-student-node]')].find(button => button.dataset.studentNode === node.nodeId);
+        const replacement = [...ui.root.querySelectorAll('[data-student-node], [data-student-review-node]')]
+          .find(button => (button.dataset.studentNode || button.dataset.studentReviewNode) === node.nodeId);
         (replacement || ui.root.querySelector('[data-student-light="all"]'))?.focus({ preventScroll: true });
       }
     }, { once: true });
@@ -117,12 +181,29 @@
             badge.innerHTML = `<i class="v2-dot ${esc(summary.nextLight)}${summary.prevLight === 'red' && summary.nextLight === 'green' ? ' wyj-green-pulse' : ''}"></i>${esc(lightLabels[summary.nextLight])}`;
             feedback.textContent = `本次正确率 ${Number(summary.accuracy)}%，灯盘已更新为${lightLabels[summary.nextLight]}。`;
             refreshMetrics(ui, state, true);
+            mountReviewQueue(ui, state, true);
           }
         });
       } catch (error) {
         feedback.textContent = error.message || '练习暂时无法打开。';
         button.disabled = false;
       }
+    });
+    dialog.querySelector('[data-student-variant-check]')?.addEventListener('click', async event => {
+      if (!api().hasPremiumAccess(app().getSession())) return window.guardPaidFeature('在线作答');
+      if (store().isRuminationRequiredNow()) {
+        window.WYJMotion.closeDrawer(dialog);
+        return window.MingshiV2Components.RuminationGate.checkAndPromptIfNeeded();
+      }
+      const button = event.currentTarget;
+      const status = dialog.querySelector('[data-student-drawer-status]');
+      button.disabled = true;
+      try {
+        await window.MingshiV2Modules.ModuleQbank.openVariantCheck({ stage: state.stage, subjectKey: node.subjectKey, nodeId: node.nodeId },
+          () => window.WYJMotion.closeDrawer(dialog));
+      } catch (error) {
+        status.textContent = error.message || '变式验收暂时无法打开。';
+      } finally { button.disabled = false; }
     });
     window.WYJMotion.openDrawer(dialog, opener);
   }
@@ -213,9 +294,16 @@
     const byId = new Map(nodes.map(({ node }) => [node.nodeId, node]));
     const matrix = root.querySelector('[data-student-matrix]');
     const options = root.querySelectorAll('[data-student-light]');
+    const emergencyButton = root.querySelector('[data-student-emergency]');
     function draw() {
-      for (const button of options) button.setAttribute('aria-pressed', String(button.dataset.studentLight === ui.light));
-      const filtered = nodes.filter(({ light }) => ui.light === 'all' || light === ui.light || (light === 'locked_gray' && ui.light === 'gray'));
+      for (const button of options) {
+        button.setAttribute('aria-pressed', String(button.dataset.studentLight === ui.light));
+        button.disabled = ui.emergency && !['all', 'red', 'yellow'].includes(button.dataset.studentLight);
+      }
+      emergencyButton?.setAttribute('aria-pressed', String(Boolean(ui.emergency)));
+      const filtered = nodes.filter(({ node, light }) => (!ui.emergency || (['red', 'yellow'].includes(light) &&
+        ui.emergencyPlan.subjects.has(node.subjectKey))) &&
+        (ui.light === 'all' || light === ui.light || (light === 'locked_gray' && ui.light === 'gray')));
       const pages = Math.max(1, Math.ceil(filtered.length / 12));
       ui.page = Math.min(ui.page, pages - 1);
       matrix.innerHTML = filtered.length ? `<div class="workbench-node-grid" data-wyj-reveal>
@@ -233,6 +321,12 @@
         (matrix.querySelector(`[data-student-page="${button.dataset.studentPage}"]:enabled`) || matrix.querySelector('[data-student-node]'))?.focus({ preventScroll: true });
       }));
     }
+    emergencyButton?.addEventListener('click', () => {
+      ui.emergency = !ui.emergency;
+      ui.light = 'all';
+      ui.page = 0;
+      draw();
+    });
     for (const button of options) button.addEventListener('click', () => {
       ui.light = button.dataset.studentLight;
       ui.page = 0;
@@ -244,11 +338,13 @@
   function render(root, state) {
     const account = app().getSession();
     const showArchives = !state.scenePreview && account?.role === 'student' && !account.trial;
-    const key = [account?.accountId, state.studentId, state.sceneCategory, state.scenePreview].join(':');
+    const key = [account?.accountId, state.studentId, state.sceneCategory, state.stage, state.scenePreview].join(':');
     if (view?.key !== key || view.root !== root) view = { key, root, stage: state.stage === 'junior' ? 'junior' : 'senior',
       subject: state.selectedSubject || 'math', light: 'all', page: 0, sequence: 0, practiceLabel: '正在读取刷题进度…', recitationLabel: '正在读取背诵进度…' };
     const ui = view;
     const today = store().todayShanghaiIso();
+    ui.emergencyPlan = emergencyPlan(state, account, today);
+    if (!ui.emergencyPlan) ui.emergency = false;
     const yesterday = day(Date.now() - 86400000);
     const stats = store().getStageOverviewStats(state.stage, state.activeScene === 'weekend_burst' ? state.selectedSubject : 'all');
     const wrong = (state.wrongBank || []).filter(item => !item.resolved && day(item.updatedAt || item.addedAt) === yesterday).length;
@@ -276,8 +372,11 @@
         <article class="workbench-card workbench-task wyj-card"><h2>${title}</h2><p data-student-${action}-count role="status">${esc(status)}</p>
         <button type="button" class="v2-btn ${action === (locked ? 'review' : 'recitation') ? 'v2-btn-primary' : ''}" data-student-open="${action}">${label}</button>
         ${action === 'practice' && showFoundation ? '<div data-student-foundation></div>' : ''}</article>`).join('')}</div>
+      ${showArchives ? '<section class="workbench-card" data-student-review-queue></section>' : ''}
       <section class="workbench-card workbench-subjects" aria-label="四色消灯状态与学科资源">
         <h2>四色考点灯盘</h2>
+        ${ui.emergencyPlan ? `<div class="workbench-actions"><button type="button" class="v2-btn" data-student-emergency aria-pressed="false">考前 7 天急救</button>
+          <span>${ui.emergencyPlan.days ? `距最近考试 ${ui.emergencyPlan.days} 天` : '今天考试'} · 聚焦近期考试学科的红灯和黄灯</span></div>` : ''}
         <div class="workbench-status-row workbench-node-filters" data-wyj-pill role="group" aria-label="筛选考点灯色">
           <button type="button" class="shell-light-stat" data-student-light="all">全部考点</button>${colors.map(([color, label, count]) =>
           `<button type="button" class="shell-light-stat" data-student-light="${color}"><i class="v2-dot ${color}" aria-hidden="true"></i>${label} <strong>${count}</strong></button>`).join('')}</div>
@@ -346,6 +445,7 @@
       app().navigateModule('exam', { examSubTab: 'targeted' });
     }));
     mountMatrix(root, ui, state);
+    mountReviewQueue(ui, state);
     if (showArchives) ui.fileArchive = window.MingshiV2Components.FileArchive?.mount(root.querySelector('[data-workbench-archive]'), { previous: ui.fileArchive });
     mountDiagnosisArchive(ui);
     const filter = root.querySelector('[data-student-subjects]');
@@ -382,6 +482,7 @@
 
   window.MingshiV2Modules = window.MingshiV2Modules || {};
   window.MingshiV2Modules.ModuleStudentDashboard = { render, openArchive, unmount: () => {
+    if (view) view.reviewKey = '';
     if (nodeDrawer?.open) window.WYJMotion.closeDrawer(nodeDrawer);
     if (diagnosisDrawer?.open) window.WYJMotion.closeDrawer(diagnosisDrawer);
   } };

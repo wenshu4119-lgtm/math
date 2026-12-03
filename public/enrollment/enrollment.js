@@ -586,6 +586,8 @@
       message = '画面反光或模糊，暂时无法看清字迹。照片已保留，也可换一张清晰照片再试。';
     } else if (error.code === 'exam_scope_mismatch') {
       message = '请确认所选照片来自当前学段的同一科试卷，再重新识别。';
+    } else if (error.code === 'english_written_only') {
+      message = '照片已保留。请同时拍摄英语试卷中的阅读、语法、词汇或写作题，再重新识别。';
     } else if (error.code === 'invalid_focus_questions') {
       message = '优先题号可留空，也可用顿号分隔填写，例如第 8 题、第 15 题。照片已保留。';
     } else if (error.status === 413) {

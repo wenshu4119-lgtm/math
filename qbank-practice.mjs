@@ -6,7 +6,7 @@ import { loadArtFoundationProcessFigures } from './art-foundation.mjs';
 const MODES = new Set(['online', 'offline_fill']);
 const MAX_QUESTIONS = 80;
 const QUESTION_COLUMNS = `q_id, manual_node_id, stage, subject_key, question_type, difficulty,
-  stem_text, options_json, answer_text, analysis_text, diagram_svg`;
+  stem_text, options_json, answer_text, analysis_text, diagram_svg, is_variant, variant_of_id`;
 const ADVANCED_MARKERS = ['压轴', '困难', '较难', '难题', '挑战', 'hard', 'advanced', 'challenge'];
 export const ART_FOUNDATION_QUESTION_SQL = ADVANCED_MARKERS.map(marker =>
   `instr(lower(COALESCE(q.difficulty,'') || ' ' || COALESCE(q.question_type,'')), '${marker}') = 0`).join(' AND ');
@@ -55,7 +55,9 @@ function normalizeBody(body) {
   if (!MODES.has(mode)) fail(400, 'invalid_practice_mode', '请选择在线作答或打印回填。');
   const submissionId = id(body.submissionId, 96);
   if (!/^[A-Za-z0-9_-]{8,96}$/.test(submissionId)) fail(400, 'invalid_submission_id', '作答记录缺少有效编号。');
+  const variantCheck = body.variantCheck === true;
   if (mode === 'offline_fill') {
+    if (variantCheck) fail(400, 'invalid_variant_check', '变式验收请在线作答。');
     const paperId = id(body.paperId);
     if (!paperId) fail(400, 'missing_paper_id', '请先打开已生成的打印试卷。');
     return { submissionId, mode, paperId, wrongQuestionIds: checkedIds(body.wrongQuestionIds ?? []).sort() };
@@ -63,6 +65,7 @@ function normalizeBody(body) {
   if (!Array.isArray(body.answers) || !body.answers.length || body.answers.length > MAX_QUESTIONS) {
     fail(400, 'invalid_answers', '请至少作答一道题，单次提交不超过80道。');
   }
+  if (variantCheck && body.answers.length !== 2) fail(400, 'invalid_variant_check', '请同时提交两道同考点变式题。');
   checkedIds(body.answers.map(row => row?.questionId));
   const answers = body.answers.map(row => {
     const answer = safeOption(row.answer).trim();
@@ -72,12 +75,13 @@ function normalizeBody(body) {
         || (row.selfCheck && !selfCheck)) fail(400, 'invalid_answer', '作答内容或核对结果格式不正确。');
     return { questionId: id(row.questionId), answer, handwritingProof, selfCheck };
   });
-  return { submissionId, mode, answers };
+  return { submissionId, mode, answers, variantCheck };
 }
 
 function canonicalPayload(input) {
   if (input.mode === 'offline_fill') return JSON.stringify([input.mode, input.paperId, input.wrongQuestionIds]);
-  return JSON.stringify([input.mode, [...input.answers].sort((a,b) => a.questionId.localeCompare(b.questionId))]);
+  return JSON.stringify([input.mode, [...input.answers].sort((a,b) => a.questionId.localeCompare(b.questionId)),
+    ...(input.variantCheck ? ['variant_check'] : [])]);
 }
 
 async function payloadHash(input) {
@@ -354,6 +358,8 @@ async function storedResults(db, userId, submissionId, ids = []) {
 
 async function persistResults(db, userId, input, payloadDigest, grades) {
   const token = crypto.randomUUID();
+  const variantNode = input.variantCheck ? grades[0].manual_node_id : '';
+  const variantPassed = variantNode && grades.every(row => row.is_correct);
   const batchRows = grades.map(row => ({
     id: crypto.randomUUID(), questionId: row.q_id, nodeId: row.manual_node_id || '', stage: row.stage,
     subject: row.subject_key, correct: row.is_correct, gradingMethod: row.grading_method
@@ -386,7 +392,8 @@ async function persistResults(db, userId, input, payloadDigest, grades) {
           100.0 * SUM(CASE WHEN rn=1 THEN is_correct ELSE 0 END) / SUM(CASE WHEN rn=1 THEN 1 ELSE 0 END) mastery
         FROM ranked GROUP BY user_id,node_id
       ), colors AS (
-        SELECT *, CASE WHEN mastery>=90 THEN 'green' WHEN mastery>=80 THEN 'yellow' ELSE 'red' END light FROM aggregation
+        SELECT *, CASE WHEN node_id=? THEN CASE WHEN ? THEN 'green' WHEN mastery>=80 THEN 'yellow' ELSE 'red' END
+          WHEN mastery>=90 THEN 'green' WHEN mastery>=80 THEN 'yellow' ELSE 'red' END light FROM aggregation
       )
       INSERT INTO user_qbank_node_progress (user_id,node_id,stage,subject,attempts,correct,wrong,light,mastery_accuracy,first_green_at,last_green_at,last_attempt_at)
       SELECT user_id,node_id,stage,subject,attempts,correct,attempts-correct,light,mastery,
@@ -399,7 +406,7 @@ async function persistResults(db, userId, input, payloadDigest, grades) {
         last_green_at=CASE WHEN excluded.light='green' AND user_qbank_node_progress.light<>'green'
           THEN excluded.last_green_at ELSE user_qbank_node_progress.last_green_at END,
         last_attempt_at=excluded.last_attempt_at`
-    ).bind(userId, input.submissionId, token, userId)
+    ).bind(userId, input.submissionId, token, userId, variantNode, Number(Boolean(variantPassed)))
   ];
   const done = await db.batch(statements);
   return Number(done?.[0]?.meta?.changes || 0) === 1;
@@ -419,10 +426,17 @@ export async function submitQbankPractice(db, { userId, body, verifyHandwritingP
   } else {
     const ids = input.mode === 'online' ? input.answers.map(answer => answer.questionId) : await resolvePaper(db, userId, input);
     const questions = await selectedQuestions(db, ids, allowedSubjects, {allowedNodeIds,checkScope,artFoundationOnly});
+    if (input.variantCheck && (!questions[0].manual_node_id || questions.some(question =>
+      question.manual_node_id !== questions[0].manual_node_id || (!Number(question.is_variant) && !question.variant_of_id)))) {
+      fail(400, 'invalid_variant_check', '绿灯验收只接受同一考点的两道正式变式题。');
+    }
     const wrongIds = new Set(input.wrongQuestionIds || []);
     const grades = input.mode === 'online'
       ? await gradeOnline(questions, input.answers, { userId, verifyHandwritingProof })
       : questions.map(row => ({ ...row, is_correct: Number(!wrongIds.has(row.q_id)), grading_method: 'offline_self_check' }));
+    if (input.variantCheck && grades.some(row => row.grading_method === 'self_check')) {
+      fail(400, 'invalid_variant_check', '变式验收请提交可自动核对的答案或有效手写核验。');
+    }
     wrote = await persistResults(db, userId, input, digest, grades);
     if (!wrote) {
       reused = await lookup();
@@ -438,6 +452,7 @@ export async function submitQbankPractice(db, { userId, body, verifyHandwritingP
   return {
     ...await getQbankStats(db, { userId,allowedSubjects,allowedNodeIds,stage:statsByBankStage ? results[0]?.stage : undefined }),
     submissionId: input.submissionId, mode: input.mode, replayed: !wrote,
+    ...(input.variantCheck ? { variantCheckPassed: results.length === 2 && results.every(row => row.is_correct) } : {}),
     questionResults: results.map(row => {
       const result = gradeDto(row);
       const processFigure = processFigures.get(result.questionId);

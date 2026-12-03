@@ -6,6 +6,7 @@
   const quizzes = new Map();
   const stages = { junior: '初中', senior: '高中', art_culture: '艺考文化课' };
   const guestStages = { art_culture: '艺考生文化课', senior: '高中全科', junior: '初中' };
+  const guestTracks = { junior: 'junior', senior: 'senior', art: 'art_culture' };
   const guestScoreLabels = { 350: '350分保底', 400: '400分稳过', 450: '450分冲刺', 520: '520分优生' };
   const scoreTiers = [350, 400, 450, 520];
   const normalize = value => String(value || '').normalize('NFKC').replace(/\s/g, '').toUpperCase();
@@ -16,16 +17,18 @@
   function getQuiz(state, embedded = false) {
     const app = window.MingshiV2App;
     const guest = app.getActiveScene() === 'guest_landing';
+    const entryTrack = guest ? new URLSearchParams(window.location.search).get('track') : '';
+    const entryStage = Object.hasOwn(guestTracks, entryTrack) ? guestTracks[entryTrack] : 'art_culture';
     const juniorMath = embedded && state.stage === 'junior' && state.selectedSubject === 'math';
     const selectedBurstSubject = embedded && state.activeScene === 'weekend_burst' ? state.selectedSubject : '';
     const key = [state.sceneCategory || app.getActiveScene(), app.getSession()?.studentId || 'visitor', state.scenePreview,
-      embedded ? state.stage : 'route', selectedBurstSubject || (juniorMath ? 'math' : '')].join('/');
+      embedded ? state.stage : 'route', guest ? entryStage : '', selectedBurstSubject || (juniorMath ? 'math' : '')].join('/');
     if (!quizzes.has(key)) {
       quizzes.set(key, {
         guest,
         burst: ['junior_burst', 'senior_burst'].includes(state.sceneCategory),
         showProtection: !state.lockedStage || state.sceneCategory === 'art_full',
-        stage: guest ? 'art_culture' : state.stage,
+        stage: guest ? entryStage : state.stage,
         subjectKey: guest ? 'math' : state.selectedSubject,
         targetScore: state.targetScoreTier || 400,
         count: 6,
@@ -231,15 +234,16 @@
       quiz.deadline = 0;
     };
     const busy = quiz.loading || quiz.binding || quiz.exporting || quiz.loadingSample;
+    const timeLimit = quiz.guest ? 3 : quiz.burst ? 15 : 0;
     const stageOptions = quiz.guest ? guestStages : stages;
     const targetOptions = quiz.guest ? scoreTiers : [300, ...scoreTiers];
 
     root.innerHTML = `
       <section class="v2-quiz-start ${quiz.guest ? 'guest-landing-card' : ''} ${embedded ? 'foundation-quiz' : ''}" aria-labelledby="qtHeading">
         ${quiz.guest
-          ? '<h1 id="qtHeading">5分钟测出你的<span class="guest-title-exams">高考/艺考</span>提分路线图</h1>'
+          ? '<h1 id="qtHeading">3 分钟极速摸底</h1>'
           : `<h2 id="qtHeading">${quiz.burst ? '15 分钟课前定位测' : embedded ? '15分钟自主快测' : '学科摸底快测'}</h2>`}
-        <p>${quiz.guest ? '告别盲目刷题与无效补课，精准定位薄弱红灯，只攻克提分核心考点' : quiz.burst ? '选定本科目，计时检测本次需要攻克的红灯考点。' : '选一门学科，检测已掌握和需要复习的考点。'}</p>
+        <p>${quiz.guest ? '选一门学科做 6 道题，查看已掌握和需要复习的考点。' : quiz.burst ? '选定本科目，计时检测本次需要攻克的红灯考点。' : '选一门学科，检测已掌握和需要复习的考点。'}</p>
         <form id="qtStartForm">
           <fieldset class="v2-quiz-settings" ${busy ? 'disabled' : ''}>
             ${embedded || state.lockedStage ? '' : `<label>${quiz.guest ? '选择学段' : '学段'}<select id="qtStageSelect" class="v2-select" ${weekend ? 'disabled' : ''}>
@@ -256,7 +260,7 @@
             </select></label>`}
           </fieldset>
           <div class="v2-quiz-start-actions">
-            <button type="submit" class="v2-btn v2-btn-primary" id="qtStartBtn" ${busy || !available.length ? 'disabled' : ''}>${quiz.loading ? '正在选题…' : quiz.guest ? '立即开始 5 分钟极速自检 →' : quiz.burst ? '开始 15 分钟定位测' : '开始快测'}</button>
+            <button type="submit" class="v2-btn v2-btn-primary" id="qtStartBtn" ${busy || !available.length ? 'disabled' : ''}>${quiz.loading ? '正在选题…' : quiz.guest ? '开始 3 分钟极速摸底' : quiz.burst ? '开始 15 分钟定位测' : '开始快测'}</button>
             ${quiz.guest ? '' : '<button type="button" class="v2-btn" id="qtBackBtn">返回测灯盘定位</button>'}
           </div>
         </form>
@@ -272,7 +276,7 @@
         <section class="v2-card v2-quiz-result" id="qtQuestions" tabindex="-1">
           <h3>完成这 ${quiz.questions.length} 道题</h3>
           <form id="qtAnswersForm">
-            ${quiz.burst ? '<p class="v2-quiz-note">剩余 <time data-burst-countdown>15:00</time></p>' : ''}
+            ${timeLimit ? '<p class="v2-quiz-note">剩余 <time data-quiz-countdown></time></p>' : ''}
             ${quiz.questions.map((q, index) => {
               const opts = choices(q);
               const multiChoice = opts.length > 0 && choiceKey(q.answer).length > 1;
@@ -333,7 +337,7 @@
         const target = quiz.showProtection ? (embedded ? state.targetScoreTier : quiz.targetScore) : 750;
         const data = await api.fetchGuestQuickTest(quiz.subjectKey, quiz.count, quiz.stage, target);
         quiz.questions = Array.isArray(data.questions) && data.questions.length >= 5 ? data.questions : [];
-        if (quiz.burst && quiz.questions.length) quiz.deadline = Date.now() + 15 * 60_000;
+        if (timeLimit && quiz.questions.length) quiz.deadline = Date.now() + timeLimit * 60_000;
         quiz.protectedCount = data.protectedCount;
         quiz.catalogNodeCount = data.catalogNodeCount;
         if (!quiz.questions.length) app.toast('该学段和学科的快测题量暂未达到 5 道，请选择其他学科。', 'warn');
@@ -352,7 +356,7 @@
     });
     root.querySelector('#qtAnswersForm')?.addEventListener('submit', e => {
       e.preventDefault();
-      const timeUp = quiz.burst && quiz.deadline > 0 && Date.now() >= quiz.deadline;
+      const timeUp = quiz.deadline > 0 && Date.now() >= quiz.deadline;
       const body = new FormData(e.currentTarget);
       const results = quiz.questions.map((q, index) => {
         const answer = body.getAll(`q${index}`).join('').trim();
@@ -376,6 +380,9 @@
         return;
       }
       quiz.deadline = 0;
+      if (results.some(question => quiz.answers[question.qId])) {
+        void window.MingshiEnrollmentAttribution?.recordQuickCompletion();
+      }
       const assessment = store.applyQuickQuizResult({ stage: quiz.stage, subjectKey: quiz.subjectKey, questionResults: results });
       if (!embedded && quiz.showProtection) store.setTargetScoreTier(quiz.targetScore);
       quiz.report = {
@@ -445,7 +452,7 @@
       api.setSessionAuth(profile.accessToken, 'student', profile);
       app.refreshSession();
     });
-    const countdown = root.querySelector('[data-burst-countdown]');
+    const countdown = root.querySelector('[data-quiz-countdown]');
     if (countdown && quiz.deadline) {
       const tick = () => {
         if (!countdown.isConnected) return clearInterval(timer);

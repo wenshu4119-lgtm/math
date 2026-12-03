@@ -16,10 +16,17 @@
   "assets": {
     "directory": "./",
     "binding": "ASSETS",
-    "run_worker_first": ["/", "/index.html", "/sw.js", "/exam-photo-diagnosis", "/api/*", "/login", "/register", "/admin", "/admin/*", "/teacher", "/teacher/*", "/student", "/student/*", "/parent", "/parent/*"]
+    "run_worker_first": [
+      "/", "/index.html", "/sw.js", "/exam-photo-diagnosis", "/api/*", "/login", "/register",
+      "/admin", "/admin/*", "/teacher", "/teacher/*", "/student", "/student/*", "/parent", "/parent/*", "/backups", "/backups/*",
+      "/knowledge", "/knowledge/", "/qbank", "/qbank/", "/deeptutor", "/deeptutor/",
+      "/burst", "/burst/", "/full-time", "/full-time/",
+      "/brochure", "/brochure/", "/brochure/index.html", "/public/enrollment", "/public/enrollment/", "/public/enrollment/index.html",
+      "/public/offline-recitation", "/public/offline-recitation.html", "/xiaodeng-preview", "/xiaodeng-preview.html"
+    ]
   },
   "ai": { "binding": "AI" },
-  "triggers": { "crons": ["5 * * * *"] },
+  "triggers": { "crons": ["5 * * * *", "0 19 * * 0"] },
   "d1_databases": [
     {
       "binding": "DB",

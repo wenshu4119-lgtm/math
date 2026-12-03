@@ -109,24 +109,30 @@
 
   function whenLesson(panel, view) {
     const { handout, lesson } = panel;
+    const canGrade = unit => !unit.revisit && unit.acceptanceQuestions.length === 2
+      && unit.acceptanceQuestions[0].qId !== unit.acceptanceQuestions[1].qId;
+    const canCloseWithGrades = lesson.status !== 'done' && handout.units.some(canGrade);
     return '<div class="teacher-actions">' + tool('返回排课表','close')
       + tool('下载两小时面授攻坚讲义','word')
       + (panel.artKickoff ? tool('导出艺考首课讲义','art-kickoff') : '')
-      + (lesson.status === 'done' ? '<span class="teacher-status green">已确认授课</span>' : tool('确认已授课','complete')) + '</div>'
+      + (lesson.status === 'done' ? '<span class="teacher-status green">已确认授课</span>' : tool('确认已授课','complete'))
+      + (canCloseWithGrades ? tool('批量结课消灯','complete-with-grades') : '') + '</div>'
       + '<p>' + esc(handout.date) + ' · 120 分钟 · ' + esc(handout.displayName) + '</p>'
+      + (canCloseWithGrades ? '<p>逐考点填写两道验收题得分后，可一次保存已填写的考点并确认本节课完成。</p>' : '')
       + (handout.warmupQuestions?.length ? '<details><summary>课前 15 分钟 · 初中关联知识补充</summary><ol>' + handout.warmupQuestions.map(question =>
         '<li><p>' + esc(question.stem) + '</p><details><summary>答案与讲评</summary><p>' + esc(question.answer) + '</p><p>' + esc(question.analysis) + '</p></details></li>').join('') + '</ol></details>' : '')
       + '<div class="teacher-stack">' + handout.units.map(unit => {
-        const eligible = !unit.revisit && unit.acceptanceQuestions.length === 2;
+        const eligible = canGrade(unit);
         const saved = view.outcomes?.[unit.nodeId];
-        return '<details class="teacher-subject" ' + (saved ? 'open' : '') + '><summary><strong>' + esc(unit.nodeTitle)
+        const draft = view.gradeDrafts?.[unit.nodeId];
+        return '<details class="teacher-subject" ' + (saved || draft ? 'open' : '') + '><summary><strong>' + esc(unit.nodeTitle)
           + '</strong>' + (saved ? '<span class="teacher-status ' + saved.nextLight + '">已记录 ' + saved.accuracy + '% · ' + colours[saved.nextLight] + '</span>' : '') + '</summary>'
           + (unit.motherQuestions.length ? '<details><summary>查看课堂母题</summary>' + unit.motherQuestions.map(question =>
             '<p>' + esc(question.stem) + '</p>' + (window.MingshiV2NineDimensions?.render(question) || '<p>' + esc(question.analysis || '') + '</p>')).join('') + '</details>' : '')
           + (eligible ? '<form class="teacher-verify" data-teacher-grade="' + esc(unit.nodeId) + '">'
             + unit.acceptanceQuestions.map((question, index) => '<label><span>验收题 ' + (index+1) + '</span><small>' + esc(question.stem) + '</small>'
               + '<input class="v2-input" type="number" min="0" max="100" step="1" required data-question="' + esc(question.qId) + '" aria-label="验收题 ' + (index+1) + ' 得分" placeholder="0–100"'
-              + (saved?.questions?.[index] ? ' value="' + saved.questions[index].score + '"' : '') + '></label>'
+              + ' value="' + esc(draft?.[question.qId] ?? saved?.questions?.find(item => item.qId === question.qId)?.score ?? '') + '"></label>'
               + '<details><summary>查看授课参考</summary><p>' + esc(question.answer) + '</p><p>' + esc(question.analysis) + '</p></details>').join('')
             + '<button type="submit" class="v2-btn v2-btn-primary v2-btn-sm">保存本考点验收</button></form>'
             : '<p>' + (unit.revisit ? '本考点为复讲巩固。' : '本考点缺少两道已绑定验收题。') + '</p>') + '</details>';
@@ -247,6 +253,7 @@
     });
     invoke(view,'burst',button => download(view,button,'burst/docx',{studentId:view.selected,subjectKey:button.dataset.subject,nodeIds:[button.dataset.node]},'单科靶向爆破讲义.docx'));
     invoke(view,'complete',button => confirmLesson(view,button));
+    invoke(view,'complete-with-grades',button => completeWithGrades(view,button));
     view.root.querySelectorAll('form[data-teacher-grade]').forEach(form => form.addEventListener('submit', event => {
       event.preventDefault();
       saveGrade(view,form);
@@ -332,6 +339,7 @@
       view.panel = data;
       view.detail = detail;
       view.outcomes = data.latestOutcomes || {};
+      view.gradeDrafts = {};
       view.loading = false;
       view.error = '';
       draw(view);
@@ -361,42 +369,104 @@
   }
 
   async function confirmLesson(view, button) {
+    if (view.savingGrade) return;
     const panel = view.panel;
+    view.savingGrade = true;
     button.disabled = true;
     try {
       const data = await request('lesson/complete',{ studentId:view.selected,lessonId:view.lessonId });
       if (view.panel !== panel || !isCurrent(view)) return;
-      panel.lesson.status = data.status;
-      panel.lesson.completedAt = data.completedAt;
-      for (const lesson of [...(view.roster?.todayLessons || []), ...(view.roster?.lessons || []), ...(view.detail?.lessons || [])]) {
-        if (lesson.lessonId === data.lessonId) lesson.status = data.status;
-      }
+      syncCompletedLesson(view, data);
+      rememberGradeDrafts(view);
       view.error = '已确认本节授课。';
       draw(view);
     } catch (error) { message(view,error.message); }
-    finally { button.disabled = false; }
+    finally {
+      view.savingGrade = false;
+      button.disabled = false;
+    }
   }
 
-  async function saveGrade(view, form) {
-    const panel = view.panel;
-    const nodeId = form.dataset.teacherGrade;
-    const button = form.querySelector('button[type=submit]');
-    const questions = [...form.querySelectorAll('[data-question]')].map(input => ({ qId:input.dataset.question,score:Number(input.value) }));
-    const key = JSON.stringify(questions);
-    if (form.dataset.teacherGradeKey !== key) {
-      form.dataset.teacherGradeKey = key;
-      form.dataset.teacherSubmission = crypto.randomUUID();
+  function syncCompletedLesson(view, data) {
+    Object.assign(view.panel.lesson, data);
+    for (const lesson of [...(view.roster?.todayLessons || []), ...(view.roster?.lessons || []), ...(view.detail?.lessons || [])]) {
+      if (lesson.lessonId === data.lessonId) Object.assign(lesson, data);
     }
+    window.dispatchEvent?.(new Event('mrxu-workbench-update'));
+  }
+
+  function gradeOutcome(form) {
+    return { nodeId:form.dataset.teacherGrade, questions:[...form.querySelectorAll('[data-question]')]
+      .map(input => ({ qId:input.dataset.question, score:Number(input.value) })) };
+  }
+
+  function changedGradeInputs(view, form) {
+    const inputs = [...form.querySelectorAll('[data-question]')];
+    const saved = view.outcomes?.[form.dataset.teacherGrade]?.questions || [];
+    return inputs.some(input => {
+      const score = saved.find(question => question.qId === input.dataset.question)?.score;
+      return input.validity.badInput || input.value !== String(score ?? '');
+    }) ? inputs : [];
+  }
+
+  function rememberGradeDrafts(view, submitted = []) {
+    const drafts = Object.create(null);
+    for (const form of view.root.querySelectorAll('[data-teacher-grade]')) {
+      if (submitted.some(outcome => outcome.nodeId === form.dataset.teacherGrade)) continue;
+      const inputs = changedGradeInputs(view, form);
+      if (inputs.length) drafts[form.dataset.teacherGrade] =
+        Object.fromEntries(inputs.map(input => [input.dataset.question, input.value]));
+    }
+    view.gradeDrafts = drafts;
+  }
+
+  async function completeWithGrades(view, button) {
+    const outcomes = [];
+    for (const form of view.root.querySelectorAll('[data-teacher-grade]')) {
+      if (!changedGradeInputs(view, form).length) continue;
+      if (!form.checkValidity()) {
+        form.closest('details').open = true;
+        form.reportValidity();
+        return;
+      }
+      outcomes.push(gradeOutcome(form));
+    }
+    if (!outcomes.length) {
+      message(view, '请先填写至少一个考点的两道验收题得分。');
+      return;
+    }
+    await submitGrades(view, button, outcomes, true);
+  }
+
+  function saveGrade(view, form) {
+    return submitGrades(view, form.querySelector('button[type=submit]'), [gradeOutcome(form)]);
+  }
+
+  async function submitGrades(view, button, outcomes, completeLesson = false) {
+    if (view.savingGrade) return;
+    const panel = view.panel;
+    const key = JSON.stringify(outcomes);
+    if (button.dataset.teacherGradeKey !== key) {
+      button.dataset.teacherGradeKey = key;
+      button.dataset.teacherSubmission = crypto.randomUUID();
+    }
+    view.savingGrade = true;
     button.disabled = true;
     try {
       const data = await request('acceptance',{ studentId:view.selected,lessonId:view.lessonId,
-        submissionId:form.dataset.teacherSubmission,outcomes:[{ nodeId,questions }] });
+        submissionId:button.dataset.teacherSubmission, outcomes, ...(completeLesson ? { completeLesson } : {}) });
       if (view.panel !== panel || !isCurrent(view)) return;
+      rememberGradeDrafts(view, outcomes);
       view.outcomes = {...view.outcomes,...Object.fromEntries(data.outcomes.map(row => [row.nodeId,row]))};
-      view.error = '已保存验收，本学员灯盘已更新。';
+      if (data.lesson) syncCompletedLesson(view, data.lesson);
+      view.error = data.lesson ? '已确认结课，已更新 ' + data.outcomes.length + ' 个考点的灯色。' : '已保存验收，本学员灯盘已更新。';
       draw(view);
-    } catch (error) { message(view,error.message); }
-    finally { button.disabled = false; }
+    } catch (error) {
+      if (view.panel === panel && isCurrent(view)) message(view,error.message);
+    } finally {
+      view.savingGrade = false;
+      button.disabled = false;
+    }
   }
 
   function render(root, options = {}) {

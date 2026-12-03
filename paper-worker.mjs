@@ -214,6 +214,10 @@ import { buildQbankPitfallHandbook, exportQbankPaper, getQbankPaper, getQbankQue
 import { ART_FOUNDATION_QUESTION_SQL, getQbankStats, gradeQbankExactAnswer, isArtFoundationQuestion, isQbankObjective,
   submitQbankPractice } from './qbank-practice.mjs';
 import { signQbankProof, verifyQbankProof } from './qbank-proof.mjs';
+import { prepareGuestFunnelLead } from './src/enrollment-funnel.mjs';
+import { handleParentShare, isParentShareApiPath, isParentSharePage } from './src/parent-share.mjs';
+import { handleStudentReviewQueue } from './src/student-review-queue.mjs';
+import { handleR2BackupApi, isR2BackupApiPath, WEEKLY_BACKUP_CRON, writeWeeklyD1Backup } from './src/weekly-r2-backup.mjs';
 import { buildClozeForRecitationItem, enrichAndOrderRecitationEntry } from './art-recitation-pack.mjs';
 import { loadOfflineRecitationPack, syncOfflineRecitation } from './src/offline-recitation.mjs';
 import { getPresetRecitation,withExplicitRecitationFields } from './preset-recitation.mjs';
@@ -4317,7 +4321,8 @@ async function handleApiV1(request, env, url) {
         if (!limit.success) return reply({ error: 'profile_save_rate_limit', message: '提交过于频繁，请稍后重试。' }, 429);
       }
       const body = await readJsonBody(request, MAX_SMALL_JSON);
-      return reply(await saveGuestSceneProfile(env.DB, body, getGuestQuickTestQuestions), 201);
+      return reply(await saveGuestSceneProfile(env.DB, body, getGuestQuickTestQuestions,
+        (studentId, timestamp) => prepareGuestFunnelLead(env, request, url, studentId, timestamp)), 201);
     }
 
     // 2. 访客免费预览 1 份示例《九维母题讲义》
@@ -10233,12 +10238,43 @@ const ENROLLMENT_ACCOUNT_PATHS = new Map([
   ['/api/v1/enrollment/diagnoses', 'GET']
 ]);
 
-export default {
-  async scheduled(_controller, env) {
+const HTML_ENTRIES = new Set([
+  '/', '/login', '/register', '/admin', '/student', '/teacher', '/parent', '/knowledge', '/qbank', '/deeptutor',
+  '/burst', '/full-time', '/exam-photo-diagnosis', '/brochure', '/xiaodeng-preview',
+  '/public/enrollment', '/public/offline-recitation'
+]);
+
+function isHtmlNavigation(request) {
+  if (request.method !== 'GET' && request.method !== 'HEAD') return false;
+  const path = new URL(request.url).pathname;
+  return !path.startsWith('/api/') && (HTML_ENTRIES.has(path.replace(/\/$/, '') || '/') ||
+    /\.html$/i.test(path) || /(?:^|[\s,])text\/html(?:[\s,;]|$)/i.test(request.headers.get('Accept') || ''));
+}
+
+function withoutHtmlCacheValidators(request) {
+  if (!request.headers.has('If-None-Match') && !request.headers.has('If-Modified-Since')) return request;
+  const headers = new Headers(request.headers);
+  headers.delete('If-None-Match');
+  headers.delete('If-Modified-Since');
+  return new Request(request, { headers });
+}
+
+const worker = {
+  async scheduled(controller, env) {
+    if (controller?.cron === WEEKLY_BACKUP_CRON) {
+      await writeWeeklyD1Backup(env, controller.scheduledTime);
+      return;
+    }
     if (env.DB) await archiveExpiredMemberships(env.DB);
   },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    if (/^\/backups(?:\/|$)/i.test(url.pathname)) {
+      return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
+    }
+    if (isParentShareApiPath(url.pathname) || isParentSharePage(url)) {
+      return handleParentShare(request, env, url, { resolveAccessIdentity, readJsonBody, reply, sameOrigin });
+    }
     if (GLOBAL_SEARCH_PATHS.has(url.pathname)) return handleGlobalSearch(request, env, url, ctx);
     const workspace = await guardWorkspace(request, env, url).catch(() =>
       reply({ error: 'account_access_unavailable', message: '账号暂时无法验证，请稍后重试。' }, 503));
@@ -10253,6 +10289,11 @@ export default {
         return reply({ error: 'content_feedback_unavailable', message: '笔记与反馈服务暂不可用，请稍后重试。' }, 503);
       }
     }
+    if (isR2BackupApiPath(url.pathname)) return handleR2BackupApi(request, env, url, { resolveAccessIdentity, reply });
+    if (url.pathname === '/api/student/review-queue') {
+      return handleStudentReviewQueue(request, env, url, { resolveAccessIdentity, reply });
+    }
+
     const unified = await handleUnifiedAccountApi(request, env, url, { resolveAccessIdentity, getSessionAccount, readJsonBody, reply, sameOrigin });
     if (unified) return unified;
     if (url.pathname.startsWith('/api/') && !ENROLLMENT_PUBLIC_PATHS.has(url.pathname) && !GLOBAL_SEARCH_PATHS.has(url.pathname)) {
@@ -10436,5 +10477,21 @@ export default {
     }
 
     return env.ASSETS.fetch(request);
+  }
+};
+
+export default {
+  scheduled: worker.scheduled,
+  async fetch(request, env, ctx) {
+    const navigation = isHtmlNavigation(request);
+    const response = await worker.fetch(navigation ? withoutHtmlCacheValidators(request) : request, env, ctx);
+    const html = /^text\/html(?:;|$)/i.test(response.headers.get('Content-Type') || '');
+    if (!html && !(navigation && response.status >= 300 && response.status < 400)) return response;
+    const headers = new Headers(response.headers);
+    headers.set('Cache-Control', 'no-store, no-cache, must-revalidate');
+    headers.set('Pragma', 'no-cache');
+    headers.delete('ETag');
+    headers.delete('Last-Modified');
+    return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
   }
 };

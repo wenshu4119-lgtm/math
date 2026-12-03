@@ -124,6 +124,7 @@
 .family-checkpoint > div span { font-size: 13px; }
 
 .parent-portal h1 { margin: 0; }
+.family-poster img { display: block; width: 100%; height: auto; margin-top: 12px; }
 .parent-completed summary,
 .parent-confirmations summary { cursor: pointer; }
 .parent-confirmations article {

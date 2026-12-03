@@ -10,6 +10,7 @@ import { recordAiUsageLog, reserveCloudflareBudget, settleCloudflareReservation 
 import { buildDeepTutorDocx } from './deeptutor-qa-docx.mjs';
 import { DEEPTUTOR_LISTENING_NOTICE as LISTENING_NOTICE, DEEPTUTOR_MAX_ATTACHMENTS, DEEPTUTOR_MAX_FILE_BYTES,
   filterEnglishListening, parseDeepTutorAttachment } from './deeptutor-attachments.mjs';
+import { containsEnglishAudio as isListeningContent, ENGLISH_WRITTEN_QUESTION_SQL } from './english-written-scope.mjs';
 import { MAX_VISION_IMAGE_BYTES, readVisionFormData, recognizeTutorPhoto } from './vision-ocr-api.mjs';
 
 const PREFIX = '/api/v1/deeptutor';
@@ -17,7 +18,6 @@ const VISION_PATHS = new Set(['/api/v1/vision/ocr', `${PREFIX}/ocr`]);
 const SESSION_DETAIL = /^\/api\/v1\/deeptutor\/session\/([A-Za-z0-9_-]{8,96})(\/export)?$/;
 const SAFE_ID = /^[A-Za-z0-9_:-]{1,128}$/;
 const SAFE_SESSION = /^[A-Za-z0-9_-]{8,96}$/;
-const LISTENING = /听\s*力|听说考试|听录音|听对话|听下面|英语听说|口语考试|\blistening\s+(?:test|comprehension|practice|exercise|section)\b|\blisten\s+to\s+(?:the|an?)\s+(?:following\s+)?(?:recording|dialogue|conversation|audio)\b/i;
 const COPY_REPLACEMENTS = [
   ['\u8bb8\u8001\u5e08', '授课老师'],
   ['\u517c\u804c', '考点消灯'],
@@ -68,10 +68,6 @@ function fail(status, code, message) {
 
 function cleanBrand(value) {
   return COPY_REPLACEMENTS.reduce((text, [wrong, replacement]) => text.replaceAll(wrong, replacement), value);
-}
-
-function isListeningContent(value) {
-  return LISTENING.test(value.replace(/(?:不含|不涉及|不考|没有|排除|去除|[无非])(?:英语)?听\s*力/g, ''));
 }
 
 function jsonList(value) {
@@ -461,7 +457,7 @@ async function findPractice(db, input, messages) {
   const { results } = await db.prepare(`SELECT ${QUESTION_FIELDS}, CASE WHEN ${QBANK_MOTHER_SQL} THEN 1 ELSE 0 END AS explicit_mother
     FROM question_bank q
     LEFT JOIN manual_nodes m ON m.node_id = q.manual_node_id
-    WHERE q.stage = ? AND q.subject_key = ? AND ${QBANK_USABLE_SQL}
+    WHERE q.stage = ? AND q.subject_key = ? AND ${QBANK_USABLE_SQL} AND ${ENGLISH_WRITTEN_QUESTION_SQL}
       AND COALESCE(q.is_variant, 0) = 0 AND COALESCE(q.variant_of_id, '') = ''
       AND (${QBANK_MOTHER_SQL} OR (${VETTED_CANONICAL_QUESTION}))
       AND q.difficulty IN ('基础','中等','中档','basic','medium','easy','normal','中档题')
@@ -960,7 +956,8 @@ async function gradePractice(db, identity, body, checkScope) {
     return { ok: true, session: sessionView(session), practiceResult: original.practiceResult };
   }
   const current = await db.prepare(`SELECT ${QUESTION_FIELDS} FROM question_bank q
-    WHERE q.q_id=? AND q.stage=? AND q.subject_key=? AND q.manual_node_id=? AND ${QBANK_USABLE_SQL}`)
+    WHERE q.q_id=? AND q.stage=? AND q.subject_key=? AND q.manual_node_id=?
+      AND ${QBANK_USABLE_SQL} AND ${ENGLISH_WRITTEN_QUESTION_SQL}`)
     .bind(original.practice.questionId, session.stage, session.subject_key, original.practice.nodeId).first();
   if (!current || !validChoiceQuestion(current) || listeningQuestion(current)) {
     fail(404, 'practice_not_found', '这道随堂自测已下架，请重新提问。');

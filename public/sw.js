@@ -17,16 +17,16 @@ self.addEventListener('fetch', event => {
   const request = event.request;
   const url = new URL(request.url);
   if (request.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
-  if (offlineAssets.includes(url.pathname)) {
+  if (offlineAssets.includes(url.pathname) && url.pathname !== offlinePage) {
     event.respondWith(caches.open(cacheName).then(async cache => (await cache.match(url.pathname)) || fetch(request)));
     return;
   }
-  if (request.mode === 'navigate' && ['/', '/student', '/student/', '/index.html'].includes(url.pathname)) {
+  if (request.mode === 'navigate' && ['/', '/student', '/student/', '/index.html', offlinePage].includes(url.pathname)) {
     event.respondWith((async () => {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 4000);
       try {
-        const response = await fetch(request, { signal: controller.signal });
+        const response = await fetch(request, { signal: controller.signal, cache: 'no-store' });
         if (response.status < 500) return response;
       } catch { /* 脱网时返回各角色都可访问的静态外壳。 */ }
       finally { clearTimeout(timer); }

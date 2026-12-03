@@ -74,6 +74,31 @@ async function callApi(env, urlPath, { method = 'GET', body = null, code = 'test
   return { status: res.status, json };
 }
 
+test('访客英语快测只返回笔试题，旧题型、音频字段和目录子节点均经检验', async t => {
+  const sqlite = new DatabaseSync(':memory:');
+  t.after(() => sqlite.close());
+  const env = makeEnv(createSqliteD1Adapter(sqlite));
+  assert.equal((await callApi(env, '/api/v1/bootstrap')).status, 200);
+  sqlite.exec(`INSERT INTO manual_nodes(node_id,stage,subject_key,subject_label,node_level,title)
+    VALUES ('old_en_audio_section','senior','en','英语',2,'Listening Practice');
+    INSERT INTO manual_nodes(node_id,parent_id,stage,subject_key,subject_label,node_level,title)
+    VALUES ('old_en_bare_question','old_en_audio_section','senior','en','英语',3,'试题甲')`);
+  const insert = sqlite.prepare(`INSERT INTO question_bank(q_id,stage,subject_key,manual_node_id,difficulty,question_type,
+    stem_text,options_json,answer_text,analysis_text,text_hash,semantic_sig,listening_audio_url,review_status)
+    VALUES (?,'senior','en',?,'基础','选择',?,'["A. A book","B. A ruler"]','A','先找出原文线索。',?,?,?,'approved')`);
+  function item(id, node, stem, audio = '') { insert.run(id, node, stem, id, id, audio); }
+  for (let i = 1; i <= 5; i++) item('written_' + i, 'senior_en_c27_i1', `Read the written passage and find detail ${i}.`);
+  item('retired_node', 'senior_en_c26_i1', 'Where is the conversation taking place?');
+  item('legacy_audio', 'senior_en_c27_i1', 'What did the woman bring with her?', '/audio-fixture.mp3');
+  item('spoken_directions', 'senior_en_c27_i1', '第 3 题：根据录音判断男士想要哪本书。');
+  item('generic_child', 'old_en_bare_question', 'Where did the woman put her bag?');
+
+  const result = await callApi(env, '/api/v1/combat/guest/quick-test?stage=senior&subjectKey=en&count=8&targetScoreTier=520', { code: '' });
+  assert.equal(result.status, 200, JSON.stringify(result.json));
+  assert.deepEqual(result.json.questions.map(question => question.qId).sort(),
+    ['written_1', 'written_2', 'written_3', 'written_4', 'written_5']);
+});
+
 test('paper-worker E2E: Gaokao English node counts, multi-filter, listening isolation, and 3-in-1 note merging', async () => {
   const sqlite = new DatabaseSync(':memory:');
   const d1 = createSqliteD1Adapter(sqlite);

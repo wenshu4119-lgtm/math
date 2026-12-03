@@ -37,6 +37,7 @@ package-lock.json
 platform-ui/
 research/
 scratch/
+backups/
 .ingest_state/
 scripts/
 *.py

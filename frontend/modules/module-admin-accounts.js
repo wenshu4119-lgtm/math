@@ -24,6 +24,45 @@
   const planOptions = plans => plans.map(plan => `<option value="${esc(planCode(plan))}">${esc(plan.title)}</option>`).join('');
   const formatDate = value => String(value || '').slice(0, 10);
 
+  function parentLinkMarkup() {
+    return '<div data-admin-parent-link><button type="button" class="v2-btn v2-btn-sm">复制家长免密战报链接</button>' +
+      '<p role="status" hidden></p><input class="v2-input" aria-label="家长免密战报链接" readonly hidden></div>';
+  }
+
+  function bindParentLink(root, studentId) {
+    const panel = root.querySelector('[data-admin-parent-link]');
+    if (!panel || !studentId) return;
+    const button = panel.querySelector('button');
+    const status = panel.querySelector('[role=status]');
+    const fallback = panel.querySelector('input');
+    button.addEventListener('click', async () => {
+      button.disabled = true;
+      status.hidden = true;
+      fallback.hidden = true;
+      fallback.value = '';
+      try {
+        const { url, expiresAt } = await post('parent-report-link', { studentId });
+        const expiry = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', dateStyle: 'medium',
+          timeStyle: 'short' }).format(new Date(expiresAt));
+        try {
+          await navigator.clipboard.writeText(url);
+          status.textContent = '链接已复制，有效至 ' + expiry + '。';
+        } catch {
+          fallback.value = url;
+          fallback.hidden = false;
+          fallback.focus();
+          fallback.select();
+          status.textContent = '请手动复制选中的链接，有效至 ' + expiry + '。';
+        }
+      } catch (error) {
+        status.textContent = error.message || '暂时无法生成免密链接，请稍后重试。';
+      } finally {
+        status.hidden = false;
+        button.disabled = false;
+      }
+    });
+  }
+
   function subjectFields() {
     return `<label data-admin-form-conditional hidden>授权学段<select class="v2-select" name="allowedBand">
       <option value="">按学员档案或套餐范围</option>${options({ senior: bands.senior, junior: bands.junior, art: bands.art })}</select></label>
@@ -196,7 +235,9 @@
         ${subscriptions.length ? `<label>办理方式<select class="v2-select" name="replacesSubscriptionId"><option value="">叠加开通</option>${subscriptions.map(subscription =>
           `<option value="${esc(subscription.subscriptionId)}">调整 ${esc(subscription.title)}${subscription.allowedSubject ? ' · ' + esc(subjects[subscription.allowedSubject] || subscription.allowedSubject) : ''}</option>`).join('')}</select></label>` : ''}
         <button type="submit" class="v2-btn v2-btn-primary">保存会员权益</button></form>` : '<p>当前暂无该学段可授予的套餐。</p>'}
+      ${parentLinkMarkup()}
       <p role="status" data-subscription-notice>${esc(notice)}</p></section>`;
+    bindParentLink(root, student.studentId);
     const feedback = root.querySelector('[data-subscription-notice]');
     async function save(button, fields, message) {
       button.disabled = true;
@@ -469,7 +510,7 @@
 
   window.MingshiV2Modules = window.MingshiV2Modules || {};
   window.MingshiV2Modules.ModuleAdminAccounts = {
-    render, renderMembership, renderStudentMembership, openStudentMembership, renderEnrollment
+    render, renderMembership, renderStudentMembership, openStudentMembership, renderEnrollment, parentLinkMarkup, bindParentLink
   };
 })();
 
