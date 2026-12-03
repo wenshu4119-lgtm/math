@@ -93,24 +93,34 @@
     void load('by-node', { nodeId });
   }
 
+  function artMembershipSubject(state) {
+    const session = api().getSessionAuth?.();
+    if (!session?.scopedMembership) return '';
+    const subjects = (session.subscriptions || []).filter(item => item.allowedBand === 'art' && item.scopeType === 'single_subject')
+      .map(item => item.allowedSubject).filter(Boolean);
+    return subjects.includes(state.selectedSubject) ? state.selectedSubject : subjects[0] || '';
+  }
+
   async function mountPack(host, state, subjectKey = '') {
-    if (state.scenePreview || !api().isLoggedIn() || !['art_full', 'senior_burst'].includes(state.sceneCategory)) return;
+    const artSubject = artMembershipSubject(state);
+    if (state.scenePreview || !api().isLoggedIn() || (!artSubject && !['art_full', 'senior_burst'].includes(state.sceneCategory))) return;
+    const stage = artSubject ? 'art_culture' : state.stage;
     try {
-      const params = new URLSearchParams({ stage: state.stage, subjectKey });
+      const params = new URLSearchParams({ stage, subjectKey: artSubject || subjectKey });
       const pack = await api().requestJson(`/api/v1/art-foundation/today?${params}`);
       if (!pack.active || !host.isConnected) return;
       host.innerHTML = `<section class="v2-card art-foundation-pack">
         <h2 class="v2-card-title">前 3 周低起点保底专项包</h2>
         <p>第 ${esc(pack.day)} / 21 天 · ${pack.basis === 'scaled_subject' ? '单科分差按满分折算至 750 分制' : '按六科实际分差'} ${esc(pack.gap)} 分</p>
         ${pack.rest ? '<p>今天是周一休整日，下一学习日继续基础训练。</p>' : `<ul class="scene-node-list">${pack.assignments.map(row => `<li>
-          <div><strong>${esc(store().getSubjectShortLabel(state.stage, row.subjectKey))}</strong>
+          <div><strong>${esc(store().getSubjectShortLabel(stage, row.subjectKey))}</strong>
           <span>累计答对 ${esc(row.solved)} / ${esc(row.total)} 道${row.assigned.length ? ` · 今日推荐 ${row.assigned.length} 道` : ''}</span>
           ${row.assigned.length ? `<span>${esc(row.assigned.map(item => item.topic).join('、'))}</span>` : ''}</div>
           ${row.assigned.length ? `<button type="button" class="v2-btn v2-btn-sm v2-btn-primary" data-foundation-subject="${esc(row.subjectKey)}">练习今日基础题</button>` : '<span>今日任务已完成或基础题已达标</span>'}</li>`).join('')}</ul>`}
       </section>`;
       host.querySelectorAll('[data-foundation-subject]').forEach(button => button.addEventListener('click', () => {
         const row = pack.assignments.find(item => item.subjectKey === button.dataset.foundationSubject);
-        window.MingshiV2Modules.ModuleQbank.openScope({ stage: state.stage, subjectKey: row.subjectKey,
+        window.MingshiV2Modules.ModuleQbank.openScope({ stage, subjectKey: row.subjectKey,
           questionIds: row.assigned.map(item => item.questionId) });
       }));
     } catch (error) {
@@ -119,5 +129,5 @@
   }
 
   window.MingshiV2Components = window.MingshiV2Components || {};
-  window.MingshiV2Components.ArtFoundation = { canRead, knowledgeLabel, openKnowledge, mountPack };
+  window.MingshiV2Components.ArtFoundation = { canRead, knowledgeLabel, openKnowledge, artMembershipSubject, mountPack };
 })();

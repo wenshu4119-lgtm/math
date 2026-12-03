@@ -348,7 +348,47 @@ function distinctItems(pages) {
       seen.set(key, previous ? mergeExamItem(previous, current) : current);
     }
   }
-  return [...seen.values()];
+  return mergeExamContinuations([...seen.values()]);
+}
+
+function partNumber(label) {
+  return Number(/^\(\s*(\d{1,2})\s*\)$/u.exec(label.normalize('NFKC'))?.[1]);
+}
+
+function mergeExamContinuations(items) {
+  const parents = new Map();
+  for (const item of items) {
+    if (!item.isConstructedResponse) continue;
+    const parent = /^(?:第\s*)?(\d{1,3})(?:\s*题)?$/u.exec(item.questionNumber.normalize('NFKC'))?.[1];
+    if (parent) parents.set(parent, parents.has(parent) ? null : item);
+  }
+
+  const joined = new Set();
+  for (const item of items) {
+    const label = multipartNumber(item);
+    const parent = label && parents.get(label[1]);
+    if (!parent || !item.stemText || item.subquestions.length) continue;
+    const part = { ...item, questionNumber: `(${label[2]})` };
+    const number = Number(label[2]);
+    const stem = ocrTextKey(part.stemText);
+    const previous = parent.subquestions.findIndex(sub => {
+      if (partNumber(sub.questionNumber) !== number) return false;
+      const existing = ocrTextKey(sub.stemText);
+      return !existing || existing.includes(stem) || stem.includes(existing);
+    });
+    if (previous === -1) parent.subquestions.push(part);
+    else parent.subquestions[previous] = mergeExamItem(parent.subquestions[previous], part);
+    parent.imageIndexes = [...new Set([...parent.imageIndexes, ...item.imageIndexes])];
+    parent.hasLossEvidence ||= part.hasLossEvidence;
+    joined.add(item);
+  }
+
+  for (const parent of parents.values()) {
+    if (parent?.subquestions.every(part => Number.isFinite(partNumber(part.questionNumber)))) {
+      parent.subquestions.sort((a, b) => partNumber(a.questionNumber) - partNumber(b.questionNumber));
+    }
+  }
+  return items.filter(item => !joined.has(item));
 }
 
 function ocrTextKey(value) {

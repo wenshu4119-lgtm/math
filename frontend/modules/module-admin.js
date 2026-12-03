@@ -573,6 +573,7 @@
   ];
 
   const adminTabs = [
+    ['direct', '⚡ 极速建档授权'],
     ['today', '今日待办'], ['dispatch', '按科聚合派单'], ['lessons', '教务总控与排课台'],
     ['accounts', '学员与账号管理'], ['users', '学员档案'], ['codes', '会员等级与激活码管理'], ['inventory', '题库与知识库']
   ];
@@ -756,16 +757,19 @@
       rootEl.querySelector('#admOpenLoginBtn')?.addEventListener('click', () => window.MingshiV2App.openLogin());
       return;
     }
+    if (localUi.activeTab === 'direct' && rootEl.querySelector('[data-adm-direct-host]')) return;
 
     const subjTabs = Object.entries({ all: '全科汇总', ...subjects });
 
     let tabHtml = '';
-    if (localUi.activeTab === 'today') {
+    if (localUi.activeTab === 'direct') {
+      tabHtml = '<div data-adm-direct-host></div>';
+    } else if (localUi.activeTab === 'today') {
       tabHtml = promotionMarkup();
     } else if (localUi.activeTab === 'inventory') {
       tabHtml = inventoryMarkup();
     } else if (localUi.activeTab === 'accounts') {
-      tabHtml = '<div data-adm-rbac-host></div>';
+      tabHtml = '<div class="scene-actions direct-grant-account-link"><a class="v2-btn v2-btn-primary" href="/admin#direct-grant">⚡ 极速建档授权</a></div><div data-adm-rbac-host></div>';
     } else if (localUi.activeTab === 'users') {
       tabHtml = renderUsers();
     } else if (localUi.activeTab === 'lessons') {
@@ -974,7 +978,7 @@
     }
 
     rootEl.innerHTML = `
-      ${workbenchMarkup()}
+      ${localUi.activeTab === 'direct' ? '' : workbenchMarkup()}
       <div class="v2-module-guide workbench-admin-tabs" data-admin-panel>
         <div class="v2-seg-group" data-wyj-pill>
           ${adminTabs.map(([tab, label]) => `<button type="button" class="v2-seg-btn${localUi.activeTab === tab ? ' active' : ''}" data-adm-tab="${tab}" aria-pressed="${localUi.activeTab === tab}">${label}</button>`).join('')}
@@ -990,6 +994,12 @@
     rootEl.querySelectorAll('[data-adm-tab]').forEach(btn => {
       btn.addEventListener('click', () => {
         localUi.activeTab = btn.getAttribute('data-adm-tab');
+        if (window.location.pathname === '/admin' && (localUi.activeTab === 'direct' || window.location.hash === '#direct-grant')) {
+          window.history.pushState(null, '', localUi.activeTab === 'direct' ? '/admin#direct-grant' : '/admin#/admin');
+          const nav = document.getElementById('v2TopNavRoot');
+          if (nav) window.MingshiV2Components?.TopNav?.render(nav, store.getState());
+        }
+        if (localUi.activeTab === 'direct') return renderContent(rootEl, store.getState());
         if (localUi.activeTab === 'codes') loadMemberCodes(rootEl);
         else if (localUi.activeTab === 'users') loadUsers(rootEl);
         else if (localUi.activeTab === 'lessons') loadLessonStudents(rootEl);
@@ -997,6 +1007,7 @@
         else loadDispatchBoard(rootEl);
       });
     });
+    if (localUi.activeTab === 'direct') window.MingshiV2Modules.ModuleAdminDirectGrant?.render(rootEl.querySelector('[data-adm-direct-host]'));
     if (localUi.activeTab === 'accounts') window.MingshiV2Modules.ModuleAdminAccounts.render(rootEl.querySelector('[data-adm-rbac-host]'));
     if (localUi.activeTab === 'today') void loadEnrollment(rootEl);
     if (localUi.activeTab === 'codes') {
@@ -1265,6 +1276,10 @@
       localUi.lessonBoard = null;
       localUi.lessonLoading = false;
       localUi.lessonRequest++;
+    }
+    if (window.location.pathname === '/admin') {
+      if (window.location.hash === '#direct-grant') localUi.activeTab = 'direct';
+      else if (localUi.activeTab === 'direct') localUi.activeTab = 'today';
     }
     renderContent(rootEl, state);
     if (isAdmin()) {

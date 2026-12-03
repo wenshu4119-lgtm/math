@@ -296,3 +296,88 @@ test('高中和艺考招生目录共享题库并为考点优先返回母题预�
     assert.equal(node.questionPreview.questionId, 'b-mother');
   }
 });
+
+test('后台可直接为新学员开通单科、建学习计划并派单，追加与续期不覆盖原学科', async t => {
+  const { sql, call, login, register } = fixture(t);
+  const direct = '/api/admin/students/direct-grant';
+  const list = '/api/admin/students/direct-list';
+  const admin = await login('suite-admin', adminPassword);
+  const teacher = successful(await call('/api/admin/accounts', { cookie: admin.cookie,
+    body: { role: 'teacher', username: 'grant-teacher', displayName: '授课老师', password, subjectKeys: ['math'] } })).account;
+  const unprivileged = await register('student', 'direct-view-blocked');
+  assert.equal((await call(list)).res.status, 403);
+  assert.equal((await call(list, { cookie: unprivileged.cookie })).res.status, 403);
+  const input = { student_name: '直开学员', username: 'direct-test', password, band: 'senior',
+    study_mode: '高中全脱产', plan_code: 'senior_single', allowed_subjects: ['math'], valid_days: 60,
+    current_score: 80, target_score: 115, teacher_id: teacher.accountId, remark: '仅教务可见' };
+
+  assert.equal((await call(direct, { cookie: unprivileged.cookie, body: input })).res.status, 403);
+  assert.equal((await call(direct, { cookie: admin.cookie,
+    body: { ...input, allowed_subjects: ['math','phys'] } })).res.status, 400);
+  assert.equal((await call(direct, { cookie: admin.cookie,
+    body: { ...input, allowed_subjects: ['phys'] } })).res.status, 400);
+  const beforeFailure = sql.prepare('SELECT count(*) AS count FROM users').get().count;
+  sql.exec("CREATE TRIGGER test_deny_initial_plan BEFORE INSERT ON user_subject_plans BEGIN SELECT RAISE(ABORT,'blocked test plan'); END;");
+  assert.equal((await call(direct, { cookie: admin.cookie, body: input })).res.status, 503);
+  sql.exec('DROP TRIGGER test_deny_initial_plan');
+  assert.equal(sql.prepare('SELECT count(*) AS count FROM users').get().count, beforeFailure);
+  assert.equal(sql.prepare('SELECT count(*) AS count FROM user_subscriptions').get().count, 0);
+  assert.equal(sql.prepare('SELECT count(*) AS count FROM teacher_student_assignments').get().count, 0);
+
+  const created = successful(await call(direct, { cookie: admin.cookie, body: input }));
+  const student = created.student;
+  assert.equal(student.username, input.username);
+  assert.equal(student.validDays, 60);
+  assert.deepEqual(student.allowedSubjects, ['math']);
+  assert.deepEqual(created.studyPlan.subjects, ['math']);
+  assert.equal(created.teacherAssignment.teacherId, teacher.accountId);
+  assert.equal(student.remark, input.remark);
+  assert.equal(Object.hasOwn(student, 'password'), false);
+  const stored = sql.prepare('SELECT password_hash,membership_status FROM users WHERE id=?').get(student.accountId);
+  assert.match(stored.password_hash, /^pbkdf2-sha256:[a-f0-9]{32}:[a-f0-9]{64}$/);
+  assert.equal(stored.membership_status, 'free');
+  const planned = sql.prepare('SELECT user_id,subject,stage,start_score,target_score FROM user_subject_plans WHERE user_id=?').get(student.studentId);
+  assert.equal(planned.subject, 'math');
+  assert.equal(planned.start_score, 80);
+  assert.equal(planned.target_score, 115);
+  assert.equal(sql.prepare('SELECT subject_key FROM teacher_student_assignments WHERE student_id=?').get(student.accountId).subject_key, 'math');
+  assert.equal((await call(direct, { cookie: admin.cookie, body: input })).res.status, 409);
+  const roster = successful(await call(list + '?q=direct-test', { cookie: admin.cookie }));
+  assert.deepEqual(roster.students.map(row => row.accountId), [student.accountId]);
+  const loggedIn = await login(input.username, password);
+  assert.equal(loggedIn.res.status, 200);
+  assert.equal(loggedIn.json.membershipStatus, 'active');
+  assert.doesNotMatch(loggedIn.text, /仅教务可见/);
+
+  const route = '/api/admin/students/' + student.studentId + '/append-grant';
+  const amended = successful(await call(route, { cookie: admin.cookie,
+    body: { plan_code: 'senior_single', allowed_subjects: ['math', 'physics'], valid_days: 30 } })).student;
+  assert.deepEqual(amended.allowedSubjects, ['math','phys']);
+  assert.equal(amended.subscriptions.length, 2);
+  const math = amended.subscriptions.find(item => item.allowedSubject === 'math');
+  assert.equal(math.subscriptionId, student.subscriptions[0].subscriptionId);
+  assert.equal(Date.parse(math.expiresAt) - Date.parse(student.expiresAt), 30 * 86400000);
+  const changed = await call('/api/admin/accounts/reset-password', { cookie: admin.cookie,
+    body: { accountId: student.accountId, newPassword: 'Fresh-test-password-11!' } });
+  assert.equal(changed.res.status, 200, changed.text);
+  assert.equal((await call('/api/auth/session', { cookie: loggedIn.cookie })).res.status, 401);
+  assert.equal((await login(input.username, 'Fresh-test-password-11!')).res.status, 200);
+});
+
+test('极速建档支持手机号账号和零天免费体验，免费建档不升级学习权限', async t => {
+  const { call, login, sql } = fixture(t);
+  const admin = await login('suite-admin', adminPassword);
+  const free = successful(await call('/api/admin/students/direct-grant', { cookie: admin.cookie, body: {
+    student_name: '免费测试学员', username: '13911112222', password, band: 'junior', study_mode: 'junior_burst',
+    plan_code: 'free', allowed_subjects: ['math'], valid_days: 0, current_score: 55, target_score: 80
+  } }));
+  assert.equal(free.student.phone, '13911112222');
+  assert.equal(free.student.validDays, 0);
+  assert.equal(free.student.expiresAt, null);
+  assert.deepEqual(free.student.allowedSubjects, []);
+  assert.equal(sql.prepare('SELECT subject FROM user_subject_plans WHERE user_id=?').get(free.student.studentId).subject, 'math');
+  const learner = await login('+86 13911112222');
+  assert.equal(learner.res.status, 200, learner.text);
+  assert.equal(learner.json.membershipStatus, 'free');
+  assert.equal((await call('/api/plan/lesson-handout/docx', { cookie: learner.cookie, body: { subject: 'math' } })).res.status, 403);
+});

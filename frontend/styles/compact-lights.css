@@ -263,8 +263,7 @@
   display: none;
 }
 
-.lights-subject-options,
-.lights-node-popup {
+.lights-subject-options {
   position: absolute;
   inset-block-start: 100%;
   z-index: 20;
@@ -277,13 +276,7 @@
   box-shadow: 0 6px 18px rgb(15 23 42 / 14%);
 }
 
-.lights-subject-options {
-  inset-inline-end: 0;
-}
-
-.lights-node-popup[hidden] {
-  display: none;
-}
+.lights-subject-options { inset-inline-end: 0; }
 
 .lights-chapter {
   margin: 0 0 7px;
@@ -347,12 +340,19 @@
   padding: 9px;
 }
 
-.lights-node {
-  min-width: 0;
+.qb-node-directory {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 7px;
+  margin: 8px 0;
+  padding: 0;
+  list-style: none;
 }
 
-.lights-node:has(.lights-node-popup:not([hidden])) {
-  z-index: 15;
+.qb-node-directory > li { min-width: 0; }
+
+.lights-node {
+  min-width: 0;
 }
 
 .lights-node-trigger {
@@ -405,11 +405,46 @@
 .lights-dot[data-light="gray"] { background: #fff; border-color: #73839a; }
 .lights-node-trigger .lights-dot { width: 12px; height: 12px; }
 
-.lights-node-popup {
-  inset-inline: 0;
+.node-action-popover {
+  position: fixed;
+  inset: auto;
+  z-index: 1400;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+  border: 1px solid #dce4ee;
+  border-radius: 9px;
+  background: #fff;
+  color: var(--text-main, #172d49);
+  box-shadow: 0 8px 24px rgb(15 23 42 / 18%);
 }
 
-.lights-node-popup button {
+.node-action-popover[hidden] { display: none; }
+
+.node-action-popover::before {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 100%;
+  height: calc(var(--node-menu-gap, 8px) + 2px);
+  background: transparent;
+}
+
+.node-action-popover[data-placement="above"]::before {
+  inset-block-start: 100%;
+  inset-block-end: auto;
+}
+
+.node-action-items {
+  display: grid;
+  box-sizing: border-box;
+  padding: 4px;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+
+.node-action-popover button {
   min-height: 34px;
   padding: 4px 8px;
   border: 0;
@@ -422,8 +457,8 @@
   cursor: pointer;
 }
 
-.lights-node-popup button:hover,
-.lights-node-popup button:focus-visible {
+.node-action-popover button:hover,
+.node-action-popover button:focus-visible {
   background: #edf4ff;
 }
 
@@ -479,7 +514,7 @@
 
 @media (pointer: coarse) {
   .lights-control,
-  .lights-node-popup button {
+  .node-action-popover button {
     min-height: 42px;
   }
 }

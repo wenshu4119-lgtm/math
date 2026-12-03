@@ -3,6 +3,7 @@
   'use strict';
 
   const esc = s => window.MingshiV2Api?.escapeHtml?.(s) ?? String(s ?? '');
+  const nodeActions = () => window.MingshiV2Components?.NodeActions;
   const LIGHT_TEXT = {
     gray: '⚪ 灰灯 · 未学',
     red: '🔴 红灯 · 薄弱',
@@ -30,7 +31,6 @@
   const bridgeTitle = '初中关联知识补充';
   const bridgeLights = { red: '红灯 · 薄弱', yellow: '黄灯 · 待巩固', gray: '灰灯 · 未学', green: '绿灯 · 已过关' };
   const bridgeLightRank = { red: 0, yellow: 1, gray: 2, green: 3 };
-  let openPopup = null;
 
   function isJuniorTextbookNode(node) {
     return node?.nodeId?.startsWith('junior_math_pep_');
@@ -164,10 +164,6 @@
     }
   }
 
-  document.addEventListener('pointerdown', event => {
-    if (openPopup && !openPopup.container.contains(event.target)) openPopup.close();
-  });
-
   function allowsTeacherCall(state, info, guestCatalog) {
     return !guestCatalog && !window.MingshiV2Store.getJuniorMathBridge?.() &&
       ['full_time', 'weekend_burst'].includes(state.activeScene) && (info.light === 'red' || info.needTeacher);
@@ -218,6 +214,35 @@
 
   function viewHandout(node, state) {
     window.MingshiV2Modules.ModuleScenePlanning?.openHandout?.(state, { node, scene: state.activeScene });
+  }
+
+  function allowsNodeAction(node, stage) {
+    const app = window.MingshiV2App;
+    const session = app?.getSession?.();
+    if (!session?.scopedMembership) return true;
+    const band = stage === 'art_culture' ? 'art' : stage;
+    const now = new Date().toISOString();
+    const allowed = (session.subscriptions || []).some(grant => grant.expiresAt > now &&
+      (grant.allowedBand === 'all' || grant.allowedBand === band) &&
+      (['full_sprint', 'all_subjects'].includes(grant.scopeType) ||
+        (grant.scopeType === 'single_subject' && grant.allowedSubject === node.subjectKey)));
+    if (!allowed) app.openMembership?.({ feature: '解锁本学科练习与讲义', trackBand: band });
+    return allowed;
+  }
+
+  function runNodeAction(action, { node, state, info, guestCatalog = false, opener }) {
+    if (action === 'details') {
+      return openNodeDetailModal(node, info || window.MingshiV2Store.getNodeLightInfo(node.nodeId, node), { guestCatalog, opener });
+    }
+    if (!allowsNodeAction(node, state.stage)) return;
+    switch (action) {
+      case 'practice': return openPractice(node, true);
+      case 'add': return openPractice(node, false);
+      case 'view-handout': return viewHandout(node, state);
+      case 'handout': return downloadHandout(node, state);
+      case 'teacher':
+      case 'update-teacher': return openTeacherCall(node, state);
+    }
   }
 
   function openDeepTutorForNode(node, stage, question) {
@@ -316,7 +341,7 @@
       close();
     };
     dialog.addEventListener('close', () => dialog.remove(), { once: true });
-    dialog.querySelector('#v2NodeCallTeacherBtn')?.addEventListener('click', () => afterClose(() => openTeacherCall(nd, state)));
+    dialog.querySelector('#v2NodeCallTeacherBtn')?.addEventListener('click', () => afterClose(() => runNodeAction('teacher', { node: nd, state })));
     bindBridge(dialog, null, nd, close);
     dialog.querySelectorAll('[data-m1-senior-node]').forEach(control => control.addEventListener('click', () => {
       const target = control.dataset.m1SeniorNode;
@@ -325,8 +350,8 @@
     }));
     dialog.querySelector('[data-m1-detail-deeptutor]')?.addEventListener('click', () => afterClose(() =>
       openDeepTutorForNode(nd, state.stage, wrongItems.find(item => item.stem))));
-    dialog.querySelector('#v2NodeAddTaskBtn')?.addEventListener('click', () => afterClose(() => openPractice(nd, false)));
-    dialog.querySelector('#v2NodePracticeNowBtn')?.addEventListener('click', () => afterClose(() => openPractice(nd, true)));
+    dialog.querySelector('#v2NodeAddTaskBtn')?.addEventListener('click', () => afterClose(() => runNodeAction('add', { node: nd, state })));
+    dialog.querySelector('#v2NodePracticeNowBtn')?.addEventListener('click', () => afterClose(() => runNodeAction('practice', { node: nd, state })));
     (opener?.closest('#v2ModuleRoot') || document.body).append(dialog);
     window.WYJMotion.openDrawer(dialog, opener);
   }
@@ -358,13 +383,13 @@
     const tag = node.difficultyTag || '基础';
     const suffix = `【${tag}】`;
     const title = node.title.endsWith(suffix) ? node.title.slice(0, -suffix.length).trim() : node.title;
-    const handoutActions = guestCatalog || info.lockedGray ? '' : `
-      <button type="button" data-m1-action="practice">立即练习</button>
-      <button type="button" data-m1-action="add">加入今日任务</button>
-      ${window.MingshiV2Modules.ModuleScenePlanning?.openHandout && state.activeScene !== 'guest_landing'
-        ? '<button type="button" data-m1-action="view-handout">查看九维讲义</button>' : ''}
-      <button type="button" data-m1-action="handout">下载讲义</button>
-      ${allowsTeacherCall(state, info, guestCatalog) ? `<button type="button" data-m1-action="teacher">${info.needTeacher ? '更新求助标签' : '呼叫老师讲解'}</button>` : ''}`;
+    const actions = ['details'];
+    if (!guestCatalog && !info.lockedGray) {
+      actions.push('practice', 'add');
+      if (window.MingshiV2Modules.ModuleScenePlanning?.openHandout && state.activeScene !== 'guest_landing') actions.push('view-handout');
+      actions.push('handout');
+      if (allowsTeacherCall(state, info, guestCatalog)) actions.push(info.needTeacher ? 'update-teacher' : 'teacher');
+    }
     return `
       <div class="lights-node" data-m1-card="${nodeId}">
         <button type="button" class="lights-node-trigger" data-m1-node="${nodeId}" aria-expanded="false"
@@ -377,80 +402,31 @@
           `<button type="button" class="art-knowledge-link" data-m1-knowledge>${knowledge.knowledgeLabel}</button>` : ''}
         ${!guestCatalog && !info.lockedGray && window.MingshiV2Modules?.ModuleDeepTutor?.isStudent() ?
           '<button type="button" class="art-knowledge-link" data-m1-deeptutor>🤖 问 DeepTutor 深度解答</button>' : ''}
-        <div class="lights-node-popup" role="group" aria-label="考点操作" hidden>
-          <button type="button" data-m1-action="details">查看详情</button>
-          ${handoutActions}
-        </div>
+        ${nodeActions()?.markup(actions) || ''}
       </div>`;
   }
 
   function bindNodePopup(container, item, state, guestCatalog) {
     const trigger = container.querySelector('[data-m1-node]');
-    const popup = container.querySelector('.lights-node-popup');
-    let pinned = false;
-    const close = (focus = false) => {
-      popup.hidden = true;
-      pinned = false;
-      trigger.setAttribute('aria-expanded', 'false');
-      if (openPopup?.container === container) openPopup = null;
-      if (focus) trigger.focus();
-    };
-    const open = () => {
-      if (openPopup?.container !== container) openPopup?.close();
-      popup.hidden = false;
-      trigger.setAttribute('aria-expanded', 'true');
-      openPopup = { container, close };
-    };
-    trigger.addEventListener('click', () => {
-      if (pinned) return close();
-      pinned = true;
-      open();
-    });
+    nodeActions()?.bind(trigger, container.querySelector('[data-node-menu]'), action =>
+      runNodeAction(action, { ...item, state, guestCatalog, opener: trigger }));
     const knowledge = container.querySelector('[data-m1-knowledge]');
     knowledge?.addEventListener('click', event => {
-      close();
+      nodeActions()?.closeWithin(container);
       window.MingshiV2Components.ArtFoundation.openKnowledge({ nodeId: item.node.nodeId, nodeTitle: item.node.title,
         subjectKey: item.node.subjectKey, stage: state.stage, opener: event.currentTarget });
     });
-    knowledge?.addEventListener('pointerenter', () => openPopup?.close());
     const deepTutor = container.querySelector('[data-m1-deeptutor]');
     deepTutor?.addEventListener('click', () => {
-      close();
+      nodeActions()?.closeWithin(container);
       const { node } = item;
       const question = (state.wrongBank || []).find(row => row.nodeId === node.nodeId && !row.resolved && row.stem);
       openDeepTutorForNode(node, state.stage, question);
     });
-    deepTutor?.addEventListener('pointerenter', () => openPopup?.close());
-    trigger.addEventListener('pointerenter', event => {
-      if (event.pointerType === 'mouse' && window.matchMedia('(hover: hover) and (pointer: fine)').matches) open();
-    });
-    container.addEventListener('pointerleave', () => {
-      if (!pinned && !popup.contains(document.activeElement)) close();
-    });
-    container.addEventListener('focusout', event => {
-      if (!container.contains(event.relatedTarget)) close();
-    });
-    container.addEventListener('keydown', event => {
-      if (event.key !== 'Escape' || popup.hidden) return;
-      event.stopPropagation();
-      close(true);
-    });
-    popup.addEventListener('click', event => {
-      const action = event.target.closest('[data-m1-action]')?.dataset.m1Action;
-      if (!action) return;
-      const { node, info } = item;
-      close(action !== 'details' && action !== 'teacher');
-      if (action === 'details') openNodeDetailModal(node, info, { guestCatalog, opener: trigger });
-      if (action === 'practice') openPractice(node, true);
-      if (action === 'add') openPractice(node, false);
-      if (action === 'view-handout') viewHandout(node, state);
-      if (action === 'handout') downloadHandout(node, state);
-      if (action === 'teacher') openTeacherCall(node, state);
-    });
   }
 
   function renderChapterList(listEl, state, chapters, panel, guestCatalog, onReset, { textbook = false, focusNode = '' } = {}) {
-    openPopup?.close();
+    nodeActions()?.closeWithin(listEl);
     const store = window.MingshiV2Store;
     const kw = panel.search.trim().toLowerCase();
     const targeted = state.lightFilter === 'locked_gray';
@@ -524,7 +500,7 @@
         if (chapter.open) collection.add(key);
         else {
           collection.delete(key);
-          if (openPopup && chapter.contains(openPopup.container)) openPopup.close();
+          nodeActions()?.closeWithin(chapter);
         }
       });
     });
@@ -694,5 +670,5 @@
   }
 
   window.MingshiV2Modules = window.MingshiV2Modules || {};
-  window.MingshiV2Modules.Module1Lights = { render, renderBridge };
+  window.MingshiV2Modules.Module1Lights = { render, renderBridge, runNodeAction, allowsNodeAction };
 })();

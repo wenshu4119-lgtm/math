@@ -13,6 +13,7 @@
   const roleNames = { admin: '教务管理员', teacher: '授课老师', student: '学员', parent: '家长' };
   const sidebarIcons = {
     home: '<path d="m3 10 9-7 9 7v10H3z"/><path d="M9 20v-6h6v6"/>',
+    direct: '<path d="m13 2-8 12h6l-1 8 9-12h-6l1-8z"/>',
     qbank: '<path d="M5 3h14v18H5zM8 8h8m-8 4h8m-8 4h5"/>',
     knowledge: '<path d="M12 5c-3-2-6-2-9-1v15c3-1 6-1 9 1 3-2 6-2 9-1V4c-3-1-6-1-9 1Zm0 0v15"/>',
     deeptutor: '<path d="M20 11a7 7 0 0 1-7 7H9l-5 3v-5a7 7 0 0 1 5-12h4a7 7 0 0 1 7 7Z"/><path d="M8 11h8m-8 3h5"/>'
@@ -156,9 +157,11 @@
     const portal = ['teacher', 'parent'].includes(role);
     const homeLabel = portal ? extraTitles[role] : role === 'admin' ? extraTitles.admin : role === 'student' ? '今日任务' : '首页';
     const homeHref = demo ? `/admin#/demo/${role}` : portal || role === 'student' || role === 'admin' ? `/${role}` : '/';
-    const current = key => state.activeModule === key ? ' aria-current="page"' : '';
+    const direct = role === 'admin' && state.activeModule === 'admin' && window.location?.hash === '#direct-grant';
+    const current = key => (key === 'direct' ? direct : state.activeModule === key && !(key === 'admin' && direct)) ? ' aria-current="page"' : '';
     const link = (key, url, title, activeKey = key) => `<a href="${url}" data-v2-product="${key}"${current(activeKey)}${sidebar ? ` title="${title}"` : ''}>${sidebar ? sidebarIcon(key) : ''}<span>${title}</span></a>`;
     return `<nav id="${sidebar ? 'v2RoleNavigation' : 'v2ProductNavigation'}" class="shell-product-nav" aria-label="${sidebar ? '工作台导航' : '产品导航'}"${sidebar ? ' data-wyj-pill' : ''}>
+      ${role === 'admin' ? link('direct', '/admin#direct-grant', '极速建档授权') : ''}
       ${link('home', homeHref, homeLabel, portal ? role : role === 'student' ? 'dashboard' : role === 'admin' ? 'admin' : 'home')}
       ${role === 'teacher' ? '' : link('qbank', '/qbank', '题库实战中心')}
       ${link('knowledge', '/knowledge', '全科知识库')}
@@ -178,7 +181,7 @@
     const publicNav = state.activeModule === 'home' || (!account && ['qbank', 'knowledge', 'quick-test'].includes(state.activeModule));
     const useSidebar = Boolean(!publicNav && sidebar && Object.hasOwn(roleNames, account?.role) && !account.trial);
     const signature = JSON.stringify([account?.accountId, account?.studentId, account?.role, account?.trial, account?.displayName, account?.studentAlias,
-      category, state.activeModule, demo, useSidebar]);
+      category, state.activeModule, demo, useSidebar, isAdmin && window.location?.hash === '#direct-grant']);
     if (root.dataset.signature === signature) return;
     root.dataset.signature = signature;
     sidebarMedia?.abort();
@@ -247,7 +250,7 @@
       deeptutor: () => window.MingshiV2Modules.ModuleDeepTutor.open() };
     for (const links of useSidebar ? [root, sidebar] : [root]) {
       links.querySelectorAll('[data-v2-product]').forEach(link => link.addEventListener('click', event => {
-        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        if (!products[link.dataset.v2Product] || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         event.preventDefault();
         products[link.dataset.v2Product]();
       }));

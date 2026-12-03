@@ -1,4 +1,6 @@
-import { configureLearnerCategory, sceneAccount, sceneCategory } from './scene-routing.mjs';
+import { configureLearnerCategory, LEARNER_CATEGORIES, sceneAccount, sceneCategory } from './scene-routing.mjs';
+import { prepareInitialStudyPlan } from './dynamic-plan-store.mjs';
+import { directMembershipSubjects, listDirectMembershipSubscriptions, prepareDirectMembership } from './src/membership-api.mjs';
 
 const ROLES = ['admin', 'teacher', 'student', 'parent'];
 const GRADES = ['junior', 'senior', 'art'];
@@ -484,6 +486,178 @@ export async function enrollUnifiedStudent(db, actor, input = {}) {
     }
   }
   fail(503, 'account_creation_retry', '暂时无法生成账号，请稍后重试。');
+}
+
+const directModeAliases = {
+  中考全脱产: 'zhongkao_full', 中考单科爆破: 'junior_burst',
+  艺考文化课全脱产: 'art_full'
+};
+
+function directMode(value, band, planSubjects) {
+  const selected = text(value);
+  const scene = Object.hasOwn(LEARNER_CATEGORIES, selected) ? selected :
+    directModeAliases[selected] || Object.keys(LEARNER_CATEGORIES).find(key => LEARNER_CATEGORIES[key].label === selected);
+  if (!scene) fail(400, 'invalid_study_mode', '请选择有效的学习模式。');
+  const category = LEARNER_CATEGORIES[scene];
+  const stage = band === 'art' ? 'art_culture' : band;
+  if (category.stage && category.stage !== stage) fail(400, 'invalid_study_mode', '学习模式须与学段一致。');
+  return { ...configureLearnerCategory(scene, planSubjects.slice(0, 2)),
+    studyMode: category.mode === 'full_time' ? 'full_time' : 'part_time', stage };
+}
+
+const directGrantRows = `WITH direct_grants AS MATERIALIZED (
+  SELECT json_extract(target_id,'$.accountId') account_id,json_extract(target_id,'$.remark') remark
+  FROM account_audit_log WHERE action='student_direct_granted' AND json_valid(target_id)
+)
+SELECT u.id,u.student_id,u.username,u.phone,u.display_name,u.status,u.grade_band,u.user_scene,
+  u.created_at,p.baseline_score,p.target_score_tier,d.remark,d.account_id AS direct_account_id
+FROM users u JOIN student_profiles p ON p.student_id=u.student_id
+LEFT JOIN direct_grants d ON d.account_id=u.id WHERE u.role='student' AND u.id IS NOT NULL`;
+
+async function directStudentViews(db, rows) {
+  const grants = await listDirectMembershipSubscriptions(db, rows.map(row => row.id));
+  return rows.map(row => {
+    const subscriptions = grants.get(row.id) || [];
+    const current = subscriptions.find(grant => grant.active && grant.scopeType !== 'free') ||
+      subscriptions.find(grant => grant.scopeType !== 'free') || subscriptions[0];
+    return {
+      accountId: row.id, studentId: row.student_id, username: row.username, phone: row.phone,
+      displayName: row.display_name, studentName: row.display_name, status: row.status,
+      band: row.grade_band, studyMode: sceneCategory(row.user_scene).label, userScene: row.user_scene,
+      currentScore: row.baseline_score, targetScore: row.target_score_tier, remark: row.remark || '',
+      planCode: current?.planCode || 'free', planName: current?.title || '免费体验版',
+      allowedSubjects: row.status === 'active' ? directMembershipSubjects(row.grade_band, subscriptions) : [],
+      validDays: current ? Math.round((Date.parse(current.expiresAt) - Date.parse(current.grantedAt)) / 86400000) : null,
+      expiresAt: current?.scopeType === 'free' ? null : current?.expiresAt || null,
+      active: row.status === 'active' && Boolean(current?.active && current.scopeType !== 'free'),
+      subscriptions, createdAt: row.created_at
+    };
+  });
+}
+
+export async function listDirectStudents(db, actor, input = {}) {
+  requireActor(actor, ['admin']);
+  const q = text(input.q || input.query || input.search).slice(0, 80);
+  const offset = Math.min(100000, Math.max(0, Number.parseInt(input.offset, 10) || 0));
+  const { results = [] } = await db.prepare(`${directGrantRows}
+    AND d.account_id IS NOT NULL AND (?1='' OR instr(lower(u.username),lower(?1))>0 OR instr(u.display_name,?1)>0
+    OR instr(COALESCE(u.phone,''),?1)>0 OR instr(u.student_id,?1)>0)
+    ORDER BY u.created_at DESC,u.id LIMIT 31 OFFSET ?2`).bind(q, offset).all();
+  const students = await directStudentViews(db, results.slice(0, 30));
+  return { ok: true, students, hasMore: results.length > 30 };
+}
+
+async function directStudentView(db, id) {
+  const row = await db.prepare(`${directGrantRows} AND (u.id=?1 OR u.student_id=?1) LIMIT 1`).bind(id).first();
+  if (!row) fail(404, 'student_account_not_found', '未找到该学员。');
+  return (await directStudentViews(db, [row]))[0];
+}
+
+function submittedGrant(input) {
+  return {
+    planCode: text(input.plan_code ?? input.planCode),
+    allowedSubjects: input.allowed_subjects ?? input.allowedSubjects,
+    validDays: input.valid_days ?? input.validDays ?? input.durationDays
+  };
+}
+
+export async function directGrantStudent(db, actor, input = {}) {
+  requireActor(actor, ['admin']);
+  const band = text(input.band ?? input.gradeBand);
+  const name = text(input.student_name ?? input.studentName ?? input.displayName);
+  const remark = text(input.remark);
+  if (!GRADES.includes(band)) fail(400, 'invalid_grade_band', '请选择初中、高中或艺考文化课。');
+  if (!name || [...remark].length > 500) fail(400, 'invalid_student_profile', '请填写学员姓名，备注最多 500 个字符。');
+  const currentValue = input.current_score ?? input.currentScore;
+  const targetValue = input.target_score ?? input.targetScore;
+  const scores = [currentValue, targetValue].map(value =>
+    typeof value === 'number' || (typeof value === 'string' && value.trim()) ? Number(value) : NaN);
+  const [currentScore, targetScore] = scores;
+  if (!scores.every(Number.isFinite) || currentScore < 0 || targetScore <= currentScore) {
+    fail(400, 'invalid_score', '请填写有效的当前分与更高的目标分。');
+  }
+  const student = { ...normalizeAccount({ displayName: name, username: input.username, phone: input.phone }),
+    role: 'student', id: newId('acct_'), studentId: newId('stu_'), gradeBand: band, createdBy: actor.accountId };
+  if (!text(input.username) && !text(input.phone)) fail(400, 'invalid_account_name', '请输入账号或手机号。');
+  const accountTaken = () => db.prepare(`SELECT 1 FROM users WHERE username=?1 COLLATE NOCASE OR phone=?1
+    OR (?2 IS NOT NULL AND (username=?2 COLLATE NOCASE OR phone=?2))`).bind(student.username, student.phone).first();
+  if (await accountTaken()) fail(409, 'account_already_exists', '账号或手机号已注册。');
+  const time = now();
+  const target = { accountId: student.id, gradeBand: band };
+  const grant = await prepareDirectMembership(db, target, submittedGrant(input), { now: time });
+  const placement = directMode(input.study_mode ?? input.studyMode, band, grant.planSubjects);
+  const teacherId = text(input.teacher_id ?? input.teacherId);
+  const firstSubject = grant.planSubjects[0];
+  if (teacherId) {
+    const teacher = ID.test(teacherId) && await db.prepare(`SELECT 1 FROM users
+      WHERE id=?1 AND role='teacher' AND status='active' AND (json_array_length(teaching_subjects_json)=0
+        OR EXISTS(SELECT 1 FROM json_each(teaching_subjects_json) WHERE value=?2))`).bind(teacherId, firstSubject).first();
+    if (!teacher) fail(400, 'invalid_teacher_assignment', '请选择能教授第一门所选学科的在用老师。');
+  }
+  const [passwordHash, study] = await Promise.all([
+    newPassword(input.password),
+    prepareInitialStudyPlan(db, { userId: student.studentId, stage: placement.stage, subjects: grant.planSubjects,
+      startScore: currentScore, targetScore, studyMode: placement.studyMode, now: Date.parse(time) })
+  ]);
+  student.passwordHash = passwordHash;
+  const assignmentId = teacherId ? newId('assign_') : null;
+  for (let attempt = 0; attempt < 5; attempt++) {
+    student.bindCode = bindingCode();
+    const statements = [
+      profileStatement(db, student, time), createAccountStatement(db, student, time),
+      db.prepare('UPDATE users SET user_scene=?,subject_keys_json=? WHERE id=?')
+        .bind(placement.userScene, JSON.stringify(placement.subjectKeys), student.id),
+      db.prepare(`UPDATE student_profiles SET baseline_score=?,target_score_tier=?,study_rhythm=?,available_hours_per_day=?
+        WHERE student_id=?`).bind(currentScore, targetScore, placement.studyMode, placement.studyMode === 'full_time' ? 10.5 : 2, student.studentId),
+      ...grant.statements, ...study.statements
+    ];
+    if (assignmentId) statements.push(db.prepare(`INSERT INTO teacher_student_assignments
+      (id,teacher_id,student_id,subject_key,status,assigned_by,created_at)
+      VALUES (?1,(SELECT id FROM users WHERE id=?2 AND role='teacher' AND status='active'
+        AND (json_array_length(teaching_subjects_json)=0
+        OR EXISTS(SELECT 1 FROM json_each(teaching_subjects_json) WHERE value=?4))),?3,?4,'active',?5,?6)`)
+      .bind(assignmentId, teacherId, student.id, firstSubject, actor.accountId, time));
+    statements.push(db.prepare(`INSERT INTO account_audit_log(id,actor_id,action,target_id,created_at)
+      VALUES (?1,?2,CASE WHEN EXISTS(SELECT 1 FROM user_subscriptions WHERE account_id=?3)
+        AND (SELECT count(*) FROM user_subject_plans WHERE user_id=?4)=?5 THEN 'student_direct_granted' END,?6,?7)`)
+      .bind(newId('audit_'), actor.accountId, student.id, student.studentId, study.subjectCount,
+        JSON.stringify({ accountId: student.id, remark }), time));
+    try {
+      await db.batch(statements);
+      return { ok: true, student: await directStudentView(db, student.id),
+        studyPlan: { planId: study.planId, subjects: grant.planSubjects, feasible: study.feasible },
+        ...(assignmentId ? { teacherAssignment: { id: assignmentId, teacherId, subjectKey: firstSubject } } : {}) };
+    } catch (error) {
+      if (/teacher_student_assignments\.teacher_id/.test(error?.message || '')) {
+        fail(409, 'invalid_teacher_assignment', '老师的派单资格已变化，请重新选择。');
+      }
+      if (!uniqueViolation(error)) throw error;
+      if (await accountTaken()) fail(409, 'account_already_exists', '账号或手机号已注册。');
+    }
+  }
+  fail(503, 'account_creation_retry', '暂时无法生成学员账号，请稍后重试。');
+}
+
+export async function appendDirectStudentGrant(db, actor, id, input = {}) {
+  requireActor(actor, ['admin']);
+  const student = await directStudentView(db, id);
+  if (student.status !== 'active') fail(409, 'student_account_inactive', '请先启用学员账号。');
+  const grantInput = submittedGrant(input);
+  grantInput.planCode ||= student.subscriptions[0]?.planCode || '';
+  if (grantInput.allowedSubjects == null || (Array.isArray(grantInput.allowedSubjects) && !grantInput.allowedSubjects.length)) {
+    const matching = student.subscriptions.filter(value => value.planCode === grantInput.planCode && value.allowedSubject);
+    const active = matching.filter(value => value.active);
+    grantInput.allowedSubjects = (active.length ? active : matching.slice(0, 1)).map(value => value.allowedSubject);
+  }
+  const time = now();
+  const grant = await prepareDirectMembership(db, { accountId: student.accountId, gradeBand: student.band },
+    grantInput, { now: time, renew: true });
+  const results = await db.batch([...grant.statements, db.prepare(`INSERT INTO account_audit_log(id,actor_id,action,target_id,created_at)
+    SELECT ?1,?2,'student_direct_grant_appended',?3,?4
+    WHERE EXISTS(SELECT 1 FROM users WHERE id=?3 AND role='student' AND status='active')`)
+    .bind(newId('audit_'), actor.accountId, student.accountId, time)]);
+  if (!results.slice(1, -1).some(changes)) fail(409, 'membership_subscription_unavailable', '学员状态已变化，请刷新后重试。');
+  return { ok: true, student: await directStudentView(db, student.accountId) };
 }
 
 export async function writeUnifiedAccount(db, actor, input = {}) {

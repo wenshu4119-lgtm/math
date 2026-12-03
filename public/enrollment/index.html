@@ -25,7 +25,7 @@
   <script src="/public/shared/conversion-modals.js" defer></script>
   <script src="/public/shared/command-palette.js?v=20261203_search" defer></script>
   <script src="/public/shared/content-feedback.js?v=20261203" defer></script>
-  <script src="/public/enrollment/enrollment.js?v=full-paper" defer></script>
+  <script src="/public/enrollment/enrollment.js?v=full-paper-continuations" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#main-content">跳到主要内容</a>
@@ -198,7 +198,7 @@
       <label class="upload-focus">优先查看哪几题？<input type="text" id="diagnosis-focus" name="focusQuestions" maxlength="80" placeholder="可留空，或填写第8题、第15题"></label>
       <div class="upload-progress" id="diagnosis-progress" aria-label="识别进度" hidden>
         <div class="upload-progress-track" aria-hidden="true"><span></span></div>
-        <p role="status"><span id="diagnosis-phase"></span><span id="diagnosis-phase-time" aria-hidden="true"></span></p>
+        <p role="status" id="diagnosis-phase"></p>
         <p class="upload-elapsed" id="diagnosis-elapsed" role="timer">已耗时 0 秒</p>
       </div>
       <p class="section-status" id="upload-status" role="status" aria-live="polite"></p>

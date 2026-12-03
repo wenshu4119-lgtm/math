@@ -19,7 +19,11 @@ async function main() {
         defaultDays: scopeType === 'free' ? 0 : 60, active: true, features: [] }));
       const subscriptions = [];
       const admin = '/api/v1/membership/admin';
+      const direct = '/api/admin/students';
+      const directStudents = [];
       window.adminWrites = [];
+      Object.defineProperty(navigator, 'clipboard', { configurable: true,
+        value: { writeText: async value => { window.copiedDirectCredential = value; } } });
       window.MingshiV2Api = {
         getSessionAuth: () => ({ accountId: 'test-admin', role: 'admin' }), isLoggedIn: () => true, getRole: () => 'admin',
         escapeHtml: value => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;'),
@@ -28,6 +32,24 @@ async function main() {
           if (body) window.adminWrites.push({ path, body });
           if (path === '/api/v1/combat/admin/workbench') return { placement: [], lessons: [], redLag: [], unsigned: [] };
           if (path === '/api/admin/enrollment') return { tracks: [] };
+          if (path.startsWith('/api/admin/accounts?role=teacher')) return { accounts: [
+            { accountId: 'math-teacher', displayName: '测试老师', active: true, subjectKeys: ['math'] }
+          ] };
+          if (path.startsWith(direct + '/direct-list?')) {
+            const query = new URL(path, 'https://mrxu.uk').searchParams.get('q');
+            return { students: directStudents.filter(student => !query || student.username.includes(query)) };
+          }
+          if (path === direct + '/direct-grant') {
+            const student = { accountId: 'direct-account', displayName: body.student_name, username: body.username,
+              band: body.band, planCode: body.plan_code, allowedSubjects: [...body.allowed_subjects], expiresAt: '2027-03-03T12:00:00Z' };
+            directStudents.push(student);
+            return { ok: true, student };
+          }
+          if (path === direct + '/direct-account/append-grant') {
+            directStudents[0].allowedSubjects.push(...body.allowed_subjects);
+            return { ok: true, student: directStudents[0] };
+          }
+          if (path === '/api/admin/accounts/reset-password') return { ok: true };
           if (path === admin) return { plans, codes: [], requests: [] };
           if (path.startsWith(admin + '/subscriptions?')) return { subscriptions };
           if (path === admin + '/plan') { plans.push({ ...body, planId: body.planCode }); return { ok: true }; }
@@ -48,6 +70,7 @@ async function main() {
       window.WYJMotion = { openDrawer: node => node.showModal(), closeDrawer: node => node.close() };
     });
     await page.addScriptTag({ path: 'frontend/modules/module-admin-accounts.js' });
+    await page.addScriptTag({ path: 'frontend/modules/module-admin-direct-grant.js' });
     await page.addScriptTag({ path: 'frontend/modules/module-admin.js' });
     await page.evaluate(() => MingshiV2Modules.ModuleAdmin.render(document.querySelector('#admin'), {}));
 
@@ -98,6 +121,32 @@ async function main() {
     assert.equal(enrollment.parent.username, 'parent-local');
     assert.equal(assignment.studentId, 'new-student');
     assert.equal(assignment.allowedSubject, 'math');
+    await page.keyboard.press('Escape');
+    await page.locator('[data-adm-tab=direct]').click();
+    const direct = page.locator('[data-direct-create]');
+    await direct.locator('[name=student_name]').fill('直通验收学员');
+    await direct.locator('[name=username]').fill('direct-learner');
+    await direct.locator('[name=password]').fill('Local-pass-2026!');
+    await direct.locator('[name=current_score]').fill('45');
+    await direct.locator('[name=target_score]').fill('90');
+    await direct.locator('[name=teacher_id]').selectOption('math-teacher');
+    await direct.getByRole('button', { name: '确认建档并立即生效授权' }).click();
+    await page.locator('[data-copy-direct]').click();
+    assert.match(await page.evaluate(() => window.copiedDirectCredential), /direct-learner[\s\S]*Local-pass-2026![\s\S]*高中单科爆破卡 · 数学/);
+    await page.locator('[data-direct-extend=direct-account]').click();
+    const editor = page.locator('[data-direct-editor]');
+    await editor.locator('[name=allowed_subjects]').selectOption('phys');
+    await editor.getByRole('button', { name: '保存授权' }).click();
+    await page.locator('[data-direct-rows]').getByText('数学、物理').waitFor();
+    await page.locator('[data-direct-password=direct-account]').click();
+    await editor.locator('[name=password]').fill('New-local-2026!');
+    await editor.getByRole('button', { name: '重置密码' }).click();
+    await page.locator('[data-direct-credential]').getByText('New-local-2026!').waitFor();
+    const [, , , , directGrant, appendGrant, reset] = await page.evaluate(() => window.adminWrites.map(entry => entry.body));
+    assert.deepEqual(directGrant.allowed_subjects, ['math']);
+    assert.equal(directGrant.teacher_id, 'math-teacher');
+    assert.deepEqual(appendGrant.allowed_subjects, ['phys']);
+    assert.equal(reset.accountId, 'direct-account');
     assert.deepEqual(errors, []);
     console.log('Admin membership browser checks passed.');
   } finally { await browser.close(); }

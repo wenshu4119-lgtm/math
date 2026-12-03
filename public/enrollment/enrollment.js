@@ -6,14 +6,15 @@
   const DIAGNOSIS_COOKIE = 'mrxu_enrollment_diag';
   const DEVICE_COOKIE = 'mrxu_enrollment_device';
   const MAX_IMAGES = 3;
+  const MAX_PHOTO_SIDE = 2200;
   const CATALOG_LIMIT = 12;
   const RECOGNITION_TIMEOUT_MS = 115_000;
   const HANDOUT_TIMEOUT_MS = 35_000;
   const uploadPhases = [
-    '正在高清上传完整试卷图像...',
-    'AI 正在逐题完整识别卷面公式、图形与手写批改痕迹...',
-    '正在将完整试卷比对教材页码与 14,969 道母题库（完整大题识别较细，请勿关闭页面，',
-    '卷面题目较多，正在完成最后考点归因与四色灯盘生成，马上就好（'
+    '正在高清上传完整试卷照片。',
+    '正在逐题完整识别卷面公式、图形与手写批改痕迹。',
+    '正在比对教材页码与 14,969 道母题库，查找对应考点。',
+    '卷面题目较多，正在完成四色灯盘生成。照片已保留，请稍候。'
   ];
   const subjectLabels = {
     cn: '语文', math: '数学', en: '英语', phys: '物理', chem: '化学',
@@ -502,7 +503,6 @@
   const uploadFocus = byId('diagnosis-focus');
   const uploadProgress = byId('diagnosis-progress');
   const progressPhase = byId('diagnosis-phase');
-  const progressPhaseTime = byId('diagnosis-phase-time');
   const progressElapsed = byId('diagnosis-elapsed');
   const uploadFailure = byId('upload-failure');
   const failureMessage = byId('upload-failure-message');
@@ -561,10 +561,7 @@
       const seconds = Math.floor(elapsed);
       const phase = seconds >= 15 ? 3 : seconds >= 8 ? 2 : seconds >= 3 ? 1 : 0;
       if (phase !== lastPhase) progressPhase.textContent = uploadPhases[phase];
-      if (seconds !== lastSecond) {
-        progressPhaseTime.textContent = phase >= 2 ? `已耗时 ${seconds}s）...` : '';
-        progressElapsed.textContent = `已耗时 ${seconds} 秒`;
-      }
+      if (seconds !== lastSecond) progressElapsed.textContent = `已耗时 ${seconds} 秒`;
       uploadProgress.style.setProperty('--recognition-progress', `${5 + 89 * (1 - Math.exp(-elapsed / 13))}%`);
       lastPhase = phase;
       lastSecond = seconds;
@@ -597,7 +594,9 @@
       message = '当前识别人数较多，照片已保留，请稍候重试。';
     }
     failureMessage.textContent = message;
-    byId('upload-failure-quota').hidden = error.quotaCharged === true;
+    const quotaNote = byId('upload-failure-quota');
+    quotaNote.textContent = error.quotaCharged === false ? '本次未扣减您的免费体验次数'
+      : '照片已保留，重试同一份试卷不会重复扣减体验次数。';
     uploadFailure.hidden = false;
   }
 
@@ -642,7 +641,7 @@
     const image = await loadImage(url).catch(() => {
       throw Object.assign(new Error('无法读取试卷照片'), { code: 'unreadable_image' });
     });
-    const scale = Math.min(1, 1600 / Math.max(image.naturalWidth, image.naturalHeight));
+    const scale = Math.min(1, MAX_PHOTO_SIDE / Math.max(image.naturalWidth, image.naturalHeight));
     const canvas = element('canvas');
     canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
     canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));

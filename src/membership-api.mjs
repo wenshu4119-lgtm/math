@@ -345,6 +345,79 @@ function grantScope(plan, input, student, { selectable = false } = {}) {
   fail(400, 'invalid_membership_subject', '请选择套餐学段支持的一门学科。');
 }
 
+export async function prepareDirectMembership(db, student, input, { now, renew = false } = {}) {
+  const plan = await selectActivePlan(db, input.planCode, { allowFree: true });
+  const track = normalizeMembershipBand(student.gradeBand);
+  const available = subjectsByBand[track];
+  const supplied = input.allowedSubjects;
+  if (!available || (supplied != null && !Array.isArray(supplied))) {
+    fail(400, 'invalid_membership_subject', '请选择当前学段可用的科目。');
+  }
+  const requested = (supplied || []).map(normalizeMembershipSubject);
+  if (new Set(requested).size !== requested.length || requested.some(subject => !available.includes(subject))) {
+    fail(400, 'invalid_membership_subject', '科目重复或与学段不匹配。');
+  }
+  const single = plan.scope_type === 'single_subject';
+  if ((single && (!requested.length || (!renew && requested.length !== 1))) ||
+      (!single && !renew && track !== 'junior' && requested.length > 6)) {
+    fail(400, 'invalid_membership_subject', single ? '请为单科会员选择一门学科。' : '全科初始计划最多可选六门科目。');
+  }
+  const scope = single ? requested.map(allowedSubject => grantScope(plan, { allowedSubject }, student)) :
+    [grantScope(plan, {}, student)];
+  const validDays = input.validDays ?? plan.default_days;
+  const days = plan.scope_type === 'free' && !renew && Number(validDays) === 0 ? 0 : grantDays(plan, { durationDays: validDays });
+  const modifier = '+' + days + ' days';
+  const expiresAt = new Date(Date.parse(now) + days * day).toISOString();
+  const statements = [ensureMembershipAccount(db, student, now)];
+  for (const { allowedBand, allowedSubject } of scope) {
+    const active = `s.account_id=?1 AND s.plan_id=?2 AND s.allowed_band=?3 AND s.allowed_subject IS ?4
+      AND s.revoked_at IS NULL AND s.expires_at>?5`;
+    const learner = `EXISTS(SELECT 1 FROM users u WHERE u.id=?1 AND u.role='student' AND u.status='active')`;
+    if (renew) statements.push(db.prepare(`UPDATE user_subscriptions SET expires_at=strftime('%Y-%m-%dT%H:%M:%fZ',expires_at,?6)
+      WHERE subscription_id=(SELECT s.subscription_id FROM user_subscriptions s WHERE ${active}
+        ORDER BY s.expires_at DESC,s.subscription_id DESC LIMIT 1) AND ${learner}`)
+      .bind(student.accountId, plan.plan_id, allowedBand, allowedSubject, now, modifier));
+    const sourceId = 'direct_' + randomHex(16);
+    statements.push(db.prepare(`INSERT INTO user_subscriptions
+      (subscription_id,account_id,plan_id,source,source_id,granted_at,expires_at,plan_code,scope_type,allowed_band,allowed_subject)
+      SELECT ?6,?1,?2,'offline',?7,?5,?8,?9,?10,?3,?4 WHERE ${learner}
+      AND NOT EXISTS (SELECT 1 FROM user_subscriptions s WHERE ${active})`)
+      .bind(student.accountId, plan.plan_id, allowedBand, allowedSubject, now,
+        'sub_' + sourceId, sourceId, expiresAt, plan.plan_code, plan.scope_type));
+  }
+  const preferred = track === 'senior' ? ['cn','math','en','politics','hist','geo'] : available;
+  return { plan: planView(plan), planSubjects: requested.length ? requested : preferred, statements, validDays: days };
+}
+
+export async function listDirectMembershipSubscriptions(db, accountIds) {
+  if (!accountIds.length) return new Map();
+  const { results = [] } = await db.prepare(`SELECT s.subscription_id,s.account_id,p.plan_id,p.title,s.granted_at,s.expires_at,
+      COALESCE(s.plan_code,p.plan_code,p.plan_id) AS plan_code,COALESCE(s.scope_type,p.scope_type,'all_subjects') AS scope_type,
+      COALESCE(s.allowed_band,p.track_band,'all') AS allowed_band,s.allowed_subject
+    FROM user_subscriptions s JOIN membership_plans p ON p.plan_id=s.plan_id
+    WHERE s.account_id IN (SELECT value FROM json_each(?)) AND s.revoked_at IS NULL
+    ORDER BY s.expires_at DESC,s.subscription_id`).bind(JSON.stringify(accountIds)).all();
+  const time = new Date().toISOString();
+  const memberships = new Map();
+  for (const row of results) {
+    const grants = memberships.get(row.account_id) || [];
+    if (grants.some(value => value.planCode === row.plan_code && value.allowedBand === row.allowed_band &&
+        value.allowedSubject === row.allowed_subject)) continue;
+    grants.push({ subscriptionId: row.subscription_id, planId: row.plan_id, planCode: row.plan_code, title: row.title,
+      scopeType: row.scope_type, allowedBand: row.allowed_band, allowedSubject: row.allowed_subject,
+      grantedAt: row.granted_at, expiresAt: row.expires_at, active: row.expires_at > time });
+    memberships.set(row.account_id, grants);
+  }
+  return memberships;
+}
+
+export function directMembershipSubjects(band, subscriptions) {
+  const available = subjectsByBand[band] || [];
+  const grants = subscriptions.filter(item => item.active && item.scopeType !== 'free' && (item.allowedBand === band || item.allowedBand === 'all'));
+  return grants.some(item => item.scopeType !== 'single_subject') ? available.slice() :
+    available.filter(subject => grants.some(item => item.allowedSubject === subject));
+}
+
 async function redeemActivationCode(db, identity, input) {
   const code = typeof input.code === 'string' ? input.code.trim().toUpperCase() : '';
   if (!activationPattern.test(code)) fail(400, 'invalid_activation_code', '请输入有效的套餐激活码。');

@@ -3,6 +3,7 @@
 
   const api = () => window.MingshiV2Api;
   const app = () => window.MingshiV2App;
+  const nodeActions = () => window.MingshiV2Components?.NodeActions;
   const deepTutor = () => window.MingshiV2Modules?.ModuleDeepTutor;
   const escape = value => api().escapeHtml(value);
   const count = value => Number(value || 0).toLocaleString('zh-CN');
@@ -162,7 +163,51 @@
 
   function cardItem(card, content) {
     const ask = askButton(card);
-    return ask ? `<li class="kb-card-with-actions">${content}<div class="kb-card-actions">${ask}</div></li>` : `<li>${content}</li>`;
+    const role = app().getSession()?.role;
+    const actions = ['details'];
+    if (['student', 'admin'].includes(role)) {
+      actions.push('practice');
+      if (card.nodeId) actions.push('add', 'view-handout');
+    }
+    if (['student', 'admin', 'teacher'].includes(role)) actions.push('handout');
+    return `<li class="${ask ? 'kb-card-with-actions' : ''}" data-kb-card>${content}
+      ${ask ? `<div class="kb-card-actions">${ask}</div>` : ''}${nodeActions()?.markup(actions) || ''}</li>`;
+  }
+
+  function cardTrigger(card) {
+    const action = nodeActions() ? 'data-kb-node-menu' : 'data-kb-action="detail"';
+    return `${action} data-kb-value="${escape(card.kbId)}"`;
+  }
+
+  function bindCardMenus(view) {
+    const menus = nodeActions();
+    if (!menus) return;
+    const byId = new Map(view.cards.map(card => [card.kbId, card]));
+    view.results.querySelectorAll('[data-kb-card]').forEach(item => {
+      const trigger = item.querySelector('[data-kb-node-menu]');
+      const card = byId.get(trigger?.dataset.kbValue);
+      if (card) menus.bind(trigger, item.querySelector('[data-node-menu]'), action => runCardAction(view, card, action, trigger));
+    });
+  }
+
+  function runCardAction(view, card, action, trigger) {
+    if (action === 'details') return void openDetail(view, card.kbId, trigger);
+    const session = app().getSession();
+    if (!session) return app().openLogin();
+    const current = window.MingshiV2Store?.getState();
+    const art = card.stage === 'senior' && (session.gradeBand === 'art' || current?.stage === 'art_culture');
+    const stage = art ? 'art_culture' : card.stage;
+    const node = { nodeId: card.nodeId, subjectKey: card.subjectKey, title: card.title };
+    const lights = window.MingshiV2Modules?.Module1Lights;
+    if (!lights?.allowsNodeAction(node, stage)) return;
+    if (action === 'handout') return void exportManual(trigger, { stage: card.stage, subject: card.subjectKey,
+      bookId: card.bookId, chapterId: card.chapterId });
+    if (!api().hasPremiumAccess(session)) return app().openMembership({ feature: '解锁考点练习与讲义' });
+    if (action === 'practice') {
+      return window.MingshiV2Modules.ModuleQbank?.openScope({ stage, subjectKey: card.subjectKey,
+        ...(card.nodeId ? { nodeId: card.nodeId } : { chapterId: card.chapterId }), motherOnly: true });
+    }
+    if (card.nodeId && current) lights.runNodeAction(action, { node, state: { ...current, stage } });
   }
 
   function askAboutCard(card, dialog) {
@@ -189,20 +234,21 @@
     return [...groups.values()].map(rows => {
       const { chapterTitle, bookTitle } = rows[0];
       return `<section class="kb-chapter"><header><h3>${escape(chapterTitle)}</h3><p>${escape(bookTitle)}</p></header>
-        <ul class="kb-card-grid" data-wyj-reveal>${rows.map(card => cardItem(card, `<button type="button" class="kb-card" data-kb-action="detail" data-kb-value="${escape(card.kbId)}">
+        <ul class="kb-card-grid" data-wyj-reveal>${rows.map(card => cardItem(card, `<button type="button" class="kb-card" ${cardTrigger(card)}>
           <span class="kb-card-tags">${cardBadge(card.category, card.state)}</span><strong>${escape(card.title)}</strong>${sourceBadge(card.textbookRef)}
           <span class="kb-card-definition">${escape(card.plainDefinition)}</span></button>`)).join('')}</ul></section>`;
     }).join('');
   }
 
   function handbookCards(cards) {
-    return `<ul class="kb-handbook-list" data-wyj-reveal>${cards.map(card => cardItem(card, `<button type="button" class="kb-handbook-card wyj-card" data-kb-action="detail" data-kb-value="${escape(card.kbId)}">
+    return `<ul class="kb-handbook-list" data-wyj-reveal>${cards.map(card => cardItem(card, `<button type="button" class="kb-handbook-card wyj-card" ${cardTrigger(card)}>
       <span><span class="kb-card-tags">${cardBadge(card.category, card.state)}</span><strong>${escape(card.title)}</strong>${sourceBadge(card.textbookRef)}<small>${escape(card.chapterTitle)}</small></span>
       <span class="kb-handbook-text">${escape(card.formulaOrTemplate || card.plainDefinition)}</span></button>`)).join('')}</ul>`;
   }
 
   function renderResults(view, { append = false } = {}) {
     const { countHost, results, pager } = view;
+    if (!view.pending || !append) nodeActions()?.closeWithin(results);
     results.setAttribute('aria-busy', String(view.pending));
     if (view.error) {
       countHost.textContent = '';
@@ -224,6 +270,7 @@
     }
     if (!view.pending) {
       results.innerHTML = filters.mode === 'handbook' ? handbookCards(view.cards) : chapterCards(view.cards);
+      bindCardMenus(view);
       app().renderMath?.(results);
     }
     pager.innerHTML = view.cards.length < view.total ? button('加载更多知识卡', 'more', { disabled: view.pending }) : '';
@@ -645,6 +692,7 @@
   function unmount() {
     if (!mounted) return;
     const view = mounted;
+    nodeActions()?.closeWithin(view.host);
     mounted = null;
     clearTimeout(view.searchTimer);
     view.dialog?.close();

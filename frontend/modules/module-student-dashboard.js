@@ -260,6 +260,9 @@
     ];
     const previousTask = root.querySelector('[data-student-task]');
     const activeTask = previousTask?.dataset.activeTask;
+    const artFoundation = window.MingshiV2Components?.ArtFoundation;
+    const showFoundation = !state.scenePreview && !locked && api().hasPremiumAccess() &&
+      (state.sceneCategory === 'art_full' || artFoundation?.artMembershipSubject?.(state));
     root.innerHTML = `<section class="workbench-page">
       <header class="workbench-page-head">
         <div><h1 id="v2WorkspaceTitle" tabindex="-1">今日必做 3 步行动卡</h1><p>${esc(today)} · ${esc(app().scenes[state.sceneCategory] || '学生工作台')}</p></div>
@@ -270,7 +273,7 @@
       <div class="workbench-grid workbench-grid-three" data-wyj-reveal>${actions.map(([action, title, status, label]) => `
         <article class="workbench-card workbench-task wyj-card"><h2>${title}</h2><p data-student-${action}-count role="status">${esc(status)}</p>
         <button type="button" class="v2-btn ${action === (locked ? 'review' : 'recitation') ? 'v2-btn-primary' : ''}" data-student-open="${action}">${label}</button>
-        ${action === 'practice' && state.sceneCategory === 'art_full' && !state.scenePreview && !locked && api().hasPremiumAccess() ? '<div data-student-foundation></div>' : ''}</article>`).join('')}</div>
+        ${action === 'practice' && showFoundation ? '<div data-student-foundation></div>' : ''}</article>`).join('')}</div>
       <section class="workbench-card workbench-subjects" aria-label="四色消灯状态与学科资源">
         <h2>四色考点灯盘</h2>
         <div class="workbench-status-row workbench-node-filters" data-wyj-pill role="group" aria-label="筛选考点灯色">
@@ -284,7 +287,7 @@
     </section>`;
     const task = root.querySelector('[data-student-task]');
     const foundation = root.querySelector('[data-student-foundation]');
-    if (foundation) window.MingshiV2Components?.ArtFoundation?.mountPack(foundation, state);
+    if (foundation) artFoundation?.mountPack(foundation, state);
     if (!state.scenePreview) window.ContentFeedback?.mountExport(root.querySelector('[data-student-pitfall-export]'));
     const modules = window.MingshiV2Modules;
     function openTask(type, focus = false) {
@@ -335,6 +338,8 @@
       if (action === 'recitation') return openTask(action, true);
       if (locked) return window.MingshiV2Components.RuminationGate.checkAndPromptIfNeeded();
       if (action === 'review') return openTask(action, true);
+      const foundationExercise = foundation?.querySelector('[data-foundation-subject]');
+      if (foundationExercise) return foundationExercise.focus();
       app().navigateModule('exam', { examSubTab: 'targeted' });
     }));
     mountMatrix(root, ui, state);

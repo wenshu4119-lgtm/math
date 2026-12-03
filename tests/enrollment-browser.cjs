@@ -166,6 +166,8 @@ const recognizedItems = [{ itemId:'choice-21', questionNumber: '21', stemText: '
   await retry.click();
   await failure.waitFor();
   assert.match(await failure.innerText(), /网络波动或识图超时/);
+  assert.match(await failure.innerText(), /重试同一份试卷不会重复扣减体验次数/);
+  assert.equal(await page.locator('#selected-images img').count(), 2);
   await retry.click();
   await failure.waitFor();
   assert.match(await failure.innerText(), /当前识别人数较多/);

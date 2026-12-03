@@ -238,6 +238,43 @@ test('多小问保留全部题干、公式、手写作答及批改，仅一小�
   assert.equal(target.missingQuestionCount, 0);
 });
 
+test('相邻照片的小问并入同号大题，部分失分亮红灯并返回两道同源题', async t => {
+  const { env, responses } = fixture(t);
+  const common = `${STEM} 本题考查圆的切线性质。`;
+  const first = { questionNumber: '(1)', stemText: '指出直线 AB 与半径 OB 的位置关系。',
+    studentAnswer: '垂直。', gradingStatus: 'correct', scoreSource: 'teacher', confidence: 0.95,
+    maxScore: 3, earnedScore: 3 };
+  const second = { questionNumber: '第 21 题（2）', stemText: '证明 ∠ABO 为直角并说明判断依据。',
+    questionType: '解答题', studentAnswer: '图形显示为直角。', formulas: ['\\angle ABO=90^\\circ'],
+    gradingStatus: 'partial', scoreSource: 'teacher', confidence: 0.95, maxScore: 4, earnedScore: 3,
+    lossReasons: ['没有写明切线与半径的关系。'] };
+  responses.push({ ...PHOTO, items: [{ questionNumber: '21', questionType: '解答题', stemText: common,
+    topicHints: ['圆的切线性质'], confidence: 0.95, subquestions: [first] }] }, { ...PHOTO, items: [second] });
+
+  const response = await diagnosis(env, { images: [IMG, IMG], focusQuestions: '第21题（2）' });
+  assert.equal(response.status, 200);
+  const report = await response.json();
+  assert.equal(report.items.length, 1);
+  const [item] = report.items;
+  assert.equal(item.stemText, common);
+  assert.deepEqual(item.imageIndexes, [0, 1]);
+  assert.deepEqual(item.subquestions.map(part => part.stemText), [first.stemText, second.stemText]);
+  assert.deepEqual(item.subquestions[1].formulas, second.formulas);
+  assert.equal(item.subquestions[1].gradingStatus, 'partial');
+  assert.deepEqual(report.focusItemIds, [item.itemId]);
+  const [red] = report.fourColorSummary.red;
+  assert.equal(red.nodeId, NODE);
+  assert.equal(red.estimatedRecoverableScore, 1);
+
+  const cookie = response.headers.get('Set-Cookie').split(';')[0];
+  const handout = await handleEnrollmentRequest(post(`${JUNIOR}${API}/trial-handout`, { diagId: report.diagId }, cookie), env);
+  assert.equal(handout.status, 200);
+  const [topic] = (await handout.json()).trialHandout.topics;
+  assert.equal(topic.questions.length, 2);
+  assert.ok(topic.questions.every(question => question.matchBasis === 'exact_topic'));
+  assert.equal(topic.missingQuestionCount, 0);
+});
+
 test('短时 IP 限流在识图前拦截，保留当天试用余额', async t => {
   const { env, sqlite, stats } = fixture(t);
   const keys = [];

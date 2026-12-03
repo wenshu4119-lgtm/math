@@ -60,7 +60,7 @@
     if (path === '/deeptutor') return { module: 'deeptutor' };
     if (path === '/student' && !first && session?.role === 'student') return { module: 'dashboard' };
     if (first === 'demo') return { demo: second, scene: canonicalScene(third), module: fourth };
-    if (path === '/admin' && !first) return { module: 'admin' };
+    if (path === '/admin' && (!first || first === 'direct-grant')) return { module: 'admin' };
     const canonical = canonicalScene(first);
     if (canonical) return { scene: canonical, module: second };
     return { scene: entryScenes[path] || '', module: modulesInUrl.has(first) ? first : '' };
@@ -95,7 +95,7 @@
     if (['knowledge', 'qbank', 'deeptutor'].includes(mod) || (mod === 'dashboard' && session?.role === 'student')) return '';
     if (portalRole()) return canSwitchScenes() ? `#/demo/${portalRole()}` : '';
     const route = resolveModule(mod);
-    if (route === 'admin') return '#/admin';
+    if (route === 'admin') return window.location.pathname === '/admin' && window.location.hash === '#direct-grant' ? '#direct-grant' : '#/admin';
     if (demoView === 'student') return `#/demo/student/${sceneCategory}${route === defaultModule() ? '' : `/${route}`}`;
     return `#/${sceneCategory}${route === defaultModule() ? '' : `/${route}`}`;
   }

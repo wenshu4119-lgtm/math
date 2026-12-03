@@ -43,6 +43,33 @@
 .account-admin-tools { display: grid; gap: 14px; }
 .account-admin-tools summary { cursor: pointer; font-weight: 700; }
 .account-admin-tools form { margin-block: 10px; }
+
+.direct-grant { margin-block: 14px; }
+.direct-grant h2 { margin-block: 0 14px; }
+.direct-grant fieldset { border: 1px solid var(--border-main); border-radius: 10px; margin: 12px 0; min-width: 0; padding: 12px; }
+.direct-grant legend { padding-inline: 6px; font-weight: 700; }
+.direct-grant-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 12px; }
+.direct-grant-grid label, .direct-grant-dialog label, .direct-grant-search label { display: grid; gap: 5px; font-weight: 600; }
+.direct-grant-grid input, .direct-grant-grid select, .direct-grant-dialog input, .direct-grant-dialog select { min-width: 0; width: 100%; }
+.direct-grant [name="valid_days"] { max-width: 12rem; border-radius: 20px; }
+.direct-grant-subjects > div { display: flex; flex-wrap: wrap; gap: 10px 18px; }
+.direct-grant-subjects label { padding-block: 4px; }
+.direct-grant-submit { width: 100%; min-height: 44px; }
+.direct-grant-status { min-height: 1.25em; margin: 8px 0; }
+.direct-grant-status[data-failed="true"] { color: var(--danger, #a52831); }
+.direct-grant-note { color: var(--text-sub); font-size: .9rem; }
+.direct-grant-search { display: flex; align-items: end; gap: 8px; flex-wrap: wrap; }
+.direct-grant-search label { min-width: min(100%, 16rem); }
+.direct-grant-credential { margin-top: 16px; padding: 15px; border: 1px solid #83b69a; background: #eef8f1; color: #133524; border-radius: 12px; }
+.direct-grant-credential h3 { margin-top: 0; }
+.direct-grant-credential dl { display: grid; grid-template-columns: auto 1fr; gap: 7px 14px; overflow-wrap: anywhere; }
+.direct-grant-credential dd { margin: 0; }
+.direct-grant-password { font-family: ui-monospace, monospace; font-weight: 700; white-space: pre-wrap; }
+.direct-grant-credential textarea { display: block; width: 100%; min-height: 8em; }
+.direct-grant-dialog { width: min(100% - 24px, 460px); padding: 18px; }
+.direct-grant-dialog form { display: grid; gap: 9px; }
+.direct-grant-dialog h3, .direct-grant-dialog p { margin: 0; }
+.direct-grant-account-link { justify-content: flex-start; margin-block: 12px; }
 .account-diagnosis-list { display: grid; gap: 12px; margin-block: 10px; }
 .account-diagnosis-list details { padding: 10px 12px; border: 1px solid var(--border-main); border-radius: 8px; }
 .account-trend-svg { display: block; width: 100%; height: auto; max-width: 180px; margin-top: 8px; color: #155e75; }

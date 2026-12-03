@@ -6,7 +6,7 @@ import {
 import { getEnrollmentClaimProof } from './enrollment-api.mjs';
 import { isDeepTutorStaffRead } from './deeptutor-qa-api.mjs';
 import { isContentFeedbackPath } from './content-feedback.mjs';
-import { enrollUnifiedStudent } from '../unified-account-store.mjs';
+import { appendDirectStudentGrant, directGrantStudent, enrollUnifiedStudent, listDirectStudents } from '../unified-account-store.mjs';
 
 const SESSION_COOKIE = 'mrxu_session';
 const ACCOUNT_SITE = /^(?:(?:junior|senior|art)\.)?mrxu\.uk$/i;
@@ -164,20 +164,24 @@ async function enrollmentSummary(db) {
 
 const ADMIN_READ = new Map([
   ['/api/admin/accounts', listUnifiedAccounts], ['/api/admin/assignments', listTeacherAssignments],
+  ['/api/admin/students/direct-list', listDirectStudents],
   ['/api/admin/activation-codes', listActivationCodes], ['/api/admin/audit', listAccountAudit]
 ]);
 const ADMIN_WRITE = new Map([
   ['/api/admin/accounts', writeUnifiedAccount], ['/api/admin/assignments', writeTeacherAssignment],
-  ['/api/admin/accounts/enroll', enrollUnifiedStudent],
+  ['/api/admin/accounts/enroll', enrollUnifiedStudent], ['/api/admin/students/direct-grant', directGrantStudent],
   ['/api/admin/activation-codes', createActivationCodes], ['/api/admin/activation-codes/revoke', revokeActivationCode]
 ]);
 
 async function handleAdmin(request, env, url, services) {
   const { reply, readJsonBody, sameOrigin, resolveAccessIdentity } = services;
   const identity = await resolveAccessIdentity(request, env, url);
+  const path = url.pathname;
+  const append = /^\/api\/admin\/students\/((?:acct|stu)_[a-f0-9]{32})\/append-grant$/.exec(path);
+  const directRoute = append || path === '/api/admin/students/direct-grant' || path === '/api/admin/students/direct-list';
+  if (directRoute && identity?.role !== 'admin') return accountRoleDenied(reply);
   const denied = requireSessionRole(identity, 'admin', reply);
   if (denied) return denied;
-  const path = url.pathname;
   if (request.method === 'GET') {
     if (path === '/api/admin/enrollment') return reply(await enrollmentSummary(env.DB));
     const query = ADMIN_READ.get(path);
@@ -187,6 +191,7 @@ async function handleAdmin(request, env, url, services) {
     if (!sameOrigin(request, url)) return reply({ error: 'origin_not_allowed' }, 403);
     const input = await readJsonBody(request, 16 * 1024);
     if (!input || typeof input !== 'object' || Array.isArray(input)) return reply({ error: 'invalid_account_input' }, 400);
+    if (append) return reply(await appendDirectStudentGrant(env.DB, identity, append[1], input));
     const write = ADMIN_WRITE.get(path);
     if (write) return reply(await write(env.DB, identity, input));
     if (path === '/api/admin/accounts/status' && input.accountId) {

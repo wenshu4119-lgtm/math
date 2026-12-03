@@ -330,7 +330,7 @@ function subjectRecords(model, inputs, planId, existing, today) {
   });
 }
 
-async function writePlanBatch(db, userId, records, dependencies = []) {
+function planWriteStatements(db, userId, records, dependencies = []) {
   if (!records.length) fail(422, 'empty_plan', '暂时没有达到编排要求的学习任务。');
   const token = crypto.randomUUID();
   const plans = JSON.stringify(records.map(({ days, lessons, ...row }) => ({
@@ -344,7 +344,7 @@ async function writePlanBatch(db, userId, records, dependencies = []) {
     ...records.map(row => ({ subject:row.subject,revision:row.expectedRevision,planId:row.expectedPlanId })),
     ...dependencies.map(row => ({ subject:row.subject,revision:Number(row.revision),planId:row.plan_id }))
   ]);
-  const results = await db.batch([
+  return [
     db.prepare(`WITH incoming AS MATERIALIZED (
           SELECT value, value->>'$.subject' subject, value->>'$.expectedRevision' expected_rev,
                  value->>'$.expectedPlanId' expected_plan FROM json_each(?)
@@ -384,10 +384,29 @@ async function writePlanBatch(db, userId, records, dependencies = []) {
        FROM json_each(?) j JOIN user_subject_plans p ON p.subject=j.value->>'$.subject'
        WHERE p.user_id=? AND p.write_token=?`).bind(JSON.stringify(batch),userId,token)),
     ...lessonWriteStatements(db,userId,token,records)
-  ]);
+  ];
+}
+
+async function writePlanBatch(db, userId, records, dependencies = []) {
+  const results = await db.batch(planWriteStatements(db, userId, records, dependencies));
   if (Number(results?.[0]?.meta?.changes || 0) !== records.length) {
     fail(409, 'plan_revision_conflict', '学习计划已在其他操作中更新，请重新读取后再提交。');
   }
+}
+
+export async function prepareInitialStudyPlan(db, { userId, stage, subjects, startScore, targetScore, studyMode, now }) {
+  const inputs = cleanInput({
+    stage, subject: subjects.length === 1 ? subjects[0] : 'total',
+    subjects, startScore, targetScore
+  }, { studyMode, allowedSubjects: subjects, now });
+  const evidence = await planEvidence(db, userId, inputs.stage, subjects, '', false);
+  const plan = buildDynamicPlan({ ...inputs, ...evidence });
+  const groupId = 'plan_' + crypto.randomUUID().replaceAll('-', '');
+  const records = subjectRecords(materializeDelivery(plan, groupId), inputs, groupId, new Map(), dateAt(now));
+  return {
+    statements: planWriteStatements(db, userId, records), planId: groupId,
+    subjectCount: records.length, feasible: plan.feasible
+  };
 }
 
 export async function generateDynamicStudyPlan(db, { userId, body = {}, studyMode, allowedSubjects, lockSavedCalendar = false, now = Date.now() } = {}) {

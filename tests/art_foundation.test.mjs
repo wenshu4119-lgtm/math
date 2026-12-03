@@ -5,6 +5,7 @@ import test from 'node:test';
 import worker from '../paper-worker.mjs';
 import { ART_FOUNDATION_SUBJECTS, chooseFoundationWindow, listStudentFoundation, loadLessonPrerequisiteQuestions } from '../art-foundation.mjs';
 import { writeRbacAccount } from '../rbac-account-store.mjs';
+import { compilePack } from '../scripts/art-foundation-pack/build.mjs';
 
 const load = path => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const nodeId = 'senior_math_c1_i1';
@@ -13,6 +14,16 @@ const planRows = (gap = 110) => ART_FOUNDATION_SUBJECTS.map((subject, index) => 
   subject, start_score: 50, target_score: 50 + (index === 0 ? gap - 50 : 10), started_at: date, exam_date: '2027-06-07',
   plan_json: JSON.stringify({ groupId: 'scope', planScope: 'total' })
 }));
+
+test('艺考前 3 周专项银行保有 360 道唯一题和六个已发布学科', async () => {
+  const rows = await compilePack();
+  assert.equal(rows.length, 360);
+  assert.equal(new Set(rows.map(row => row.question.q_id)).size, 360);
+  assert.deepEqual([...new Set(rows.map(row => row.question.subject_key))].sort(), [...ART_FOUNDATION_SUBJECTS].sort());
+  const dashboard = load('frontend/modules/module-student-dashboard.js');
+  assert.match(dashboard, /今日必做 3 步行动卡/u);
+  assert.match(dashboard, /action === 'practice' && showFoundation[\s\S]+artFoundation\?\.mountPack\(foundation, state\)/u);
+});
 
 function fixture(t) {
   const sqlite = new DatabaseSync(':memory:');

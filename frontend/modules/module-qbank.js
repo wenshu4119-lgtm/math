@@ -4,6 +4,7 @@
   const api = () => window.MingshiV2Api;
   const app = () => window.MingshiV2App;
   const store = () => window.MingshiV2Store;
+  const nodeActions = () => window.MingshiV2Components?.NodeActions;
   const esc = value => api().escapeHtml(value);
   const request = (path, options) => api().requestJson(`/api/qbank/${path}`, options);
   const post = (path, body) => request(path, { method: 'POST', body, timeoutMs: 30000 });
@@ -179,9 +180,57 @@
     }).join('')}</ul>`;
   }
 
+  function nodeDirectory(view, nodes) {
+    const menus = nodeActions();
+    if (!menus || view.pending || !nodes.length || (!view.chapterId && !view.nodeId)) return '';
+    const topics = view.chapterId ? nodes : nodes.filter(node => node.id === view.nodeId);
+    const actions = ['details', 'practice', 'add', 'view-handout', 'handout'];
+    if (!topics.length) return '';
+    return `<ul class="qb-node-directory" aria-label="本章考点">${topics.map(node => `<li data-qb-node-card>
+      <button class="lights-node-trigger" type="button" data-qb-node-menu="${esc(node.id)}">
+        <span class="lights-node-name">${esc(node.label)}</span><small>${Number(node.questionCount || 0)}题</small>
+      </button>${menus.markup(actions)}</li>`).join('')}</ul>`;
+  }
+
+  function bindNodeMenus(root, view, nodes, chapters) {
+    const menus = nodeActions();
+    if (!menus) return;
+    const byId = new Map(nodes.map(node => [node.id, node]));
+    root.querySelectorAll('[data-qb-node-card]').forEach(item => {
+      const trigger = item.querySelector('[data-qb-node-menu]');
+      const topic = byId.get(trigger.dataset.qbNodeMenu);
+      menus.bind(trigger, item.querySelector('[data-node-menu]'), action => {
+        const state = { ...store().getState(), stage: view.stage };
+        const node = store().findNodeById(topic.id) || { nodeId: topic.id, title: topic.label, subjectKey: view.subjectKey,
+          subjectLabel: store().getSubjectShortLabel(view.stage, view.subjectKey), chapterTitle: chapters.find(chapter => chapter.id === view.chapterId)?.label || '' };
+        const lights = window.MingshiV2Modules.Module1Lights;
+        if (action === 'details') return lights?.runNodeAction(action, { node, state, opener: trigger, guestCatalog: !canPractice(view) });
+        if (!canPractice(view)) return openLocked('考点练习与讲义', view);
+        if (!lights?.allowsNodeAction(node, view.stage)) return;
+        if (action === 'practice') return void startTopicPractice(view, topic.id);
+        return lights.runNodeAction(action, { node, state });
+      });
+    });
+  }
+
+  async function startTopicPractice(view, nodeId) {
+    view.nodeId = nodeId;
+    view.planQuestionIds = [];
+    view.scopeLabel = '';
+    view.selected.clear();
+    view.offset = 0;
+    view.filter = 'all';
+    await loadQuestions(view);
+    if (view !== renderedView || view.nodeId !== nodeId || view.error) return;
+    if (!canPractice(view)) return openLocked('在线作答', view);
+    if (!view.rows.length) return toast('当前考点暂无可练习的题目。');
+    return openPractice(view, [view.rows[0]]);
+  }
+
   function draw(view) {
     const root = view.root;
     if (!root?.isConnected) return;
+    nodeActions()?.closeWithin(root);
     const active = root.contains(document.activeElement) ? document.activeElement : null;
     const facet = active?.dataset.qbFacet;
     const filter = active?.dataset.qbFilter;
@@ -210,6 +259,7 @@
           ${select('章节', 'chapterId', [['', '全部章节'], ...chapters.map(ch => [ch.id, ch.label])], view.chapterId, !chapters.length)}
           ${select('考点', 'nodeId', [['', '全部考点'], ...nodes.map(node => [node.id, `${node.label}（${Number(node.questionCount || 0)}题）`])], view.nodeId, !nodes.length)}
         </div>
+        ${nodeDirectory(view, nodes)}
         <div class="qb-filter-strip"><div class="qb-filter-tabs" role="group" aria-label="题目状态" data-wyj-pill>
           ${filters.filter(([key]) => canPractice(view) || !['new','wrong'].includes(key)).map(([key, caption]) => `<button type="button" data-qb-filter="${key}" aria-pressed="${key === view.filter}">${caption}</button>`).join('')}
         </div><span>${view.pending ? '' : `共 ${Number(view.total || 0)} 题`}</span></div>
@@ -232,6 +282,8 @@
         ${button('下一页', 'next', { disabled: !view.hasMore || view.pending })}
       </div>` : ''}
     </section>`;
+
+    bindNodeMenus(root, view, nodes, chapters);
 
     root.querySelectorAll('[data-qb-facet]').forEach(control => control.addEventListener('change', () => {
       const key = control.dataset.qbFacet;
