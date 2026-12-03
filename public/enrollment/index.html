@@ -14,7 +14,7 @@
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
   <link rel="stylesheet" href="/public/styles/wyj-design-system.css">
-  <link rel="stylesheet" href="/public/enrollment/enrollment.css">
+  <link rel="stylesheet" href="/public/enrollment/enrollment.css?v=full-paper">
   <link rel="stylesheet" href="/public/shared/command-palette.css?v=20261203_search">
   <link rel="stylesheet" href="/public/styles/content-feedback.css?v=20261203">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js" defer crossorigin="anonymous" referrerpolicy="no-referrer"></script>
@@ -25,7 +25,7 @@
   <script src="/public/shared/conversion-modals.js" defer></script>
   <script src="/public/shared/command-palette.js?v=20261203_search" defer></script>
   <script src="/public/shared/content-feedback.js?v=20261203" defer></script>
-  <script src="/public/enrollment/enrollment.js" defer></script>
+  <script src="/public/enrollment/enrollment.js?v=full-paper" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#main-content">跳到主要内容</a>
@@ -59,6 +59,7 @@
       <div class="hero-copy">
         <p class="track-scope"><span class="scope-dot" aria-hidden="true"></span><span data-track-scope>拍照测薄弱点</span></p>
         <h1 id="hero-title">先看清孩子哪几个考点<span class="keep-together">亮红灯</span>，再决定怎么补<span class="hero-emphasis">——把时间和费用花在真正丢分的考点上</span></h1>
+        <h1 class="paper-diagnosis-heading">完整试卷诊断</h1>
         <p class="track-note" data-track-note>覆盖初中语文、数学、英语笔试、物理、化学。从常丢分的题型入手，基础同步巩固，压轴分步突破。</p>
         <section class="art-score" aria-label="艺考保底算分条">
           <div><strong>艺考保底算分条</strong><output id="art-target-value" for="art-target">390 分</output></div>
@@ -103,17 +104,22 @@
         <div class="diagnosis-summary" id="diagnosis-summary"></div>
         <div id="diagnosis-content"></div>
         <div id="result-recommendations"></div>
+        <details class="handout-details recognized-paper" id="recognized-paper" hidden>
+          <summary>核对完整卷面识别记录</summary>
+          <ol id="recognized-items"></ol>
+        </details>
       </section>
       <section class="content-section card" id="trial-handout" aria-labelledby="handout-title">
         <header class="section-heading">
           <div><h2 id="handout-title">免费试用版《薄弱点靶向提高讲义》</h2></div>
           <div class="section-actions no-print">
+            <button class="button button-primary button-small" id="generate-handout" type="button" hidden>生成试用讲义</button>
             <a class="button button-primary button-small" id="download-handout" hidden download>下载 Word 讲义</a>
-            <button class="button button-secondary button-small" id="print-handout" type="button">打印预览</button>
+            <button class="button button-secondary button-small" id="print-handout" type="button" hidden>打印预览</button>
           </div>
         </header>
         <p class="section-status no-print" id="download-handout-status" role="status"></p>
-        <details class="handout-details" id="handout-details" open>
+        <details class="handout-details" id="handout-details" open hidden>
           <summary>在线阅读讲义</summary>
           <div id="handout-content"></div>
         </details>
@@ -176,7 +182,7 @@
       <button class="dialog-close" type="button" data-close-dialog aria-label="关闭上传抽屉">×</button>
     </div>
     <form class="upload-form" id="upload-form">
-      <p class="upload-tip">为保证公式与手写字迹识别准确率，请按大题或半页分批清晰拍照（每次 1～3 张），每台设备每天可免费体验 5 次</p>
+      <p class="upload-tip">支持完整试卷上传（建议按半页或大题分批拍摄，识别更清晰），每台设备每天可免费体验 5 次</p>
       <label class="upload-subject" hidden>试卷学科<select id="diagnosis-subject" name="subject"></select></label>
       <div class="upload-options">
         <label class="button button-secondary file-button">
@@ -189,11 +195,21 @@
         </label>
       </div>
       <div id="selected-images" class="selected-images"></div>
-      <label class="upload-focus">想重点分析哪几题？<input type="text" id="diagnosis-focus" name="focusQuestions" maxlength="80" placeholder="可留空自动识别卷面红叉，或填写第8题、第15题"></label>
-      <ol class="upload-progress" id="diagnosis-progress" aria-label="识别进度" hidden>
-        <li>卷面切题识字</li><li>定位教材与目录考点</li><li>生成四色诊断与讲义</li>
-      </ol>
+      <label class="upload-focus">优先查看哪几题？<input type="text" id="diagnosis-focus" name="focusQuestions" maxlength="80" placeholder="可留空，或填写第8题、第15题"></label>
+      <div class="upload-progress" id="diagnosis-progress" aria-label="识别进度" hidden>
+        <div class="upload-progress-track" aria-hidden="true"><span></span></div>
+        <p role="status"><span id="diagnosis-phase"></span><span id="diagnosis-phase-time" aria-hidden="true"></span></p>
+        <p class="upload-elapsed" id="diagnosis-elapsed" role="timer">已耗时 0 秒</p>
+      </div>
       <p class="section-status" id="upload-status" role="status" aria-live="polite"></p>
+      <div class="upload-failure" id="upload-failure" hidden>
+        <p id="upload-failure-message" role="alert"></p>
+        <p id="upload-failure-quota">本次未扣减您的免费体验次数</p>
+        <button class="button button-primary" id="retry-diagnosis" type="button">🔄 保留照片 · 立即重新识别</button>
+        <button class="text-button" id="sample-after-failure" type="button">📄 先用本学段典型样卷体验四色诊断</button>
+        <button class="text-button" type="button" data-offline-enrollment>📍 免费发送试卷给老师人工诊断（联系线下报名）</button>
+        <p class="section-status" id="failure-sample-status" role="status"></p>
+      </div>
       <button class="button button-primary upload-submit" id="diagnose-submit" type="submit" disabled>免费生成过关表</button>
     </form>
   </dialog>

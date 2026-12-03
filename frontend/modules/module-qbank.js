@@ -530,8 +530,9 @@
     const textbook = question.textbookRef || material.dim1_prerequisites?.textbookRef;
     const deepStudy = result.deepStudy || question.deepStudy;
     const deep = Array.isArray(deepStudy?.sections) ? deepStudy.sections : [];
-    const hasPractical = Boolean(deepStudy?.practical || deepStudy?.enPractical);
+    const hasPractical = Boolean(deepStudy?.practical || deepStudy?.enPractical || deepStudy?.kind === 'senior_physics');
     const panel = window.MingshiV2NineDimensions?.render({ ...question, deepStudy });
+    const processFigure = window.MingshiV2NineDimensions?.renderProcessFigure?.(result.processFigure || question.processFigure);
     const rawNote = material.dim9_masterNote?.noteMarkdown;
     const answer = result.answer ?? question.answer;
     const analysis = result.analysis ?? question.analysis;
@@ -542,6 +543,7 @@
       ${textbook && !panel ? `<p class="qb-source"><strong>教材溯源</strong> ${esc(textbook)}</p>` : ''}
       ${answer ? `<p><strong>参考答案</strong> ${esc(answer)}</p>` : ''}
       ${analysis && !(hasPractical && panel) ? `<div class="qb-analysis-block"><h4>解析</h4><p>${esc(analysis)}</p></div>` : ''}
+      ${processFigure || ''}
       ${sections}
       ${!panel && rawNote && !deep.some(section => section.isMasterNote) ? `<details class="qb-note"><summary>老师微笔记</summary><p>${esc(rawNote)}</p></details>` : ''}
     </div>`;

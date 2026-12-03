@@ -5,6 +5,7 @@ import vm from 'node:vm';
 
 const source = readFileSync(new URL('../frontend/main.js', import.meta.url), 'utf8');
 const apiSource = readFileSync(new URL('../frontend/services/api-bridge.js', import.meta.url), 'utf8');
+const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const startup = source.indexOf("  if (document.readyState === 'loading')");
 assert.ok(startup > 0);
 const instrumented = source.slice(0,startup) + `
@@ -139,4 +140,63 @@ test('管理员切换演示视图保留真实账号角色，真实访问仍回�
   assert.deepEqual(rendered.at(-1),['student','art_full',true]);
   route.selectDemo('admin');
   assert.deepEqual(rendered.at(-1),['admin']);
+});
+
+test('管理员访问码仅从教务入口挂载，统一登录表单保持账号密码', () => {
+  const dialog = index.match(/<dialog id="authModalBackdrop"[\s\S]*?<\/dialog>/)?.[0];
+  assert.match(dialog, /name="identifier"/);
+  assert.match(dialog, /name="password"/);
+  assert.doesNotMatch(dialog, /name="accessCode"/);
+  assert.match(index, /<template id="admin-access-login">[\s\S]*?name="accessCode"[\s\S]*?<\/template>/);
+  assert.match(source, /const adminDetails = adminEntry \?/);
+  assert.match(source, /api\.verifyAdminAccessCode\(form\.accessCode\)/);
+});
+
+test('管理员访问码经服务端验证后才能恢复，换回账号登录时清理访问码', async () => {
+  const values = new Map();
+  const calls = [];
+  const sessionStorage = { getItem:key => values.get(key), setItem:(key,value) => values.set(key,value), removeItem:key => values.delete(key) };
+  const fetch = async (path, options) => {
+    calls.push([path, options]);
+    if (path === '/api/v1/auth/verify') {
+      const { accessCode, role } = JSON.parse(options.body);
+      assert.equal(role, 'admin');
+      assert.equal(options.credentials, 'omit');
+      return Response.json({ verified:true, role:accessCode === 'admin-fixture' ? 'admin' : 'teacher', accountId:'legacy-role' });
+    }
+    if (path === '/api/v1/auth/status') {
+      assert.equal(options.headers['X-Paper-Access-Code'], 'admin-fixture');
+      assert.equal(options.credentials, 'omit');
+      return Response.json({ verified:true, role:'admin', accountId:'legacy-role' });
+    }
+    if (path === '/api/auth/login') {
+      assert.equal(options.credentials, 'same-origin');
+      assert.equal(options.headers['X-Paper-Access-Code'], undefined);
+      return Response.json({ ok:true, role:'parent', accountId:'parent-cookie' });
+    }
+    return Response.json({ ok:true });
+  };
+  function loadApi() {
+    const window = {};
+    vm.runInNewContext(apiSource, { window, sessionStorage, fetch, AbortController, AbortSignal, setTimeout, clearTimeout });
+    return window.MingshiV2Api;
+  }
+  const initial = loadApi();
+  await assert.rejects(initial.verifyAdminAccessCode('teacher-fixture'), /管理员访问码/);
+  assert.equal(initial.getSessionAuth(), null);
+  assert.equal(calls.length, 1);
+  assert.equal((await initial.verifyAdminAccessCode('admin-fixture')).redirectTo, '/admin');
+  assert.deepEqual(calls.slice(1).map(([path]) => path), ['/api/v1/auth/verify', '/api/auth/logout']);
+  const reloaded = loadApi();
+  assert.equal(reloaded.getSessionAuth(), null);
+  assert.equal((await reloaded.restoreSessionAuth()).role, 'admin');
+  await reloaded.requestJson('/api/v1/rbac/accounts');
+  assert.equal(calls.at(-1)[1].credentials, 'omit');
+  assert.equal(calls.at(-1)[1].headers['X-Paper-Access-Code'], 'admin-fixture');
+  await reloaded.login({ identifier:'parent', password:'fixture-password' });
+  assert.equal(reloaded.getSessionAuth().role, 'parent');
+  assert.equal(reloaded.getAccessCode(), '');
+  await reloaded.requestJson('/api/parent/diagnoses');
+  assert.equal(calls.at(-1)[1].credentials, 'same-origin');
+  assert.equal(calls.at(-1)[1].headers['X-Paper-Access-Code'], undefined);
 });

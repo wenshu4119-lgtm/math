@@ -88,6 +88,20 @@ function successful(result) {
   return result.json;
 }
 
+test('教务登录外壳支持旧会话恢复，仍拒绝访客读取教务数据', async t => {
+  const { call, login, register } = fixture(t);
+  const shell = await call('/admin');
+  assert.equal(shell.res.status, 200);
+  assert.match(shell.res.headers.get('cache-control'), /private, no-store/);
+  assert.equal((await call('/api/admin/accounts')).res.status, 401);
+  assert.equal((await call('/student')).res.status, 302);
+  await register('student', 'shell-student');
+  const student = await login('shell-student');
+  const admin = await call('/admin', { cookie: student.cookie });
+  assert.equal(new URL(admin.res.headers.get('location')).pathname, '/student');
+  assert.equal((await call('/api/admin/accounts', { cookie: student.cookie })).res.status, 403);
+});
+
 test('统一登录由 D1 决定四类工作台，跨子域识别会话并拒绝越权页面与 API', async t => {
   const { call, login, register, sql } = fixture(t);
   for (const role of ['teacher', 'admin']) assert.equal((await register(role, `forbidden-${role}`)).res.status, 403);

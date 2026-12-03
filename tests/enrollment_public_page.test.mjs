@@ -41,6 +41,15 @@ test('Host 分发跳过主站、API、POST 和错误域名，并保留 HEAD 语�
   assert.equal(await head.text(), '');
 });
 
+test('DeepTutor 可在主站同源打开艺考完整试卷诊断', async () => {
+  const request = new Request('https://mrxu.uk/exam-photo-diagnosis?track=art&subject=math');
+  const response = await serveEnrollmentPage(request, env);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('X-Frame-Options'), 'SAMEORIGIN');
+  assert.match(await response.text(), /data-enrollment-track="art" data-enrollment-view="diagnosis"/);
+  assert.equal(await serveEnrollmentPage(new Request('https://art.mrxu.uk/exam-photo-diagnosis'), env), null);
+});
+
 test('报名弹窗沿用折页微信码，与三张独立网站码分开', () => {
   const personal = read('public/shared/assets/wechat-contact-qr.png');
   assert.deepEqual(personal, read('brochure/wechat-qr.png'));

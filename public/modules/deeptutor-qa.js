@@ -466,11 +466,19 @@ export function mountDeepTutorQA(root, { context, onProgress, api = globalThis.M
   upload.setAttribute('capture', 'environment');
   upload.hidden = true;
   const photoButton = button('📷 拍照传题');
+  const paperButton = button('📄 完整试卷诊断');
+  paperButton.setAttribute('aria-haspopup', 'dialog');
+  const paperDialog = node('dialog', 'dtqa-paper-dialog');
+  paperDialog.setAttribute('aria-label', '完整试卷诊断');
+  const closePaper = button('关闭试卷诊断');
+  const paperFrame = node('iframe');
+  paperFrame.title = '完整试卷上传、四色诊断与试用讲义';
+  paperDialog.append(closePaper, paperFrame);
   const photoField = node('div', 'dtqa-photo-field');
-  const photoHint = node('p', 'dtqa-muted', '请拍清单道题的题干与图形，避开姓名等个人信息。识别清晰后自动解答。需要复核时，可先核对并修改题干。');
+  const photoHint = node('p', 'dtqa-muted', '建议拍清题干与图形，避开姓名等个人信息。识别后可修改题干和公式，再确认解答。');
   photoHint.id = `dtqa-photo-hint-${++nextLabelId}`;
   photoButton.setAttribute('aria-describedby', photoHint.id);
-  photoField.append(photoButton, upload);
+  photoField.append(photoButton, paperButton, upload);
   fields.append(photoField);
   const question = node('textarea', 'dtqa-input');
   question.rows = 5;
@@ -495,7 +503,7 @@ export function mountDeepTutorQA(root, { context, onProgress, api = globalThis.M
   followup.addEventListener('click', () => question.focus());
   workspace.append(form, answers, followup);
   layout.append(history, workspace);
-  root.replaceChildren(header, layout);
+  root.replaceChildren(header, layout, paperDialog);
 
   const controllers = new AbortController();
   const auth = api?.getSessionAuth?.();
@@ -529,7 +537,7 @@ export function mountDeepTutorQA(root, { context, onProgress, api = globalThis.M
     subject.disabled = stage.disabled;
     create.disabled = busy;
     chips.querySelectorAll('button').forEach(chip => { chip.disabled = busy; });
-    photoButton.disabled = upload.disabled = busy;
+    photoButton.disabled = paperButton.disabled = upload.disabled = busy;
     submit.disabled = busy;
     submit.textContent = photoReady ? '确认题干并解答' : session ? '提交追问' : '开始深度解答';
     questionLabel.firstChild.textContent = photoReady ? '识别题干 · 可修改' : session ? '继续追问' : '提问或粘贴原题';
@@ -657,6 +665,15 @@ export function mountDeepTutorQA(root, { context, onProgress, api = globalThis.M
   loadMore.addEventListener('click', () => refreshHistory(true));
   create.addEventListener('click', () => setContext({ stage: stage.value, subjectKey: subject.value }, { focus: true }));
   photoButton.addEventListener('click', () => upload.click());
+  paperButton.addEventListener('click', () => {
+    const useArt = (selectedContext.paperTrack || context?.paperTrack) === 'art' &&
+      ['cn', 'math', 'en', 'hist', 'politics', 'geo'].includes(subject.value);
+    const track = stage.value === 'junior' ? 'junior' : useArt ? 'art' : 'senior';
+    const source = '/exam-photo-diagnosis?' + new URLSearchParams({ track, subject: subject.value });
+    if (paperFrame.getAttribute('src') !== source) paperFrame.setAttribute('src', source);
+    paperDialog.showModal();
+  });
+  closePaper.addEventListener('click', () => paperDialog.close());
   upload.addEventListener('change', () => {
     const file = upload.files?.[0];
     upload.value = '';
@@ -675,9 +692,8 @@ export function mountDeepTutorQA(root, { context, onProgress, api = globalThis.M
     updateControls();
     status(feedback, '正在识别题干与配图…');
     const isCurrent = () => !controllers.signal.aborted && version === draftVersion;
-    let recognizedPhoto;
     try {
-      recognizedPhoto = await recognizeQuestionPhoto(api, file, {
+      const recognizedPhoto = await recognizeQuestionPhoto(api, file, {
         stage: stage.value, subjectKey: subject.value, nodeId: selectedContext.nodeId, signal: controllers.signal
       });
       if (!isCurrent()) return;
@@ -685,16 +701,14 @@ export function mountDeepTutorQA(root, { context, onProgress, api = globalThis.M
       const extraQuestion = typedQuestion && typedQuestion !== selectedContext.questionText && !recognized.includes(typedQuestion);
       question.value = extraQuestion ? `${recognized}\n\n补充疑问：${typedQuestion}` : recognized;
       photoReady = true;
-      if (needsReview) status(feedback, '请核对题干、公式和图中标记，确认后提交。');
+      status(feedback, needsReview ? '有些题干或公式需要复核。请核对后提交。' : '请核对题干、公式和图中标记，确认后提交。');
     } catch (error) {
       if (isCurrent()) status(feedback, errorText(error, '识图失败，请重新拍摄。'), 'error');
     } finally {
       busy = false;
       if (!controllers.signal.aborted) updateControls();
     }
-    if (!recognizedPhoto || !isCurrent()) return;
-    if (recognizedPhoto.needsReview) question.focus?.({ preventScroll: true });
-    else await submitQuestion();
+    if (photoReady && isCurrent()) question.focus?.({ preventScroll: true });
   }
 
   async function submitQuestion() {
@@ -761,7 +775,7 @@ export function mountDeepTutorQA(root, { context, onProgress, api = globalThis.M
   void refreshHistory();
   return {
     setContext(next) { setContext(next, { focus: true }); },
-    destroy() { controllers.abort(); root.replaceChildren(); root.classList.remove('dtqa'); }
+    destroy() { controllers.abort(); if (paperDialog.open) paperDialog.close(); root.replaceChildren(); root.classList.remove('dtqa'); }
   };
 }
 

@@ -115,11 +115,21 @@ test('模糊图和学段不符不扣额度，多图合并、明确题号和科�
   assert.equal(report.fourColorSummary.counts.red, 1);
   assert.equal(report.fourColorSummary.estimatedRecoverableTotal, 6);
   assert.match(report.fourColorSummary.red[0].textbookReferences[0], /第98页/);
-  assert.equal(report.trialHandout.topics[0].questions.length, 2);
-  assert.equal(report.trialHandout.topics[0].questions[0].explanation.format, 'four_plus_two');
-  assert.equal(report.trialHandout.topics[0].knowledgeCards[0].traps[0].trap, '作任意半径');
+  assert.equal(Object.hasOwn(report, 'trialHandout'), false);
+  const getHandout = cookie => handleEnrollmentRequest(post(`${JUNIOR}${API}/trial-handout`, { diagId: report.diagId }, cookie), env);
+  assert.equal(sqlite.prepare('SELECT trial_handout_json FROM exam_photo_diagnoses').get().trial_handout_json, '{}');
+  assert.equal((await getHandout()).status, 404);
+  const cookie = valid.headers.get('Set-Cookie').split(';')[0];
+  const handoutResponse = await getHandout(cookie);
+  assert.equal(handoutResponse.status, 200);
+  const { trialHandout } = await handoutResponse.json();
+  assert.equal(trialHandout.topics[0].questions.length, 2);
+  assert.equal(trialHandout.topics[0].questions[0].explanation.format, 'four_plus_two');
+  assert.equal(trialHandout.topics[0].knowledgeCards[0].traps[0].trap, '作任意半径');
+  assert.deepEqual((await (await getHandout(cookie)).json()).trialHandout, trialHandout);
   assert.equal(new URL(report.registrationUrl).searchParams.get('diagId'), report.diagId);
-  assert.doesNotMatch(JSON.stringify(report), /学生原始作答|claimToken/);
+  assert.equal(report.items[0].studentAnswer, '学生原始作答');
+  assert.doesNotMatch(JSON.stringify(report), /claimToken/);
   assert.match(valid.headers.get('Set-Cookie'), /Path=\/api;.*HttpOnly;.*Secure; Domain=\.mrxu\.uk/);
   assert.equal(sqlite.prepare('SELECT image_keys_json FROM exam_photo_diagnoses').get().image_keys_json, '[]');
 });
@@ -130,8 +140,102 @@ test('每设备跨站共用五次额度，同步提交只剩一次时仅允许�
   const responses = await Promise.all([diagnosis(env), diagnosis(env, { subdomain: 'junior' }, MAIN)]);
   assert.deepEqual(responses.map(response => response.status).sort(), [200, 429]);
   const rejected = responses.find(response => response.status === 429);
-  assert.equal((await rejected.json()).remainingToday, 0);
+  const rejection = await rejected.json();
+  assert.ok(['daily_limit_reached', 'enrollment_busy'].includes(rejection.error));
+  assert.equal(rejection.quotaCharged, false);
   assert.equal(stats.calls, 5);
+});
+
+test('同一上传标识重试复用诊断与领取凭据，不重复识图或扣次', async t => {
+  const { env, sqlite, stats } = fixture(t);
+  const options = { requestId: crypto.randomUUID() };
+  const first = await diagnosis(env, options);
+  const second = await diagnosis(env, options);
+  assert.equal(first.status, 200);
+  assert.equal(second.status, 200);
+  assert.equal(second.headers.get('Set-Cookie'), first.headers.get('Set-Cookie'));
+  const a = await first.json();
+  const b = await second.json();
+  assert.equal(b.diagId, a.diagId);
+  assert.deepEqual(b.items, a.items);
+  assert.equal(b.remainingToday, 4);
+  assert.equal(stats.calls, 1);
+  assert.equal(sqlite.prepare('SELECT count(*) AS count FROM enrollment_photo_attempts WHERE reserved_until IS NULL').get().count, 1);
+});
+
+test('识图超时和服务繁忙返回友好中文且释放额度，同一上传可以重试', async t => {
+  const { env, sqlite } = fixture(t);
+  const opts = { requestId: crypto.randomUUID() };
+  const run = env.AI.run;
+  env.__AI_SLEEP__ = async () => {};
+  env.AI.run = async () => { throw Object.assign(new Error('fixture provider timeout'), { httpStatus: 504 }); };
+  const response = await diagnosis(env, opts);
+  assert.equal(response.status, 504);
+  const body = await response.json();
+  assert.equal(body.error, 'recognition_timeout');
+  assert.match(body.message, /网络波动或识图超时/u);
+  assert.doesNotMatch(body.message, /fixture|504|timeout/i);
+  assert.equal(body.quotaCharged, false);
+  assert.equal(body.remainingToday, 5);
+  assert.equal(sqlite.prepare('SELECT count(*) AS count FROM enrollment_photo_attempts').get().count, 0);
+  env.AI.run = async () => { throw Object.assign(new Error('capacity temporarily exceeded'), { httpStatus: 429 }); };
+  const busy = await diagnosis(env, opts);
+  assert.equal(busy.status, 503);
+  const busyBody = await busy.json();
+  assert.equal(busyBody.error, 'enrollment_busy');
+  assert.match(busyBody.message, /当前识别人数较多/u);
+  assert.equal(busyBody.quotaCharged, false);
+  assert.equal(busyBody.remainingToday, 5);
+  env.AI.run = run;
+  const retry = await diagnosis(env, opts);
+  assert.equal(retry.status, 200);
+  assert.equal((await retry.json()).remainingToday, 4);
+});
+
+test('多小问保留全部题干、公式、手写作答及批改，仅一小问有红叉也按主考点判红', async t => {
+  const { env, responses, sqlite } = fixture(t);
+  const tail = '完整题干尾部保留公式 $x^2-3x≥0$';
+  const longStem = `${STEM}\n${'这里保留一整段原始材料。'.repeat(350)}${tail}`;
+  const parts = [
+    { questionNumber: '（1）', stemText: '证明 AB 垂直于 OB。', gradingStatus: 'correct', scoreSource: 'teacher', confidence: 0.93 },
+    { questionNumber: '（2）', stemText: '求证 AB 的长度。', gradingStatus: 'unclear', scoreSource: 'unknown', confidence: 0.65,
+      gradingMarks: ['red_cross'], gradingAnnotations: ['教师在第二小问写红叉。'], studentAnswer: '令 x² = 3。' },
+    { questionNumber: '（3）', stemText: '证明圆内接角大小。', gradingStatus: 'unclear', scoreSource: 'unknown', confidence: 0.61,
+      formulas: ['\\angle AOB=90^\\circ'], gradingMarks: ['blank'] }
+  ];
+  responses.push({ ...PHOTO, visibleQuestionNumbers: ['8', '21'], complete: true, items: [
+    { ...WRONG, questionNumber: '8', stemText: '试卷开头的课堂小题，请填写结果。', scoreSource: 'unknown' },
+    { questionNumber: '21', questionType: '解答题', stemText: longStem, topicHints: ['圆的切线性质'],
+      studentAnswer: '证明如下。'.repeat(650), gradingStatus: 'unclear', scoreSource: 'unknown', confidence: 0.72, subquestions: parts }
+  ] });
+  const response = await diagnosis(env, { focusQuestions: '第21题（2）' });
+  assert.equal(response.status, 200);
+  const report = await response.json();
+  assert.equal(report.items.length, 2);
+  assert.deepEqual(report.focusItemIds, [report.items[1].itemId]);
+  const item = report.items[1];
+  assert.equal(item.stemText, longStem);
+  assert.equal(item.studentAnswer, '证明如下。'.repeat(650));
+  assert.deepEqual(item.subquestions.map(part => part.stemText), parts.map(part => part.stemText));
+  assert.equal(item.subquestions[1].gradingAnnotations[0], '教师在第二小问写红叉。');
+  assert.equal(item.subquestions[1].studentAnswer, '令 x² = 3。');
+  assert.equal(item.subquestions[2].formulas[0], '\\angle AOB=90^\\circ');
+  const red = report.fourColorSummary.red.find(topic => topic.nodeId === NODE);
+  assert.ok(red);
+  assert.match(red.lossReasons.join(' '), /红叉.*空白/u);
+
+  const cookie = response.headers.get('Set-Cookie').split(';')[0];
+  sqlite.exec(`INSERT INTO manual_nodes(node_id,stage,subject_key,subject_label,node_level,title)
+    VALUES ('circle_section','junior','math','数学',2,'圆的性质');
+    UPDATE manual_nodes SET parent_id='circle_section' WHERE node_id='${NODE}' OR node_id='another_node_0';
+    UPDATE manual_nodes SET title='圆内接四边形性质' WHERE node_id='another_node_0';
+    DELETE FROM question_bank WHERE q_id IN ('practice_b','original');`);
+  const handout = await handleEnrollmentRequest(post(`${JUNIOR}${API}/trial-handout`, { diagId: report.diagId }, cookie), env);
+  assert.equal(handout.status, 200);
+  const target = (await handout.json()).trialHandout.topics.find(topic => topic.nodeId === NODE);
+  assert.deepEqual(target.questions.map(question => question.matchBasis), ['exact_topic', 'shared_section']);
+  assert.equal(target.questions[1].matchedNodeTitle, '圆内接四边形性质');
+  assert.equal(target.missingQuestionCount, 0);
 });
 
 test('短时 IP 限流在识图前拦截，保留当天试用余额', async t => {

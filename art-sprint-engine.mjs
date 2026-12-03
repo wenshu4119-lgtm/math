@@ -6,7 +6,7 @@ import { normalizeJuniorRelatedKnowledge } from './junior-math-catalog.mjs';
 import { buildJuniorMathPractical, isJuniorMathQuestion } from './junior-math-practical.mjs';
 import { buildEnglishPracticalDigest } from './gaokao-english-engine.mjs';
 import { buildChineseStudyDigest } from './chinese-study.mjs';
-import { buildJuniorStudyDigest } from './junior-study.mjs';
+import { buildJuniorStudyDigest, buildSeniorPhysicsStudyDigest } from './junior-study.mjs';
 import { isArtSprintQuestionUsable } from './question-quality-gate.mjs';
 import {
   estimateDefaultSubjectBaselines,
@@ -2180,8 +2180,8 @@ function buildMathNineDimensionDigest(study) {
 
 export function buildDeepStudyDigest(row) {
   if (!row) return null;
-  const junior = buildJuniorStudyDigest(row);
-  if (junior) return junior;
+  const structuredStudy = buildJuniorStudyDigest(row) || buildSeniorPhysicsStudyDigest(row);
+  if (structuredStudy) return structuredStudy;
   const chinese = buildChineseStudyDigest(row);
   if (chinese) return chinese;
   const sections = [];

@@ -3,6 +3,7 @@
   // 项目名必须与控制台现有项目一致，否则会新建一个项目、丢掉 mrxu.uk 的域名绑定。
   "name": "muddy-wildflower-44b9",
   "compatibility_date": "2024-09-23",
+  "compatibility_flags": ["enable_request_signal"],
   "main": "paper-worker.mjs",
   "workers_dev": true,
   "routes": [
@@ -14,7 +15,7 @@
   "assets": {
     "directory": "./",
     "binding": "ASSETS",
-    "run_worker_first": ["/", "/index.html", "/api/*", "/login", "/register", "/admin", "/admin/*", "/teacher", "/teacher/*", "/student", "/student/*", "/parent", "/parent/*"]
+    "run_worker_first": ["/", "/index.html", "/sw.js", "/exam-photo-diagnosis", "/api/*", "/login", "/register", "/admin", "/admin/*", "/teacher", "/teacher/*", "/student", "/student/*", "/parent", "/parent/*"]
   },
   "ai": { "binding": "AI" },
   "triggers": { "crons": ["5 * * * *"] },
@@ -34,7 +35,7 @@
   "vars": {
     "RBAC_STRICT_ACCOUNTS": "true",
     "PAPER_AI_ENABLED": "true",
-    "VISION_ARCHIVE_PHOTOS": "true",
+    "VISION_ARCHIVE_PHOTOS": "false",
     "AI_ROUTING_MODE": "openai_first",
     "OPENAI_ORG_ID": "org-LoIJLZn9d9NPeT1hQY38xplm",
     "OPENAI_PROJECT_ID": "proj_WnWOLyuILEFsPJzhaVnt5Mzs",

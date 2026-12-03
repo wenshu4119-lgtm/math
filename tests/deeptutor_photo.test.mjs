@@ -77,7 +77,7 @@ function mount(t, requestJson) {
 
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
-test('DeepTutor 只在明确标记待复核时等待编辑确认，再生成四段讲解和同源随堂题', async t => {
+test('DeepTutor 待复核识图等待编辑确认，再生成四段讲解和同源随堂题', async t => {
   const calls = [];
   let completeOcr;
   const ocr = new Promise(resolve => { completeOcr = resolve; });
@@ -126,9 +126,9 @@ test('DeepTutor 只在明确标记待复核时等待编辑确认，再生成四�
 
 for (const needsReview of [false, undefined]) {
   const description = needsReview === false ? '明确识别清晰' : '没有待复核标记';
-  test(`DeepTutor ${description}时自动发送识别结果`, async t => {
+  test(`DeepTutor ${description}时也允许核对并确认后提交`, async t => {
     const calls = [];
-    const { view, question, upload, choosePhoto } = mount(t, async (path, options) => {
+    const { root, view, question, upload, choosePhoto } = mount(t, async (path, options) => {
       calls.push([path, options.body]);
       if (path === OCR) {
         return { questionText: STEM, ...(needsReview === false ? { needsReview } : {}) };
@@ -136,6 +136,11 @@ for (const needsReview of [false, undefined]) {
       return { session: { sessionId: 'photo_session', stage: 'senior', subjectKey: 'math', messages: [] } };
     });
     choosePhoto();
+    await settle();
+    assert.deepEqual(calls, [[OCR, { imageDataUrl: JPEG, stage: 'senior', subjectKey: 'math' }]]);
+    assert.equal(question.value, STEM);
+    assert.match(root.textContent, /确认题干并解答/);
+    root.querySelectorAll('form')[0].dispatchEvent(new Event('submit', { cancelable: true }));
     await settle();
     assert.deepEqual(calls, [
       [OCR, { imageDataUrl: JPEG, stage: 'senior', subjectKey: 'math' }],

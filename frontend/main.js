@@ -612,6 +612,11 @@
     const api = window.MingshiV2Api;
     const receipt = registration.querySelector('[data-account-receipt]');
     const receiptValue = receipt.querySelector('textarea');
+    const adminEntry = /^\/admin\/?$/.test(location.pathname) ||
+      (location.pathname === '/login' && new URLSearchParams(location.search).get('role') === 'admin');
+    const adminDetails = adminEntry ? $('admin-access-login').content.firstElementChild.cloneNode(true) : null;
+    if (adminDetails) loginForm.after(adminDetails);
+    const loginButtons = [...login.querySelectorAll('form button[type=submit]')];
     let registrationComplete = false;
 
     function message(dialog, text) {
@@ -654,24 +659,31 @@
       void refreshSession({ goToWorkspace: true });
     });
 
-    loginForm.addEventListener('submit', async event => {
-      event.preventDefault();
-      const button = loginForm.querySelector('button[type=submit]');
-      if (button.disabled) return;
-      button.disabled = true;
-      message(login, '');
-      try {
-        const form = Object.fromEntries(new FormData(loginForm));
-        await api.login({ identifier: form.identifier.trim(), password: form.password });
-        session = api.getSessionAuth();
-        await claimIncomingDiagnosis();
-        loginForm.reset();
-        login.close();
-        await refreshSession({ goToWorkspace: true });
-      } catch (error) {
-        message(login, error.message || '暂时无法登录，请稍后重试。');
-      } finally { button.disabled = false; }
-    });
+    function bindLoginForm(form, authorize, failureMessage) {
+      form.addEventListener('submit', async event => {
+        event.preventDefault();
+        if (loginButtons.some(button => button.disabled)) return;
+        loginButtons.forEach(button => { button.disabled = true; });
+        message(login, '');
+        try {
+          await authorize(Object.fromEntries(new FormData(form)));
+          session = api.getSessionAuth();
+          await claimIncomingDiagnosis();
+          form.reset();
+          login.close();
+          await refreshSession({ goToWorkspace: true });
+        } catch (error) {
+          message(login, error.message || failureMessage);
+        } finally {
+          loginButtons.forEach(button => { button.disabled = false; });
+        }
+      });
+    }
+
+    bindLoginForm(loginForm, form => api.login({ identifier: form.identifier.trim(), password: form.password }), '暂时无法登录，请稍后重试。');
+    if (adminDetails) {
+      bindLoginForm(adminDetails.querySelector('form'), form => api.verifyAdminAccessCode(form.accessCode), '请核对管理员访问码后重试。');
+    }
 
     registerForm.addEventListener('submit', async event => {
       event.preventDefault();

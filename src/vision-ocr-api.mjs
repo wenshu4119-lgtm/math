@@ -1,4 +1,6 @@
 import { AiServiceError, createAiService } from '../ai-service.mjs';
+import { ensureAiTables } from '../ai-budget-store.mjs';
+import { CLOUDFLARE_MODELS } from '../ai-config.mjs';
 import {
   computeSimilarityScore, computeTextHash, normalizeFullTextForHash, retrieveTopKManualNodes, stripLeadingQuestionNo
 } from '../question-ingestor.mjs';
@@ -8,13 +10,14 @@ import { SUBJECT_ORDER } from '../manual-catalog.mjs';
 export const MAX_VISION_IMAGE_BYTES = 4 * 1024 * 1024;
 export const MAX_EXAM_IMAGE_BYTES = 10 * 1024 * 1024;
 
-const MAX_PAGE_ITEMS = 35;
 const MAX_DIAGRAM_FEATURES = 8;
 const ARCHIVE_PREFIX = 'vision/exam/v1/';
 const ARCHIVE_KEY = /^vision\/exam\/v1\/[A-Za-z0-9_-]{12,96}\/[0-2]-[a-f\d-]{36}\.bin$/;
 const ENCODER = new TextEncoder();
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const GRADING_STATUSES = ['correct', 'partial', 'incorrect', 'unclear'];
+const LOSS_MARKS = ['red_cross', 'blank', 'correction', 'deduction'];
+const CONSTRUCTED_TYPES = /解答|简答|综合|计算|实验|证明|作图|论述|阅读|作文|大题|constructed|essay/iu;
 const DIAGRAM_TYPES = ['geometry', 'circuit', 'flowchart', 'graph', 'other'];
 const ENGLISH_AUDIO = /听\s*力|听说考试|听录音|听对话|听下面|\blistening\s+(?:test|comprehension|practice|exercise|section)\b|\blisten\s+to\s+(?:the|an?)\s+(?:following\s+)?(?:recording|dialogue|conversation|audio)\b/i;
 const TITLE_SEGMENTER = new Intl.Segmenter('zh', { granularity: 'word' });
@@ -141,7 +144,7 @@ function asText(value, max = 160) {
     .trim().slice(0, max);
 }
 
-function asTextList(values, maxItems, maxLength) {
+function asTextList(values, maxItems = Infinity, maxLength = Infinity) {
   return Array.isArray(values) ? values.slice(0, maxItems).map(value => asText(value, maxLength)).filter(Boolean) : [];
 }
 
@@ -160,45 +163,80 @@ function parseModelJson(text, out) {
   }
 }
 
-function normalizeExamItem(value) {
-  const stemText = asText(value?.stemText, 3500);
-  const label = typeof value?.questionNumber === 'number' ? String(value.questionNumber) : value?.questionNumber;
-  const questionNumber = asText(label, 24);
-  if (!stemText && !questionNumber) return null;
+function examText(value) { return asText(value, Infinity); }
+
+function normalizeExamGrading(value) {
   const maxScore = asScore(value.maxScore);
   const visibleMax = maxScore > 0 ? maxScore : null;
-  let earnedScore = visibleMax == null ? null : asScore(value.earnedScore, visibleMax);
+  const earnedScore = visibleMax == null ? asScore(value.earnedScore) : asScore(value.earnedScore, visibleMax);
   let gradingStatus = GRADING_STATUSES.includes(value.gradingStatus) ? value.gradingStatus : 'unclear';
   let scoreSource = ['teacher', 'ai'].includes(value.scoreSource) ? value.scoreSource : 'unknown';
   const confidence = asScore(value.confidence, 1) ?? 0;
-  if (scoreSource === 'unknown' || confidence < 0.55) gradingStatus = 'unclear';
-  if (gradingStatus === 'unclear') {
-    earnedScore = null;
+  const gradingMarks = asTextList(value.gradingMarks);
+  const gradingAnnotations = asTextList(value.gradingAnnotations);
+  const hasLossEvidence = gradingMarks.some(mark => LOSS_MARKS.includes(mark)) ||
+    /红(?:色|笔)?(?:叉|[×✗✘])|红(?:色|笔)[^\n]{0,6}打叉|未作答|未答|空白|留白|涂改|划改|扣\s*[\d一二三四五六七八九十]+\s*分/u.test(gradingAnnotations.join('\n')) ||
+    (visibleMax != null && earnedScore != null && earnedScore < visibleMax) ||
+    (scoreSource !== 'unknown' && ['incorrect', 'partial'].includes(gradingStatus));
+  if (scoreSource === 'unknown' || confidence < 0.55) {
+    gradingStatus = 'unclear';
     scoreSource = 'unknown';
-  } else if (earnedScore != null) {
+  } else if (earnedScore != null && visibleMax != null) {
     gradingStatus = earnedScore === visibleMax ? 'correct' : earnedScore === 0 ? 'incorrect' : 'partial';
   }
   return {
-    questionNumber, stemText, options: asTextList(value.options, 8, 400),
-    studentAnswer: asText(value.studentAnswer, 3000),
-    gradingStatus, maxScore: visibleMax, earnedScore, scoreSource, confidence,
-    lossReasons: ['partial', 'incorrect'].includes(gradingStatus) ? asTextList(value.lossReasons, 4, 180) : [],
-    topicHints: asTextList(value.topicHints, 4, 75),
-    needsReview: value.needsReview !== false || scoreSource !== 'teacher' || confidence < 0.8 || !stemText
+    studentAnswer: examText(value.studentAnswer), gradingStatus, maxScore: visibleMax, earnedScore, scoreSource, confidence,
+    gradingMarks, gradingAnnotations, lossReasons: asTextList(value.lossReasons), hasLossEvidence,
+    needsReview: value.needsReview !== false || scoreSource !== 'teacher' || confidence < 0.8
   };
 }
 
+function examDiagramFeatures(values) {
+  if (!Array.isArray(values)) return [];
+  return values.flatMap(feature => {
+    const description = examText(typeof feature === 'string' ? feature : feature?.description);
+    return description ? [{ type: DIAGRAM_TYPES.includes(feature?.type) ? feature.type : 'other', description }] : [];
+  });
+}
+
+function normalizeExamItem(value, asSubquestion = false) {
+  const stemText = examText(value?.stemText);
+  const label = typeof value?.questionNumber === 'number' ? String(value.questionNumber) : value?.questionNumber;
+  const questionNumber = examText(label);
+  if (!stemText && !questionNumber) return null;
+  const subquestions = !asSubquestion && Array.isArray(value.subquestions)
+    ? value.subquestions.map(part => normalizeExamItem(part, true)) : [];
+  if (subquestions.includes(null)) return null;
+  const questionType = examText(value.questionType);
+  const options = asTextList(value.options);
+  const isConstructedResponse = asSubquestion || subquestions.length > 0 || Boolean(multipartNumber({ questionNumber })) ||
+    (!options.length && CONSTRUCTED_TYPES.test(questionType)) ||
+    (!options.length && /[（(]\s*[12]\s*[)）][\s\S]*[（(]\s*[23]\s*[)）]/u.test(stemText));
+  const grading = normalizeExamGrading(value);
+  return { questionNumber, questionType, stemText, options, ...grading, subquestions,
+    isConstructedResponse, hasLossEvidence: grading.hasLossEvidence || subquestions.some(part => part.hasLossEvidence),
+    formulas: asTextList(value.formulas), diagramFeatures: examDiagramFeatures(value.diagramFeatures),
+    topicHints: asTextList(value.topicHints), needsReview: grading.needsReview || !stemText };
+}
+
 function validateExamPage(text, out) {
+  const providerLimit = CLOUDFLARE_MODELS[out?.model]?.maxOutputTokens || 16384;
   const data = parseModelJson(text, out);
-  if (!Array.isArray(data?.items) || data.items.length > MAX_PAGE_ITEMS) {
+  if (data?.isExam === false || data?.unreadable === true) return { ok: true, value: { items: [] } };
+  if (!Array.isArray(data?.items) || data.complete === false || out?.usage?.outputTokens >= providerLimit) {
     return { ok: false, reasons: ['试卷识图没有返回完整的题目列表'] };
   }
-  const items = data.items.map(normalizeExamItem);
+  const items = data.items.map(item => normalizeExamItem(item));
   if (items.some(item => !item)) return { ok: false, reasons: ['识图题目缺少题号和题干'] };
+  if (Array.isArray(data.visibleQuestionNumbers)) {
+    const visible = data.visibleQuestionNumbers.map(label => String(label).normalize('NFKC').trim());
+    const transcribed = new Set(items.map(item => item.questionNumber.normalize('NFKC')));
+    if (visible.some(label => !transcribed.has(label))) return { ok: false, reasons: ['有可见题号尚未完整转写'] };
+  }
   const scope = data.detectedStage === 'junior' || data.detectedStage === 'senior' ? data.detectedStage : '';
   const subject = Object.values(SUBJECT_ORDER).flat().some(({ key }) => key === data.detectedSubjectKey) ? data.detectedSubjectKey : '';
   return { ok: true, value: {
-    items: data.isExam === false || data.unreadable === true ? [] : items,
+    items,
     stage: scope,
     subjectKey: subject,
     scopeConfidence: asScore(data.scopeConfidence, 1) ?? 0
@@ -232,11 +270,11 @@ const COMMON_PROMPT = '你是中文考试卷面图像识别器。把照片内容
   '排除姓名、准考证号、学校、班级、座位号、联系方式及水印。无法辨认的片段用［无法辨认］，不要猜测文字、数值、图形关系。只输出一个 JSON 对象。';
 
 const EXAM_PROMPT = COMMON_PROMPT + `
-识别这一页可见的每道题和独立给分小题，按卷面顺序输出，重点读取学生手写步骤、教师评分和红笔批注。小题题号带上大题编号。题干保留必要材料、公式和图形条件。选项按顺序放在 options，去除选项字母标签。不要把大题总分和其各小题分数同时计入。
-逐字转写卷面印刷原文，保留题目条件和小问顺序。若只标有整道大题的总分或对错，把共同题干及各小问放在同一项，用大题编号；只有可辨认各小问的独立批改情况时才拆分小问。
-JSON: {"isExam":true,"unreadable":false,"detectedStage":"junior|senior|","detectedSubjectKey":"cn|math|en|phys|chem|bio|politics|hist|geo|","scopeConfidence":0.9,"items":[{"questionNumber":"21(1)","stemText":"印刷题干","options":[],"studentAnswer":"学生原作答","gradingStatus":"correct|partial|incorrect|unclear","maxScore":null,"earnedScore":null,"scoreSource":"teacher|ai|unknown","lossReasons":["具体丢分原因"],"topicHints":["细粒度考点名称"],"confidence":0.9,"needsReview":true}]}
-根据照片实际内容判断科目和学段，即使与提示不一致；无法判断时留空并降低 scopeConfidence。非试卷、照片模糊、没有可识别的题目时返回空 items，标记 isExam=false 或 unreadable=true。不要转写姓名、准考证号、校名或联系方式。英语图片只转写笔试题。
-teacher 仅表示确实看见教师的评分、对错标记或批注。没有教师标记时，可根据题干和清晰答案作保守判断，标记 ai；不要推定试卷题目分值。无法评价时用 unclear、unknown 和 null。lossReasons 是具体错误或缺失步骤，避免打印标准答案、详细解析和教材页码。每题尽量简洁。没有可识别题目时返回 {"items":[]}。`;
+先在 visibleQuestionNumbers 列出画面里所有应转写的大题编号，再按卷面顺序逐字转写每道题，包含共用材料、完整题干、全部选项、所有数字与公式符号、单位、图中标注，以及学生的手写作答和批改痕迹。禁止概括、缩写、跳题、跳小问。公式可用 LaTeX，正确转义反斜杠。图形关系只记录明确可见的条件，不推断。选项按原顺序列出。
+含多小问的大题保留大题编号和共用题干，每个小问按卷面顺序写入 subquestions，独立逐字记录题干、手写步骤、教师批注与实际分值，无独立评语也必须保留小问题干。不要用小问分值推定大题总分。gradingAnnotations 转写批注原文并描述可见标记，gradingMarks 记录确实可见的 red_cross（红叉）、blank（可见作答区明确空白）、correction（涂改）、deduction（明确扣分）；照片未覆盖作答区不能标为 blank。
+JSON: {"isExam":true,"unreadable":false,"complete":true,"detectedStage":"junior|senior|","detectedSubjectKey":"cn|math|en|phys|chem|bio|politics|hist|geo|","scopeConfidence":0.9,"visibleQuestionNumbers":["21"],"items":[{"questionNumber":"21","questionType":"解答题","stemText":"共用印刷题干","options":[],"formulas":[],"diagramFeatures":[],"studentAnswer":"手写原文","gradingAnnotations":[],"gradingMarks":[],"gradingStatus":"correct|partial|incorrect|unclear","maxScore":null,"earnedScore":null,"scoreSource":"teacher|ai|unknown","lossReasons":[],"topicHints":["细粒度主考点"],"confidence":0.9,"needsReview":true,"subquestions":[{"questionNumber":"(1)","stemText":"完整小问题干","studentAnswer":"手写原文","gradingAnnotations":[],"gradingMarks":[],"gradingStatus":"unclear","maxScore":null,"earnedScore":null,"scoreSource":"unknown","lossReasons":[],"confidence":0.9}]}]}
+根据照片实际内容判断学科和学段，无法判断时留空并降低 scopeConfidence。照片反光、模糊导致无法识读题目时标记 unreadable=true；非试卷标记 isExam=false；若未能转写全部可读内容，标记 complete=false。英语图片只转写笔试题。
+teacher 只表示确实看见教师评分或批改，没有教师标记时可根据清晰题干和答案保守判断为 ai。无需推算分值。无法评价时用 unclear、unknown 和 null。lossReasons 只写实际失分原因。`;
 
 const TUTOR_PROMPT = COMMON_PROMPT + `
 只识别一题，关联小问仍是同一道题。转写印刷材料、题干、选项、单位和符号，状态不清时 needsReview=true。公式按原题写成 LaTeX 字符串，正确转义反斜杠；图形特征只描述画面中明确可见的标注和关系，包括几何点线角、元件连接、流程方框箭头、坐标轴等，图示关系不得反推猜测。不要解答或改写题意。
@@ -255,7 +293,7 @@ async function runVision(service, image, { mode, stage, subjectKey, gradeLevel, 
       images: [imageDataUrl(image)],
       temperature: 0,
       jsonMode: true,
-      maxOutputTokens: tutor ? 2300 : 7600,
+      maxOutputTokens: tutor ? 2300 : 16384,
       validateFn: tutor ? validateTutorQuestion : validateExamPage,
       cacheScope: 'private',
       payloadSummary: { stage, subjectKey, imageCount: 1, mode },
@@ -263,7 +301,16 @@ async function runVision(service, image, { mode, stage, subjectKey, gradeLevel, 
     });
     return result.value;
   } catch (error) {
-    if (error instanceof AiServiceError) fail(error.httpStatus, error.code, error.userMessage);
+    if (error instanceof AiServiceError) {
+      if (!tutor) {
+        const codes = [error.code, ...(error.attempts || []).map(attempt => attempt.code)].join(' ');
+        if (/timeout|request_cancelled/.test(codes)) fail(504, 'recognition_timeout', '网络波动或识图超时，请再试一次。');
+        if (/network/.test(codes)) fail(502, 'recognition_network', '网络波动或识图超时，请再试一次。');
+        if (/busy|rate_limit|quota|unavailable|auth/.test(codes)) fail(503, 'enrollment_busy', '当前识别人数较多，请稍后再试。');
+        fail(502, 'recognition_network', '完整识别暂未完成，请再试一次。');
+      }
+      fail(error.httpStatus, error.code, error.userMessage);
+    }
     throw error;
   }
 }
@@ -293,17 +340,52 @@ function distinctItems(pages) {
   const seen = new Map();
   for (const [imageIndex, page] of pages.entries()) {
     for (const [index, item] of page.entries()) {
-      const text = normalizeFullTextForHash([item.stemText, ...item.options].join('\n'));
+      const text = JSON.stringify([ocrTextKey(item.stemText), item.options.map(ocrTextKey)]);
       const itemId = `p${imageIndex + 1}-q${index + 1}`;
-      const key = text.length >= 12 ? `${item.questionNumber}\n${text}` : itemId;
+      const key = item.stemText && item.questionNumber ? `${ocrTextKey(item.questionNumber)}\n${text}` : itemId;
       const previous = seen.get(key);
-      if (!previous || (previous.scoreSource !== 'teacher' && item.scoreSource === 'teacher') ||
-          (previous.scoreSource === item.scoreSource && item.confidence > previous.confidence)) {
-        seen.set(key, { ...item, itemId, imageIndex });
-      }
+      const current = { ...item, itemId, imageIndex, imageIndexes: [imageIndex] };
+      seen.set(key, previous ? mergeExamItem(previous, current) : current);
     }
   }
   return [...seen.values()];
+}
+
+function ocrTextKey(value) {
+  return value.normalize('NFC').replace(/[！-～]/gu, character => String.fromCharCode(character.charCodeAt(0) - 0xFEE0))
+    .replace(/−/gu, '-').replace(/\s+/gu, ' ').trim()
+    .replace(/(?<=\p{Script=Han}) (?=\p{Script=Han})/gu, '');
+}
+
+function mergeExamItem(first, next) {
+  const preferNext = first.scoreSource !== next.scoreSource ? next.scoreSource === 'teacher' : next.confidence > first.confidence;
+  const best = preferNext ? next : first;
+  const other = preferNext ? first : next;
+  const parts = new Map();
+  for (const part of [...first.subquestions, ...next.subquestions]) {
+    const label = ocrTextKey(part.questionNumber).replace(/\s/g, '');
+    const key = JSON.stringify([label, ocrTextKey(part.stemText), part.options.map(ocrTextKey)]);
+    parts.set(key, parts.has(key) ? mergeExamItem(parts.get(key), part) : part);
+  }
+  const features = new Map([...first.diagramFeatures, ...next.diagramFeatures]
+    .map(feature => [JSON.stringify(feature), feature]));
+  return { ...best, itemId: first.itemId, imageIndex: first.imageIndex,
+    imageIndexes: [...new Set([...(first.imageIndexes || []), ...(next.imageIndexes || [])])],
+    stemText: best.stemText.length >= other.stemText.length ? best.stemText : other.stemText,
+    studentAnswer: distinctText(first.studentAnswer, next.studentAnswer),
+    gradingAnnotations: uniqueStrings([...first.gradingAnnotations, ...next.gradingAnnotations]),
+    gradingMarks: uniqueStrings([...first.gradingMarks, ...next.gradingMarks]),
+    formulas: uniqueStrings([...first.formulas, ...next.formulas]), diagramFeatures: [...features.values()],
+    topicHints: uniqueStrings([...first.topicHints, ...next.topicHints]),
+    lossReasons: uniqueStrings([...first.lossReasons, ...next.lossReasons]),
+    hasLossEvidence: first.hasLossEvidence || next.hasLossEvidence,
+    isConstructedResponse: first.isConstructedResponse || next.isConstructedResponse, subquestions: [...parts.values()] };
+}
+
+function distinctText(first, next) {
+  if (!next || first.includes(next)) return first;
+  if (!first || next.includes(first)) return next;
+  return `${first}\n\n${next}`;
 }
 
 function uniqueStrings(values) {
@@ -329,6 +411,13 @@ function numericTokens(text) {
     .match(/[+-]?\s*\d+(?:\.\d+)?/g) || []).map(value => value.replace(/\s/g, '')).join(',');
 }
 
+function comparisonOperators(text) {
+  return (ocrTextKey(text).replace(/\\(?:leq?|geq?|neq|ne|lt|gt)\b|[≤≥≠]|(?:<=|>=|!=)|[<>]/gu, token => ({
+    '\\leq': '≤', '\\le': '≤', '<=': '≤', '\\geq': '≥', '\\ge': '≥', '>=': '≥',
+    '\\neq': '≠', '\\ne': '≠', '!=': '≠', '\\lt': '<', '\\gt': '>'
+  })[token] || token).match(/[<>≤≥≠]/gu) || []).join('');
+}
+
 function comparableOptions(options) {
   return options.map(value => normalizeFullTextForHash(String(value).replace(/^[A-H][.、:：)）]\s*/i, ''))).join('\n');
 }
@@ -342,11 +431,13 @@ function rowOptions(raw) {
 }
 
 function qualifiedQuestion(item, candidates) {
-  const original = normalizeFullTextForHash(item.stemText);
+  const stem = fullExamStem(item);
+  const original = normalizeFullTextForHash(stem);
   if (original.length < 10 || original.includes('无法辨认')) return null;
-  const numeric = numericTokens(item.stemText);
+  const numeric = numericTokens(stem);
   const options = comparableOptions(item.options);
-  const eligible = candidates.filter(row => numericTokens(row.stem_text) === numeric &&
+  const operators = comparisonOperators(stem);
+  const eligible = candidates.filter(row => numericTokens(row.stem_text) === numeric && comparisonOperators(row.stem_text) === operators &&
     (!options || !row.normalizedOptions || options === row.normalizedOptions));
   const exact = eligible.filter(row => row.normalizedStem === original);
   if (exact.length === 1) return exact[0];
@@ -357,6 +448,14 @@ function qualifiedQuestion(item, candidates) {
     .filter(match => match.score >= 0.88).sort((a, b) => b.score - a.score);
   return matches[0]?.score >= 0.93 && matches[0].score - (matches[1]?.score || 0) >= 0.045
     ? matches[0].row : null;
+}
+
+function fullExamStem(item) {
+  return [item.stemText, ...item.subquestions.map(part => {
+    const label = part.questionNumber;
+    if (!label || part.stemText.startsWith(label) || item.stemText.includes(part.stemText)) return part.stemText;
+    return `${label} ${part.stemText}`;
+  }).filter(stem => stem && !item.stemText.includes(stem))].filter(Boolean).join('\n');
 }
 
 function multipartNumber(item) {
@@ -392,7 +491,7 @@ async function lookupMultipartQuestions(db, items, stage, subjectKey) {
   const { results = [] } = await db.prepare(`WITH probes AS (
     SELECT json_extract(value, '$.number') AS number, json_extract(value, '$.part') AS part,
       json_extract(value, '$.anchor') AS anchor FROM json_each(?3)
-  ) SELECT q.q_id, q.manual_node_id, q.stem_text, probes.number, count(DISTINCT probes.part) AS matched_parts
+  ) SELECT q.q_id, q.manual_node_id, q.question_type, q.stem_text, probes.number, count(DISTINCT probes.part) AS matched_parts
     FROM question_bank q JOIN probes ON instr(q.stem_text, probes.anchor) > 0
     WHERE q.stage = ?1 AND q.subject_key = ?2 AND COALESCE(q.is_variant, 0) = 0 AND ${QBANK_USABLE_SQL}
     GROUP BY q.q_id, probes.number HAVING matched_parts >= 2
@@ -410,7 +509,7 @@ async function lookupMultipartQuestions(db, items, stage, subjectKey) {
 }
 
 function matchNode(item, nodes, nodeByTitle, candidates) {
-  const titleMatches = uniqueStrings(item.topicHints.map(normalizeFullTextForHash)
+  const titleMatches = uniqueStrings([...item.topicHints, ...item.subquestions.flatMap(part => part.topicHints)].map(normalizeFullTextForHash)
     .filter(title => title.length >= 4)
     .flatMap(title => nodeByTitle.get(title)?.length === 1 ? [nodeByTitle.get(title)[0].node_id] : []));
   const strong = candidates.filter(candidate => candidate.score >= 12 && nodes.has(candidate.nodeId));
@@ -418,7 +517,7 @@ function matchNode(item, nodes, nodeByTitle, candidates) {
   if (titleMatches.length === 1 && item.confidence >= 0.7) {
     const chosen = nodes.get(titleMatches[0]);
     const title = normalizeFullTextForHash(chosen.title);
-    const stem = normalizeFullTextForHash(item.stemText);
+    const stem = normalizeFullTextForHash(fullExamStem(item));
     const foundTerms = uniqueStrings([...TITLE_SEGMENTER.segment(chosen.title)]
       .filter(term => term.isWordLike && !TITLE_STOP_WORDS.has(term.segment))
       .map(term => normalizeFullTextForHash(term.segment))
@@ -429,6 +528,10 @@ function matchNode(item, nodes, nodeByTitle, candidates) {
       return chosen;
     }
   }
+  if (item.isConstructedResponse && item.hasLossEvidence) {
+    if (titleMatches.length === 1) return nodes.get(titleMatches[0]);
+    return nodes.get(candidates.find(candidate => candidate.score > 0 && nodes.has(candidate.nodeId))?.nodeId) || null;
+  }
   return null;
 }
 
@@ -438,20 +541,21 @@ async function matchExamItems(db, items, stage, subjectKey) {
   const nodes = new Map(nodeRows.map(row => [row.node_id, row]));
   const nodesByTitle = groupBy(nodeRows.map(row => ({ ...row, key: normalizeFullTextForHash(row.title) })), 'key');
   const matches = items.map(item => {
-    const candidates = item.stemText ? retrieveTopKManualNodes(stage, subjectKey, {
-      stem: item.stemText, options: item.options, scope: item.topicHints.join(' ')
+    const stem = fullExamStem(item);
+    const candidates = stem ? retrieveTopKManualNodes(stage, subjectKey, {
+      stem, options: item.options, scope: [...item.topicHints, ...item.subquestions.flatMap(part => part.topicHints)].join(' ')
     }, 5) : [];
     const guessedNode = matchNode(item, nodes, nodesByTitle, candidates);
     return { item, candidates, guessedNode };
   });
   const exactRows = [];
   const nearbyRows = [];
-  const stems = uniqueStrings(items.filter(item => item.stemText.length >= 10).map(item => item.stemText));
+  const stems = uniqueStrings(items.map(fullExamStem).filter(stem => stem.length >= 10));
   const candidateIds = uniqueStrings(matches.flatMap(({ candidates, guessedNode }) => [
     guessedNode?.node_id, ...candidates.filter(candidate => candidate.score >= 9 && nodes.has(candidate.nodeId))
       .slice(0, 3).map(candidate => candidate.nodeId)
   ]));
-  const select = 'SELECT q.q_id,q.manual_node_id,q.stem_text,q.options_json FROM question_bank q';
+  const select = 'SELECT q.q_id,q.manual_node_id,q.question_type,q.stem_text,q.options_json FROM question_bank q';
   const filters = `q.stage = ? AND q.subject_key = ? AND ${QBANK_USABLE_SQL}`;
   for (let offset = 0; offset < stems.length; offset += 40) {
     const chunk = stems.slice(offset, offset + 40);
@@ -463,8 +567,8 @@ async function matchExamItems(db, items, stage, subjectKey) {
   }
   for (let offset = 0; offset < candidateIds.length; offset += 80) {
     const chunk = candidateIds.slice(offset, offset + 80);
-    const { results = [] } = await db.prepare(`SELECT q_id,manual_node_id,stem_text,options_json FROM (
-      SELECT q.q_id,q.manual_node_id,q.stem_text,q.options_json,ROW_NUMBER() OVER (
+    const { results = [] } = await db.prepare(`SELECT q_id,manual_node_id,question_type,stem_text,options_json FROM (
+      SELECT q.q_id,q.manual_node_id,q.question_type,q.stem_text,q.options_json,ROW_NUMBER() OVER (
         PARTITION BY q.manual_node_id ORDER BY q.review_status='approved' DESC, q.q_id) AS within_node
       FROM question_bank q WHERE ${filters} AND q.manual_node_id IN (${placeholders(chunk)})
     ) WHERE within_node <= 45`).bind(stage, subjectKey, ...chunk).all();
@@ -475,7 +579,7 @@ async function matchExamItems(db, items, stage, subjectKey) {
   const exactByStem = groupBy(exactRows.map(normalizeRow), 'normalizedStem');
   const nearbyByNode = groupBy(nearbyRows.map(normalizeRow), 'manual_node_id');
   const matched = matches.map(({ item, candidates, guessedNode }) => {
-    const exact = exactByStem.get(normalizeFullTextForHash(item.stemText)) || [];
+    const exact = exactByStem.get(normalizeFullTextForHash(fullExamStem(item))) || [];
     const nearby = uniqueStrings([guessedNode?.node_id, ...candidates.map(candidate => candidate.nodeId)])
       .flatMap(nodeId => nearbyByNode.get(nodeId) || []);
     const possible = [...new Map([...exact, ...nearby].map(row => [row.q_id, row])).values()];
@@ -483,11 +587,12 @@ async function matchExamItems(db, items, stage, subjectKey) {
   });
   const multipart = await lookupMultipartQuestions(db, matched.filter(match => !match.question).map(match => match.item), stage, subjectKey);
   return matched.map(({ item, guessedNode, question: exactQuestion }) => {
-    const { topicHints, ...fields } = item;
     const question = exactQuestion || multipart.get(item.itemId);
+    const questionType = item.questionType || question?.question_type || '';
     const node = nodes.get(question?.manual_node_id) ||
-      (item.confidence >= 0.55 ? guessedNode : null);
-    return { ...fields, questionId: question?.q_id || null, nodeId: node?.node_id || null,
+      (item.confidence >= 0.55 || item.isConstructedResponse && item.hasLossEvidence ? guessedNode : null);
+    return { ...item, questionType, questionId: question?.q_id || null, nodeId: node?.node_id || null,
+      isConstructedResponse: item.isConstructedResponse || (!item.options.length && CONSTRUCTED_TYPES.test(questionType)),
       nodeTitle: node?.title || null, needsReview: item.needsReview || !node };
   });
 }
@@ -543,11 +648,17 @@ export async function recognizeExamPhotos({
   if (!env.DB) fail(503, 'd1_not_configured', '题库暂时无法读取。');
   const normalized = await validateVisionImages(images);
   const service = visionService(env);
-  const cipher = archive ? await archiveCipher(env) : null;
-  const pages = [];
-  for (const image of normalized) {
-    signal?.throwIfAborted();
-    pages.push(await runVision(service, image, { mode: 'exam', stage, subjectKey, gradeLevel, signal }));
+  const [cipher] = await Promise.all([archive ? archiveCipher(env) : null, ensureAiTables(env.DB)]);
+  signal?.throwIfAborted();
+  const pageAbort = new AbortController();
+  const visionSignal = signal ? AbortSignal.any([signal, pageAbort.signal]) : pageAbort.signal;
+  let pages;
+  try {
+    pages = await Promise.all(normalized.map(image =>
+      runVision(service, image, { mode: 'exam', stage, subjectKey, gradeLevel, signal: visionSignal })));
+  } catch (error) {
+    pageAbort.abort();
+    throw error;
   }
   const scopedPages = pages.filter(page => page.items.length && page.scopeConfidence >= 0.85);
   const stages = new Set(scopedPages.map(page => page.stage).filter(Boolean));
@@ -560,13 +671,13 @@ export async function recognizeExamPhotos({
     fail(422, 'exam_scope_mismatch', '识别出的科目超出当前招生端范围，请更换站点或上传本学段试卷。');
   }
   validateScope(stage, detectedSubjectKey);
-  const readable = pages.map(page => page.items.filter(item => item.stemText.length >= 4 &&
-    (detectedSubjectKey !== 'en' || !ENGLISH_AUDIO.test(item.stemText))));
+  const readable = pages.map(page => page.items.filter(item =>
+    detectedSubjectKey !== 'en' || !ENGLISH_AUDIO.test(fullExamStem(item))));
   const identified = distinctItems(readable);
-  if (!identified.length) fail(422, 'unreadable_image', '未识别到有效题目，请重新拍摄清晰的试卷。');
+  if (!identified.length) fail(422, 'unreadable_image', '画面可能反光或模糊，无法看清字迹。请换个角度重拍后再试。');
   const items = await matchExamItems(env.DB, identified, stage, detectedSubjectKey);
   signal?.throwIfAborted();
   const imageKeys = cipher ? await archivePhotos(env, diagId, cipher, normalized) : [];
-  const unreadableImageIndexes = readable.flatMap((items, index) => items.length ? [] : [index]);
+  const unreadableImageIndexes = pages.flatMap((page, index) => page.items.some(item => fullExamStem(item)) ? [] : [index]);
   return { items, imageKeys, unreadableImageIndexes, subjectKey: detectedSubjectKey };
 }

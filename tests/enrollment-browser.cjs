@@ -22,6 +22,14 @@ const payload = {
     { stemText:'计算 $x^2$', answerText:'5 分', explanation:{ format:'four_plus_two', sections:[{ heading:'读题', body:'先画图' }], review:[{ heading:'复核', body:'检查单位' }] }, diagramSvg, solutionDiagramSvg:diagramSvg }
   ]}]}
 };
+const diagId = 'diag_' + 'a'.repeat(32);
+const recognizedItems = [{ itemId:'choice-21', questionNumber: '21', stemText: '完整解答题。\n证明 $x^2+y^2=z^2$ 并说明各边之间的关系。',
+  studentAnswer: '手写：先作辅助线并标记 D', gradingMarks: ['red_cross'], gradingAnnotations: ['红笔批注：依据不足'],
+  subquestions: [
+    { questionNumber: '(1)', stemText: '求第一问的长度。', studentAnswer: '手写：第一问作答完整' },
+    { questionNumber: '(2)', stemText: '证明第二问的关系。', gradingAnnotations: ['第二问勾掉一步'] },
+    { questionNumber: '(3)', stemText: '讨论第三问的所有情况。', gradingMarks: ['blank'] }
+  ] }];
 (async () => {
  const { serveEnrollmentPage } = await import('../src/enrollment-page.mjs');
  const browser = await chromium.launch({ executablePath: process.env.ENROLLMENT_CHROMIUM_PATH, args: ['--disable-gpu'] });
@@ -32,11 +40,23 @@ const payload = {
   page.on('pageerror', error => errors.push(error.message));
   let focus;
   let files;
+  const attempts = [];
+  const trialRequests = [];
+  let endFirstDiagnosis;
+  const firstDiagnosis = new Promise(resolve => { endFirstDiagnosis = resolve; });
+  let endHandout;
+  const pendingHandout = new Promise(resolve => { endHandout = resolve; });
   await context.route('**/*', async route => {
     const request = route.request();
     const url = new URL(request.url());
-    if (!url.hostname.endsWith('.mrxu.uk')) return route.abort();
-    if (url.pathname === '/') {
+    if (url.hostname !== 'mrxu.uk' && !url.hostname.endsWith('.mrxu.uk')) return route.abort();
+    if (url.pathname === '/_browser-deeptutor-fixture') {
+      return route.fulfill({ contentType: 'text/html; charset=UTF-8', body: `<!doctype html><div id="workspace"></div>
+        <script type="module">import { mountDeepTutorQA } from '/public/modules/deeptutor-qa.js';
+        mountDeepTutorQA(document.getElementById('workspace'), { context:{ stage:'senior', subjectKey:'math', paperTrack:'art' },
+          api:{ requestJson:async () => ({sessions:[]}) } });</script>` });
+    }
+    if (['/', '/exam-photo-diagnosis'].includes(url.pathname)) {
       const body = await serveEnrollmentPage(new Request(request.url()), { ASSETS:{ fetch:() => new Response(template) } });
       return route.fulfill({ contentType:'text/html; charset=UTF-8', body:await body.text() });
     }
@@ -46,8 +66,24 @@ const payload = {
       const body = request.postDataBuffer();
       const parts = await new Response(body, { headers:{ 'content-type':request.headers()['content-type'] } }).formData();
       focus = parts.get('focusQuestions');
-      files = parts.getAll('images').map(file => ({ type:file.type, size:file.size }));
-      return route.fulfill({ json: { ...payload, sample:false, diagId:'diag_test' } });
+      files = await Promise.all(parts.getAll('images').map(async file => ({
+        type:file.type, size:file.size, bytes:Buffer.from(await file.arrayBuffer())
+      })));
+      attempts.push({ id:parts.get('requestId'), files });
+      if (attempts.length === 1) {
+        await firstDiagnosis;
+        return route.fulfill({ status:504, json:{ ok:false, error:'recognition_timeout', message:'504 backend stack', quotaCharged:false, remainingToday:5 } });
+      }
+      if (attempts.length === 2) return route.fulfill({ status:422, json:{ ok:false, error:'unreadable_image', quotaCharged:false, remainingToday:5 } });
+      if (attempts.length === 3) return route.abort('failed');
+      if (attempts.length === 4) return route.fulfill({ status:503, json:{ ok:false, error:'enrollment_busy', quotaCharged:false, remainingToday:5 } });
+      const { trialHandout, docxUrl, ...diagnosis } = payload;
+      return route.fulfill({ json: { ...diagnosis, sample:false, diagId, recognizedItems, focusItemIds:['choice-21'] } });
+    }
+    if (url.pathname.endsWith('/trial-handout')) {
+      trialRequests.push(request.postDataJSON());
+      await pendingHandout;
+      return route.fulfill({ json: { ok:true, diagId, trialHandout:payload.trialHandout, docxUrl:`/api/public/enrollment/handout?diagId=${diagId}` } });
     }
     if (url.pathname.startsWith('/public/') || url.pathname === '/favicon.svg') {
       return route.fulfill({ path: '.' + url.pathname });
@@ -97,12 +133,71 @@ const payload = {
     { name:'camera1.png', mimeType:'image/png', buffer:logoImage },
     { name:'camera2.png', mimeType:'image/png', buffer:logoImage }
   ]);
+  await page.clock.install();
   await page.locator('#diagnose-submit').click();
-  await page.waitForFunction(() => document.querySelector('#registration-link').href.includes('diag_test'));
+  await page.locator('#diagnosis-progress').waitFor();
+  assert.match(await page.locator('#diagnosis-phase').innerText(), /正在高清上传完整试卷/);
+  await page.clock.runFor(3500);
+  assert.match(await page.locator('#diagnosis-phase').innerText(), /逐题完整识别/);
+  await page.clock.runFor(5200);
+  assert.match(await page.locator('#diagnosis-phase').innerText(), /14,969 道母题库/);
+  await page.clock.runFor(7200);
+  assert.match(await page.locator('#diagnosis-phase').innerText(), /四色灯盘生成/);
+  assert.match(await page.locator('#diagnosis-elapsed').innerText(), /已耗时 15 秒/);
+  endFirstDiagnosis();
+  const failure = page.locator('#upload-failure');
+  await failure.waitFor();
+  assert.match(await failure.innerText(), /网络波动或识图超时/);
+  assert.match(await failure.innerText(), /本次未扣减您的免费体验次数/);
+  assert.doesNotMatch(await failure.innerText(), /504|backend stack/);
+  assert.match(await page.locator('#upload-status').innerText(), /5 次/);
+  assert.equal(await page.locator('#selected-images img').count(), 2);
+  assert.equal(await page.locator('#diagnosis-progress').isVisible(), false);
+
+  const retry = page.locator('#retry-diagnosis');
+  await retry.click();
+  await failure.waitFor();
+  assert.match(await failure.innerText(), /画面反光或模糊/);
+  await page.locator('#sample-after-failure').click();
+  await page.locator('#upload-dialog').waitFor({ state:'hidden' });
+  assert.match(await page.locator('#result-note').innerText(), /样卷示例/);
+  await page.locator('.mobile-actions [data-open-upload]').click();
+  assert.equal(await page.locator('#selected-images img').count(), 2);
+  await retry.click();
+  await failure.waitFor();
+  assert.match(await failure.innerText(), /网络波动或识图超时/);
+  await retry.click();
+  await failure.waitFor();
+  assert.match(await failure.innerText(), /当前识别人数较多/);
+  await failure.getByRole('button', { name:/免费发送试卷给老师人工诊断/ }).click();
+  assert.match(await page.locator('dialog.mrxu-conversion').innerText(), /18986280310/);
+  assert.match(await page.locator('dialog.mrxu-conversion img').getAttribute('src'), /wechat-contact-qr/);
+  await page.locator('dialog.mrxu-conversion button[aria-label="关闭弹窗"]').click();
+  const preloading = page.waitForRequest(request => request.url().endsWith('/trial-handout'));
+  await retry.click();
+  await page.waitForFunction(diagId => document.querySelector('#registration-link').href.includes(diagId), diagId);
   assert.equal(focus, '第8题、第15题');
   assert.equal(files.length, 2);
   assert.ok(files.every(file => file.type === 'image/jpeg' && file.size > 0));
-  assert.match(await page.locator('#registration-link').getAttribute('href'), /from=senior.mrxu.uk&diagId=diag_test/);
+  assert.match(attempts[0].id, /^[a-f0-9-]{36}$/);
+  assert.ok(attempts.every(attempt => attempt.id === attempts[0].id));
+  assert.deepEqual(attempts[0].files, attempts.at(-1).files);
+  assert.match(await page.locator('#registration-link').getAttribute('href'), /from=senior.mrxu.uk&diagId=diag_[a-f0-9]{32}/);
+  assert.equal(await page.locator('#diagnosis-results').isVisible(), true);
+  assert.equal(await page.locator('#download-handout').isVisible(), false);
+  assert.deepEqual((await preloading).postDataJSON(), { diagId });
+  await page.locator('#recognized-paper summary').click();
+  const recognized = await page.locator('#recognized-items').innerText();
+  for (const expected of ['优先查看', '完整解答题。', 'x^2+y^2=z^2', '先作辅助线', '红笔批注', '第一问', '第二问', '第三问', '空白']) {
+    assert.ok(recognized.includes(expected), `missing recognition ${expected}`);
+  }
+  await page.locator('#generate-handout').click();
+  await page.locator('#generate-handout').click();
+  assert.deepEqual(trialRequests, [{ diagId }]);
+  endHandout();
+  await page.locator('#download-handout').waitFor();
+  assert.equal(await page.locator('#handout-details').isVisible(), true);
+  assert.deepEqual(trialRequests, [{ diagId }]);
   const widths = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
   assert.ok(widths[0] <= widths[1]);
   await page.goto('https://art.mrxu.uk/');
@@ -116,8 +211,18 @@ const payload = {
   await page.goto('https://junior.mrxu.uk/');
   await page.waitForSelector('#catalog-content .catalog-card');
   assert.match(await page.locator('[data-track-scope]').innerText(), /武汉/);
+  await page.goto('https://mrxu.uk/_browser-deeptutor-fixture');
+  await page.getByRole('button', { name:/完整试卷诊断/ }).click();
+  const embedded = page.frameLocator('.dtqa-paper-dialog iframe');
+  await embedded.getByRole('heading', { name:'完整试卷诊断' }).waitFor();
+  assert.equal(await embedded.locator('html').getAttribute('data-enrollment-track'), 'art');
+  await embedded.getByRole('button', { name:/拍照上传试卷/ }).click();
+  assert.match(await embedded.locator('.upload-tip').innerText(), /支持完整试卷上传/);
+  assert.equal(await embedded.locator('#diagnosis-subject').inputValue(), 'math');
+  await page.getByRole('button', { name:'关闭试卷诊断' }).click();
+  assert.equal(await page.locator('.dtqa-paper-dialog').isVisible(), false);
   assert.deepEqual(errors, []);
-  console.log('Playwright enrollment smoke: 3 hosts, 320/375px layout, catalog, contact, sample, folding, PNG and multipart upload passed');
+  console.log('Playwright: 3 enrollment hosts and DeepTutor, staged progress, quota-safe retry, preserved photos, sample and contact fallbacks, complete transcription and deferred handout passed');
  } finally {
   await browser.close();
  }

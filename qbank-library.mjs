@@ -9,6 +9,7 @@ import {
   isJuniorMathQuestion
 } from './junior-math-practical.mjs';
 import { appendEnglishStudyToDocx } from './gaokao-english-engine.mjs';
+import { loadArtFoundationProcessFigures } from './art-foundation.mjs';
 
 const STAGE_LABELS = { junior: '初中', senior: '高中', art_culture: '艺考文化课' };
 const ART_SUBJECTS = new Set(['cn', 'math', 'en', 'hist', 'geo', 'politics']);
@@ -365,6 +366,8 @@ export async function getQbankQuestion(db, input, options = {}) {
   if (!row) failure(404, 'question_not_found', '题目不在当前范围，或该题需要登录后查看。');
   const question = presentation(row, stage);
   if (!options.userId) return { ok: true, question: previewQuestion(question), previewOnly: true };
+  const processFigure = (await loadArtFoundationProcessFigures(db, [qId])).get(qId);
+  if (processFigure) question.processFigure = processFigure;
   return { ok: true, question };
 }
 

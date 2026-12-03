@@ -377,10 +377,34 @@ details > summary { cursor: pointer; }
 .enrollment-dialog[data-wyj-drawer]::backdrop { -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
 .enrollment-dialog[data-wyj-motion][open] { animation: none; }
 .upload-focus { display: grid; gap: .3rem; min-width: 0; color: var(--muted); font-size: .9rem; }
-.upload-progress { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .45rem; padding: 0; list-style: none; }
-.upload-progress li { padding-top: .52rem; border-top: 3px solid var(--line); color: var(--muted); font-size: .78rem; }
-.upload-progress :is([aria-current="step"], .is-complete) { border-color: var(--primary); color: var(--primary-dark); }
-.upload-progress [aria-current="step"] { font-weight: 700; }
+.upload-progress, .upload-failure {
+  display: grid; gap: .5rem; padding: .8rem; border: 1px solid var(--line); border-radius: .65rem; font-size: .9rem;
+}
+.upload-progress { background: var(--primary-wash); }
+.upload-progress-track { overflow: hidden; height: .55rem; border-radius: 99px; background: var(--line); }
+.upload-progress-track > span {
+  display: block; width: var(--recognition-progress, 0%); height: 100%; border-radius: inherit;
+  background: var(--primary); transition: width 320ms ease-out;
+}
+.upload-elapsed { color: var(--primary-dark); font-variant-numeric: tabular-nums; font-weight: 700; }
+.upload-failure { background: var(--background); }
+.upload-failure [role="alert"] { color: var(--ink); font-weight: 700; }
+.upload-failure .button { justify-self: start; max-width: 100%; }
+.upload-failure .text-button { min-height: 2.75rem; }
+.upload-failure .section-status:empty { display: none; }
+.recognized-paper { margin-top: .9rem; }
+.recognized-paper :is(ol, ul) { margin: 0; padding-inline-start: 1.5rem; }
+.recognized-paper li { margin-block: .45rem; }
+.recognized-paper .trial-text { margin-block: .3rem; }
+.recognition-focus { margin-inline-start: .5rem; color: var(--primary-dark); }
+.paper-diagnosis-heading { display: none; }
+[data-enrollment-view="diagnosis"] :is(.site-header, .site-footer, .mobile-actions, .skip-link, .research-updates,
+  .enrollment-steps, .hero-preview, .track-scope, .track-note, .art-score, #hero-title, .hero-actions > a, #catalog, #question-bank) { display: none; }
+[data-enrollment-view="diagnosis"] .hero { display: block; margin-top: 1rem; padding-block: 0; }
+[data-enrollment-view="diagnosis"] .paper-diagnosis-heading { display: block; font-size: clamp(1.35rem, 4vw, 1.85rem); }
+@media (prefers-reduced-motion: reduce) {
+  .upload-progress-track > span { transition: none; }
+}
 .trial-knowledge { margin: .5rem 0; padding: .55rem .65rem; border: 1px solid var(--line); border-radius: .5rem; }
 .trial-solution { margin-top: .45rem; padding-inline: .55rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--background); }
 .trial-solution summary { padding-block: .55rem; color: var(--primary-dark); font-size: .9rem; font-weight: 700; cursor: pointer; }

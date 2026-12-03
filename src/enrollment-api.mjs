@@ -9,10 +9,12 @@ const DIAGNOSE = '/api/public/enrollment/diagnose';
 const CATALOG = '/api/public/enrollment/catalog';
 const SAMPLE = '/api/public/enrollment/sample';
 const HANDOUT = '/api/public/enrollment/handout';
+const TRIAL_HANDOUT = '/api/public/enrollment/trial-handout';
 const SHARE = '/api/public/enrollment/share';
 const CLAIM = '/api/v1/enrollment/claim-diagnosis';
 const ARCHIVE = '/api/v1/enrollment/diagnoses';
-const METHODS = new Map([[DIAGNOSE, 'POST'], [CATALOG, 'GET'], [SAMPLE, 'GET'], [HANDOUT, 'GET'], [SHARE, 'GET, POST'], [CLAIM, 'POST'], [ARCHIVE, 'GET']]);
+const METHODS = new Map([[DIAGNOSE, 'POST'], [CATALOG, 'GET'], [SAMPLE, 'GET'], [HANDOUT, 'GET'],
+  [TRIAL_HANDOUT, 'POST'], [SHARE, 'GET, POST'], [CLAIM, 'POST'], [ARCHIVE, 'GET']]);
 const STAGES = { junior: 'junior', senior: 'senior', art: 'senior' };
 const SHIPPED_CATALOG = getPublicCatalogPayload();
 const JUNIOR_MATH_VOLUMES = new Map(JUNIOR_MATH_TEXTBOOK.map(volume => [volume.volumeKey, volume.label]));
@@ -25,8 +27,11 @@ const LOCAL_CLAIM_COOKIE = 'mrxu_enrollment_claim_local';
 const DAY_MS = 86_400_000;
 const MAX_UPLOAD_BYTES = 14 * 1024 * 1024;
 const MAX_DIAGNOSIS_JSON_BYTES = 1_800_000;
+const RECOGNITION_TIMEOUT_MS = 100_000;
+const RESERVED_ATTEMPT_MS = 130_000;
 const MAIN_SITE = 'https://mrxu.uk';
 const DIAG_ID = /^diag_[a-f0-9]{32}$/u;
+const REQUEST_ID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/iu;
 const CLAIM_TOKEN = /^[a-f0-9]{64}$/u;
 const FINGERPRINT = /^[A-Za-z0-9_.:@/+\-=]{8,200}$/u;
 const LISTENING = /听力|听说考试|\blistening\b/iu;
@@ -39,9 +44,10 @@ function fail(status, code, message, extra) {
 }
 
 function reply(payload, status = 200, headers = {}) {
-  return Response.json(payload, { status, headers: {
-    'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', ...headers
-  } });
+  const responseHeaders = new Headers(headers);
+  if (!responseHeaders.has('Cache-Control')) responseHeaders.set('Cache-Control', 'private, no-store');
+  responseHeaders.set('X-Content-Type-Options', 'nosniff');
+  return Response.json(payload, { status, headers: responseHeaders });
 }
 
 function field(value) { return typeof value === 'string' ? value.trim() : ''; }
@@ -107,7 +113,8 @@ async function readBody(request, limit, acceptImages = false) {
   if (type === 'multipart/form-data') {
     const form = await readVisionFormData(request, limit);
     return { subdomain: form.get('subdomain') || form.get('track'), subjectKey: form.get('subjectKey'), gradeLevel: form.get('gradeLevel'),
-      deviceFingerprint: form.get('deviceFingerprint'), focusQuestions: form.get('focusQuestions'), images: form.getAll('images') };
+      deviceFingerprint: form.get('deviceFingerprint'), focusQuestions: form.get('focusQuestions'),
+      requestId: form.get('requestId'), images: form.getAll('images') };
   }
   const payload = await boundedBody(request, limit);
   const body = parseJson(await payload.text(), null);
@@ -242,7 +249,7 @@ async function claimHash(token) {
   return hex(await crypto.subtle.digest('SHA-256', encoder.encode(`enrollment-claim:${token}`)));
 }
 
-async function reserveAttempt(env, request, fingerprint, diagId, now) {
+async function attemptContext(env, request, fingerprint, now) {
   const secret = env.ENROLLMENT_RATE_LIMIT_SECRET || env.VISION_PHOTO_SECRET || env.QBANK_PROOF_SECRET;
   if (!secret) fail(503, 'enrollment_rate_limit_unavailable', '试用服务暂不可用，请稍后再试。');
   const key = await crypto.subtle.importKey('raw', encoder.encode(secret),
@@ -250,28 +257,40 @@ async function reserveAttempt(env, request, fingerprint, diagId, now) {
   const hash = async (scope, value) => hex(await crypto.subtle.sign('HMAC', key, encoder.encode(`enrollment:${scope}:${value}`)));
   const ip = field(request.headers.get('CF-Connecting-IP'));
   const [deviceHash, ipHash] = await Promise.all([hash('device', fingerprint), ip ? hash('ip', ip) : '']);
-  if (ipHash && env.ENROLLMENT_RATE_LIMITER?.limit) {
-    const { success } = await env.ENROLLMENT_RATE_LIMITER.limit({ key: `enrollment:ip:${ipHash}` });
-    if (!success) fail(429, 'enrollment_busy', '提交过于频繁，请稍等一分钟后再试。');
-  }
   const date = shanghaiDate(now);
   const quotaResetAt = new Date(Date.parse(`${date}T00:00:00+08:00`) + DAY_MS).toISOString();
+  return { date, deviceHash, ipHash, quotaResetAt, hash };
+}
+
+async function reserveAttempt(env, diagId, { date, deviceHash, ipHash, quotaResetAt }, now) {
+  if (ipHash && env.ENROLLMENT_RATE_LIMITER?.limit) {
+    const { success } = await env.ENROLLMENT_RATE_LIMITER.limit({ key: `enrollment:ip:${ipHash}` });
+    if (!success) fail(429, 'enrollment_busy', '当前识别人数较多，请稍等一分钟后再试。', { quotaCharged: false });
+  }
   const db = env.DB;
-  const allowed = await db.prepare(`INSERT INTO enrollment_photo_attempts (attempt_id, quota_day, device_hash, ip_hash)
-    SELECT ?1, ?2, ?3, ?4
-    WHERE (SELECT count(*) FROM enrollment_photo_attempts WHERE quota_day = ?2 AND device_hash = ?3) < ?5
-      AND (?4 = '' OR (SELECT count(*) FROM enrollment_photo_attempts WHERE quota_day = ?2 AND ip_hash = ?4) < ?6)
-    RETURNING attempt_id`).bind(diagId, date, deviceHash, ipHash, DEVICE_LIMIT, IP_LIMIT).first();
-  if (!allowed) fail(429, 'daily_limit_reached', '今日免费识图次数已用完，请前往主站注册解锁。',
-    { remainingToday: 0, quotaResetAt, registrationUrl: MAIN_SITE });
-  return { date, deviceHash, ipHash, quotaResetAt };
+  const expiresAt = now + RESERVED_ATTEMPT_MS;
+  const allowed = await db.prepare(`INSERT INTO enrollment_photo_attempts (attempt_id, quota_day, device_hash, ip_hash, reserved_until)
+    SELECT ?1, ?2, ?3, ?4, ?5
+    WHERE (SELECT count(*) FROM enrollment_photo_attempts WHERE quota_day = ?2 AND device_hash = ?3
+      AND (reserved_until IS NULL OR reserved_until >= ?6)) < ?7
+      AND (?4 = '' OR (SELECT count(*) FROM enrollment_photo_attempts WHERE quota_day = ?2 AND ip_hash = ?4
+      AND (reserved_until IS NULL OR reserved_until >= ?6)) < ?8)
+    ON CONFLICT(attempt_id) DO UPDATE SET quota_day = excluded.quota_day, ip_hash = excluded.ip_hash,
+      reserved_until = excluded.reserved_until WHERE enrollment_photo_attempts.reserved_until < ?6
+    RETURNING attempt_id`).bind(diagId, date, deviceHash, ipHash, expiresAt, now, DEVICE_LIMIT, IP_LIMIT).first();
+  if (allowed) return expiresAt;
+  const remainingToday = await remainingAttempts(db, { date, deviceHash, ipHash });
+  if (remainingToday > 0) fail(429, 'enrollment_busy', '当前识别人数较多，请稍后再试。',
+    { remainingToday, quotaResetAt, quotaCharged: false });
+  fail(429, 'daily_limit_reached', '今日免费识图次数已用完，请前往主站注册解锁。',
+    { remainingToday: 0, quotaResetAt, registrationUrl: MAIN_SITE, quotaCharged: false });
 }
 
 async function remainingAttempts(db, quota) {
   const { date, deviceHash, ipHash } = quota;
   const counts = await db.prepare(`SELECT
-      (SELECT count(*) FROM enrollment_photo_attempts WHERE quota_day = ?1 AND device_hash = ?2) AS device_used,
-      (SELECT count(*) FROM enrollment_photo_attempts WHERE quota_day = ?1 AND ip_hash = ?3) AS ip_used`)
+      (SELECT count(*) FROM enrollment_photo_attempts WHERE quota_day = ?1 AND device_hash = ?2 AND reserved_until IS NULL) AS device_used,
+      (SELECT count(*) FROM enrollment_photo_attempts WHERE quota_day = ?1 AND ip_hash = ?3 AND reserved_until IS NULL) AS ip_used`)
     .bind(date, deviceHash, ipHash).first();
   return Math.max(0, Math.min(DEVICE_LIMIT - (counts?.device_used || 0), ipHash ? IP_LIMIT - (counts?.ip_used || 0) : DEVICE_LIMIT));
 }
@@ -286,13 +305,13 @@ function workbookSvg(value) {
 
 const CARD_COLUMNS = 'kb_id, node_id, category, title, plain_definition, formula_or_template, textbook_ref, trap_comparison, svg_diagram';
 
-async function loadCards(db, subjectKey, nodeIds) {
+async function loadCards(db, subjectKey, nodeIds, columns = CARD_COLUMNS) {
   if (!nodeIds.length) return new Map();
   const { results } = await db.prepare(`WITH ranked AS (
-    SELECT ${CARD_COLUMNS}, ROW_NUMBER() OVER (PARTITION BY node_id ORDER BY
+    SELECT ${columns}, ROW_NUMBER() OVER (PARTITION BY node_id ORDER BY
       CASE WHEN category LIKE '%答题模板%' THEN 0 WHEN category LIKE '%核心概念%' THEN 1 ELSE 2 END, kb_id) AS rank
     FROM knowledge_base WHERE subject_key = ? AND node_id IN (SELECT value FROM json_each(?))
-  ) SELECT ${CARD_COLUMNS} FROM ranked WHERE rank <= 6 ORDER BY node_id, rank`).bind(subjectKey, JSON.stringify(nodeIds)).all();
+  ) SELECT ${columns} FROM ranked WHERE rank <= 6 ORDER BY node_id, rank`).bind(subjectKey, JSON.stringify(nodeIds)).all();
   return groupBy(results || [], 'node_id');
 }
 
@@ -324,9 +343,11 @@ function textbookReferences(cardRows, nodeId, storedPage) {
 }
 
 function scoreLoss(item) {
-  if (item.gradingStatus !== 'partial' && item.gradingStatus !== 'incorrect') return null;
-  if (!Number.isFinite(item.maxScore) || !Number.isFinite(item.earnedScore) || item.maxScore < item.earnedScore) return null;
-  return item.maxScore - item.earnedScore;
+  if (Number.isFinite(item.maxScore) && Number.isFinite(item.earnedScore) && item.maxScore > item.earnedScore) {
+    return item.maxScore - item.earnedScore;
+  }
+  const partLosses = (item.subquestions || []).map(scoreLoss).filter(value => value !== null);
+  return partLosses.length ? partLosses.reduce((sum, value) => sum + value, 0) : null;
 }
 
 function scoreRound(value) { return Math.round(value * 100) / 100; }
@@ -339,15 +360,16 @@ function buildFourColorSummary(items, cards, textbookPages) {
   let redItemsWithUnknownScore = 0;
   const scoreBases = new Set();
   for (const [nodeId, group] of groupBy(items, 'nodeId')) {
-    const graded = group.filter(item => item.gradingStatus !== 'unclear' && (!item.needsReview
-      || (item.scoreSource === 'ai' && item.confidence >= (item.gradingStatus === 'correct' ? 0.88 : 0.75))));
-    const mistakes = graded.filter(item => item.gradingStatus === 'partial' || item.gradingStatus === 'incorrect');
+    const forcedRed = new Set(group.filter(item => item.isConstructedResponse && item.hasLossEvidence));
+    const graded = group.filter(item => forcedRed.has(item) || (item.gradingStatus !== 'unclear' && (!item.needsReview
+      || (item.scoreSource === 'ai' && item.confidence >= (item.gradingStatus === 'correct' ? 0.88 : 0.75)))));
+    const mistakes = graded.filter(item => forcedRed.has(item) || ['partial', 'incorrect'].includes(item.gradingStatus));
     const errorShare = graded.length ? mistakes.reduce((sum, item) => {
       const points = scoreLoss(item);
       const rate = points !== null && item.maxScore > 0 ? points / item.maxScore : item.gradingStatus === 'partial' ? 0.5 : 1;
       return sum + rate;
     }, 0) / graded.length : 0;
-    const color = !nodeId || !graded.length ? 'gray' : errorShare >= DEFAULT_TRAFFIC_THRESHOLDS.redErrorRate ? 'red'
+    const color = forcedRed.size ? 'red' : !nodeId || !graded.length ? 'gray' : errorShare >= DEFAULT_TRAFFIC_THRESHOLDS.redErrorRate ? 'red'
       : mistakes.length ? 'yellow' : 'green';
     const known = mistakes.filter(item => scoreLoss(item) !== null);
     const score = known.length ? scoreRound(known.reduce((sum, item) => sum + scoreLoss(item), 0)) : null;
@@ -355,14 +377,22 @@ function buildFourColorSummary(items, cards, textbookPages) {
       recoverableScore += score || 0;
       knownRedLosses += known.length;
       redItemsWithUnknownScore += mistakes.length - known.length;
-      for (const item of known) scoreBases.add(item.scoreSource === 'teacher' ? 'teacher' : 'ai');
+      for (const item of known) {
+        const evidence = [item, ...(item.subquestions || [])].filter(part => ['teacher', 'ai'].includes(part.scoreSource));
+        for (const part of evidence) scoreBases.add(part.scoreSource);
+      }
     }
     const exactNode = nodeId ? findManualNodeById(nodeId) : null;
     const title = field(group.find(item => item.nodeTitle)?.nodeTitle) || (exactNode?.nodeId === nodeId ? exactNode.title : '')
       || (nodeId ? '已匹配考点' : '待复核考点');
     const aiGradedItemCount = graded.filter(item => item.scoreSource === 'ai').length;
     counts[color] += 1;
-    const lossReasons = [...new Set(mistakes.flatMap(item => item.lossReasons || []))];
+    const markLabels = { red_cross: '卷面有红叉', blank: '作答区空白', correction: '卷面有涂改', deduction: '卷面有扣分' };
+    const lossReasons = [...new Set(mistakes.flatMap(item => [item, ...(item.subquestions || [])]
+      .filter(part => part === item || part.hasLossEvidence).flatMap(part => [
+        ...(part.lossReasons || []), ...(part.gradingAnnotations || []),
+        ...(part.gradingMarks || []).map(mark => markLabels[mark]).filter(Boolean)
+      ])))];
     const references = nodeId ? textbookReferences(cards.get(nodeId) || [], nodeId, textbookPages.get(nodeId)) : [];
     topics.push({ nodeId: nodeId || null, title, light: color, itemIds: group.map(item => item.itemId),
       gradedItemCount: graded.length, aiGradedItemCount, provisional: aiGradedItemCount > 0,
@@ -414,40 +444,55 @@ function trialQuestion(row) {
     || workbookSvg(math?.dim5_standardSolution?.diagramSvg) || workbookSvg(math?.diagramSvg);
   const options = parseJson(row.options_json, []);
   return { questionId: row.q_id, nodeId: row.manual_node_id, questionType: row.question_type, difficulty: row.difficulty,
+    matchBasis: row.match_basis, matchedNodeTitle: row.matched_node_title,
     stemText: row.stem_text, options: Array.isArray(options) ? options : [], answerText: row.answer_text, answer: row.answer_text,
     explanation: questionExplanation(row, junior), diagramSvg,
     solutionDiagramSvg: solutionDiagramSvg !== diagramSvg ? solutionDiagramSvg : '' };
 }
 
 async function buildTrialHandout(db, scope, redNodes, cards, items) {
-  const targetIds = redNodes.map(node => node.nodeId);
+  const targetIds = redNodes.map(node => node.nodeId).filter(Boolean);
   const originalIds = [...new Set(items.map(item => item.questionId).filter(Boolean))];
-  const { results } = targetIds.length ? await db.prepare(`WITH ranked AS (
+  const { results } = targetIds.length ? await db.prepare(`WITH targets AS (
+    SELECT n.node_id, n.parent_id FROM manual_nodes n JOIN json_each(?3) j ON n.node_id = j.value
+  ), links AS (
+    SELECT node_id AS target_id, node_id AS candidate_node_id, 'exact_topic' AS match_basis, 0 AS priority FROM targets
+    UNION ALL
+    SELECT t.node_id, related.node_id, 'linked_topic', 1 FROM targets t JOIN manual_nodes related
+      ON related.parent_id = t.node_id OR (related.node_id = t.parent_id AND related.node_level >= 2)
+    UNION ALL
+    SELECT t.node_id, sibling.node_id, 'shared_section', 2 FROM targets t
+      JOIN manual_nodes section ON section.node_id = t.parent_id AND section.node_level >= 2
+      JOIN manual_nodes sibling ON sibling.parent_id = section.node_id AND sibling.node_id <> t.node_id
+  ), candidates AS (
     SELECT q.q_id, q.manual_node_id, q.question_type, q.difficulty, q.stem_text, q.options_json, q.answer_text,
-      q.analysis_text, q.diagram_svg, q.junior_study_json, q.math_study_json, q.text_hash,
-      ROW_NUMBER() OVER (PARTITION BY q.manual_node_id ORDER BY
-        ((instr(q.analysis_text, '①') > 0 AND instr(q.analysis_text, '④') > 0 AND
+      q.analysis_text, q.diagram_svg, q.junior_study_json, q.math_study_json,
+      COALESCE(NULLIF(q.text_hash, ''), q.stem_text) AS question_key, links.target_id, links.match_basis, links.priority,
+      n.title AS matched_node_title, ${QBANK_MOTHER_SQL} AS mother,
+      q.review_status IN ('approved', 'verified') AS reviewed,
+      ((instr(q.analysis_text, '①') > 0 AND instr(q.analysis_text, '④') > 0 AND
           (instr(q.analysis_text, '⑥') > 0 OR q.analysis_text LIKE '%复盘%2%' OR q.analysis_text LIKE '%迁移%2%'))
-          OR (instr(q.analysis_text, '【同源变式】') > 0 AND instr(q.analysis_text, '【微笔记】') > 0)
-          OR (instr(q.analysis_text, '【快速核验】') > 0 AND instr(q.analysis_text, '【迁移练习】') > 0)
-          OR CASE WHEN json_valid(q.junior_study_json) THEN json_array_length(q.junior_study_json, '$.sections') >= 6 ELSE 0 END) DESC,
-        (trim(COALESCE(q.diagram_svg, '')) <> '') DESC, (trim(COALESCE(q.junior_study_json, '')) <> '') DESC,
-        q.review_status IN ('approved', 'verified') DESC, q.q_id) AS rank
-    FROM question_bank q WHERE q.stage = ? AND q.subject_key = ? AND ${QBANK_USABLE_SQL} AND ${QBANK_MOTHER_SQL}
-      AND q.manual_node_id IN (SELECT value FROM json_each(?)) AND q.q_id NOT IN (SELECT value FROM json_each(?))
+        OR (instr(q.analysis_text, '【同源变式】') > 0 AND instr(q.analysis_text, '【微笔记】') > 0)
+        OR (instr(q.analysis_text, '【快速核验】') > 0 AND instr(q.analysis_text, '【迁移练习】') > 0)
+        OR CASE WHEN json_valid(q.junior_study_json) THEN json_array_length(q.junior_study_json, '$.sections') >= 6 ELSE 0 END) AS structured,
+      trim(COALESCE(q.diagram_svg, '')) <> '' AS illustrated
+    FROM links JOIN question_bank q ON q.manual_node_id = links.candidate_node_id
+    JOIN manual_nodes n ON n.node_id = q.manual_node_id
+    WHERE q.stage = ?1 AND q.subject_key = ?2 AND ${QBANK_USABLE_SQL}
+      AND COALESCE(q.is_variant, 0) = 0 AND q.q_id NOT IN (SELECT value FROM json_each(?4))
       AND length(trim(COALESCE(q.analysis_text, ''))) > 0
-  ) SELECT * FROM ranked WHERE rank <= 10 ORDER BY manual_node_id, rank`)
+  ), distinct_questions AS (
+    SELECT *, ROW_NUMBER() OVER (PARTITION BY target_id, question_key
+      ORDER BY priority, reviewed DESC, mother DESC, structured DESC, illustrated DESC, q_id) AS duplicate_rank FROM candidates
+  ), ranked AS (
+    SELECT *, ROW_NUMBER() OVER (PARTITION BY target_id
+      ORDER BY priority, reviewed DESC, mother DESC, structured DESC, illustrated DESC, q_id) AS question_rank
+    FROM distinct_questions WHERE duplicate_rank = 1
+  ) SELECT * FROM ranked WHERE question_rank <= 2 ORDER BY target_id, question_rank`)
     .bind(scope.stage, scope.subjectKey, JSON.stringify(targetIds), JSON.stringify(originalIds)).all() : { results: [] };
-  const groups = groupBy(results || [], 'manual_node_id');
+  const groups = groupBy(results || [], 'target_id');
   return { title: '免费试用薄弱点靶向提高讲义', topics: redNodes.map(node => {
-    const unique = new Map();
-    for (const row of groups.get(node.nodeId) || []) {
-      const key = row.text_hash || row.q_id;
-      if (!unique.has(key)) unique.set(key, trialQuestion(row));
-    }
-    const rank = question => Number(question.explanation.format === 'four_plus_two') * 2
-      + Number(Boolean(question.diagramSvg || question.solutionDiagramSvg));
-    const questions = [...unique.values()].sort((a, b) => rank(b) - rank(a)).slice(0, 2);
+    const questions = (groups.get(node.nodeId) || []).map(trialQuestion);
     const knowledgeCards = (cards.get(node.nodeId) || []).slice(0, 2).map(cardView);
     return { nodeId: node.nodeId, title: node.title, textbookReferences: node.textbookPages, textbookPages: node.textbookPages,
       knowledgeSummary: [...new Set(knowledgeCards.map(card => card.summary).filter(Boolean))],
@@ -456,6 +501,12 @@ async function buildTrialHandout(db, scope, redNodes, cards, items) {
       coverage: { fourPlusTwoCount: questions.filter(question => question.explanation.format === 'four_plus_two').length,
         svgQuestionCount: questions.filter(question => question.diagramSvg || question.solutionDiagramSvg).length } };
   }) };
+}
+
+async function generateTrialHandout(db, scope, summary, items) {
+  const redNodes = summary.red || [];
+  const cards = await loadCards(db, scope.subjectKey, [...new Set(redNodes.map(node => node.nodeId).filter(Boolean))]);
+  return buildTrialHandout(db, scope, redNodes, cards, items);
 }
 
 function claimCookie(url, diagId, token) {
@@ -467,7 +518,11 @@ function claimCookie(url, diagId, token) {
   if (https) attributes.push('Secure');
   if (rootDomain) attributes.push('Domain=.mrxu.uk');
   const name = https ? CLAIM_COOKIE : LOCAL_CLAIM_COOKIE;
-  return { 'Set-Cookie': `${name}=${diagId}.${token}; ${attributes.join('; ')}` };
+  const reportName = `${https ? '__Secure-mrxu-enrollment-' : 'mrxu-enrollment-local-'}${diagId}`;
+  const headers = new Headers();
+  headers.append('Set-Cookie', `${name}=${diagId}.${token}; ${attributes.join('; ')}`);
+  headers.append('Set-Cookie', `${reportName}=${token}; ${attributes.join('; ')}`);
+  return headers;
 }
 
 function claimProof(request, expectedId) {
@@ -479,10 +534,10 @@ function claimProof(request, expectedId) {
     return { diagId, token };
   }
   if (!DIAG_ID.test(expectedId || '')) return null;
-  const legacyName = '__Secure-mrxu-enrollment-' + expectedId + '=';
-  const legacyToken = (request.headers.get('Cookie') || '').split(/;\s*/u)
-    .find(entry => entry.startsWith(legacyName))?.slice(legacyName.length);
-  return CLAIM_TOKEN.test(legacyToken || '') ? { diagId: expectedId, token: legacyToken } : null;
+  const reportName = `${secure ? '__Secure-mrxu-enrollment-' : 'mrxu-enrollment-local-'}${expectedId}=`;
+  const reportToken = (request.headers.get('Cookie') || '').split(/;\s*/u)
+    .find(entry => entry.startsWith(reportName))?.slice(reportName.length);
+  return CLAIM_TOKEN.test(reportToken || '') ? { diagId: expectedId, token: reportToken } : null;
 }
 
 function registrationUrl(subdomain, diagId) {
@@ -507,7 +562,10 @@ function focusQuestionNumbers(value) {
 function focusItems(items, focus) {
   return items.filter(item => {
     const label = /(?:第\s*)?(\d{1,3})(?:\s*题)?(?:\s*\((\d{1,2})\))?/u.exec(item.questionNumber.normalize('NFKC'));
-    return label && focus.some(([number, part]) => number === Number(label[1]) && (part == null || part === Number(label[2])));
+    if (!label) return false;
+    const subquestions = (item.subquestions || []).map(question => Number(/\((\d{1,2})\)/u.exec(question.questionNumber.normalize('NFKC'))?.[1]));
+    return focus.some(([number, part]) => number === Number(label[1]) &&
+      (part == null || part === Number(label[2]) || subquestions.includes(part)));
   });
 }
 
@@ -529,14 +587,13 @@ async function advancedRecommendations(db, scope, summary) {
 
 async function buildReport(db, scope, items) {
   const nodes = [...new Set(items.map(item => item.nodeId).filter(Boolean))];
-  const [cards, textbookPages] = await Promise.all([loadCards(db, scope.subjectKey, nodes), loadTextbookPages(db, scope, nodes)]);
-  const fourColorSummary = buildFourColorSummary(items, cards, textbookPages);
-  const [trialHandout, recommendations] = await Promise.all([
-    buildTrialHandout(db, scope, fourColorSummary.red, cards, items),
-    advancedRecommendations(db, scope, fourColorSummary)
+  const [cards, textbookPages] = await Promise.all([
+    loadCards(db, scope.subjectKey, nodes, 'node_id, textbook_ref'), loadTextbookPages(db, scope, nodes)
   ]);
+  const fourColorSummary = buildFourColorSummary(items, cards, textbookPages);
+  const recommendations = await advancedRecommendations(db, scope, fourColorSummary);
   fourColorSummary.recommendations = recommendations;
-  return { fourColorSummary, trialHandout, recommendations };
+  return { fourColorSummary, recommendations };
 }
 
 function toBase64(bytes) {
@@ -561,26 +618,43 @@ async function unzipHandout(value) {
 
 async function saveDiagnosis(env, row) {
   const { diagId, claimTokenHash, deviceHash, imageKeys, subdomain, subjectKey, gradeLevel, createdAt,
-    recognizedItems, fourColorSummary, trialHandout, ownerStudentId, ownerParentId } = row;
+    recognizedItems, fourColorSummary, ownerStudentId, ownerParentId, expiresAt } = row;
   const recognizedJson = JSON.stringify(recognizedItems);
   const summaryJson = JSON.stringify(fourColorSummary);
-  let handoutJson = JSON.stringify(trialHandout);
-  const size = new Blob([recognizedJson, summaryJson]).size;
-  if (size + new Blob([handoutJson]).size > MAX_DIAGNOSIS_JSON_BYTES) handoutJson = await zipHandout(handoutJson);
-  if (size + new Blob([handoutJson]).size > MAX_DIAGNOSIS_JSON_BYTES) {
-    fail(422, 'diagnosis_too_large', '本次识别内容较多，请分批拍摄并生成诊断。');
-  }
-  const parentScope = ownerStudentId ? `WHERE EXISTS (SELECT 1 FROM parent_student_links l
+  const parentScope = ownerStudentId ? `AND EXISTS (SELECT 1 FROM parent_student_links l
     JOIN users guardian ON guardian.id=l.parent_id AND guardian.role='parent' AND guardian.status='active'
     JOIN users learner ON learner.id=l.student_id AND learner.role='student' AND learner.status='active'
     WHERE l.parent_id=? AND learner.student_id=?)` : '';
-  const saved = await env.DB.prepare(`INSERT INTO exam_photo_diagnoses (diag_id, claim_token_hash, device_fingerprint, image_keys_json,
+  const db = env.DB;
+  const save = db.prepare(`INSERT INTO exam_photo_diagnoses (diag_id, claim_token_hash, device_fingerprint, image_keys_json,
     subdomain, subject_key, grade_level, created_at, recognized_items_json, four_color_summary_json, trial_handout_json,
-    claimed_user_id, claimed_at) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? ${parentScope} RETURNING diag_id`)
+    claimed_user_id, claimed_at) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '{}', ?, ?
+    WHERE EXISTS (SELECT 1 FROM enrollment_photo_attempts WHERE attempt_id = ? AND reserved_until = ? AND reserved_until >= ?)
+    ${parentScope}`)
     .bind(diagId, claimTokenHash, deviceHash, JSON.stringify(imageKeys), subdomain, subjectKey, gradeLevel, createdAt,
-      recognizedJson, summaryJson, handoutJson, ownerStudentId || null, ownerStudentId ? createdAt : null,
-      ...(ownerStudentId ? [ownerParentId, ownerStudentId] : [])).first();
-  if (!saved) fail(403, 'student_not_assigned', '当前账号无权为该学员上传试卷。');
+      recognizedJson, summaryJson, ownerStudentId || null, ownerStudentId ? createdAt : null,
+      diagId, expiresAt, Date.now(), ...(ownerStudentId ? [ownerParentId, ownerStudentId] : []));
+  const charge = db.prepare(`UPDATE enrollment_photo_attempts SET reserved_until = NULL
+    WHERE attempt_id = ? AND reserved_until = ? AND EXISTS (SELECT 1 FROM exam_photo_diagnoses WHERE diag_id = ?)`)
+    .bind(diagId, expiresAt, diagId);
+  const prune = db.prepare(`DELETE FROM enrollment_photo_attempts WHERE quota_day < date(?, '-2 days')`)
+    .bind(shanghaiDate(Date.parse(createdAt)));
+  const [saved] = await db.batch([save, charge, prune]);
+  if (!saved.meta?.changes) {
+    if (ownerStudentId) fail(403, 'student_not_assigned', '当前账号无权为该学员上传试卷。');
+    fail(504, 'recognition_timeout', '网络波动或识图超时，请再试一次。');
+  }
+}
+
+function diagnosisResponse(diagnosis, { quota, url, claimToken, selectedSubject, focus, remainingToday, ownerStudentId }) {
+  const { diagId, subdomain, subjectKey, createdAt, recognizedItems } = diagnosis;
+  const focused = focus.length ? focusItems(recognizedItems, focus).map(item => item.itemId) : [];
+  const payload = { ok: true, ...diagnosis, items: recognizedItems, focusItemIds: focused,
+    remainingToday, quotaResetAt: quota.quotaResetAt, correctedSubject: subjectKey !== selectedSubject,
+    registrationUrl: registrationUrl(subdomain, diagId), docxUrl: `${HANDOUT}?diagId=${diagId}` };
+  return ownerStudentId ? reply({ ...payload, claimedAt: createdAt,
+    docxUrl: '/api/parent/diagnoses?' + new URLSearchParams({ studentId: ownerStudentId, diagId, format: 'docx' }) })
+    : reply(payload, 200, claimCookie(url, diagId, claimToken));
 }
 
 async function diagnose(request, env, url, { ownerStudentId, ownerParentId } = {}) {
@@ -594,50 +668,72 @@ async function diagnose(request, env, url, { ownerStudentId, ownerParentId } = {
   }
   const fingerprint = field(body.deviceFingerprint);
   if (!FINGERPRINT.test(fingerprint)) fail(400, 'invalid_device_fingerprint', '设备标识无效，请刷新后重试。');
+  const requestId = field(body.requestId);
+  if (body.requestId != null && !REQUEST_ID.test(requestId)) fail(400, 'invalid_request_id', '请求标识无效，请重新发起识别。');
   const focus = focusQuestionNumbers(body.focusQuestions);
   const images = await validateVisionImages(body.images);
-  const diagId = `diag_${crypto.randomUUID().replace(/-/gu, '')}`;
   const now = Date.now();
-  const quota = await reserveAttempt(env, request, fingerprint, diagId, now);
+  const quota = await attemptContext(env, request, fingerprint, now);
+  const imageHashes = requestId ? await Promise.all(images.map(async image =>
+    hex(await crypto.subtle.digest('SHA-256', image.bytes)))) : [];
+  const replayKey = JSON.stringify([quota.deviceHash, requestId, scope.subdomain, selectedSubject, gradeLevel,
+    focus, ownerStudentId, ownerParentId, imageHashes]);
+  const diagId = `diag_${requestId ? (await quota.hash('diagnosis-id', replayKey)).slice(0, 32) : crypto.randomUUID().replace(/-/gu, '')}`;
+  const claimToken = requestId ? await quota.hash('diagnosis-claim', replayKey) : hex(crypto.getRandomValues(new Uint8Array(32)).buffer);
+  const claimTokenHash = await claimHash(claimToken);
+  const responseInfo = { quota, url, claimToken, selectedSubject, focus, ownerStudentId };
+  const replay = async () => {
+    if (!requestId) return null;
+    const row = await env.DB.prepare(`SELECT ${REPORT_FIELDS} FROM exam_photo_diagnoses
+      WHERE diag_id = ? AND claim_token_hash = ? AND created_at >= ?`)
+      .bind(diagId, claimTokenHash, claimCutoff()).first();
+    if (!row) return null;
+    const diagnosis = reportSummary(row);
+    const remainingToday = await remainingAttempts(env.DB, quota).catch(() => null);
+    return diagnosisResponse(diagnosis, { ...responseInfo, remainingToday });
+  };
+  const recovered = await replay();
+  if (recovered) return recovered;
+  let expiresAt;
+  try {
+    expiresAt = await reserveAttempt(env, diagId, quota, now);
+  } catch (error) {
+    const finished = await replay();
+    if (finished) return finished;
+    throw error;
+  }
   let imageKeys = [];
+  const timeout = AbortSignal.timeout(RECOGNITION_TIMEOUT_MS);
+  const signal = AbortSignal.any([request.signal, timeout]);
   try {
     const result = await recognizeExamPhotos({ env, ...scope, gradeLevel, images, diagId, allowedSubjectKeys,
-      archive: env.VISION_ARCHIVE_PHOTOS === 'true', signal: request.signal });
+      archive: env.VISION_ARCHIVE_PHOTOS === 'true', signal });
     imageKeys = result.imageKeys;
     const unreadable = result.unreadableImageIndexes;
     if (unreadable.length) fail(422, 'unreadable_image',
-      `请重拍第 ${unreadable.map(index => index + 1).join('、')} 张照片后再试。`);
-    const selected = focus.length ? focusItems(result.items, focus) : result.items;
-    if (!selected.length) fail(422, 'focus_questions_not_found', '未识别到指定题号，请核对题号或重拍。');
-    const recognizedItems = selected.map(({ studentAnswer, ...item }) => item);
-    const claimToken = hex(crypto.getRandomValues(new Uint8Array(32)).buffer);
-    const subjectKey = result.subjectKey;
-    const [report, claimTokenHash, remainingToday] = await Promise.all([
-      buildReport(env.DB, { ...scope, subjectKey }, recognizedItems), claimHash(claimToken), remainingAttempts(env.DB, quota)
-    ]);
+      `第 ${unreadable.map(index => index + 1).join('、')} 张照片可能反光或模糊，无法看清字迹。请换个角度重拍后再试。`);
+    const { subjectKey, items: recognizedItems } = result;
+    const report = await buildReport(env.DB, { ...scope, subjectKey }, recognizedItems);
     const createdAt = new Date(now).toISOString();
     const diagnosis = { diagId, subdomain: scope.subdomain, stage: scope.stage, subjectKey, gradeLevel, createdAt,
       recognizedItems, ...report };
-    const payload = { ok: true, ...diagnosis, items: recognizedItems, remainingToday, quotaResetAt: quota.quotaResetAt,
-      correctedSubject: subjectKey !== selectedSubject, registrationUrl: registrationUrl(scope.subdomain, diagId),
-      docxUrl: `${HANDOUT}?diagId=${diagId}` };
+    signal.throwIfAborted();
     await saveDiagnosis(env, { ...diagnosis, imageKeys, claimTokenHash, deviceHash: quota.deviceHash,
-      ownerStudentId, ownerParentId });
-    await env.DB.prepare("DELETE FROM enrollment_photo_attempts WHERE quota_day < date(?, '-2 days')")
-      .bind(quota.date).run().catch(() => {});
-    return ownerStudentId ? reply({ ...payload, claimedAt: createdAt,
-      docxUrl: '/api/parent/diagnoses?' + new URLSearchParams({ studentId: ownerStudentId, diagId, format: 'docx' }) })
-      : reply(payload, 200, claimCookie(url, diagId, claimToken));
-  } catch (error) {
+      ownerStudentId, ownerParentId, expiresAt });
+    const remainingToday = await remainingAttempts(env.DB, quota).catch(() => null);
+    return diagnosisResponse(diagnosis, { ...responseInfo, remainingToday });
+  } catch (caught) {
+    const finished = await replay().catch(() => null);
+    if (finished) return finished;
     await Promise.allSettled([
-      env.DB.prepare('DELETE FROM enrollment_photo_attempts WHERE attempt_id = ?').bind(diagId).run(),
+      env.DB.prepare('DELETE FROM enrollment_photo_attempts WHERE attempt_id = ? AND reserved_until = ?').bind(diagId, expiresAt).run(),
       deleteExamPhotos(env, imageKeys)
     ]);
-    if (error.status === 422) {
-      const remainingToday = await remainingAttempts(env.DB, quota).catch(() => null);
-      error.extra = { ...(error.extra || {}), remainingToday, quotaResetAt: quota.quotaResetAt,
-        ...(remainingToday === 0 ? { registrationUrl: MAIN_SITE } : {}) };
-    }
+    const error = signal.aborted ? Object.assign(new Error('网络波动或识图超时，请再试一次。'),
+      { status: 504, code: 'recognition_timeout' }) : caught;
+    const remainingToday = await remainingAttempts(env.DB, quota).catch(() => null);
+    error.extra = { ...error.extra, remainingToday, quotaResetAt: quota.quotaResetAt, quotaCharged: false,
+      ...(remainingToday === 0 ? { registrationUrl: MAIN_SITE } : {}) };
     throw error;
   }
 }
@@ -670,7 +766,8 @@ async function sampleDiagnosis(db, url) {
       scoreSource: gradingStatus === 'unclear' ? 'unknown' : 'teacher', needsReview: gradingStatus === 'unclear' };
   });
   const report = await buildReport(db, scope, items);
-  return { ok: true, ...report, sample: true, stage: scope.stage, subdomain: scope.subdomain, subjectKey: scope.subjectKey,
+  const trialHandout = await generateTrialHandout(db, scope, report.fourColorSummary, items);
+  return { ok: true, ...report, trialHandout, sample: true, stage: scope.stage, subdomain: scope.subdomain, subjectKey: scope.subjectKey,
     items, registrationUrl: registrationUrl(scope.subdomain),
     docxUrl: `${HANDOUT}?sample=1&subdomain=${scope.subdomain}&subjectKey=${scope.subjectKey}` };
 }
@@ -707,6 +804,9 @@ function writeReportDocx(report) {
     }
     for (const [index, question] of (topic.questions || []).entries()) {
       document.addHeading(3, `同源母题 ${index + 1}`);
+      if (question.matchBasis && question.matchBasis !== 'exact_topic' && question.matchedNodeTitle) {
+        document.addParagraph(`关联考点 · ${question.matchedNodeTitle}`);
+      }
       addText(question.stemText);
       for (const option of question.options || []) addText(typeof option === 'object' ? `${option.label || ''} ${option.text || ''}` : option);
       if (question.diagramSvg) document.addQuestionImage({ svg: question.diagramSvg, description: '题干图解' });
@@ -731,14 +831,28 @@ function writeReportDocx(report) {
 
 async function publicHandout(request, db, url) {
   if (url.searchParams.get('sample') === '1') return writeReportDocx(await sampleDiagnosis(db, url));
-  const proof = claimProof(request, url.searchParams.get('diagId'));
+  const row = await findBrowserDiagnosis(request, db, url, url.searchParams.get('diagId'));
+  return writeReportDocx(await reportView(row, db));
+}
+
+async function startTrialHandout(request, db, url) {
+  const body = await readBody(request, 4096);
+  const diagId = field(body.diagId);
+  if (!DIAG_ID.test(diagId)) fail(400, 'invalid_diagnosis_id', '诊断编号不正确。');
+  const row = await findBrowserDiagnosis(request, db, url, diagId);
+  const { trialHandout } = await reportView(row, db);
+  return reply({ ok: true, diagId, trialHandout, docxUrl: `${HANDOUT}?diagId=${diagId}` });
+}
+
+async function findBrowserDiagnosis(request, db, url, diagId) {
+  const proof = claimProof(request, diagId);
   if (!proof) fail(404, 'diagnosis_not_found', '请在生成报告的浏览器中下载试用讲义。');
   const row = await db.prepare(`SELECT ${REPORT_FIELDS} FROM exam_photo_diagnoses
     WHERE diag_id = ? AND claim_token_hash = ? AND created_at >= ?`)
     .bind(proof.diagId, await claimHash(proof.token), claimCutoff()).first();
   if (!row) fail(404, 'diagnosis_not_found', '未找到可以下载的试用讲义。');
   resolveScope(url, row.subdomain);
-  return writeReportDocx(await reportView(row));
+  return row;
 }
 
 function archiveOwnerIds(identity) {
@@ -757,11 +871,28 @@ function archiveView(row) {
     gradeLevel: row.grade_level, createdAt: row.created_at, claimedAt: row.claimed_at };
 }
 
-async function reportView(row) {
+function reportSummary(row) {
   const fourColorSummary = parseJson(row.four_color_summary_json, {});
-  const items = parseJson(row.recognized_items_json, []);
-  return { ...archiveView(row), items, recognizedItems: items, fourColorSummary,
-    trialHandout: await unzipHandout(row.trial_handout_json), recommendations: fourColorSummary.recommendations || [] };
+  const recognizedItems = parseJson(row.recognized_items_json, []);
+  return { ...archiveView(row), recognizedItems, fourColorSummary, recommendations: fourColorSummary.recommendations || [] };
+}
+
+async function reportView(row, db) {
+  const report = reportSummary(row);
+  let trialHandout;
+  if (row.trial_handout_json === '{}') {
+    trialHandout = await generateTrialHandout(db, report, report.fourColorSummary, report.recognizedItems);
+    const reportBytes = new Blob([row.recognized_items_json, row.four_color_summary_json]).size;
+    let stored = JSON.stringify(trialHandout);
+    if (reportBytes + new Blob([stored]).size > MAX_DIAGNOSIS_JSON_BYTES) stored = await zipHandout(stored);
+    if (reportBytes + new Blob([stored]).size <= MAX_DIAGNOSIS_JSON_BYTES) {
+      await db.prepare(`UPDATE exam_photo_diagnoses SET trial_handout_json = ? WHERE diag_id = ? AND trial_handout_json = '{}'`)
+        .bind(stored, row.diag_id).run();
+    }
+  } else {
+    trialHandout = await unzipHandout(row.trial_handout_json);
+  }
+  return { ...report, items: report.recognizedItems, trialHandout };
 }
 
 function claimCutoff() { return new Date(Date.now() - COOKIE_AGE * 1000).toISOString(); }
@@ -798,7 +929,7 @@ async function claimDiagnosis(request, db, owners) {
     if (claim) owned = await readOwned();
   }
   if (!owned) fail(404, 'diagnosis_not_found', '未找到可以认领的诊断。');
-  return { ok: true, diagnosis: await reportView(owned) };
+  return { ok: true, diagnosis: await reportView(owned, db) };
 }
 
 async function readArchive(db, url, owners) {
@@ -808,7 +939,7 @@ async function readArchive(db, url, owners) {
     const row = await db.prepare(`SELECT ${REPORT_FIELDS} FROM exam_photo_diagnoses
       WHERE diag_id = ? AND claimed_user_id IN (?, ?)`).bind(id, ...owners).first();
     if (!row) fail(404, 'diagnosis_not_found', '未找到此账号的诊断。');
-    return { ok: true, diagnosis: await reportView(row) };
+    return { ok: true, diagnosis: await reportView(row, db) };
   }
   const offset = Number(url.searchParams.get('offset') || 0);
   if (!Number.isInteger(offset) || offset < 0 || offset > 1_000_000) fail(400, 'invalid_offset', '档案分页参数不正确。');
@@ -893,6 +1024,7 @@ export async function handleEnrollmentRequest(request, env, { identity = null, p
     if (path === SAMPLE) return reply(await sampleDiagnosis(env.DB, url), 200, { 'Cache-Control': 'public, max-age=60' });
     if (path === DIAGNOSE) return await diagnose(request, env, url, { ownerStudentId, ownerParentId: identity?.accountId });
     if (path === HANDOUT) return await publicHandout(request, env.DB, url);
+    if (path === TRIAL_HANDOUT) return await startTrialHandout(request, env.DB, url);
     if (path === SHARE) return reply(request.method === 'POST' ? await createReportShare(request, env, url, identity) : await readSharedReport(env, url));
     const owners = ownerStudentId ? [ownerStudentId, legacyOwnerId || ownerStudentId] : archiveOwnerIds(identity);
     if (path === CLAIM) return reply(await claimDiagnosis(request, env.DB, owners));
@@ -911,6 +1043,7 @@ export async function handleEnrollmentRequest(request, env, { identity = null, p
       ? { 'Retry-After': String(Math.max(1, Math.ceil((Date.parse(extra.quotaResetAt) - Date.now()) / 1000))) }
       : error.code === 'enrollment_busy' ? { 'Retry-After': '60' } : {};
     return reply({ ok: false, error: error.code || 'enrollment_request_failed',
-      message: error.status ? error.message : '招生诊断暂不可用，请稍后再试。', ...extra }, error.status || 500, headers);
+      message: error.status ? error.message : '招生诊断暂不可用，请稍后再试。',
+      ...(path === DIAGNOSE ? { quotaCharged: false } : {}), ...extra }, error.status || 500, headers);
   }
 }

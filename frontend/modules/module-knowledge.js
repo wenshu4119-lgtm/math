@@ -77,7 +77,7 @@
     const chapterTotal = covered?.totalChapters;
     const chapters = chapterTotal == null ? '—' : `${count(covered.coveredChapters)} <span>/ ${count(chapterTotal)}</span>`;
     view.metrics.innerHTML = [
-      metric(catalog ? count(catalog.totalCards) : '—', '全库知识卡', '高中九科 · 初中四科'),
+      metric(catalog ? count(catalog.totalCards) : '—', '全库知识卡', '高中九科 · 初中五科'),
       metric(chapters, '已覆盖章节', subject ? escape(subject.title) : escape(stageNames[filters.stage] || '全部学段')),
       metric(view.canSaveState && catalog ? count(catalog.masteredCount) : '—', '已掌握知识卡', view.canSaveState ? '我的学习进度' : '个人账号可同步进度'),
       metric(covered?.relatedQuestionCount == null ? '—' : count(covered.relatedQuestionCount), '关联母题', subject ? escape(subject.title) : escape(stageNames[filters.stage] || '全部学段'))

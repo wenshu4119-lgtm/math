@@ -1,6 +1,7 @@
 import { matchesJuniorMathAnswer } from './frontend/services/junior-math-answer.js';
 import { findManualNodeById } from './manual-catalog.mjs';
 import { buildDeepStudyDigest } from './art-sprint-engine.mjs';
+import { loadArtFoundationProcessFigures } from './art-foundation.mjs';
 
 const MODES = new Set(['online', 'offline_fill']);
 const MAX_QUESTIONS = 80;
@@ -420,9 +421,14 @@ export async function submitQbankPractice(db, { userId, body, verifyHandwritingP
   }
   const results = await storedResults(db, userId, input.submissionId, input.answers?.map(answer => answer.questionId));
   validatePracticeScope(results,allowedSubjects,allowedNodeIds,checkScope);
+  const processFigures = await loadArtFoundationProcessFigures(db, results.map(answer => answer.question_id));
   return {
     ...await getQbankStats(db, { userId,allowedSubjects,allowedNodeIds,stage:statsByBankStage ? results[0]?.stage : undefined }),
     submissionId: input.submissionId, mode: input.mode, replayed: !wrote,
-    questionResults: results.map(gradeDto)
+    questionResults: results.map(row => {
+      const result = gradeDto(row);
+      const processFigure = processFigures.get(result.questionId);
+      return processFigure ? { ...result, processFigure } : result;
+    })
   };
 }

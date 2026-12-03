@@ -7,6 +7,14 @@
   const DEVICE_COOKIE = 'mrxu_enrollment_device';
   const MAX_IMAGES = 3;
   const CATALOG_LIMIT = 12;
+  const RECOGNITION_TIMEOUT_MS = 115_000;
+  const HANDOUT_TIMEOUT_MS = 35_000;
+  const uploadPhases = [
+    '正在高清上传完整试卷图像...',
+    'AI 正在逐题完整识别卷面公式、图形与手写批改痕迹...',
+    '正在将完整试卷比对教材页码与 14,969 道母题库（完整大题识别较细，请勿关闭页面，',
+    '卷面题目较多，正在完成最后考点归因与四色灯盘生成，马上就好（'
+  ];
   const subjectLabels = {
     cn: '语文', math: '数学', en: '英语', phys: '物理', chem: '化学',
     bio: '生物', politics: '政治', hist: '历史', geo: '地理'
@@ -18,7 +26,9 @@
   };
   const hostname = location.hostname.toLowerCase();
   const hostTrack = hostname.endsWith(`.${HOST}`) ? hostname.split('.')[0] : '';
-  const requestedTrack = new URLSearchParams(location.search).get('track');
+  const parameters = new URLSearchParams(location.search);
+  const requestedTrack = parameters.get('track');
+  const diagnosisView = document.documentElement.dataset.enrollmentView === 'diagnosis';
   const track = [requestedTrack, hostTrack, document.documentElement.dataset.enrollmentTrack]
     .find(key => Object.hasOwn(tracks, key)) || 'junior';
   const subjects = tracks[track];
@@ -85,13 +95,14 @@
 
   document.documentElement.dataset.enrollmentTrack = track;
   const commands = window.CommandPalette;
-  commands?.mount(document.querySelector('[data-command-palette]'));
+  if (!diagnosisView) commands?.mount(document.querySelector('[data-command-palette]'));
   const trackLink = document.querySelector(`[data-track-link="${track}"]`);
   trackLink?.setAttribute('aria-current', 'page');
   if (trackLink) document.querySelector('[data-track-label]').textContent = `当前：${trackLink.textContent}`;
   const mainLink = byId('main-site-link');
   const registrationLink = byId('registration-link');
   mainLink.href = registrationLink.href = registerUrl();
+  if (diagnosisView) mainLink.target = registrationLink.target = '_top';
   window.EnrollmentConversion?.setRegistrationUrl?.(() => registrationLink.href);
 
   const switcher = document.querySelector('.track-switcher');
@@ -115,16 +126,24 @@
   }
 
   async function request(path, options) {
-    const response = await fetch(`${API}/${path}`, { credentials: 'same-origin', ...options });
-    const payload = await response.json().catch(() => null);
-    if (!response.ok || !payload || payload.ok === false || payload.error) {
-      const error = new Error(text(payload?.message));
-      error.code = text(payload?.error);
-      error.status = response.status;
-      error.remainingToday = number(payload?.remainingToday);
-      throw error;
+    const { timeoutMs, ...init } = options || {};
+    const timeout = timeoutMs ? new AbortController() : null;
+    const timer = timeout ? setTimeout(() => timeout.abort(), timeoutMs) : null;
+    try {
+      const response = await fetch(`${API}/${path}`, { credentials: 'same-origin', ...init, ...(timeout && { signal: timeout.signal }) });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok || !payload || payload.ok === false || payload.error) {
+        const error = new Error(text(payload?.message));
+        error.code = text(payload?.error);
+        error.status = response.status;
+        error.remainingToday = number(payload?.remainingToday);
+        error.quotaCharged = payload?.quotaCharged;
+        throw error;
+      }
+      return payload;
+    } finally {
+      if (timer !== null) clearTimeout(timer);
     }
-    return payload;
   }
 
   const uploadDialog = byId('upload-dialog');
@@ -212,7 +231,8 @@
   const bankContent = byId('bank-content');
   const catalog = new Map();
   const entry = commands?.readState();
-  let activeSubject = subjects.includes(entry?.sub) ? entry.sub : subjects.includes('math') ? 'math' : subjects[0];
+  let activeSubject = [entry?.sub, diagnosisView ? parameters.get('subject') : '', 'math']
+    .find(key => subjects.includes(key)) || subjects[0];
   let activeChapter = '';
   let activeNode = entry?.node || '';
   let expandedCatalog = false;
@@ -481,6 +501,14 @@
   const uploadSubject = byId('diagnosis-subject');
   const uploadFocus = byId('diagnosis-focus');
   const uploadProgress = byId('diagnosis-progress');
+  const progressPhase = byId('diagnosis-phase');
+  const progressPhaseTime = byId('diagnosis-phase-time');
+  const progressElapsed = byId('diagnosis-elapsed');
+  const uploadFailure = byId('upload-failure');
+  const failureMessage = byId('upload-failure-message');
+  const retryDiagnosis = byId('retry-diagnosis');
+  const failureSample = byId('sample-after-failure');
+  const failureSampleStatus = byId('failure-sample-status');
   const submit = byId('diagnose-submit');
   const selectedImages = byId('selected-images');
   const fileInputs = [byId('camera-input'), byId('gallery-input')];
@@ -488,12 +516,17 @@
   const deviceFingerprint = deviceId();
   const localDay = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', dateStyle: 'short' });
   let busy = false;
+  let samplePending = false;
+  let attemptId;
   let remainingToday = null;
   let quotaDate = localDay.format(Date.now());
 
   uploadSubject.add(new Option('自动识别', ''));
   subjects.forEach(key => uploadSubject.add(new Option(subjectLabels[key], key)));
+  if (diagnosisView && subjects.includes(parameters.get('subject'))) uploadSubject.value = parameters.get('subject');
   uploadSubject.closest('label').hidden = false;
+  uploadSubject.addEventListener('change', resetFailedAttempt);
+  uploadFocus.addEventListener('input', resetFailedAttempt);
 
   function showUploadStatus(message = '') {
     uploadStatus.replaceChildren();
@@ -501,6 +534,7 @@
     if (remainingToday === 0) {
       const link = element('a', 'status-link', '前往主站注册');
       link.href = mainLink.href;
+      if (diagnosisView) link.target = '_top';
       if (message) uploadStatus.append(' ');
       uploadStatus.append(link);
     } else if (remainingToday !== null) {
@@ -509,20 +543,62 @@
   }
 
   function updateUploadForm() {
-    submit.disabled = busy || !images.length || remainingToday === 0;
+    submit.disabled = busy || samplePending || !images.length || remainingToday === 0;
+    retryDiagnosis.disabled = submit.disabled;
     submit.textContent = busy ? '正在识别试卷…' : '免费生成过关表';
     fileInputs.forEach(input => { input.disabled = busy; });
     uploadSubject.disabled = uploadFocus.disabled = busy;
     selectedImages.querySelectorAll('button').forEach(control => { control.disabled = busy; });
   }
 
-  function showUploadProgress(step) {
-    uploadProgress.hidden = step === 0;
-    for (const [index, item] of Array.from(uploadProgress.children).entries()) {
-      item.classList.toggle('is-complete', index + 1 < step);
-      if (index + 1 === step) item.setAttribute('aria-current', 'step');
-      else item.removeAttribute('aria-current');
+  function startUploadProgress() {
+    const startedAt = performance.now();
+    uploadProgress.hidden = false;
+    let lastPhase;
+    let lastSecond;
+    function tick() {
+      const elapsed = (performance.now() - startedAt) / 1000;
+      const seconds = Math.floor(elapsed);
+      const phase = seconds >= 15 ? 3 : seconds >= 8 ? 2 : seconds >= 3 ? 1 : 0;
+      if (phase !== lastPhase) progressPhase.textContent = uploadPhases[phase];
+      if (seconds !== lastSecond) {
+        progressPhaseTime.textContent = phase >= 2 ? `已耗时 ${seconds}s）...` : '';
+        progressElapsed.textContent = `已耗时 ${seconds} 秒`;
+      }
+      uploadProgress.style.setProperty('--recognition-progress', `${5 + 89 * (1 - Math.exp(-elapsed / 13))}%`);
+      lastPhase = phase;
+      lastSecond = seconds;
     }
+    tick();
+    const timer = setInterval(tick, 250);
+    return () => {
+      clearInterval(timer);
+      uploadProgress.hidden = true;
+    };
+  }
+
+  function resetFailedAttempt() {
+    attemptId = undefined;
+    uploadFailure.hidden = true;
+    failureSampleStatus.textContent = '';
+  }
+
+  function showUploadFailure(error) {
+    let message = '网络波动或识图超时，照片已保留，请重新识别。';
+    if (['unreadable_image', 'invalid_image'].includes(error.code)) {
+      message = '画面反光或模糊，暂时无法看清字迹。照片已保留，也可换一张清晰照片再试。';
+    } else if (error.code === 'exam_scope_mismatch') {
+      message = '请确认所选照片来自当前学段的同一科试卷，再重新识别。';
+    } else if (error.code === 'invalid_focus_questions') {
+      message = '优先题号可留空，也可用顿号分隔填写，例如第 8 题、第 15 题。照片已保留。';
+    } else if (error.status === 413) {
+      message = '照片文件过大。照片已保留，可以减少本次上传的张数后再试。';
+    } else if (error.code === 'enrollment_busy' || error.status === 429 || (error.status === 503 && !error.code)) {
+      message = '当前识别人数较多，照片已保留，请稍候重试。';
+    }
+    failureMessage.textContent = message;
+    byId('upload-failure-quota').hidden = error.quotaCharged === true;
+    uploadFailure.hidden = false;
   }
 
   function renderSelectedImages() {
@@ -534,6 +610,7 @@
       card.append(preview, button('移除', 'button button-small button-secondary', () => {
         URL.revokeObjectURL(entry.url);
         images.splice(index, 1);
+        resetFailedAttempt();
         renderSelectedImages();
         showUploadStatus();
       }));
@@ -554,13 +631,17 @@
       return;
     }
     valid.forEach(file => images.push({ file, url: URL.createObjectURL(file) }));
+    if (valid.length) resetFailedAttempt();
     renderSelectedImages();
     showUploadStatus(valid.length !== files.length ? '请选择有效的试卷照片。' : `已选 ${images.length} 张照片。`);
   }));
 
-  async function prepareImage({ file, url }) {
-    const image = await loadImage(url).catch(() => { throw new Error('有照片无法读取，请改传清晰的 JPG、PNG 或 WebP 照片。'); });
-    if (Math.max(image.naturalWidth, image.naturalHeight) < 320) throw new Error('照片分辨率过低，请靠近卷面重新拍摄。');
+  async function prepareImage(entry) {
+    if (entry.prepared) return entry.prepared;
+    const { file, url } = entry;
+    const image = await loadImage(url).catch(() => {
+      throw Object.assign(new Error('无法读取试卷照片'), { code: 'unreadable_image' });
+    });
     const scale = Math.min(1, 1600 / Math.max(image.naturalWidth, image.naturalHeight));
     const canvas = element('canvas');
     canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
@@ -569,20 +650,26 @@
     context.fillStyle = '#fff';
     context.fillRect(0, 0, canvas.width, canvas.height);
     context.drawImage(image, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.82));
-    if (!blob) throw new Error('照片暂时无法压缩，请重新拍摄。');
-    return new File([blob], file.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' });
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.85));
+    if (!blob) throw Object.assign(new Error('无法压缩试卷照片'), { code: 'unreadable_image' });
+    entry.prepared = new File([blob], file.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' });
+    return entry.prepared;
   }
 
   const lightLabels = { red: '亮红灯', yellow: '待巩固', green: '已掌握', gray: '未评估' };
   const lightOrder = Object.keys(lightLabels);
+  const relatedTopicLabels = { linked_topic: '关联考点', shared_section: '同教材章节', source_parent: '同上位考点' };
   const results = byId('diagnosis-results');
   const resultNote = byId('result-note');
+  const generateHandout = byId('generate-handout');
+  const handoutDetails = byId('handout-details');
+  const handoutStatus = byId('download-handout-status');
   const downloadHandout = byId('download-handout');
   const saveDiagnosis = byId('save-diagnosis');
   let printDetails = [];
   let lastReport = null;
   let shareUrl = '';
+  let currentHandout;
 
   function appendCopy(container, label, value) {
     if (!value) return;
@@ -672,6 +759,8 @@
         const practice = element('section', 'trial-exercise');
         const question = questionData(exercise);
         practice.append(element('h4', '', question?.title || `同源母题 ${index + 1}`));
+        const relatedLabel = relatedTopicLabels[exercise.matchBasis];
+        if (relatedLabel && exercise.matchedNodeTitle) appendCopy(practice, relatedLabel, text(exercise.matchedNodeTitle));
         if (question?.stem) practice.append(element('p', 'trial-text', question.stem));
         const diagram = inlineDiagram(exercise.diagramSvg);
         if (diagram) practice.append(diagram);
@@ -696,6 +785,91 @@
         article.append(element('p', 'section-status', `本考点暂缺 ${topic.missingQuestionCount} 道可用同源母题。`));
       }
       return article;
+    }));
+  }
+
+  function displayHandout(payload) {
+    const docxUrl = text(payload.docxUrl);
+    downloadHandout.hidden = !docxUrl.startsWith(API + '/');
+    if (!downloadHandout.hidden) downloadHandout.href = docxUrl;
+    handoutDetails.hidden = false;
+    renderTrial(payload.trialHandout);
+    generateHandout.hidden = true;
+    handoutStatus.textContent = '';
+  }
+
+  function preloadHandout(state) {
+    if (!state.pending) {
+      state.pending = request('trial-handout', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ diagId: state.diagId }), timeoutMs: HANDOUT_TIMEOUT_MS
+      }).then(payload => {
+        if (currentHandout !== state) return;
+        displayHandout(payload);
+        renderMath(handoutDetails);
+        if (state.requested) handoutDetails.open = true;
+      }).catch(() => {
+        state.pending = null;
+        if (currentHandout === state && state.requested) {
+          handoutStatus.textContent = '试用讲义暂时无法生成，四色过关表已保留，可点击重新生成。';
+          generateHandout.textContent = '重新生成试用讲义';
+          generateHandout.removeAttribute('aria-busy');
+        }
+      });
+    }
+    return state.pending;
+  }
+
+  generateHandout.addEventListener('click', () => {
+    if (!currentHandout) return;
+    currentHandout.requested = true;
+    generateHandout.setAttribute('aria-busy', 'true');
+    handoutStatus.textContent = '正在生成试用讲义…';
+    void preloadHandout(currentHandout);
+  });
+
+  const gradingLabels = { correct: '正确', partial: '部分得分', incorrect: '失分', blank: '空白', unclear: '待复核' };
+  const gradingMarkLabels = { red_cross: '红叉', blank: '空白', correction: '涂改', deduction: '扣分' };
+
+  function appendRecognition(container, item) {
+    appendCopy(container, '题干', text(item.stemText));
+    appendCopy(container, '选项', array(item.options).map(text).filter(Boolean).join('\n'));
+    appendCopy(container, '公式', array(item.formulas).map(text).filter(Boolean).join('\n'));
+    appendCopy(container, '图中信息', array(item.diagramFeatures).map(feature => text(feature?.description ?? feature)).filter(Boolean).join('\n'));
+    appendCopy(container, '手写作答', text(item.studentAnswer));
+    appendCopy(container, '批改痕迹', array(item.gradingAnnotations).map(annotation => text(annotation?.description ?? annotation)).filter(Boolean).join('\n'));
+    const earned = number(item.earnedScore);
+    const possible = number(item.maxScore);
+    const grade = [gradingLabels[item.gradingStatus], ...array(item.gradingMarks).map(mark => gradingMarkLabels[mark]),
+      earned === null ? '' : `得分 ${earned} 分`, possible === null ? '' : `满分 ${possible} 分`].filter(Boolean).join('，');
+    appendCopy(container, '批改结果', grade);
+    appendCopy(container, '丢分原因', array(item.lossReasons).map(text).filter(Boolean).join('\n'));
+  }
+
+  function renderRecognizedPaper(items, focusItemIds) {
+    const panel = byId('recognized-paper');
+    const list = byId('recognized-items');
+    const focused = new Set(array(focusItemIds));
+    panel.hidden = !items.length;
+    panel.open = false;
+    list.replaceChildren(...items.map((item, index) => {
+      const question = element('li');
+      question.append(element('strong', '', `第 ${text(item.questionNumber) || index + 1} 题`));
+      if (focused.has(item.itemId)) question.append(element('small', 'recognition-focus', '优先查看'));
+      appendRecognition(question, item);
+      const subquestions = array(item.subquestions);
+      if (subquestions.length) {
+        const parts = element('ul');
+        for (const [partIndex, part] of subquestions.entries()) {
+          const row = element('li');
+          const label = text(part.questionNumber ?? part.number ?? part.label) || `(${partIndex + 1})`;
+          row.append(element('strong', '', `小问 ${label}`));
+          appendRecognition(row, part);
+          parts.append(row);
+        }
+        question.append(parts);
+      }
+      return question;
     }));
   }
 
@@ -738,7 +912,7 @@
       subject ? `${payload.correctedSubject ? '已按卷面将学科调整为' : '识别学科：'}${subject}。` : '',
       gain !== null ? summary.estimateNote : ''].filter(Boolean).join(' ');
     renderRecommendations(payload.recommendations);
-    renderTrial(payload.trialHandout);
+    renderRecognizedPaper(payload.sample || payload.shared ? [] : array(payload.recognizedItems ?? payload.items), payload.focusItemIds);
     const diagId = text(payload.diagId);
     const copy = byId('copy-diagnosis');
     copy.hidden = !commands || !(diagId || payload.sample || payload.shared);
@@ -749,7 +923,7 @@
         if (diagId) {
           ({ url: href } = await request('share', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ diagId }) }));
         } else if (payload.sample) {
-          const target = new URL('/', location.origin);
+          const target = new URL('/', diagnosisView ? `https://${subdomain}` : location.origin);
           target.searchParams.set('sample', payload.subjectKey || activeSubject);
           href = target.href;
         } else href = location.href;
@@ -758,12 +932,21 @@
       finally { copy.disabled = false; }
     };
     byId('trial-handout').hidden = Boolean(payload.shared);
+    currentHandout = diagId && !payload.trialHandout ? { diagId } : undefined;
+    const nextHandout = currentHandout;
+    generateHandout.hidden = !nextHandout;
+    generateHandout.removeAttribute('aria-busy');
+    generateHandout.textContent = '生成试用讲义';
+    downloadHandout.hidden = true;
+    byId('print-handout').hidden = true;
+    handoutDetails.hidden = true;
+    handoutStatus.textContent = '';
+    byId('handout-content').replaceChildren();
+    if (payload.trialHandout) displayHandout(payload);
     if (/^diag_[a-f0-9]{32}$/.test(diagId)) shareCookie(DIAGNOSIS_COOKIE, diagId, 7 * 86400);
     registrationLink.href = mainLink.href = registerUrl(diagId);
     byId('conversion-title').nextElementSibling.textContent = diagId ? '注册后可保留本次诊断与试用讲义，并浏览全科目录和题干。'
       : '注册后可浏览全科目录和题干，并体验更多学习工具。';
-    downloadHandout.hidden = !text(payload.docxUrl).startsWith(API + '/');
-    if (!downloadHandout.hidden) downloadHandout.href = payload.docxUrl;
     lastReport = { groups, gain, isSample: Boolean(payload.sample) };
 
     results.hidden = false;
@@ -776,6 +959,7 @@
     renderMath(results);
     byId('result-title').focus({ preventScroll: true });
     results.scrollIntoView({ block: 'start' });
+    if (nextHandout && currentHandout === nextHandout) void preloadHandout(nextHandout);
   }
 
   function renderRecommendations(value) {
@@ -909,20 +1093,27 @@
 
   const sampleAction = byId('try-sample');
   const sampleStatus = byId('sample-status');
-  sampleAction.addEventListener('click', async () => {
-    if (busy) return;
-    sampleAction.disabled = true;
-    sampleStatus.textContent = '正在加载样卷诊断与讲义…';
+  async function loadSample(status, subjectKey) {
+    if (busy || samplePending) return;
+    samplePending = true;
+    sampleAction.disabled = failureSample.disabled = true;
+    updateUploadForm();
+    status.textContent = '正在加载样卷诊断与讲义…';
     try {
-      const payload = await request(`sample?${new URLSearchParams({ subdomain: track, subjectKey: activeSubject })}`);
+      const payload = await request(`sample?${new URLSearchParams({ subdomain: track, subjectKey })}`,
+        { timeoutMs: HANDOUT_TIMEOUT_MS });
       await renderDiagnosis(payload);
-      sampleStatus.textContent = '';
+      status.textContent = '';
     } catch {
-      sampleStatus.textContent = '暂时无法加载样卷，可以拍照体验或稍后再试。';
+      status.textContent = '暂时无法加载样卷，可以拍照体验或稍后再试。';
     } finally {
-      sampleAction.disabled = false;
+      samplePending = false;
+      sampleAction.disabled = failureSample.disabled = false;
+      updateUploadForm();
     }
-  });
+  }
+  sampleAction.addEventListener('click', () => { void loadSample(sampleStatus, activeSubject); });
+  failureSample.addEventListener('click', () => { void loadSample(failureSampleStatus, uploadSubject.value || activeSubject); });
 
   downloadHandout.addEventListener('click', event => {
     if (!/MicroMessenger/i.test(navigator.userAgent)) return;
@@ -942,53 +1133,63 @@
   });
   byId('print-handout').addEventListener('click', () => window.print());
 
-  uploadForm.addEventListener('submit', async event => {
-    event.preventDefault();
-    if (busy || !images.length || remainingToday === 0) return;
+  async function analyzePaper() {
+    if (busy || samplePending || !images.length || remainingToday === 0) return;
     busy = true;
+    uploadFailure.hidden = true;
+    failureSampleStatus.textContent = '';
     updateUploadForm();
-    showUploadProgress(1);
-    showUploadStatus('正在上传并识别，通常需要片刻。');
-    let prepared;
+    showUploadStatus();
+    const stopProgress = startUploadProgress();
+    let failed = false;
     try {
-      prepared = await Promise.all(images.map(prepareImage));
+      const prepared = await Promise.all(images.map(prepareImage));
       const form = new FormData();
       form.set('subdomain', track);
       form.set('deviceFingerprint', deviceFingerprint);
+      attemptId ||= crypto.randomUUID();
+      form.set('requestId', attemptId);
       if (uploadSubject.value) form.set('subjectKey', uploadSubject.value);
       if (uploadFocus.value.trim()) form.set('focusQuestions', uploadFocus.value.trim());
       prepared.forEach(file => form.append('images', file));
-      showUploadProgress(2);
-      const payload = await request('diagnose', { method: 'POST', body: form });
+      const payload = await request('diagnose', { method: 'POST', body: form, timeoutMs: RECOGNITION_TIMEOUT_MS });
       remainingToday = number(payload.remainingToday);
       quotaDate = localDay.format(Date.now());
-      showUploadProgress(3);
       await renderDiagnosis(payload);
       for (const { url } of images) URL.revokeObjectURL(url);
       images.length = 0;
       uploadFocus.value = '';
+      resetFailedAttempt();
       renderSelectedImages();
       showUploadStatus(remainingToday === 0 ? '今天的 5 次免费体验已用完。' : '');
     } catch (error) {
       if (error.remainingToday !== undefined && error.remainingToday !== null) remainingToday = error.remainingToday;
-      if (error.status === 429 && (remainingToday === 0 || error.code === 'daily_limit_reached')) {
+      if (error.code === 'daily_limit_reached') {
         remainingToday = 0;
         showUploadStatus('今天的 5 次免费体验已用完。');
       } else {
-        showUploadStatus(error.status && error.status < 500 && error.message ? error.message
-          : !prepared && error.message ? error.message : '暂时无法完成识别，照片已保留，请稍后重试。');
+        showUploadStatus();
+        showUploadFailure(error);
+        failed = true;
       }
     } finally {
       busy = false;
-      showUploadProgress(0);
+      stopProgress();
       updateUploadForm();
+      if (failed && uploadDialog.open && !retryDiagnosis.disabled) retryDiagnosis.focus({ preventScroll: false });
     }
+  }
+  uploadForm.addEventListener('submit', event => {
+    event.preventDefault();
+    void analyzePaper();
   });
+  retryDiagnosis.addEventListener('click', () => { void analyzePaper(); });
 
-  void loadCatalog();
-  const target = commands?.currentTarget();
-  if (target) void commands.openDetail(target);
-  const parameters = new URLSearchParams(location.search);
+  if (!diagnosisView) {
+    void loadCatalog();
+    const target = commands?.currentTarget();
+    if (target) void commands.openDetail(target);
+  }
   const report = parameters.get('report');
   const sample = parameters.get('sample');
   const linkedReport = report ? `share?${new URLSearchParams({ report })}`

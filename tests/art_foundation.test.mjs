@@ -36,7 +36,7 @@ function fixture(t) {
     addItem.run('fx_' + id, track, stage, subject, id, node, `专题 ${sequence}`, sequence, 1);
     return id;
   }
-  return { DB, sqlite, item };
+  return { DB, sqlite, addQuestion, item };
 }
 
 test('低起点根据六科真实分差自动开启，限定 21 天并遵守全脱产周一休整', () => {
@@ -83,6 +83,32 @@ test('先修微题在英语地理前五课覆盖 20 题，第六课间隔复现�
     assert.equal(daily[5].length, 4);
     assert.deepEqual(await loadLessonPrerequisiteQuestions(DB, subject, 7), []);
   }
+});
+
+test('艺考今日保底从独立专项表选当前周题目并保留旧题池', async t => {
+  const { DB, sqlite, addQuestion, item } = fixture(t);
+  sqlite.exec(load('scripts/art-foundation-pack/release/import.sql').split('SELECT CASE')[0]);
+  sqlite.prepare(`INSERT INTO manual_nodes (node_id,stage,subject_key,subject_label,node_level,title)
+    VALUES (?,'senior','math','数学',3,'集合基础')`).run(nodeId);
+  const plan = sqlite.prepare(`INSERT INTO user_subject_plans(plan_id,user_id,subject,stage,start_score,target_score,exam_date,
+    daily_minutes,plan_json,started_at,created_at,updated_at) VALUES (?, 'sample',?,'senior',?,?,?,120,?,?,?,?)`);
+  for (const row of planRows()) plan.run('scope_' + row.subject, row.subject, row.start_score, row.target_score,
+    row.exam_date, row.plan_json, date, date, date);
+  const previous = item('senior_foundation', 'senior', 'math', nodeId, 1);
+  const [firstWeek, secondWeek] = [1, 2].map(week => {
+    const qId = `art_foundation_pack_v1_math_00${week}`;
+    addQuestion.run(qId, 'senior', 'math', nodeId, qId, qId);
+    sqlite.prepare(`INSERT INTO art_foundation_pack_items (q_id,node_id,tags,week,topic,process_svg)
+      VALUES (?,?,'["art_foundation_pack"]',?,?,'<svg viewBox="0 0 10 10"/>')`).run(qId, nodeId, week, `第 ${week} 周图解`);
+    return qId;
+  });
+  const assignments = now => listStudentFoundation(DB, { learnerCategory: 'art_full', studentId: 'sample' }, { subjectKey: 'math', now })
+    .then(pack => pack.assignments[0]);
+  const first = await assignments(date);
+  assert.equal(first.total, 3);
+  assert.deepEqual(first.assigned.map(row => row.questionId), [firstWeek, previous]);
+  const second = await assignments('2026-12-09T08:00:00Z');
+  assert.deepEqual(second.assigned.map(row => row.questionId), [secondWeek, firstWeek, previous]);
 });
 
 test('知识卡接口按绑定学段读取，搜索为字面匹配，未登录不返回卡片', async t => {

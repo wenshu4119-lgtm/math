@@ -5,12 +5,12 @@ import { enforceSceneScope, loadSceneAccount } from './scene-routing.mjs';
 import { resolveKnowledgeBook } from './knowledge-curriculum.mjs';
 
 export const KNOWLEDGE_MANUAL_TYPE = 'kb_chapter_manual';
-const RELEASE = '2026.12.03-kb.2';
+const RELEASE = '2026.12.03-kb.3';
 const STAGES = [
   { key: 'senior', title: '高中' },
   { key: 'junior', title: '初中' }
 ];
-const JUNIOR_CORE_SUBJECTS = new Set(['math', 'en', 'phys', 'chem']);
+const JUNIOR_CORE_SUBJECTS = new Set(['cn', 'math', 'en', 'phys', 'chem']);
 const CATEGORIES = ['核心概念', '二级结论', '答题模板', '易错雷区', '图解模型'];
 const SAFE_ID = /^[A-Za-z0-9_:-]{1,128}$/;
 const SAFE_SVG_TAGS = new Set([

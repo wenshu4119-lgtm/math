@@ -56,8 +56,11 @@ export async function guardWorkspace(request, env, url) {
     return redirect(target.href);
   }
   if (!role && !authPage) return null;
-  const identity = await cookieSession(request, env.DB);
-  if (role && !identity) return redirect(new URL('/login', mainHost).href);
+  const session = cookieSession(request, env.DB);
+  const identity = await session;
+  // The administrator sign-in shell can restore the tab's verified access-code session.
+  const adminSignInShell = role === 'admin' && url.pathname === '/admin' && url.origin === mainHost && session === undefined;
+  if (role && !identity && !adminSignInShell) return redirect(new URL('/login', mainHost).href);
   if (identity && (identity.role !== role || url.origin !== mainHost || url.pathname !== '/' + role)) {
     return redirect(new URL('/' + identity.role, mainHost).href);
   }

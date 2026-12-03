@@ -3,6 +3,10 @@ import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import worker from '../paper-worker.mjs';
+import { buildKnowledge } from '../scripts/junior-lang-complete/knowledge.mjs';
+import { knowledgeRow } from '../scripts/junior-lang-complete/records.mjs';
+import { compile as compileStemPack } from '../scripts/stem-and-warmup-pack/compile.mjs';
+import { compilePack as compileArtPack, metadataSchema } from '../scripts/art-foundation-pack/build.mjs';
 
 const ORIGIN = 'https://mrxu.uk';
 const ADMIN = 'test-admin';
@@ -94,19 +98,15 @@ const hub = '/api/v1/knowledge';
 const detail = card => hub + '/detail?kbId=' + card;
 const list = query => hub + '/list?' + new URLSearchParams(query);
 
-test('目录统计包含高中九科和初中四科，级联查询可沿章节和考点子树查找', async t => {
-  const { sqlite, json } = fixture(t);
-  sqlite.exec(`INSERT INTO knowledge_base
-    (kb_id,subject_key,node_id,category,title,plain_definition,textbook_ref,formula_or_template,trap_comparison)
-    VALUES ('card_junior_cn','cn','junior_cn_c1_i1','核心概念','初中语文其他批次','该批次卡片保留在库中。','人教版课文','课堂示例','[]')`);
+test('目录统计包含高中九科和初中五科，级联查询可沿章节和考点子树查找', async t => {
+  const { json } = fixture(t);
   const catalog = (await json(hub + '/catalog?stage=senior&subject=math')).data;
-  assert.equal(catalog.version, '2026.12.03-kb.2');
+  assert.equal(catalog.version, '2026.12.03-kb.3');
   assert.equal(catalog.totalCards, 3);
   assert.deepEqual(catalog.stages[0].subjects.map(row => row.key).sort(),
     ['bio', 'chem', 'cn', 'en', 'geo', 'hist', 'math', 'phys', 'politics']);
   assert.deepEqual(catalog.stages[1].subjects.map(row => row.key).sort(),
-    ['chem', 'en', 'math', 'phys']);
-  assert.equal((await json(detail('card_junior_cn'), { code: ADMIN })).status, 404);
+    ['chem', 'cn', 'en', 'math', 'phys']);
   assert.equal(catalog.coveredChapters, 1);
   assert.ok(catalog.totalChapters > catalog.coveredChapters);
   assert.equal(catalog.coverage, catalog.coveredChapters / catalog.totalChapters);
@@ -125,7 +125,7 @@ test('目录统计包含高中九科和初中四科，级联查询可沿章节�
   assert.equal((await json(detail('card_excluded'), { code: ADMIN })).status, 404);
 });
 
-test('十三科知识卡与题库 API 均可穿透教材考点下的动态子树', async t => {
+test('十四科知识卡与题库 API 均可穿透教材考点下的动态子树', async t => {
   const { sqlite, json } = fixture(t);
   const { data: catalog } = await json(hub + '/catalog');
   const node = sqlite.prepare(`INSERT INTO manual_nodes
@@ -159,6 +159,82 @@ test('十三科知识卡与题库 API 均可穿透教材考点下的动态子树
       assert.ok(practice.data.items.some(row => row.qId === leaf), scope);
     }
   }
+});
+
+test('初中语文的 80 张发布知识卡可分页浏览、检索和导出', async t => {
+  const { sqlite, call, json } = fixture(t);
+  const cards = buildKnowledge().filter(source => source.subject === '语文').map(knowledgeRow);
+  const columns = Object.keys(cards[0]);
+  const add = sqlite.prepare(`INSERT INTO knowledge_base (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`);
+  for (const card of cards) add.run(...Object.values(card));
+  const scope = { stage: 'junior', subject: 'cn' };
+  const { data: catalog } = await json(hub + '/catalog?' + new URLSearchParams(scope));
+  const chinese = catalog.stages.find(stage => stage.key === 'junior').subjects.find(subject => subject.key === 'cn');
+  assert.equal(chinese.cardCount, 80);
+  assert.ok(chinese.books.some(book => book.title === '七年级上册' && book.cardCount > 0));
+  const pages = await Promise.all([0, 24, 48, 72].map(offset => json(list({ ...scope, offset, limit: 24 }))));
+  assert.ok(pages.every(page => page.status === 200 && page.data.total === 80));
+  const ids = pages.flatMap(page => page.data.cards.map(card => card.kbId)).sort();
+  assert.deepEqual(ids, cards.map(card => card.kb_id).sort());
+  const sample = cards.find(card => card.category === '图解模型');
+  const search = await json(list({ ...scope, q: sample.title }));
+  assert.deepEqual(search.data.cards.map(card => card.kbId), [sample.kb_id]);
+  const full = await json(detail(sample.kb_id), { code: ADMIN });
+  assert.equal(full.data.card.svgDiagram, sample.svg_diagram);
+  const exported = await json('/api/v1/downloads/generate', { code: ADMIN, body: { ...scope, docType: 'kb_chapter_manual' } });
+  assert.equal(exported.status, 200, JSON.stringify(exported.data));
+  const file = await call(exported.data.file.downloadUrl, { code: ADMIN });
+  assert.equal(file.status, 200);
+  const archive = new TextDecoder().decode(await file.arrayBuffer());
+  assert.match(archive, /初中语文 · 80 张知识卡/);
+  assert.ok(archive.includes(sample.title));
+  assert.match(archive, /word\/media\/figure-1\.svg/);
+});
+
+test('题库详情隔离题面图与高中物理、艺考保底题的解析过程图', async t => {
+  const { sqlite, json } = fixture(t);
+  const physics = (await compileStemPack()).find(row => row.q_id === 'stem_warmup_v1_q_phys_001');
+  const [art] = await compileArtPack(['math']);
+  const insert = row => {
+    const columns = Object.keys(row);
+    sqlite.prepare(`INSERT INTO question_bank (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`)
+      .run(...Object.values(row));
+  };
+  insert(physics);
+  insert(art.question);
+  sqlite.exec(metadataSchema);
+  sqlite.prepare(`INSERT OR IGNORE INTO manual_nodes (node_id,stage,subject_key,subject_label,node_level,title)
+    VALUES (?, 'senior', 'math', '高中数学', 3, ?)`).run(art.item.node_id, art.item.topic);
+  sqlite.prepare('INSERT INTO art_foundation_pack_items (q_id,node_id,tags,week,topic,process_svg) VALUES (?,?,?,?,?,?)')
+    .run(art.item.q_id, art.item.node_id, art.item.tags, art.item.week, art.item.topic, art.item.process_svg);
+  const question = (stage, row) => '/api/qbank/question?' + new URLSearchParams({ stage, subjectKey: row.subject_key, qId: row.q_id });
+  const physicsUrl = question('senior', physics);
+  const physicsPublic = await json(physicsUrl);
+  assert.equal(physicsPublic.status, 200);
+  assert.equal(physicsPublic.data.question.deepStudy, undefined);
+  const physicsFull = await json(physicsUrl, { code: ADMIN });
+  assert.equal(physicsFull.status, 200);
+  const study = physicsFull.data.question.deepStudy;
+  assert.equal(study.kind, 'senior_physics');
+  assert.equal(study.processFigures[0].svg, JSON.parse(physics.junior_study_json).figures[0].svg);
+  assert.equal(study.sections[study.processFigures[0].section].heading, '规范步骤');
+  assert.equal(physicsFull.data.question.diagramSvg, physics.diagram_svg);
+  const artUrl = question('art_culture', art.question);
+  assert.equal((await json(artUrl)).data.question.processFigure, undefined);
+  const artFull = await json(artUrl, { code: ADMIN });
+  assert.equal(artFull.status, 200);
+  assert.equal(artFull.data.question.processFigure.svg, art.item.process_svg);
+  assert.equal(artFull.data.question.diagramSvg, '');
+  const graded = await json('/api/qbank/submit', { code: ADMIN, body: { stage: 'art_culture', subjectKey: 'math',
+    mode: 'online', submissionId: 'test-art-process-figure', answers: [
+      { questionId: art.item.q_id, answer: '测试答案', selfCheck: 'wrong' }
+    ] } });
+  assert.equal(graded.status, 200, JSON.stringify(graded.data));
+  assert.equal(graded.data.questionResults[0].processFigure.svg, art.item.process_svg);
+  sqlite.exec('DROP TABLE art_foundation_pack_items');
+  const oldSchema = await json(artUrl, { code: ADMIN });
+  assert.equal(oldSchema.status, 200);
+  assert.equal(oldSchema.data.question.processFigure, undefined);
 });
 
 test('同一题型跨册可分册检索，章覆盖与关联母题保持去重', async t => {

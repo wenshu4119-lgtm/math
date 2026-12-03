@@ -1237,7 +1237,7 @@ export function createAiService(env = {}, { fetchImpl = null, nowFn = () => new 
         const attemptStart = Date.now();
         const estNeurons = estimateCloudflareNeurons(cfModelId, {
           inputTokens: estimatedInputTokens,
-          outputTokens: maxOutputTokens,
+          outputTokens: Math.min(maxOutputTokens, CLOUDFLARE_MODELS[cfModelId]?.maxOutputTokens || 4096),
           hasImages
         });
 

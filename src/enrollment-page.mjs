@@ -28,8 +28,12 @@ function attribute(value) {
 }
 
 export async function serveEnrollmentPage(request, env, url = new URL(request.url)) {
-  const track = /^(junior|senior|art)\.mrxu\.uk$/i.exec(url.hostname)?.[1]?.toLowerCase();
-  if (!track || !['/', '/index.html'].includes(url.pathname) || !['GET', 'HEAD'].includes(request.method)) return null;
+  if (!['GET', 'HEAD'].includes(request.method)) return null;
+  const diagnosisView = url.pathname === '/exam-photo-diagnosis' && [SITE, 'localhost', '127.0.0.1'].includes(url.hostname);
+  const hostTrack = /^(junior|senior|art)\.mrxu\.uk$/i.exec(url.hostname)?.[1]?.toLowerCase();
+  if (!diagnosisView && (!hostTrack || !['/', '/index.html'].includes(url.pathname))) return null;
+  const requestedTrack = url.searchParams.get('track');
+  const track = diagnosisView ? (Object.hasOwn(TRACKS, requestedTrack) ? requestedTrack : 'junior') : hostTrack;
 
   const assetUrl = new URL('/public/enrollment/', url);
   const template = await env.ASSETS.fetch(new Request(assetUrl));
@@ -40,9 +44,11 @@ export async function serveEnrollmentPage(request, env, url = new URL(request.ur
     ['og:type', 'website'], ['og:site_name', '考点消灯'], ['og:title', profile.title],
     ['og:description', profile.description], ['og:url', canonical], ['og:locale', 'zh_CN']
   ].map(([property, value]) => `<meta property="${property}" content="${attribute(value)}">`).join('\n  ');
+  const view = diagnosisView ? ' data-enrollment-view="diagnosis"' : '';
+  const title = diagnosisView ? 'DeepTutor · 完整试卷诊断' : profile.title;
   const body = (await template.text())
-    .replace('data-enrollment-track="junior"', `data-enrollment-track="${track}"`)
-    .replace(/<title>[^<]*<\/title>/, `<title>${attribute(profile.title)}</title>`)
+    .replace('data-enrollment-track="junior"', `data-enrollment-track="${track}"${view}`)
+    .replace(/<title>[^<]*<\/title>/, `<title>${attribute(title)}</title>`)
     .replace(/(<meta name="description" content=")[^"]*(">)/, `$1${attribute(profile.description)}$2`)
     .replace('<!-- enrollment-share -->', `${shareTags}\n  <link rel="canonical" href="${canonical}">`)
     .replace(/(data-track-label>)[^<]*/, `$1当前：${attribute(profile.label)}`)
@@ -50,6 +56,7 @@ export async function serveEnrollmentPage(request, env, url = new URL(request.ur
     .replace(/(data-track-note>)[^<]*/, `$1${attribute(profile.note)}`);
   return new Response(request.method === 'HEAD' ? null : body, { headers: {
     'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=300',
+    ...(diagnosisView && { 'X-Frame-Options': 'SAMEORIGIN', 'X-Robots-Tag': 'noindex' }),
     'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': url.searchParams.has('report') ? 'no-referrer' : 'strict-origin-when-cross-origin'
   } });
 }

@@ -1017,7 +1017,8 @@ CREATE TABLE IF NOT EXISTS enrollment_photo_attempts (
   attempt_id TEXT PRIMARY KEY NOT NULL,
   quota_day TEXT NOT NULL,
   device_hash TEXT NOT NULL,
-  ip_hash TEXT NOT NULL
+  ip_hash TEXT NOT NULL,
+  reserved_until INTEGER
 );
 
 CREATE INDEX IF NOT EXISTS idx_enrollment_attempts_device

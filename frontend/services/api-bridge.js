@@ -14,6 +14,14 @@
     }
   }
 
+  function getAdminAccessCode() {
+    try {
+      return sessionStorage.getItem(SESSION_ROLE_KEY) === 'admin' ? getAccessCode() : '';
+    } catch (_) {
+      return '';
+    }
+  }
+
   const roleRoutes = Object.freeze({ admin: '/admin', teacher: '/teacher', student: '/student', parent: '/parent' });
   let accountSession = null;
 
@@ -31,7 +39,8 @@
       if (code) sessionStorage.setItem(SESSION_CODE_KEY, code);
       else sessionStorage.removeItem(SESSION_CODE_KEY);
       sessionStorage.removeItem(SESSION_ACCOUNT_KEY);
-      sessionStorage.removeItem(SESSION_ROLE_KEY);
+      if (code && role === 'admin' && accountSession) sessionStorage.setItem(SESSION_ROLE_KEY, role);
+      else sessionStorage.removeItem(SESSION_ROLE_KEY);
     } catch (_) {}
   }
 
@@ -90,7 +99,7 @@
       if (formBody) delete headers['Content-Type'];
       const res = await fetch(url, {
         method: opts.method || 'GET',
-        credentials: 'same-origin',
+        credentials: opts.credentials || (!opts.publicPreview && getAdminAccessCode() ? 'omit' : 'same-origin'),
         headers,
         ...(opts.body ? { body: formBody ? opts.body : JSON.stringify(opts.body) } : {}),
         ...(signal ? { signal } : {})
@@ -116,7 +125,26 @@
     return result;
   }
 
+  async function verifyAdminAccessCode(value) {
+    const code = String(value || '').trim();
+    const result = await requestJson('/api/v1/auth/verify', {
+      method: 'POST', body: { accessCode: code, role: 'admin' }, publicPreview: true, credentials: 'omit'
+    });
+    if (result.verified !== true || result.role !== 'admin') throw new Error('请核对管理员访问码后重试。');
+    await requestJson('/api/auth/logout', { method: 'POST', publicPreview: true });
+    window.MingshiOfflineRecitation?.forget();
+    setSessionAuth(code, 'admin', result);
+    return getSessionAuth();
+  }
+
   async function restoreSessionAuth() {
+    const code = getAdminAccessCode();
+    if (code) {
+      const result = await requestJson('/api/v1/auth/status', { credentials: 'omit', timeoutMs: 8000 });
+      if (code !== getAdminAccessCode()) return getSessionAuth();
+      if (result.verified === true && result.role === 'admin') return acceptSession(result);
+      setSessionAuth('');
+    }
     try {
       const result = await requestJson('/api/auth/session', { publicPreview: true, timeoutMs: 8000 });
       if (result.ok && result.authenticated !== false) return acceptSession(result);
@@ -128,7 +156,7 @@
   }
 
   async function logout() {
-    await requestJson('/api/auth/logout', { method: 'POST', publicPreview: true });
+    if (!getAdminAccessCode()) await requestJson('/api/auth/logout', { method: 'POST', publicPreview: true });
     window.MingshiOfflineRecitation?.forget();
     setSessionAuth('');
   }
@@ -462,6 +490,7 @@
     const res = await fetch(url, {
       method,
       headers: buildHeaders(),
+      credentials: getAdminAccessCode() ? 'omit' : 'same-origin',
       ...(body ? { body: JSON.stringify(body) } : {})
     });
     if (!res.ok) {
@@ -686,6 +715,7 @@
     hasPremiumAccess,
     login: credentials => authenticate('login', credentials),
     register: details => authenticate('register', details),
+    verifyAdminAccessCode,
     restoreSessionAuth,
     logout,
     requestJson,

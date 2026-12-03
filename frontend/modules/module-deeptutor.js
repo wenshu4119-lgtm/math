@@ -4,7 +4,7 @@
   const app = () => window.MingshiV2App;
   const api = () => window.MingshiV2Api;
   const account = () => app()?.getSession();
-  const assets = '/public/modules/deeptutor-qa.js?v=20261203_wyj';
+  const assets = '/public/modules/deeptutor-qa.js?v=full-paper';
   const staffMounts = new WeakMap();
   let workspace = null;
   let nextContext;
@@ -25,6 +25,7 @@
         return [/^[A-Z][.．、:：)）\s]/u.test(option) ? option : label + '. ' + option];
       });
       nextContext = { ...location, stage: stage === 'art_culture' ? 'senior' : stage,
+        ...(stage === 'art_culture' ? { paperTrack: 'art' } : {}),
         questionText: [questionText, ...options].filter(Boolean).join('\n') };
     }
     app()?.navigateModule('deeptutor', { focusQuestion: Boolean(context) });
@@ -68,7 +69,8 @@
     const current = {
       root, host, owner, focusQuestion: Boolean(context), context: context || {
         stage: state.stage === 'junior' ? 'junior' : 'senior',
-        subjectKey: state.selectedSubject
+        subjectKey: state.selectedSubject,
+        ...(state.stage === 'art_culture' ? { paperTrack: 'art' } : {})
       }
     };
     workspace = current;

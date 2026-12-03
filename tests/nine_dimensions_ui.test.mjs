@@ -6,6 +6,8 @@ import { buildDeepStudyDigest } from '../art-sprint-engine.mjs';
 import { hydrateBankQuestionFull } from '../art-light-table.mjs';
 import { JUNIOR_MATH_PEP_NODES, JUNIOR_RELATED_KNOWLEDGE_LABEL } from '../junior-math-catalog.mjs';
 import { EQUATION_SAMPLE } from '../scripts/junior-math-equation-sample.mjs';
+import { compile as compileStemPack } from '../scripts/stem-and-warmup-pack/compile.mjs';
+import { compilePack as compileArtPack } from '../scripts/art-foundation-pack/build.mjs';
 
 const source = readFileSync(new URL('../frontend/components/nine-dimensions.js', import.meta.url), 'utf8');
 const escapeHtml = value => String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -30,6 +32,32 @@ test('初中数学展示 4+2 实战解析（4大核心展开 + 2个默认折叠�
     const printHtml = render(study, { print: true });
     assert.match(printHtml, /<details class="jm-drawer jm-drawer-variant" data-practical-drawer="variant" open>/);
     assert.match(printHtml, /<details class="jm-variant-reveal" open>/);
+  }
+});
+
+test('高中物理 80 道基础题的过程 SVG 均在规范步骤渲染且保留无障碍描述', async () => {
+  const rows = (await compileStemPack()).filter(row => row.q_id.startsWith('stem_warmup_v1_q_phys_'));
+  assert.equal(rows.length, 80);
+  for (const row of rows) {
+    const expected = JSON.parse(row.junior_study_json).figures[0];
+    const html = render(hydrateBankQuestionFull(row));
+    assert.match(html, /data-structured-study="senior_physics"/);
+    assert.match(html, /<h5>规范步骤<\/h5><figure/);
+    assert.ok(html.includes(`alt="${escapeHtml(expected.alt)}"`), row.q_id);
+    assert.equal(decodeURIComponent(/src="data:image\/svg\+xml,([^"]+)"/.exec(html)?.[1]), expected.svg, row.q_id);
+  }
+});
+
+test('艺考基础题 130 幅过程 SVG 通过解析组件渲染，拒绝脚本和外部图片', async () => {
+  const rows = await compileArtPack(['math', 'geo']);
+  assert.equal(rows.length, 130);
+  const { renderProcessFigure } = window.MingshiV2NineDimensions;
+  for (const { item } of rows) {
+    const html = renderProcessFigure({ svg: item.process_svg, alt: item.topic });
+    assert.equal(decodeURIComponent(/src="data:image\/svg\+xml,([^"]+)"/.exec(html)?.[1]), item.process_svg, item.q_id);
+  }
+  for (const svg of ['<svg><script>alert(1)</script></svg>', '<svg><image href="https://example.test/x"/></svg>']) {
+    assert.equal(renderProcessFigure({ svg }), '');
   }
 });
 

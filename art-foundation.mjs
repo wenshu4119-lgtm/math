@@ -6,6 +6,20 @@ const FOUNDATION_GAP = 100;
 const DAY_MS = 86_400_000;
 const SUBJECT_MAXIMA = { cn: 150, math: 150, en: 150, hist: 100, politics: 100, geo: 100 };
 
+export async function loadArtFoundationProcessFigures(db, questionIds) {
+  const ids = questionIds.filter(id => /^art_foundation_pack_v1_(?:math|geo)_/.test(id));
+  if (!ids.length) return new Map();
+  try {
+    const { results } = await db.prepare(`SELECT q_id, topic, process_svg FROM art_foundation_pack_items
+      WHERE q_id IN (SELECT value FROM json_each(?)) AND length(trim(process_svg)) > 0`)
+      .bind(JSON.stringify(ids)).all();
+    return new Map((results || []).map(row => [row.q_id, { svg: row.process_svg, alt: `${row.topic}过程示意图` }]));
+  } catch (error) {
+    if (!/no such table:\s*art_foundation_pack_items\b/i.test(error?.message || '')) throw error;
+    return new Map();
+  }
+}
+
 export function shanghaiDate(value = Date.now()) {
   const date = new Date(value);
   if (!Number.isFinite(date.getTime())) return '';
@@ -122,7 +136,19 @@ export async function listStudentFoundation(db, account, { subjectKey, now } = {
   if (!window) return { active: false };
   if (window.rest) return { active: true, ...window, assignments: [] };
 
-  const rows = await db.prepare(`WITH solved AS (
+  const packTable = category === 'art_full' && await db.prepare(
+    `SELECT 1 FROM sqlite_master WHERE type='table' AND name='art_foundation_pack_items'`
+  ).first();
+  const extraPool = packTable ? `UNION ALL
+    SELECT q.subject_key,p.q_id,p.node_id,p.topic,0 AS sequence,p.week,1 AS supplemental
+    FROM art_foundation_pack_items p JOIN question_bank q ON q.q_id=p.q_id
+    WHERE q.stage='senior' AND q.review_status IN ('approved','verified')` : '';
+  const rows = await db.prepare(`WITH pool AS (
+      SELECT f.subject_key,f.q_id,f.node_id,f.topic,f.sequence,1 AS week,0 AS supplemental
+      FROM art_foundation_items f JOIN question_bank q ON q.q_id=f.q_id AND q.subject_key=f.subject_key AND q.stage=f.stage
+      WHERE f.track='senior_foundation' AND q.review_status IN ('approved','verified')
+      ${extraPool}
+    ), solved AS (
       SELECT question_id,MAX(CASE WHEN date(created_at,'+8 hours')=? THEN 1 ELSE 0 END) solved_today
       FROM user_question_logs WHERE user_id=? AND stage='senior' AND is_correct=1 GROUP BY question_id
     ), evidence AS (
@@ -134,19 +160,22 @@ export async function listStudentFoundation(db, account, { subjectKey, now } = {
     ), status AS (
       SELECT node_id,CASE light WHEN 'green' THEN 3 WHEN 'yellow' THEN 2 WHEN 'red' THEN 1 ELSE 0 END light_rank,
         ROW_NUMBER() OVER (PARTITION BY node_id ORDER BY julianday(marked_at) DESC,classroom DESC) rank FROM evidence
-    ) SELECT f.subject_key,f.q_id,f.node_id,f.topic,f.sequence,COALESCE(status.light_rank,0) light_rank,
+    ) SELECT f.*,COALESCE(status.light_rank,0) light_rank,
        CASE WHEN solved.question_id IS NULL THEN 0 ELSE 1 END solved, COALESCE(solved.solved_today,0) solved_today
-      FROM art_foundation_items f JOIN question_bank q ON q.q_id=f.q_id AND q.subject_key=f.subject_key AND q.stage=f.stage
+      FROM pool f
       LEFT JOIN solved ON solved.question_id=f.q_id LEFT JOIN status ON status.node_id=f.node_id AND status.rank=1
-      WHERE f.track='senior_foundation' AND f.subject_key IN (SELECT value FROM json_each(?))
-        AND q.review_status IN ('approved','verified') ORDER BY f.subject_key,f.sequence`)
+      WHERE f.subject_key IN (SELECT value FROM json_each(?))
+      ORDER BY f.subject_key,f.supplemental,f.sequence,f.q_id`)
     .bind(window.today, studentId, studentId, studentId, JSON.stringify(window.subjects)).all();
 
+  const week = Math.ceil(window.day / 7);
   const assignments = window.subjects.map(key => {
-    const slate = (rows.results || []).filter(row => row.subject_key === key);
-    const remaining = slate.filter(row => !row.solved && row.light_rank < 3);
+    const slate = [...new Map((rows.results || []).filter(row => row.subject_key === key)
+      .map(row => [row.q_id, row])).values()];
+    const remaining = slate.filter(row => row.week <= week && !row.solved && row.light_rank < 3);
     // Prefer current weak points while leaving the quantity small enough to finish alongside the plan.
-    remaining.sort((a, b) => (a.light_rank || 3) - (b.light_rank || 3) || a.sequence - b.sequence);
+    remaining.sort((a, b) => (a.light_rank || 3) - (b.light_rank || 3) ||
+      b.supplemental - a.supplemental || b.week - a.week || a.sequence - b.sequence || a.q_id.localeCompare(b.q_id));
     const solvedToday = slate.filter(row => row.solved_today).length;
     return { subjectKey: key, total: slate.length, solved: slate.filter(row => row.solved).length,
       assigned: remaining.slice(0, Math.max(0, 4 - solvedToday)).map(row => ({ questionId: row.q_id, nodeId: row.node_id, topic: row.topic })) };

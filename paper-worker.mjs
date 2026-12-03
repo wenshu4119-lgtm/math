@@ -9894,6 +9894,7 @@ async function handleTeacherPortal(request, env, url) {
 const ENROLLMENT_PUBLIC_PATHS = new Set([
   '/api/public/enrollment/catalog',
   '/api/public/enrollment/diagnose',
+  '/api/public/enrollment/trial-handout',
   '/api/public/enrollment/sample',
   '/api/public/enrollment/handout',
   '/api/public/enrollment/share'

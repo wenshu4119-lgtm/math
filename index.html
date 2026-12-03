@@ -29,7 +29,7 @@
   <link rel="stylesheet" href="frontend/styles/art-foundation.css?v=20261203_workbench">
   <link rel="stylesheet" href="/frontend/styles/knowledge-hub.css?v=20261203_master">
   <link rel="stylesheet" href="/frontend/styles/workbench.css?v=20261203_master">
-  <link rel="stylesheet" href="/public/modules/deeptutor-qa.css?v=20261203_wyj">
+  <link rel="stylesheet" href="/public/modules/deeptutor-qa.css?v=full-paper">
   <link rel="stylesheet" href="/public/styles/wyj-home.css?v=20261203_wyj">
   <link rel="stylesheet" href="/public/styles/wyj-design-system.css?v=20261203_conversion">
   <link rel="stylesheet" href="/public/shared/command-palette.css?v=20261203_search">
@@ -91,6 +91,16 @@
     <p class="account-feedback" data-account-feedback role="alert" hidden></p>
     <button type="button" class="account-text-button" data-account-register>免费注册</button>
   </dialog>
+
+  <template id="admin-access-login">
+    <details>
+      <summary>使用教务管理员访问码</summary>
+      <form class="account-form">
+        <label>管理员访问码<input class="v2-input" type="password" name="accessCode" maxlength="160" required autocomplete="current-password"></label>
+        <button type="submit" class="v2-btn">验证访问码并登录</button>
+      </form>
+    </details>
+  </template>
 
   <dialog id="accountRegisterDialog" class="account-dialog no-print" aria-labelledby="accountRegisterTitle">
     <header class="account-dialog-head">
@@ -194,7 +204,7 @@
 
   <!-- 重构后的四大模块与实战升级前端脚本 -->
   <script src="frontend/data/catalog-fallback.js?v=20261202_qbank"></script>
-  <script src="frontend/services/api-bridge.js?v=20261203_accounts"></script>
+  <script src="frontend/services/api-bridge.js?v=20261203_admin_compat"></script>
   <script type="module" src="frontend/services/junior-math-answer.js?v=20261203_workbench"></script>
   <script src="frontend/store/learning-store.js?v=20261203_deeptutor"></script>
   <script src="/public/js/wyj-home-plan.js?v=20261203_wyj"></script>
@@ -209,7 +219,7 @@
   <script src="frontend/components/answer-matrix.js?v=20261203_workbench"></script>
   <script src="frontend/components/call-teacher-modal.js?v=20261203_workbench"></script>
   <script src="frontend/components/rumination-gate.js?v=20261203_workbench"></script>
-  <script src="frontend/components/nine-dimensions.js?v=20261203_workbench"></script>
+  <script src="frontend/components/nine-dimensions.js?v=20261203_assets"></script>
   <script src="frontend/components/english-daily-pass.js?v=20261203_workbench"></script>
   <script src="frontend/components/art-foundation.js?v=20261203_workbench"></script>
   <script src="frontend/modules/module1-lights.js?v=20261203_master"></script>
@@ -232,11 +242,11 @@
   <script src="frontend/modules/module-teacher-portal.js?v=20261203_accounts"></script>
   <script src="frontend/modules/module-scene-assessment.js?v=20261203_deeptutor"></script>
   <script src="frontend/modules/module-dynamic-plan.js?v=20261203_workbench"></script>
-  <script src="frontend/modules/module-qbank.js?v=20261203_accounts"></script>
-  <script src="/frontend/modules/module-knowledge.js?v=20261203_master"></script>
-  <script src="/frontend/modules/module-student-dashboard.js?v=20261203_accounts"></script>
+  <script src="frontend/modules/module-qbank.js?v=20261203_assets"></script>
+  <script src="/frontend/modules/module-knowledge.js?v=20261203_assets"></script>
+  <script src="/frontend/modules/module-student-dashboard.js?v=20261203_assets"></script>
   <script src="frontend/modules/module-scene-workspaces.js?v=20261203_workbench"></script>
-  <script src="/frontend/modules/module-deeptutor.js?v=20261203_accounts"></script>
-  <script src="frontend/main.js?v=20261203_accounts"></script>
+  <script src="/frontend/modules/module-deeptutor.js?v=full-paper"></script>
+  <script src="frontend/main.js?v=20261203_admin_compat"></script>
 </body>
 </html>

@@ -132,7 +132,7 @@ export const CLOUDFLARE_MODELS = Object.freeze({
     tools: false,
     estimatedNeuronsPer1kInput: 32,
     estimatedNeuronsPer1kOutput: 50,
-    maxOutputTokens: 4096
+    maxOutputTokens: 16384
   }),
   '@cf/meta/llama-3.3-70b-instruct-fp8-fast': Object.freeze({
     id: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',

@@ -385,17 +385,28 @@
     if(!entries.length)return '';
     const esc=window.MingshiV2Api.escapeHtml;
     const badge=String(study.badge || '实战解析');
-    const svg=String(study.juniorPracticeSvg || '').trim();
-    const safeSvg=sanitizeInlineSvg(svg.replace(/url\(\s*#[a-z0-9_-]+\s*\)/gi,'none')) ? svg : '';
-    return `<section class="nine-dimensions-panel" aria-label="${esc(badge)}" data-structured-study="${esc(study.kind)}"${study.juniorPhysics ? ' data-physics-practical' : ''}>
+    const physics = study.juniorPhysics || study.kind === 'senior_physics';
+    const figures = study.juniorPhysics
+      ? [{ svg: study.juniorPracticeSvg, alt: '初中物理过程示意图', section: 1 }]
+      : study.processFigures || [];
+    return `<section class="nine-dimensions-panel" aria-label="${esc(badge)}" data-structured-study="${esc(study.kind)}"${physics ? ' data-physics-practical' : ''}>
       <h4>${esc(badge)}</h4>
+      ${study.kind === 'senior_physics' && study.textbookRef ? `<p class="qb-source">${esc(study.textbookRef)}</p>` : ''}
       ${entries.map(({heading,body},index)=>{
-        const folded=study.juniorPhysics ? index>=4 : /拔尖|保底.*范文|长难句|每日双向/.test(heading);
-        const figure=study.juniorPhysics && index===1 && safeSvg ? `<figure class="jm-process-figure"><img style="max-width:100%;height:auto" alt="初中物理过程示意图" src="data:image/svg+xml,${esc(encodeURIComponent(safeSvg))}"></figure>` : '';
-        return folded ? `<details class="nine-dimension"${print ? ' open' : ''}><summary>${esc(heading)}</summary><p>${esc(body)}</p></details>`
-          : `<section class="nine-dimension"><h5>${esc(heading)}</h5>${figure}<p>${esc(body)}</p></section>`;
+        const folded=physics ? index>=4 : /拔尖|保底.*范文|长难句|每日双向/.test(heading);
+        const pictures = figures.filter(figure => figure.section === index).map(renderProcessFigure).join('');
+        const content = `${pictures}<p>${esc(body)}</p>`;
+        return folded ? `<details class="nine-dimension"${print ? ' open' : ''}><summary>${esc(heading)}</summary>${content}</details>`
+          : `<section class="nine-dimension"><h5>${esc(heading)}</h5>${content}</section>`;
       }).join('')}
     </section>`;
+  }
+
+  function renderProcessFigure(figure) {
+    const svg = String(figure?.svg || '').trim();
+    if (!sanitizeInlineSvg(svg.replace(/url\(\s*#[a-z0-9_-]+\s*\)/gi, 'none'))) return '';
+    const esc = window.MingshiV2Api.escapeHtml;
+    return `<figure class="jm-process-figure"><img class="qb-figure" style="max-width:100%;height:auto" alt="${esc(figure.alt || '解题过程示意图')}" src="data:image/svg+xml,${esc(encodeURIComponent(svg.toWellFormed()))}"></figure>`;
   }
 
   function render(question, { print = false } = {}) {
@@ -407,9 +418,9 @@
     if (enPractical && typeof enPractical === 'object' && (enPractical.thematicRadiation || enPractical.vocabNetwork?.length)) {
       return renderEnglishPractical(enPractical, { print });
     }
-    if (['cn_hubei_dual_track','junior_study'].includes(question?.deepStudy?.kind)) return renderStructuredStudy(question.deepStudy,print);
+    if (['cn_hubei_dual_track','junior_study','senior_physics'].includes(question?.deepStudy?.kind)) return renderStructuredStudy(question.deepStudy,print);
     return renderNineLegacy(question?.deepStudy?.sections, { print });
   }
 
-  window.MingshiV2NineDimensions = { render, renderPractical, renderEnglishPractical };
+  window.MingshiV2NineDimensions = { render, renderPractical, renderEnglishPractical, renderProcessFigure };
 })();

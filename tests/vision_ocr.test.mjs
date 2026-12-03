@@ -76,6 +76,14 @@ const wrong = {
 test('识图按照片保留错题与得分证据，使用学段学科内的 D1 真题节点并加密 R2 原件', async t => {
   const changedNumbers = { ...wrong, questionNumber: '22', stemText: STEM.replace('为3', '为4') };
   const { env, objects, calls } = fixture(t, [{ items: [wrong] }, { items: [wrong, changedNumbers] }, { items: [] }]);
+  const run = env.AI.run;
+  const allStarted = Promise.withResolvers();
+  env.AI.run = async (...args) => {
+    const response = await run(...args);
+    if (calls.length === 3) allStarted.resolve();
+    await allStarted.promise;
+    return response;
+  };
   const result = await recognizeExamPhotos({
     env, stage: 'junior', subjectKey: 'math', images: [IMAGE, { contentType: 'image/png', data: PNG }, IMAGE], diagId: DIAG_ID
   });
@@ -113,6 +121,22 @@ test('识图按照片保留错题与得分证据，使用学段学科内的 D1 �
   }, key, bytes.subarray(13)));
   await deleteExamPhotos(env, [...result.imageKeys, 'unrelated.txt']);
   assert.equal(objects.size, 0);
+});
+
+test('重叠照片合并手写批改，保留同题号但比较符号不同的题干和所有可见题目', async t => {
+  const stemText = '已知 x < −3，请画出所有满足条件的实数 x 的范围。';
+  const left = { ...wrong, questionNumber: '１', stemText, studentAnswer: '先画数轴。', gradingAnnotations: ['作图待补'] };
+  const overlap = { ...left, questionNumber: '1', stemText: stemText.replace('−', '-'), studentAnswer: '第二步标点。',
+    gradingAnnotations: ['第二步扣 1 分'] };
+  const different = { ...overlap, stemText: stemText.replace('<', '>') };
+  const short = Array.from({ length: 37 }, (_, index) => ({ questionNumber: String(index + 2), stemText: `填 ${index}` }));
+  const { env } = fixture(t, [{ items: [left, ...short] }, { items: [overlap, different] }]);
+  const result = await recognizeExamPhotos({ env, stage: 'junior', subjectKey: 'math', images: [IMAGE, IMAGE], diagId: DIAG_ID, archive: false });
+  assert.equal(result.items.length, 39);
+  assert.deepEqual(result.items[0].imageIndexes, [0, 1]);
+  assert.equal(result.items[0].studentAnswer, '先画数轴。\n\n第二步标点。');
+  assert.deepEqual(result.items[0].gradingAnnotations, ['作图待补', '第二步扣 1 分']);
+  assert.match(result.items.at(-1).stemText, /x > −3/u);
 });
 
 test('整卷识图在存储部分失败时清除本次对象', async t => {

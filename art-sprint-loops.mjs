@@ -638,14 +638,18 @@ export async function generateStageMockExam(db, { profile, mockTask, subjectScop
   const targetTotalQ = scopeSubjects.length === 1 ? 10 : 18;
 
   if (nodeIds.length) {
+    // The production import added points. Older local banks can still build stage exams.
+    const columns = await db.prepare(`PRAGMA table_info(question_bank)`).all();
+    const points = columns.results?.some(column => column.name === 'points') ? 'points' : 'NULL';
     const nodePh = nodeIds.slice(0, 80).map(() => '?').join(',');
     const subjPh = scopeSubjects.map(() => '?').join(',');
     const qRes = await db.prepare(
-      `SELECT q_id, subject_key, manual_node_id, difficulty, question_type
+      `SELECT q_id, subject_key, manual_node_id, difficulty, question_type, ${points} AS points
        FROM question_bank
        WHERE stage = 'senior' AND manual_node_id IN (${nodePh}) AND subject_key IN (${subjPh})
          AND review_status NOT IN ('discarded','invalid_incomplete','invalid_listening')
-       ORDER BY CASE WHEN subject_key = 'math' AND length(COALESCE(math_study_json,'')) > 100 THEN 0 ELSE 1 END,
+       ORDER BY CASE WHEN ${points} > 0 THEN 0
+                     WHEN subject_key = 'math' AND length(COALESCE(math_study_json,'')) > 100 THEN 1 ELSE 2 END,
                 q_id
        LIMIT 120`
     ).bind(...nodeIds.slice(0, 80), ...scopeSubjects).all().catch(() => ({ results: [] }));
@@ -683,13 +687,14 @@ export async function generateStageMockExam(db, { profile, mockTask, subjectScop
   }
 
   const hydrated = await hydrateTaskQuestions(db, pickedQuestions.map(p => p.q_id), []);
-  // 每题分配清晰分值（单科 100 分制，多科阶段卷按题赋分）
+  const storedPoints = new Map(pickedQuestions.map(question => [question.q_id, Number(question.points)]));
+  const hasStoredPoints = hydrated.some(question => storedPoints.get(question.qId) > 0);
   const perScore = hydrated.length ? Number((100 / hydrated.length).toFixed(1)) : 10;
   let scoreSum = 0;
   const paperQuestions = hydrated.map((q, idx) => {
-    const pts = idx === hydrated.length - 1
-      ? Number(Math.max(1, 100 - scoreSum).toFixed(1))
-      : perScore;
+    const stored = storedPoints.get(q.qId);
+    const pts = Number.isFinite(stored) && stored > 0 ? stored :
+      (!hasStoredPoints && idx === hydrated.length - 1 ? Number((100 - scoreSum).toFixed(1)) : perScore);
     scoreSum = Number((scoreSum + pts).toFixed(1));
     return { ...q, maxScore: pts, no: idx + 1 };
   });
@@ -713,7 +718,7 @@ export async function generateStageMockExam(db, { profile, mockTask, subjectScop
     `INSERT INTO art_mock_exams (
       mock_id, profile_id, exam_mode, exam_title, subject_scope, scheduled_date, stage_number,
       completed_nodes_snapshot_json, questions_json, max_total_score, status
-    ) VALUES (?, ?, 'stage_internal', ?, ?, ?, ?, ?, ?, 100, 'scheduled')`
+    ) VALUES (?, ?, 'stage_internal', ?, ?, ?, ?, ?, ?, ?, 'scheduled')`
   ).bind(
     mockId,
     profile.profile_id,
@@ -722,7 +727,8 @@ export async function generateStageMockExam(db, { profile, mockTask, subjectScop
     mockTask?.task_date || defaultTodayShanghaiIso(),
     stageNum,
     JSON.stringify(snapshotPayload),
-    JSON.stringify(paperQuestions)
+    JSON.stringify(paperQuestions),
+    scoreSum
   ).run();
 
   const row = await db.prepare(`SELECT * FROM art_mock_exams WHERE mock_id = ?`).bind(mockId).first();
@@ -737,7 +743,8 @@ export async function gradeStageMockExam(db, { mockRow, profile, grading = [] } 
   if (Array.isArray(grading)) {
     for (const g of grading) {
       if (g && typeof g === 'object' && g.qId && g.scoreObtained !== undefined) {
-        customScoreMap.set(g.qId, Number(g.scoreObtained));
+        const score = Number(g.scoreObtained);
+        if (Number.isFinite(score)) customScoreMap.set(g.qId, score);
       }
     }
   }
@@ -962,7 +969,7 @@ export function formatMockRow(row) {
     questions: safeParseJsonArray(row.questions_json),
     grading: safeParseJsonArray(row.grading_json),
     totalScore: Number(row.total_score || 0),
-    maxTotalScore: Number(row.max_total_score || 100),
+    maxTotalScore: Number(row.max_total_score ?? 100),
     subjectScores: safeParseJsonArray(row.subject_scores_json),
     diagnosticReport: safeParseJsonObj(row.diagnostic_report_json),
     predictedScoreLow: row.predicted_score_low !== null ? Number(row.predicted_score_low) : null,
