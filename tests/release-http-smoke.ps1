@@ -56,7 +56,7 @@ try {
 
   Test-Response "$mainUrl/api/admin/students/direct-list" 403
   Test-Response "$mainUrl/api/admin/students/direct-grant" 403 POST
-  Test-Response "$mainUrl/api/admin/students/not-a-student/append-grant" 403 POST
+  Test-Response "$mainUrl/api/admin/students/stu_00000000000000000000000000000000/append-grant" 403 POST
   "HTTP smoke passed on $($SiteUrls.Count) site(s)."
 } finally {
   $client.Dispose()
