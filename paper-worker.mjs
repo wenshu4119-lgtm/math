@@ -9905,8 +9905,9 @@ async function handleDynamicStudyPlan(request, env, url) {
       const selectedSubject = !requestedSubject && allowedSubjects?.length === 1 ? allowedSubjects[0] : requestedSubject;
       const scope = enforceSceneScope(learner,selectedStage,selectedSubject);
       const stage = studyPlanStage(selectedStage,scope.stage);
-      if (scopedPlan && (!allowedSubjects.length || !['/api/plan/generate', '/api/plan/resolve-lag'].includes(url.pathname) ||
-          (selectedSubject && !['total','all','combined'].includes(selectedSubject)))) {
+      const groupScope = ['total','all','combined'].includes(selectedSubject);
+      const subjectRequired = !['/api/plan/generate', '/api/plan/resolve-lag'].includes(url.pathname);
+      if (scopedPlan && (!allowedSubjects.length || (!groupScope && (subjectRequired || selectedSubject)))) {
         checkMembershipScope(access, stage, scope.subjectKey);
       }
       body.stage = stage;

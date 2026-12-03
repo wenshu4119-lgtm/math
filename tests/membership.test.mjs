@@ -18,6 +18,7 @@ function setup() {
   db.exec(migration('../migrations/20261204_four_role_accounts.sql'));
   db.exec(migration('../migrations/20261215_memberships.sql'));
   db.exec(migration('../migrations/20261215_memberships.sql'));
+  db.exec(migration('../migrations/20261219_membership_subject_sets.sql'));
   db.prepare(`INSERT INTO question_bank (q_id,stage,subject_key,manual_node_id,difficulty,question_type,stem_text,
     options_json,answer_text,analysis_text,text_hash,semantic_sig,review_status)
     VALUES (?,'junior','math','junior_math_pep_c3_s3','基础','选择','计算 1/2 + 1/4。','["A. 3/4","B. 2/6"]',

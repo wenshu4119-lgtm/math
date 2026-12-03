@@ -6,6 +6,7 @@
   "compatibility_flags": ["enable_request_signal"],
   "main": "paper-worker.mjs",
   "workers_dev": true,
+  "preview_urls": false,
   "routes": [
     { "pattern": "mrxu.uk", "custom_domain": true },
     { "pattern": "junior.mrxu.uk", "custom_domain": true },

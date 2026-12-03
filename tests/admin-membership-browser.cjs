@@ -109,6 +109,7 @@ async function main() {
     await drawer.locator('[name=studentUsername]').fill('student-local');
     await drawer.locator('[name=studentPassword]').fill('local-student-test');
     await drawer.locator('[name=userScene]').selectOption('senior_burst');
+    for (const key of ['en','phys']) await drawer.locator(`[name=allowed_subjects][value=${key}]`).check();
     await drawer.locator('[name=withParent]').check();
     await drawer.locator('[name=parentDisplayName]').fill('建档家长');
     await drawer.locator('[name=parentUsername]').fill('parent-local');
@@ -123,7 +124,7 @@ async function main() {
     const [plan, code, enrollment, assignment] = await page.evaluate(() => window.adminWrites.map(entry => entry.body));
     assert.equal(plan.planCode, 'math_hotspot');
     assert.deepEqual(code.allowed_subjects, ['math','en','phys']);
-    assert.deepEqual(enrollment.subjectKeys, ['math']);
+    assert.deepEqual(enrollment.subjectKeys, ['math','en','phys']);
     assert.equal(enrollment.parent.username, 'parent-local');
     assert.equal(assignment.studentId, 'new-student');
     assert.deepEqual(assignment.allowed_subjects, ['math','en','phys']);

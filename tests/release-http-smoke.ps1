@@ -10,7 +10,8 @@ $internalPaths = @(
   '/wrangler.jsonc',
   '/Cloudflare部署指南.md',
   '/AI接入与预算运维说明.md',
-  '/招生诊断与识图接口契约.md'
+  '/招生诊断与识图接口契约.md',
+  '/geometry_handout/chapters/01_体系总览与训练方案.md'
 )
 $forbiddenWording = '兼职|许老师|高中全日制|高中脱产|初中知识补充|初中衔接'
 $utf8 = [Text.UTF8Encoding]::new($false, $true)

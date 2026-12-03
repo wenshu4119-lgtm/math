@@ -5,6 +5,7 @@
 .wrangler/
 node_modules/
 *.md
+*_md
 *.bat
 *.zip
 *.log
