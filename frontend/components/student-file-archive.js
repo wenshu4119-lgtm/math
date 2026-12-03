@@ -49,10 +49,10 @@
     const fileName = title.toLowerCase().endsWith(ext) ? title : title + ext;
     button.disabled = true;
     try {
-      await api().downloadBinaryFile(`${endpoint}/${encodeURIComponent(file.id)}/download`, {
+      const result = await api().downloadBinaryFile(`${endpoint}/${encodeURIComponent(file.id)}/download`, {
         fileName, feature: '下载档案'
       });
-      status.textContent = '已开始下载。';
+      status.textContent = result?.downloadGuided ? '请在浏览器中打开后下载档案。' : '已开始下载。';
     } catch (error) {
       status.textContent = error.message || '档案暂时无法下载。';
     } finally {

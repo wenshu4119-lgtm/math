@@ -171,6 +171,7 @@ test('学员首页急救模式隐藏战略灰锁与绿灯，只展示红黄灯�
   })[selector] ?? (selector === '[data-student-diagnoses]' ? null : element());
   let render;
   const store = {
+    getState: () => state,
     todayShanghaiIso: () => '2026-12-03',
     getStageOverviewStats: () => ({ gray: 0, lockedGray: 1, red: 1, yellow: 1, green: 1 }),
     isRuminationRequiredNow: () => false,

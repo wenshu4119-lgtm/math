@@ -822,6 +822,7 @@
         estimatedScore: toWholeScore(progress.actual?.estimatedScore ?? row.startScore) ?? 0,
         scheduledLessons: Number(row.delivery?.lessonCount || 0),
         completedLessons: Number(row.deliveryProgress?.completedLessons ?? row.delivery?.progress?.completedLessons ?? 0),
+        examDate: row.examDate || entry.examDate || '',
         requiredNodeIds: ids(row.requiredNodeIds || entry.requiredNodeIds || row.requiredNodes),
         strategicSkipNodeIds: ids(row.strategicSkipNodeIds || entry.strategicSkipNodeIds || row.strategicSkips || row.skippedNodeIds || row.lockedGrayNodes),
         baselineGreenNodeIds: ids(row.baselineGreenNodeIds || entry.baselineGreenNodeIds || row.greenBaselineNodeIds),

@@ -123,7 +123,7 @@
       <div><p class="wyj-home-eyebrow">武汉 · 线下服务中心</p><h2 id="wyjContactTitle">带上近期试卷，现场定下一步</h2>
         <p>授课老师和家长一起核对薄弱考点、目标分及可用时间。</p><address>百步亭现代城一区商铺 · <a href="tel:18986280310">18986280310</a></address>
         <div class="wyj-home-actions"><a href="/#contact" class="wyj-home-button primary" data-offline-enrollment>📍 联系线下报名</a>
-          <a href="/#/guest_landing/quick-test" class="wyj-home-button" data-v2-home-quick>先做自主快测</a></div>
+          <a href="/#/guest_landing/quick-test" class="wyj-home-button" data-v2-home-quick>开始 3 分钟极速摸底</a></div>
       </div>
       <details class="wyj-home-scenes"><summary>浏览五类教学安排</summary><div>${sceneMarkup}</div></details>
     </section>`;

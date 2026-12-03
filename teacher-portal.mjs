@@ -260,6 +260,8 @@ function outcomesFor(unitRows, payload) {
 
 export async function recordTeacherAcceptance(db, actor, payload) {
   const { studentId, lessonId } = payload;
+  const completeLesson = payload.completeLesson === true;
+  if (completeLesson && !actor?.sessionAccount) fail(403, 'account_required', '请使用正式授课老师账号办理结课。');
   const clientId = identifier(payload.submissionId, 96);
   if (!clientId || clientId.length < 12) fail(400, 'teacher_submission_id_required', '请刷新工作台后重新提交验收。');
   const { row, student, handout } = await buildTeacherLesson(db, actor, studentId, lessonId);
@@ -268,7 +270,7 @@ export async function recordTeacherAcceptance(db, actor, payload) {
   const assessmentId = 'ta_' + crypto.randomUUID().replace(/-/g, '');
   const now = new Date().toISOString();
   const events = "SELECT assessment_id,student_id,teacher_account_id,stage,subject_key,recorded_at,outcomes_json FROM teacher_classroom_assessments WHERE assessment_id=?";
-  const written = await db.batch([
+  const statements = [
     db.prepare("INSERT INTO teacher_classroom_assessments(assessment_id,teacher_account_id,student_id,lesson_id,stage,subject_key,client_submission_id,outcomes_json,recorded_at) SELECT ?,?,l.user_id,l.lesson_id,l.stage,l.subject,?,?,? FROM user_lesson_plans l INNER JOIN user_subject_plans p ON p.plan_id=l.plan_id AND p.user_id=l.user_id AND p.subject=l.subject WHERE l.lesson_id=? AND l.user_id=? AND l.status<>'cancelled' AND l.lesson_json=? AND " + teacherLink(actor, 'l.user_id', 'l.subject') + " ON CONFLICT(teacher_account_id,client_submission_id) DO NOTHING")
       .bind(assessmentId, actor.accountId, clientId, body, now, row.lesson_id, studentId, row.lesson_json, actor.accountId),
     db.prepare("WITH events AS ("+events+") INSERT INTO student_manual_progress(progress_id,student_id,node_id,light_status,need_teacher,is_passed,teacher_note,last_diagnosed_at,updated_at) "
@@ -284,13 +286,29 @@ export async function recordTeacherAcceptance(db, actor, payload) {
     db.prepare("WITH events AS ("+events+") INSERT INTO user_question_logs(id,user_id,question_id,node_id,stage,subject,practice_mode,is_correct,created_at,submission_id,grading_method) "
       +"SELECT e.assessment_id||':'||(q.value->>'$.qId'),e.student_id,q.value->>'$.qId',q.value->>'$.sourceNodeId',e.stage,e.subject_key,'offline_fill',CASE WHEN q.value->>'$.score'=100 THEN 1 ELSE 0 END,e.recorded_at,e.assessment_id,'teacher_classroom' FROM events e,json_each(e.outcomes_json) j,json_each(j.value,'$.questions') q WHERE 1 "
       +"ON CONFLICT(user_id,submission_id,question_id) DO NOTHING").bind(assessmentId)
-  ]);
-  if (Number(written[0]?.meta?.changes) > 0) return { assessmentId, outcomes, recordedAt: now };
+  ];
+  if (completeLesson) statements.push(
+    db.prepare(`UPDATE user_lesson_plans SET status='done',completed_at=?,completed_by='teacher',updated_at=?
+      WHERE lesson_id=? AND user_id=? AND status='pending'
+        AND EXISTS(SELECT 1 FROM teacher_classroom_assessments WHERE assessment_id=?)`)
+      .bind(now, now, lessonId, studentId, assessmentId),
+    db.prepare('UPDATE user_subject_plans SET revision=revision+1,write_token=?,updated_at=? WHERE plan_id=? AND user_id=? AND changes()=1')
+      .bind(crypto.randomUUID(), now, row.plan_id, studentId)
+  );
+  const written = await db.batch(statements);
+  const completion = async () => {
+    if (!completeLesson) return {};
+    const completedAt = Number(written.at(-2)?.meta?.changes) > 0 ? now :
+      (await teacherLessonScope(db, actor, studentId, lessonId)).row.completed_at;
+    if (!completedAt) fail(409, 'teacher_lesson_conflict', '排课或验收记录已变化，请刷新此课次后重试。');
+    return { lesson: { lessonId, status: 'done', completedAt } };
+  };
+  if (Number(written[0]?.meta?.changes) > 0) return { assessmentId, outcomes, recordedAt: now, ...await completion() };
   await requireRoleStudent(db, actor, studentId, 'teacher', row.subject);
   const existing = await db.prepare('SELECT * FROM teacher_classroom_assessments WHERE teacher_account_id=? AND client_submission_id=?')
     .bind(actor.accountId, clientId).first();
   if (existing?.lesson_id === lessonId && existing.student_id === studentId && existing.outcomes_json === body) {
-    return { assessmentId: existing.assessment_id, outcomes, recordedAt: existing.recorded_at };
+    return { assessmentId: existing.assessment_id, outcomes, recordedAt: existing.recorded_at, ...await completion() };
   }
   fail(409, 'teacher_acceptance_conflict', '排课或验收记录已变化，请刷新此课次后重试。');
 }

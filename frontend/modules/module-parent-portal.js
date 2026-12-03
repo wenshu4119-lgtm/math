@@ -85,20 +85,18 @@
 
   function scoreSummary(report) {
     const lanes = report.targetProgress || [];
-    const number = value => new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 1 }).format(value);
     const target = lane => {
-      const remaining = Math.max(0, lane.targetScore - lane.currentScore);
       const percent = Math.max(0, Math.min(100, Math.round(100 * lane.currentScore / lane.targetScore)));
-      return `<div class="parent-target"><span>${esc(lane.subject)} · ${number(lane.currentScore)} / ${number(lane.targetScore)} 分 · 还差 ${number(remaining)} 分</span>
+      return `<div class="parent-target"><span>${esc(family().targetScoreText(lane))}</span>
         <progress max="100" value="${percent}" aria-label="${esc(lane.subject)}目标分进度"></progress></div>`;
     };
     const total = lanes.reduce((sum, lane) => ({ subject: '已规划学科', currentScore: sum.currentScore + lane.currentScore,
       targetScore: sum.targetScore + lane.targetScore }), { currentScore: 0, targetScore: 0 });
     const targets = lanes.length > 1 ? target(total) + `<details class="parent-target-breakdown"><summary>查看各科目标分</summary>${lanes.map(target).join('')}</details>`
       : lanes.map(target).join('');
-    return `<section class="workbench-card"><h2>本周已消灭红灯</h2>
-      <strong class="workbench-score">${report.weeklyClearedRedCount == null ? '—' : Number(report.weeklyClearedRedCount)}</strong>
-      <h2 class="parent-target-heading">距离目标分</h2>${targets || '<p>确认目标分与起点后显示学习进度。</p>'}</section>`;
+    return `<section class="workbench-card"><h2>本周孩子学得怎样</h2>
+      <p>${esc(family().clearedTopicsText(report.weeklyClearedRedCount))}</p>
+      <h3 class="parent-target-heading">离目标还有多少分</h3>${targets || '<p>确认现在的水平和目标分后，这里会显示进度。</p>'}</section>`;
   }
 
   function trendSvg(previous, latest) {
@@ -122,12 +120,12 @@
     }
     const ratio = grade => grade.score / grade.maxScore;
     const result = grade => grade ? `<strong>${grade.score} / ${grade.maxScore} 分</strong><br>${esc(day(grade.recordedAt))}` : '—';
-    return `<section class="workbench-card"><h2>近两次模考对比</h2>
+    return `<section class="workbench-card"><h2>最近两次模考考得怎样</h2>
       ${groups.size ? `<div class="workbench-table-wrap"><table class="workbench-table"><thead><tr><th>学科</th><th>上一次</th><th>最近一次</th><th>得分率变化</th></tr></thead><tbody>
         ${[...groups.values()].map(([latest, previous]) => {
           const delta = previous ? Math.round((ratio(latest) - ratio(previous)) * 1000) / 10 : null;
           return `<tr><th scope="row">${esc(latest.subject)}</th><td>${result(previous)}</td><td>${result(latest)}</td>
-            <td>${delta === null ? '仅一场' : `${delta > 0 ? '+' : ''}${delta} 个百分点`}${trendSvg(previous, latest)}</td></tr>`;
+            <td>${delta === null ? '只有一次成绩' : delta === 0 ? '和上次一样' : `${delta > 0 ? '比上次高' : '比上次低'} ${Math.abs(delta)} 个百分点`}${trendSvg(previous, latest)}</td></tr>`;
         }).join('')}</tbody></table></div>` : '<p>暂无模考记录。</p>'}</section>`;
   }
 
@@ -237,7 +235,7 @@
       <p class="family-lesson-banner">两小时面授课 <strong>已上 ${report.lessonsCompleted} / 已安排 ${report.lessonsScheduled} 次</strong></p>
       ${family().reportBody(report)}${gradesMarkup(ui, report)}${lessonsMarkup(report)}
       <div class="scene-actions">
-        <button type="button" class="v2-btn v2-btn-primary" data-parent-png${report.hasLearningData ? '' : ' disabled'}>保存周报长图</button>
+        <button type="button" class="v2-btn v2-btn-primary" data-parent-png${report.hasLearningData ? '' : ' disabled'}>查看和保存战报长图</button>
         <button type="button" class="v2-btn" data-parent-print>打印周报</button>
         ${!ui.demo ? `<button type="button" class="v2-btn" data-parent-word${ui.downloading || !report.hasLearningData ? ' disabled' : ''}>${ui.downloading ? '正在导出…' : '导出 Word 周报'}</button>` : ''}
       </div>`;
@@ -432,7 +430,7 @@
     });
     ui.root.querySelector('[data-parent-retry]')?.addEventListener('click', () => void loadStudents(ui));
     ui.root.querySelector('[data-parent-gain-poster]')?.addEventListener('click', event => void openGainsPoster(ui, event.currentTarget));
-    ui.root.querySelector('[data-parent-png]')?.addEventListener('click', () => family().downloadImage(ui.report).catch(error => {
+    ui.root.querySelector('[data-parent-png]')?.addEventListener('click', () => family().downloadImage(ui.report, { preview: true }).catch(error => {
       ui.notice = error.message || '周报长图未能导出。';
       draw(ui);
     }));
@@ -507,9 +505,9 @@
     ui.downloading = true;
     draw(ui);
     try {
-      await api().downloadBinaryDocx(endpoint + '/report/docx', { method: 'POST', body: { studentId: selected },
+      const result = await api().downloadBinaryDocx(endpoint + '/report/docx', { method: 'POST', body: { studentId: selected },
         fileName: `家长学情周报_${ui.report.week.start}.docx` });
-      if (ui.selected === selected) ui.notice = 'Word 周报已下载。';
+      if (ui.selected === selected) ui.notice = result?.downloadGuided ? '请在浏览器中打开后下载 Word 周报。' : '已开始下载 Word 周报。';
     } catch (error) { if (ui.selected === selected) ui.notice = error.message || 'Word 周报未能导出。'; }
     finally { ui.downloading = false; draw(ui); }
   }
