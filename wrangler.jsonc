@@ -42,6 +42,7 @@
   ],
   "vars": {
     "RBAC_STRICT_ACCOUNTS": "true",
+    "PARENT_REPORT_LINK_TTL_HOURS": "168",
     "PAPER_AI_ENABLED": "true",
     "VISION_ARCHIVE_PHOTOS": "false",
     "AI_ROUTING_MODE": "openai_first",

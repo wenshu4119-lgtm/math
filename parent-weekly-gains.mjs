@@ -21,7 +21,7 @@ function usableContact(row) {
   } catch { return null; }
 }
 
-export async function buildParentWeeklyGains(db, { userId, stage, progress, subjects, lanes, now, today }) {
+export async function buildParentWeeklyGains(db, { userId, stage, progress, subjects, lanes, now, today, includeAdvisor = true }) {
   const subjectKeys = subjects.map(subject => subject.key);
   const allowed = new Set(subjectKeys);
   const skipped = new Set(lanes.flatMap(lane => lane.strategicSkipNodeIds || []));
@@ -36,8 +36,8 @@ export async function buildParentWeeklyGains(db, { userId, stage, progress, subj
             AND latest.stage=teacher_lesson_closures.stage AND latest.subject_key IN (SELECT value FROM json_each(?)) AND latest.recorded_at<=?
           ORDER BY latest.recorded_at DESC,latest.rowid DESC LIMIT 1))
       ORDER BY recorded_at DESC,rowid DESC`, [...args, new Date(now).toISOString(), new Date(startAt).toISOString(), args[2], new Date(now).toISOString()], 'all'),
-    readOptional(db, 'student_advisor_contacts', `SELECT attribution_tag,consultation_url FROM student_advisor_contacts WHERE student_id=?`,
-      [userId], 'first')
+    includeAdvisor ? readOptional(db, 'student_advisor_contacts', `SELECT attribution_tag,consultation_url FROM student_advisor_contacts WHERE student_id=?`,
+      [userId], 'first') : null
   ]);
   const entered = closures?.results || [];
   const outcomes = new Map();

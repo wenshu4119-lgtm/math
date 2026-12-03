@@ -25,12 +25,10 @@ const bytes = new TextEncoder().encode('private lesson handout');
 function fixture(t) {
   const sql = new DatabaseSync(':memory:');
   t.after(() => sql.close());
-  for (const name of ['schema.sql', 'migrations/20261204_four_role_accounts.sql', 'migrations/20261208_teacher_classroom.sql',
-    'migrations/20261220_student_file_archives.sql', 'migrations/20261221_teacher_lesson_closure.sql',
-    'migrations/20261222_student_blind_practice.sql']) {
+  for (const name of ['schema.sql', 'migrations/20261204_four_role_accounts.sql', 'migrations/20261220_student_file_archives.sql',
+    'migrations/20261221_teacher_lesson_closure.sql', 'migrations/20261222_student_blind_practice.sql']) {
     sql.exec(readFileSync(new URL('../' + name, import.meta.url), 'utf8'));
   }
-  // The legacy arts-light table is initialized by the Worker rather than schema.sql.
   sql.exec('CREATE TABLE art_node_light_table (profile_id TEXT NOT NULL)');
   const DB = {
     prepare(statement) {
@@ -70,6 +68,8 @@ function fixture(t) {
   const addFeedback = sql.prepare("INSERT INTO teacher_lesson_feedback VALUES (?,?,?,'math',?,?)");
   addFeedback.run('feedback-one', TEACHER, CHILD_ACCOUNT, note, new Date().toISOString());
   addFeedback.run('feedback-two', TEACHER, OTHER_ACCOUNT, '另一名学员的私有课评', new Date().toISOString());
+  sql.prepare("INSERT INTO teacher_lesson_closures VALUES ('closure',?,'lesson',?,'junior','math',?,'[]',?)")
+    .run(CHILD, TEACHER, '结束前完成了新题迁移。', new Date(Date.now() - 60000).toISOString());
 
   function call(path, { method = 'GET', credential, token, body, origin, cookie } = {}) {
     return worker.fetch(new Request(new URL(path, ROOT), { method,
@@ -127,7 +127,8 @@ test('管理员签发家长链接，免登查看报表课评和本人的讲义�
   assert.equal(data.alias, '本方孩子');
   assert.ok(data.lights.some(subject => subject.label === '数学'));
   assert.equal(data.weekly.completed, 0);
-  assert.deepEqual(data.comments.map(item => item.text), [note]);
+  assert.match(data.weekly.summary, /近 7 天/u);
+  assert.deepEqual(data.comments.map(item => item.text), [note, '结束前完成了新题迁移。']);
   assert.equal(data.tokens, undefined);
   assert.equal(data.studentId, undefined);
 
@@ -173,3 +174,29 @@ test('家长免密签名防篡改、过期和跨账号传参，不能签字或�
   assert.equal((await issue(ADMIN_COOKIE)).status, 404);
 });
 
+
+
+test('单科权益约束战报灯盘、老师简评及讲义，禁止读取其他科目', async t => {
+  const { env, sql, call, issue } = fixture(t);
+  const now = new Date().toISOString();
+  sql.prepare("UPDATE users SET membership_status='free' WHERE id=?").run(CHILD_ACCOUNT);
+  sql.prepare(`INSERT INTO rbac_accounts (account_id,login_name,display_name,role,student_id,credential_hash,created_at,updated_at)
+    VALUES (?,'child','学员','student',?,?,?,?)`).run(CHILD_ACCOUNT, CHILD, 'test-fixture', now, now);
+  sql.prepare(`INSERT INTO user_subscriptions (subscription_id,account_id,plan_id,source,source_id,granted_at,expires_at,allowed_subject)
+    VALUES ('math-sub',?,'junior_single','offline','operator',?,?,'math')`).run(CHILD_ACCOUNT, now,
+    new Date(Date.now() + 3600000).toISOString());
+  sql.prepare("INSERT INTO teacher_lesson_feedback VALUES ('english-note',?,?,'en',?,?)")
+    .run(TEACHER, CHILD_ACCOUNT, '未开通科目简评', now);
+  const english = await archiveStudentFile(env, { studentId: CHILD, category: 'lesson_handout', title: '英语讲义',
+    bytes, subject: 'en', stage: 'junior', createdByRole: 'teacher', source: '老师派发' });
+  const { url } = await (await issue(ADMIN_COOKIE)).json();
+  const token = new URL(url).searchParams.get('token');
+
+  sql.exec('PRAGMA query_only = ON');
+  const report = await call(SHARE, { token });
+  assert.equal(report.status, 200);
+  const data = (await report.json()).report;
+  assert.deepEqual(data.lights.map(item => item.label), ['数学']);
+  assert.deepEqual(data.comments.map(item => item.text), [note, '结束前完成了新题迁移。']);
+  assert.equal((await call(SHARE + '/files/' + english, { token })).status, 404);
+});

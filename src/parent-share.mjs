@@ -104,7 +104,8 @@ async function reportForStudent(env, student, now) {
     : scene.sceneMode === 'weekend_burst' ? scene.allowedSubjectKeys : null;
   const paidSubjects = access.premium ? membershipSubjectKeys(access, stage) : null;
   const subjects = paidSubjects && enrolled ? paidSubjects.filter(subject => enrolled.includes(subject)) : paidSubjects || enrolled;
-  const [{ alias, week, subjects: lights, days, weekLessons, weeklyClearedRedCount, hasLearningData }, { results }] = await Promise.all([
+  const [{ alias, week, subjects: lights, days, weekLessons, weeklyClearedRedCount, hasLearningData,
+    weeklySummary, latestComment }, { results }] = await Promise.all([
     loadFamilyReport(db, { userId: student.student_id, stage, allowedSubjects: subjects,
       sceneMode: scene.sceneMode, studentAlias: scene.studentAlias, categoryLabel: scene.categoryLabel,
       targetScoreTier: scene.targetScoreTier, viewOnly: true }, now),
@@ -114,11 +115,16 @@ async function reportForStudent(env, student, now) {
       .bind(student.id, subjects ? JSON.stringify(subjects) : null, JSON.stringify(subjects || [])).all()
   ]);
   const completedDays = days.filter(day => !day.future);
+  const comments = (results || []).map(row => ({ subject: row.subject_key, text: row.feedback, createdAt: row.created_at }));
+  if (latestComment && !comments.some(comment => comment.text === latestComment.text)) {
+    comments.push({ subject: latestComment.subject, text: latestComment.text, createdAt: latestComment.recordedAt });
+    comments.sort((left, right) => right.createdAt.localeCompare(left.createdAt));
+  }
   return { alias, week, lights: lights.map(({ label, counts }) => ({ label, counts })),
-    weekly: { hasLearningData, planned: completedDays.reduce((total, day) => total + day.planned, 0),
+    weekly: { hasLearningData, summary: weeklySummary, planned: completedDays.reduce((total, day) => total + day.planned, 0),
       completed: completedDays.reduce((total, day) => total + day.completed, 0),
       lessons: weekLessons.length, cleared: weeklyClearedRedCount },
-    comments: (results || []).map(row => ({ subject: row.subject_key, text: row.feedback, createdAt: row.created_at })) };
+    comments: comments.slice(0, 10) };
 }
 
 export function isParentSharePage(url) {
@@ -172,4 +178,3 @@ export async function handleParentShare(request, env, url, { resolveAccessIdenti
       message: error.status ? error.message : '暂时无法读取家长战报，请稍后重试。' }, error.status || 503);
   }
 }
-

@@ -207,7 +207,11 @@ export async function loadFamilyReport(db, scope, now = Date.now()) {
     row.after === 'green' && !row.strategicLocked && !skipped.has(row.nodeId) &&
     (row.changes?.some(change => change.beforeLight === 'red' && change.afterLight !== 'red' && inWeek(change.date))
       || (row.before === 'red' && inWeek(row.transitionAt)))).length;
-  if (scope.viewOnly) return { ...overview, hasLearningData, weeklyClearedRedCount };
+  if (scope.viewOnly) {
+    const { summary, latestComment } = await buildParentWeeklyGains(db, { userId, stage, progress: lights.progress,
+      subjects: overview.subjects, lanes, now, today: week.today, includeAdvisor: false });
+    return { ...overview, hasLearningData, weeklyClearedRedCount, weeklySummary: summary, latestComment };
+  }
   const adjustments = adjustmentsFor(lanes, labels);
   const pendingReplan = pendingReplanFor(lanes, labels);
   const completedLessons = lessons.filter(lesson => lesson.status === 'done')

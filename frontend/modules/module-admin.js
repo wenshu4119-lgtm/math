@@ -577,17 +577,32 @@
   ];
 
   const promotionSites = [['junior', '初中诊断'], ['senior', '高中诊断'], ['art', '艺考诊断']];
+  const funnelSiteLabel = { main: 'mrxu.uk', junior: 'junior.mrxu.uk', senior: 'senior.mrxu.uk', art: 'art.mrxu.uk' };
 
   function promotionMarkup() {
-    return `<section class="workbench-card workbench-promotion" aria-labelledby="adminPromotionTitle">
-      <h2 id="adminPromotionTitle">三子域名获客转化总览</h2>
-      <p role="status" data-enrollment-summary></p>
+    return `<section class="workbench-card" aria-labelledby="adminFunnelTitle">
+      <h2 id="adminFunnelTitle">招生转化漏斗简报</h2>
+      <label class="scene-actions">统计区间
+        <select class="v2-input" data-enrollment-window><option value="7">近 7 天</option><option value="30">近 30 天</option></select>
+      </label>
+      <p class="workbench-muted">按首次诊断触达归因。拍卷和摸底同一学员去重，留资包含绑定手机号、注册或认领诊断，开课按首次正式权益生效计算。历史拍卷按既有学段归入子站，历史摸底留资归入主站。</p>
+      <p role="status" data-enrollment-summary>正在读取转化数据…</p>
+      <div class="workbench-table-wrap" data-enrollment-table></div>
+    </section>
+    <section class="workbench-card" aria-labelledby="adminHealthTitle">
+      <h2 id="adminHealthTitle">系统健康自检灯</h2>
+      <button class="v2-btn v2-btn-primary" type="button" data-system-health-run>一键探测</button>
+      <p role="status" data-system-health-summary></p>
+      <ul data-system-health-results></ul>
+    </section>
+    <div data-admin-r2-backups></div>
+    <section class="workbench-card workbench-promotion" aria-labelledby="adminPromotionTitle">
+      <h2 id="adminPromotionTitle">招生站二维码</h2>
       <div class="workbench-grid workbench-grid-three" data-wyj-reveal>
         ${promotionSites.map(([site, label]) => {
-          const hostname = `${site}.mrxu.uk`;
+          const hostname = funnelSiteLabel[site];
           const file = `/public/assets/enrollment-qrs/${site}.png`;
           return `<article class="workbench-promotion-card"><h3>${label}</h3>
-            <p data-enrollment-track="${site}">正在读取转化数据…</p>
             <img src="${file}" width="1320" height="1320" loading="lazy" alt="${label}网站二维码">
             <a href="https://${hostname}" target="_blank" rel="noopener">${hostname}</a>
             <a class="v2-btn" href="${file}" download="${hostname}.png">下载高清 PNG</a></article>`;
@@ -599,9 +614,72 @@
       </details></section>`;
   }
 
-  async function loadEnrollment(root) {
+  function funnelRow(row, label, tag = '全部') {
+    const rate = value => Number.isFinite(value) ? value.toLocaleString('zh-CN') + '%' : '—';
+    return `<tr><th scope="row">${esc(label)}</th><td>${esc(tag)}</td>
+      <td>${Number(row.diagnosedCount)}（拍卷 ${Number(row.photoCount)}，摸底 ${Number(row.quickCount)}）</td>
+      <td>${Number(row.leadCount)}</td><td>${Number(row.openedCount)}</td>
+      <td>${rate(row.touchToLead)}</td><td>${rate(row.leadToOpened)}</td><td>${rate(row.touchToOpened)}</td></tr>`;
+  }
+
+  async function loadEnrollmentFunnel(root) {
     const feedback = root.querySelector('[data-enrollment-summary]');
-    if (!feedback) return;
+    const select = root.querySelector('[data-enrollment-window]');
+    const table = root.querySelector('[data-enrollment-table]');
+    try {
+      const { windows } = await window.MingshiV2Api.requestJson('/api/admin/enrollment-funnel');
+      const renderWindow = () => {
+        const windowStats = windows?.find(period => period.days === Number(select.value));
+        if (!windowStats) {
+          feedback.textContent = '转化数据暂不可用。';
+          return;
+        }
+        feedback.textContent = '';
+        table.innerHTML = `<table class="workbench-table" aria-label="近 ${windowStats.days} 天招生转化">
+          <thead><tr><th>站点</th><th>销售归因标签</th><th>诊断触达</th><th>留资</th><th>正式开课</th>
+          <th>触达 → 留资</th><th>留资 → 开课</th><th>触达 → 开课</th></tr></thead><tbody>
+          ${funnelRow(windowStats.totals, '全站')}
+          ${windowStats.sites.map(site => funnelRow(site, funnelSiteLabel[site.site]) +
+            site.tags.map(tag => funnelRow(tag, funnelSiteLabel[site.site], tag.tag || '未标记')).join('')).join('')}
+          </tbody></table>`;
+      };
+      select.addEventListener('change', renderWindow);
+      renderWindow();
+    } catch {
+      feedback.textContent = '转化数据暂不可用。';
+    }
+  }
+
+  function bindSystemHealth(root) {
+    const button = root.querySelector('[data-system-health-run]');
+    const feedback = root.querySelector('[data-system-health-summary]');
+    const list = root.querySelector('[data-system-health-results]');
+    const labels = { d1Read: 'D1 读取', d1Write: 'D1 写入', r2: 'R2 存储',
+      primaryModel: '主多模态模型', backupModel: '备多模态模型' };
+    const stateLabels = { green: '正常', yellow: '待确认', red: '异常' };
+    const reasons = { not_configured: '未配置', timeout: '响应超时', rate_limited: '服务限流',
+      access_denied: '授权失败', unavailable: '服务不可用' };
+    button.addEventListener('click', async () => {
+      button.disabled = true;
+      feedback.textContent = '正在探测…';
+      list.replaceChildren();
+      try {
+        const { status, checks } = await window.MingshiV2Api.requestJson('/api/admin/system-health', { method: 'POST' });
+        list.innerHTML = checks.map(check => {
+          const state = Object.hasOwn(stateLabels, check.status) ? check.status : 'red';
+          const detail = reasons[check.code] || (Number.isFinite(check.latencyMs) ? check.latencyMs + ' 毫秒' : '');
+          return `<li><span class="v2-badge ${state}">${stateLabels[state]}</span> ${esc(labels[check.key])} ${esc(detail)}</li>`;
+        }).join('');
+        feedback.textContent = '系统状态 · ' + (stateLabels[status] || '异常');
+      } catch {
+        feedback.textContent = '探测请求失败，请稍后重试。';
+      } finally {
+        button.disabled = false;
+      }
+    });
+  }
+
+  function bindAdminOperations(root) {
     const bookingList = root.querySelector('[data-quick-booking-list]');
     bookingList?.closest('details').addEventListener('toggle', async event => {
       if (!event.currentTarget.open) return;
@@ -629,16 +707,12 @@
         bookingList.replaceChildren(list);
       } catch (error) { bookingList.textContent = error.message || '预约暂时无法读取。'; }
     });
-    try {
-      const { tracks } = await window.MingshiV2Api.requestJson('/api/admin/enrollment');
-      for (const track of tracks || []) {
-        const info = [...root.querySelectorAll('[data-enrollment-track]')].find(item => item.dataset.enrollmentTrack === track.subdomain);
-        if (info) info.textContent = '诊断 ' + track.diagnosedCount + ' · 认领 ' + track.claimedCount + ' · 正式转化 ' + track.convertedCount;
-      }
-    } catch (error) {
-      feedback.textContent = error.message;
-      root.querySelectorAll('[data-enrollment-track]').forEach(item => { item.textContent = '转化数据暂不可用。'; });
-    }
+    void loadEnrollmentFunnel(root);
+    bindSystemHealth(root);
+    const backupHost = root.querySelector('[data-admin-r2-backups]');
+    void import('/frontend/components/admin-r2-backups.js').then(({ createR2BackupCard }) => {
+      if (backupHost.isConnected) backupHost.append(createR2BackupCard());
+    }).catch(() => { backupHost.textContent = '备份列表暂不可用。'; });
   }
 
   async function loadWorkbench(root) {
@@ -1039,7 +1113,7 @@
     });
     if (localUi.activeTab === 'direct') window.MingshiV2Modules.ModuleAdminDirectGrant?.render(rootEl.querySelector('[data-adm-direct-host]'));
     if (localUi.activeTab === 'accounts') window.MingshiV2Modules.ModuleAdminAccounts.render(rootEl.querySelector('[data-adm-rbac-host]'));
-    if (localUi.activeTab === 'today') void loadEnrollment(rootEl);
+    if (localUi.activeTab === 'today') bindAdminOperations(rootEl);
     if (localUi.activeTab === 'codes') {
       void window.MingshiV2Modules.ModuleAdminAccounts.renderMembership(rootEl.querySelector('[data-adm-membership-host]'));
       const legacy = rootEl.querySelector('[data-adm-legacy-membership]');

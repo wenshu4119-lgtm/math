@@ -34,13 +34,14 @@ const clientScript = String.raw`
   function showReport(report) {
     $('report-meta').textContent = report.alias + ' · ' + report.week.start + ' 至 ' + report.week.end;
     const weekly = report.weekly;
-    const text = [];
+    const text = weekly.summary ? [weekly.summary] : [];
     if (weekly.hasLearningData) {
       if (weekly.planned || weekly.completed) text.push('截至今天，完成了 ' + weekly.completed + ' 项学习任务，计划共 ' + weekly.planned + ' 项。');
-      text.push('这周有 ' + weekly.cleared + ' 个卡住的考点练到了绿灯，上了 ' + weekly.lessons + ' 次面授课。');
+      if (weekly.lessons) text.push('这周上了 ' + weekly.lessons + ' 次面授课。');
     }
     $('report-week').textContent = text.join('') || '本周还没有练习或上课记录。';
 
+    $('empty-lights').hidden = report.lights.length > 0;
     for (const subject of report.lights) {
       const item = element('li', undefined, 'light-subject');
       const counts = element('div', undefined, 'light-counts');
@@ -53,7 +54,7 @@ const clientScript = String.raw`
     $('empty-comments').hidden = report.comments.length > 0;
     for (const comment of report.comments) {
       const item = element('li', undefined, 'comment');
-      item.append(element('strong', (subjects[comment.subject] || '课程') + ' · ' + formatDate(comment.createdAt)),
+      item.append(element('strong', (subjects[comment.subject] || comment.subject || '课程') + ' · ' + formatDate(comment.createdAt)),
         element('p', comment.text));
       $('report-comments').append(item);
     }
@@ -187,7 +188,7 @@ button:disabled { opacity: .65; }
 <noscript><p>请启用 JavaScript 以查看学情战报。</p></noscript>
 <div id="report-content" hidden>
   <section aria-labelledby="week-title"><h2 id="week-title">本周大白话提分战报</h2><p id="report-week"></p></section>
-  <section aria-labelledby="lights-title"><h2 id="lights-title">各科四色灯盘</h2><ul id="report-lights"></ul></section>
+  <section aria-labelledby="lights-title"><h2 id="lights-title">各科四色灯盘</h2><ul id="report-lights"></ul><p id="empty-lights">当前暂无可查看的灯盘。</p></section>
   <section aria-labelledby="comments-title"><h2 id="comments-title">老师课后简评</h2><ul id="report-comments"></ul><p id="empty-comments">暂无课后简评。</p></section>
   <section aria-labelledby="files-title"><h2 id="files-title">档案柜讲义</h2><ul id="report-files"></ul>
     <p id="file-status" role="status"></p><button type="button" id="more-files" hidden>更多讲义</button>
@@ -199,4 +200,3 @@ button:disabled { opacity: .65; }
       "script-src 'nonce-" + nonce + "'; style-src 'nonce-" + nonce + "'",
     'X-Content-Type-Options': 'nosniff' } });
 }
-

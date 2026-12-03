@@ -26,17 +26,28 @@ function workspaceActivity(record) {
 }
 
 export async function getStudentReviewQueue(db, { studentId, stage, allowedSubjects = null, now = Date.now() }) {
-  if (allowedSubjects?.length === 0) return [];
+  if (allowedSubjects?.length === 0) return { items: [], activityByNode: {} };
   const bankStage = stage === 'art_culture' ? 'senior' : stage;
-  const [profile, qbank, classroom] = await Promise.all([
+  const [profile, qbank, classroom, blind] = await Promise.all([
     db.prepare('SELECT workspace_state_json FROM student_profiles WHERE student_id=?').bind(studentId).first(),
     db.prepare('SELECT node_id, subject, light, last_attempt_at FROM user_qbank_node_progress WHERE user_id=? AND stage=?')
       .bind(studentId, bankStage).all(),
-    getTeacherClassroomLights(db, studentId)
+    getTeacherClassroomLights(db, studentId),
+    db.prepare(`SELECT b.node_id,b.state,b.reviewed_at,b.passed_at,b.updated_at,
+      (SELECT MAX(a.submitted_at) FROM student_blind_attempts a
+        WHERE a.student_id=b.student_id AND a.node_id=b.node_id) AS last_attempt_at
+      FROM student_blind_mastery b
+      LEFT JOIN student_manual_progress m ON m.student_id=b.student_id AND m.node_id=b.node_id
+      WHERE b.student_id=? AND b.stage=? AND b.state IN ('yellow','green')
+        AND COALESCE(m.updated_at,'')=b.authority_updated_at
+        AND COALESCE(m.light_status,'')=b.authority_light`).bind(studentId, bankStage).all().catch(error => {
+      if (String(error.message).includes('no such table: student_blind_mastery')) return { results: [] };
+      throw error;
+    })
   ]);
   const workspace = parsedWorkspace(profile?.workspace_state_json);
   const progress = new Map();
-  const add = (nodeId, light, observedAt, practicedAt) => {
+  const add = (nodeId, light, observedAt, practicedAt, activityAt = observedAt) => {
     const node = findManualNodeById(nodeId);
     if (!observedAt || observedAt > now || !node || node.nodeId !== nodeId || node.stage !== bankStage ||
         (allowedSubjects && !allowedSubjects.includes(node.subjectKey)) ||
@@ -44,7 +55,8 @@ export async function getStudentReviewQueue(db, { studentId, stage, allowedSubje
           /听力|听说考试|\blistening\b/i.test(`${node.title} ${node.chapterTitle}`)))) return;
     const prior = progress.get(nodeId);
     if (prior && prior.observedAt > observedAt) return;
-    progress.set(nodeId, { node, light, observedAt, practicedAt: Math.max(prior?.practicedAt || 0, practicedAt) });
+    const lastPracticedAt = Math.max(prior?.practicedAt || 0, practicedAt);
+    progress.set(nodeId, { node, light, observedAt, practicedAt: lastPracticedAt, activityAt: Math.max(activityAt, lastPracticedAt) });
   };
   for (const [nodeId, record] of Object.entries(workspace.nodeStats || {})) {
     if (!record || typeof record !== 'object') continue;
@@ -58,23 +70,30 @@ export async function getStudentReviewQueue(db, { studentId, stage, allowedSubje
       (row.light === 'green' && time > eventTime(record.lastExamAt) ? 'yellow' : 'red') : row.light;
     add(row.node_id, light, time, time);
   }
+  for (const row of blind.results || []) {
+    const practicedAt = Math.max(eventTime(row.last_attempt_at), eventTime(row.passed_at));
+    const time = Math.max(practicedAt, eventTime(row.updated_at));
+    add(row.node_id, row.state, time, practicedAt, Math.max(eventTime(row.reviewed_at), practicedAt) || time);
+  }
   for (const row of classroom) {
     if (row.stage !== bankStage) continue;
     const time = eventTime(row.recordedAt);
     add(row.nodeId, row.nextLight, time, time);
   }
 
-  return [...progress.values()].flatMap(({ node, light, observedAt, practicedAt }) => {
+  const items = [...progress.values()].flatMap(({ node, light, activityAt, practicedAt }) => {
     if (!Object.hasOwn(intervals, light)) return [];
     const intervalDays = intervals[light];
-    const dueAt = observedAt + intervalDays * DAY_MS;
+    const dueAt = activityAt + intervalDays * DAY_MS;
     if (now <= dueAt) return [];
     return [{
       nodeId: node.nodeId, subjectKey: node.subjectKey, subjectLabel: node.subjectLabel, title: node.title,
-      light, intervalDays, daysSinceActivity: Math.floor((now - observedAt) / DAY_MS),
+      light, intervalDays, daysSinceActivity: Math.floor((now - activityAt) / DAY_MS),
       lastPracticedAt: practicedAt ? new Date(practicedAt).toISOString() : null, dueAt: new Date(dueAt).toISOString()
     }];
   }).sort((left, right) => left.dueAt.localeCompare(right.dueAt) || left.nodeId.localeCompare(right.nodeId));
+  const activityByNode = Object.fromEntries([...progress].map(([nodeId, record]) => [nodeId, record.observedAt]));
+  return { items, activityByNode };
 }
 
 function scopedReview(account, identity, access, input) {
@@ -110,8 +129,8 @@ export async function handleStudentReviewQueue(request, env, url, { resolveAcces
       loadSceneAccount(env.DB, identity.studentId), getMembershipAccess(env.DB, identity)
     ]);
     const scope = scopedReview(account, identity, access, url.searchParams);
-    const items = await getStudentReviewQueue(env.DB, { ...scope, studentId: identity.studentId, now: now() });
-    return reply({ ok: true, items });
+    const queue = await getStudentReviewQueue(env.DB, { ...scope, studentId: identity.studentId, now: now() });
+    return reply({ ok: true, ...queue, allowedSubjects: scope.allowedSubjects });
   } catch (error) {
     if (error.status) return reply({ error: error.code || 'review_queue_failed', message: error.message }, error.status);
     console.error('Student review queue unavailable', error?.name || 'Error');

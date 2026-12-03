@@ -60,59 +60,6 @@
       .catch(() => update('recitationLabel', recitation, '背诵进度暂不可用'));
   }
 
-  function mountReviewQueue(ui, state, force = false) {
-    if (!ui.root.querySelector('[data-student-review-queue]')) return;
-    const subject = state.activeScene === 'weekend_burst' ? state.selectedSubject || 'all' : 'all';
-    const key = [store().todayShanghaiIso(), state.stage, subject].join(':');
-    const draw = () => {
-      const panel = ui.root.querySelector('[data-student-review-queue]');
-      if (view !== ui || ui.reviewKey !== key || !panel) return;
-      const current = store().getState();
-      const nodes = new Map(store().getAllNodesForStage(state.stage, subject).map((node, sortOrder) =>
-        [node.nodeId, { ...node, sortOrder }]));
-      const entries = (ui.reviewItems || []).filter(item => {
-        const node = nodes.get(item.nodeId);
-        if (!node) return false;
-        const progress = store().getNodeLightInfo(node.nodeId, node);
-        if (progress.lockedGray || (store().isExamEmergencyMode?.() && !['red', 'yellow'].includes(progress.light))) return false;
-        const record = current.nodeStats?.[item.nodeId];
-        const latest = Math.max(Date.parse(record?.lastDailyAt) || 0, Date.parse(record?.lastExamAt) || 0,
-          Date.parse(current.qbankNodeProgress?.[item.nodeId]?.lastAttemptAt) || 0);
-        const interval = item.intervalDays * 86400000;
-        // On this device a result can precede the cloud snapshot by one sync cycle.
-        return latest <= Date.parse(item.dueAt) - interval ||
-          (progress.light === item.light && Date.now() - latest > interval);
-      });
-      const list = rows => `<div class="workbench-node-grid">${rows.map(item => `<button type="button" class="workbench-node" data-student-review-node="${esc(item.nodeId)}">
-        <strong>${esc(item.title)}</strong><small>${esc(item.subjectLabel)} · ${Number(item.daysSinceActivity)} 天未练</small>
-        <span class="workbench-node-badge"><i class="v2-dot ${esc(item.light)}" aria-hidden="true"></i>${esc(lightLabels[item.light])}</span></button>`).join('')}</div>`;
-      panel.innerHTML = `<h2>今日防遗忘复盘</h2>${entries.length ? list(entries.slice(0, 6)) : `<p role="status">${ui.reviewItems
-        ? '今天暂无到期考点。' : ui.reviewFailed ? '复盘队列暂时无法读取。' : '正在读取复盘队列…'}</p>`}
-        ${entries.length > 6 ? `<details><summary>查看其余 ${entries.length - 6} 个考点</summary>${list(entries.slice(6))}</details>` : ''}`;
-      panel.querySelectorAll('[data-student-review-node]').forEach(button => button.addEventListener('click',
-        () => openNode(ui, state, nodes.get(button.dataset.studentReviewNode), button)));
-    };
-    if (ui.reviewKey !== key) {
-      ui.reviewItems = null;
-      ui.reviewKey = key;
-      force = true;
-    }
-    if (force) {
-      ui.reviewFailed = false;
-      const sequence = (ui.reviewSequence || 0) + 1;
-      ui.reviewSequence = sequence;
-      const params = new URLSearchParams({ stage: state.stage, subject });
-      api().requestJson('/api/student/review-queue?' + params).then(result => {
-        if (view === ui && ui.reviewSequence === sequence) ui.reviewItems = result.items || [];
-      }).catch(() => {
-        if (view === ui && ui.reviewSequence === sequence) ui.reviewFailed = true;
-      }).finally(() => {
-        if (ui.reviewSequence === sequence) draw();
-      });
-    }
-    draw();
-  }
-
   function practiceNodes(state) {
     const subject = state.activeScene === 'weekend_burst' ? state.selectedSubject : 'all';
     return store().getAllNodesForStage(state.stage, subject).map(node =>
@@ -164,6 +111,93 @@
     }).catch(() => { ui.blindRefresh = null; });
   }
 
+  function reviewEventTime(value) {
+    if (typeof value !== 'string') return 0;
+    const timestamp = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?$/.test(value) ? value.replace(' ', 'T') + 'Z' : value;
+    return Date.parse(timestamp) || 0;
+  }
+
+  function reviewQueueEntries(result, nodes, state, studentId, now = Date.now()) {
+    if (!result || !studentId || studentId !== state.studentId || state.scenePreview) return [];
+    const dayMs = 86400000;
+    const serverItems = new Map((result.items || []).map(item => [item.nodeId, item]));
+    const entries = [];
+    for (const node of nodes.values()) {
+      const { nodeId, subjectKey } = node;
+      if ((Array.isArray(result.allowedSubjects) && !result.allowedSubjects.includes(subjectKey)) ||
+          (subjectKey === 'en' && (/^senior_en_c26(?:_|$)/.test(nodeId) ||
+            /听力|听说考试|\blistening\b/i.test(`${node.title} ${node.chapterTitle}`)))) continue;
+      const progress = store().getNodeLightInfo(nodeId, node);
+      if (progress.lockedGray) continue;
+      const serverItem = serverItems.get(nodeId);
+      const serverAt = Number(result.activityByNode?.[nodeId]) ||
+        (serverItem ? reviewEventTime(serverItem.dueAt) - serverItem.intervalDays * dayMs : 0);
+      const record = state.nodeStats?.[nodeId];
+      const history = Array.isArray(record?.history) ? record.history : [];
+      const practicedAt = history.reduce((latest, item) => Number(item?.total) > 0 ? Math.max(latest, reviewEventTime(item.at)) : latest,
+        Math.max(reviewEventTime(record?.lastDailyAt), reviewEventTime(record?.lastExamAt),
+          reviewEventTime(state.qbankNodeProgress?.[nodeId]?.lastAttemptAt)));
+      const localAt = Math.max(practicedAt, reviewEventTime(record?.lastUpdatedAt), reviewEventTime(record?.studentBlindRequired));
+
+      // Let the newer evidence decide the lamp, even when it is red or the next practice is not due.
+      if (localAt > serverAt && localAt <= now && Object.hasOwn(result, 'allowedSubjects')) {
+        const intervalDays = { green: 14, yellow: 3 }[progress.light];
+        const dueAt = localAt + intervalDays * dayMs;
+        if (practicedAt && intervalDays && now > dueAt) {
+          entries.push({ nodeId, title: node.title, subjectLabel: node.subjectLabel, light: progress.light,
+            daysSinceActivity: Math.floor((now - localAt) / dayMs), dueAt: new Date(dueAt).toISOString() });
+        }
+      } else if (serverItem) entries.push(serverItem);
+    }
+    return entries.sort((left, right) => left.dueAt.localeCompare(right.dueAt) || left.nodeId.localeCompare(right.nodeId));
+  }
+
+  function mountReviewQueue(ui, state, force = false) {
+    const studentId = app().getSession()?.studentId;
+    if (!studentId || studentId !== state.studentId || !ui.root.querySelector('[data-student-review-queue]')) return;
+    const subject = state.activeScene === 'weekend_burst' ? state.selectedSubject || 'all' : 'all';
+    const key = [store().todayShanghaiIso(), state.stage, subject].join(':');
+    const draw = () => {
+      const panel = ui.root.querySelector('[data-student-review-queue]');
+      if (view !== ui || ui.reviewKey !== key || !panel) return;
+      const account = app().getSession();
+      if (account?.role !== 'student' || account.studentId !== studentId) return;
+      const current = store().getState();
+      const nodes = new Map(store().getAllNodesForStage(state.stage, subject).map((node, sortOrder) =>
+        [node.nodeId, { ...node, sortOrder }]));
+      const emergency = store().isExamEmergencyMode?.() === true;
+      const entries = reviewQueueEntries(ui.reviewResult, nodes, current, studentId)
+        .filter(item => !emergency || item.light === 'yellow');
+      const list = rows => `<div class="workbench-node-grid">${rows.map(item => `<button type="button" class="workbench-node" data-student-review-node="${esc(item.nodeId)}">
+        <strong>${esc(item.title)}</strong><small>${esc(item.subjectLabel)} · ${Number(item.daysSinceActivity)} 天未练</small>
+        <span class="workbench-node-badge"><i class="v2-dot ${esc(item.light)}" aria-hidden="true"></i>${esc(lightLabels[item.light])}</span></button>`).join('')}</div>`;
+      panel.innerHTML = `<h2>今日防遗忘复盘</h2>${entries.length ? list(entries.slice(0, 6)) : `<p role="status">${ui.reviewResult
+        ? '今天暂无到期考点。' : ui.reviewFailed ? '复盘队列暂时无法读取。' : '正在读取复盘队列…'}</p>`}
+        ${entries.length > 6 ? `<details><summary>查看其余 ${entries.length - 6} 个考点</summary>${list(entries.slice(6))}</details>` : ''}`;
+      panel.querySelectorAll('[data-student-review-node]').forEach(button => button.addEventListener('click',
+        () => openNode(ui, state, nodes.get(button.dataset.studentReviewNode), button)));
+    };
+    if (ui.reviewKey !== key) {
+      ui.reviewResult = null;
+      ui.reviewKey = key;
+      force = true;
+    }
+    if (force) {
+      ui.reviewFailed = false;
+      const sequence = (ui.reviewSequence || 0) + 1;
+      ui.reviewSequence = sequence;
+      const params = new URLSearchParams({ stage: state.stage, subject });
+      api().requestJson('/api/student/review-queue?' + params).then(result => {
+        if (view === ui && ui.reviewSequence === sequence) ui.reviewResult = result;
+      }).catch(() => {
+        if (view === ui && ui.reviewSequence === sequence) ui.reviewFailed = true;
+      }).finally(() => {
+        if (ui.reviewSequence === sequence) draw();
+      });
+    }
+    draw();
+  }
+
   function openNode(ui, state, node, opener) {
     if (nodeDrawer?.open) return;
     const progress = store().getNodeLightInfo(node.nodeId, node);
@@ -207,7 +241,9 @@
       if (store().isRuminationRequiredNow()) {
         return afterClose(() => window.MingshiV2Components.RuminationGate.checkAndPromptIfNeeded());
       }
-      if (canBlind) return afterClose(() => window.StudentBlindPractice.launch(node, opener, { restart: progress.light === 'red' }));
+      if (canBlind) return afterClose(() => window.StudentBlindPractice.launch(node, opener, {
+        restart: progress.light === 'red', onPassed: () => mountReviewQueue(ui, store().getState(), true)
+      }));
       const button = event.currentTarget;
       const feedback = dialog.querySelector('[data-student-drawer-status]');
       button.disabled = true;
@@ -395,7 +431,7 @@
         <article class="workbench-card workbench-task wyj-card"><h2>${title}</h2><p data-student-${action}-count role="status">${esc(status)}</p>
         <button type="button" class="v2-btn ${action === (locked ? 'review' : 'recitation') ? 'v2-btn-primary' : ''}" data-student-open="${action}">${label}</button>
         ${action === 'practice' && showFoundation ? '<div data-student-foundation></div>' : ''}</article>`).join('')}</div>
-      ${showArchives ? '<section class="workbench-card" data-student-review-queue></section>' : ''}
+      ${showArchives && account.studentId === state.studentId ? '<section class="workbench-card" data-student-review-queue></section>' : ''}
       <section class="workbench-card workbench-subjects" aria-label="四色消灯状态与学科资源">
         <h2>四色考点灯盘</h2>
         <div class="workbench-status-row workbench-node-filters" data-wyj-pill role="group" aria-label="筛选考点灯色">

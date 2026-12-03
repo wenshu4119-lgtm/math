@@ -10353,6 +10353,11 @@ const worker = {
         return reply({ error: 'blind_practice_unavailable', message: '变式盲测暂时无法打开，请稍后再试。' }, 503);
       }
     }
+    if (isR2BackupApiPath(url.pathname)) return handleR2BackupApi(request, env, url, { resolveAccessIdentity, reply });
+    if (url.pathname === '/api/student/review-queue') {
+      return handleStudentReviewQueue(request, env, url, { resolveAccessIdentity, reply });
+    }
+
     const unified = await handleUnifiedAccountApi(request, env, url, { resolveAccessIdentity, getSessionAccount, readJsonBody, reply, sameOrigin });
     if (unified) return unified;
     if (url.pathname.startsWith('/api/') && !ENROLLMENT_PUBLIC_PATHS.has(url.pathname) && !GLOBAL_SEARCH_PATHS.has(url.pathname)) {

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
+import vm from 'node:vm';
 import worker from '../paper-worker.mjs';
 import { getStudentReviewQueue } from '../src/student-review-queue.mjs';
 import { bootstrapAdminAccount } from '../unified-account-store.mjs';
@@ -76,13 +77,15 @@ test('复盘按实际最后一次练习和严格的天数边界计算', async t 
   profile.run(owner, JSON.stringify({ v2State: { nodeStats: {
     senior_math_c2_i2: { attempts: 10, correct: 9, lastDailyAt, lastUpdatedAt: lastDailyAt }
   } } }));
-  const items = await getStudentReviewQueue(db, { studentId: owner, stage: 'senior', now });
+  const { items, activityByNode } = await getStudentReviewQueue(db, { studentId: owner, stage: 'senior', now });
   assert.deepEqual(items.map(item => [item.nodeId, item.light, item.intervalDays]), [
     ['senior_math_c2_i2', 'green', 14], ['senior_math_c1_i1', 'green', 14], ['senior_math_c1_i3', 'yellow', 3]
   ]);
   assert.equal(items[0].lastPracticedAt, lastDailyAt);
   assert.equal(items[1].daysSinceActivity, 14);
   assert.equal(items[2].daysSinceActivity, 3);
+  assert.equal(activityByNode.senior_math_c2_i1, now - day);
+  assert.equal(activityByNode.senior_en_c26_i1, undefined);
 });
 
 test('学员复盘接口返回 200，只读当前学员与已激活学科', async t => {
@@ -109,7 +112,11 @@ test('学员复盘接口返回 200，只读当前学员与已激活学科', asyn
   const response = await call(`${reviewPath}?studentId=${second.studentId}`, first.cookie);
   assert.equal(response.status, 200, await response.clone().text());
   assert.match(response.headers.get('Cache-Control'), /no-store/);
-  assert.deepEqual((await response.json()).items.map(item => item.nodeId), ['senior_math_c1_i1']);
+  const result = await response.json();
+  assert.deepEqual(result.items.map(item => item.nodeId), ['senior_math_c1_i1']);
+  assert.deepEqual(result.allowedSubjects, ['math']);
+  assert.equal(result.activityByNode.senior_phys_c1_i1, undefined);
+  assert.equal(result.activityByNode.senior_math_c1_i2, undefined);
   assert.deepEqual((await (await call(reviewPath + '?subject=phys', first.cookie)).json()).items, []);
   assert.deepEqual((await (await call(reviewPath, second.cookie)).json()).items.map(item => item.nodeId), ['senior_math_c1_i2']);
   assert.equal((await call(reviewPath)).status, 401);
@@ -119,4 +126,71 @@ test('学员复盘接口返回 200，只读当前学员与已激活学科', asyn
   assert.equal(write.status, 405);
   assert.equal(write.headers.get('Allow'), 'GET');
   assert.equal(sqlite.prepare('SELECT COUNT(*) AS count FROM user_qbank_node_progress').get().count, 3);
+});
+
+test('学员首页把真正做过的本地记录与云端最近灯色合并', () => {
+  const dashboard = readFileSync(new URL('../frontend/modules/module-student-dashboard.js', import.meta.url), 'utf8');
+  const close = dashboard.lastIndexOf('})();');
+  const now = Date.parse('2026-11-29T03:15:00Z');
+  const past = days => new Date(now - days * day).toISOString();
+  const nodes = new Map([
+    ['local', 'math'], ['local-red', 'math'], ['local-gray', 'math'], ['local-fresh', 'math'],
+    ['cloud-fresh', 'math'], ['cloud-only', 'math'], ['phys', 'phys'], ['senior_en_c26_i1', 'en'],
+    ['english-oral', 'en'], ['unpracticed', 'math']
+  ].map(([nodeId, subjectKey]) => [nodeId, { nodeId, subjectKey, title: nodeId,
+    chapterTitle: nodeId === 'english-oral' ? '听说考试' : '章', subjectLabel: subjectKey }]));
+  const lights = { local: 'green', 'local-red': 'red', 'local-gray': 'gray', 'local-fresh': 'yellow',
+    'cloud-fresh': 'green', 'cloud-only': 'gray', phys: 'yellow', senior_en_c26_i1: 'green',
+    'english-oral': 'yellow', unpracticed: 'green' };
+  const state = { studentId: 'test-student', nodeStats: {
+    local: { history: [{ total: 2, at: past(15) }] },
+    'local-red': { lastExamAt: past(9) },
+    'local-gray': { lastUpdatedAt: past(5) },
+    'local-fresh': { lastDailyAt: past(1) },
+    'cloud-fresh': { lastDailyAt: past(19) },
+    'cloud-only': { lastDailyAt: past(30) },
+    phys: { lastDailyAt: past(10) },
+    senior_en_c26_i1: { lastDailyAt: past(30) },
+    'english-oral': { lastDailyAt: past(15) },
+    unpracticed: { lastUpdatedAt: past(20), baselineLight: 'green' }
+  }, qbankNodeProgress: {} };
+  const cloud = nodeId => ({ nodeId, light: 'green', dueAt: past(6), intervalDays: 14, daysSinceActivity: 20 });
+  const result = {
+    allowedSubjects: ['math', 'en'],
+    items: ['local-red', 'local-gray', 'local-fresh', 'cloud-only'].map(cloud),
+    activityByNode: {
+      'local-red': now - 20 * day, 'local-gray': now - 20 * day, 'local-fresh': now - 20 * day,
+      'cloud-only': now - 20 * day, 'cloud-fresh': now - day
+    }
+  };
+  const window = { MingshiV2Store: { getNodeLightInfo: id => ({ light: lights[id] }) } };
+  vm.runInNewContext(dashboard.slice(0, close) + 'window.testEntries = reviewQueueEntries;\n})();', { window });
+  const entries = window.testEntries(result, nodes, state, state.studentId, now);
+  assert.deepEqual(Array.from(entries, ({ nodeId, daysSinceActivity }) => [nodeId, daysSinceActivity]), [
+    ['cloud-only', 20], ['local', 15]
+  ]);
+  assert.equal(window.testEntries(result, nodes, state, 'another-student', now).length, 0);
+  assert.equal(window.testEntries(result, nodes, { ...state, scenePreview: true }, state.studentId, now).length, 0);
+});
+
+const blindMigration = new URL('../migrations/20261222_student_blind_practice.sql', import.meta.url);
+test('复盘使用本次有效的变式验收与答题时间', { skip: !existsSync(blindMigration) }, async t => {
+  const { sqlite, db, add } = fixture(t);
+  sqlite.exec(readFileSync(blindMigration, 'utf8'));
+  const now = Date.parse('2026-11-29T03:15:00Z');
+  const last = days => new Date(now - days * day).toISOString();
+  const studentId = 'blind-review';
+  add(studentId, 'senior_math_c1_i1', 'green', now - 20 * day);
+  const addMastery = sqlite.prepare(`INSERT INTO student_blind_mastery
+    (student_id,node_id,stage,subject_key,source_question_id,challenge_id,state,reviewed_at,passed_at,updated_at)
+    VALUES (?,?,'senior','math','source',?,?,?,?,?)`);
+  addMastery.run(studentId,'senior_math_c1_i1','green-challenge','green',last(2),last(1),last(1));
+  addMastery.run(studentId,'senior_math_c1_i2','old-yellow','yellow',last(5),null,last(1));
+  addMastery.run(studentId,'senior_math_c1_i3','current-yellow','yellow',last(5),null,last(5));
+  sqlite.prepare(`INSERT INTO student_blind_attempts (student_id,node_id,challenge_id,question_ids_json,correct_count,submitted_at)
+    VALUES (?,'senior_math_c1_i3','current-yellow','[]',0,?)`).run(studentId,last(1));
+  const queue = await getStudentReviewQueue(db, { studentId, stage: 'senior', now });
+  assert.deepEqual(queue.items.map(item => item.nodeId), ['senior_math_c1_i2']);
+  assert.equal(queue.activityByNode.senior_math_c1_i1, now - day);
+  assert.equal(queue.activityByNode.senior_math_c1_i3, now - day);
 });

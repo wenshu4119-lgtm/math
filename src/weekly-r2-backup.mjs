@@ -13,8 +13,9 @@ export const SNAPSHOT_TABLES = Object.freeze([
   'student_manual_progress', 'user_qbank_node_progress', 'user_qbank_submissions',
   'user_question_logs', 'user_subject_plans', 'user_daily_tasks', 'user_plan_activity_logs',
   'user_lesson_plans', 'knowledge_card_state', 'art_student_profiles', 'art_node_light_table',
-  'paper_upload_records', 'exam_photo_diagnoses', 'enrollment_photo_attempts',
-  'enrollment_funnel_touches', 'enrollment_funnel_registrations',
+  'student_blind_mastery', 'student_blind_attempts',
+  'paper_upload_records', 'exam_photo_diagnoses', 'enrollment_photo_attempts', 'enrollment_quick_assessments',
+  'enrollment_funnel_touches', 'enrollment_funnel_registrations', 'enrollment_funnel_guest_leads',
   'school_exam_scores', 'teacher_classroom_assessments', 'teacher_lesson_feedback',
   'planning_reports', 'battle_reports', 'user_download_files', 'student_file_archives'
 ]);

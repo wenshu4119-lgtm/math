@@ -93,8 +93,58 @@ export async function recordQuickFunnelTouch(request, env, url, { resolveAccessI
   return reply({ ok: true });
 }
 
-const FUNNEL_SQL = `
-WITH touches AS (
+export async function prepareAssessmentFunnelTouch(env, request, url, id, answerHash) {
+  const deviceHash = await hashDevice(env, funnelDevice(request));
+  if (!deviceHash) return null;
+  return env.DB.prepare(`INSERT OR IGNORE INTO enrollment_funnel_touches
+    (touch_id, site, sales_tag, kind, device_hash, student_id, occurred_at)
+    SELECT 'assessment:' || assessment_id, ?, ?, 'quick', ?, NULL, strftime('%Y-%m-%dT%H:%M:%fZ',submitted_at)
+    FROM enrollment_quick_assessments WHERE assessment_id=? AND answer_hash=?`)
+    .bind(enrollmentSite(url), funnelTag(request), deviceHash, id, answerHash);
+}
+
+const ASSESSMENT_SOURCE = `
+  SELECT 'assessment:' || a.assessment_id AS assessment_id,
+    CASE a.origin_host
+      WHEN 'junior.mrxu.uk' THEN 'junior'
+      WHEN 'senior.mrxu.uk' THEN 'senior'
+      WHEN 'art.mrxu.uk' THEN 'art'
+      ELSE 'main'
+    END AS site,
+    COALESCE(t.device_hash, 'legacy-assessment:' || a.contact_phone || ':' || a.track, 'assessment:' || a.assessment_id) AS device_hash,
+    strftime('%Y-%m-%dT%H:%M:%fZ',a.submitted_at) AS submitted_at,
+    strftime('%Y-%m-%dT%H:%M:%fZ',a.booked_at) AS lead_at, a.contact_phone AS phone, a.track AS grade_band,
+    t.touch_id IS NOT NULL AS has_touch
+  FROM enrollment_quick_assessments a
+  LEFT JOIN enrollment_funnel_touches t ON t.touch_id='assessment:' || a.assessment_id
+  WHERE strftime('%Y-%m-%dT%H:%M:%fZ',a.submitted_at) BETWEEN ?1 AND ?2`;
+
+const EMPTY_ASSESSMENT_SOURCE = 'SELECT NULL AS assessment_id, NULL AS site, NULL AS device_hash, NULL AS submitted_at,'
+  + ' NULL AS lead_at, NULL AS phone, NULL AS grade_band, NULL AS has_touch WHERE 0';
+
+const FUNNEL_SQL = assessmentSource => `
+WITH assessments AS (${assessmentSource}),
+legacy_guests AS (
+  SELECT g.student_id AS guest_id, 'legacy-guest:' || g.phone || ':' || g.stage AS device_hash,
+    strftime('%Y-%m-%dT%H:%M:%fZ',g.created_at) AS lead_at
+  FROM guest_learning_profiles g
+  WHERE strftime('%Y-%m-%dT%H:%M:%fZ',g.created_at) BETWEEN ?1 AND ?2
+    AND NOT EXISTS (SELECT 1 FROM enrollment_funnel_guest_leads recent WHERE recent.guest_id=g.student_id)
+),
+guest_devices AS (
+  SELECT guest_id, device_hash, lead_at FROM enrollment_funnel_guest_leads
+  WHERE lead_at BETWEEN ?1 AND ?2
+  UNION ALL
+  SELECT guest_id, device_hash, lead_at FROM legacy_guests
+),
+contact_leads AS (
+  SELECT d.guest_id AS lead_id, d.device_hash, d.lead_at, p.phone,
+    CASE WHEN p.stage='art_culture' THEN 'art' ELSE p.stage END AS grade_band
+  FROM guest_devices d JOIN guest_learning_profiles p ON p.student_id=d.guest_id
+  UNION ALL
+  SELECT assessment_id, device_hash, lead_at, phone, grade_band FROM assessments WHERE lead_at BETWEEN ?1 AND ?2
+),
+touches AS (
   SELECT t.touch_id, t.site, t.sales_tag, t.kind, t.device_hash, t.occurred_at,
     COALESCE(u.student_id, t.student_id) AS student_id, d.claimed_at
   FROM enrollment_funnel_touches t
@@ -108,27 +158,25 @@ WITH touches AS (
   LEFT JOIN users u ON u.role='student' AND (u.student_id=d.claimed_user_id OR u.id=d.claimed_user_id)
   WHERE d.created_at BETWEEN ?1 AND ?2
     AND NOT EXISTS (SELECT 1 FROM enrollment_funnel_touches t WHERE t.touch_id=d.diag_id)
+  UNION ALL
+  SELECT guest_id, 'main', '', 'quick', device_hash, lead_at, NULL, NULL FROM legacy_guests
+  UNION ALL
+  SELECT assessment_id, site, '', 'quick', device_hash, submitted_at, NULL, NULL FROM assessments WHERE NOT has_touch
 ),
 guest_accounts AS (
-  SELECT g.device_hash, g.lead_at, g.guest_id, u.student_id
-  FROM enrollment_funnel_guest_leads g
-  JOIN guest_learning_profiles p ON p.student_id=g.guest_id
-  LEFT JOIN users u ON u.role='student' AND u.phone=p.phone
-    AND (u.grade_band=p.stage OR (u.grade_band='art' AND p.stage='art_culture'))
-  WHERE g.lead_at BETWEEN ?1 AND ?2
+  SELECT g.device_hash, g.lead_at, g.lead_id, u.student_id
+  FROM contact_leads g
+  LEFT JOIN users u ON u.role='student' AND u.phone=g.phone AND u.grade_band=g.grade_band
   UNION
-  SELECT g.device_hash, g.lead_at, g.guest_id, u.student_id
-  FROM enrollment_funnel_guest_leads g
-  JOIN guest_learning_profiles p ON p.student_id=g.guest_id
-  JOIN users guardian ON guardian.role='parent' AND guardian.phone=p.phone
+  SELECT g.device_hash, g.lead_at, g.lead_id, u.student_id
+  FROM contact_leads g
+  JOIN users guardian ON guardian.role='parent' AND guardian.phone=g.phone
   JOIN parent_student_links link ON link.parent_id=guardian.id
-  JOIN users u ON u.role='student' AND u.id=link.student_id
-    AND (u.grade_band=p.stage OR (u.grade_band='art' AND p.stage='art_culture'))
-  WHERE g.lead_at BETWEEN ?1 AND ?2
+  JOIN users u ON u.role='student' AND u.id=link.student_id AND u.grade_band=g.grade_band
 ),
 guest_leads AS (
   SELECT device_hash, lead_at, CASE WHEN COUNT(DISTINCT student_id)=1 THEN MIN(student_id) END AS student_id
-  FROM guest_accounts GROUP BY guest_id,device_hash,lead_at
+  FROM guest_accounts GROUP BY lead_id,device_hash,lead_at
 ),
 identified AS (
   SELECT device_hash, student_id FROM touches WHERE student_id IS NOT NULL
@@ -214,9 +262,11 @@ function totals(rows) {
 
 export async function enrollmentFunnelSummary(db, date = new Date()) {
   const asOf = date.toISOString();
+  const assessmentTable = await db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='enrollment_quick_assessments'").first();
+  const sql = FUNNEL_SQL(assessmentTable ? ASSESSMENT_SOURCE : EMPTY_ASSESSMENT_SOURCE);
   const windows = await Promise.all([7, 30].map(async days => {
     const since = new Date(date.getTime() - days * DAY_MS).toISOString();
-    const { results = [] } = await db.prepare(FUNNEL_SQL).bind(since, asOf).all();
+    const { results = [] } = await db.prepare(sql).bind(since, asOf).all();
     return { days, since, totals: totals(results), sites: SITES.map(site => {
       const rows = results.filter(row => row.site === site);
       return { site, ...totals(rows), tags: rows.map(row => ({ tag: row.sales_tag || null, ...totals([row]) })) };
