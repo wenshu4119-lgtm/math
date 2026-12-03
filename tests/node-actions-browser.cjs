@@ -130,6 +130,37 @@ async function desktop(browser) {
   await page.close();
 }
 
+async function escapeOverNeighbor(browser) {
+  const page = await browser.newPage({ viewport: { width: 600, height: 400 } });
+  await install(page, `<div style="padding:40px 60px">
+    <div><button id="first" style="width:180px;height:36px">考点一</button></div>
+    <div style="margin-top:10px"><button id="second" style="width:180px;height:42px">考点二</button></div></div>`);
+  await page.evaluate(() => {
+    const menus = window.MingshiV2Components.NodeActions;
+    for (const trigger of document.querySelectorAll('button')) {
+      trigger.insertAdjacentHTML('afterend', menus.markup(['details', 'practice']));
+      menus.bind(trigger, trigger.nextElementSibling, () => {});
+    }
+    document.querySelector('#second').addEventListener('pointerenter', event => {
+      if (event.relatedTarget?.closest?.('[data-node-menu]')?.hidden) window.pointerEnteredUncoveredCard = true;
+    });
+  });
+  const first = page.locator('#first');
+  const second = page.locator('#second');
+  const menu = page.locator('.node-action-popover:visible');
+  await first.click();
+  await menu.getByRole('button', { name: '查看详情' }).hover();
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => window.pointerEnteredUncoveredCard);
+  assert.equal(await first.getAttribute('aria-expanded'), 'false');
+  assert.equal(await second.getAttribute('aria-expanded'), 'false', 'Esc does not re-open the menu of the card uncovered below the pointer');
+  assert.equal(await menu.count(), 0);
+  await page.mouse.move(0, 0);
+  await second.hover();
+  assert.equal(await second.getAttribute('aria-expanded'), 'true', 'hover still works after moving to the card');
+  await page.close();
+}
+
 async function touch(browser) {
   const page = await browser.newPage({ viewport: { width: 380, height: 560 }, hasTouch: true, isMobile: true });
   await install(page, `<meta name="viewport" content="width=device-width, initial-scale=1">
@@ -157,6 +188,7 @@ async function main() {
   const browser = await chromium.launch({ executablePath: process.env.ENROLLMENT_CHROMIUM_PATH });
   try {
     await desktop(browser);
+    await escapeOverNeighbor(browser);
     await touch(browser);
     console.log('Node action menus pass the lights, knowledge, qbank, viewport and touch browser checks.');
   } finally {

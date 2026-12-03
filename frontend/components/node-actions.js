@@ -123,6 +123,8 @@
       if (event.detail === 0) focusFirstAction();
     });
     trigger.addEventListener('pointerenter', event => {
+      // Closing a popup can uncover another card while the mouse stays still.
+      if (event.relatedTarget?.closest?.('[data-node-menu]')?.hidden) return;
       if (event.pointerType === 'mouse' && hoverPointer.matches) open(entry, false);
     });
     trigger.addEventListener('pointerleave', leave);
