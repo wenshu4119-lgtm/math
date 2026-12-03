@@ -1,0 +1,46 @@
+{
+  "batch": "senior_math-0837de8c9ddb",
+  "database": "mingshi-planning-db",
+  "remote": true,
+  "verified_at_utc": "2026-12-03T03:03:05.179Z",
+  "proposed": 7,
+  "inserted_this_execution": 6,
+  "confirmed": 6,
+  "attempted_ids": [
+    "min10_bf_senior_math_senior_math_c1_i2_9115159467304752565",
+    "min10_bf_senior_math_senior_math_c1_i2_18065434343450014336",
+    "min10_bf_senior_math_senior_math_c1_i2_6944728659838858926",
+    "min10_bf_senior_math_senior_math_c1_i2_15236443327528342050",
+    "min10_bf_senior_math_senior_math_c1_i2_10410331203824484068",
+    "min10_bf_senior_math_senior_math_c1_i2_3050328670147620245",
+    "min10_bf_senior_math_senior_math_c1_i2_4115727609372992795"
+  ],
+  "present_ids": [
+    "min10_bf_senior_math_senior_math_c1_i2_9115159467304752565",
+    "min10_bf_senior_math_senior_math_c1_i2_18065434343450014336",
+    "min10_bf_senior_math_senior_math_c1_i2_6944728659838858926",
+    "min10_bf_senior_math_senior_math_c1_i2_15236443327528342050",
+    "min10_bf_senior_math_senior_math_c1_i2_10410331203824484068",
+    "min10_bf_senior_math_senior_math_c1_i2_3050328670147620245"
+  ],
+  "d1_metadata": [
+    {
+      "served_by": "v3-prod",
+      "served_by_region": "WNAM",
+      "served_by_colo": "SJC",
+      "served_by_primary": true,
+      "timings": {
+        "sql_duration_ms": 70.0236
+      },
+      "duration": 70.0236,
+      "changes": 6,
+      "last_row_id": 14782,
+      "changed_db": true,
+      "size_after": 146223104,
+      "rows_read": 15620,
+      "rows_written": 30,
+      "num_tables": 61,
+      "total_attempts": 1
+    }
+  ]
+}

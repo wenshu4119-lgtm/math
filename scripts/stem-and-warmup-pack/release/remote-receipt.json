@@ -1,0 +1,117 @@
+{
+  "database": "mingshi-planning-db",
+  "remote": true,
+  "total": 340,
+  "nodeCount": 239,
+  "recitationCount": 160,
+  "invalidNodes": 0,
+  "hashConflicts": 0,
+  "forbiddenTextCount": 0,
+  "inserted": null,
+  "verifiedAt": "2026-12-03T03:01:22.569Z",
+  "groups": [
+    {
+      "track": "warmup_prerequisite",
+      "subject": "en",
+      "count": 40,
+      "questionTypes": {
+        "选择": 40
+      },
+      "figureCount": 0,
+      "stemFigureCount": 0,
+      "equationCount": 0,
+      "clozeCount": 0,
+      "textbookRefCount": 0,
+      "nodeCount": 20
+    },
+    {
+      "track": "warmup_prerequisite",
+      "subject": "geo",
+      "count": 30,
+      "questionTypes": {
+        "选择": 30
+      },
+      "figureCount": 0,
+      "stemFigureCount": 0,
+      "equationCount": 0,
+      "clozeCount": 0,
+      "textbookRefCount": 0,
+      "nodeCount": 3
+    },
+    {
+      "track": "warmup_prerequisite",
+      "subject": "phys",
+      "count": 15,
+      "questionTypes": {
+        "选择": 15
+      },
+      "figureCount": 0,
+      "stemFigureCount": 0,
+      "equationCount": 0,
+      "clozeCount": 0,
+      "textbookRefCount": 0,
+      "nodeCount": 12
+    },
+    {
+      "track": "warmup_prerequisite",
+      "subject": "chem",
+      "count": 15,
+      "questionTypes": {
+        "选择": 15
+      },
+      "figureCount": 0,
+      "stemFigureCount": 0,
+      "equationCount": 0,
+      "clozeCount": 0,
+      "textbookRefCount": 0,
+      "nodeCount": 8
+    },
+    {
+      "track": "stem_foundation_60_75",
+      "subject": "phys",
+      "count": 80,
+      "questionTypes": {
+        "选择": 62,
+        "解答": 18
+      },
+      "figureCount": 80,
+      "stemFigureCount": 35,
+      "equationCount": 0,
+      "clozeCount": 0,
+      "textbookRefCount": 0,
+      "nodeCount": 76
+    },
+    {
+      "track": "stem_foundation_60_75",
+      "subject": "chem",
+      "count": 80,
+      "questionTypes": {
+        "选择": 60,
+        "填空": 14,
+        "解答": 1,
+        "实验": 5
+      },
+      "figureCount": 0,
+      "stemFigureCount": 0,
+      "equationCount": 29,
+      "clozeCount": 80,
+      "textbookRefCount": 0,
+      "nodeCount": 70
+    },
+    {
+      "track": "stem_foundation_60_75",
+      "subject": "bio",
+      "count": 80,
+      "questionTypes": {
+        "选择": 60,
+        "解答": 20
+      },
+      "figureCount": 0,
+      "stemFigureCount": 0,
+      "equationCount": 0,
+      "clozeCount": 80,
+      "textbookRefCount": 80,
+      "nodeCount": 63
+    }
+  ]
+}

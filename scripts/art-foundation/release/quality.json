@@ -1,0 +1,79 @@
+{
+  "links": 400,
+  "authored": 100,
+  "reused": 300,
+  "groups": [
+    {
+      "track": "senior_foundation",
+      "stage": "senior",
+      "subject": "cn",
+      "total": 60,
+      "authored": 0,
+      "reused": 60,
+      "canonicalNodes": 8
+    },
+    {
+      "track": "senior_foundation",
+      "stage": "senior",
+      "subject": "math",
+      "total": 60,
+      "authored": 0,
+      "reused": 60,
+      "canonicalNodes": 60
+    },
+    {
+      "track": "senior_foundation",
+      "stage": "senior",
+      "subject": "en",
+      "total": 60,
+      "authored": 60,
+      "reused": 0,
+      "canonicalNodes": 30
+    },
+    {
+      "track": "senior_foundation",
+      "stage": "senior",
+      "subject": "hist",
+      "total": 60,
+      "authored": 0,
+      "reused": 60,
+      "canonicalNodes": 60
+    },
+    {
+      "track": "senior_foundation",
+      "stage": "senior",
+      "subject": "geo",
+      "total": 60,
+      "authored": 0,
+      "reused": 60,
+      "canonicalNodes": 60
+    },
+    {
+      "track": "senior_foundation",
+      "stage": "senior",
+      "subject": "politics",
+      "total": 60,
+      "authored": 0,
+      "reused": 60,
+      "canonicalNodes": 60
+    },
+    {
+      "track": "junior_prerequisite",
+      "stage": "junior",
+      "subject": "en",
+      "total": 20,
+      "authored": 20,
+      "reused": 0,
+      "canonicalNodes": 20
+    },
+    {
+      "track": "junior_prerequisite",
+      "stage": "junior",
+      "subject": "geo",
+      "total": 20,
+      "authored": 20,
+      "reused": 0,
+      "canonicalNodes": 0
+    }
+  ]
+}

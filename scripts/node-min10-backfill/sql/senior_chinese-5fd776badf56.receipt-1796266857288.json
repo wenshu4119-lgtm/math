@@ -1,0 +1,53 @@
+{
+  "batch": "senior_chinese-5fd776badf56",
+  "database": "mingshi-planning-db",
+  "remote": true,
+  "verified_at_utc": "2026-12-03T03:00:57.286Z",
+  "proposed": 10,
+  "inserted_this_execution": 10,
+  "confirmed": 10,
+  "attempted_ids": [
+    "min10_bf_senior_chinese_senior_cn_c15_i9_9785099009216444347",
+    "min10_bf_senior_chinese_senior_cn_c15_i9_971136298736981211",
+    "min10_bf_senior_chinese_senior_cn_c15_i9_16255262488674556609",
+    "min10_bf_senior_chinese_senior_cn_c15_i9_1119388783696745939",
+    "min10_bf_senior_chinese_senior_cn_c15_i9_3155460848278986663",
+    "min10_bf_senior_chinese_senior_cn_c15_i13_147547698152026415",
+    "min10_bf_senior_chinese_senior_cn_c15_i13_3409201130510022120",
+    "min10_bf_senior_chinese_senior_cn_c15_i13_7832889519768879025",
+    "min10_bf_senior_chinese_senior_cn_c15_i13_14972845905359118465",
+    "min10_bf_senior_chinese_senior_cn_c15_i13_3202851895637174532"
+  ],
+  "present_ids": [
+    "min10_bf_senior_chinese_senior_cn_c15_i9_9785099009216444347",
+    "min10_bf_senior_chinese_senior_cn_c15_i9_971136298736981211",
+    "min10_bf_senior_chinese_senior_cn_c15_i9_16255262488674556609",
+    "min10_bf_senior_chinese_senior_cn_c15_i9_1119388783696745939",
+    "min10_bf_senior_chinese_senior_cn_c15_i9_3155460848278986663",
+    "min10_bf_senior_chinese_senior_cn_c15_i13_147547698152026415",
+    "min10_bf_senior_chinese_senior_cn_c15_i13_3409201130510022120",
+    "min10_bf_senior_chinese_senior_cn_c15_i13_7832889519768879025",
+    "min10_bf_senior_chinese_senior_cn_c15_i13_14972845905359118465",
+    "min10_bf_senior_chinese_senior_cn_c15_i13_3202851895637174532"
+  ],
+  "d1_metadata": [
+    {
+      "served_by": "v3-prod",
+      "served_by_region": "WNAM",
+      "served_by_colo": "SJC",
+      "served_by_primary": true,
+      "timings": {
+        "sql_duration_ms": 44.5373
+      },
+      "duration": 44.5373,
+      "changes": 10,
+      "last_row_id": 14770,
+      "changed_db": true,
+      "size_after": 146165760,
+      "rows_read": 5425,
+      "rows_written": 50,
+      "num_tables": 61,
+      "total_attempts": 1
+    }
+  ]
+}

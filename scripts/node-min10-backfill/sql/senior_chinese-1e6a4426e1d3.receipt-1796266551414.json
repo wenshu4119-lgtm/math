@@ -1,0 +1,59 @@
+{
+  "batch": "senior_chinese-1e6a4426e1d3",
+  "database": "mingshi-planning-db",
+  "remote": true,
+  "verified_at_utc": "2026-12-03T02:55:51.413Z",
+  "proposed": 13,
+  "inserted_this_execution": 13,
+  "confirmed": 13,
+  "attempted_ids": [
+    "min10_bf_senior_chinese_senior_cn_c6_i10_14682621895805556160",
+    "min10_bf_senior_chinese_senior_cn_c12_i5_17600412895979171621",
+    "min10_bf_senior_chinese_senior_cn_c12_i5_155430164002494572",
+    "min10_bf_senior_chinese_senior_cn_c12_i5_3650905717324102946",
+    "min10_bf_senior_chinese_senior_cn_c12_i2_16778916871357150530",
+    "min10_bf_senior_chinese_senior_cn_c12_i2_14810932938857108934",
+    "min10_bf_senior_chinese_senior_cn_c12_i2_2970710568195760268",
+    "min10_bf_senior_chinese_senior_cn_c12_i2_10129698868068254551",
+    "min10_bf_senior_chinese_senior_cn_c12_i3_12179349564672490446",
+    "min10_bf_senior_chinese_senior_cn_c12_i3_1162734291426225560",
+    "min10_bf_senior_chinese_senior_cn_c12_i3_4960230324968083354",
+    "min10_bf_senior_chinese_senior_cn_c12_i3_12803788965925531685",
+    "min10_bf_senior_chinese_senior_cn_c12_i3_9804890007736785743"
+  ],
+  "present_ids": [
+    "min10_bf_senior_chinese_senior_cn_c6_i10_14682621895805556160",
+    "min10_bf_senior_chinese_senior_cn_c12_i5_17600412895979171621",
+    "min10_bf_senior_chinese_senior_cn_c12_i5_155430164002494572",
+    "min10_bf_senior_chinese_senior_cn_c12_i5_3650905717324102946",
+    "min10_bf_senior_chinese_senior_cn_c12_i2_16778916871357150530",
+    "min10_bf_senior_chinese_senior_cn_c12_i2_14810932938857108934",
+    "min10_bf_senior_chinese_senior_cn_c12_i2_2970710568195760268",
+    "min10_bf_senior_chinese_senior_cn_c12_i2_10129698868068254551",
+    "min10_bf_senior_chinese_senior_cn_c12_i3_12179349564672490446",
+    "min10_bf_senior_chinese_senior_cn_c12_i3_1162734291426225560",
+    "min10_bf_senior_chinese_senior_cn_c12_i3_4960230324968083354",
+    "min10_bf_senior_chinese_senior_cn_c12_i3_12803788965925531685",
+    "min10_bf_senior_chinese_senior_cn_c12_i3_9804890007736785743"
+  ],
+  "d1_metadata": [
+    {
+      "served_by": "v3-prod",
+      "served_by_region": "WNAM",
+      "served_by_colo": "SJC",
+      "served_by_primary": true,
+      "timings": {
+        "sql_duration_ms": 36.3599
+      },
+      "duration": 36.3599,
+      "changes": 13,
+      "last_row_id": 14009,
+      "changed_db": true,
+      "size_after": 143499264,
+      "rows_read": 6137,
+      "rows_written": 65,
+      "num_tables": 60,
+      "total_attempts": 1
+    }
+  ]
+}

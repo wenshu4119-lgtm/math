@@ -6,14 +6,18 @@
   "main": "paper-worker.mjs",
   "workers_dev": true,
   "routes": [
-    { "pattern": "mrxu.uk", "custom_domain": true }
+    { "pattern": "mrxu.uk", "custom_domain": true },
+    { "pattern": "junior.mrxu.uk", "custom_domain": true },
+    { "pattern": "senior.mrxu.uk", "custom_domain": true },
+    { "pattern": "art.mrxu.uk", "custom_domain": true }
   ],
   "assets": {
     "directory": "./",
     "binding": "ASSETS",
-    "run_worker_first": ["/api/*"]
+    "run_worker_first": ["/", "/index.html", "/api/*", "/login", "/register", "/admin", "/admin/*", "/teacher", "/teacher/*", "/student", "/student/*", "/parent", "/parent/*"]
   },
   "ai": { "binding": "AI" },
+  "triggers": { "crons": ["5 * * * *"] },
   "d1_databases": [
     {
       "binding": "DB",
@@ -21,10 +25,37 @@
       "database_id": "4efffa98-afe9-43bd-b6ba-96613f57a81b"
     }
   ],
-  "vars": { "PAPER_AI_ENABLED": "true" },
+  "r2_buckets": [
+    {
+      "binding": "DOWNLOADS_BUCKET",
+      "bucket_name": "mingshi-exam-public-images"
+    }
+  ],
+  "vars": {
+    "RBAC_STRICT_ACCOUNTS": "true",
+    "PAPER_AI_ENABLED": "true",
+    "VISION_ARCHIVE_PHOTOS": "true",
+    "AI_ROUTING_MODE": "openai_first",
+    "OPENAI_ORG_ID": "org-LoIJLZn9d9NPeT1hQY38xplm",
+    "OPENAI_PROJECT_ID": "proj_WnWOLyuILEFsPJzhaVnt5Mzs",
+    "OPENAI_MODEL_LUNA": "gpt-6-luna",
+    "OPENAI_MODEL_SOL": "gpt-6.2-sol",
+    "OPENAI_BUDGET_VERSION": "grant-2026-11-24-v1",
+    "OPENAI_GRANT_NOMINAL_USD": "134",
+    "OPENAI_GRANT_VERIFIED_REMAINING_USD": "134",
+    "OPENAI_SITE_BUDGET_USD": "134",
+    "OPENAI_OTHER_PROJECTS_SPEND_USD": "0",
+    "OPENAI_RESERVE_BUFFER_USD": "5",
+    "OPENAI_GRANT_EXPIRES_AT": "2026-12-12T00:00:00Z",
+    "OPENAI_ALLOW_ASTRA": "0"
+  },
   "ratelimits": [{
     "name": "PAPER_RATE_LIMITER",
     "namespace_id": "71030091",
     "simple": { "limit": 3, "period": 60 }
+  }, {
+    "name": "ENROLLMENT_RATE_LIMITER",
+    "namespace_id": "71030092",
+    "simple": { "limit": 15, "period": 60 }
   }]
 }

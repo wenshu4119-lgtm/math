@@ -1,0 +1,775 @@
+.nine-dimensions-panel {
+  min-width: 0;
+  margin: 14px 0;
+}
+
+.nine-dimensions-panel > h4 {
+  margin: 0 0 8px;
+  color: #123967;
+  font-size: 16px;
+  font-weight: 750;
+}
+
+.nine-dimensions-panel .nine-dimension {
+  margin: 0;
+  border: 0;
+  border-top: 1px solid #dee7f0;
+  border-radius: 0;
+  padding: 9px 0;
+}
+
+.nine-dimension > :is(h5, summary) {
+  margin: 0;
+  color: #203f64;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.nine-dimension > p {
+  margin: 5px 0 0;
+  color: #25364a;
+  line-height: 1.6;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.nine-dimensions-panel .nine-micro-note {
+  margin-top: 4px;
+  padding: 8px 10px;
+  border: 1px solid #e6d3aa;
+  border-radius: 5px;
+  background: #fff8ed;
+}
+
+.nine-micro-note > summary {
+  cursor: pointer;
+}
+
+/* ==================== 初中数学 4+2 实战解析卡片 ==================== */
+.jm-practical-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 12px 0;
+  min-width: 0;
+}
+
+.jm-card {
+  border-radius: 8px;
+  padding: 11px 13px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+}
+
+.jm-card-title {
+  margin: 0 0 8px;
+  font-size: 14.5px;
+  font-weight: 750;
+  color: #123967;
+}
+
+/* 模块一：教材溯源与核心公式（浅蓝精简条） */
+.jm-card-origin {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+}
+
+.jm-origin-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.jm-badge-blue {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #1d4ed8;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.jm-textbook-coord {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #1e3a8a;
+}
+
+.jm-formula-list {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: #1e293b;
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+
+.jm-formula-cond {
+  color: #475569;
+  font-size: 12.5px;
+}
+
+/* 模块二：破题抓手与解析过程图解 */
+.jm-card-visual {
+  border-color: #cbd5e1;
+  background: #ffffff;
+}
+
+.jm-cue-list {
+  margin: 0 0 10px;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.jm-cue-list > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 5px;
+  padding: 6px 9px;
+  border-radius: 6px;
+  background: #f8fafc;
+  border-left: 3px solid #2563eb;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: #0f172a;
+}
+
+.jm-cue-trigger {
+  font-weight: 700;
+  color: #1d4ed8;
+}
+
+.jm-cue-arrow {
+  color: #e11d48;
+  font-weight: 700;
+}
+
+.jm-diagram-box {
+  margin: 0;
+  padding: 8px;
+  border-radius: 8px;
+  border: 1px dashed #fda4af;
+  background: #fffafb;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.jm-diagram-stage {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  overflow-x: auto;
+}
+
+.jm-diagram-stage > svg {
+  max-width: 100%;
+  height: auto;
+  display: block;
+}
+
+.jm-diagram-caption {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #9f1239;
+  text-align: center;
+}
+
+/* 模块三：满分规范步骤（含采分点） */
+.jm-card-steps {
+  border-color: #cbd5e1;
+}
+
+.jm-step-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.jm-step-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  padding-bottom: 6px;
+  border-bottom: 1px dashed #e2e8f0;
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: #0f172a;
+}
+
+.jm-step-row:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.jm-step-main {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.jm-step-no {
+  font-weight: 750;
+  color: #0f766e;
+}
+
+.jm-score-badge {
+  flex-shrink: 0;
+  padding: 1px 7px;
+  border-radius: 4px;
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  color: #047857;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.jm-shortcut-box {
+  margin-top: 8px;
+  padding: 7px 10px;
+  border-radius: 6px;
+  background: #f0f9ff;
+  border: 1px solid #bae6fd;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #0c4a6e;
+}
+
+/* 模块四：易错红线与老师微笔记 */
+.jm-card-warning {
+  background: #fffbeb;
+  border-color: #fcd34d;
+  border-left: 4px solid #e11d48;
+}
+
+.jm-card-warning .jm-card-title {
+  color: #9f1239;
+}
+
+.jm-pitfall-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: #7f1d1d;
+}
+
+.jm-teacher-note {
+  margin: 8px 0 0;
+  padding: 6px 9px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.72);
+  color: #78350f;
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+
+/* 抽屉 A & B：默认折叠拓展 */
+.jm-drawer {
+  border-radius: 8px;
+  border: 1px solid #dbe4f0;
+  background: #f8fafc;
+  padding: 8px 12px;
+}
+
+.jm-drawer > summary {
+  cursor: pointer;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #1e3a5f;
+}
+
+.jm-drawer-body {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed #cbd5e1;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: #1e293b;
+}
+
+.jm-variant-stem {
+  margin: 0 0 6px;
+  font-weight: 600;
+}
+
+.jm-variant-hint {
+  margin: 0 0 8px;
+  color: #475569;
+  font-size: 13px;
+}
+
+.jm-variant-reveal > summary.jm-reveal-btn {
+  display: inline-block;
+  cursor: pointer;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: #1d4ed8;
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 700;
+  list-style: none;
+}
+
+.jm-variant-answer {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  white-space: pre-wrap;
+  line-height: 1.65;
+}
+
+.jm-link-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.jm-link-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid #bfdbfe;
+  background: #ffffff;
+  color: #1e3a8a;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.jm-link-chip:hover {
+  background: #eff6ff;
+  border-color: #3b82f6;
+}
+
+.jm-chip-rel {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #dbeafe;
+  color: #1d4ed8;
+  font-weight: 700;
+  font-size: 11.5px;
+}
+
+@media print {
+  .jm-card,
+  .jm-diagram-box,
+  .jm-drawer,
+  .en-card,
+  .en-vocab-card,
+  .en-rad-item {
+    break-inside: avoid;
+  }
+}
+
+/* ==================== 高中英语全闭环卡片 + 主题辐射词汇学习 ==================== */
+.en-practical-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 12px 0;
+  min-width: 0;
+}
+
+.en-card {
+  border: 1px solid #dbe4f0;
+  border-radius: 10px;
+  padding: 12px 14px;
+  background: #ffffff;
+}
+
+.en-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.en-card-title {
+  margin: 0 0 10px;
+  font-size: 14.5px;
+  font-weight: 750;
+  color: #123967;
+}
+
+.en-passage-title {
+  margin-left: 6px;
+  font-size: 14px;
+  color: #1e3a8a;
+}
+
+.en-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.en-badge-blue {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+}
+
+.en-badge-teal {
+  background: #ecfdf5;
+  color: #047857;
+  border: 1px solid #a7f3d0;
+}
+
+.en-btn-toggle {
+  padding: 5px 11px;
+  border-radius: 7px;
+  border: 1px solid #bfdbfe;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.en-btn-mask {
+  background: #ecfdf5;
+  border-color: #a7f3d0;
+  color: #047857;
+}
+
+.en-sent-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.en-sent-row {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #f8fafc;
+  border-left: 3px solid #93c5fd;
+}
+
+.en-sent-en {
+  font-size: 14px;
+  line-height: 1.7;
+  color: #0f172a;
+}
+
+.en-sent-zh {
+  margin-top: 4px;
+  font-size: 13px;
+  color: #334155;
+  background: #ffffff;
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px dashed #cbd5e1;
+}
+
+.en-hide-zh .en-sent-zh {
+  display: none;
+}
+
+.en-vocab-mark {
+  display: inline;
+  padding: 0 4px;
+  border: 1px solid #fde047;
+  border-radius: 4px;
+  background: #fef08a;
+  color: #854d0e;
+  font-weight: 700;
+  font: inherit;
+  cursor: pointer;
+}
+
+.en-essay-box {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #f8fafc;
+  border-left: 3px solid #0f766e;
+  margin-bottom: 10px;
+}
+
+.en-essay-en {
+  margin: 6px 0 0;
+  white-space: pre-wrap;
+  font-family: inherit;
+  font-size: 13.8px;
+  line-height: 1.65;
+}
+
+.en-options-pool {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  font-size: 13px;
+  margin-bottom: 8px;
+}
+
+.en-vocab-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+  gap: 10px;
+}
+
+.en-vocab-card {
+  border: 1px solid #dbe4f0;
+  border-radius: 8px;
+  padding: 10px 11px;
+  background: #fcfdff;
+  transition: box-shadow .2s, border-color .2s;
+}
+
+.en-vocab-card.is-pulsing {
+  border-color: #e11d48;
+  box-shadow: 0 0 0 3px rgba(225, 29, 72, 0.22);
+}
+
+.en-vocab-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 6px;
+  margin-bottom: 5px;
+}
+
+.en-vocab-word {
+  font-size: 15.5px;
+  color: #1e3a8a;
+}
+
+.en-vocab-phon {
+  font-size: 12px;
+  color: #64748b;
+}
+
+.en-vocab-dims {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #1e293b;
+}
+
+.en-vocab-mnemonic {
+  padding: 4px 7px;
+  border-radius: 4px;
+  background: #fffbeb;
+  border-left: 3px solid #f59e0b;
+  color: #78350f;
+}
+
+/* 主题辐射词汇学习卡片 */
+.en-rad-card {
+  background: #f8fffd;
+  border-color: #99f6e4;
+}
+
+.en-rad-desc {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  color: #475569;
+}
+
+.en-rad-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 10px;
+}
+
+.en-rad-group {
+  border: 1px solid #ccfbf1;
+  border-radius: 8px;
+  padding: 9px 10px;
+  background: #ffffff;
+}
+
+.en-rad-group > h6 {
+  margin: 0 0 7px;
+  font-size: 13px;
+  font-weight: 750;
+  color: #0f766e;
+}
+
+.en-rad-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.en-rad-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px dashed #e2e8f0;
+  font-size: 12.5px;
+}
+
+.en-rad-item:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.en-rad-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.en-rad-meaning {
+  color: #0f172a;
+  margin-top: 2px;
+}
+
+.en-rad-colloc {
+  color: #475569;
+  font-size: 12px;
+  margin-top: 2px;
+}
+
+.en-rad-card.is-masked .en-rad-item:not(.is-peeked) .en-rad-meaning {
+  filter: blur(5px);
+  background: #e2e8f0;
+  border-radius: 4px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.en-rad-add {
+  flex-shrink: 0;
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid #99f6e4;
+  background: #f0fdfa;
+  color: #0f766e;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.en-rad-add.is-added {
+  background: #dcfce7;
+  border-color: #86efac;
+  color: #166534;
+  cursor: default;
+}
+
+/* 长难句解剖 + 小题拆解 */
+.en-syn-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 12px;
+  margin-bottom: 8px;
+}
+
+.en-seg-trunk {
+  display: inline;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #dbeafe;
+  color: #1e3a8a;
+  font-weight: 700;
+  border-bottom: 2px solid #2563eb;
+}
+
+.en-seg-modifier {
+  display: inline;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #fef3c7;
+  color: #78350f;
+  border-bottom: 1px dashed #d97706;
+}
+
+.en-syn-item {
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 9px 11px;
+  margin-bottom: 8px;
+  background: #fcfdff;
+}
+
+.en-syn-visual {
+  font-size: 13.5px;
+  line-height: 1.9;
+  margin-bottom: 6px;
+}
+
+.en-syn-meta {
+  font-size: 12.5px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  color: #334155;
+}
+
+.en-syn-point {
+  color: #be123c;
+  font-weight: 700;
+}
+
+.en-syn-drill-ans {
+  margin: 4px 0 0;
+  padding: 5px 8px;
+  background: #eff6ff;
+  border-radius: 5px;
+}
+
+.en-qa-item {
+  border-top: 1px dashed #cbd5e1;
+  padding: 8px 0;
+  font-size: 13px;
+}
+
+.en-qa-item:first-of-type {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.en-qa-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.en-qa-line {
+  color: #1e293b;
+  margin: 2px 0;
+}
+
+.en-qa-trap {
+  color: #9f1239;
+  margin-top: 2px;
+}
+

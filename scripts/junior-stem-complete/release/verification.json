@@ -1,0 +1,112 @@
+{
+  "database": "mingshi-planning-db",
+  "series": "art_hubei_jun_v1_stem_complete_v1",
+  "mode": "apply",
+  "remote": true,
+  "statistics": {
+    "math": {
+      "questions": 200,
+      "questionProcessSvg": 200,
+      "distinctProcessSvg": 200,
+      "questionStemSvg": 0,
+      "cards": 80,
+      "cardSvg": 80,
+      "distinctCardSvg": 80,
+      "questionNodes": 46,
+      "cardNodes": 71,
+      "recitations": 0,
+      "questionChapters": 29,
+      "cardChapters": 29,
+      "byType": {
+        "解答": 200
+      },
+      "models": 50
+    },
+    "phys": {
+      "questions": 150,
+      "questionProcessSvg": 150,
+      "distinctProcessSvg": 150,
+      "questionStemSvg": 0,
+      "cards": 80,
+      "cardSvg": 80,
+      "distinctCardSvg": 80,
+      "questionNodes": 78,
+      "cardNodes": 67,
+      "recitations": 0,
+      "questionChapters": 29,
+      "cardChapters": 29,
+      "byType": {
+        "解答": 114,
+        "实验": 36
+      },
+      "models": 77
+    },
+    "chem": {
+      "questions": 150,
+      "questionProcessSvg": 48,
+      "distinctProcessSvg": 48,
+      "questionStemSvg": 0,
+      "cards": 80,
+      "cardSvg": 80,
+      "distinctCardSvg": 80,
+      "questionNodes": 75,
+      "cardNodes": 70,
+      "recitations": 42,
+      "questionChapters": 16,
+      "cardChapters": 16,
+      "byType": {
+        "解答": 113,
+        "实验": 37
+      },
+      "models": 114
+    }
+  },
+  "chemistryValidation": {
+    "equations": 42,
+    "presentations": 211
+  },
+  "localReplays": 2,
+  "before": {
+    "questions": 0,
+    "cards": 0,
+    "recitations": 0
+  },
+  "import": {
+    "commands": 782,
+    "bookmark": "000002a4-000009bc-00005136-3400150d01ee3d388a095bc0d6c7c495"
+  },
+  "production": {
+    "comparison": {
+      "question_bank": {
+        "present": 500,
+        "missing": 0,
+        "different": 0,
+        "examples": []
+      },
+      "knowledge_base": {
+        "present": 240,
+        "missing": 0,
+        "different": 0,
+        "examples": []
+      },
+      "recitation_items": {
+        "present": 42,
+        "missing": 0,
+        "different": 0,
+        "examples": []
+      }
+    },
+    "audit": {
+      "tables": 63,
+      "columns": 801,
+      "hits": [],
+      "schemaHits": []
+    }
+  },
+  "added": {
+    "questions": 500,
+    "cards": 240,
+    "recitations": 42
+  },
+  "verifiedAt": "2026-12-03T03:42:39.400Z"
+}

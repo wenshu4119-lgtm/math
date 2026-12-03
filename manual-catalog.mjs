@@ -1,9 +1,10 @@
-// 许老师工作室 / 铭师学习规划管理平台 (mrxu.uk)
+// 考点消灯 | 艺考生文化课靶向过关规划系统 (mrxu.uk)
 // 考点过关手册核心引擎：16学科合并导出、全自动红黄绿灯算法、DeepTutor【专属消灯任务包】与后端AI结构提示词
 
 import { JUNIOR_CATALOG_RAW } from './catalog-junior.mjs';
 import { SENIOR_MATH_LANG_RAW } from './catalog-senior-math-lang.mjs';
 import { SENIOR_SCI_HUM_RAW } from './catalog-senior-sci-hum.mjs';
+import { JUNIOR_MATH_PEP_CATALOG, JUNIOR_MATH_PEP_NODES, SENIOR_MATH_JUNIOR_BRIDGES } from './junior-math-catalog.mjs';
 
 export const DEFAULT_TRAFFIC_THRESHOLDS = Object.freeze({
   redErrorRate: 0.40,       // >= 40% 亮红灯
@@ -99,10 +100,12 @@ function inflateSubject(stage, subjectKey, rawSubject) {
   };
 }
 
+const legacyJuniorMath = inflateSubject('junior', 'math', JUNIOR_CATALOG_RAW.math);
+
 function buildCatalog() {
   const junior = {};
   for (const [k, raw] of Object.entries(JUNIOR_CATALOG_RAW)) {
-    junior[k] = inflateSubject('junior', k, raw);
+    junior[k] = k === 'math' ? JUNIOR_MATH_PEP_CATALOG : inflateSubject('junior', k, raw);
   }
 
   const seniorRawMerged = { ...SENIOR_MATH_LANG_RAW, ...SENIOR_SCI_HUM_RAW };
@@ -117,27 +120,159 @@ function buildCatalog() {
 export const FULL_MANUAL_CATALOG = buildCatalog();
 
 export function getPublicCatalogPayload() {
-  // 去掉冗余 flatNodes 减小网络传输体积，前端直接按 chapters 渲染
+  // 去掉冗余 flatNodes 减小网络传输体积，前端直接按 chapters 渲染；英语听力章节暂不上架对外隐藏
   const out = { junior: {}, senior: {} };
   for (const stage of ['junior', 'senior']) {
     for (const [k, subj] of Object.entries(FULL_MANUAL_CATALOG[stage])) {
+      const chapters = (subj.chapters || [])
+        .filter(ch => !(k === 'en' && /听力/.test(ch.title || '')))
+        .map(ch => {
+          if (stage === 'senior' && k === 'math') {
+            return { ...ch, items: ch.items.map(node => {
+              const juniorBridgeNodeIds = SENIOR_MATH_JUNIOR_BRIDGES.get(node.nodeId);
+              return juniorBridgeNodeIds?.length ? { ...node, juniorBridgeNodeIds } : node;
+            }) };
+          }
+          if (k !== 'en') return ch;
+          const visibleItems = (ch.items || []).filter(it => !/听力/.test(it.title || ''));
+          return { ...ch, items: visibleItems };
+        })
+        .filter(ch => (ch.items || []).length > 0);
+      const visibleTotal = chapters.reduce((sum, ch) => sum + (ch.items?.length || 0), 0);
       out[stage][k] = {
         stage: subj.stage,
         subjectKey: subj.subjectKey,
         label: subj.label,
-        totalNodes: subj.totalNodes,
-        chapters: subj.chapters
+        totalNodes: visibleTotal,
+        chapters
       };
     }
   }
   return out;
 }
 
+export const SENIOR_EN_WRITING_APPLIED_NODES = Object.freeze([
+  'senior_en_c34_i1', 'senior_en_c34_i2', 'senior_en_c34_i3', 'senior_en_c34_i4', 'senior_en_c34_i5'
+]);
+
+export const SENIOR_EN_WRITING_CONT_NODES = Object.freeze([
+  'senior_en_c34_i6', 'senior_en_c34_i7', 'senior_en_c34_i8', 'senior_en_c34_i9', 'senior_en_c34_i10', 'senior_en_c34_i11'
+]);
+
+export const SENIOR_EN_ALL_WRITTEN_NODES = Object.freeze([
+  'senior_en_c36_i1', 'senior_en_c36_i2', 'senior_en_c36_i3', 'senior_en_c36_i4',
+  'senior_en_c36_i5', 'senior_en_c36_i6', 'senior_en_c36_i7', 'senior_en_c36_i8',
+  ...SENIOR_EN_WRITING_APPLIED_NODES,
+  ...SENIOR_EN_WRITING_CONT_NODES,
+  'senior_en_c34_i12'
+]);
+
+export const SENIOR_POLITICS_BOOK_GROUPS = Object.freeze([
+  { key: 'book1', nodeId: 'senior_politics_book_1', label: '必修1《中国特色社会主义》', shortLabel: '必修1 中特', groupName: '必修1中国特色社会主义', chapterIds: ['senior_politics_c1', 'senior_politics_c2', 'senior_politics_c3', 'senior_politics_c4'] },
+  { key: 'book2', nodeId: 'senior_politics_book_2', label: '必修2《经济与社会》', shortLabel: '必修2 经济', groupName: '必修2经济与社会', chapterIds: ['senior_politics_c5', 'senior_politics_c6'] },
+  { key: 'book3', nodeId: 'senior_politics_book_3', label: '必修3《政治与法治》', shortLabel: '必修3 政治法治', groupName: '必修3政治与法治', chapterIds: ['senior_politics_c7', 'senior_politics_c8', 'senior_politics_c9'] },
+  { key: 'book4', nodeId: 'senior_politics_book_4', label: '必修4《哲学与文化》', shortLabel: '必修4 哲学文化', groupName: '必修4哲学与文化', chapterIds: ['senior_politics_c10', 'senior_politics_c11', 'senior_politics_c12'] },
+  { key: 'book5', nodeId: 'senior_politics_book_5', label: '选择性必修1《当代国际政治与经济》', shortLabel: '选必1 国际', groupName: '选择性必修1当代国际政治与经济', chapterIds: ['senior_politics_c13', 'senior_politics_c14', 'senior_politics_c15', 'senior_politics_c16'] },
+  { key: 'book6', nodeId: 'senior_politics_book_6', label: '选择性必修2《法律与生活》', shortLabel: '选必2 法律', groupName: '选择性必修2法律与生活', chapterIds: ['senior_politics_c17', 'senior_politics_c18', 'senior_politics_c19', 'senior_politics_c20'] },
+  { key: 'book7', nodeId: 'senior_politics_book_7', label: '选择性必修3《逻辑与思维》', shortLabel: '选必3 逻辑', groupName: '选择性必修3逻辑与思维', chapterIds: ['senior_politics_c21', 'senior_politics_c22', 'senior_politics_c23', 'senior_politics_c24'] }
+]);
+
+export function findPoliticsBookByChapterOrNodeId(chapterOrNodeId = '') {
+  const raw = String(chapterOrNodeId || '').trim();
+  const chMatch = raw.match(/^(senior_politics_c\d+)/);
+  if (chMatch) {
+    return SENIOR_POLITICS_BOOK_GROUPS.find(b => b.chapterIds.includes(chMatch[1])) || null;
+  }
+  return SENIOR_POLITICS_BOOK_GROUPS.find(b => b.nodeId === raw || b.groupName === raw) || null;
+}
+
+export function resolveSeniorEnglishRelatedNodeIds(nodeId) {
+  const nid = String(nodeId || '').trim();
+  if (!nid) return [];
+  if (nid === 'all_senior_en') return [...SENIOR_EN_ALL_WRITTEN_NODES];
+  if (nid === 'senior_en_reading_all') return ['senior_en_c36_i1', 'senior_en_c36_i2', 'senior_en_c36_i3', 'senior_en_c36_i4'];
+  if (/^senior_en_c27_i\d+$/.test(nid)) return [nid, 'senior_en_c36_i1', 'senior_en_c36_i2', 'senior_en_c36_i3', 'senior_en_c36_i4'];
+  if (/^senior_en_c28_i\d+$/.test(nid)) return [nid, 'senior_en_c36_i5'];
+  if (/^senior_en_c29_i\d+$/.test(nid)) return [nid, 'senior_en_c36_i6'];
+  if (/^senior_en_c30_i\d+$/.test(nid)) return [nid, 'senior_en_c36_i7'];
+  if (nid === 'senior_en_c34_i1') return [...SENIOR_EN_WRITING_APPLIED_NODES];
+  if (SENIOR_EN_WRITING_APPLIED_NODES.includes(nid)) return [nid, 'senior_en_c34_i1'];
+  if (nid === 'senior_en_c34_i6') return [...SENIOR_EN_WRITING_CONT_NODES];
+  if (SENIOR_EN_WRITING_CONT_NODES.includes(nid)) return [nid, 'senior_en_c34_i6'];
+  if (nid === 'senior_en_c36_i8') return ['senior_en_c36_i8', ...SENIOR_EN_WRITING_APPLIED_NODES, ...SENIOR_EN_WRITING_CONT_NODES, 'senior_en_c34_i12'];
+  return [nid];
+}
+
 export function findManualNodeById(nodeId) {
+  if (String(nodeId).startsWith('junior_math_pep_')) {
+    return JUNIOR_MATH_PEP_NODES.get(nodeId) || JUNIOR_MATH_PEP_CATALOG.chapters.find(chapter => chapter.chapterId === nodeId)?.items[0] || null;
+  }
+  if (nodeId === 'all_senior_politics') {
+    return {
+      nodeId: 'all_senior_politics',
+      stage: 'senior',
+      subjectKey: 'politics',
+      subjectLabel: '高考政治',
+      chapterId: 'senior_politics_all',
+      chapterGroup: '统编版高中思想政治七册全库',
+      chapterTitle: '高考政治统编版七册新教材真题全库（必修1-4 + 选必1-3）',
+      sortOrder: 0,
+      title: '全部高考政治真题（选择 + 主观材料分析）',
+      difficultyTag: '真题全集',
+      defaultPlannedCount: 20
+    };
+  }
+  const polBook = SENIOR_POLITICS_BOOK_GROUPS.find(b => b.nodeId === nodeId);
+  if (polBook) {
+    return {
+      nodeId: polBook.nodeId,
+      stage: 'senior',
+      subjectKey: 'politics',
+      subjectLabel: '高考政治',
+      chapterId: polBook.chapterIds[0],
+      chapterGroup: polBook.groupName,
+      chapterTitle: `统编版高中思想政治 · ${polBook.label}`,
+      sortOrder: 0,
+      title: `${polBook.label} · 高考真题专题汇聚`,
+      difficultyTag: '教材分册',
+      defaultPlannedCount: 8,
+      chapterIds: polBook.chapterIds
+    };
+  }
+  if (nodeId === 'all_senior_en') {
+    return {
+      nodeId: 'all_senior_en',
+      stage: 'senior',
+      subjectKey: 'en',
+      subjectLabel: '高考英语',
+      chapterId: 'senior_en_all',
+      chapterGroup: '高考英语真题全库',
+      chapterTitle: '高考英语核心笔试真题全库（整题组呈现）',
+      sortOrder: 0,
+      title: '全部核心笔试题型（阅读A-D / 七选五 / 完形 / 语法填空 / 写作）',
+      difficultyTag: '真题全集',
+      defaultPlannedCount: 9
+    };
+  }
+  if (nodeId === 'senior_en_reading_all') {
+    return {
+      nodeId: 'senior_en_reading_all',
+      stage: 'senior',
+      subjectKey: 'en',
+      subjectLabel: '高考英语',
+      chapterId: 'senior_en_c36',
+      chapterGroup: '第六章 专题',
+      chapterTitle: '阅读理解专题（A/B/C/D四篇全覆盖）',
+      sortOrder: 0,
+      title: '阅读理解全题型（应用文 / 记叙文 / 说明文 / 议论文）',
+      difficultyTag: '真题专题',
+      defaultPlannedCount: 8
+    };
+  }
   const m = String(nodeId || '').match(/^(junior|senior)_([a-z]+)_c(\d+)/);
   if (!m) return null;
   const [, stage, subjKey, chIdxStr] = m;
-  const subj = FULL_MANUAL_CATALOG[stage]?.[subjKey];
+  const subj = stage === 'junior' && subjKey === 'math' ? legacyJuniorMath : FULL_MANUAL_CATALOG[stage]?.[subjKey];
   if (!subj) return null;
   const exact = subj.flatNodes.find(n => n.nodeId === nodeId);
   if (exact) return exact;
@@ -410,9 +545,11 @@ export function buildPaperPrompt(stage = 'junior', subjectHint = 'auto') {
     '【绝对隐私与安全红线】',
     '1. 绝对不要识别、读取或输出任何学生姓名、考号、学校名、手写答案或学生作答痕迹；如果图片中看到手写笔迹，请完全忽略手写内容，只读取印刷体题干结构。',
     '2. 绝对不要判断对错、不要打分、不要批改任何题目。',
-    '3. 只输出严格合法的 JSON，格式：{"subject":"...","examTitle":"...","items":[{"qno":"1","qtype":"选择|填空|计算|证明|实验|阅读|写作|其他","difficulty":"基础|中档|压轴|待确认","score":null,"topicGuess":"...","manualNodeHint":"...","summary":"不超过24字打印体题干考点摘要"}]}。',
+    '3. 必须【逐题独立提取】与【先定题型再定考点】：先严格判定该题属于哪一类题型（选择|填空|作图|证明|计算|实验|阅读|写作|压轴|综合），再提取该单题的题干关键词与公式特征（写入 evidence，最多80字）以及对应具体知识点（写入 scope，严禁整张卷子所有题都填同一个笼统章节名）。',
+    '4. 【题型判定铁律】：含“求证/试证/证明”的几何或物理推理论证题必须判为 "证明"，严禁误判为 "计算"；含“尺规作图/画图/示意图/光路图”判为 "作图"；含 A/B/C/D 选项判为 "选择"；含横线或括号空位判为 "填空"；高频压轴动点存在性大题判为 "压轴"。',
+    '5. 只输出严格合法的 JSON，格式：{"subject":"...","exam":"...","questions":[{"no":"1","subject":"...","qtype":"选择|填空|作图|证明|计算|实验|阅读|写作|压轴|综合","diff":"基础|中档|压轴|待确认","maxScore":null,"scope":"最贴合该单题的章节或细分考点名","evidence":"不超过80字打印体题干与关键公式/选项摘要"}]}。',
     `可选学科键名（按${s === 'junior' ? '初中' : '高中'}）：${subjList}。若无法确认输出 "unknown"。`,
-    '请尽量将 manualNodeHint 映射到以下《考点过关手册》章节名称：',
+    '请尽量将每道题的 manualNodeHint 精准映射到以下《考点过关手册》章节名称：',
     subjCatalogPreview
   ].join('\n');
 }

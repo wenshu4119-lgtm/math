@@ -1,0 +1,1811 @@
+{
+  "total": 340,
+  "recitationCount": 160,
+  "groups": [
+    {
+      "track": "warmup_prerequisite",
+      "subject": "en",
+      "count": 40,
+      "questionTypes": {
+        "选择": 40
+      },
+      "figureCount": 0,
+      "stemFigureCount": 0,
+      "equationCount": 0,
+      "clozeCount": 0,
+      "textbookRefCount": 0,
+      "nodeCount": 20
+    },
+    {
+      "track": "warmup_prerequisite",
+      "subject": "geo",
+      "count": 30,
+      "questionTypes": {
+        "选择": 30
+      },
+      "figureCount": 0,
+      "stemFigureCount": 0,
+      "equationCount": 0,
+      "clozeCount": 0,
+      "textbookRefCount": 0,
+      "nodeCount": 3
+    },
+    {
+      "track": "warmup_prerequisite",
+      "subject": "phys",
+      "count": 15,
+      "questionTypes": {
+        "选择": 15
+      },
+      "figureCount": 0,
+      "stemFigureCount": 0,
+      "equationCount": 0,
+      "clozeCount": 0,
+      "textbookRefCount": 0,
+      "nodeCount": 12
+    },
+    {
+      "track": "warmup_prerequisite",
+      "subject": "chem",
+      "count": 15,
+      "questionTypes": {
+        "选择": 15
+      },
+      "figureCount": 0,
+      "stemFigureCount": 0,
+      "equationCount": 0,
+      "clozeCount": 0,
+      "textbookRefCount": 0,
+      "nodeCount": 8
+    },
+    {
+      "track": "stem_foundation_60_75",
+      "subject": "phys",
+      "count": 80,
+      "questionTypes": {
+        "选择": 62,
+        "解答": 18
+      },
+      "figureCount": 80,
+      "stemFigureCount": 35,
+      "equationCount": 0,
+      "clozeCount": 0,
+      "textbookRefCount": 0,
+      "nodeCount": 76
+    },
+    {
+      "track": "stem_foundation_60_75",
+      "subject": "chem",
+      "count": 80,
+      "questionTypes": {
+        "选择": 60,
+        "填空": 14,
+        "解答": 1,
+        "实验": 5
+      },
+      "figureCount": 0,
+      "stemFigureCount": 0,
+      "equationCount": 29,
+      "clozeCount": 80,
+      "textbookRefCount": 0,
+      "nodeCount": 70
+    },
+    {
+      "track": "stem_foundation_60_75",
+      "subject": "bio",
+      "count": 80,
+      "questionTypes": {
+        "选择": 60,
+        "解答": 20
+      },
+      "figureCount": 0,
+      "stemFigureCount": 0,
+      "equationCount": 0,
+      "clozeCount": 80,
+      "textbookRefCount": 80,
+      "nodeCount": 63
+    }
+  ],
+  "items": [
+    {
+      "q_id": "stem_warmup_v1_warm_en_001",
+      "manual_node_id": "senior_en_c1_i2",
+      "text_hash": "fp_80cafdee4b89d290"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_en_002",
+      "manual_node_id": "senior_en_c1_i3",
+      "text_hash": "fp_d43674e3ee98e00b"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_en_003",
+      "manual_node_id": "senior_en_c1_i7",
+      "text_hash": "fp_f82be1204c35e324"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_en_004",
+      "manual_node_id": "senior_en_c5_i3",
+      "text_hash": "fp_b8d2a5430ad1d935"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_en_005",
+      "manual_node_id": "senior_en_c5_i2",
+      "text_hash": "fp_e3a10f1c8f747ee8"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_en_006",
+      "manual_node_id": "senior_en_c9_i1",
+      "text_hash": "fp_42ac1e05d7c16453"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_en_007",
+      "manual_node_id": "senior_en_c9_i2",
+      "text_hash": "fp_313e00903a78ef2a"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_en_008",
+      "manual_node_id": "senior_en_c3_i3",
+      "text_hash": "fp_1a1d9d0bff1bdf8d"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_en_009",
+      "manual_node_id": "senior_en_c4_i3",
+      "text_hash": "fp_a4ce23df44c87ba5"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_en_010",
+      "manual_node_id": "senior_en_c3_i2",
+      "text_hash": "fp_87a6c02be9b56a1d"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_en_011",
+      "manual_node_id": "senior_en_c7_i4",
+      "text_hash": "fp_e1ec5ecfc083a169"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_en_012",
+      "manual_node_id": "senior_en_c7_i4",
+      "text_hash": "fp_a480090f1f9f86df"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_en_013",
+      "manual_node_id": "senior_en_c8_i1",
+      "text_hash": "fp_31c748bcbe3c09f4"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_en_014",
+      "manual_node_id": "senior_en_c2_i5",
+      "text_hash": "fp_4cbb1882d82e92e4"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_en_015",
+      "manual_node_id": "senior_en_c15_i1",
+      "text_hash": "fp_ac377e1cc390d326"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_en_016",
+      "manual_node_id": "senior_en_c15_i1",
+      "text_hash": "fp_5517d866d779ebf0"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_en_017",
+      "manual_node_id": "senior_en_c15_i1",
+      "text_hash": "fp_070299e545ff2df3"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_en_018",
+      "manual_node_id": "senior_en_c15_i1",
+      "text_hash": "fp_a19b2320aa554c36"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_en_019",
+      "manual_node_id": "senior_en_c15_i1",
+      "text_hash": "fp_ba9bc7bc36fb7e7c"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_en_020",
+      "manual_node_id": "senior_en_c15_i1",
+      "text_hash": "fp_1fd5adb0955d23e0"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_en_021",
+      "manual_node_id": "senior_en_c15_i1",
+      "text_hash": "fp_8b9e03ea1fcc5d76"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_en_022",
+      "manual_node_id": "senior_en_c15_i1",
+      "text_hash": "fp_d320b314a84ecea8"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_en_023",
+      "manual_node_id": "senior_en_c15_i1",
+      "text_hash": "fp_6894d95de7f8a497"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_en_024",
+      "manual_node_id": "senior_en_c15_i1",
+      "text_hash": "fp_b2d719003604e59c"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_en_025",
+      "manual_node_id": "senior_en_c15_i1",
+      "text_hash": "fp_cbdf58f88606ee7a"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_en_026",
+      "manual_node_id": "senior_en_c15_i1",
+      "text_hash": "fp_4d51fc62c6cc0700"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_en_027",
+      "manual_node_id": "senior_en_c15_i1",
+      "text_hash": "fp_114e825218afe38c"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_en_028",
+      "manual_node_id": "senior_en_c16_i2",
+      "text_hash": "fp_dead7bf87f057f96"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_en_029",
+      "manual_node_id": "senior_en_c16_i2",
+      "text_hash": "fp_3e0e5caa0289493c"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_en_030",
+      "manual_node_id": "senior_en_c16_i3",
+      "text_hash": "fp_fbb603501dc0d9fa"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_en_031",
+      "manual_node_id": "senior_en_c16_i3",
+      "text_hash": "fp_08dd454256193a30"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_en_032",
+      "manual_node_id": "senior_en_c16_i4",
+      "text_hash": "fp_866b638d1b5ed5ab"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_en_033",
+      "manual_node_id": "senior_en_c16_i4",
+      "text_hash": "fp_c312b9ad054db15f"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_en_034",
+      "manual_node_id": "senior_en_c16_i5",
+      "text_hash": "fp_54a1cae39363d1ff"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_en_035",
+      "manual_node_id": "senior_en_c16_i5",
+      "text_hash": "fp_fd4a2c5eb37a6afa"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_en_036",
+      "manual_node_id": "senior_en_c16_i6",
+      "text_hash": "fp_bb45fd1de2208e93"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_en_037",
+      "manual_node_id": "senior_en_c16_i6",
+      "text_hash": "fp_052d0382423e4c6e"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_en_038",
+      "manual_node_id": "senior_en_c16_i7",
+      "text_hash": "fp_9b212f136f136627"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_en_039",
+      "manual_node_id": "senior_en_c16_i7",
+      "text_hash": "fp_477cdc7c62dae714"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_en_040",
+      "manual_node_id": "senior_en_c16_i7",
+      "text_hash": "fp_c5daf7b6a772e08e"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_geo_001",
+      "manual_node_id": "senior_geo_c1_i3",
+      "text_hash": "fp_ed73441294effb34"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_geo_002",
+      "manual_node_id": "senior_geo_c1_i3",
+      "text_hash": "fp_d7faf30e0815e542"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_geo_003",
+      "manual_node_id": "senior_geo_c1_i3",
+      "text_hash": "fp_38562c77c80414c7"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_geo_004",
+      "manual_node_id": "senior_geo_c1_i3",
+      "text_hash": "fp_6c1754c8bd6d06fa"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_geo_005",
+      "manual_node_id": "senior_geo_c1_i3",
+      "text_hash": "fp_5eeef9b398a0a1b5"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_geo_006",
+      "manual_node_id": "senior_geo_c1_i3",
+      "text_hash": "fp_e99258586ffee3c2"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_geo_007",
+      "manual_node_id": "senior_geo_c1_i3",
+      "text_hash": "fp_27a1f12cd3709b92"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_geo_008",
+      "manual_node_id": "senior_geo_c1_i3",
+      "text_hash": "fp_24f6595bb794a2af"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_geo_009",
+      "manual_node_id": "senior_geo_c1_i3",
+      "text_hash": "fp_47d469a4cfa09ab6"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_geo_010",
+      "manual_node_id": "senior_geo_c1_i3",
+      "text_hash": "fp_73622829523ca7fb"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_geo_011",
+      "manual_node_id": "senior_geo_c28_i1",
+      "text_hash": "fp_a9a71209a3c4a211"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_geo_012",
+      "manual_node_id": "senior_geo_c28_i1",
+      "text_hash": "fp_9a1b9b7b8289c537"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_geo_013",
+      "manual_node_id": "senior_geo_c28_i1",
+      "text_hash": "fp_f133a3fa3126188c"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_geo_014",
+      "manual_node_id": "senior_geo_c28_i1",
+      "text_hash": "fp_8ce834d4716df060"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_geo_015",
+      "manual_node_id": "senior_geo_c28_i1",
+      "text_hash": "fp_a0a756f5b7d9300b"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_geo_016",
+      "manual_node_id": "senior_geo_c28_i1",
+      "text_hash": "fp_fc1dcd431dbc90e3"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_geo_017",
+      "manual_node_id": "senior_geo_c28_i1",
+      "text_hash": "fp_33329b23da2b5955"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_geo_018",
+      "manual_node_id": "senior_geo_c28_i1",
+      "text_hash": "fp_505291bc11e0433e"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_geo_019",
+      "manual_node_id": "senior_geo_c28_i1",
+      "text_hash": "fp_c782bda9ab0e1645"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_geo_020",
+      "manual_node_id": "senior_geo_c28_i1",
+      "text_hash": "fp_17db3fd4e9951c1c"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_geo_021",
+      "manual_node_id": "senior_geo_c28_i3",
+      "text_hash": "fp_902d65695f6c5b7d"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_geo_022",
+      "manual_node_id": "senior_geo_c28_i3",
+      "text_hash": "fp_0e703b6da62c442b"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_geo_023",
+      "manual_node_id": "senior_geo_c28_i3",
+      "text_hash": "fp_65fa0938befef954"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_geo_024",
+      "manual_node_id": "senior_geo_c28_i3",
+      "text_hash": "fp_9eaf8a735baa4201"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_geo_025",
+      "manual_node_id": "senior_geo_c28_i3",
+      "text_hash": "fp_12caf76a6beecf80"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_geo_026",
+      "manual_node_id": "senior_geo_c28_i3",
+      "text_hash": "fp_ff037dfb4d0b4877"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_geo_027",
+      "manual_node_id": "senior_geo_c28_i3",
+      "text_hash": "fp_0792f0b15dd0f62f"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_geo_028",
+      "manual_node_id": "senior_geo_c28_i3",
+      "text_hash": "fp_32e301f29b232954"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_geo_029",
+      "manual_node_id": "senior_geo_c28_i3",
+      "text_hash": "fp_7bcb85a25b557aa0"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_geo_030",
+      "manual_node_id": "senior_geo_c28_i3",
+      "text_hash": "fp_db6a54cc71bd571e"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_phys_001",
+      "manual_node_id": "senior_phys_c1_i11",
+      "text_hash": "fp_80005b8b69474933"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_phys_002",
+      "manual_node_id": "senior_phys_c1_i11",
+      "text_hash": "fp_bcd7eaa20c77738e"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_phys_003",
+      "manual_node_id": "senior_phys_c1_i3",
+      "text_hash": "fp_e2de7fc0fc1a0b22"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_phys_004",
+      "manual_node_id": "senior_phys_c1_i6",
+      "text_hash": "fp_9ffcc8a027552f06"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_phys_005",
+      "manual_node_id": "senior_phys_c3_i1",
+      "text_hash": "fp_619abefbe7609ee7"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_phys_006",
+      "manual_node_id": "senior_phys_c4_i3",
+      "text_hash": "fp_cde605a6847ca0b8"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_phys_007",
+      "manual_node_id": "senior_phys_c3_i8",
+      "text_hash": "fp_2daafdb781dbc90b"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_phys_008",
+      "manual_node_id": "senior_phys_c3_i24",
+      "text_hash": "fp_c2d1283e708b90b6"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_phys_009",
+      "manual_node_id": "senior_phys_c3_i10",
+      "text_hash": "fp_7bcc654d5ea599a9"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_phys_010",
+      "manual_node_id": "senior_phys_c11_i12",
+      "text_hash": "fp_313d590b41205411"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_phys_011",
+      "manual_node_id": "senior_phys_c11_i12",
+      "text_hash": "fp_8abbf710a21872ec"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_phys_012",
+      "manual_node_id": "senior_phys_c11_i3",
+      "text_hash": "fp_b7a5ac86e0f5a910"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_phys_013",
+      "manual_node_id": "senior_phys_c11_i15",
+      "text_hash": "fp_5ac5c2a797bb9265"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_phys_014",
+      "manual_node_id": "senior_phys_c11_i15",
+      "text_hash": "fp_0dd135b5d3d5ee13"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_phys_015",
+      "manual_node_id": "senior_phys_c8_i1",
+      "text_hash": "fp_8aa43e23489ea6ed"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_chem_001",
+      "manual_node_id": "senior_chem_c1_i1",
+      "text_hash": "fp_6f02e684fa3c42a0"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_chem_002",
+      "manual_node_id": "senior_chem_c1_i1",
+      "text_hash": "fp_cbd02f483c9e3c00"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_chem_003",
+      "manual_node_id": "senior_chem_c1_i2",
+      "text_hash": "fp_a850d2faa444d608"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_chem_004",
+      "manual_node_id": "senior_chem_c1_i1",
+      "text_hash": "fp_7775c5b0846e72f0"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_chem_005",
+      "manual_node_id": "senior_chem_c1_i1",
+      "text_hash": "fp_a3394f58c9c81ae4"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_chem_006",
+      "manual_node_id": "senior_chem_c1_i1",
+      "text_hash": "fp_8eca73d55d6fbbf7"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_chem_007",
+      "manual_node_id": "senior_chem_c25_i1",
+      "text_hash": "fp_29656a89c7a46e07"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_chem_008",
+      "manual_node_id": "senior_chem_c2_i1",
+      "text_hash": "fp_5adaa5bb163fa4b9"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_chem_009",
+      "manual_node_id": "senior_chem_c3_i4",
+      "text_hash": "fp_f673c9ae3cc17682"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_chem_010",
+      "manual_node_id": "senior_chem_c3_i4",
+      "text_hash": "fp_205058a044df28c0"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_chem_011",
+      "manual_node_id": "senior_chem_c25_i3",
+      "text_hash": "fp_0c5d1cb57bde4827"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_chem_012",
+      "manual_node_id": "senior_chem_c29_i1",
+      "text_hash": "fp_ec02a29d5a169a45"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_chem_013",
+      "manual_node_id": "senior_chem_c29_i1",
+      "text_hash": "fp_4c6983f9127b56bb"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_chem_014",
+      "manual_node_id": "senior_chem_c28_i2",
+      "text_hash": "fp_0178124a43b76546"
+    },
+    {
+      "q_id": "stem_warmup_v1_warm_chem_015",
+      "manual_node_id": "senior_chem_c28_i2",
+      "text_hash": "fp_6d23a6d69c95efe6"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_001",
+      "manual_node_id": "senior_phys_c1_i2",
+      "text_hash": "fp_76b7d11e73212d34"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_002",
+      "manual_node_id": "senior_phys_c1_i3",
+      "text_hash": "fp_69ecf046509d8fca"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_003",
+      "manual_node_id": "senior_phys_c1_i6",
+      "text_hash": "fp_eeace682b7b77054"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_004",
+      "manual_node_id": "senior_phys_c1_i11",
+      "text_hash": "fp_2110d21a246c43da"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_005",
+      "manual_node_id": "senior_phys_c1_i13",
+      "text_hash": "fp_06baf0217f3bb611"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_006",
+      "manual_node_id": "senior_phys_c1_i14",
+      "text_hash": "fp_35646d63a09cab67"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_007",
+      "manual_node_id": "senior_phys_c1_i7",
+      "text_hash": "fp_8bfeff84e6f0ed8c"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_008",
+      "manual_node_id": "senior_phys_c1_i12",
+      "text_hash": "fp_beb981e43aa73f9a"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_009",
+      "manual_node_id": "senior_phys_c2_i2",
+      "text_hash": "fp_5ae2834403c5bbe4"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_010",
+      "manual_node_id": "senior_phys_c2_i3",
+      "text_hash": "fp_57a8596343ba3d01"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_011",
+      "manual_node_id": "senior_phys_c2_i4",
+      "text_hash": "fp_6fd4ff2ee65954d0"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_012",
+      "manual_node_id": "senior_phys_c2_i8",
+      "text_hash": "fp_7c7171d378ec08ef"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_013",
+      "manual_node_id": "senior_phys_c2_i10",
+      "text_hash": "fp_8e8197bf51a38497"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_014",
+      "manual_node_id": "senior_phys_c2_i12",
+      "text_hash": "fp_650f28c9fdcb1dff"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_015",
+      "manual_node_id": "senior_phys_c2_i13",
+      "text_hash": "fp_ce34256bb362405b"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_016",
+      "manual_node_id": "senior_phys_c2_i1",
+      "text_hash": "fp_c9bfbfa5407e61b9"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_017",
+      "manual_node_id": "senior_phys_c4_i2",
+      "text_hash": "fp_82914fba2c9e0e28"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_018",
+      "manual_node_id": "senior_phys_c4_i3",
+      "text_hash": "fp_9c5d56d8d13c3234"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_019",
+      "manual_node_id": "senior_phys_c3_i10",
+      "text_hash": "fp_6c0a86addf2a5453"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_020",
+      "manual_node_id": "senior_phys_c4_i5",
+      "text_hash": "fp_3fd4b6c8f8f8f5fe"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_021",
+      "manual_node_id": "senior_phys_c3_i9",
+      "text_hash": "fp_25ffa7168c46a73a"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_022",
+      "manual_node_id": "senior_phys_c3_i8",
+      "text_hash": "fp_ae5ca7b87102475c"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_023",
+      "manual_node_id": "senior_phys_c3_i3",
+      "text_hash": "fp_b29a7e9fbd60ed3b"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_024",
+      "manual_node_id": "senior_phys_c4_i11",
+      "text_hash": "fp_3a6fcde463e8463a"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_025",
+      "manual_node_id": "senior_phys_c4_i17",
+      "text_hash": "fp_2411e1503eaf45dc"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_026",
+      "manual_node_id": "senior_phys_c4_i12",
+      "text_hash": "fp_aa0cd3c6a792eaac"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_027",
+      "manual_node_id": "senior_phys_c4_i15",
+      "text_hash": "fp_5ee62b207522c67a"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_028",
+      "manual_node_id": "senior_phys_c4_i18",
+      "text_hash": "fp_019afe66ed14d116"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_029",
+      "manual_node_id": "senior_phys_c4_i19",
+      "text_hash": "fp_21a878e8eb06bc3e"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_030",
+      "manual_node_id": "senior_phys_c4_i4",
+      "text_hash": "fp_fd20ecf07d2c352e"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_031",
+      "manual_node_id": "senior_phys_c4_i10",
+      "text_hash": "fp_fd8589cb232da0cd"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_032",
+      "manual_node_id": "senior_phys_c3_i24",
+      "text_hash": "fp_152e960e26713110"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_033",
+      "manual_node_id": "senior_phys_c5_i1",
+      "text_hash": "fp_ef1dc4a3243b0d71"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_034",
+      "manual_node_id": "senior_phys_c5_i2",
+      "text_hash": "fp_361e7f8bb3a589c5"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_035",
+      "manual_node_id": "senior_phys_c5_i7",
+      "text_hash": "fp_7789fbe0abb56cba"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_036",
+      "manual_node_id": "senior_phys_c5_i9",
+      "text_hash": "fp_d477ca7bb3f28535"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_037",
+      "manual_node_id": "senior_phys_c5_i11",
+      "text_hash": "fp_858d2180d12446c6"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_038",
+      "manual_node_id": "senior_phys_c5_i12",
+      "text_hash": "fp_7fe51651fbb31d25"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_039",
+      "manual_node_id": "senior_phys_c5_i13",
+      "text_hash": "fp_a4bb4bdc6e2f0b7a"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_040",
+      "manual_node_id": "senior_phys_c6_i1",
+      "text_hash": "fp_67b244361eab73e6"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_041",
+      "manual_node_id": "senior_phys_c6_i3",
+      "text_hash": "fp_5dd292dd1e9f3cbb"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_042",
+      "manual_node_id": "senior_phys_c6_i11",
+      "text_hash": "fp_6276fe4d2e7a4d71"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_043",
+      "manual_node_id": "senior_phys_c6_i6",
+      "text_hash": "fp_3d494462da996aa4"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_044",
+      "manual_node_id": "senior_phys_c6_i13",
+      "text_hash": "fp_0ceaae4bf5fe8309"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_045",
+      "manual_node_id": "senior_phys_c7_i1",
+      "text_hash": "fp_e81d51670e9bce1f"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_046",
+      "manual_node_id": "senior_phys_c7_i4",
+      "text_hash": "fp_7ebd08ecb71b3828"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_047",
+      "manual_node_id": "senior_phys_c7_i9",
+      "text_hash": "fp_317a3520b4efff4c"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_048",
+      "manual_node_id": "senior_phys_c7_i13",
+      "text_hash": "fp_4039ddb2d4c3afce"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_049",
+      "manual_node_id": "senior_phys_c8_i1",
+      "text_hash": "fp_a9d4868830ffe8e8"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_050",
+      "manual_node_id": "senior_phys_c8_i2",
+      "text_hash": "fp_a11be5eb956a4ca5"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_051",
+      "manual_node_id": "senior_phys_c8_i3",
+      "text_hash": "fp_1954b8d889b44624"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_052",
+      "manual_node_id": "senior_phys_c8_i5",
+      "text_hash": "fp_1b318ee18e60b83f"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_053",
+      "manual_node_id": "senior_phys_c8_i6",
+      "text_hash": "fp_d03ccfac99949840"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_054",
+      "manual_node_id": "senior_phys_c8_i6",
+      "text_hash": "fp_3821421c62212628"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_055",
+      "manual_node_id": "senior_phys_c8_i8",
+      "text_hash": "fp_e9d56591f4505ba5"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_056",
+      "manual_node_id": "senior_phys_c8_i13",
+      "text_hash": "fp_2e5def91d0897f29"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_057",
+      "manual_node_id": "senior_phys_c8_i14",
+      "text_hash": "fp_41f7b24cb35a9eb2"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_058",
+      "manual_node_id": "senior_phys_c8_i15",
+      "text_hash": "fp_75251bd296a0f7c2"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_059",
+      "manual_node_id": "senior_phys_c8_i15",
+      "text_hash": "fp_fdc21d145d379fea"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_060",
+      "manual_node_id": "senior_phys_c8_i16",
+      "text_hash": "fp_978fea7bd09ebca5"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_061",
+      "manual_node_id": "senior_phys_c8_i17",
+      "text_hash": "fp_cf16728e30090f24"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_062",
+      "manual_node_id": "senior_phys_c8_i17",
+      "text_hash": "fp_20499f87bf7a6a8f"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_063",
+      "manual_node_id": "senior_phys_c8_i18",
+      "text_hash": "fp_36ace2928ad6e5cc"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_064",
+      "manual_node_id": "senior_phys_c8_i23",
+      "text_hash": "fp_3884ebda1a16b3a6"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_065",
+      "manual_node_id": "senior_phys_c11_i2",
+      "text_hash": "fp_c472e6d7a2e85adf"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_066",
+      "manual_node_id": "senior_phys_c11_i3",
+      "text_hash": "fp_927a0aa04bc0f8ec"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_067",
+      "manual_node_id": "senior_phys_c11_i4",
+      "text_hash": "fp_e9d211248c4bd068"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_068",
+      "manual_node_id": "senior_phys_c11_i12",
+      "text_hash": "fp_bad08ff4f68f9f8c"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_069",
+      "manual_node_id": "senior_phys_c11_i12",
+      "text_hash": "fp_147fbb5acaa87d54"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_070",
+      "manual_node_id": "senior_phys_c12_i1",
+      "text_hash": "fp_7043c898fe8f6ef2"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_071",
+      "manual_node_id": "senior_phys_c12_i6",
+      "text_hash": "fp_6fd74e90363d6cbc"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_072",
+      "manual_node_id": "senior_phys_c12_i7",
+      "text_hash": "fp_0f2d203c740d4b32"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_073",
+      "manual_node_id": "senior_phys_c12_i9",
+      "text_hash": "fp_ada7eb71f1aed285"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_074",
+      "manual_node_id": "senior_phys_c12_i3",
+      "text_hash": "fp_d24ae7caebf2b488"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_075",
+      "manual_node_id": "senior_phys_c11_i9",
+      "text_hash": "fp_d91a1e59c9eca509"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_076",
+      "manual_node_id": "senior_phys_c11_i6",
+      "text_hash": "fp_0dba221626c5a33a"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_077",
+      "manual_node_id": "senior_phys_c11_i5",
+      "text_hash": "fp_d6eb319c6a8f8eb6"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_078",
+      "manual_node_id": "senior_phys_c11_i14",
+      "text_hash": "fp_80f1a88b71f00c89"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_079",
+      "manual_node_id": "senior_phys_c11_i19",
+      "text_hash": "fp_24159383311e3b31"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_phys_080",
+      "manual_node_id": "senior_phys_c12_i15",
+      "text_hash": "fp_ddcbe74f63c15911"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_001",
+      "manual_node_id": "senior_chem_c4_i1",
+      "text_hash": "fp_2d8404cf1d8b1da1"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_002",
+      "manual_node_id": "senior_chem_c4_i2",
+      "text_hash": "fp_796d4671de76c0fb"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_003",
+      "manual_node_id": "senior_chem_c4_i8",
+      "text_hash": "fp_9c9cdc643fa5ef7e"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_004",
+      "manual_node_id": "senior_chem_c4_i12",
+      "text_hash": "fp_e55882a4cd1a7c74"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_005",
+      "manual_node_id": "senior_chem_c4_i3",
+      "text_hash": "fp_459162308a202dfa"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_006",
+      "manual_node_id": "senior_chem_c4_i10",
+      "text_hash": "fp_18410a1714711a77"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_007",
+      "manual_node_id": "senior_chem_c4_i5",
+      "text_hash": "fp_55bea868e85846ce"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_008",
+      "manual_node_id": "senior_chem_c4_i15",
+      "text_hash": "fp_03de99f652f74b3a"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_009",
+      "manual_node_id": "senior_chem_c4_i13",
+      "text_hash": "fp_bdc57188b4dd1766"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_010",
+      "manual_node_id": "senior_chem_c4_i14",
+      "text_hash": "fp_f812196bf6320331"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_011",
+      "manual_node_id": "senior_chem_c4_i6",
+      "text_hash": "fp_f8cf479482bbb084"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_012",
+      "manual_node_id": "senior_chem_c4_i11",
+      "text_hash": "fp_db4275d7ae6a9345"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_013",
+      "manual_node_id": "senior_chem_c4_i7",
+      "text_hash": "fp_e222999a705687a6"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_014",
+      "manual_node_id": "senior_chem_c4_i9",
+      "text_hash": "fp_d145f74a7493cf5c"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_015",
+      "manual_node_id": "senior_chem_c4_i15",
+      "text_hash": "fp_58684ab9dc6c648b"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_016",
+      "manual_node_id": "senior_chem_c4_i8",
+      "text_hash": "fp_a1a3ac0e63b81228"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_017",
+      "manual_node_id": "senior_chem_c2_i6",
+      "text_hash": "fp_0d73c34bf8231745"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_018",
+      "manual_node_id": "senior_chem_c2_i2",
+      "text_hash": "fp_8fc444379ab69d99"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_019",
+      "manual_node_id": "senior_chem_c2_i9",
+      "text_hash": "fp_1a608660f5665a14"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_020",
+      "manual_node_id": "senior_chem_c2_i11",
+      "text_hash": "fp_8e51af699afb87ad"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_021",
+      "manual_node_id": "senior_chem_c2_i4",
+      "text_hash": "fp_e324dc5275d0966a"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_022",
+      "manual_node_id": "senior_chem_c2_i10",
+      "text_hash": "fp_51900fd159463323"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_023",
+      "manual_node_id": "senior_chem_c3_i7",
+      "text_hash": "fp_28380c28963ee848"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_024",
+      "manual_node_id": "senior_chem_c3_i2",
+      "text_hash": "fp_43c439f5193da641"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_025",
+      "manual_node_id": "senior_chem_c3_i8",
+      "text_hash": "fp_0d27cb0ce78836a4"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_026",
+      "manual_node_id": "senior_chem_c3_i3",
+      "text_hash": "fp_9901cfc8101a2850"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_027",
+      "manual_node_id": "senior_chem_c3_i12",
+      "text_hash": "fp_6ddef48dadaae665"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_028",
+      "manual_node_id": "senior_chem_c3_i11",
+      "text_hash": "fp_ae9303153fc50129"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_029",
+      "manual_node_id": "senior_chem_c2_i2",
+      "text_hash": "fp_a8e2e2aa64822ec6"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_030",
+      "manual_node_id": "senior_chem_c2_i13",
+      "text_hash": "fp_b63f3f073db86771"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_031",
+      "manual_node_id": "senior_chem_c2_i9",
+      "text_hash": "fp_fdd08607e7ba98ab"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_032",
+      "manual_node_id": "senior_chem_c3_i5",
+      "text_hash": "fp_cdaf4f6bcff53a91"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_033",
+      "manual_node_id": "senior_chem_c25_i1",
+      "text_hash": "fp_db5632155649b1b3"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_034",
+      "manual_node_id": "senior_chem_c25_i7",
+      "text_hash": "fp_8774595add8aaa22"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_035",
+      "manual_node_id": "senior_chem_c25_i3",
+      "text_hash": "fp_9c7c4eb20572ad3e"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_036",
+      "manual_node_id": "senior_chem_c25_i8",
+      "text_hash": "fp_5338f708c0562f7c"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_037",
+      "manual_node_id": "senior_chem_c25_i10",
+      "text_hash": "fp_0a7776ca563a9a06"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_038",
+      "manual_node_id": "senior_chem_c25_i6",
+      "text_hash": "fp_d41612c13171c14f"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_039",
+      "manual_node_id": "senior_chem_c25_i9",
+      "text_hash": "fp_87cdbc58b6222062"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_040",
+      "manual_node_id": "senior_chem_c25_i11",
+      "text_hash": "fp_f1fba22e9a6df1b4"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_041",
+      "manual_node_id": "senior_chem_c25_i12",
+      "text_hash": "fp_27c26144ae78d648"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_042",
+      "manual_node_id": "senior_chem_c25_i13",
+      "text_hash": "fp_cf263a43021446af"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_043",
+      "manual_node_id": "senior_chem_c25_i4",
+      "text_hash": "fp_e95f7f74679872d0"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_044",
+      "manual_node_id": "senior_chem_c25_i4",
+      "text_hash": "fp_c299a7b419eb68da"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_045",
+      "manual_node_id": "senior_chem_c25_i5",
+      "text_hash": "fp_6ad51b50cdb5e716"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_046",
+      "manual_node_id": "senior_chem_c25_i13",
+      "text_hash": "fp_925ab64c6dbd8e10"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_047",
+      "manual_node_id": "senior_chem_c25_i2",
+      "text_hash": "fp_2646630d223a4bd3"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_048",
+      "manual_node_id": "senior_chem_c25_i1",
+      "text_hash": "fp_59d897c5ec47895b"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_049",
+      "manual_node_id": "senior_chem_c17_i1",
+      "text_hash": "fp_407e75cb432685fd"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_050",
+      "manual_node_id": "senior_chem_c17_i5",
+      "text_hash": "fp_012861150cb0d837"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_051",
+      "manual_node_id": "senior_chem_c17_i2",
+      "text_hash": "fp_9d5ff32c049cd73e"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_052",
+      "manual_node_id": "senior_chem_c17_i8",
+      "text_hash": "fp_9d24051f5638b567"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_053",
+      "manual_node_id": "senior_chem_c17_i6",
+      "text_hash": "fp_e42a2fe1ec0563ad"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_054",
+      "manual_node_id": "senior_chem_c17_i9",
+      "text_hash": "fp_927eeb914e083a7d"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_055",
+      "manual_node_id": "senior_chem_c17_i5",
+      "text_hash": "fp_2229632f49cfd54b"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_056",
+      "manual_node_id": "senior_chem_c17_i10",
+      "text_hash": "fp_b07c1529031a67e5"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_057",
+      "manual_node_id": "senior_chem_c18_i1",
+      "text_hash": "fp_57eba6f393c1e9df"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_058",
+      "manual_node_id": "senior_chem_c18_i6",
+      "text_hash": "fp_6ced573438094852"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_059",
+      "manual_node_id": "senior_chem_c18_i2",
+      "text_hash": "fp_da71d5e080400d5e"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_060",
+      "manual_node_id": "senior_chem_c18_i8",
+      "text_hash": "fp_5b278a396fee93df"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_061",
+      "manual_node_id": "senior_chem_c18_i3",
+      "text_hash": "fp_8ffc4710aa1169f6"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_062",
+      "manual_node_id": "senior_chem_c18_i5",
+      "text_hash": "fp_e801983a0f2040be"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_063",
+      "manual_node_id": "senior_chem_c18_i3",
+      "text_hash": "fp_8312b1279e510527"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_064",
+      "manual_node_id": "senior_chem_c18_i7",
+      "text_hash": "fp_0ccec2b3ea9c69db"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_065",
+      "manual_node_id": "senior_chem_c28_i6",
+      "text_hash": "fp_1b7b8c30c9636bcc"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_066",
+      "manual_node_id": "senior_chem_c29_i4",
+      "text_hash": "fp_39d1549925b5c953"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_067",
+      "manual_node_id": "senior_chem_c28_i4",
+      "text_hash": "fp_055dde13a22aa5f7"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_068",
+      "manual_node_id": "senior_chem_c5_i9",
+      "text_hash": "fp_b2222d9a523ebe4a"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_069",
+      "manual_node_id": "senior_chem_c29_i1",
+      "text_hash": "fp_a9c8d3af51b8c68d"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_070",
+      "manual_node_id": "senior_chem_c28_i10",
+      "text_hash": "fp_7aa6dfe913272f2b"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_071",
+      "manual_node_id": "senior_chem_c28_i7",
+      "text_hash": "fp_091fe514baa29104"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_072",
+      "manual_node_id": "senior_chem_c29_i9",
+      "text_hash": "fp_70e86deab633781a"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_073",
+      "manual_node_id": "senior_chem_c30_i6",
+      "text_hash": "fp_b56d9dc390951b7d"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_074",
+      "manual_node_id": "senior_chem_c22_i9",
+      "text_hash": "fp_f04dce4f0a150b97"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_075",
+      "manual_node_id": "senior_chem_c29_i8",
+      "text_hash": "fp_be53531d07433681"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_076",
+      "manual_node_id": "senior_chem_c28_i11",
+      "text_hash": "fp_62ee6288952c8f28"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_077",
+      "manual_node_id": "senior_chem_c29_i5",
+      "text_hash": "fp_f7eea4f59b657d95"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_078",
+      "manual_node_id": "senior_chem_c5_i8",
+      "text_hash": "fp_d0801f36a7d6d2b4"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_079",
+      "manual_node_id": "senior_chem_c30_i6",
+      "text_hash": "fp_a9329e9fc25677a7"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_chem_080",
+      "manual_node_id": "senior_chem_c31_i9",
+      "text_hash": "fp_d6582dd89134b4bc"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_001",
+      "manual_node_id": "senior_bio_c3_i3",
+      "text_hash": "fp_e3fe57e55242b785"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_002",
+      "manual_node_id": "senior_bio_c3_i1",
+      "text_hash": "fp_72340f539515178f"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_003",
+      "manual_node_id": "senior_bio_c3_i6",
+      "text_hash": "fp_13cf82666e06b086"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_004",
+      "manual_node_id": "senior_bio_c3_i7",
+      "text_hash": "fp_9188011f2423b8dd"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_005",
+      "manual_node_id": "senior_bio_c3_i16",
+      "text_hash": "fp_811519d6a3196c8e"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_006",
+      "manual_node_id": "senior_bio_c1_i6",
+      "text_hash": "fp_03255d7c9478780c"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_007",
+      "manual_node_id": "senior_bio_c4_i4",
+      "text_hash": "fp_fe1b20cb75b8104d"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_008",
+      "manual_node_id": "senior_bio_c4_i8",
+      "text_hash": "fp_eee034341471a0c0"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_009",
+      "manual_node_id": "senior_bio_c4_i3",
+      "text_hash": "fp_bd23a047383464a5"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_010",
+      "manual_node_id": "senior_bio_c5_i1",
+      "text_hash": "fp_f795cc269bdb6998"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_011",
+      "manual_node_id": "senior_bio_c5_i4",
+      "text_hash": "fp_3e39daaac50995da"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_012",
+      "manual_node_id": "senior_bio_c5_i10",
+      "text_hash": "fp_0c6e3ad5537217a5"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_013",
+      "manual_node_id": "senior_bio_c3_i8",
+      "text_hash": "fp_53df7dba7b73255e"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_014",
+      "manual_node_id": "senior_bio_c4_i10",
+      "text_hash": "fp_36ec5ae58981eb9b"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_015",
+      "manual_node_id": "senior_bio_c5_i5",
+      "text_hash": "fp_a689ed2eb7009c9a"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_016",
+      "manual_node_id": "senior_bio_c5_i11",
+      "text_hash": "fp_8f2890a8d4cd1c66"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_017",
+      "manual_node_id": "senior_bio_c5_i17",
+      "text_hash": "fp_a8acdea0419cf51e"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_018",
+      "manual_node_id": "senior_bio_c5_i17",
+      "text_hash": "fp_651640560c556a42"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_019",
+      "manual_node_id": "senior_bio_c5_i17",
+      "text_hash": "fp_5cf18db0bd9b04c8"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_020",
+      "manual_node_id": "senior_bio_c5_i18",
+      "text_hash": "fp_f79f1500c781a7c0"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_021",
+      "manual_node_id": "senior_bio_c5_i20",
+      "text_hash": "fp_202986636ff1a2d7"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_022",
+      "manual_node_id": "senior_bio_c5_i26",
+      "text_hash": "fp_95700c779f7581b3"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_023",
+      "manual_node_id": "senior_bio_c5_i25",
+      "text_hash": "fp_43bea91f074f09ad"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_024",
+      "manual_node_id": "senior_bio_c5_i28",
+      "text_hash": "fp_03b9e186c5b4a6da"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_025",
+      "manual_node_id": "senior_bio_c5_i28",
+      "text_hash": "fp_1921fac92571be4b"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_026",
+      "manual_node_id": "senior_bio_c5_i28",
+      "text_hash": "fp_849c8757b79a0119"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_027",
+      "manual_node_id": "senior_bio_c5_i29",
+      "text_hash": "fp_ceb5c1ea1efa87ca"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_028",
+      "manual_node_id": "senior_bio_c5_i32",
+      "text_hash": "fp_f8585bdf36f42277"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_029",
+      "manual_node_id": "senior_bio_c5_i32",
+      "text_hash": "fp_c95992cd01064dd7"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_030",
+      "manual_node_id": "senior_bio_c5_i29",
+      "text_hash": "fp_682d691ac6ee3896"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_031",
+      "manual_node_id": "senior_bio_c5_i19",
+      "text_hash": "fp_053ccafdfcf32da5"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_032",
+      "manual_node_id": "senior_bio_c5_i28",
+      "text_hash": "fp_da82d09bbb6db4f3"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_033",
+      "manual_node_id": "senior_bio_c7_i2",
+      "text_hash": "fp_fba7fb86a3c7ade2"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_034",
+      "manual_node_id": "senior_bio_c7_i1",
+      "text_hash": "fp_1a8d8a38120ee1e2"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_035",
+      "manual_node_id": "senior_bio_c7_i3",
+      "text_hash": "fp_a02b010d27141175"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_036",
+      "manual_node_id": "senior_bio_c7_i5",
+      "text_hash": "fp_6ff35411fc39c1a7"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_037",
+      "manual_node_id": "senior_bio_c7_i8",
+      "text_hash": "fp_fa702019dfc9677b"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_038",
+      "manual_node_id": "senior_bio_c7_i8",
+      "text_hash": "fp_d0b764fdc44c5b4b"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_039",
+      "manual_node_id": "senior_bio_c7_i11",
+      "text_hash": "fp_6ad8286c64581540"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_040",
+      "manual_node_id": "senior_bio_c7_i13",
+      "text_hash": "fp_c7e5a380286fcc4c"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_041",
+      "manual_node_id": "senior_bio_c8_i2",
+      "text_hash": "fp_ba142dbb5c7aac63"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_042",
+      "manual_node_id": "senior_bio_c8_i3",
+      "text_hash": "fp_37b7392adfe1e298"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_043",
+      "manual_node_id": "senior_bio_c8_i5",
+      "text_hash": "fp_d76fbe60e7182914"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_044",
+      "manual_node_id": "senior_bio_c8_i17",
+      "text_hash": "fp_1e01dfa3005c0d71"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_045",
+      "manual_node_id": "senior_bio_c7_i3",
+      "text_hash": "fp_b806157e6818439e"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_046",
+      "manual_node_id": "senior_bio_c7_i14",
+      "text_hash": "fp_daa79b2e57f9662c"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_047",
+      "manual_node_id": "senior_bio_c8_i8",
+      "text_hash": "fp_e571a7067548af24"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_048",
+      "manual_node_id": "senior_bio_c8_i17",
+      "text_hash": "fp_2b1a3570f3071e84"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_049",
+      "manual_node_id": "senior_bio_c13_i1",
+      "text_hash": "fp_ec5e865133b468f3"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_050",
+      "manual_node_id": "senior_bio_c13_i1",
+      "text_hash": "fp_0541a0c2dc1444d4"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_051",
+      "manual_node_id": "senior_bio_c13_i9",
+      "text_hash": "fp_b149eb8ab2d0b308"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_052",
+      "manual_node_id": "senior_bio_c13_i3",
+      "text_hash": "fp_73a6d41b5d4bfb55"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_053",
+      "manual_node_id": "senior_bio_c14_i3",
+      "text_hash": "fp_57732b86a78bab2e"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_054",
+      "manual_node_id": "senior_bio_c14_i4",
+      "text_hash": "fp_077aeba1c4742479"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_055",
+      "manual_node_id": "senior_bio_c14_i7",
+      "text_hash": "fp_670fe21f2f4931dd"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_056",
+      "manual_node_id": "senior_bio_c15_i7",
+      "text_hash": "fp_129bc40129b2c669"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_057",
+      "manual_node_id": "senior_bio_c15_i8",
+      "text_hash": "fp_f6d2ff9908621eeb"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_058",
+      "manual_node_id": "senior_bio_c15_i14",
+      "text_hash": "fp_1dff7bdec696d520"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_059",
+      "manual_node_id": "senior_bio_c16_i8",
+      "text_hash": "fp_f802932f018e251d"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_060",
+      "manual_node_id": "senior_bio_c17_i1",
+      "text_hash": "fp_17dd014637519f22"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_061",
+      "manual_node_id": "senior_bio_c14_i3",
+      "text_hash": "fp_54f4d4aaf9d8b9ee"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_062",
+      "manual_node_id": "senior_bio_c15_i15",
+      "text_hash": "fp_3fb386d435806b20"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_063",
+      "manual_node_id": "senior_bio_c15_i7",
+      "text_hash": "fp_49ddfa6af16f7b10"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_064",
+      "manual_node_id": "senior_bio_c16_i8",
+      "text_hash": "fp_21bb28067ddbdff8"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_065",
+      "manual_node_id": "senior_bio_c20_i1",
+      "text_hash": "fp_b63426f7f5c76973"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_066",
+      "manual_node_id": "senior_bio_c20_i2",
+      "text_hash": "fp_ea0e4e2f87d6a953"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_067",
+      "manual_node_id": "senior_bio_c20_i2",
+      "text_hash": "fp_8a94aa44dce7c6de"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_068",
+      "manual_node_id": "senior_bio_c20_i2",
+      "text_hash": "fp_39b73a36c2d3ee6c"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_069",
+      "manual_node_id": "senior_bio_c20_i3",
+      "text_hash": "fp_7885b6348886e6b0"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_070",
+      "manual_node_id": "senior_bio_c20_i6",
+      "text_hash": "fp_34e0d1974823dc1f"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_071",
+      "manual_node_id": "senior_bio_c20_i7",
+      "text_hash": "fp_22d184e33a0bc0d9"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_072",
+      "manual_node_id": "senior_bio_c20_i8",
+      "text_hash": "fp_049a2d3ac937bba4"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_073",
+      "manual_node_id": "senior_bio_c20_i13",
+      "text_hash": "fp_7827ee339d1a9ec5"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_074",
+      "manual_node_id": "senior_bio_c20_i14",
+      "text_hash": "fp_0861ee9ce16cd214"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_075",
+      "manual_node_id": "senior_bio_c20_i21",
+      "text_hash": "fp_55019fc295b851e4"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_076",
+      "manual_node_id": "senior_bio_c20_i27",
+      "text_hash": "fp_a3abd245de1c43af"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_077",
+      "manual_node_id": "senior_bio_c20_i5",
+      "text_hash": "fp_664ca94a7a047486"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_078",
+      "manual_node_id": "senior_bio_c20_i12",
+      "text_hash": "fp_0884728e95ff4866"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_079",
+      "manual_node_id": "senior_bio_c20_i16",
+      "text_hash": "fp_5b2be8e7c6de9bb3"
+    },
+    {
+      "q_id": "stem_warmup_v1_q_bio_080",
+      "manual_node_id": "senior_bio_c20_i27",
+      "text_hash": "fp_084801c7f0262a53"
+    }
+  ]
+}

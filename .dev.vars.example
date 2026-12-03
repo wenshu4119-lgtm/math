@@ -1,0 +1,75 @@
+# 许老师工作室 / 铭师学习规划管理平台 (mrxu.uk) - 本地开发与 Wrangler Secrets 配置示例
+# 使用方式：复制本文件为 .dev.vars（已加入 .gitignore 与 .assetsignore，严禁提交真实密钥到仓库）
+# 线上生产环境请使用 `npx wrangler secret put <KEY>` 写入密钥，不要写入 wrangler.jsonc
+
+# -------------------- 一、现有平台访问码 --------------------
+# 学生/家长访问码（必填）
+STUDENT_ACCESS_CODE=replace-with-student-access-code
+# 管理员专属访问码（必填，解锁管理后台、AI 预算控制台与批量生成接口）
+ADMIN_ACCESS_CODE=replace-with-admin-access-code
+# 兼容旧版识图访问码占位（如与 STUDENT_ACCESS_CODE 一致可留空或同填）
+PAPER_ACCESS_CODE=replace-with-paper-access-code
+# 用至少 32 字节随机值作为独立的题库手写核验签名密钥。
+QBANK_PROOF_SECRET=replace-with-a-random-32-byte-secret
+
+# -------------------- 二、OpenAI API 主用配置（计入赠款到账组织） --------------------
+# [Secret] 赠款到账组织下的独立 Project API Key（严禁放在前端或示例文件中）
+OPENAI_API_KEY=sk-proj-REPLACE_WITH_YOUR_PROJECT_API_KEY
+# OpenAI API Base URL（默认官方端点；若经 Cloudflare AI Gateway 转发，填写 https://gateway.ai.cloudflare.com/v1/<account_id>/<gateway_id>/openai，且仍必须保留 OPENAI_API_KEY 走 BYOK，避免静默消耗 Unified Billing）
+OPENAI_BASE_URL=https://api.openai.com/v1
+# 收到 200 美元赠款的 OpenAI Organization ID（强烈建议填写，确保归属该组织）
+OPENAI_ORG_ID=org_REPLACE_WITH_GRANT_ORG_ID
+# 为本网站单独创建的 OpenAI Project ID（用于台账分账统计；注意：同组织赠款仍由组织内所有项目共享）
+OPENAI_PROJECT_ID=proj_REPLACE_WITH_SITE_PROJECT_ID
+# [可选 Secret] 若经由开启认证的 Cloudflare AI Gateway 转发，填网关鉴权 Token；直连官方无需填写
+# CF_AIG_TOKEN=replace-with-cf-aig-token
+# [可选 Secret] 仅当拥有组织 Admin API Key 时填写，用于调用 /v1/organization/costs 核对组织历史花费；普通 Project Key 无账单权限时留空即可
+# OPENAI_ADMIN_KEY=sk-admin-REPLACE_IF_AVAILABLE
+
+# -------------------- 三、OpenAI 模型 ID 覆盖（默认即用以下官方 ID，可按账号权限调整） --------------------
+OPENAI_MODEL_LUNA=gpt-6-luna
+OPENAI_MODEL_SOL=gpt-6.2-sol
+OPENAI_MODEL_ASTRA=gpt-6.2-astra
+
+# -------------------- 四、赠款与本站预算护栏（不写死 200 美元；未核对或预算为 0 时默认不开启无限 OpenAI） --------------------
+# 策略模式：openai_first（默认：安全缓存->OpenAI->Cloudflare） | cloudflare_only（紧急回滚） | disabled（停用生成AI）
+AI_ROUTING_MODE=openai_first
+# 预算周期版本号：每次确认新赠款到账并更新预算时更换版本号（如 grant-2026-11-v1），以此恢复 OpenAI 优先；切勿靠重启重置花费
+OPENAI_BUDGET_VERSION=grant-2026-11-unverified
+# 标称赠款参考值（仅作展示参考，不作为无上限余额）
+OPENAI_GRANT_NOMINAL_USD=200
+# 管理员在 OpenAI 后台实际核对后的组织剩余赠款（USD；若暂未核对可先通过管理台保存）
+OPENAI_GRANT_VERIFIED_REMAINING_USD=0
+# 本网站允许使用的最高分配预算（USD；设为 0 时视为未核准预算，自动走 Cloudflare，防止未确认前消耗自购余额）
+OPENAI_SITE_BUDGET_USD=0
+# 组织内其他程序已消耗金额（USD，手工核对扣减）
+OPENAI_OTHER_PROJECTS_SPEND_USD=0
+# 保守预留安全余量（USD，防止计费/硬限额延迟导致超额消耗组织自购余额，默认 5 美元）
+OPENAI_RESERVE_BUFFER_USD=5
+# 赠款到期时间（UTC ISO8601，例如 2026-12-31T23:59:59Z；到期后自动停止 OpenAI 并切回 Cloudflare）
+OPENAI_GRANT_EXPIRES_AT=
+
+# -------------------- 五、高成本模型 gpt-6.2-astra 保护开关（默认严格关闭） --------------------
+# 是否允许高成本模型 gpt-6.2-astra（0=关闭，1=开启；默认 0）
+OPENAI_ALLOW_ASTRA=0
+# 允许使用 Astra 的任务白名单（逗号分隔，例如 history_study_complex,politics_study_complex）
+OPENAI_ASTRA_ALLOWED_TASKS=
+# Astra 专用预算上限（USD）
+OPENAI_ASTRA_BUDGET_USD=0
+
+# -------------------- 六、Cloudflare 备用配额护栏（三桶独立统计，按 UTC 周期结算） --------------------
+# Cloudflare Workers AI 套餐类型：free（仅用每日 10,000 免费 Neurons） | paid（允许在月度限额内超额）
+CF_AI_PLAN_TYPE=free
+# Workers AI 每日免费 Neurons 上限（官方 10,000 Neurons/天，每天 00:00 UTC 重置）
+CF_AI_DAILY_FREE_NEURONS=10000
+# 若为 paid 套餐，本网站允许的 Workers AI 月度超额美元上限（USD；默认 0，严禁无限超额）
+CF_AI_PAID_MONTHLY_BUDGET_USD=0
+# 若为备用通道配置了 Cloudflare AI Gateway 预付美元额度，填写分配给本站的预算（USD；与 Workers AI Neurons 分开核算）
+CF_AI_GATEWAY_PREPAID_BUDGET_USD=0
+
+# 收银台收到 order_id、amount_cents、currency 查询参数。成功后 POST
+# /api/v1/membership/payment-callback，JSON 字段为 orderId、eventId、amountCents、currency (CNY)、status (paid)。
+# X-Payment-Timestamp 为 Unix 秒数，X-Payment-Signature 为 timestamp + "." + 原始请求体的 HMAC-SHA256 十六进制签名。
+MEMBERSHIP_PAYMENT_URL=
+# 生产密钥通过 Wrangler Secret 配置，长度至少 32 字符。
+MEMBERSHIP_PAYMENT_SECRET=

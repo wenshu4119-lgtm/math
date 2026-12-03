@@ -1,0 +1,159 @@
+INSERT OR IGNORE INTO question_bank (q_id,stage,subject_key,manual_node_id,difficulty,question_type,stem_text,options_json,answer_text,analysis_text,diagram_svg,source_file_name,text_hash,semantic_sig,review_status)
+SELECT 'min10_bf_senior_geography_senior_geo_c12_i1_5859177733486999872','senior','geo','senior_geo_c12_i1','基础','选择','某山间县原以销售耐储运的杂粮为主。新建预冷站后，合作社可将当地种植的草莓在当晚用冷藏车送抵大城市。连续两年，合作社草莓种植面积明显增加，水源和种植地的坡度未变。导致该合作社农业区位选择变化的关键是（　　）','["A. 保鲜运输条件改善，城市鲜果市场对种植的拉动增强","B. 水源更稳定，灌溉开始替代天然降水","C. 坡耕地平整使草莓地首次能够机械化","D. 杂粮自身更耐运输，因此最能解释草莓扩种"]','A','【区域定位与空间尺度】把分析范围限定为给定县的生产端和相连城市的销售端。建设前后相隔时间短，水源与土地条件稳定，可作为对照的背景条件。
+
+【图文信息解码（审题破局点）】抓住条件变化发生的先后次序。草莓过去在长途运输中易面临品质损失，预冷及冷藏车解决了易腐产品进入城市市场的现实限制。
+
+【地理过程与因果链推演（综合思维）】田头预冷配套冷藏运输 → 运输过程中的品质损失降低 → 进入城市鲜果市场的范围扩大 → 合作社调整种植面积。当地具备草莓生长条件。过去产品难以保质到达远端市场，预期收益因损耗而受限。预冷与当晚运输使保鲜条件及到达时间改善，因而在同等自然条件下，草莓面积有扩大动力。
+
+【选项逐一诊断与命题陷阱拆解】
+A项｜正确依据｜「保鲜运输条件改善，城市鲜果市场对种植的拉动增强」变化发生于预冷、长途保质和销售环节。草莓能在城市销售，给合作社调整种植结构提供收益条件。
+B项｜忽略控制条件｜「水源更稳定，灌溉开始替代天然降水」材料对水源条件给出建设前后稳定这一前提，没有新增灌溉工程。生产面积变化无法由水源变化解释。
+C项｜虚构地块改造｜「坡耕地平整使草莓地首次能够机械化」材料明示坡度未变。平整地块与机械化均缺乏依据，且无法解释鲜果当晚抵城。
+D项｜误用背景条件｜「杂粮自身更耐运输，因此最能解释草莓扩种」杂粮耐储运说明旧结构形成背景。预冷站降低的是草莓的销售限制，由此可解释新的收益差。
+
+【人教版高中地理教材溯源】高中地理必修第二册 第三章第一节 农业区位因素及其变化 P54–59（印刷页码）。农业区位受到水热、地形、土壤等自然条件以及市场、交通、技术等条件共同制约。改善运输和冷藏能扩大易腐产品的市场范围。
+https://r1-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/8452d2cf-1a23-4656-84b9-26616cbd2eff.pkg/pdf.pdf#page=59
+
+【高考名师延展与思维升华】延伸到生鲜乳或鲜切花时，比较运输前后的可售比例和到货期限，再说明哪一环拓展了市场。若改问当地生产优势，要同时指出生产地的供货条件。
+
+【相关知识点】第一节农业区位因素及其变化。交通改变空间可达性和运输成本，保鲜改变每批货在途中的净损失。农业品类随之调整时还要看当地能否生产、外地是否有需求。
+
+【教材来源】人民教育出版社·普通高中教科书《高中地理必修第二册》第 54–59 页（印刷页码）
+https://r1-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/8452d2cf-1a23-4656-84b9-26616cbd2eff.pkg/pdf.pdf#page=59','','高中考点过关手册原创练习','fp_33f0d78b144eb055','某山间县原以销售耐储运的杂粮为主新建预冷站后合作社可将当地种植的草莓在当晚用冷藏车送抵大城市连续两年合作社草莓种植面积明显增加水源和种植地的坡度未变导致该合作社农业区位选择变化的关键是','approved'
+WHERE EXISTS (SELECT 1 FROM manual_nodes n WHERE n.stage='senior' AND n.subject_key='geo'
+  AND n.node_id='senior_geo_c12_i1' AND NOT EXISTS (SELECT 1 FROM manual_nodes child
+    WHERE child.stage = n.stage AND child.subject_key = n.subject_key AND child.parent_id = n.node_id) AND NOT (n.subject_key = 'en' AND (n.node_id GLOB 'senior_en_c26*' OR n.title LIKE '%听力%')))
+AND (SELECT COUNT(*) FROM question_bank q WHERE q.stage='senior' AND q.subject_key='geo'
+  AND q.manual_node_id='senior_geo_c12_i1' AND COALESCE(q.review_status,'unreviewed') NOT IN ('discarded','invalid_incomplete','invalid_listening','rejected')
+    AND (q.subject_key <> 'politics' OR q.review_status = 'approved')
+    AND length(trim(COALESCE(q.stem_text,''), char(9)||char(10)||char(13)||' ')) > 0 AND length(trim(COALESCE(q.answer_text,''), char(9)||char(10)||char(13)||' ')) > 0 AND length(trim(COALESCE(q.analysis_text,''), char(9)||char(10)||char(13)||' ')) > 0
+    AND NOT (q.subject_key = 'en' AND (q.question_type LIKE '%听力%' OR lower(q.question_type) LIKE '%listening%'
+    OR COALESCE(q.manual_node_id,'') GLOB 'senior_en_c26*'
+    OR length(trim(COALESCE(q.listening_audio_url,''), char(9)||char(10)||char(13)||' ')) > 0 OR length(trim(COALESCE(q.listening_script,''), char(9)||char(10)||char(13)||' ')) > 0))) < 10
+AND NOT EXISTS (SELECT 1 FROM question_bank q WHERE q.stage='senior' AND q.subject_key='geo'
+  AND (q.text_hash='fp_33f0d78b144eb055' OR trim(q.stem_text)='某山间县原以销售耐储运的杂粮为主。新建预冷站后，合作社可将当地种植的草莓在当晚用冷藏车送抵大城市。连续两年，合作社草莓种植面积明显增加，水源和种植地的坡度未变。导致该合作社农业区位选择变化的关键是（　　）'));
+
+INSERT OR IGNORE INTO question_bank (q_id,stage,subject_key,manual_node_id,difficulty,question_type,stem_text,options_json,answer_text,analysis_text,diagram_svg,source_file_name,text_hash,semantic_sig,review_status)
+SELECT 'min10_bf_senior_geography_senior_geo_c13_i8_13404868127621608949','senior','geo','senior_geo_c13_i8','基础','选择','甲县开通通往乙市中心医院附近车站的定时接驳线，县城到该医院的公交换乘时间由55分钟降到20分钟。医生数量与挂号制度均维持原状。最直接的地理效应是（　　）','["A. 甲县居民就医的跨地时间成本下降","B. 乙市中心医院增加了医疗人员供给","C. 甲县对外的大宗货物运价同步下降","D. 县域原有公共服务从此全部撤并"]','A','【区域定位与空间尺度】两地位于同一城市群的通勤尺度，题干考查的是枢纽与县域之间衔接改善产生的影响。先分清客流联系和围绕货运产生的产业联系。
+
+【图文信息解码（审题破局点）】将“换乘时间缩短”与“医生数量和挂号制度维持原状”分别标注。新线路改变了到达服务点的阻力，因此先判断跨地服务联系。
+
+【地理过程与因果链推演（综合思维）】县城至医院换乘时间缩短 → 异地就医的出行成本降低 → 乙市医疗服务覆盖范围有望扩大。在相同的就医服务配置下，接驳使更多居民可以在可接受时间内到达同一医院。交通首先改变时间可达性，由此可能改变实际服务联系的空间范围。
+
+【选项逐一诊断与命题陷阱拆解】
+A项｜正确依据｜「甲县居民就医的跨地时间成本下降」公交换乘缩短35分钟，材料直接观测的是到达医院的时间条件改善。
+B项｜混淆供给与交通｜「乙市中心医院增加了医疗人员供给」题干给定医生数量保持稳定。可达性提高可影响需求流动，无法据此推出医疗人员增加。
+C项｜错置运输对象｜「甲县对外的大宗货物运价同步下降」定时接驳线连通居民与医院，为客运服务。货运价格还需要依据货运线路和运力等条件。
+D项｜夸大影响程度｜「县域原有公共服务从此全部撤并」相邻医院的通达性变化可以影响使用方向。本地设施是否调整还取决于部门决策和需求。
+
+【人教版高中地理教材溯源】高中地理必修第二册 第四章第二节 交通运输布局对区域发展的影响 P87–91（印刷页码）。交通运输布局改变人口和货物流动的成本与范围。通达性改善能够扩大服务设施的辐射范围，也可能改变区域活动所依托的交通节点。
+https://r1-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/8452d2cf-1a23-4656-84b9-26616cbd2eff.pkg/pdf.pdf#page=92
+
+【高考名师延展与思维升华】换成县域工人跨城通勤或外地消费者购物时，可先算缩短的时间，再找目的地属于哪类服务。判断空间影响时说明哪一方的可达性改变。
+
+【相关知识点】【第二节交通运输布局对区域发展的影响】拓展1 交通运输布局对区域发展的影响。干线开通与接驳改善发生在不同层级。干线改变枢纽之间的移动时间，接驳改变居民到枢纽的时间。次级城市是否受惠还要结合站点位置和班次。
+
+【教材来源】人民教育出版社·普通高中教科书《高中地理必修第二册》第 87–91 页（印刷页码）
+https://r1-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/8452d2cf-1a23-4656-84b9-26616cbd2eff.pkg/pdf.pdf#page=92','','高中考点过关手册原创练习','fp_5bf59253d43e1a33','甲县开通通往乙市中心医院附近车站的定时接驳线县城到该医院的公交换乘时间由#分钟降到#分钟医生数量与挂号制度均维持原状最直接的地理效应是','approved'
+WHERE EXISTS (SELECT 1 FROM manual_nodes n WHERE n.stage='senior' AND n.subject_key='geo'
+  AND n.node_id='senior_geo_c13_i8' AND NOT EXISTS (SELECT 1 FROM manual_nodes child
+    WHERE child.stage = n.stage AND child.subject_key = n.subject_key AND child.parent_id = n.node_id) AND NOT (n.subject_key = 'en' AND (n.node_id GLOB 'senior_en_c26*' OR n.title LIKE '%听力%')))
+AND (SELECT COUNT(*) FROM question_bank q WHERE q.stage='senior' AND q.subject_key='geo'
+  AND q.manual_node_id='senior_geo_c13_i8' AND COALESCE(q.review_status,'unreviewed') NOT IN ('discarded','invalid_incomplete','invalid_listening','rejected')
+    AND (q.subject_key <> 'politics' OR q.review_status = 'approved')
+    AND length(trim(COALESCE(q.stem_text,''), char(9)||char(10)||char(13)||' ')) > 0 AND length(trim(COALESCE(q.answer_text,''), char(9)||char(10)||char(13)||' ')) > 0 AND length(trim(COALESCE(q.analysis_text,''), char(9)||char(10)||char(13)||' ')) > 0
+    AND NOT (q.subject_key = 'en' AND (q.question_type LIKE '%听力%' OR lower(q.question_type) LIKE '%listening%'
+    OR COALESCE(q.manual_node_id,'') GLOB 'senior_en_c26*'
+    OR length(trim(COALESCE(q.listening_audio_url,''), char(9)||char(10)||char(13)||' ')) > 0 OR length(trim(COALESCE(q.listening_script,''), char(9)||char(10)||char(13)||' ')) > 0))) < 10
+AND NOT EXISTS (SELECT 1 FROM question_bank q WHERE q.stage='senior' AND q.subject_key='geo'
+  AND (q.text_hash='fp_5bf59253d43e1a33' OR trim(q.stem_text)='甲县开通通往乙市中心医院附近车站的定时接驳线，县城到该医院的公交换乘时间由55分钟降到20分钟。医生数量与挂号制度均维持原状。最直接的地理效应是（　　）'));
+
+INSERT OR IGNORE INTO question_bank (q_id,stage,subject_key,manual_node_id,difficulty,question_type,stem_text,options_json,answer_text,analysis_text,diagram_svg,source_file_name,text_hash,semantic_sig,review_status)
+SELECT 'min10_bf_senior_geography_senior_geo_c16_i3_8769917434483633018','senior','geo','senior_geo_c16_i3','基础','选择','某地层剖面显示，灰色花岗岩体切穿一套石灰岩层，接触带石灰岩已成为大理岩。晚期河谷中的砾石层同时含两类岩块，覆盖在接触带上。对图中关系的判断正确的是（　　）','["A. 大理岩的出现说明部分石灰岩发生了变质","B. 石灰岩形成时间晚于花岗岩体的侵入","C. 砾石层记录了岩浆在河谷上空直接凝固","D. 大理岩和砾石层均属于岩浆岩"]','A','【区域定位与空间尺度】按局地剖面尺度观察三段证据。岩性与接触位置均可用于推断过程。先分别识别原岩、接触带及河谷堆积，再判断发生顺序。
+
+【图文信息解码（审题破局点）】“切穿”可用于判断两岩体的相对先后，“接触带”可定位受热的位置，“砾石覆盖”可用于判断晚期地表破碎和沉积。
+
+【地理过程与因果链推演（综合思维）】石灰岩层已形成 → 岩浆侵入并与围岩发生热交换 → 接触带石灰岩发生变质 → 后期风化侵蚀和堆积形成砾石层。石灰岩先于切穿它的岩浆侵入事件。接触带大理岩指示固态石灰岩受热变质。砾石层覆盖接触带，说明岩石先形成，后在地表受到外力破碎、搬运及堆积。
+
+【选项逐一诊断与命题陷阱拆解】
+A项｜正确依据｜「大理岩的出现说明部分石灰岩发生了变质」大理岩位于石灰岩与花岗岩体相接处，围岩受高温影响发生固态矿物与结构变化。
+B项｜倒置相对年龄｜「石灰岩形成时间晚于花岗岩体的侵入」花岗岩切过石灰岩层，古老被切穿、年轻切穿者的原则给出相反的形成次序。
+C项｜混淆内外力过程｜「砾石层记录了岩浆在河谷上空直接凝固」砾石是已有岩石破碎、搬运后的堆积物。岩浆凝固可形成岩体，两过程中的物质来源不同。
+D项｜忽略岩性与成岩条件｜「大理岩和砾石层均属于岩浆岩」大理岩为变质岩。题目描述的砾石层是外力堆积物，材料尚未交代已固结成岩。
+
+【人教版高中地理教材溯源】高中地理选择性必修1《自然地理基础》 第二章第一节 塑造地表形态的力量 P22–23（印刷页码）。岩浆冷却形成岩浆岩。已有岩石可在温度和压力作用下变质，出露地表后可被风化侵蚀而成为碎屑，碎屑埋藏并成岩后形成沉积岩。
+https://www.jiaocaixiazai.com/read/373d48bd-c1b4-4edd-b148-628713692ba3/27.html
+
+【高考名师延展与思维升华】剖面阅读先查切穿、覆盖和转变边界，再为每一处判断附上具体的地质过程。遇见碎屑堆积时，继续查看材料是否说明已发生埋藏压实和胶结。
+
+【相关知识点】【第一节塑造地表形态的力量】知识3 岩石圈的物质循环。成岩作用把已沉积的物质固结成岩，变质作用使固态岩石的矿物或结构在温压条件下改变。若出现熔融和冷却，需分析岩浆活动。
+
+【教材来源】人民教育出版社·普通高中教科书《高中地理选择性必修1《自然地理基础》》第 22–23 页（印刷页码）
+https://www.jiaocaixiazai.com/read/373d48bd-c1b4-4edd-b148-628713692ba3/27.html','<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 580 296" width="580" height="296" role="img" aria-label="地理要素传导链">
+    <rect width="580" height="296" rx="10" fill="#f3f8f9"/>
+    <rect x="28" y="12" width="524" height="49" rx="8" fill="#ffffff" stroke="#2f6872"/>
+      <text x="290" y="42" text-anchor="middle" font-size="15" font-family="sans-serif" fill="#123c45">剖面记录</text>
+      <path d="M290 64v12m-5-5 5 5 5-5" stroke="#ad491b" stroke-width="2" fill="none"/><rect x="28" y="80" width="524" height="49" rx="8" fill="#ffffff" stroke="#2f6872"/>
+      <text x="290" y="110" text-anchor="middle" font-size="15" font-family="sans-serif" fill="#123c45">花岗岩体切穿石灰岩层</text>
+      <path d="M290 132v12m-5-5 5 5 5-5" stroke="#ad491b" stroke-width="2" fill="none"/><rect x="28" y="148" width="524" height="49" rx="8" fill="#ffffff" stroke="#2f6872"/>
+      <text x="290" y="178" text-anchor="middle" font-size="15" font-family="sans-serif" fill="#123c45">两者之间存在大理岩接触带</text>
+      <path d="M290 200v12m-5-5 5 5 5-5" stroke="#ad491b" stroke-width="2" fill="none"/><rect x="28" y="216" width="524" height="49" rx="8" fill="#ffffff" stroke="#2f6872"/>
+      <text x="290" y="246" text-anchor="middle" font-size="15" font-family="sans-serif" fill="#123c45">砾石层同时含两类岩块</text>
+      
+  </svg>','高中考点过关手册原创练习','fp_8ace8bbc68941c38','某地层剖面显示灰色花岗岩体切穿一套石灰岩层接触带石灰岩已成为大理岩晚期河谷中的砾石层同时含两类岩块覆盖在接触带上对图中关系的判断正确的是','approved'
+WHERE EXISTS (SELECT 1 FROM manual_nodes n WHERE n.stage='senior' AND n.subject_key='geo'
+  AND n.node_id='senior_geo_c16_i3' AND NOT EXISTS (SELECT 1 FROM manual_nodes child
+    WHERE child.stage = n.stage AND child.subject_key = n.subject_key AND child.parent_id = n.node_id) AND NOT (n.subject_key = 'en' AND (n.node_id GLOB 'senior_en_c26*' OR n.title LIKE '%听力%')))
+AND (SELECT COUNT(*) FROM question_bank q WHERE q.stage='senior' AND q.subject_key='geo'
+  AND q.manual_node_id='senior_geo_c16_i3' AND COALESCE(q.review_status,'unreviewed') NOT IN ('discarded','invalid_incomplete','invalid_listening','rejected')
+    AND (q.subject_key <> 'politics' OR q.review_status = 'approved')
+    AND length(trim(COALESCE(q.stem_text,''), char(9)||char(10)||char(13)||' ')) > 0 AND length(trim(COALESCE(q.answer_text,''), char(9)||char(10)||char(13)||' ')) > 0 AND length(trim(COALESCE(q.analysis_text,''), char(9)||char(10)||char(13)||' ')) > 0
+    AND NOT (q.subject_key = 'en' AND (q.question_type LIKE '%听力%' OR lower(q.question_type) LIKE '%listening%'
+    OR COALESCE(q.manual_node_id,'') GLOB 'senior_en_c26*'
+    OR length(trim(COALESCE(q.listening_audio_url,''), char(9)||char(10)||char(13)||' ')) > 0 OR length(trim(COALESCE(q.listening_script,''), char(9)||char(10)||char(13)||' ')) > 0))) < 10
+AND NOT EXISTS (SELECT 1 FROM question_bank q WHERE q.stage='senior' AND q.subject_key='geo'
+  AND (q.text_hash='fp_8ace8bbc68941c38' OR trim(q.stem_text)='某地层剖面显示，灰色花岗岩体切穿一套石灰岩层，接触带石灰岩已成为大理岩。晚期河谷中的砾石层同时含两类岩块，覆盖在接触带上。对图中关系的判断正确的是（　　）'));
+
+INSERT OR IGNORE INTO question_bank (q_id,stage,subject_key,manual_node_id,difficulty,question_type,stem_text,options_json,answer_text,analysis_text,diagram_svg,source_file_name,text_hash,semantic_sig,review_status)
+SELECT 'min10_bf_senior_geography_senior_geo_c17_i1_343437870044882897','senior','geo','senior_geo_c17_i1','基础','选择','某站3小时观测示例如图。14时气温22℃、气压1007百帕、偏南风。16时短暂降雨并转偏北风。17时气温12℃、气压1014百帕、雨停。区域天气图另显示北方冷空气正南下。最合理的解释是（　　）','["A. 冷锋过境，测站由较暖气团环境转为冷气团控制","B. 暖锋过境，暖空气在17时已接替冷空气","C. 准静止锋长期停留造成连续多日降水","D. 仅因当日夜间地面辐射降温而出现这些变化"]','A','【区域定位与空间尺度】材料为北半球某地面站在一个天气尺度内的连续记录。对同一测站按时间比较，可观察天气系统通过所带来的局地变化。
+
+【图文信息解码（审题破局点）】气温下降10℃、气压上升7百帕，与风向偏北的变化应合并使用。区域图交代冷空气主动运动方向，给出辨别锋面性质的独立证据。
+
+【地理过程与因果链推演（综合思维）】冷空气主动南下 → 暖空气在锋面附近被迫抬升 → 短时降雨伴随风向改变 → 冷气团过境后控制测站。偏南风和较高气温表明过境前相对暖。冷空气向南推进使暖空气在交界面附近被抬升，出现降水条件。过境后降温、升压及偏北风持续，与冷气团抵达一致。
+
+【选项逐一诊断与命题陷阱拆解】
+A项｜正确依据｜「冷锋过境，测站由较暖气团环境转为冷气团控制」冷空气主动南下、过境性降雨及显著降温升压形成一致证据。
+B项｜错判主动气团｜「暖锋过境，暖空气在17时已接替冷空气」材料提供冷空气主动南下，测站在后期降温且偏北风，与暖气团接替的解释不符。
+C项｜错用时间尺度｜「准静止锋长期停留造成连续多日降水」时间记录仅跨3小时，且雨已停止，运动空间线索说明锋面发生了通过。
+D项｜只用一个变量｜「仅因当日夜间地面辐射降温而出现这些变化」测站变化发生于下午，并有冷空气南下、风向转变和明显升压。夜间辐射降温无法同时说明所列现象。
+
+【人教版高中地理教材溯源】高中地理选择性必修1《自然地理基础》 第三章第一节 常见天气系统 P42–44（印刷页码）。常见锋面包括冷锋、暖锋和准静止锋。冷锋通过时常伴云雨及风向转变，过境后在冷气团控制下气温下降、气压上升。
+https://www.jiaocaixiazai.com/read/373d48bd-c1b4-4edd-b148-628713692ba3/47.html
+
+【高考名师延展与思维升华】锋面通过的判断按先核对过境前后气温和气压，再核对风向与天气图的次序进行。若材料另给海拔站列，应把不同地点的比较放在相同时间。
+
+【相关知识点】【第一节常见天气系统】知识1 锋与天气。单一时刻的降雨既可能来自锋面，也可能由局地对流等过程引发。要把气压、气温、风向和降水的顺序性证据合在一起分析。
+
+【教材来源】人民教育出版社·普通高中教科书《高中地理选择性必修1《自然地理基础》》第 42–44 页（印刷页码）
+https://www.jiaocaixiazai.com/read/373d48bd-c1b4-4edd-b148-628713692ba3/47.html','<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 580 228" width="580" height="228" role="img" aria-label="地理要素传导链">
+    <rect width="580" height="228" rx="10" fill="#f3f8f9"/>
+    <rect x="28" y="12" width="524" height="49" rx="8" fill="#ffffff" stroke="#2f6872"/>
+      <text x="290" y="42" text-anchor="middle" font-size="15" font-family="sans-serif" fill="#123c45">14时　22℃｜1007百帕｜偏南风</text>
+      <path d="M290 64v12m-5-5 5 5 5-5" stroke="#ad491b" stroke-width="2" fill="none"/><rect x="28" y="80" width="524" height="49" rx="8" fill="#ffffff" stroke="#2f6872"/>
+      <text x="290" y="110" text-anchor="middle" font-size="15" font-family="sans-serif" fill="#123c45">16时　短时降雨｜转偏北风</text>
+      <path d="M290 132v12m-5-5 5 5 5-5" stroke="#ad491b" stroke-width="2" fill="none"/><rect x="28" y="148" width="524" height="49" rx="8" fill="#ffffff" stroke="#2f6872"/>
+      <text x="290" y="178" text-anchor="middle" font-size="15" font-family="sans-serif" fill="#123c45">17时　12℃｜1014百帕｜雨停</text>
+      
+  </svg>','高中考点过关手册原创练习','fp_a76acf33f973a935','某站#小时观测示例如图#时气温#℃气压#百帕偏南风#时短暂降雨并转偏北风#时气温#℃气压#百帕雨停区域天气图另显示北方冷空气正南下最合理的解释是','approved'
+WHERE EXISTS (SELECT 1 FROM manual_nodes n WHERE n.stage='senior' AND n.subject_key='geo'
+  AND n.node_id='senior_geo_c17_i1' AND NOT EXISTS (SELECT 1 FROM manual_nodes child
+    WHERE child.stage = n.stage AND child.subject_key = n.subject_key AND child.parent_id = n.node_id) AND NOT (n.subject_key = 'en' AND (n.node_id GLOB 'senior_en_c26*' OR n.title LIKE '%听力%')))
+AND (SELECT COUNT(*) FROM question_bank q WHERE q.stage='senior' AND q.subject_key='geo'
+  AND q.manual_node_id='senior_geo_c17_i1' AND COALESCE(q.review_status,'unreviewed') NOT IN ('discarded','invalid_incomplete','invalid_listening','rejected')
+    AND (q.subject_key <> 'politics' OR q.review_status = 'approved')
+    AND length(trim(COALESCE(q.stem_text,''), char(9)||char(10)||char(13)||' ')) > 0 AND length(trim(COALESCE(q.answer_text,''), char(9)||char(10)||char(13)||' ')) > 0 AND length(trim(COALESCE(q.analysis_text,''), char(9)||char(10)||char(13)||' ')) > 0
+    AND NOT (q.subject_key = 'en' AND (q.question_type LIKE '%听力%' OR lower(q.question_type) LIKE '%listening%'
+    OR COALESCE(q.manual_node_id,'') GLOB 'senior_en_c26*'
+    OR length(trim(COALESCE(q.listening_audio_url,''), char(9)||char(10)||char(13)||' ')) > 0 OR length(trim(COALESCE(q.listening_script,''), char(9)||char(10)||char(13)||' ')) > 0))) < 10
+AND NOT EXISTS (SELECT 1 FROM question_bank q WHERE q.stage='senior' AND q.subject_key='geo'
+  AND (q.text_hash='fp_a76acf33f973a935' OR trim(q.stem_text)='某站3小时观测示例如图。14时气温22℃、气压1007百帕、偏南风。16时短暂降雨并转偏北风。17时气温12℃、气压1014百帕、雨停。区域天气图另显示北方冷空气正南下。最合理的解释是（　　）'));

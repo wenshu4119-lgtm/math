@@ -1,0 +1,752 @@
+[
+  {
+    "node_id": "senior_en_c35_i3",
+    "category": "话题词根",
+    "title": "生态环保与绿色出行 · 循环词族",
+    "plain_definition": "把东西用一遍再回来，cycle 这条词根线就能串起循环和回收。",
+    "textbook_ref": "人教版英语选择性必修第三册第25页 Unit 3 Environmental Protection（课例）",
+    "formula_or_template": "cycl-（循环）→ cycle v./n. 循环 → recycle v. 回收利用 → {recycling n. 回收利用 ｜ recyclable adj. 可回收的}。例：The school provides bins for recyclable materials.",
+    "trap_comparison": [
+      {
+        "trap": "把 recyclable 和 recycled 混用",
+        "correct": "recyclable 指还能回收，recycled 指已回收或由回收材料制成。"
+      }
+    ],
+    "source_url": "https://r1-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/671e59b0-608f-49c6-8f23-e076decf27e2.pkg/pdf.pdf#page=32"
+  },
+  {
+    "node_id": "senior_en_c35_i3",
+    "category": "话题词根",
+    "title": "野生动物保护与生物多样性 · 多样词族",
+    "plain_definition": "同一片草地里有更多不同物种，就是多样性。diverse 词族可以写这种差异。",
+    "textbook_ref": "人教版英语必修第二册第16–17页 Unit 2 A Day in the Clouds（课例）",
+    "formula_or_template": "divers-（多样）→ {diverse adj. 多样的 ｜ diversify v. 使多样化 ｜ diversity n. 多样性 → biodiversity n. 生物多样性}。例：A diverse habitat supports many species.",
+    "trap_comparison": [
+      {
+        "trap": "把 biodiversity 和人口数量当一回事",
+        "correct": "物种多样性涉及种类丰富度等，种群数量增加未必意味着多样性提高。"
+      }
+    ],
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/144425f4-87a0-4a3a-82b7-ea7be112856c.pkg/pdf.pdf#page=23"
+  },
+  {
+    "node_id": "senior_en_c35_i3",
+    "category": "话题词根",
+    "title": "气候变化与海洋科普 · 排放词族",
+    "plain_definition": "emission 讲被排放的东西或排放这件事，用词性决定句子里怎么放。",
+    "textbook_ref": "人教版英语选择性必修第三册第26–27页 Unit 3 Climate Change Requires the World's Attention（课例）",
+    "formula_or_template": "e-（向外）＋ -mit-/-miss-（送出）→ {emit v. 排放 → emitter n. 排放者 ｜ emission n. 排放 → low-emission adj. 低排放的}。例：Ships emit greenhouse gases; we can reduce their emissions.",
+    "trap_comparison": [
+      {
+        "trap": "写 Ships emission greenhouse gases.",
+        "correct": "谓语用 emit；名词作宾语时写 reduce emissions，排放者可用 emitter。"
+      }
+    ],
+    "source_url": "https://r1-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/671e59b0-608f-49c6-8f23-e076decf27e2.pkg/pdf.pdf#page=33"
+  },
+  {
+    "node_id": "senior_en_c35_i3",
+    "category": "话题词根",
+    "title": "科技创新与数字媒介 · 联接词族",
+    "plain_definition": "connect 就是接上线，从把设备连上网到重新接通，都能顺着这一族记。",
+    "textbook_ref": "人教版英语选择性必修第一册第14页 Unit 2 Smart Homes to Make Life Easier（课例）",
+    "formula_or_template": "connect v. 连接 → {connection n. 连接 ｜ disconnect v. 断开 ｜ reconnect v. 重新接通}。例：Reconnect the device to the network.",
+    "trap_comparison": [
+      {
+        "trap": "把 connect the device with the network 当本卡默认搭配",
+        "correct": "描述接入网络用 connect the device to the network；connect A with B 常强调两者有关联。"
+      }
+    ],
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/ec1adf40-7bf0-48a4-9902-89162f59277d.pkg/pdf.pdf#page=21"
+  },
+  {
+    "node_id": "senior_en_c35_i3",
+    "category": "话题词根",
+    "title": "航天探索与基础科研 · 传输词族",
+    "plain_definition": "把数据从探测器送回地球，动作、过程和设备可以记成一家。",
+    "textbook_ref": "人教版英语必修第三册第40–41页 Unit 4 Space: The Final Frontier（课例）",
+    "formula_or_template": "trans-（跨越）＋ -mit-/-miss-（送）→ {transmit v. 传输 → transmitter n. 发射器、transmitted 过去式/分词 ｜ transmission n. 传输}。例：The probe transmits images to Earth.",
+    "trap_comparison": [
+      {
+        "trap": "写 transmited 或 transmision",
+        "correct": "过去式、过去分词写 transmitted；名词写 transmission。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/bf54b36f-4c75-4c91-8b9c-53ce15e4f903.pkg/pdf.pdf#page=47"
+  },
+  {
+    "node_id": "senior_en_c35_i3",
+    "category": "话题词根",
+    "title": "文化艺术与人文传承 · 表现词族",
+    "plain_definition": "画面会把看不见的想法表达出来，express 一家就能写谁表达了什么、怎么表达。",
+    "textbook_ref": "人教版英语选择性必修第三册第2–3页 Unit 1 A Short History of Western Painting（课例）",
+    "formula_or_template": "express v. 表达 → {expression n. 表达 ｜ expressive adj. 富有表现力的 → expressively adv. 富有表现力地}。例：The painter used bold lines to express grief.",
+    "trap_comparison": [
+      {
+        "trap": "用 an expression painting 表示有表现力的画",
+        "correct": "用 an expressive painting；expression 当名词可用 the expression of grief。"
+      }
+    ],
+    "source_url": "https://r1-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/671e59b0-608f-49c6-8f23-e076decf27e2.pkg/pdf.pdf#page=9"
+  },
+  {
+    "node_id": "senior_en_c35_i3",
+    "category": "话题词根",
+    "title": "历史考古与文明互鉴 · 出土词族",
+    "plain_definition": "考古里的 excavation 是发掘过程，动作和现场可以顺着同一词干记。",
+    "textbook_ref": "人教版英语必修第二册第4–5页 Unit 1 From Problems to Solutions（课例）",
+    "formula_or_template": "excavate v. 发掘 → {excavation n. 发掘、发掘现场 ｜ excavator n. 挖掘者、挖掘机 ｜ excavated 过去式/分词}。例：Archaeologists excavated the site and documented each layer.",
+    "trap_comparison": [
+      {
+        "trap": "写 They excavation the site.",
+        "correct": "谓语用 excavated；名词句型可写 The excavation revealed a wall."
+      }
+    ],
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/144425f4-87a0-4a3a-82b7-ea7be112856c.pkg/pdf.pdf#page=11"
+  },
+  {
+    "node_id": "senior_en_c35_i3",
+    "category": "话题词根",
+    "title": "校园生活与成长蜕变 · 适应词族",
+    "plain_definition": "从换班到进入新的训练节奏，adapt 写的是怎么适应变化。",
+    "textbook_ref": "人教版英语必修第一册第14–15页 Unit 1 The Freshman Challenge（课例）",
+    "formula_or_template": "adapt v. 适应、改编 → {adaptation n. 适应、改编作品 ｜ adaptable adj. 能适应的}。例：It took me a week to adapt to the new timetable.",
+    "trap_comparison": [
+      {
+        "trap": "把 adapt to 当不定式写 adapt to follow this schedule",
+        "correct": "表达“适应某事”时 to 是介词，如 adapt to following a new schedule；adapt A to suit B 是另一结构。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/8e62f140-1990-411e-8831-59a69bb53c1d.pkg/pdf.pdf#page=21"
+  },
+  {
+    "node_id": "senior_en_c35_i3",
+    "category": "话题词根",
+    "title": "职业规划与终身学习 · 胜任词族",
+    "plain_definition": "能把任务做妥当叫胜任；形容人和形容能力时要换词性。",
+    "textbook_ref": "人教版英语选择性必修第二册第14–15页 Unit 2 Welcome, Xie Lei!（课例）",
+    "formula_or_template": "competent adj. 胜任的 → {competence n. 胜任力 ｜ competently adv. 熟练地 ｜ incompetent adj. 不胜任的}。例：She became competent at managing projects.",
+    "trap_comparison": [
+      {
+        "trap": "把 competent 和 competitive 都解成“有竞争力”",
+        "correct": "competent 表有能力胜任；competitive 才可表示有竞争力。"
+      }
+    ],
+    "source_url": "https://r1-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/0d537335-d02c-4774-85e2-7554c86fea7e.pkg/pdf.pdf#page=21"
+  },
+  {
+    "node_id": "senior_en_c35_i3",
+    "category": "话题词根",
+    "title": "身心健康与平衡生活 · 恢复词族",
+    "plain_definition": "生病、受伤或精神消耗后逐步恢复，英文可用 recover 一家说明变化。",
+    "textbook_ref": "人教版英语选择性必修第三册第14–15页 Unit 2 Habits for a Healthy Lifestyle（课例）",
+    "formula_or_template": "recover v. 恢复 → {recovery n. 恢复、恢复期 ｜ recoverable adj. 能恢复的}。例：Gentle exercise helped him recover from a minor injury.",
+    "trap_comparison": [
+      {
+        "trap": "写 recover of a cold",
+        "correct": "recover from an illness 或 make a full recovery；介词用 from。"
+      }
+    ],
+    "source_url": "https://r1-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/671e59b0-608f-49c6-8f23-e076decf27e2.pkg/pdf.pdf#page=21"
+  },
+  {
+    "node_id": "senior_en_c35_i3",
+    "category": "话题词根",
+    "title": "情绪认知与积极心态 · 坚持词族",
+    "plain_definition": "困难没马上解决，还是一点点往前做，就能用 persevere 这组词写坚持。",
+    "textbook_ref": "人教版英语选择性必修第三册第38–39页 Unit 4 A Successful Failure（课例）",
+    "formula_or_template": "persevere v. 坚持 → {perseverance n. 毅力 ｜ persevering adj. 坚持不懈的}。例：They persevered with the plan despite setbacks.",
+    "trap_comparison": [
+      {
+        "trap": "写 She showed great persevere.",
+        "correct": "show 的宾语用名词 perseverance；作谓语可写 She persevered."
+      }
+    ],
+    "source_url": "https://r1-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/671e59b0-608f-49c6-8f23-e076decf27e2.pkg/pdf.pdf#page=45"
+  },
+  {
+    "node_id": "senior_en_c35_i3",
+    "category": "话题词根",
+    "title": "社区温情与志愿公益 · 捐助词族",
+    "plain_definition": "donate 一家能分别说明捐的人、捐的事，以及把什么给了谁。",
+    "textbook_ref": "人教版英语必修第三册第16–17页 Unit 2 Mother of Ten Thousand Babies（课例）",
+    "formula_or_template": "don-（给）→ {donate v. 捐赠 → donation n. 捐赠、捐赠物 ｜ donor n. 捐赠者}。例：Families donated books to the community centre.",
+    "trap_comparison": [
+      {
+        "trap": "写 donate the centre some books",
+        "correct": "用 donate books to the centre；强调捐赠可写 make a donation to the centre。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/bf54b36f-4c75-4c91-8b9c-53ce15e4f903.pkg/pdf.pdf#page=23"
+  },
+  {
+    "node_id": "senior_en_c35_i3",
+    "category": "话题词根",
+    "title": "家庭亲情与沟通和解 · 谅解词族",
+    "plain_definition": "原谅是愿意放下责怪；forgive 的过去式和派生词能一起记。",
+    "textbook_ref": "人教版英语必修第一册第18–19页 Unit 1 A Letter of Advice（课例）",
+    "formula_or_template": "forgive v. 原谅 → {forgave 过去式、forgiven 过去分词 ｜ forgiveness n. 原谅 ｜ forgiving adj. 宽容的}。例：She forgave him for losing the ticket.",
+    "trap_comparison": [
+      {
+        "trap": "写 forgive him to lose the ticket",
+        "correct": "用 forgive sb. for doing sth.；forgiveness 常可搭配 ask for。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/8e62f140-1990-411e-8831-59a69bb53c1d.pkg/pdf.pdf#page=25"
+  },
+  {
+    "node_id": "senior_en_c35_i3",
+    "category": "话题词根",
+    "title": "媒介素养与数字断舍离 · 核验词族",
+    "plain_definition": "看到转发消息，先找证据确认真假，verify 这一组就是核验用语。",
+    "textbook_ref": "人教版英语必修第二册第32–33页 Unit 3 Online Safety（课例）",
+    "formula_or_template": "verify v. 核实 → {verification n. 核验 ｜ verifiable adj. 可核验的 ｜ verified 过去分词 → unverified adj. 尚未核实的}。例：Check the original source before sharing unverified claims.",
+    "trap_comparison": [
+      {
+        "trap": "把 unverified 等同 false",
+        "correct": "unverified 只说没完成证据核验；false 断定内容不实。"
+      }
+    ],
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/144425f4-87a0-4a3a-82b7-ea7be112856c.pkg/pdf.pdf#page=39"
+  },
+  {
+    "node_id": "senior_en_c35_i3",
+    "category": "话题词根",
+    "title": "乡村振兴与生态文旅 · 栽培词族",
+    "plain_definition": "cultivate 像把种子慢慢养大，既能写种植，也能写培养技能或兴趣。",
+    "textbook_ref": "人教版英语选择性必修第一册第50–51页 Unit 5 A Pioneer for All People（课例）",
+    "formula_or_template": "cultivate v. 培育 → {cultivation n. 栽培、培养 ｜ cultivator n. 栽培者、耕作工具}。例：Farmers cultivate local varieties on these terraces.",
+    "trap_comparison": [
+      {
+        "trap": "写 Farmers cultivation crops.",
+        "correct": "主语后作谓语用 cultivate；名词短语可写 the cultivation of rice。"
+      }
+    ],
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/ec1adf40-7bf0-48a4-9902-89162f59277d.pkg/pdf.pdf#page=57"
+  },
+  {
+    "node_id": "senior_en_c35_i3",
+    "category": "话题词根",
+    "title": "体育精神与团队协作 · 协作词族",
+    "plain_definition": "球队配合，是每人做自己的事又朝同一目标使劲，co- 帮你记住“一起”。",
+    "textbook_ref": "人教版英语必修第一册第38–39页 Unit 3 Living Legends（课例）",
+    "formula_or_template": "co-（共同）＋ operate（运作）→ cooperate v. 合作 → {cooperation n. 合作 ｜ cooperative adj. 合作的、愿意合作的}。例：The players cooperated with one another to defend the goal.",
+    "trap_comparison": [
+      {
+        "trap": "把 cooperate the coach 当及物结构",
+        "correct": "写 cooperate with the coach；写各人合作的事项可用 cooperate on the project。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/8e62f140-1990-411e-8831-59a69bb53c1d.pkg/pdf.pdf#page=45"
+  },
+  {
+    "node_id": "senior_en_c30_i2",
+    "category": "语法填空",
+    "title": "语法填空词性转换口诀",
+    "plain_definition": "先看空格在句子里做什么工作，再决定用提示词的哪种形式。",
+    "textbook_ref": "人教版英语必修第一册第16页 Unit 1 Discovering Useful Structures（课例）",
+    "formula_or_template": "“名词前找形，修动形找副，介冠后查名，系动后看表；缺谓补时态，有谓查非谓。”例：a smooth transition 与 move smoothly；冠词后仍须找句中名词中心。",
+    "trap_comparison": [
+      {
+        "trap": "看见 the 就把下一格变名词",
+        "correct": "the quick response 中 response 已是中心词，quick 要修饰它。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/8e62f140-1990-411e-8831-59a69bb53c1d.pkg/pdf.pdf#page=23"
+  },
+  {
+    "node_id": "senior_en_c30_i2",
+    "category": "语法填空",
+    "title": "形容词变名词的词尾路标",
+    "plain_definition": "句子缺“什么东西或状态”时，常要把描述性质的形容词换成名词。",
+    "textbook_ref": "人教版英语必修第一册第16页 Unit 1 Discovering Useful Structures（课例）",
+    "formula_or_template": "先确认空位当主语或宾语，再查词形：active → activity；possible → possibility；kind → kindness。最后核可数与单复数。",
+    "trap_comparison": [
+      {
+        "trap": "机械地给所有形容词加 -ness",
+        "correct": "根据词族背常用词形，如 safe → safety；根据上下文决定数。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/8e62f140-1990-411e-8831-59a69bb53c1d.pkg/pdf.pdf#page=23"
+  },
+  {
+    "node_id": "senior_en_c30_i2",
+    "category": "语法填空",
+    "title": "副词修饰谁就跟谁查",
+    "plain_definition": "副词常给动作、形容词或整句加说明，比如“轻轻地”“极其”“幸好”。",
+    "textbook_ref": "人教版英语必修第一册第16页 Unit 1 Discovering Useful Structures（课例）",
+    "formula_or_template": "先问空格说明的是动作方式、程度还是整句语气，再选 quietly、extremely、fortunately 等。",
+    "trap_comparison": [
+      {
+        "trap": "系动词后看见 feel 就填副词 happily",
+        "correct": "feel happy 表主语感到开心；reply happily 中 happily 才修饰动作。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/8e62f140-1990-411e-8831-59a69bb53c1d.pkg/pdf.pdf#page=23"
+  },
+  {
+    "node_id": "senior_en_c30_i2",
+    "category": "语法填空",
+    "title": "原词加前缀辨积极和否定",
+    "plain_definition": "词性对了，还要看意思朝哪边，例如 possible 是能做，impossible 是办不到。",
+    "textbook_ref": "人教版英语必修第一册第16页 Unit 1 Discovering Useful Structures（课例）",
+    "formula_or_template": "定空位词性→找转折、结果和否定线索→查成对词形：regular/irregular、legal/illegal、honest/dishonest。",
+    "trap_comparison": [
+      {
+        "trap": "看见 unexpected 就再加 not 以强调意外",
+        "correct": "先确认句子是否真要双重否定；通常直接用 unexpected。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/8e62f140-1990-411e-8831-59a69bb53c1d.pkg/pdf.pdf#page=23"
+  },
+  {
+    "node_id": "senior_en_c30_i3",
+    "category": "语法填空",
+    "title": "无提示词先查冠词和介词",
+    "plain_definition": "空里没有提示词，就从句子缺的连接件入手，常见是冠词、介词或连接词。",
+    "textbook_ref": "人教版英语必修第一册第6页 Welcome Unit Discovering Useful Structures（课例）",
+    "formula_or_template": "先划句子主干；名词短语缺限定时查 a/an/the 或其他限定词；固定搭配和时间地点关系查介词。",
+    "trap_comparison": [
+      {
+        "trap": "单凭空后第一个字母判 a/an",
+        "correct": "先听紧跟词的起始音：a useful guide，an honest answer。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/8e62f140-1990-411e-8831-59a69bb53c1d.pkg/pdf.pdf#page=13"
+  },
+  {
+    "node_id": "senior_en_c30_i2",
+    "category": "语法填空",
+    "title": "主谓一致看核心名词",
+    "plain_definition": "主语后修饰语再长，谓语也要跟真正的主语中心词搭配。",
+    "textbook_ref": "人教版英语必修第一册第6页 Welcome Unit Discovering Useful Structures（课例）",
+    "formula_or_template": "划主干→暂时括掉 of 短语或插入语→用中心词判单复数；The list of names is on the wall.",
+    "trap_comparison": [
+      {
+        "trap": "让最靠近动词的 names 决定 is/are",
+        "correct": "中心词是单数 list；遇 either…or… 等结构另按实际一致规则判断。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/8e62f140-1990-411e-8831-59a69bb53c1d.pkg/pdf.pdf#page=13"
+  },
+  {
+    "node_id": "senior_en_c30_i2",
+    "category": "语法填空",
+    "title": "谓语时态三钟读法",
+    "plain_definition": "填时态先问讲的是哪段时间，再问动作是否在进行、已经结束或已安排。",
+    "textbook_ref": "人教版英语必修第一册第28页 Unit 2 Discovering Useful Structures（课例）",
+    "formula_or_template": "圈时间线索→以语篇的参照时间定时态→看主动/被动和主谓一致；We are meeting at the station tomorrow 表已安排。",
+    "trap_comparison": [
+      {
+        "trap": "见 tomorrow 一律用 will",
+        "correct": "上下文若给出已定安排，可用进行时表将来。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/8e62f140-1990-411e-8831-59a69bb53c1d.pkg/pdf.pdf#page=35"
+  },
+  {
+    "node_id": "senior_en_c30_i2",
+    "category": "语法填空",
+    "title": "被动语态用施受试读",
+    "plain_definition": "主语如果正被别人处理，就像镜头拍到接收动作的一方。",
+    "textbook_ref": "人教版英语必修第二册第18页 Unit 2 Discovering Useful Structures（课例）",
+    "formula_or_template": "先问是否需要谓语，再看主语与动作关系；现在正在受影响用 am/is/are being done：The fence is being repaired.",
+    "trap_comparison": [
+      {
+        "trap": "把 is repairing 当“正在被修理”",
+        "correct": "主语 fence 承受 repair，需 is being repaired；维修者作主语才能用主动。"
+      }
+    ],
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/144425f4-87a0-4a3a-82b7-ea7be112856c.pkg/pdf.pdf#page=25"
+  },
+  {
+    "node_id": "senior_en_c30_i2",
+    "category": "语法填空",
+    "title": "完成时被动按两层组装",
+    "plain_definition": "动作已经发生并与现在有关，又是落到主语身上，就要把完成和被动合在一起。",
+    "textbook_ref": "人教版英语必修第二册第30页 Unit 3 Discovering Useful Structures（课例）",
+    "formula_or_template": "先定 has/have→加 been→加过去分词；The tickets have already been printed.",
+    "trap_comparison": [
+      {
+        "trap": "写 have already printed 而不说明谁印",
+        "correct": "tickets 是被印的对象，保留 been 表被动。"
+      }
+    ],
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/144425f4-87a0-4a3a-82b7-ea7be112856c.pkg/pdf.pdf#page=37"
+  },
+  {
+    "node_id": "senior_en_c30_i2",
+    "category": "语法填空",
+    "title": "非谓语用关系挑三种形",
+    "plain_definition": "一句有了谓语，另一处动作用什么形，要看作用和与相关名词的关系。",
+    "textbook_ref": "人教版英语必修第三册第18页 Unit 2 Discovering Useful Structures（课例）",
+    "formula_or_template": "先核句子边界，再给非谓语找逻辑主语：主动的伴随常用 doing，承受常用 done；目的常用 to do。",
+    "trap_comparison": [
+      {
+        "trap": "按中文“已经”就无条件选 done",
+        "correct": "done 常体现被动或某些完成状态；主动先于主句的动作可用 having done。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/bf54b36f-4c75-4c91-8b9c-53ce15e4f903.pkg/pdf.pdf#page=25"
+  },
+  {
+    "node_id": "senior_en_c30_i2",
+    "category": "语法填空",
+    "title": "目的状语用不定式查谁要做",
+    "plain_definition": "“为了去做”常用 to do，连到一个能够去做它的主体。",
+    "textbook_ref": "人教版英语必修第三册第42页 Unit 4 Discovering Useful Structures（课例）",
+    "formula_or_template": "把 to do 换成 in order to do 试读，再查执行者；To learn the routine, Mia watched the rehearsal twice.",
+    "trap_comparison": [
+      {
+        "trap": "写 To finish the poster, the colours were changed.",
+        "correct": "行动者应作主句主语，例如 To finish the poster, the students changed the colours."
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/bf54b36f-4c75-4c91-8b9c-53ce15e4f903.pkg/pdf.pdf#page=49"
+  },
+  {
+    "node_id": "senior_en_c30_i3",
+    "category": "语法填空",
+    "title": "定语从句看从句少哪块",
+    "plain_definition": "从句在给前面的名词加说明；选词要问小句里少的是谁、什么还是地点时间。",
+    "textbook_ref": "人教版英语必修第二册第6页 Unit 1 Discovering Useful Structures（课例）",
+    "formula_or_template": "圈先行词→拆从句→缺主宾再选关系代词，主干齐且缺时间地点等再考虑关系副词。",
+    "trap_comparison": [
+      {
+        "trap": "先行词是 place 就机械填 where",
+        "correct": "the place that we visited 缺 visit 的宾语；the place where we met 缺地点状语。"
+      }
+    ],
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/144425f4-87a0-4a3a-82b7-ea7be112856c.pkg/pdf.pdf#page=13"
+  },
+  {
+    "node_id": "senior_en_c30_i3",
+    "category": "语法填空",
+    "title": "逗号后补说明的非限定从句",
+    "plain_definition": "已经说清是谁或是什么，逗号后的短句只是补一条信息。",
+    "textbook_ref": "人教版英语选择性必修第一册第5页 Unit 1 Discover Useful Structures（课例）",
+    "formula_or_template": "确认先行项明确→用 who/which 等且保留关系词；which 还可指前面整个主句的事实。",
+    "trap_comparison": [
+      {
+        "trap": "写 My aunt, that teaches art, lives nearby.",
+        "correct": "非限定定语从句不用 that，写 My aunt, who teaches art, lives nearby."
+      }
+    ],
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/ec1adf40-7bf0-48a4-9902-89162f59277d.pkg/pdf.pdf#page=12"
+  },
+  {
+    "node_id": "senior_en_c30_i3",
+    "category": "语法填空",
+    "title": "名词性从句看内部空位",
+    "plain_definition": "整个小句能当主语、宾语或表语；引导词要看小句里的意思和空缺。",
+    "textbook_ref": "人教版英语选择性必修第二册第17页 Unit 2 Discover Useful Structures（课例）",
+    "formula_or_template": "先划外层句子，再读小句；缺“什么”可用 what，主干完整只需引入事实可用 that，疑问是否可用 whether/if 并核位置。",
+    "trap_comparison": [
+      {
+        "trap": "写 I know that she needs. 来表达“我知道她需要什么”",
+        "correct": "needs 缺宾语，应写 I know what she needs；陈述说法用 I know that she needs help."
+      }
+    ],
+    "source_url": "https://r1-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/0d537335-d02c-4774-85e2-7554c86fea7e.pkg/pdf.pdf#page=24"
+  },
+  {
+    "node_id": "senior_en_c34_i6",
+    "category": "读后续写",
+    "title": "续写两段先反推接力点",
+    "plain_definition": "两段续写像接力，第一段结尾要把故事自然递到第二个段首给定句。",
+    "textbook_ref": "人教版英语必修第三册第20–21页 Unit 2 The Stone in the Road（课例）",
+    "formula_or_template": "圈原文未解决问题→先读两段段首→倒推第一段必须到的状态→第二段解开冲突并回扣原文。",
+    "trap_comparison": [
+      {
+        "trap": "第一段就把全部冲突解决",
+        "correct": "给第二段留下自然动作或关系变化，共用原文的人物动机。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/bf54b36f-4c75-4c91-8b9c-53ce15e4f903.pkg/pdf.pdf#page=27"
+  },
+  {
+    "node_id": "senior_en_c34_i6",
+    "category": "读后续写",
+    "title": "情绪动作句型库 · 紧张",
+    "plain_definition": "紧张可以让读者看见：手发抖、话停住，或迟迟迈不出一步。",
+    "textbook_ref": "人教版英语必修第三册第20–21页 Unit 2 The Stone in the Road（课例）",
+    "formula_or_template": "身体＋动作＋选择：His hands trembled as he unfolded the note. He took a slow breath and stepped forward.",
+    "trap_comparison": [
+      {
+        "trap": "用 tremblingly 重复修饰 trembled",
+        "correct": "用具体对象和后续动作交代紧张，把副词留给有必要的地方。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/bf54b36f-4c75-4c91-8b9c-53ce15e4f903.pkg/pdf.pdf#page=27"
+  },
+  {
+    "node_id": "senior_en_c34_i7",
+    "category": "读后续写",
+    "title": "情绪动作句型库 · 害羞",
+    "plain_definition": "害羞时人的动作可能想藏起来，写目光和手就能表现出来。",
+    "textbook_ref": "人教版英语必修第一册第18–19页 Unit 1 A Letter of Advice（课例）",
+    "formula_or_template": "动作＋短句：Mia dropped her gaze and twisted the corner of her sketchbook. “May I try?” she asked at last.",
+    "trap_comparison": [
+      {
+        "trap": "脸红、流泪、颤抖一股脑堆在同一句",
+        "correct": "挑一个最贴近场景的动作，让人物以一句话或一步行动回应。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/8e62f140-1990-411e-8831-59a69bb53c1d.pkg/pdf.pdf#page=25"
+  },
+  {
+    "node_id": "senior_en_c34_i8",
+    "category": "读后续写",
+    "title": "情绪动作句型库 · 愧疚",
+    "plain_definition": "愧疚写出来应有一个被伤害的人，以及主人公打算怎样补救。",
+    "textbook_ref": "人教版英语必修第一册第18–19页 Unit 1 A Letter of Advice（课例）",
+    "formula_or_template": "停顿＋承认＋补救：Ben put the brush down. “I should have asked,” he said, reaching for a cloth.",
+    "trap_comparison": [
+      {
+        "trap": "只写 He felt guilty. 接着换景",
+        "correct": "让行为对准具体过失，例如放下弄坏作品的工具并亲手补救。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/8e62f140-1990-411e-8831-59a69bb53c1d.pkg/pdf.pdf#page=25"
+  },
+  {
+    "node_id": "senior_en_c34_i11",
+    "category": "读后续写",
+    "title": "情绪动作句型库 · 惊讶",
+    "plain_definition": "惊讶就是眼前事实没按预想发生，写出意外和第一反应即可。",
+    "textbook_ref": "人教版英语必修第三册第20–21页 Unit 2 The Stone in the Road（课例）",
+    "formula_or_template": "先停一下再确认：Anna stopped mid-step and looked back. Had the envelope really been there all along?",
+    "trap_comparison": [
+      {
+        "trap": "每次惊讶都写 couldn't believe her eyes",
+        "correct": "换成视线停住、原动作中断或简短自问，跟场景中的意外事实相接。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/bf54b36f-4c75-4c91-8b9c-53ce15e4f903.pkg/pdf.pdf#page=27"
+  },
+  {
+    "node_id": "senior_en_c34_i9",
+    "category": "读后续写",
+    "title": "情绪动作句型库 · 感激",
+    "plain_definition": "感激是一种回应，写得出对方做过什么，读者才知道为什么感动。",
+    "textbook_ref": "人教版英语必修第三册第20–21页 Unit 2 The Stone in the Road（课例）",
+    "formula_or_template": "动作＋具体感谢：She held the repaired frame with both hands. “Thank you for saving it,” she whispered.",
+    "trap_comparison": [
+      {
+        "trap": "随意升华成 universal love",
+        "correct": "点明帮助者和那件具体的事；用动作如认真接过、收好来承载情绪。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/bf54b36f-4c75-4c91-8b9c-53ce15e4f903.pkg/pdf.pdf#page=27"
+  },
+  {
+    "node_id": "senior_en_c34_i11",
+    "category": "读后续写",
+    "title": "情绪动作句型库 · 松一口气",
+    "plain_definition": "危险过去后，身体从紧绷到放松，就是写释然的好线索。",
+    "textbook_ref": "人教版英语选择性必修第二册第56–57页 Unit 5 Share Your Story About Providing First Aid（课例）",
+    "formula_or_template": "明确风险解除→动作松开：When the door clicked open, he let out a breath and loosened his grip on the railing.",
+    "trap_comparison": [
+      {
+        "trap": "还没交代安全就立刻写释然",
+        "correct": "先补“听见回应、门打开”一类可见信号，再写放松反应。"
+      }
+    ],
+    "source_url": "https://r1-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/0d537335-d02c-4774-85e2-7554c86fea7e.pkg/pdf.pdf#page=63"
+  },
+  {
+    "node_id": "senior_en_c34_i7",
+    "category": "读后续写",
+    "title": "情绪动作句型库 · 决心",
+    "plain_definition": "决心就是从“怕不怕”转到“我先做哪一步”。",
+    "textbook_ref": "人教版英语必修第一册第18–19页 Unit 1 A Letter of Advice（课例）",
+    "formula_or_template": "犹疑＋稳定的小动作：She nearly closed the folder. Then she straightened the drawing and raised her hand.",
+    "trap_comparison": [
+      {
+        "trap": "用 I must succeed 替代行动",
+        "correct": "用一次可见选择显示改变，如交出画稿、再次抬手、主动开口。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/8e62f140-1990-411e-8831-59a69bb53c1d.pkg/pdf.pdf#page=25"
+  },
+  {
+    "node_id": "senior_en_c34_i8",
+    "category": "读后续写",
+    "title": "情绪动作句型库 · 和解",
+    "plain_definition": "和解不是忽然变亲密，往往是先愿意听，再试着一起做件事。",
+    "textbook_ref": "人教版英语必修第一册第18–19页 Unit 1 A Letter of Advice（课例）",
+    "formula_or_template": "放下防备＋复述对方＋共同动作：“I see why you were upset,” Dad said. He moved his chair closer and offered to start again.",
+    "trap_comparison": [
+      {
+        "trap": "前一秒吵架后一秒互诉心声",
+        "correct": "加一个接受信号并回应具体分歧，让关系的变化有台阶。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/8e62f140-1990-411e-8831-59a69bb53c1d.pkg/pdf.pdf#page=25"
+  },
+  {
+    "node_id": "senior_en_c34_i10",
+    "category": "读后续写",
+    "title": "关爱动物情节写克制动作",
+    "plain_definition": "故事有人和动物时，小心地停下、让开、保持距离，也能成为有意义的动作。",
+    "textbook_ref": "人教版英语必修第二册第16–17页 Unit 2 A Day in the Clouds（课例）",
+    "formula_or_template": "看到动物迹象→人物停步观察→做与情境匹配的动作→交代结果。例：We stepped back, giving the bird room to reach the open door.",
+    "trap_comparison": [
+      {
+        "trap": "为煽情让角色突然追赶或抓抱野生动物",
+        "correct": "先让动作符合动物习性和安全距离，再用安静的结果回应故事主题。"
+      }
+    ],
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/144425f4-87a0-4a3a-82b7-ea7be112856c.pkg/pdf.pdf#page=23"
+  },
+  {
+    "node_id": "senior_en_c34_i6",
+    "category": "读后续写",
+    "title": "原文细节回扣靠新用途",
+    "plain_definition": "结尾把原文的小物件或一句话用到新地方，读者会看到故事往前走过一圈。",
+    "textbook_ref": "人教版英语必修第三册第20–21页 Unit 2 The Stone in the Road（课例）",
+    "formula_or_template": "开头登记可回收的物、话或愿望→选和解决办法自然相连的一个→尾段赋予新行动。",
+    "trap_comparison": [
+      {
+        "trap": "复写原文结尾当照应",
+        "correct": "让重复细节在角色改变后产生新作用，例如把笔从藏起变成递给同伴。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/bf54b36f-4c75-4c91-8b9c-53ce15e4f903.pkg/pdf.pdf#page=27"
+  },
+  {
+    "node_id": "senior_en_c34_i6",
+    "category": "读后续写",
+    "title": "续写时态视角交稿前对齐",
+    "plain_definition": "接写别人的故事，镜头交给原来的叙述人，时间也沿着原来的线走。",
+    "textbook_ref": "人教版英语必修第三册第20–21页 Unit 2 The Stone in the Road（课例）",
+    "formula_or_template": "标原文人称、基本时态和人物称呼→通读段首和续句→对直接引语、回忆或一般事实单独核时态。",
+    "trap_comparison": [
+      {
+        "trap": "叙事写到一半从 I 跳到 she，或把所有动词改成过去式",
+        "correct": "叙事视角和主要时间线保持连贯，直接引语随发话时点变化。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/bf54b36f-4c75-4c91-8b9c-53ce15e4f903.pkg/pdf.pdf#page=27"
+  },
+  {
+    "node_id": "senior_en_c27_i1",
+    "category": "阅读",
+    "title": "细节题用题干回找原句",
+    "plain_definition": "细节题像查节目单，查到原句之后还要核对象和限定条件有没有被换掉。",
+    "textbook_ref": "人教版英语必修第二册第52–53页 Unit 5 The Virtual Choir（课例）",
+    "formula_or_template": "圈人名、地点、时间或独特名词→扫描定位→读前后句→接受意思相同的转述。",
+    "trap_comparison": [
+      {
+        "trap": "选与原文重合单词最多的选项",
+        "correct": "逐项比对主体、范围、程度和因果，即使生词相同也可错。"
+      }
+    ],
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/144425f4-87a0-4a3a-82b7-ea7be112856c.pkg/pdf.pdf#page=59"
+  },
+  {
+    "node_id": "senior_en_c27_i2",
+    "category": "阅读",
+    "title": "推断题只多走一步",
+    "plain_definition": "推断不是猜故事，而是用两三处线索走到最稳的一步。",
+    "textbook_ref": "人教版英语必修第三册第16–17页 Unit 2 Mother of Ten Thousand Babies（课例）",
+    "formula_or_template": "圈明确事实→列能同时解释这些事实的简短结论→剔除过度绝对和无证据的动机。",
+    "trap_comparison": [
+      {
+        "trap": "把 possible 读成 certain",
+        "correct": "用文中支持的程度答题，保留 likely、may 等限定。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/bf54b36f-4c75-4c91-8b9c-53ce15e4f903.pkg/pdf.pdf#page=23"
+  },
+  {
+    "node_id": "senior_en_c27_i3",
+    "category": "阅读",
+    "title": "主旨题看每段共同指向",
+    "plain_definition": "找主旨像给五个画面写同一条标题，要能盖住主体和文章主要意思。",
+    "textbook_ref": "人教版英语必修第三册第4–5页 Unit 1 Why Do We Celebrate Festivals?（课例）",
+    "formula_or_template": "写各段“对象＋做什么”→看共同点与转折段→选覆盖全篇且有明确指向的表述。",
+    "trap_comparison": [
+      {
+        "trap": "把一段例子当全文主题",
+        "correct": "用首段、主体段和结尾反查候选主旨能否覆盖重点。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/bf54b36f-4c75-4c91-8b9c-53ce15e4f903.pkg/pdf.pdf#page=11"
+  },
+  {
+    "node_id": "senior_en_c27_i4",
+    "category": "阅读",
+    "title": "猜词题查搭配和局部信号",
+    "plain_definition": "单词不认识时，周围的转折、例子和结果常会帮你猜个八九不离十。",
+    "textbook_ref": "人教版英语必修第一册第50–51页 Unit 4 The Night the Earth Didn't Sleep（课例）",
+    "formula_or_template": "先定词性→圈同义、反义、例证或因果线索→代回候选义并读完整句。",
+    "trap_comparison": [
+      {
+        "trap": "猜到一个常见义立刻选",
+        "correct": "同时核语义范围和后文提示；同一个词在这篇文里可能另有用法。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/8e62f140-1990-411e-8831-59a69bb53c1d.pkg/pdf.pdf#page=57"
+  },
+  {
+    "node_id": "senior_en_c28_i4",
+    "category": "阅读",
+    "title": "七选五用连接词验顺序",
+    "plain_definition": "空句要搭在两头，前句说什么，后句接什么，都得顺。",
+    "textbook_ref": "人教版英语必修第二册第4–5页 Unit 1 From Problems to Solutions（课例）",
+    "formula_or_template": "先定候选句关系（对比、递进、因果等），再核 this、they 等代词的前指，最后读空前后完整三句。",
+    "trap_comparison": [
+      {
+        "trap": "只看到 however 就填进有冲突词的地方",
+        "correct": "对比内容要能一一对应，并核后句沿谁继续展开。"
+      }
+    ],
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/144425f4-87a0-4a3a-82b7-ea7be112856c.pkg/pdf.pdf#page=11"
+  },
+  {
+    "node_id": "senior_en_c34_i2",
+    "category": "应用文",
+    "title": "建议信每条给动作和理由",
+    "plain_definition": "好建议让人看完知道先做哪一步，以及为什么值得做。",
+    "textbook_ref": "人教版英语必修第一册第18–19页 Unit 1 A Letter of Advice（课例）",
+    "formula_or_template": "开头复述对方烦恼；主体用 You could [具体动作], which would [可见好处].；结尾给鼓励或后续沟通。",
+    "trap_comparison": [
+      {
+        "trap": "整篇只写 You should work harder.",
+        "correct": "给可做的小步骤，例如记录一周练习时间，再说明它怎样帮人调整。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/8e62f140-1990-411e-8831-59a69bb53c1d.pkg/pdf.pdf#page=25"
+  },
+  {
+    "node_id": "senior_en_c34_i5",
+    "category": "应用文",
+    "title": "活动报道用事实替换感叹",
+    "plain_definition": "报道要让缺席的人知道活动如何发生，不能全篇只说精彩。",
+    "textbook_ref": "人教版英语必修第二册第8–9页 Unit 1 Promoting Culture Through Digital Images（课例）",
+    "formula_or_template": "首句交代谁、何时、何地做了什么→主体按时序或主题写两点→结尾给可核对的结果或反馈。",
+    "trap_comparison": [
+      {
+        "trap": "直接写 Everyone was greatly inspired.",
+        "correct": "给具体依据，如成员完成了多少作品或哪项后续活动被确定。"
+      }
+    ],
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/144425f4-87a0-4a3a-82b7-ea7be112856c.pkg/pdf.pdf#page=15"
+  },
+  {
+    "node_id": "senior_en_c34_i4",
+    "category": "应用文",
+    "title": "演讲稿让主张可跟做",
+    "plain_definition": "演讲故事给听众听，句子清楚、例子够具体、行动能记住。",
+    "textbook_ref": "人教版英语必修第二册第56–57页 Unit 5 A Speech About the Impact of Music（课例）",
+    "formula_or_template": "问候＋一句主题→一个具体例子→例子支持的看法→和受众有关的行动句及致谢。",
+    "trap_comparison": [
+      {
+        "trap": "只有 Thank you for your attention. 和多段大道理",
+        "correct": "先在结尾叫听众做一件可实现的小事，再致谢。"
+      }
+    ],
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/144425f4-87a0-4a3a-82b7-ea7be112856c.pkg/pdf.pdf#page=63"
+  }
+]

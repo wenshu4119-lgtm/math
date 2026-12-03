@@ -1,0 +1,51 @@
+{
+  "batch": "senior_chinese-99456c0ca1ec",
+  "database": "mingshi-planning-db",
+  "remote": true,
+  "verified_at_utc": "2026-12-03T03:03:14.002Z",
+  "proposed": 9,
+  "inserted_this_execution": 9,
+  "confirmed": 9,
+  "attempted_ids": [
+    "min10_bf_senior_chinese_senior_cn_c10_i6_11659184773279365783",
+    "min10_bf_senior_chinese_senior_cn_c10_i6_13882507289579542604",
+    "min10_bf_senior_chinese_senior_cn_c10_i6_1662969384899782850",
+    "min10_bf_senior_chinese_senior_cn_c10_i6_6406769287373460649",
+    "min10_bf_senior_chinese_senior_cn_c10_i6_13394776486229663250",
+    "min10_bf_senior_chinese_senior_cn_c10_i6_5827805327851374293",
+    "min10_bf_senior_chinese_senior_cn_c10_i6_13880587890527744169",
+    "min10_bf_senior_chinese_senior_cn_c10_i6_5544455897606459748",
+    "min10_bf_senior_chinese_senior_cn_c10_i6_4736653621147495622"
+  ],
+  "present_ids": [
+    "min10_bf_senior_chinese_senior_cn_c10_i6_11659184773279365783",
+    "min10_bf_senior_chinese_senior_cn_c10_i6_13882507289579542604",
+    "min10_bf_senior_chinese_senior_cn_c10_i6_1662969384899782850",
+    "min10_bf_senior_chinese_senior_cn_c10_i6_6406769287373460649",
+    "min10_bf_senior_chinese_senior_cn_c10_i6_13394776486229663250",
+    "min10_bf_senior_chinese_senior_cn_c10_i6_5827805327851374293",
+    "min10_bf_senior_chinese_senior_cn_c10_i6_13880587890527744169",
+    "min10_bf_senior_chinese_senior_cn_c10_i6_5544455897606459748",
+    "min10_bf_senior_chinese_senior_cn_c10_i6_4736653621147495622"
+  ],
+  "d1_metadata": [
+    {
+      "served_by": "v3-prod",
+      "served_by_region": "WNAM",
+      "served_by_colo": "SJC",
+      "served_by_primary": true,
+      "timings": {
+        "sql_duration_ms": 31.5053
+      },
+      "duration": 31.5053,
+      "changes": 9,
+      "last_row_id": 14791,
+      "changed_db": true,
+      "size_after": 146268160,
+      "rows_read": 4932,
+      "rows_written": 45,
+      "num_tables": 61,
+      "total_attempts": 1
+    }
+  ]
+}

@@ -1,7 +1,9 @@
-// 许老师工作室 / 铭师学习规划管理平台 (mrxu.uk)
+// 考点消灯 | 艺考生文化课靶向过关规划系统 (mrxu.uk)
 // 第二期：自助与 AI 一句话智能组卷引擎（按《过关手册》题型/难度抽题、单题换一题、缺题储备预警）
 
-import { FULL_MANUAL_CATALOG, SUBJECT_ORDER, findManualNodeById } from './manual-catalog.mjs';
+import { FULL_MANUAL_CATALOG, SUBJECT_ORDER, findManualNodeById, SENIOR_POLITICS_BOOK_GROUPS, SENIOR_EN_ALL_WRITTEN_NODES } from './manual-catalog.mjs';
+import { buildDeepStudyDigest } from './art-sprint-engine.mjs';
+import { normalizeJuniorRelatedKnowledge } from './junior-math-catalog.mjs';
 
 export const SEED_QUESTION_BANK = [
   // ==================== 高中数学（覆盖函数/不等式/导数/圆锥曲线/向量/三角，支持高一高二高三期中期末） ====================
@@ -213,7 +215,37 @@ export const SEED_QUESTION_BANK = [
     stem: '— How many ________ are there in the basket?\n— About five. Let us wash them before dinner.',
     options: ['A. tomatoes', 'B. tomato', 'C. milk', 'D. bread'],
     answer: 'A',
-    analysis: '【铭师解析】How many 修饰可数名词复数，以 o 结尾有生命/常见果蔬 tomato 的复数为 tomatoes。'
+    analysis: '【铭师解析】How many 后接可数名词复数，tomato 虽以 o 结尾但属于常见有生命果蔬，复数形式需加 -es（tomatoes）；milk 和 bread 为不可数名词，不能用 how many 提问。',
+    enStudy: {
+      translation: '题干译文：—— 篮子里有多少个西红柿？\n—— 大约五个。晚饭前让我们把它们洗一洗吧。\n选项译文：A. tomatoes 西红柿（复数）；B. tomato 西红柿（单数）；C. milk 牛奶（不可数）；D. bread 面包（不可数）。',
+      deepAnalysis: '考查可数名词单复数与特殊疑问词搭配。第一步定位句首 How many（提问可数名词数量）；第二步排除不可数名词 C/D；第三步应用以 o 结尾名词变化规则：tomato/potato/hero 加 -es，photo/piano/radio 加 -s，故选 A。',
+      vocabHandout: [
+        { word: 'tomato', phoneticPosMeaning: 'tomato /təˈmɑːtəʊ/ n. 西红柿，番茄', wordFamily: 'tomatoes pl. 复数形式（同规则：potato → potatoes, hero → heroes）', synonyms: 'cherry tomato（圣女果）/ vegetable（蔬菜统称）', confusable: 'potato n. 土豆（拼写相近，均以 -es 构成复数；photo 直接加 -s）' },
+        { word: 'basket', phoneticPosMeaning: 'basket /ˈbɑːskɪt/ n. 篮子，筐；篮球筐', wordFamily: 'basketball n. 篮球；basketful n. 一满篮', synonyms: 'container / hamper / bin', confusable: 'biscuit n. 饼干；blanket n. 毯子（注意词中辅音区分）' },
+        { word: 'wash', phoneticPosMeaning: 'wash /wɒʃ/ v. 洗，洗涤 n. 洗涤', wordFamily: 'washable adj. 可水洗的；washer n. 洗衣机', synonyms: 'clean / rinse / scrub', confusable: 'watch v. 观看 n. 手表；wish v./n. 希望（拼写与发音区别）' },
+        { word: 'before', phoneticPosMeaning: 'before /bɪˈfɔː(r)/ prep./conj. 在……之前', wordFamily: 'beforehand adv. 预先，事先', synonyms: 'prior to / earlier than / ahead of', confusable: 'after prep. 在……之后（反义）；besides prep. 除……之外' },
+        { word: 'dinner', phoneticPosMeaning: 'dinner /ˈdɪnə(r)/ n. 晚餐，正餐，宴会', wordFamily: 'dine v. 用餐；dining room 餐厅', synonyms: 'supper / evening meal / banquet', confusable: 'lunch n. 午餐；dessert n. 甜点（desert 沙漠）' }
+      ]
+    }
+  },
+  {
+    qId: 'seed_sen_01', stage: 'senior', subjectKey: 'en', manualNodeId: 'senior_en_c2_i6',
+    difficulty: '中等', questionType: '选择', defaultScore: 3,
+    stem: 'Scientists have taken effective measures to ________ the endangered wetland ecosystem from commercial development.',
+    options: ['A. preserve', 'B. reserve', 'C. deserve', 'D. observe'],
+    answer: 'A',
+    analysis: '【铭师解析】考查动词词义与介词搭配辨析。preserve ... from ... 表示“保护……免受……”；reserve 预订/保留；deserve 值得；observe 观察/遵守，故选 A。',
+    enStudy: {
+      translation: '题干译文：科学家们已采取有效措施，保护濒危的湿地生态系统免受商业开发的破坏。\n选项译文：A. preserve 保护，保存；B. reserve 预订，保留；C. deserve 值得，应得；D. observe 观察，遵守。',
+      deepAnalysis: '定位动词与介词 from 搭配（preserve A from B 保护 A 免受 B 伤害）。干扰项排除：B reserve 多接座位/权利；C deserve 后不接 from；D observe 意为“观察/庆祝/遵守规则”，语义不合，故选 A。',
+      vocabHandout: [
+        { word: 'preserve', phoneticPosMeaning: 'preserve /prɪˈzɜːv/ v. 保护，保存，维护', wordFamily: 'preservation n. 保护；preservative n. 防腐剂 / adj. 防腐的', synonyms: 'protect / conserve / safeguard', confusable: 'reserve v. 预订/保留；deserve v. 值得（同 -serve 词根，前缀区分核心义）' },
+        { word: 'effective', phoneticPosMeaning: 'effective /ɪˈfektɪv/ adj. 有效的，产生预期效果的', wordFamily: 'effect n. 效果；effectively adv. 有效地；ineffective adj. 无效的', synonyms: 'efficient / productive / helpful', confusable: 'affect v. 影响；effort n. 努力（effect 为名词“结果”，affect 为动词“影响”）' },
+        { word: 'measure', phoneticPosMeaning: 'measure /ˈmeʒə(r)/ n. 措施，方法 v. 测量', wordFamily: 'measurement n. 测量尺寸；measurable adj. 可测量的', synonyms: 'step / action / approach', confusable: 'treasure n. 珍宝 v. 珍惜（注意词首字母 m 与 tr 的拼写区分）' },
+        { word: 'endangered', phoneticPosMeaning: 'endangered /ɪnˈdeɪndʒəd/ adj. 濒危的，面临灭绝危险的', wordFamily: 'danger n. 危险；dangerous adj. 危险的；endanger v. 危及', synonyms: 'threatened / at risk / vulnerable', confusable: 'dangerous 指“会带来危险的”，而 endangered 指“自身濒临灭绝危险的”' },
+        { word: 'commercial', phoneticPosMeaning: 'commercial /kəˈmɜːʃl/ adj. 商业的，盈利的 n. 商业广告', wordFamily: 'commerce n. 商业，贸易；commercially adv. 商业上', synonyms: 'business / trade / profit-making', confusable: 'chemical adj. 化学的；cultural adj. 文化的' }
+      ]
+    }
   },
   {
     qId: 'seed_sbio_01', stage: 'senior', subjectKey: 'bio', manualNodeId: 'senior_bio_c2_i2',
@@ -273,7 +305,11 @@ function getSubjectLabel(stage, subjectKey) {
 function getAllNodesForSubject(stage, subjectKey) {
   const subj = FULL_MANUAL_CATALOG?.[stage]?.[subjectKey];
   if (!subj) return [];
-  return subj.flatNodes || [];
+  const nodes = subj.flatNodes || [];
+  if (subjectKey === 'en') {
+    return nodes.filter(n => !/听力/.test(`${n.chapterTitle || ''} ${n.title || ''}`));
+  }
+  return nodes;
 }
 
 function normalizeD1Question(row) {
@@ -282,6 +318,22 @@ function normalizeD1Question(row) {
     opts = JSON.parse(row.options_json || '[]');
     if (!Array.isArray(opts)) opts = [];
   } catch (_) { opts = []; }
+  let enStudy = null;
+  if (row.en_study_json) {
+    try { enStudy = JSON.parse(row.en_study_json); } catch (_) { enStudy = null; }
+  }
+  let histStudy = null;
+  if (row.hist_study_json) {
+    try { histStudy = JSON.parse(row.hist_study_json); } catch (_) { histStudy = null; }
+  }
+  let politicsStudy = null;
+  if (row.politics_study_json) {
+    try { politicsStudy = JSON.parse(row.politics_study_json); } catch (_) { politicsStudy = null; }
+  }
+  let mathStudy = null;
+  if (row.math_study_json) {
+    try { mathStudy = normalizeJuniorRelatedKnowledge(JSON.parse(row.math_study_json),row.manual_node_id); } catch (_) { mathStudy = null; }
+  }
   const node = row.manual_node_id ? findManualNodeById(row.manual_node_id) : null;
   return {
     qId: row.q_id,
@@ -297,8 +349,15 @@ function normalizeD1Question(row) {
     options: opts,
     answer: row.answer_text,
     analysis: row.analysis_text,
+    enStudy,
+    histStudy,
+    politicsStudy,
+    mathStudy,
+    ...(mathStudy ? { deepStudy: buildDeepStudyDigest(row) } : {}),
     diagramSvg: String(row.diagram_svg || ''),
+    imageUrl: String(row.image_url || row.imageUrl || ''),
     reviewStatus: row.review_status || 'approved',
+    teacherReviewStatus: row.review_status || 'unreviewed',
     sourceType: 'd1_bank',
     needsBankReplenish: false
   };
@@ -365,14 +424,57 @@ function synthesizeTopicQuestion({ stage, subjectKey, node, difficulty, qType, i
   };
 }
 
+export function allowsCrossStagePool(stage, subjectKey) {
+  return subjectKey === 'bio' || (stage === 'junior' && subjectKey === 'geo');
+}
+
 function getCombinedPool(stage, subjectKey, d1Questions = []) {
+  const isVisibleEn = q => subjectKey !== 'en' || (!/听力/.test(q.questionType || '') && !/^senior_en_c26_/.test(q.manualNodeId || ''));
   const fromD1 = (d1Questions || [])
     .map(r => (r.stem ? r : normalizeD1Question(r)))
-    .filter(q => (q.stage === stage || subjectKey === 'bio' || subjectKey === 'geo') && q.subjectKey === subjectKey);
+    .filter(q => q.subjectKey === subjectKey && (q.stage === stage || allowsCrossStagePool(stage, subjectKey)) && isVisibleEn(q));
   const fromSeed = SEED_QUESTION_BANK
-    .filter(q => q.stage === stage && q.subjectKey === subjectKey)
+    .filter(q => q.stage === stage && q.subjectKey === subjectKey && isVisibleEn(q))
     .map(normalizeSeedQuestion);
   return [...fromD1, ...fromSeed];
+}
+
+/**
+ * 将题目原始题型归并为标准三大组卷桶：选择 / 填空 / 解答(大题)
+ */
+export function normalizeQuestionTypeBucket(q) {
+  const qt = String(q?.questionType || q?.question_type || '').trim();
+  const opts = Array.isArray(q?.options) ? q.options : [];
+  if (!/非选/.test(qt) && (/^(?:单选|多选|选择|判断|完形|七选五|阅读理解)/.test(qt) || (/选择/.test(qt)) || (opts.length >= 2 && !/填空|计算|证明|作图|解答/.test(qt)))) {
+    return '选择';
+  }
+  if (/填空/.test(qt)) return '填空';
+  return '解答';
+}
+
+function scaleDifficultyQuotas(rawCounts, targetTotal) {
+  const base = {
+    '基础': Math.max(0, Number(rawCounts?.basic ?? 4)),
+    '中等': Math.max(0, Number(rawCounts?.medium ?? 4)),
+    '压轴': Math.max(0, Number(rawCounts?.hard ?? 2))
+  };
+  const sum = base['基础'] + base['中等'] + base['压轴'];
+  if (targetTotal <= 0) return { '基础': 0, '中等': 0, '压轴': 0 };
+  if (sum === targetTotal) return base;
+  const weights = sum > 0 ? base : { '基础': 4, '中等': 4, '压轴': 2 };
+  const wSum = weights['基础'] + weights['中等'] + weights['压轴'];
+  const scaled = {
+    '基础': Math.floor((weights['基础'] / wSum) * targetTotal),
+    '中等': Math.floor((weights['中等'] / wSum) * targetTotal),
+    '压轴': Math.floor((weights['压轴'] / wSum) * targetTotal)
+  };
+  let rem = targetTotal - (scaled['基础'] + scaled['中等'] + scaled['压轴']);
+  for (const d of ['中等', '基础', '压轴']) {
+    if (rem <= 0) break;
+    scaled[d] += 1;
+    rem -= 1;
+  }
+  return scaled;
 }
 
 // ==================== 1. 手动精准组卷引擎 ====================
@@ -381,7 +483,10 @@ export function assembleManualExam({
   gradeLabel = '高二',
   subjectKey = 'math',
   selectedNodeIds = [],
+  selectedQuestionIds = [],
+  exactSelectedOnly = false,
   counts = { basic: 4, medium: 4, hard: 2 },
+  typeCounts = null,
   examTitle = '',
   durationMinutes = 90,
   mode = 'manual',
@@ -393,22 +498,71 @@ export function assembleManualExam({
   const subjLabel = getSubjectLabel(safeStage, safeSubj);
   const allNodes = getAllNodesForSubject(safeStage, safeSubj);
 
-  const selectedSet = new Set(Array.isArray(selectedNodeIds) ? selectedNodeIds.filter(Boolean) : []);
+  const selectedSet = new Set();
+  for (const rawNid of (Array.isArray(selectedNodeIds) ? selectedNodeIds : [])) {
+    const nid = String(rawNid || '').trim();
+    if (!nid) continue;
+    if (nid === 'all_senior_politics') {
+      allNodes.forEach(n => selectedSet.add(n.nodeId));
+    } else if (nid === 'all_senior_en') {
+      SENIOR_EN_ALL_WRITTEN_NODES.forEach(x => selectedSet.add(x));
+    } else {
+      const polBook = SENIOR_POLITICS_BOOK_GROUPS.find(b => b.nodeId === nid);
+      if (polBook) {
+        allNodes
+          .filter(n => polBook.chapterIds.some(chId => String(n.nodeId || '').startsWith(`${chId}_`)))
+          .forEach(n => selectedSet.add(n.nodeId));
+      } else {
+        selectedSet.add(nid);
+      }
+    }
+  }
   const targetNodes = selectedSet.size > 0
     ? allNodes.filter(n => selectedSet.has(n.nodeId))
     : allNodes;
   const fallbackNodes = targetNodes.length > 0 ? targetNodes : allNodes;
 
   const reqCounts = {
-    '基础': Math.max(0, Math.min(20, Number(counts?.basic ?? 4))),
-    '中等': Math.max(0, Math.min(20, Number(counts?.medium ?? 4))),
-    '压轴': Math.max(0, Math.min(12, Number(counts?.hard ?? 2)))
+    '基础': Math.max(0, Math.min(25, Number(counts?.basic ?? 4))),
+    '中等': Math.max(0, Math.min(25, Number(counts?.medium ?? 4))),
+    '压轴': Math.max(0, Math.min(15, Number(counts?.hard ?? 2)))
   };
+
+  const hasExplicitTypeCounts = typeCounts && (
+    typeCounts.choice !== undefined || typeCounts.blank !== undefined || typeCounts.free !== undefined
+  );
+  const reqTypeCounts = hasExplicitTypeCounts ? {
+    '选择': Math.max(0, Math.min(30, Number(typeCounts.choice ?? 0))),
+    '填空': Math.max(0, Math.min(20, Number(typeCounts.blank ?? 0))),
+    '解答': Math.max(0, Math.min(20, Number(typeCounts.free ?? 0)))
+  } : null;
+  const typeTotal = reqTypeCounts
+    ? (reqTypeCounts['选择'] + reqTypeCounts['填空'] + reqTypeCounts['解答'])
+    : 0;
 
   const pool = getCombinedPool(safeStage, safeSubj, d1Questions);
   const usedIds = new Set();
   const picked = [];
   const insufficientWarnings = [];
+
+  // 若教师/学生在《过关手册》节点详情或题库列表勾选了具体题目 ID，先直接纳入所勾选真题
+  const exactQIdList = Array.isArray(selectedQuestionIds) ? selectedQuestionIds.filter(Boolean) : [];
+  if (exactQIdList.length > 0) {
+    const poolById = new Map(pool.map(q => [q.qId, q]));
+    for (const qId of exactQIdList) {
+      const hit = poolById.get(qId);
+      if (hit && !usedIds.has(hit.qId)) {
+        usedIds.add(hit.qId);
+        picked.push({ ...hit });
+      }
+    }
+    if (picked.length < exactQIdList.length) {
+      insufficientWarnings.push({
+        shortfall: exactQIdList.length - picked.length,
+        message: `已勾选 ${exactQIdList.length} 道题目中，实际载入 ${picked.length} 道有效真题。`
+      });
+    }
+  }
 
   const qTypeCycleForDiff = {
     '基础': ['选择', '选择', '填空', '解答'],
@@ -417,66 +571,157 @@ export function assembleManualExam({
   };
 
   let synthSeq = 0;
-  for (const diff of ['基础', '中等', '压轴']) {
-    const need = reqCounts[diff];
-    if (need <= 0) continue;
 
-    // 第一优先：命中已勾选题型节点且难度匹配的题库原题
-    const exactMatches = pool.filter(q =>
-      !usedIds.has(q.qId)
-      && q.difficulty === diff
-      && (selectedSet.size === 0 || selectedSet.has(q.manualNodeId))
-    );
-    // 第二优先：若勾选了特定节点但题库未精确覆盖，允许同科同难度真题（仅当未严格选节点或补不足时先记录缺题预警）
-    let taken = 0;
-    for (const q of exactMatches) {
-      if (taken >= need) break;
-      usedIds.add(q.qId);
-      picked.push({ ...q });
-      taken += 1;
-    }
+  if (exactSelectedOnly && exactQIdList.length > 0) {
+    // 仅由勾选题目直接成卷，不再额外补抽其余题量
+  } else if (reqTypeCounts && typeTotal > 0) {
+    // 双维度联合组卷：严格兑现【选择题/填空题/大题数量】配额，并在各题型内按比例分配【基础/中等/压轴】难度
+    const diffQuota = scaleDifficultyQuotas(counts, typeTotal);
+    const scopeHint = selectedSet.size > 0
+      ? `所选 ${selectedSet.size} 个手册节点（${fallbackNodes.slice(0, 2).map(n => n.title).join('、')}等）`
+      : subjLabel;
 
-    if (taken < need) {
-      const shortfall = need - taken;
-      const scopeHint = selectedSet.size > 0
-        ? `所选 ${selectedSet.size} 个手册节点（${fallbackNodes.slice(0, 2).map(n => n.title).join('、')}等）`
-        : subjLabel;
-      insufficientWarnings.push({
-        difficulty: diff,
-        requested: need,
-        matchedInBank: taken,
-        shortfall,
-        message: `【题库储备提醒】${subjLabel} · ${scopeHint}【${diff}】档需抽 ${need} 题，当前题库仅匹配 ${taken} 题，尚缺 ${shortfall} 题（已先按手册考点结构生成补位模版题并建议管理员补充真题入库）。`
-      });
+    // 选择/填空优先配基础与中等，大题优先承接中等与压轴
+    const diffOrderByType = {
+      '选择': ['基础', '中等', '压轴'],
+      '填空': ['基础', '中等', '压轴'],
+      '解答': ['压轴', '中等', '基础']
+    };
 
-      for (let i = 0; i < shortfall; i++) {
-        synthSeq += 1;
-        const targetNode = fallbackNodes[(taken + i) % fallbackNodes.length];
-        const cycle = qTypeCycleForDiff[diff] || ['选择', '解答'];
-        const qType = cycle[i % cycle.length];
-        const synth = synthesizeTopicQuestion({
-          stage: safeStage,
-          subjectKey: safeSubj,
-          node: targetNode,
-          difficulty: diff,
-          qType,
-          indexSeed: synthSeq
+    for (const qTypeBucket of ['选择', '填空', '解答']) {
+      const needForType = reqTypeCounts[qTypeBucket];
+      if (needForType <= 0) continue;
+
+      let takenForType = 0;
+      const typeLabel = qTypeBucket === '解答' ? '大题/解答' : `${qTypeBucket}题`;
+      const typePool = pool.filter(q =>
+        !usedIds.has(q.qId)
+        && normalizeQuestionTypeBucket(q) === qTypeBucket
+        && (selectedSet.size === 0 || selectedSet.has(q.manualNodeId))
+      );
+
+      // 第一轮：尽量按剩余难度配额匹配真题
+      for (const diff of diffOrderByType[qTypeBucket]) {
+        if (takenForType >= needForType) break;
+        const canTake = diffQuota[diff] || 0;
+        if (canTake <= 0) continue;
+        let tookThisDiff = 0;
+        for (const q of typePool) {
+          if (takenForType >= needForType || tookThisDiff >= canTake) break;
+          if (usedIds.has(q.qId) || q.difficulty !== diff) continue;
+          usedIds.add(q.qId);
+          picked.push({ ...q });
+          diffQuota[diff] = Math.max(0, diffQuota[diff] - 1);
+          takenForType += 1;
+          tookThisDiff += 1;
+        }
+      }
+
+      // 第二轮：同题型但难度顺延补齐真题
+      if (takenForType < needForType) {
+        for (const q of typePool) {
+          if (takenForType >= needForType) break;
+          if (usedIds.has(q.qId)) continue;
+          usedIds.add(q.qId);
+          picked.push({ ...q });
+          if (diffQuota[q.difficulty] > 0) diffQuota[q.difficulty] -= 1;
+          takenForType += 1;
+        }
+      }
+
+      // 第三轮：题库真题不足时按手册考点+准确题型生成补位模版并预警
+      if (takenForType < needForType) {
+        const shortfall = needForType - takenForType;
+        insufficientWarnings.push({
+          questionType: typeLabel,
+          requested: needForType,
+          matchedInBank: takenForType,
+          shortfall,
+          message: `【题型储备提醒】${subjLabel} · ${scopeHint}【${typeLabel}】需抽 ${needForType} 题，当前题库匹配 ${takenForType} 题，尚缺 ${shortfall} 题（已按手册结构生成同题型补位模版）。`
         });
-        usedIds.add(synth.qId);
-        picked.push(synth);
+
+        for (let i = 0; i < shortfall; i++) {
+          synthSeq += 1;
+          const targetNode = fallbackNodes[(takenForType + i) % fallbackNodes.length];
+          const chosenDiff = diffOrderByType[qTypeBucket].find(d => diffQuota[d] > 0) || diffOrderByType[qTypeBucket][i % 3];
+          if (diffQuota[chosenDiff] > 0) diffQuota[chosenDiff] -= 1;
+          const synth = synthesizeTopicQuestion({
+            stage: safeStage,
+            subjectKey: safeSubj,
+            node: targetNode,
+            difficulty: chosenDiff,
+            qType: qTypeBucket,
+            indexSeed: synthSeq
+          });
+          usedIds.add(synth.qId);
+          picked.push(synth);
+        }
+      }
+    }
+  } else {
+    for (const diff of ['基础', '中等', '压轴']) {
+      const need = reqCounts[diff];
+      if (need <= 0) continue;
+
+      // 第一优先：命中已勾选题型节点且难度匹配的题库原题
+      const exactMatches = pool.filter(q =>
+        !usedIds.has(q.qId)
+        && q.difficulty === diff
+        && (selectedSet.size === 0 || selectedSet.has(q.manualNodeId))
+      );
+      let taken = 0;
+      for (const q of exactMatches) {
+        if (taken >= need) break;
+        usedIds.add(q.qId);
+        picked.push({ ...q });
+        taken += 1;
+      }
+
+      if (taken < need) {
+        const shortfall = need - taken;
+        const scopeHint = selectedSet.size > 0
+          ? `所选 ${selectedSet.size} 个手册节点（${fallbackNodes.slice(0, 2).map(n => n.title).join('、')}等）`
+          : subjLabel;
+        insufficientWarnings.push({
+          difficulty: diff,
+          requested: need,
+          matchedInBank: taken,
+          shortfall,
+          message: `【题库储备提醒】${subjLabel} · ${scopeHint}【${diff}】档需抽 ${need} 题，当前题库仅匹配 ${taken} 题，尚缺 ${shortfall} 题（已先按手册考点结构生成补位模版题并建议管理员补充真题入库）。`
+        });
+
+        for (let i = 0; i < shortfall; i++) {
+          synthSeq += 1;
+          const targetNode = fallbackNodes[(taken + i) % fallbackNodes.length];
+          const cycle = qTypeCycleForDiff[diff] || ['选择', '解答'];
+          const qType = cycle[i % cycle.length];
+          const synth = synthesizeTopicQuestion({
+            stage: safeStage,
+            subjectKey: safeSubj,
+            node: targetNode,
+            difficulty: diff,
+            qType,
+            indexSeed: synthSeq
+          });
+          usedIds.add(synth.qId);
+          picked.push(synth);
+        }
       }
     }
   }
 
-  // 按标准考卷大题结构排序：选择 -> 填空 -> 解答
-  const typeRank = { '选择': 1, '填空': 2, '解答': 3, '计算': 3, '证明': 3, '实验': 3, '综合': 3 };
-  picked.sort((a, b) => (typeRank[a.questionType] || 3) - (typeRank[b.questionType] || 3));
+  // 按标准考卷大题结构排序：选择 -> 填空 -> 大题/解答
+  const bucketRank = { '选择': 1, '填空': 2, '解答': 3 };
+  picked.sort((a, b) => (bucketRank[normalizeQuestionTypeBucket(a)] || 3) - (bucketRank[normalizeQuestionTypeBucket(b)] || 3));
 
-  const numbered = picked.map((q, idx) => ({
-    ...q,
-    no: idx + 1,
-    score: Number(q.defaultScore || (q.questionType === '选择' || q.questionType === '填空' ? 5 : 12))
-  }));
+  const numbered = picked.map((q, idx) => {
+    const bucket = normalizeQuestionTypeBucket(q);
+    return {
+      ...q,
+      no: idx + 1,
+      score: Number(q.defaultScore || (bucket === '选择' || bucket === '填空' ? 5 : 12))
+    };
+  });
 
   const sections = [];
   const typeDefs = [
@@ -485,7 +730,7 @@ export function assembleManualExam({
     { key: '解答', title: '三、解答与综合应用题' }
   ];
   for (const sec of typeDefs) {
-    const items = numbered.filter(q => sec.key === '解答' ? (q.questionType !== '选择' && q.questionType !== '填空') : q.questionType === sec.key);
+    const items = numbered.filter(q => normalizeQuestionTypeBucket(q) === sec.key);
     if (items.length > 0) {
       sections.push({
         title: sec.title,
@@ -497,7 +742,7 @@ export function assembleManualExam({
 
   const totalScore = numbered.reduce((acc, cur) => acc + cur.score, 0);
   const finalTitle = (examTitle || '').trim()
-    || `许老师工作室 · ${gradeLabel || ''}${subjLabel}过关检测卷`;
+    || `考点消灯 · ${gradeLabel || ''}${subjLabel}过关检测卷`;
 
   return {
     exam: {
@@ -606,6 +851,17 @@ function deterministicParseNlPrompt(promptText, fallbackStage = 'senior', fallba
     counts = { basic: 6, medium: 3, hard: 1 };
   }
 
+  const matchTypeCount = (re) => {
+    const m = text.match(re);
+    return m ? Math.max(0, Math.min(20, Number(m[1]))) : null;
+  };
+  const choiceHit = matchTypeCount(/(\d+)\s*道?\s*选择/);
+  const blankHit = matchTypeCount(/(\d+)\s*道?\s*填空/);
+  const freeHit = matchTypeCount(/(\d+)\s*道?\s*(?:解答|大题|综合|压轴|计算|证明)/);
+  const typeCounts = (choiceHit !== null || blankHit !== null || freeHit !== null)
+    ? { choice: choiceHit || 0, blank: blankHit || 0, free: freeHit || 0 }
+    : null;
+
   const durationMinutes = /全真|模考|高考|中考|综合/.test(text) ? 120 : 90;
 
   // 提取常见学期/学段高频章节关键词以自动锚定《过关手册》目录
@@ -626,8 +882,8 @@ function deterministicParseNlPrompt(promptText, fallbackStage = 'senior', fallba
 
   const subjLabel = getSubjectLabel(stage, subjectKey);
   const examTitle = text.length > 4 && text.length <= 36
-    ? `许老师工作室 · ${text}`
-    : `许老师工作室 · ${gradeLabel}${subjLabel}${/期中/.test(text) ? '期中' : (/期末/.test(text) ? '期末' : '专项')}诊断试卷`;
+    ? `考点消灯 · ${text}`
+    : `考点消灯 · ${gradeLabel}${subjLabel}${/期中/.test(text) ? '期中' : (/期末/.test(text) ? '期末' : '专项')}诊断试卷`;
 
   return {
     stage,
@@ -637,7 +893,8 @@ function deterministicParseNlPrompt(promptText, fallbackStage = 'senior', fallba
     durationMinutes,
     difficultyProfile,
     focusKeywords,
-    counts
+    counts,
+    typeCounts
   };
 }
 
@@ -645,43 +902,82 @@ export async function assembleAiExam({
   promptText = '',
   fallbackStage = 'senior',
   fallbackSubjectKey = 'math',
+  typeCounts: explicitTypeCounts = null,
   aiBinding = null,
+  aiService = null,
+  role = 'student',
+  requestId = '',
   d1Questions = []
 }) {
   const bp = deterministicParseNlPrompt(promptText, fallbackStage, fallbackSubjectKey);
+  if (explicitTypeCounts && (
+    Number(explicitTypeCounts.choice || 0) + Number(explicitTypeCounts.blank || 0) + Number(explicitTypeCounts.free || 0) > 0
+  )) {
+    bp.typeCounts = {
+      choice: Math.max(0, Number(explicitTypeCounts.choice || 0)),
+      blank: Math.max(0, Number(explicitTypeCounts.blank || 0)),
+      free: Math.max(0, Number(explicitTypeCounts.free || 0))
+    };
+  }
 
-  // 若绑定 Workers AI 且提示词有效，温和请求 AI 精修章节关键词与试卷蓝图（10秒超时兜底，永不阻塞）
-  if (aiBinding && promptText.trim()) {
+  // 若统一 AI 服务可用或绑定 Workers AI 且提示词有效，温和请求 AI 精修章节关键词与试卷蓝图（超时兜底，永不阻塞）
+  const activeAiService = aiService || (aiBinding && typeof aiBinding.generate === 'function' ? aiBinding : null);
+  if ((activeAiService || aiBinding) && promptText.trim()) {
     try {
       const subjNodesPreview = getAllNodesForSubject(bp.stage, bp.subjectKey)
         .slice(0, 40)
         .map(n => n.title)
         .join('；');
-      const aiSys = '你是教研组智能组卷规划助手。根据教师输入的一句话组卷需求，返回严格JSON：{"examTitle":"试卷正式名称","durationMinutes":90或120,"basicCount":数字,"mediumCount":数字,"hardCount":数字,"focusKeywords":["关键词1","关键词2"]}。数量范围在1到8之间，只输出JSON。';
+      const aiSys = '你是教研组智能组卷规划助手。根据教师输入的一句话组卷需求，返回严格JSON：{"examTitle":"试卷正式名称","durationMinutes":90或120,"basicCount":数字,"mediumCount":数字,"hardCount":数字,"choiceCount":可选数字,"blankCount":可选数字,"freeCount":可选数字,"focusKeywords":["关键词1","关键词2"]}。数量范围在1到10之间，只输出JSON。';
       const aiUser = `教师需求：${promptText}\n初步识别学科：${getSubjectLabel(bp.stage, bp.subjectKey)}（${bp.gradeLabel}）\n可选《过关手册》部分章节：${subjNodesPreview}`;
-      let timer;
-      const aiRes = await Promise.race([
-        aiBinding.run('@cf/meta/llama-3.1-8b-instruct', {
-          messages: [
-            { role: 'system', content: aiSys },
-            { role: 'user', content: aiUser }
-          ],
-          max_tokens: 320,
-          temperature: 0.2
-        }),
-        new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('ai_timeout')), 10000); })
-      ]).finally(() => clearTimeout(timer));
+      let rawTxt = '';
+      if (activeAiService) {
+        const res = await activeAiService.generate({
+          requestId: requestId || undefined,
+          endpoint: '/api/v1/exams/assemble-ai',
+          taskType: 'exam_nl_blueprint',
+          role,
+          systemPrompt: aiSys,
+          userText: aiUser,
+          maxOutputTokens: 320,
+          temperature: 0.2,
+          jsonMode: true,
+          timeoutMs: 12000,
+          payloadSummary: { stage: bp.stage, subjectKey: bp.subjectKey }
+        });
+        rawTxt = String(res?.text || '');
+      } else {
+        let timer;
+        const aiRes = await Promise.race([
+          aiBinding.run('@cf/meta/llama-3.1-8b-instruct', {
+            messages: [
+              { role: 'system', content: aiSys },
+              { role: 'user', content: aiUser }
+            ],
+            max_tokens: 320,
+            temperature: 0.2
+          }),
+          new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('ai_timeout')), 10000); })
+        ]).finally(() => clearTimeout(timer));
+        rawTxt = String(aiRes?.response || '');
+      }
 
-      const rawTxt = String(aiRes?.response || '');
       const m = rawTxt.match(/\{[\s\S]*\}/);
       if (m) {
         const parsed = JSON.parse(m[0]);
         if (parsed.examTitle && typeof parsed.examTitle === 'string') {
-          bp.examTitle = `许老师工作室 · ${parsed.examTitle.replace(/^许老师工作室\s*[·・]\s*/, '').slice(0, 40)}`;
+          bp.examTitle = `考点消灯 · ${parsed.examTitle.replace(/^(?:\u8bb8\u8001\u5e08工作室|考点消灯)\s*[·・]\s*/, '').slice(0, 40)}`;
         }
         if (Number(parsed.basicCount) > 0 && Number(parsed.basicCount) <= 10) bp.counts.basic = Number(parsed.basicCount);
         if (Number(parsed.mediumCount) > 0 && Number(parsed.mediumCount) <= 10) bp.counts.medium = Number(parsed.mediumCount);
         if (Number(parsed.hardCount) > 0 && Number(parsed.hardCount) <= 8) bp.counts.hard = Number(parsed.hardCount);
+        if (!bp.typeCounts && (Number(parsed.choiceCount || 0) + Number(parsed.blankCount || 0) + Number(parsed.freeCount || 0) > 0)) {
+          bp.typeCounts = {
+            choice: Math.max(0, Math.min(20, Number(parsed.choiceCount || 0))),
+            blank: Math.max(0, Math.min(15, Number(parsed.blankCount || 0))),
+            free: Math.max(0, Math.min(15, Number(parsed.freeCount || 0)))
+          };
+        }
         if (Array.isArray(parsed.focusKeywords) && parsed.focusKeywords.length > 0) {
           bp.focusKeywords = Array.from(new Set([...bp.focusKeywords, ...parsed.focusKeywords.map(String)])).slice(0, 8);
         }
@@ -709,6 +1005,7 @@ export async function assembleAiExam({
     subjectKey: bp.subjectKey,
     selectedNodeIds: matchedNodeIds,
     counts: bp.counts,
+    typeCounts: bp.typeCounts,
     examTitle: bp.examTitle,
     durationMinutes: bp.durationMinutes,
     mode: 'ai_nl',
@@ -726,7 +1023,8 @@ export async function assembleAiExam({
       difficultyProfile: bp.difficultyProfile,
       focusKeywords: bp.focusKeywords,
       matchedNodeCount: matchedNodeIds.length,
-      counts: bp.counts
+      counts: bp.counts,
+      typeCounts: bp.typeCounts
     }
   };
 }

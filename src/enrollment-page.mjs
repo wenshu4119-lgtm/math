@@ -1,0 +1,55 @@
+const SITE = 'mrxu.uk';
+const TRACKS = Object.freeze({
+  junior: {
+    label: '中考招生端',
+    title: '武汉／湖北中考冲刺 · 考点消灯',
+    description: '上传初中试卷，免费定位武汉、湖北中考易错考点，生成四色过关表和提分讲义。',
+    scope: '武汉／湖北中考 · 同步消灯与压轴突破',
+    note: '覆盖初中语文、数学、英语笔试、物理、化学。从常丢分的题型入手，基础同步巩固，压轴分步突破。'
+  },
+  senior: {
+    label: '高中招生端',
+    title: '高中九科靶向提分 · 考点消灯',
+    description: '高中九科按新高考选科查看。拍照查出失分考点，试用靶向提高讲义，了解高中全脱产安排。',
+    scope: '高中九科 · 新高考选科与高中全脱产',
+    note: '按选科组合筛选目录。语数英和选考科目都可以拍卷，按红灯优先安排复习。'
+  },
+  art: {
+    label: '艺考招生端',
+    title: '艺考文化课 300～480 分冲刺 · 考点消灯',
+    description: '艺考文化课 300～480 分冲刺。先拍卷识别保底考点，再领薄弱点靶向提高讲义。',
+    scope: '艺考文化课 · 300～480 分冲刺',
+    note: '先核对能稳定拿到的分，再安排文化课冲刺。'
+  }
+});
+
+function attribute(value) {
+  return value.replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
+}
+
+export async function serveEnrollmentPage(request, env, url = new URL(request.url)) {
+  const track = /^(junior|senior|art)\.mrxu\.uk$/i.exec(url.hostname)?.[1]?.toLowerCase();
+  if (!track || !['/', '/index.html'].includes(url.pathname) || !['GET', 'HEAD'].includes(request.method)) return null;
+
+  const assetUrl = new URL('/public/enrollment/', url);
+  const template = await env.ASSETS.fetch(new Request(assetUrl));
+  if (!template.ok) return template;
+  const profile = TRACKS[track];
+  const canonical = `https://${track}.${SITE}/`;
+  const shareTags = [
+    ['og:type', 'website'], ['og:site_name', '考点消灯'], ['og:title', profile.title],
+    ['og:description', profile.description], ['og:url', canonical], ['og:locale', 'zh_CN']
+  ].map(([property, value]) => `<meta property="${property}" content="${attribute(value)}">`).join('\n  ');
+  const body = (await template.text())
+    .replace('data-enrollment-track="junior"', `data-enrollment-track="${track}"`)
+    .replace(/<title>[^<]*<\/title>/, `<title>${attribute(profile.title)}</title>`)
+    .replace(/(<meta name="description" content=")[^"]*(">)/, `$1${attribute(profile.description)}$2`)
+    .replace('<!-- enrollment-share -->', `${shareTags}\n  <link rel="canonical" href="${canonical}">`)
+    .replace(/(data-track-label>)[^<]*/, `$1当前：${attribute(profile.label)}`)
+    .replace(/(data-track-scope>)[^<]*/, `$1${attribute(profile.scope)}`)
+    .replace(/(data-track-note>)[^<]*/, `$1${attribute(profile.note)}`);
+  return new Response(request.method === 'HEAD' ? null : body, { headers: {
+    'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=300',
+    'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': url.searchParams.has('report') ? 'no-referrer' : 'strict-origin-when-cross-origin'
+  } });
+}

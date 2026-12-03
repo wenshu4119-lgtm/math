@@ -1,0 +1,86 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {FULL_MANUAL_CATALOG} from '../manual-catalog.mjs';
+import {buildDynamicPlan} from '../dynamic-plan-engine.mjs';
+import {JUNIOR_MATH_PEP_NODES} from '../junior-math-catalog.mjs';
+
+const mathInput={delivery:true,stage:'senior',subject:'math',startScore:20,targetScore:90,
+  startDate:'2026-12-02',examDate:'2027-06-07',learningAbility:'regular'};
+const allMath=FULL_MANUAL_CATALOG.senior.math.flatNodes;
+const questionsByNode=Object.fromEntries(allMath.map((node,index) => [node.nodeId,{
+  nodeId:node.nodeId,questions:Array.from({length:index%4?3:2},(_,i)=>({qId:node.nodeId+'-bank-item-'+i,isVariant:0}))
+}]));
+const coverageBySubject={math:Object.values(questionsByNode)};
+const countCalendarMinutes=plan=>plan.delivery.dailySchedule.reduce((total,day)=>total+day.usedMinutes,0);
+
+test('高中数学 20→90 选的是 11 组代表考点，加 4 份真实可排的阶段检测', () => {
+  const plan=buildDynamicPlan({...mathInput,coverageBySubject});
+  const {delivery}=plan;
+  const [subject]=plan.subjectPlans;
+  assert.ok(plan.feasible);
+  assert.equal(delivery.version,2);
+  assert.equal(delivery.learningAbilityCoefficient,1.15);
+  assert.equal(subject.topicClusters.length,11);
+  assert.ok(plan.netNodes>=65&&plan.netNodes<=75);
+  assert.ok(delivery.requiredMinutes>=190*60&&delivery.requiredMinutes<=225*60);
+  assert.ok(delivery.requiredDailyMinutes>=65&&delivery.requiredDailyMinutes<=75);
+  assert.ok(delivery.lessonCount>=28&&delivery.lessonCount<=34);
+  assert.equal(delivery.lessonCount,Math.ceil(delivery.requiredMinutes*.3/120));
+  assert.equal(delivery.mockCount,4);
+  const mocks=delivery.lessons.filter(lesson=>lesson.stageMock);
+  assert.ok(mocks.every(lesson=>lesson.stageMock.date>lesson.date&&lesson.stageMock.questionIds.length===12));
+  assert.equal(delivery.dailySchedule.flatMap(day=>day.phases).filter(phase=>phase.type==='stage_mock').length,4);
+  assert.ok(delivery.prerequisiteMinutes>=360&&delivery.prerequisiteMinutes<=600);
+  assert.ok(delivery.prerequisites.every(row=>JUNIOR_MATH_PEP_NODES.has(row.nodeId)));
+  assert.equal(delivery.dailySchedule.flatMap(day=>day.phases).filter(phase=>phase.type==='foundation')
+    .reduce((total,phase)=>total+phase.minutes,0),
+    delivery.prerequisiteMinutes-delivery.lessons.reduce((total,lesson)=>total+lesson.foundationMinutes,0));
+  assert.ok(delivery.lessons.every(lesson=>[2,3].includes(lesson.topics.length)));
+  assert.equal(countCalendarMinutes(plan),delivery.physicalRequiredMinutes);
+  assert.ok(delivery.questionTotals.total.bound>=400&&delivery.questionTotals.total.bound<=480);
+  const uniqueIds=new Set(delivery.questionTotals.total.questionIds);
+  assert.equal(uniqueIds.size,delivery.questionTotals.total.bound);
+  assert.ok(delivery.lessons.flatMap(lesson=>lesson.phaseQuestions).some(question=>
+    question.phase==='acceptance'&&question.sourceNodeId&&question.sourceNodeId!==question.nodeId));
+  assert.ok(plan.tasks.some(task=>task.workItems.find(item=>item.formulaDrill?.prompt.includes('__'))));
+  const strategy=new Map(subject.questionSlots.map(slot=>[slot.slotId,slot.plannedScore]));
+  assert.ok(plan.tasks.every(task=>strategy.get(task.slotId)>0));
+  assert.equal(strategy.get('math_q8'),0);
+  assert.equal(strategy.get('math_q11'),0);
+  assert.equal(strategy.get('math_q14'),0);
+});
+
+test('接受能力只调整用时和工作节奏，题库缺题和已亮绿灯均不伪造', () => {
+  const normal=buildDynamicPlan(mathInput);
+  const fast=buildDynamicPlan({...mathInput,learningAbility:'fast'});
+  const intensive=buildDynamicPlan({...mathInput,learningAbility:'intensive'});
+  assert.equal(fast.delivery.learningAbilityCoefficient,.95);
+  assert.equal(intensive.delivery.learningAbilityCoefficient,1.30);
+  assert.deepEqual(fast.tasks.map(row=>row.nodeId),intensive.tasks.map(row=>row.nodeId));
+  assert.ok(fast.requiredMinutes<normal.requiredMinutes&&normal.requiredMinutes<intensive.requiredMinutes);
+  assert.equal(normal.netQuestions,0);
+  assert.equal(normal.delivery.questionTotals.total.missing,normal.delivery.questionTotals.total.requested);
+  const greenNode=normal.tasks[0].nodeId;
+  const green=buildDynamicPlan({...mathInput,greenNodeIds:[greenNode]});
+  assert.ok(green.baselineGreenNodeIds.includes(greenNode));
+  assert.ok(!green.tasks.some(row=>row.nodeId===greenNode));
+  assert.ok(green.requiredMinutes<normal.requiredMinutes);
+  const later=buildDynamicPlan({...mathInput,startScore:85});
+  assert.equal(later.delivery.prerequisiteMinutes,0);
+  assert.ok(later.requiredMinutes<normal.requiredMinutes);
+});
+
+test('六科 310→450 采用语文少课时，其他五科面授课次沿用原模型', () => {
+  const subjects=['cn','math','en','hist','geo','politics'];
+  const initial=[65,20,85,45,50,45];
+  const plan=buildDynamicPlan({...mathInput,stage:'art_culture',subject:'total',startScore:310,targetScore:450,studyMode:'full_time',
+    subjects:subjects.map((subjectKey,index)=>({subjectKey,startScore:initial[index]}))});
+  assert.ok(plan.feasible);
+  assert.equal(plan.subjectPlans.length,6);
+  assert.equal(plan.subjectPlans.reduce((sum,lane)=>sum+lane.targetScore,0),450);
+  assert.deepEqual(Object.fromEntries(plan.subjectPlans.map(lane=>[lane.subjectKey,lane.lessonCount])),
+    {cn:9,math:26,en:22,hist:28,geo:25,politics:28});
+  assert.equal(plan.delivery.lessonCount,138);
+  assert.ok(plan.delivery.dailySchedule.every(day=>day.usedMinutes<=630));
+  assert.equal(countCalendarMinutes(plan),plan.delivery.physicalRequiredMinutes);
+});

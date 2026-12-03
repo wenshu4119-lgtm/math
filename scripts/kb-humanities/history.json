@@ -1,0 +1,752 @@
+[
+  {
+    "node_id": "senior_hist_c20_i4",
+    "category": "阶段总表",
+    "title": "中外历史阶段特征速查",
+    "plain_definition": "先把史事放回各自时空，再按政治、经济、思想三条线理解阶段特点。",
+    "textbook_ref": "统编版高中历史必修《中外历史纲要（下）》第150–160页（附录中外历史大事年表）",
+    "formula_or_template": "中国阶段｜核心特征\n先秦｜多元起源、早期国家与社会变革\n秦汉｜统一多民族国家建立巩固，中央集权起步\n魏晋南北朝｜分立交融，江南开发\n隋唐｜统一发展，科举与三省六部等制度创新\n宋辽夏金元｜多政权并立走向统一，商品经济活跃\n明清前中期｜版图奠定，商品经济活跃并面临内外挑战\n晚清｜侵略加深与救亡探索\n1911—1949｜共和尝试和新民主主义革命\n1949—1978｜国家成立、社会主义基本制度确立与建设探索\n1978年以来｜改革开放和社会主义现代化\n世界阶段｜核心特征\n古代｜多源文明兴起、帝国扩张和跨区域交流\n中古｜区域制度多样，跨域商贸\n15世纪末至18世纪｜全球联系初建，思想解放和资产阶级制度兴起\n18世纪后期至20世纪初｜工业化、马克思主义兴起及世界殖民体系形成\n1914—1945｜两次世界大战、社会主义实践及国际秩序重塑\n1945年以来｜冷战及其结束、殖民体系瓦解，世界多极化与经济全球化发展",
+    "trap_comparison": [
+      {
+        "trap": "把中国和欧洲的分期边界硬套在一起。",
+        "correct": "先标地区和时段，再挑有证据的共性与差异。"
+      }
+    ],
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets/ec47ff37-71bf-4a88-b4da-f934d0cc40ea.pkg/pdf.pdf#page=157"
+  },
+  {
+    "node_id": "senior_hist_c1_i4",
+    "category": "中国古代史",
+    "title": "新石器遗址怎么看多元起源",
+    "plain_definition": "河姆渡有稻作，仰韶有彩陶和粟作。不同地方各有发展，也有交流。",
+    "textbook_ref": "统编版高中历史必修《中外历史纲要（上）》第3–4页（第1课）",
+    "formula_or_template": "按“地区—遗物—能说明什么”答：长江下游河姆渡稻作与黄河中游仰韶粟作各有特点，说明早期农耕呈多区域发展。",
+    "trap_comparison": [
+      {
+        "trap": "用陶器式样单独断定族属。",
+        "correct": "结合遗址位置、生产遗存及年代，用“反映了……”限定结论。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/aadd94cd-2d05-4716-aa25-dab70c9fc7a4.pkg/pdf.pdf#page=10"
+  },
+  {
+    "node_id": "senior_hist_c1_i3",
+    "category": "中国古代史",
+    "title": "分封制和宗法制怎样配合",
+    "plain_definition": "分封制管封地和政治义务，宗法制管血缘秩序和继承，两者共同维护贵族等级。",
+    "textbook_ref": "统编版高中历史必修《中外历史纲要（上）》第6–8页（第1课）",
+    "formula_or_template": "分封：周天子封授土地、人民，诸侯承担朝觐、贡赋和出兵等义务。宗法：以嫡长子继承为核心，区分大宗小宗。合写作用：地方统治和宗族等级相配合。",
+    "trap_comparison": [
+      {
+        "trap": "看到“亲属”就只答宗法。",
+        "correct": "若材料说封地与服役，重点写分封；若说谁继承与亲疏，重点写宗法。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/aadd94cd-2d05-4716-aa25-dab70c9fc7a4.pkg/pdf.pdf#page=13"
+  },
+  {
+    "node_id": "senior_hist_c1_i7",
+    "category": "中国古代史",
+    "title": "战国变法与商鞅变法",
+    "plain_definition": "诸侯为了富国强兵改旧制度，秦国用军功奖励、耕战和县制增强动员能力。",
+    "textbook_ref": "统编版高中历史必修《中外历史纲要（上）》第11–13页（第2课）",
+    "formula_or_template": "背景写并兼战争与社会变动；措施按经济（奖励耕织）、军事（奖励军功）、政治（推行县制）分组；结果写提高秦国实力，为统一奠基。",
+    "trap_comparison": [
+      {
+        "trap": "把所有改革都堆成“封建土地私有制”。",
+        "correct": "按材料每一条措施分别写作用，再归纳制度转型。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/aadd94cd-2d05-4716-aa25-dab70c9fc7a4.pkg/pdf.pdf#page=18"
+  },
+  {
+    "node_id": "senior_hist_c1_i9",
+    "category": "中国古代史",
+    "title": "百家争鸣怎样答思想与时代",
+    "plain_definition": "战国旧秩序变动，各家给出治国办法，如儒家重仁政、法家重法术势。",
+    "textbook_ref": "统编版高中历史必修《中外历史纲要（上）》第13–14页（第2课）",
+    "formula_or_template": "把思想化为“时代难题—主张—作用”：礼崩乐坏与诸侯竞争→思想家提出治理方案→促进思想活跃，为后世治国提供资源。再举一组具体主张作证。",
+    "trap_comparison": [
+      {
+        "trap": "把孔子的仁和孟子的仁政混为一谈。",
+        "correct": "按人物分别写主张，诸子相近之处另行归纳。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/aadd94cd-2d05-4716-aa25-dab70c9fc7a4.pkg/pdf.pdf#page=20"
+  },
+  {
+    "node_id": "senior_hist_c1_i13",
+    "category": "中国古代史",
+    "title": "秦朝统一后怎样把政令传到底",
+    "plain_definition": "秦在全国推行郡县制，由中央任免地方官，并统一文字、货币、度量衡。",
+    "textbook_ref": "统编版高中历史必修《中外历史纲要（上）》第15–19页（第3课）",
+    "formula_or_template": "政治：郡县长官由中央任免，政令层级下达；经济：统一货币度量衡有利于交换；文化：统一文字有利于政令和交流。",
+    "trap_comparison": [
+      {
+        "trap": "把皇帝制度与郡县制写成同一层。",
+        "correct": "皇帝制度答最高权力组织，郡县制答中央如何管地方。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/aadd94cd-2d05-4716-aa25-dab70c9fc7a4.pkg/pdf.pdf#page=22"
+  },
+  {
+    "node_id": "senior_hist_c1_i19",
+    "category": "中国古代史",
+    "title": "汉武帝如何巩固大一统",
+    "plain_definition": "汉武帝用推恩令削弱诸侯王，整顿财政并开拓边疆，使中央对全国的控制更强。",
+    "textbook_ref": "统编版高中历史必修《中外历史纲要（上）》第21–25页（第4课）",
+    "formula_or_template": "诸侯势力→推恩令分割封地；财政需要→币制、盐铁政策等加强财力；边疆形势→经营边疆及开通联系。写时用材料选对应措施。",
+    "trap_comparison": [
+      {
+        "trap": "把文景休养生息写成汉武帝改革。",
+        "correct": "交代政策所属时期，分析它实际解决的问题。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/aadd94cd-2d05-4716-aa25-dab70c9fc7a4.pkg/pdf.pdf#page=28"
+  },
+  {
+    "node_id": "senior_hist_c2_i2",
+    "category": "中国古代史",
+    "title": "江南开发为什么加快",
+    "plain_definition": "北方人口南迁带来劳力和技术，加上江南资源及相对稳定环境，农业手工业发展。",
+    "textbook_ref": "统编版高中历史必修《中外历史纲要（上）》第30–32页（第5课）",
+    "formula_or_template": "原因分“迁来的人和技术—当地条件—较稳定环境”；影响写农业地域扩展、手工业发展与南方经济增强，并用材料列一项变化。",
+    "trap_comparison": [
+      {
+        "trap": "直接下断言东晋时经济重心南移已完成。",
+        "correct": "写江南开发改变南北力量对比，完成南移见南宋阶段。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/aadd94cd-2d05-4716-aa25-dab70c9fc7a4.pkg/pdf.pdf#page=37"
+  },
+  {
+    "node_id": "senior_hist_c2_i5",
+    "category": "中国古代史",
+    "title": "北魏孝文帝改革与民族交融",
+    "plain_definition": "迁都洛阳、改姓和推行汉制改变北魏统治方式，也扩大不同族群之间的交往。",
+    "textbook_ref": "统编版高中历史必修《中外历史纲要（上）》第31–33页（第5课）",
+    "formula_or_template": "把措施分为迁都、制度改革、习俗改变，再沿“共同制度和生活接触增多→交往交流交融深化”写作用。",
+    "trap_comparison": [
+      {
+        "trap": "把民族交融写成单向被动同化。",
+        "correct": "结合政治制度、生活习惯和人口交流分析双向影响。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/aadd94cd-2d05-4716-aa25-dab70c9fc7a4.pkg/pdf.pdf#page=38"
+  },
+  {
+    "node_id": "senior_hist_c2_i13",
+    "category": "中国古代史",
+    "title": "三省六部制怎样走完一道政令",
+    "plain_definition": "中书省拟诏，门下省审核，尚书省执行，尚书省下设六部分办事务。",
+    "textbook_ref": "统编版高中历史必修《中外历史纲要（上）》第41–43页（第7课）",
+    "formula_or_template": "画“拟订→审核→执行”三格，再写三省分工牵制，提高行政组织化程度并加强皇权；加“中央官制”限定范围。",
+    "trap_comparison": [
+      {
+        "trap": "把三省当作近代三权分立。",
+        "correct": "指出它们都在皇权之下，分的是中央行政流程环节。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/aadd94cd-2d05-4716-aa25-dab70c9fc7a4.pkg/pdf.pdf#page=48"
+  },
+  {
+    "node_id": "senior_hist_c2_i12",
+    "category": "中国古代史",
+    "title": "科举制改变了什么选官门槛",
+    "plain_definition": "科举以考试取士，使部分普通士人有了入仕机会，也让朝廷掌握选官主动权。",
+    "textbook_ref": "统编版高中历史必修《中外历史纲要（上）》第40–41页（第7课）",
+    "formula_or_template": "比较用“选人标准—权力掌握者—社会后果”：九品中正逐渐重门第；科举重考试，扩大选官来源、促进读书风气并加强中央掌控。",
+    "trap_comparison": [
+      {
+        "trap": "说科举让各阶层享有完全平等机会。",
+        "correct": "用“扩大参与”“一定程度突破门第”，同时看到设备资源、性别等限制。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/aadd94cd-2d05-4716-aa25-dab70c9fc7a4.pkg/pdf.pdf#page=47"
+  },
+  {
+    "node_id": "senior_hist_c3_i5",
+    "category": "中国古代史",
+    "title": "两宋文官政治的得失",
+    "plain_definition": "宋初加强中央对地方和军队的控制并崇文抑武，减少割据风险，也带来组织成本。",
+    "textbook_ref": "统编版高中历史必修《中外历史纲要（上）》第52–55页（第9课）",
+    "formula_or_template": "先写防范武将专权和地方割据，再从收兵权、分事权、文臣任用分析；影响写巩固中央集权以及部分制度带来的效率和财政问题。",
+    "trap_comparison": [
+      {
+        "trap": "把宋朝长期战事失利只归因于重文轻武。",
+        "correct": "结合对手力量、边防财力和指挥机制作多因素解释。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/aadd94cd-2d05-4716-aa25-dab70c9fc7a4.pkg/pdf.pdf#page=59"
+  },
+  {
+    "node_id": "senior_hist_c3_i10",
+    "category": "中国古代史",
+    "title": "元朝行省制度如何管广阔疆域",
+    "plain_definition": "行省掌管辖区军政事务，并受中央节制，使中央能在大范围内维持治理。",
+    "textbook_ref": "统编版高中历史必修《中外历史纲要（上）》第60–63页（第10课）",
+    "formula_or_template": "先交代统一后疆域广大；写中央设行省，行省承接区域治理；作用写加强中央对地方管理、便利行政协调，并影响后世地方区划。",
+    "trap_comparison": [
+      {
+        "trap": "说行省就是现在的省或地方完全自治。",
+        "correct": "从制度渊源和受中央约束两方面说明。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/aadd94cd-2d05-4716-aa25-dab70c9fc7a4.pkg/pdf.pdf#page=67"
+  },
+  {
+    "node_id": "senior_hist_c3_i16",
+    "category": "中国古代史",
+    "title": "宋元商品经济与经济重心南移",
+    "plain_definition": "南宋时南方成为经济重心，城乡市场、海外贸易与城市工商业在宋元更活跃。",
+    "textbook_ref": "统编版高中历史必修《中外历史纲要（上）》第64–69页（第11课）",
+    "formula_or_template": "从“生产—流通—社会”找材料：农业技术或作物→商业市场、纸币和航路→城市生活、社会关系变化；重心南移另写南北经济对比。",
+    "trap_comparison": [
+      {
+        "trap": "出现纸币就说全国只用纸币。",
+        "correct": "辨明地区、时期及发行主体，纸币反映交换需求变化。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/aadd94cd-2d05-4716-aa25-dab70c9fc7a4.pkg/pdf.pdf#page=71"
+  },
+  {
+    "node_id": "senior_hist_c4_i9",
+    "category": "中国古代史",
+    "title": "明清皇权强化与中枢调整",
+    "plain_definition": "明初废丞相，后来内阁协助皇帝；清朝设军机处，机要政务更直接受皇帝控制。",
+    "textbook_ref": "统编版高中历史必修《中外历史纲要（上）》第77–79页（第13课）、第82–84页（第14课）",
+    "formula_or_template": "逐项写“机构变化→它能做什么→权力最后归谁”：废相权分六部；内阁票拟供决策参考；军机处承旨办理机要。",
+    "trap_comparison": [
+      {
+        "trap": "把内阁首辅或军机大臣写成有法定独立决策权的宰相。",
+        "correct": "落脚皇帝拥有最终决定权。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/aadd94cd-2d05-4716-aa25-dab70c9fc7a4.pkg/pdf.pdf#page=84"
+  },
+  {
+    "node_id": "senior_hist_c4_i10",
+    "category": "中国古代史",
+    "title": "清前中期怎样巩固边疆",
+    "plain_definition": "清朝用军事行动、行政设置和因地制宜的制度，巩固多民族国家疆域。",
+    "textbook_ref": "统编版高中历史必修《中外历史纲要（上）》第82–87页（第14课）",
+    "formula_or_template": "按区域填四格：事件—设官或制度—管理对象—作用。例：台湾设府，加强治理；西藏设置驻藏大臣，结合其他制度说明管理强化。",
+    "trap_comparison": [
+      {
+        "trap": "把各地都写成同一套制度。",
+        "correct": "强调中央统一管理下因地制宜，具体举例须与区域配对。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/aadd94cd-2d05-4716-aa25-dab70c9fc7a4.pkg/pdf.pdf#page=89"
+  },
+  {
+    "node_id": "senior_hist_c4_i15",
+    "category": "中国古代史",
+    "title": "明清工商业活跃怎么看",
+    "plain_definition": "经济作物、商帮、市镇与部分手工业雇佣经营活跃，市场联系比以往更广。",
+    "textbook_ref": "统编版高中历史必修《中外历史纲要（上）》第88–92页（第15课）",
+    "formula_or_template": "分门别类归纳农业商品化、专业市镇和长途贸易、部分手工业经营方式变化；以“材料细节→反映的趋势”成句。",
+    "trap_comparison": [
+      {
+        "trap": "由个别雇工证据直接认定新生产方式全面占主导。",
+        "correct": "限定地区、行业和规模，兼顾传统经济仍广泛存在。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/aadd94cd-2d05-4716-aa25-dab70c9fc7a4.pkg/pdf.pdf#page=95"
+  },
+  {
+    "node_id": "senior_hist_c5_i2",
+    "category": "中国近代史",
+    "title": "两次鸦片战争与主权受损",
+    "plain_definition": "两次战争迫使清政府签订不平等条约，通商受控范围扩大，国家主权进一步受损。",
+    "textbook_ref": "统编版高中历史必修《中外历史纲要（上）》第96–101页（第16课）",
+    "formula_or_template": "按“条款→损失的权利→变化趋势”答：割地损领土主权；协定关税限制关税自主；战后增开口岸、开放范围扩大。",
+    "trap_comparison": [
+      {
+        "trap": "把《南京条约》和第二次鸦片战争条约条款混用。",
+        "correct": "先把条款和年份、对应战争配对。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/aadd94cd-2d05-4716-aa25-dab70c9fc7a4.pkg/pdf.pdf#page=103"
+  },
+  {
+    "node_id": "senior_hist_c5_i10",
+    "category": "中国近代史",
+    "title": "洋务运动为什么有成效也有限",
+    "plain_definition": "清政府办近代军工、民用企业和新式学堂，希望利用西方技术维护统治。",
+    "textbook_ref": "统编版高中历史必修《中外历史纲要（上）》第102–108页（第17课）",
+    "formula_or_template": "目的写自强、求富及维护清朝统治；措施按军工、民用、教育和海防分类；评价写近代工业起步等作用，以及制度、财政和管理上的制约。",
+    "trap_comparison": [
+      {
+        "trap": "以甲午战败抹去近代工业和教育的起步作用。",
+        "correct": "分别回答是否实现政治军事目标、客观上带来哪些变化。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/aadd94cd-2d05-4716-aa25-dab70c9fc7a4.pkg/pdf.pdf#page=109"
+  },
+  {
+    "node_id": "senior_hist_c6_i4",
+    "category": "中国近代史",
+    "title": "辛亥革命建立共和之后还有什么问题",
+    "plain_definition": "辛亥革命推翻清朝、结束君主专制政体并建立共和，救亡与社会变革仍需继续。",
+    "textbook_ref": "统编版高中历史必修《中外历史纲要（上）》第116–120页（第19课）",
+    "formula_or_template": "政治贡献按“清朝覆灭→民国建立→约法确立共和原则”写；局限结合政权转移和反帝反封建任务仍待完成。",
+    "trap_comparison": [
+      {
+        "trap": "写成结束中国封建制度或彻底完成民族独立。",
+        "correct": "准确写结束君主专制政体，区分制度形式和社会任务。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/aadd94cd-2d05-4716-aa25-dab70c9fc7a4.pkg/pdf.pdf#page=123"
+  },
+  {
+    "node_id": "senior_hist_c7_i1",
+    "category": "中国近代史",
+    "title": "五四运动怎样打开新阶段",
+    "plain_definition": "巴黎和会外交受挫引发学生抗议，工人等群体加入，反帝反封建斗争扩大。",
+    "textbook_ref": "统编版高中历史必修《中外历史纲要（上）》第128–133页（第21课）",
+    "formula_or_template": "直接原因写巴黎和会中国外交受挫；过程写学生先行、工人等加入；历史定位写新民主主义革命的开端并促进马克思主义广泛传播。",
+    "trap_comparison": [
+      {
+        "trap": "把五四运动和中国共产党成立记为同一年。",
+        "correct": "标明五四运动1919年、建党1921年，再说明两者历史联系。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/aadd94cd-2d05-4716-aa25-dab70c9fc7a4.pkg/pdf.pdf#page=135"
+  },
+  {
+    "node_id": "senior_hist_c7_i10",
+    "category": "中国近代史",
+    "title": "革命新道路为什么在农村打开",
+    "plain_definition": "大城市武装起义受挫后，中国共产党开辟农村根据地，探索农村包围城市的道路。",
+    "textbook_ref": "统编版高中历史必修《中外历史纲要（上）》第135–137页（第22课）",
+    "formula_or_template": "背景写城市起义受挫及敌我力量分布；过程举井冈山根据地；意义写把马克思主义基本原理与中国革命具体实际相结合。",
+    "trap_comparison": [
+      {
+        "trap": "把南昌起义直接写成农村道路的成熟。",
+        "correct": "区分武装反抗开始与根据地实践逐步形成不同阶段。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/aadd94cd-2d05-4716-aa25-dab70c9fc7a4.pkg/pdf.pdf#page=142"
+  },
+  {
+    "node_id": "senior_hist_c8_i4",
+    "category": "中国近代史",
+    "title": "全民族抗战怎样形成合力",
+    "plain_definition": "国共第二次合作形成抗日民族统一战线，正面与敌后战场相互配合。",
+    "textbook_ref": "统编版高中历史必修《中外历史纲要（上）》第141–155页（第23、24课）",
+    "formula_or_template": "画“民族危机加深→统一战线建立→军民投入、多战场配合→抗战胜利”；国际意义补中国战场为世界反法西斯战争作出重要贡献。",
+    "trap_comparison": [
+      {
+        "trap": "混淆1931年局部抗战与1937年全民族抗战。",
+        "correct": "分开写九一八事变与卢沟桥事变的阶段意义。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/aadd94cd-2d05-4716-aa25-dab70c9fc7a4.pkg/pdf.pdf#page=148"
+  },
+  {
+    "node_id": "senior_hist_c8_i14",
+    "category": "中国近代史",
+    "title": "人民解放战争为何赢得主动",
+    "plain_definition": "解放军从战略防御转入战略进攻，土地改革和群众支援增强了战争力量。",
+    "textbook_ref": "统编版高中历史必修《中外历史纲要（上）》第156–163页（第25课）",
+    "formula_or_template": "按“军事进程—社会基础—政治对比”答：战略反攻、战略决战、渡江作战分时序；解放区土地改革和群众支援解释力量变化。",
+    "trap_comparison": [
+      {
+        "trap": "把渡江战役列入三大战役。",
+        "correct": "三大战役为辽沈、淮海、平津，渡江作战在其后。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/aadd94cd-2d05-4716-aa25-dab70c9fc7a4.pkg/pdf.pdf#page=163"
+  },
+  {
+    "node_id": "senior_hist_c9_i4",
+    "category": "中国现代史",
+    "title": "1949和1956分别跨过哪道坎",
+    "plain_definition": "1949年新中国成立，1956年底三大改造基本完成，社会主义基本制度确立。",
+    "textbook_ref": "统编版高中历史必修《中外历史纲要（上）》第165–172页（第26课）",
+    "formula_or_template": "用起点—过渡—结果写：新中国成立→一五计划与社会主义改造并进→三大改造基本完成，生产资料所有制发生深刻变化。",
+    "trap_comparison": [
+      {
+        "trap": "把新中国成立等同于社会主义基本制度确立。",
+        "correct": "1949答国家建立，1956答社会主义基本制度确立。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/aadd94cd-2d05-4716-aa25-dab70c9fc7a4.pkg/pdf.pdf#page=172"
+  },
+  {
+    "node_id": "senior_hist_c10_i2",
+    "category": "中国现代史",
+    "title": "改革开放怎样从点走到面",
+    "plain_definition": "十一届三中全会开启改革开放，农村、城市改革推进，对外开放地区逐步扩展。",
+    "textbook_ref": "统编版高中历史必修《中外历史纲要（上）》第181–187页（第28课）",
+    "formula_or_template": "对内按农村家庭联产承包责任制、城市经济体制改革、市场经济体制目标作答；对外写经济特区起步并向沿海和更大范围扩展。",
+    "trap_comparison": [
+      {
+        "trap": "把家庭联产承包责任制写成土地私有化。",
+        "correct": "说明农村土地集体所有，农户依法获得承包经营权。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/aadd94cd-2d05-4716-aa25-dab70c9fc7a4.pkg/pdf.pdf#page=188"
+  },
+  {
+    "node_id": "senior_hist_c12_i3",
+    "category": "世界古代史",
+    "title": "早期文明为什么各有面貌",
+    "plain_definition": "农业与畜牧业给定居和分工打底，地理和交往条件差异使早期文明各具特点。",
+    "textbook_ref": "统编版高中历史必修《中外历史纲要（下）》第2–7页（第1课）",
+    "formula_or_template": "先写共性链“生产发展→剩余和分工→社会分化与国家形成”；再用两河灌溉、尼罗河或希腊城邦举例说明区域差异。",
+    "trap_comparison": [
+      {
+        "trap": "写成靠大河就自然产生同样的制度。",
+        "correct": "同时把生产、交通与历史条件纳入解释。"
+      }
+    ],
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets/ec47ff37-71bf-4a88-b4da-f934d0cc40ea.pkg/pdf.pdf#page=9"
+  },
+  {
+    "node_id": "senior_hist_c12_i4",
+    "category": "世界古代史",
+    "title": "雅典公民民主的参与范围",
+    "plain_definition": "雅典成年男性公民可直接参加政治，妇女、外邦人和奴隶被排除在公民范围外。",
+    "textbook_ref": "统编版高中历史必修《中外历史纲要（下）》第6–7页（第1课）",
+    "formula_or_template": "从“谁能参与—如何参与—谁被排除”回答特点：公民大会直接决策；参与者为特定成年男性公民；说明制度社会基础和局限。",
+    "trap_comparison": [
+      {
+        "trap": "把古雅典直接民主理解成今天的普选制度。",
+        "correct": "核对参与主体和决策方式。"
+      }
+    ],
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets/ec47ff37-71bf-4a88-b4da-f934d0cc40ea.pkg/pdf.pdf#page=13"
+  },
+  {
+    "node_id": "senior_hist_c12_i8",
+    "category": "世界古代史",
+    "title": "古代帝国为何促进跨区域交流",
+    "plain_definition": "帝国扩张让原来分散的区域连接起来，人员、商货和知识沿交通网络移动。",
+    "textbook_ref": "统编版高中历史必修《中外历史纲要（下）》第8–13页（第2课）",
+    "formula_or_template": "把扩张手段、治理机制和交流结果分开：例亚历山大帝国扩张促进希腊文化东传；罗马与汉朝有间接经济文化联系。",
+    "trap_comparison": [
+      {
+        "trap": "由丝织品到达罗马推出汉罗存在常设外交机构。",
+        "correct": "区分物品传播、间接往来与直接官方交往。"
+      }
+    ],
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets/ec47ff37-71bf-4a88-b4da-f934d0cc40ea.pkg/pdf.pdf#page=15"
+  },
+  {
+    "node_id": "senior_hist_c13_i1",
+    "category": "世界中古史",
+    "title": "西欧封君封臣制与庄园制",
+    "plain_definition": "封君封臣讲贵族间封地与服务，庄园讲领主土地经营及农民承担的义务。",
+    "textbook_ref": "统编版高中历史必修《中外历史纲要（下）》第15–16页（第3课）",
+    "formula_or_template": "材料出现“效忠、服兵役”答政治关系；出现“领主自营地、份地和劳役”答庄园经济和农民人身依附；两类证据可分别列点。",
+    "trap_comparison": [
+      {
+        "trap": "把封臣、农奴写成同一身份。",
+        "correct": "先识别贵族间权利义务，或领主与劳动者的关系。"
+      }
+    ],
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets/ec47ff37-71bf-4a88-b4da-f934d0cc40ea.pkg/pdf.pdf#page=22"
+  },
+  {
+    "node_id": "senior_hist_c13_i6",
+    "category": "世界中古史",
+    "title": "阿拉伯帝国为何成为交流桥梁",
+    "plain_definition": "帝国跨欧亚非，商人连起东西方市场，学者吸收、发展和传播各地文化。",
+    "textbook_ref": "统编版高中历史必修《中外历史纲要（下）》第22–24页（第4课）",
+    "formula_or_template": "写“地理位置和商路→巴格达等城市集散→翻译、吸收和传播”。举例可从印度数字的传播或希腊文献翻译入手。",
+    "trap_comparison": [
+      {
+        "trap": "把经阿拉伯传播的印度数字写成阿拉伯人原创。",
+        "correct": "分别说明起源者、传播者和传入区域。"
+      }
+    ],
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets/ec47ff37-71bf-4a88-b4da-f934d0cc40ea.pkg/pdf.pdf#page=29"
+  },
+  {
+    "node_id": "senior_hist_c13_i13",
+    "category": "世界中古史",
+    "title": "非洲与美洲文明有哪些自身创造",
+    "plain_definition": "马里依托商路发展，玛雅有文字历法，印加有道路与行政系统，各有社会基础。",
+    "textbook_ref": "统编版高中历史必修《中外历史纲要（下）》第27–32页（第5课）",
+    "formula_or_template": "比较从同一维度入笔：非洲以贸易与城市为例，美洲以作物、城邦或帝国治理为例；说明世界文明多源且发展道路多样。",
+    "trap_comparison": [
+      {
+        "trap": "用欧洲文献是否记录作为文明有无的标准。",
+        "correct": "同时使用遗址、器物和文字等可核实证据。"
+      }
+    ],
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets/ec47ff37-71bf-4a88-b4da-f934d0cc40ea.pkg/pdf.pdf#page=34"
+  },
+  {
+    "node_id": "senior_hist_c14_i1",
+    "category": "世界近代史",
+    "title": "新航路开辟为何发生在15世纪末",
+    "plain_definition": "欧洲扩张需求结合航海和造船进步，王室支持长期远航并寻找新航路。",
+    "textbook_ref": "统编版高中历史必修《中外历史纲要（下）》第34–39页（第6课）",
+    "formula_or_template": "动因写金银、商品市场与传统商路压力，条件写知识技术和王室支持；过程按“人物—航向—到达范围”定位。",
+    "trap_comparison": [
+      {
+        "trap": "把哥伦布到达美洲写成完成环球航行。",
+        "correct": "哥伦布向西抵美洲，麦哲伦船队完成环球航行。"
+      }
+    ],
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets/ec47ff37-71bf-4a88-b4da-f934d0cc40ea.pkg/pdf.pdf#page=41"
+  },
+  {
+    "node_id": "senior_hist_c14_i5",
+    "category": "世界近代史",
+    "title": "物种交换与殖民掠夺如何同看",
+    "plain_definition": "新航路后，作物人口和商品跨洋流动，也伴随殖民征服、奴隶贸易与疾病传播。",
+    "textbook_ref": "统编版高中历史必修《中外历史纲要（下）》第40–45页（第7课）",
+    "formula_or_template": "按“流动对象—方向—受影响者”写证据：美洲作物外传、人口被迫迁移、白银流动；分别说明欧洲资本积累和殖民地灾难。",
+    "trap_comparison": [
+      {
+        "trap": "只写“促进文明交流”，把强制贩运当作自由迁移。",
+        "correct": "点明交流中的权力不平等与不同地区的后果。"
+      }
+    ],
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets/ec47ff37-71bf-4a88-b4da-f934d0cc40ea.pkg/pdf.pdf#page=47"
+  },
+  {
+    "node_id": "senior_hist_c15_i5",
+    "category": "世界近代史",
+    "title": "人文主义到理性主义怎样区分",
+    "plain_definition": "文艺复兴重人的价值，宗教改革挑战教会权威，启蒙运动用理性反思政治制度。",
+    "textbook_ref": "统编版高中历史必修《中外历史纲要（下）》第47–51页（第8课）",
+    "formula_or_template": "按“反对对象—核心主张—历史作用”并列：对人的重视、个人信仰与宗教权威、理性与权利和制度设计。",
+    "trap_comparison": [
+      {
+        "trap": "看到“理性”就把三个运动完全等同。",
+        "correct": "抓住各阶段主要面对的社会问题及具体思想主张。"
+      }
+    ],
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets/ec47ff37-71bf-4a88-b4da-f934d0cc40ea.pkg/pdf.pdf#page=54"
+  },
+  {
+    "node_id": "senior_hist_c15_i10",
+    "category": "世界近代史",
+    "title": "君主立宪与民主共和看哪几个机关",
+    "plain_definition": "君主立宪保留君主且权力受宪制约，民主共和通常由选举产生国家元首。",
+    "textbook_ref": "统编版高中历史必修《中外历史纲要（下）》第52–57页（第9课）",
+    "formula_or_template": "同维度比“国家元首产生方式—权力机构—政府负责对象”；英国与美国是典型比较对象，结论以材料提供的制度安排为准。",
+    "trap_comparison": [
+      {
+        "trap": "有总统就认定一定是总统制。",
+        "correct": "再看总统是否领导政府，以及内阁向谁负责。"
+      }
+    ],
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets/ec47ff37-71bf-4a88-b4da-f934d0cc40ea.pkg/pdf.pdf#page=59"
+  },
+  {
+    "node_id": "senior_hist_c16_i2",
+    "category": "世界近代史",
+    "title": "两次工业革命怎样改变生产",
+    "plain_definition": "第一次以机器和蒸汽推动工厂化，第二次中电力、内燃机及化工技术带动新产业。",
+    "textbook_ref": "统编版高中历史必修《中外历史纲要（下）》第59–63页（第10课）",
+    "formula_or_template": "比较技术来源、动力与行业、生产组织、社会影响四栏；两次都写生产力增长，再答工厂制与大型企业发展各自的时段。",
+    "trap_comparison": [
+      {
+        "trap": "把电力应用放入第一次工业革命代表发明。",
+        "correct": "用第一次蒸汽动力、第二次电力与内燃机定位。"
+      }
+    ],
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets/ec47ff37-71bf-4a88-b4da-f934d0cc40ea.pkg/pdf.pdf#page=66"
+  },
+  {
+    "node_id": "senior_hist_c16_i6",
+    "category": "世界近代史",
+    "title": "马克思主义为何在19世纪诞生",
+    "plain_definition": "工业革命扩大工人群体并加深劳资矛盾，工人运动需要科学理论指导。",
+    "textbook_ref": "统编版高中历史必修《中外历史纲要（下）》第64–69页（第11课）",
+    "formula_or_template": "归纳四个条件：资本主义发展、工人运动兴起、相关思想成果、马克思恩格斯理论和实践。标志答1848年《共产党宣言》发表。",
+    "trap_comparison": [
+      {
+        "trap": "将巴黎公社时间写为马克思主义诞生。",
+        "correct": "区分理论诞生、理论传播与工人阶级政权尝试。"
+      }
+    ],
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets/ec47ff37-71bf-4a88-b4da-f934d0cc40ea.pkg/pdf.pdf#page=71"
+  },
+  {
+    "node_id": "senior_hist_c17_i5",
+    "category": "世界近代史",
+    "title": "世界殖民体系如何形成",
+    "plain_definition": "伴随资本主义扩张，各地被殖民占领或控制，世界更多地区被卷入帝国主义体系。",
+    "textbook_ref": "统编版高中历史必修《中外历史纲要（下）》第71–77页（第12课）",
+    "formula_or_template": "从“扩张阶段—控制方式—双重后果”答：侵占领土、控制资源与市场；加剧对殖民地的剥夺，同时使全球经济联系加深。",
+    "trap_comparison": [
+      {
+        "trap": "把资本主义世界市场和殖民体系当成同一个概念。",
+        "correct": "前者侧重市场网络，后者侧重统治与控制。"
+      }
+    ],
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets/ec47ff37-71bf-4a88-b4da-f934d0cc40ea.pkg/pdf.pdf#page=78"
+  },
+  {
+    "node_id": "senior_hist_c17_i9",
+    "category": "世界近代史",
+    "title": "亚非拉独立运动为什么道路不同",
+    "plain_definition": "殖民统治引发抵抗，各地社会结构、领导力量和外部局势不同，运动路径也不同。",
+    "textbook_ref": "统编版高中历史必修《中外历史纲要（下）》第78–82页（第13课）",
+    "formula_or_template": "比较统一用“殖民背景—领导力量—斗争方式—阶段结果”；拉美举独立运动，亚洲可举印度民族解放斗争的有关材料。",
+    "trap_comparison": [
+      {
+        "trap": "答独立就等于经济完全摆脱依附。",
+        "correct": "把政治主权的取得与经济社会的延续问题分开。"
+      }
+    ],
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets/ec47ff37-71bf-4a88-b4da-f934d0cc40ea.pkg/pdf.pdf#page=85"
+  },
+  {
+    "node_id": "senior_hist_c18_i7",
+    "category": "世界现代史",
+    "title": "俄国二月革命与十月革命分什么",
+    "plain_definition": "二月革命推翻沙皇统治，十月革命推翻资产阶级临时政府并建立苏维埃政权。",
+    "textbook_ref": "统编版高中历史必修《中外历史纲要（下）》第91–96页（第15课）",
+    "formula_or_template": "以“推翻谁—谁掌权—形成什么局面”比较。二月革命后有两个政权并存；十月革命后建立苏维埃政权。",
+    "trap_comparison": [
+      {
+        "trap": "把推翻沙皇写到十月革命。",
+        "correct": "先明确两次革命各自推翻的政权。"
+      }
+    ],
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets/ec47ff37-71bf-4a88-b4da-f934d0cc40ea.pkg/pdf.pdf#page=98"
+  },
+  {
+    "node_id": "senior_hist_c18_i17",
+    "category": "世界现代史",
+    "title": "二战怎样重塑战后国际秩序",
+    "plain_definition": "反法西斯胜利后，盟国通过重要会议安排战后秩序，联合国承担维护和平任务。",
+    "textbook_ref": "统编版高中历史必修《中外历史纲要（下）》第102–108页（第17课）",
+    "formula_or_template": "先写合作抗战，后按“会议安排→国际组织→力量对比变化”分析；可用联合国及安理会制度作为战后机制证据。",
+    "trap_comparison": [
+      {
+        "trap": "把雅尔塔体系与联合国当成同一对象。",
+        "correct": "一个是战后国际秩序框架，一个是重要国际组织。"
+      }
+    ],
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets/ec47ff37-71bf-4a88-b4da-f934d0cc40ea.pkg/pdf.pdf#page=109"
+  },
+  {
+    "node_id": "senior_hist_c19_i1",
+    "category": "世界现代史",
+    "title": "冷战两极格局形成与瓦解",
+    "plain_definition": "美苏在政治、经济和军事上对峙，两大阵营形成，后来随着苏联解体而终结。",
+    "textbook_ref": "统编版高中历史必修《中外历史纲要（下）》第110–115页（第18课）",
+    "formula_or_template": "用“政策—经济安排—军事联盟”整理冷战表现；北约与华约对峙是两极格局形成的重要标志；苏联解体标示其终结。",
+    "trap_comparison": [
+      {
+        "trap": "把两极格局下的局部战争当作美苏全面直接战争。",
+        "correct": "区分两国直接军事对抗、代理冲突与外交经济竞争。"
+      }
+    ],
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets/ec47ff37-71bf-4a88-b4da-f934d0cc40ea.pkg/pdf.pdf#page=117"
+  },
+  {
+    "node_id": "senior_hist_c19_i10",
+    "category": "世界现代史",
+    "title": "二战后资本主义国家有哪些调整",
+    "plain_definition": "部分资本主义国家加强经济干预，发展福利制度并出现服务业比重提高等变化。",
+    "textbook_ref": "统编版高中历史必修《中外历史纲要（下）》第116–121页（第19课）",
+    "formula_or_template": "按“经济调控—社会保障—产业结构”归纳，说明政策在特定条件下有缓冲危机和改善生活的作用，也有财政与政策约束。",
+    "trap_comparison": [
+      {
+        "trap": "写国家调控意味着资本主义基本制度改变。",
+        "correct": "说明政策和利益分配调整的范围。"
+      }
+    ],
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets/ec47ff37-71bf-4a88-b4da-f934d0cc40ea.pkg/pdf.pdf#page=123"
+  },
+  {
+    "node_id": "senior_hist_c19_i20",
+    "category": "世界现代史",
+    "title": "殖民体系瓦解后为何还要争取发展",
+    "plain_definition": "战后大量殖民地赢得政治独立，新兴国家仍面对经济依附和发展不均等困难。",
+    "textbook_ref": "统编版高中历史必修《中外历史纲要（下）》第128–133页（第21课）",
+    "formula_or_template": "答民族独立用“力量变化—民族运动—独立浪潮”；答发展任务用“历史遗留结构—现实外部约束—自主探索和合作”。",
+    "trap_comparison": [
+      {
+        "trap": "把政治独立自动写成经济发达或没有外部依附。",
+        "correct": "逐项指出发展初始条件与面临的现实约束。"
+      }
+    ],
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets/ec47ff37-71bf-4a88-b4da-f934d0cc40ea.pkg/pdf.pdf#page=135"
+  },
+  {
+    "node_id": "senior_hist_c20_i5",
+    "category": "世界现代史",
+    "title": "当代多极化与经济全球化怎么分",
+    "plain_definition": "多极化说世界力量中心变化，经济全球化说生产、贸易和资本跨境联系加深。",
+    "textbook_ref": "统编版高中历史必修《中外历史纲要（下）》第135–139页（第22课）",
+    "formula_or_template": "看到“国际力量对比、多方协调”归政治格局；看到“跨国生产链、全球市场”归经济联系；问关系时说明二者影响的条件和层面。",
+    "trap_comparison": [
+      {
+        "trap": "把多极化趋势写成多极格局已经完全定型。",
+        "correct": "指出演进过程及其不平衡性。"
+      }
+    ],
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets/ec47ff37-71bf-4a88-b4da-f934d0cc40ea.pkg/pdf.pdf#page=142"
+  },
+  {
+    "node_id": "senior_hist_c5_i16",
+    "category": "材料大题",
+    "title": "背景题词块 从事件前找条件",
+    "plain_definition": "背景说的是事件开始前的局面，包含压力、社会基础和有利条件。",
+    "textbook_ref": "统编版高中历史必修《中外历史纲要（上）》第109–112页（第18课，戊戌维新示例）",
+    "formula_or_template": "词块：民族危机加深、竞争压力上升、社会力量成长、思想传播、制度弊端显现。填句：[事件]前，[时空中的局面]因[材料所示变化]形成[压力或条件]。练戊戌维新可写甲午战后民族危机加深、维新思想传播。",
+    "trap_comparison": [
+      {
+        "trap": "把事件后的结果倒写成背景。",
+        "correct": "在草稿标事件时间，所选背景证据尽量来自此前并解释其关系。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/aadd94cd-2d05-4716-aa25-dab70c9fc7a4.pkg/pdf.pdf#page=116"
+  },
+  {
+    "node_id": "senior_hist_c18_i4",
+    "category": "材料大题",
+    "title": "原因题词块 从压力写到行动",
+    "plain_definition": "原因题要说清为什么会发生，可区分长期矛盾、有利条件和直接触发因素。",
+    "textbook_ref": "统编版高中历史必修《中外历史纲要（下）》第84–86页（第14课，一战示例）",
+    "formula_or_template": "词块：发展不平衡加剧、争夺利益、制度约束、技术条件成熟、偶发事件触发。填句：[主体]因[长期压力]形成[冲突或需求]，在[促成条件]下由[直接因素]触发[事件]。一战可据材料用列强竞争、两大集团对立、萨拉热窝事件分层。",
+    "trap_comparison": [
+      {
+        "trap": "把条件、动机、导火索全部说成根本原因。",
+        "correct": "每一层都写证据和作用，根本原因须体现结构性矛盾。"
+      }
+    ],
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets/ec47ff37-71bf-4a88-b4da-f934d0cc40ea.pkg/pdf.pdf#page=91"
+  },
+  {
+    "node_id": "senior_hist_c16_i4",
+    "category": "材料大题",
+    "title": "影响题词块 写对象与具体变化",
+    "plain_definition": "影响题要回答谁发生了什么变化，以及这种变化怎样由事件产生。",
+    "textbook_ref": "统编版高中历史必修《中外历史纲要（下）》第61–63页（第10课，工业革命示例）",
+    "formula_or_template": "词块：推动制度调整、扩大市场联系、提升生产能力、改变社会结构、加剧矛盾、带来环境代价。填句：[事件]通过[机制]使[主体]在[时段和维度]出现[变化]。工业革命可分生产效率、城市化、工人处境三点。",
+    "trap_comparison": [
+      {
+        "trap": "堆“促进发展、影响深远”或只写积极结果。",
+        "correct": "每点落到对象、机制和变化，评价正负作用要有材料依据。"
+      }
+    ],
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets/ec47ff37-71bf-4a88-b4da-f934d0cc40ea.pkg/pdf.pdf#page=68"
+  },
+  {
+    "node_id": "senior_hist_c12_i9",
+    "category": "材料大题",
+    "title": "启示题词块 用史实推出现实方法",
+    "plain_definition": "启示是从成败经验里提炼今天能参考的原则，先说史实再说怎么用。",
+    "textbook_ref": "统编版高中历史必修《中外历史纲要（下）》第12–13页（第2课，文明交流示例）",
+    "formula_or_template": "词块：因地制宜、尊重文明多样性、以开放促交流、重视制度保障、审慎评估外部条件。填句：[史实]表明[有证据的规律]，因此在[可类比情境]应[可执行做法]。例如跨区域商路促进文化互动，可启发建设持续、平等的交流渠道。",
+    "trap_comparison": [
+      {
+        "trap": "只写“以史为鉴”或硬把古人的做法照搬。",
+        "correct": "说明可迁移的条件与做法，并指出历史情境差异。"
+      }
+    ],
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets/ec47ff37-71bf-4a88-b4da-f934d0cc40ea.pkg/pdf.pdf#page=19"
+  }
+]

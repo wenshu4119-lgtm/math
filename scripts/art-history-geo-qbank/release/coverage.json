@@ -1,0 +1,52 @@
+{
+  "series": "art_hubei_hg_v1",
+  "sqliteImport": "16 套、两次执行和逐字段往返通过",
+  "subjects": [
+    {
+      "subject": "hist",
+      "papers": 8,
+      "choices": 128,
+      "written": 32,
+      "diagrams": 0,
+      "recitations": 320,
+      "coverage": {
+        "textbookBooks": 5,
+        "textbookLocations": 101,
+        "chapters": 38,
+        "catalogueChapters": 38,
+        "chapterPercent": 100,
+        "requiredChapters": 38,
+        "requiredChaptersCovered": 38,
+        "requiredChapterPercent": 100,
+        "missingRequiredChapters": [],
+        "nodes": 144,
+        "catalogueNodes": 470,
+        "nodePercent": 30.64
+      },
+      "structureErrors": 0
+    },
+    {
+      "subject": "geo",
+      "papers": 8,
+      "choices": 120,
+      "written": 24,
+      "diagrams": 63,
+      "recitations": 288,
+      "coverage": {
+        "textbookBooks": 5,
+        "textbookLocations": 60,
+        "chapters": 24,
+        "catalogueChapters": 29,
+        "chapterPercent": 82.76,
+        "requiredChapters": 24,
+        "requiredChaptersCovered": 24,
+        "requiredChapterPercent": 100,
+        "missingRequiredChapters": [],
+        "nodes": 121,
+        "catalogueNodes": 386,
+        "nodePercent": 31.35
+      },
+      "structureErrors": 0
+    }
+  ]
+}

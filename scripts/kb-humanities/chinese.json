@@ -1,0 +1,752 @@
+[
+  {
+    "node_id": "senior_cn_c15_i5",
+    "category": "现代文阅读",
+    "title": "现代文三步踩分公式",
+    "plain_definition": "主观题像给镜头配解说：先答问的结论，再找原文细节，最后说细节怎样支撑结论。",
+    "textbook_ref": "统编版语文必修下册第94–106页 《祝福》（课例）",
+    "formula_or_template": "判题干对象→每点写“答案词＋原文细节＋具体作用”→按人物、主题或结构验题干。例：反复追问魂灵，显出祥林嫂在恐惧与求解脱之间挣扎。",
+    "trap_comparison": [
+      {
+        "trap": "只写“表现了人物形象”",
+        "correct": "点明是谁、哪一面、哪处证据；分点之间各管一层。"
+      }
+    ],
+    "source_url": "https://v3.ykt.cbern.com.cn/65/document/1d317aa68c434159aa1ae0e1f9889825/pdf.pdf#page=101"
+  },
+  {
+    "node_id": "senior_cn_c15_i7",
+    "category": "现代文阅读",
+    "title": "情节概括按主体和转折",
+    "plain_definition": "把故事剪成几组关键动作，谁做了什么、在哪儿变了方向，留下就够。",
+    "textbook_ref": "统编版语文必修下册第107–112页 《林教头风雪山神庙》（课例）",
+    "formula_or_template": "按事件推进划段，每段写“人物＋行动＋结果”；例：林冲转到山神庙避雪，听见密谋，随后反击。",
+    "trap_comparison": [
+      {
+        "trap": "只摘时间地点像报幕",
+        "correct": "保留动作与转折；概括全篇时核对起因、转折和结果。"
+      }
+    ],
+    "source_url": "https://v3.ykt.cbern.com.cn/65/document/1d317aa68c434159aa1ae0e1f9889825/pdf.pdf#page=114"
+  },
+  {
+    "node_id": "senior_cn_c15_i6",
+    "category": "现代文阅读",
+    "title": "小说人物用证据画像",
+    "plain_definition": "人物题要把抽象性格变成看得见的动作和处境。",
+    "textbook_ref": "统编版语文必修下册第94–106页 《祝福》（课例）",
+    "formula_or_template": "先写性格或心理判断，再引针对性的语言、行动、神态或他人反应，末尾说明处境如何放大该特点。",
+    "trap_comparison": [
+      {
+        "trap": "把人物说成永远“坚强”或永远“软弱”",
+        "correct": "区分不同阶段的反抗、犹疑和受压。"
+      }
+    ],
+    "source_url": "https://v3.ykt.cbern.com.cn/65/document/1d317aa68c434159aa1ae0e1f9889825/pdf.pdf#page=101"
+  },
+  {
+    "node_id": "senior_cn_c15_i18",
+    "category": "现代文阅读",
+    "title": "反复细节如何拿作用分",
+    "plain_definition": "同一个小物件重复出现，就像同一处舞台道具后来换了意义。",
+    "textbook_ref": "统编版语文必修上册第12–18页 《百合花》（课例）",
+    "formula_or_template": "分次找细节→比较语境和态度变化→答串联情节、刻画人物、深化主题中的实有作用。",
+    "trap_comparison": [
+      {
+        "trap": "只报“线索”",
+        "correct": "写清串起哪几处和意义怎样由日常走向纪念。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/b8e9a3fe-dae7-49c0-86cb-d146f883fd8e.pkg/pdf.pdf#page=19"
+  },
+  {
+    "node_id": "senior_cn_c15_i7",
+    "category": "现代文阅读",
+    "title": "插叙看打断和补充",
+    "plain_definition": "插叙是在当前故事里临时切回过去，让眼前的事更好理解。",
+    "textbook_ref": "统编版语文必修下册第135–136页 第六单元学习任务“叙事要引人入胜”（课例）",
+    "formula_or_template": "确认当下叙事线暂停处→概括补入的前事→解释它补足的因果、对照或信息落差。",
+    "trap_comparison": [
+      {
+        "trap": "只要提旧事就叫插叙",
+        "correct": "先看语段是否把主叙事暂时让给一段相对完整的往事；区分开篇先呈现结局的倒叙。"
+      }
+    ],
+    "source_url": "https://v3.ykt.cbern.com.cn/65/document/1d317aa68c434159aa1ae0e1f9889825/pdf.pdf#page=143"
+  },
+  {
+    "node_id": "senior_cn_c15_i8",
+    "category": "现代文阅读",
+    "title": "环境描写拆为场景和作用",
+    "plain_definition": "环境像布景，有时候还会迫使人物改变行动。",
+    "textbook_ref": "统编版语文必修下册第107–112页 《林教头风雪山神庙》（课例）",
+    "formula_or_template": "先抓“风雪”等可见线索写环境特点，再写它怎样改变行动、渲染气氛或指向社会处境。",
+    "trap_comparison": [
+      {
+        "trap": "见景就答烘托心情",
+        "correct": "若风雪先使草厅受损、人物移到山神庙，就先写情节因果。"
+      }
+    ],
+    "source_url": "https://v3.ykt.cbern.com.cn/65/document/1d317aa68c434159aa1ae0e1f9889825/pdf.pdf#page=114"
+  },
+  {
+    "node_id": "senior_cn_c15_i18",
+    "category": "现代文阅读",
+    "title": "第一人称视角的所见所限",
+    "plain_definition": "第一人称像把摄像机交给故事里一个人，读者跟着他看，也跟着他漏看。",
+    "textbook_ref": "统编版语文必修上册第12–18页 《百合花》（课例）",
+    "formula_or_template": "指出叙述者的参与程度→写他能提供的直接观察和不能确定的内心→联系真实感或信息悬念。",
+    "trap_comparison": [
+      {
+        "trap": "把叙述者直接当作者",
+        "correct": "先区分两者；第一人称未必是主角。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/b8e9a3fe-dae7-49c0-86cb-d146f883fd8e.pkg/pdf.pdf#page=19"
+  },
+  {
+    "node_id": "senior_cn_c15_i9",
+    "category": "现代文阅读",
+    "title": "标题题从表面到深层",
+    "plain_definition": "标题可以同时是一个物件、事件的串线点和读完全篇才看懂的寓意。",
+    "textbook_ref": "统编版语文必修上册第12–18页 《百合花》（课例）",
+    "formula_or_template": "先说标题在故事里指什么，再找重复或照应，最后说明它凝聚的人物关系、情感或主题。",
+    "trap_comparison": [
+      {
+        "trap": "套“引起读者兴趣”却无根据",
+        "correct": "用物件在开端与结尾的用途变化答作用。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/b8e9a3fe-dae7-49c0-86cb-d146f883fd8e.pkg/pdf.pdf#page=19"
+  },
+  {
+    "node_id": "senior_cn_c15_i15",
+    "category": "现代文阅读",
+    "title": "段落作用先查上下文",
+    "plain_definition": "一段话的位置像剪辑点，意义要结合它接上哪段、带出哪段看。",
+    "textbook_ref": "统编版语文必修上册第112–117页 《我与地坛》（课例）",
+    "formula_or_template": "内容：本段写什么。结构：承接上文哪件事、引出下文哪层意。情感：若有转折，写明前后走向。",
+    "trap_comparison": [
+      {
+        "trap": "位于中间就写承上启下",
+        "correct": "逐项找清具体承接和启发对象，可能只起其一。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/b8e9a3fe-dae7-49c0-86cb-d146f883fd8e.pkg/pdf.pdf#page=119"
+  },
+  {
+    "node_id": "senior_cn_c15_i16",
+    "category": "现代文阅读",
+    "title": "语句赏析用手法证据效果",
+    "plain_definition": "赏析不是给句子贴标签，而是说清作者怎样让画面有感觉。",
+    "textbook_ref": "统编版语文必修上册第109–111页 《荷塘月色》（课例）",
+    "formula_or_template": "写“用〔手法〕把〔对象〕写出〔可感特点〕，贴合〔此处情境或情绪〕”；例：把香气写成远处歌声，突出若有若无。",
+    "trap_comparison": [
+      {
+        "trap": "只列比喻、通感",
+        "correct": "说明哪两种感觉互换和哪种感受更鲜明。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/b8e9a3fe-dae7-49c0-86cb-d146f883fd8e.pkg/pdf.pdf#page=116"
+  },
+  {
+    "node_id": "senior_cn_c14_i3",
+    "category": "现代文阅读",
+    "title": "新闻通讯核三类细节",
+    "plain_definition": "通讯既要把真实事实交代清，也用细节让人物走到读者眼前。",
+    "textbook_ref": "统编版语文必修上册第32–37页 《喜看稻菽千重浪》（课例）",
+    "formula_or_template": "取可核实的时间地点或数字＋具体场景行动＋直接或转述话语；分说每项怎样支撑人物贡献。",
+    "trap_comparison": [
+      {
+        "trap": "把铺陈细节当作虚构证据",
+        "correct": "检查细节是否落到具体活动与采访语境。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/b8e9a3fe-dae7-49c0-86cb-d146f883fd8e.pkg/pdf.pdf#page=39"
+  },
+  {
+    "node_id": "senior_cn_c14_i8",
+    "category": "现代文阅读",
+    "title": "论述文给论点和材料分工",
+    "plain_definition": "论点是作者想让你同意的话，论据是他拿来让你信的东西。",
+    "textbook_ref": "统编版语文必修上册第51–52页 《以工匠精神雕琢时代品质》（课例）",
+    "formula_or_template": "用一句判断句复述中心主张→圈每段的分论点→标例证、道理或对照怎样支持其中一层。",
+    "trap_comparison": [
+      {
+        "trap": "把宽泛话题“工匠精神”直接当论点",
+        "correct": "写出作者主张怎样做、为何做。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/b8e9a3fe-dae7-49c0-86cb-d146f883fd8e.pkg/pdf.pdf#page=58"
+  },
+  {
+    "node_id": "senior_cn_c14_i12",
+    "category": "现代文阅读",
+    "title": "多材料题先统一比较维度",
+    "plain_definition": "几则材料像几台机位，必须问它们在同一方面各拍到了什么。",
+    "textbook_ref": "统编版语文必修下册第70–78页 信息时代的语文生活（课例）",
+    "formula_or_template": "按题干定共同维度（定义、原因、措施或成效）→对每则材料逐项摘取→归同点、列异点、保限定。",
+    "trap_comparison": [
+      {
+        "trap": "把不同年份和群体的数据硬比",
+        "correct": "先看分母、统计口径、地域和时间是否相同。"
+      }
+    ],
+    "source_url": "https://v3.ykt.cbern.com.cn/65/document/1d317aa68c434159aa1ae0e1f9889825/pdf.pdf#page=77"
+  },
+  {
+    "node_id": "senior_cn_c15_i18",
+    "category": "现代文阅读",
+    "title": "小说结尾辨收束和留白",
+    "plain_definition": "结尾可以收回线索，也能故意留下读者要继续判断的问题。",
+    "textbook_ref": "统编版语文必修下册第119–122页 《促织》（课例）",
+    "formula_or_template": "概括末段的具体结果→回找它照应的前文→解释反差、讽刺或留白怎样改变你对前文的理解。",
+    "trap_comparison": [
+      {
+        "trap": "把所有突然结尾都叫欧·亨利式",
+        "correct": "先辨是否既有反转又有前置铺垫。"
+      }
+    ],
+    "source_url": "https://v3.ykt.cbern.com.cn/65/document/1d317aa68c434159aa1ae0e1f9889825/pdf.pdf#page=126"
+  },
+  {
+    "node_id": "senior_cn_c14_i14",
+    "category": "现代文阅读",
+    "title": "概念辨析用乡土社会读法",
+    "plain_definition": "抽象概念像一副眼镜，能帮你看清熟人关系如何由亲疏远近展开。",
+    "textbook_ref": "统编版语文必修上册第80–82页 《乡土中国》整本书阅读（课例）",
+    "formula_or_template": "先核作者界定→列特征与例子→套到题设场景→指出适用条件；用亲疏影响交往规则解释差序格局。",
+    "trap_comparison": [
+      {
+        "trap": "把差序格局当作中国人固定性格",
+        "correct": "按社会关系结构解释，注意语境和适用范围。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/b8e9a3fe-dae7-49c0-86cb-d146f883fd8e.pkg/pdf.pdf#page=87"
+  },
+  {
+    "node_id": "senior_cn_c18_i1",
+    "category": "诗词鉴赏",
+    "title": "诗歌意象从物到情",
+    "plain_definition": "意象是带了作者目光的物，颜色、动作和摆放方式都能传情。",
+    "textbook_ref": "统编版语文必修上册第2–3页 《沁园春·长沙》（课例）",
+    "formula_or_template": "找景物→圈修饰或动作→合成画面→联系抒情者处境写情；例：船争流、鹰搏击，构成蓬勃的秋景。",
+    "trap_comparison": [
+      {
+        "trap": "看到秋一律悲秋",
+        "correct": "先读动词和色彩，再考虑下阕的青年经历。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/b8e9a3fe-dae7-49c0-86cb-d146f883fd8e.pkg/pdf.pdf#page=9"
+  },
+  {
+    "node_id": "senior_cn_c12_i2",
+    "category": "诗词鉴赏",
+    "title": "炼字比较可替换词",
+    "plain_definition": "炼字题问一个字为什么比普通近义词更到位。",
+    "textbook_ref": "统编版语文必修上册第2–3页 《沁园春·长沙》（课例）",
+    "formula_or_template": "释字义→设一个同语境近义词作对照→写原字多出的动作、程度或声律→扣画面与感情。",
+    "trap_comparison": [
+      {
+        "trap": "只写“生动形象”",
+        "correct": "说明“击”把飞行写出搏击的力量感。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/b8e9a3fe-dae7-49c0-86cb-d146f883fd8e.pkg/pdf.pdf#page=9"
+  },
+  {
+    "node_id": "senior_cn_c18_i2",
+    "category": "诗词鉴赏",
+    "title": "典故读出古今搭桥",
+    "plain_definition": "用典就是让旧故事替今天说话，重点在当下借它说什么。",
+    "textbook_ref": "统编版语文必修上册第66页 《永遇乐·京口北固亭怀古》（课例）",
+    "formula_or_template": "点出所用人事及原意→联系题目时代和当前语境→说明借古称许、警戒或自况的对象。",
+    "trap_comparison": [
+      {
+        "trap": "只讲典故来历",
+        "correct": "解释用宋文帝北伐失利提醒当下筹划与用兵须审慎。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/b8e9a3fe-dae7-49c0-86cb-d146f883fd8e.pkg/pdf.pdf#page=73"
+  },
+  {
+    "node_id": "senior_cn_c12_i3",
+    "category": "诗词鉴赏",
+    "title": "景情关系辨同调与反衬",
+    "plain_definition": "景可以跟情绪同一个色调，也可以越热闹越显人的孤单。",
+    "textbook_ref": "统编版语文必修上册第61页 《登高》（课例）",
+    "formula_or_template": "先据景物写“何种景”，再据抒情和处境写“何种情”，比较方向一致或相反，判断方式。",
+    "trap_comparison": [
+      {
+        "trap": "逢风景都写乐景衬哀",
+        "correct": "以秋江高远萧瑟与漂泊多病的实证判断。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/b8e9a3fe-dae7-49c0-86cb-d146f883fd8e.pkg/pdf.pdf#page=68"
+  },
+  {
+    "node_id": "senior_cn_c12_i3",
+    "category": "诗词鉴赏",
+    "title": "动静关系说明观感",
+    "plain_definition": "画面同时有定住的背景和猛烈的动作，让读者看见层次。",
+    "textbook_ref": "统编版语文必修上册第65页 《念奴娇·赤壁怀古》（课例）",
+    "formula_or_template": "列静态物和动态物→圈对应动词→说明多组画面共同造出的气势与情感底色。",
+    "trap_comparison": [
+      {
+        "trap": "只见动词就判以动衬静",
+        "correct": "须说明主要表现的是宁静还是变化。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/b8e9a3fe-dae7-49c0-86cb-d146f883fd8e.pkg/pdf.pdf#page=72"
+  },
+  {
+    "node_id": "senior_cn_c12_i3",
+    "category": "诗词鉴赏",
+    "title": "重章叠句看变与不变",
+    "plain_definition": "同一个句式唱好几遍，每遍换一点，劳动节拍和进展就显出来。",
+    "textbook_ref": "统编版语文必修上册第53页 《芣苢》（课例）",
+    "formula_or_template": "找重复格式→按次序排出变动词→说明节奏、过程推进和群体情绪。",
+    "trap_comparison": [
+      {
+        "trap": "把反复等同无意义重复",
+        "correct": "解释动作怎样从采摘转向把收获兜起。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/b8e9a3fe-dae7-49c0-86cb-d146f883fd8e.pkg/pdf.pdf#page=60"
+  },
+  {
+    "node_id": "senior_cn_c12_i7",
+    "category": "诗词鉴赏",
+    "title": "双诗比较对齐问题",
+    "plain_definition": "比较题像把两幅画挂一起，光分别夸两张画像不像做比较。",
+    "textbook_ref": "统编版语文必修上册第65–66页 《念奴娇·赤壁怀古》《永遇乐·京口北固亭怀古》（课例）",
+    "formula_or_template": "建共同维度“所怀之古／身处之今／借古表达”→每维各引一方原文→总结同与异。",
+    "trap_comparison": [
+      {
+        "trap": "先写完甲再写完乙却无同异",
+        "correct": "逐维使用“都……；甲……，乙……”。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/b8e9a3fe-dae7-49c0-86cb-d146f883fd8e.pkg/pdf.pdf#page=72"
+  },
+  {
+    "node_id": "senior_cn_c12_i2",
+    "category": "诗词鉴赏",
+    "title": "叙事诗听见速度层次",
+    "plain_definition": "读写音乐的诗句，可先听节奏和音色的变化，再想人物为什么有共鸣。",
+    "textbook_ref": "统编版语文必修上册第62–64页 《琵琶行并序》（课例）",
+    "formula_or_template": "按演奏过程标急缓、强弱、停顿→圈摹声、比喻或旁观者反应→联系情绪与身世。",
+    "trap_comparison": [
+      {
+        "trap": "把所有声音都概括成“优美”",
+        "correct": "把舒缓、滞涩、激越、收束分层说明。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/b8e9a3fe-dae7-49c0-86cb-d146f883fd8e.pkg/pdf.pdf#page=69"
+  },
+  {
+    "node_id": "senior_cn_c10_i8",
+    "category": "文言文阅读",
+    "title": "特殊句式判断四句口诀",
+    "plain_definition": "文言特别句式可先听现代汉语顺不顺，再查主谓、施受和宾语位置。",
+    "textbook_ref": "统编版语文必修下册第2–18页 第一单元课文与学习任务（课例）",
+    "formula_or_template": "“定身份看判断，受动作查被动，顺不通找倒装，上下文补省略。”先划主谓宾；遇疑问代词、否定代词或介词短语时核语法位置。",
+    "trap_comparison": [
+      {
+        "trap": "见“于”就判被动、见“也”就判判断",
+        "correct": "使用意义和结构双重检查。"
+      }
+    ],
+    "source_url": "https://v3.ykt.cbern.com.cn/65/document/1d317aa68c434159aa1ae0e1f9889825/pdf.pdf#page=9"
+  },
+  {
+    "node_id": "senior_cn_c10_i8",
+    "category": "文言文阅读",
+    "title": "判断句给身份下定义",
+    "plain_definition": "判断句把人或物究竟是谁、是什么说清楚。",
+    "textbook_ref": "统编版语文必修下册第13–17页 《鸿门宴》（课例）",
+    "formula_or_template": "找“者……也”等标记→看谓语是否作身份归类→据语境补“是”；如“亚父者，范增也”可直译身份。",
+    "trap_comparison": [
+      {
+        "trap": "所有“也”都译为“是”",
+        "correct": "句尾“也”也可表示陈述、舒缓或确认语气。"
+      }
+    ],
+    "source_url": "https://v3.ykt.cbern.com.cn/65/document/1d317aa68c434159aa1ae0e1f9889825/pdf.pdf#page=20"
+  },
+  {
+    "node_id": "senior_cn_c10_i8",
+    "category": "文言文阅读",
+    "title": "被动句先分施受",
+    "plain_definition": "被动句的主语是被动作影响的人，像画面里接球的一方。",
+    "textbook_ref": "统编版语文必修上册第85–87页 《师说》（课例）",
+    "formula_or_template": "圈动作→问主语发出还是承受→核“为……所”“见……于”“于”或无标记语境。",
+    "trap_comparison": [
+      {
+        "trap": "看到单个“于”就译“被”",
+        "correct": "比较它是否表示在、向、比或动作发出者。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/b8e9a3fe-dae7-49c0-86cb-d146f883fd8e.pkg/pdf.pdf#page=92"
+  },
+  {
+    "node_id": "senior_cn_c10_i8",
+    "category": "文言文阅读",
+    "title": "宾语前置先恢复位置",
+    "plain_definition": "放到动词前的宾语，好比作者把最想问的那个对象先说出来。",
+    "textbook_ref": "统编版语文必修下册第2–4页 《子路、曾皙、冉有、公西华侍坐》（课例）",
+    "formula_or_template": "找疑问代词宾语、否定句中代词宾语或“唯……是……”式→回放到动词或介词后→译成现代语序。",
+    "trap_comparison": [
+      {
+        "trap": "“不吾知也”照字面译“不我知道”",
+        "correct": "恢复为“不了解我”。"
+      }
+    ],
+    "source_url": "https://v3.ykt.cbern.com.cn/65/document/1d317aa68c434159aa1ae0e1f9889825/pdf.pdf#page=9"
+  },
+  {
+    "node_id": "senior_cn_c10_i8",
+    "category": "文言文阅读",
+    "title": "定语后置用中心词试译",
+    "plain_definition": "描述用的词可能跟在被描述的东西后面，意思仍像“锋利的爪牙”。",
+    "textbook_ref": "统编版语文必修上册第84–85页 《劝学》（课例）",
+    "formula_or_template": "先定中心词→看后面是否有修饰成分及“之”“者”等线索→倒回中心词前试译。",
+    "trap_comparison": [
+      {
+        "trap": "所有“名词＋之＋形容词”都按所属翻",
+        "correct": "问是“哪样的名词”还是“谁的什么”。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/b8e9a3fe-dae7-49c0-86cb-d146f883fd8e.pkg/pdf.pdf#page=91"
+  },
+  {
+    "node_id": "senior_cn_c10_i8",
+    "category": "文言文阅读",
+    "title": "介词结构按语义调序",
+    "plain_definition": "表示从哪来、在哪儿或比谁怎样的短语，会在动作或形容词后出现。",
+    "textbook_ref": "统编版语文必修上册第84–85页 《劝学》（课例）",
+    "formula_or_template": "圈“于／以”短语→辨比较、来源、处所、工具等→按现代语序放回合适位置。",
+    "trap_comparison": [
+      {
+        "trap": "同一句两个“于”都译“在”",
+        "correct": "“取之于蓝”表来源，“青于蓝”表比较。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/b8e9a3fe-dae7-49c0-86cb-d146f883fd8e.pkg/pdf.pdf#page=91"
+  },
+  {
+    "node_id": "senior_cn_c10_i8",
+    "category": "文言文阅读",
+    "title": "省略句用上下文补镜头",
+    "plain_definition": "文言有时把双方都清楚的主语或对象略掉，要从前后文找回。",
+    "textbook_ref": "统编版语文必修下册第10–12页 《烛之武退秦师》（课例）",
+    "formula_or_template": "标出主语转换处和动词缺的格位→回文找最近且语义成立的人或物→译文中必要时补出。",
+    "trap_comparison": [
+      {
+        "trap": "为译顺随便补人",
+        "correct": "以相邻动作发出者和身份逻辑检查。"
+      }
+    ],
+    "source_url": "https://v3.ykt.cbern.com.cn/65/document/1d317aa68c434159aa1ae0e1f9889825/pdf.pdf#page=17"
+  },
+  {
+    "node_id": "senior_cn_c10_i7",
+    "category": "文言文阅读",
+    "title": "词类活用以句法定角色",
+    "plain_definition": "同一个词临时换岗位，例如“夜”放到动作前，说明在什么时候。",
+    "textbook_ref": "统编版语文必修下册第10–12页 《烛之武退秦师》（课例）",
+    "formula_or_template": "判所在句法位→看临时担当状语、动词或使动／意动→写“在夜里”“使……”“以……为……”等对应义。",
+    "trap_comparison": [
+      {
+        "trap": "一见名词紧挨动词就说名词作动词",
+        "correct": "“夜缒而出”中“夜”作时间状语。"
+      }
+    ],
+    "source_url": "https://v3.ykt.cbern.com.cn/65/document/1d317aa68c434159aa1ae0e1f9889825/pdf.pdf#page=17"
+  },
+  {
+    "node_id": "senior_cn_c10_i7",
+    "category": "文言文阅读",
+    "title": "使动意动分清做与看",
+    "plain_definition": "使动让对象发生变化，意动是说话人把对象看成某样。",
+    "textbook_ref": "统编版语文必修上册第118–119页 《赤壁赋》及第85页《师说》（课例）",
+    "formula_or_template": "试译“使宾语怎样／把宾语当作怎样”→结合语境判断。使动例：箫声使深谷中的蛟龙起舞。意动例：在《师说》中，“师之”可译为把他当作老师。",
+    "trap_comparison": [
+      {
+        "trap": "把所有名词活用都判意动",
+        "correct": "核动作结果是否由主语触发。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/b8e9a3fe-dae7-49c0-86cb-d146f883fd8e.pkg/pdf.pdf#page=125"
+  },
+  {
+    "node_id": "senior_cn_c10_i10",
+    "category": "文言文阅读",
+    "title": "实词推断四处找线索",
+    "plain_definition": "陌生字像拼图缺块，能用前后语意和语法找到合适的意思。",
+    "textbook_ref": "统编版语文必修上册第127–128页 词语积累与词语解释（课例）",
+    "formula_or_template": "顺语境→看句法位置→借对偶或并列→用课内同类义回填并检查。",
+    "trap_comparison": [
+      {
+        "trap": "想到熟悉古义就直接写",
+        "correct": "必须代回整句，检查宾语对象与因果是否通顺。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/b8e9a3fe-dae7-49c0-86cb-d146f883fd8e.pkg/pdf.pdf#page=134"
+  },
+  {
+    "node_id": "senior_cn_c10_i11",
+    "category": "文言文阅读",
+    "title": "虚词先分位置与关系",
+    "plain_definition": "虚词像扣子，关键在它把谁和谁扣在一起。",
+    "textbook_ref": "统编版语文必修下册第10–12页 《烛之武退秦师》（课例）",
+    "formula_or_template": "分同形虚词的词性→比较前后成分→判断凭借、因果、转折、连接或代指→决定译或不译。",
+    "trap_comparison": [
+      {
+        "trap": "见“以”就译“用”",
+        "correct": "可表示凭借、原因或目的，需联系两端。"
+      }
+    ],
+    "source_url": "https://v3.ykt.cbern.com.cn/65/document/1d317aa68c434159aa1ae0e1f9889825/pdf.pdf#page=17"
+  },
+  {
+    "node_id": "senior_cn_c10_i15",
+    "category": "文言文阅读",
+    "title": "翻译先定主干再落细词",
+    "plain_definition": "翻译先把谁对谁做什么搭起来，再补细词和语气。",
+    "textbook_ref": "统编版语文必修下册第13–18页 《鸿门宴》与第一单元学习任务（课例）",
+    "formula_or_template": "定位关键词与特殊句式→保留专有名词→换古义、补省略、调语序→复核译文的施受与程度。",
+    "trap_comparison": [
+      {
+        "trap": "凭故事大意改写",
+        "correct": "逐一落实采分实词、虚词、句式和必要语气。"
+      }
+    ],
+    "source_url": "https://v3.ykt.cbern.com.cn/65/document/1d317aa68c434159aa1ae0e1f9889825/pdf.pdf#page=20"
+  },
+  {
+    "node_id": "senior_cn_c10_i14",
+    "category": "文言文阅读",
+    "title": "说理文拆立场与策略",
+    "plain_definition": "劝人行动，往往先说对方的利害，再说能接受的替代方案。",
+    "textbook_ref": "统编版语文必修下册第10–12页 《烛之武退秦师》（课例）",
+    "formula_or_template": "确定目标对象→按不利、收益、可信度分层→每层用文中具体信息说明说服力。",
+    "trap_comparison": [
+      {
+        "trap": "按顺序复述原句却无分析",
+        "correct": "点出为何先谈亡郑利晋，再给秦留下通行补给选择。"
+      }
+    ],
+    "source_url": "https://v3.ykt.cbern.com.cn/65/document/1d317aa68c434159aa1ae0e1f9889825/pdf.pdf#page=17"
+  },
+  {
+    "node_id": "senior_cn_c10_i4",
+    "category": "文言文阅读",
+    "title": "古今异义先回原语境",
+    "plain_definition": "长得像今天的词，有时只是两个古代单音词挨在一起。",
+    "textbook_ref": "统编版语文必修上册第127–128页 词语积累与词语解释（课例）",
+    "formula_or_template": "先按原句切词→对照教材注释和句意→用“古义指……，今常指……”写双栏。",
+    "trap_comparison": [
+      {
+        "trap": "把“山东”永远写成今省名或永远写成某一座山以东",
+        "correct": "按篇章特定地理语境确定。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/b8e9a3fe-dae7-49c0-86cb-d146f883fd8e.pkg/pdf.pdf#page=134"
+  },
+  {
+    "node_id": "senior_cn_c16_i4",
+    "category": "写作",
+    "title": "五段三分式议论文",
+    "plain_definition": "这一写法用开端立观点、三段分别证明、结尾收回主张，像给一件设计搭骨架。",
+    "textbook_ref": "统编版语文必修下册第152–154页 第八单元学习任务（课例）",
+    "formula_or_template": "第1段扣材料出总论点→第2至4段各用“分论点＋例证＋解说＋扣题”→第5段归纳并回应题设。",
+    "trap_comparison": [
+      {
+        "trap": "三段只换例子但说同样观点",
+        "correct": "用原因、边界、行动三维拆出分工；题设有文体要求时调整结构。"
+      }
+    ],
+    "source_url": "https://v3.ykt.cbern.com.cn/65/document/1d317aa68c434159aa1ae0e1f9889825/pdf.pdf#page=159"
+  },
+  {
+    "node_id": "senior_cn_c16_i2",
+    "category": "写作",
+    "title": "二元思辨先定义再建桥",
+    "plain_definition": "看到两组价值时，重点是说清它们怎样影响彼此、何时要排序。",
+    "textbook_ref": "统编版语文必修下册第152–154页 第八单元学习任务（课例）",
+    "formula_or_template": "定义A与B→写A促成B的条件→写B校正A的条件→给出现冲突时的优先原则和情境→落回材料。",
+    "trap_comparison": [
+      {
+        "trap": "空说“两者缺一不可”",
+        "correct": "交代具体因果、边界或先后，并用题中情境验证。"
+      }
+    ],
+    "source_url": "https://v3.ykt.cbern.com.cn/65/document/1d317aa68c434159aa1ae0e1f9889825/pdf.pdf#page=159"
+  },
+  {
+    "node_id": "senior_cn_c16_i1",
+    "category": "写作",
+    "title": "材料作文找关系后立意",
+    "plain_definition": "立意像从素材中抓住主线，先看材料在追问什么关系。",
+    "textbook_ref": "统编版语文必修上册第103–104页 第六单元学习任务（课例）",
+    "formula_or_template": "圈对象、行为与结果→找对照、变化、矛盾或因果→将关系写成可论证判断→用材料反测范围。",
+    "trap_comparison": [
+      {
+        "trap": "见关键词就套积累模板",
+        "correct": "检查观点能否解释材料里的关键转折与任务要求。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/b8e9a3fe-dae7-49c0-86cb-d146f883fd8e.pkg/pdf.pdf#page=110"
+  },
+  {
+    "node_id": "senior_cn_c16_i4",
+    "category": "写作",
+    "title": "分论点并列要各管一层",
+    "plain_definition": "三个分论点像三束不同方向的灯，照出同一个主张的不同面。",
+    "textbook_ref": "统编版语文必修下册第152–154页 第八单元学习任务（课例）",
+    "formula_or_template": "先写总论点，再选同一拆法：个人／群体／制度，或理解／实践／改进；为各段配独有证据。",
+    "trap_comparison": [
+      {
+        "trap": "第一段谈意义，第二段重复重要性，第三段忽然谈成果",
+        "correct": "先定统一维度、再排分工。"
+      }
+    ],
+    "source_url": "https://v3.ykt.cbern.com.cn/65/document/1d317aa68c434159aa1ae0e1f9889825/pdf.pdf#page=159"
+  },
+  {
+    "node_id": "senior_cn_c16_i7",
+    "category": "写作",
+    "title": "例证用因果链完成分析",
+    "plain_definition": "例子像搭好的台阶，必须说明从这件事怎么走到你的观点。",
+    "textbook_ref": "统编版语文必修上册第84–85页 《劝学》（课例）",
+    "formula_or_template": "两句内交代有关事实→圈关键做法→解释发生作用的机制和结果→扣回分论点。",
+    "trap_comparison": [
+      {
+        "trap": "搬人物生平或堆事例",
+        "correct": "只留能证明主张的事实，再明说中间原因。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/b8e9a3fe-dae7-49c0-86cb-d146f883fd8e.pkg/pdf.pdf#page=91"
+  },
+  {
+    "node_id": "senior_cn_c16_i4",
+    "category": "写作",
+    "title": "反驳按对方主张最强版",
+    "plain_definition": "有效反驳要先理解对方担心什么，再用事实或条件划清它说过头的地方。",
+    "textbook_ref": "统编版语文必修上册第94–96页 《拿来主义》（课例）",
+    "formula_or_template": "准确转述异议→承认其适用情境→用反例、定义或推理标出边界→提出更稳的主张。",
+    "trap_comparison": [
+      {
+        "trap": "嘲笑提异议的人",
+        "correct": "检查是否回应主张本身，避免把温和说法夸成绝对命题。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/b8e9a3fe-dae7-49c0-86cb-d146f883fd8e.pkg/pdf.pdf#page=101"
+  },
+  {
+    "node_id": "senior_cn_c16_i4",
+    "category": "写作",
+    "title": "作文结尾从结论到行动",
+    "plain_definition": "好结尾让读者明白观点在什么场景可以落实。",
+    "textbook_ref": "统编版语文必修下册第152–154页 第八单元学习任务（课例）",
+    "formula_or_template": "呼应开头的材料关系→一句收束分论证→用“面对〔情境〕，我们可先〔可行行动〕，再〔评价调整〕”落地。",
+    "trap_comparison": [
+      {
+        "trap": "结尾换一套大词重复开头",
+        "correct": "用可观察、与题设身份匹配的动作收束。"
+      }
+    ],
+    "source_url": "https://v3.ykt.cbern.com.cn/65/document/1d317aa68c434159aa1ae0e1f9889825/pdf.pdf#page=159"
+  },
+  {
+    "node_id": "senior_cn_c16_i5",
+    "category": "写作",
+    "title": "场景作文用动作带心理",
+    "plain_definition": "紧张、犹豫、释然都能由一个小动作看出来，人物无需不停说感受。",
+    "textbook_ref": "统编版语文必修上册第29–30页 第一单元学习任务（课例）",
+    "formula_or_template": "定场景和目标→选手部、视线或呼吸的变化→让变化触发下一步选择→用一个回声细节收尾。",
+    "trap_comparison": [
+      {
+        "trap": "一段全是形容词或心理独白",
+        "correct": "把情绪落到动作与具体对象，并逐步推进。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/b8e9a3fe-dae7-49c0-86cb-d146f883fd8e.pkg/pdf.pdf#page=36"
+  },
+  {
+    "node_id": "senior_cn_c7_i2",
+    "category": "语言运用",
+    "title": "语段衔接找指代和逻辑",
+    "plain_definition": "选句像拼接剪辑：前面留下的线索，后一句要接得上。",
+    "textbook_ref": "统编版语文必修下册第70–78页 信息时代的语文生活（课例）",
+    "formula_or_template": "先看话题一致→核“这／因此／然而”指向的前句→查排列先总后分、先因后果或先叙后议。",
+    "trap_comparison": [
+      {
+        "trap": "只看每句通顺",
+        "correct": "把备选句放回原段，读前后各一句。"
+      }
+    ],
+    "source_url": "https://v3.ykt.cbern.com.cn/65/document/1d317aa68c434159aa1ae0e1f9889825/pdf.pdf#page=77"
+  },
+  {
+    "node_id": "senior_cn_c4_i1",
+    "category": "语言运用",
+    "title": "压缩语段保留硬信息",
+    "plain_definition": "压缩就是把材料剪到只剩读者完成任务需要的关键信息。",
+    "textbook_ref": "统编版语文必修上册第32–37页 《喜看稻菽千重浪》（课例）",
+    "formula_or_template": "据题选保留项：主体、动作、结果、核心条件；合并同义，去举例和修饰；核时空、字数、句式。",
+    "trap_comparison": [
+      {
+        "trap": "只留新闻结果漏谁做的",
+        "correct": "按题设角色标主语；标题可适当省略易知内容。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/b8e9a3fe-dae7-49c0-86cb-d146f883fd8e.pkg/pdf.pdf#page=39"
+  },
+  {
+    "node_id": "senior_cn_c7_i3",
+    "category": "语言运用",
+    "title": "语言得体看对象和场合",
+    "plain_definition": "同一句意思，对同学、评委、公众，用词和姿态会变。",
+    "textbook_ref": "统编版语文必修下册第80–84页 第五单元演讲课文（课例）",
+    "formula_or_template": "定说话者与听者身份→选称谓和语体→核敬谦、对象、请求程度→朗读检查。",
+    "trap_comparison": [
+      {
+        "trap": "体面等于满篇敬辞",
+        "correct": "按关系与任务用自然表达，例如向教师请教可说请老师指点。"
+      }
+    ],
+    "source_url": "https://v3.ykt.cbern.com.cn/65/document/1d317aa68c434159aa1ae0e1f9889825/pdf.pdf#page=87"
+  },
+  {
+    "node_id": "senior_cn_c16_i6",
+    "category": "语言运用",
+    "title": "调查报告用样本支撑结论",
+    "plain_definition": "调查报告把“我觉得”变成有来源、看得清过程的判断。",
+    "textbook_ref": "统编版语文必修上册第73–74页 家乡文化生活调查（课例）",
+    "formula_or_template": "写目的→交代时间、地点、样本、方法→报告数据或典型事实→解释限制并给可执行建议。",
+    "trap_comparison": [
+      {
+        "trap": "用小范围访谈推断所有居民",
+        "correct": "注明样本范围，区分调查发现和个人判断。"
+      }
+    ],
+    "source_url": "https://r3-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/b8e9a3fe-dae7-49c0-86cb-d146f883fd8e.pkg/pdf.pdf#page=80"
+  },
+  {
+    "node_id": "senior_cn_c14_i7",
+    "category": "语言运用",
+    "title": "辨媒介信息先查出处",
+    "plain_definition": "截图像从影片截下的一帧，可信程度要看发布者、时间和原始上下文。",
+    "textbook_ref": "统编版语文必修下册第71–78页 辨识媒介信息（课例）",
+    "formula_or_template": "查来源与日期→追到原始资料→比对独立来源→核标题、正文与图表口径→给带条件的判断。",
+    "trap_comparison": [
+      {
+        "trap": "转发多就当真实",
+        "correct": "把同源复制造成的多条转发算作一个来源。"
+      }
+    ],
+    "source_url": "https://v3.ykt.cbern.com.cn/65/document/1d317aa68c434159aa1ae0e1f9889825/pdf.pdf#page=78"
+  }
+]

@@ -1,0 +1,413 @@
+{
+  "database": "mingshi-planning-db",
+  "batchId": "senior_stem_complete_v1",
+  "checkedAt": "2026-12-03T03:43:27.715Z",
+  "audit": {
+    "tablesScanned": 63,
+    "columnsScanned": 801,
+    "schemaMatches": [],
+    "hits": [],
+    "matchedCells": 0
+  },
+  "duplicateChecks": {
+    "comparedExisting": 732,
+    "similarities": []
+  },
+  "planned": [
+    {
+      "subject": "phys",
+      "questions": 180,
+      "difficulty": {
+        "基础": 90,
+        "中等": 72,
+        "压轴": 18
+      },
+      "experiments": 33,
+      "chapters": 24,
+      "coverage": {
+        "senior_phys_c1": {
+          "questions": 7,
+          "cards": 3
+        },
+        "senior_phys_c2": {
+          "questions": 10,
+          "cards": 4
+        },
+        "senior_phys_c3": {
+          "questions": 9,
+          "cards": 4
+        },
+        "senior_phys_c4": {
+          "questions": 11,
+          "cards": 4
+        },
+        "senior_phys_c5": {
+          "questions": 8,
+          "cards": 4
+        },
+        "senior_phys_c6": {
+          "questions": 8,
+          "cards": 3
+        },
+        "senior_phys_c7": {
+          "questions": 7,
+          "cards": 3
+        },
+        "senior_phys_c8": {
+          "questions": 9,
+          "cards": 4
+        },
+        "senior_phys_c9": {
+          "questions": 8,
+          "cards": 3
+        },
+        "senior_phys_c10": {
+          "questions": 10,
+          "cards": 4
+        },
+        "senior_phys_c11": {
+          "questions": 8,
+          "cards": 4
+        },
+        "senior_phys_c12": {
+          "questions": 7,
+          "cards": 3
+        },
+        "senior_phys_c13": {
+          "questions": 5,
+          "cards": 3
+        },
+        "senior_phys_c14": {
+          "questions": 10,
+          "cards": 4
+        },
+        "senior_phys_c15": {
+          "questions": 7,
+          "cards": 3
+        },
+        "senior_phys_c16": {
+          "questions": 8,
+          "cards": 4
+        },
+        "senior_phys_c17": {
+          "questions": 12,
+          "cards": 5
+        },
+        "senior_phys_c18": {
+          "questions": 7,
+          "cards": 3
+        },
+        "senior_phys_c19": {
+          "questions": 4,
+          "cards": 2
+        },
+        "senior_phys_c20": {
+          "questions": 3,
+          "cards": 2
+        },
+        "senior_phys_c21": {
+          "questions": 6,
+          "cards": 3
+        },
+        "senior_phys_c22": {
+          "questions": 4,
+          "cards": 2
+        },
+        "senior_phys_c23": {
+          "questions": 6,
+          "cards": 3
+        },
+        "senior_phys_c24": {
+          "questions": 6,
+          "cards": 3
+        }
+      },
+      "questionSvg": 180,
+      "cardSvg": 80,
+      "distinctSvg": 260,
+      "cards": 80,
+      "recitations": 0
+    },
+    {
+      "subject": "chem",
+      "questions": 180,
+      "difficulty": {
+        "基础": 90,
+        "中等": 72,
+        "压轴": 18
+      },
+      "experiments": 24,
+      "chapters": 36,
+      "coverage": {
+        "senior_chem_c1": {
+          "questions": 4,
+          "cards": 2
+        },
+        "senior_chem_c2": {
+          "questions": 10,
+          "cards": 4
+        },
+        "senior_chem_c3": {
+          "questions": 7,
+          "cards": 3
+        },
+        "senior_chem_c4": {
+          "questions": 6,
+          "cards": 3
+        },
+        "senior_chem_c5": {
+          "questions": 4,
+          "cards": 2
+        },
+        "senior_chem_c6": {
+          "questions": 5,
+          "cards": 2
+        },
+        "senior_chem_c7": {
+          "questions": 5,
+          "cards": 2
+        },
+        "senior_chem_c8": {
+          "questions": 3,
+          "cards": 1
+        },
+        "senior_chem_c9": {
+          "questions": 3,
+          "cards": 1
+        },
+        "senior_chem_c10": {
+          "questions": 2,
+          "cards": 1
+        },
+        "senior_chem_c11": {
+          "questions": 2,
+          "cards": 1
+        },
+        "senior_chem_c12": {
+          "questions": 2,
+          "cards": 1
+        },
+        "senior_chem_c13": {
+          "questions": 2,
+          "cards": 1
+        },
+        "senior_chem_c25": {
+          "questions": 8,
+          "cards": 5
+        },
+        "senior_chem_c26": {
+          "questions": 7,
+          "cards": 3
+        },
+        "senior_chem_c14": {
+          "questions": 7,
+          "cards": 3
+        },
+        "senior_chem_c17": {
+          "questions": 7,
+          "cards": 2
+        },
+        "senior_chem_c18": {
+          "questions": 5,
+          "cards": 2
+        },
+        "senior_chem_c19": {
+          "questions": 2,
+          "cards": 1
+        },
+        "senior_chem_c20": {
+          "questions": 6,
+          "cards": 2
+        },
+        "senior_chem_c21": {
+          "questions": 4,
+          "cards": 2
+        },
+        "senior_chem_c22": {
+          "questions": 5,
+          "cards": 2
+        },
+        "senior_chem_c23": {
+          "questions": 5,
+          "cards": 2
+        },
+        "senior_chem_c24": {
+          "questions": 5,
+          "cards": 2
+        },
+        "senior_chem_c15": {
+          "questions": 6,
+          "cards": 2
+        },
+        "senior_chem_c16": {
+          "questions": 6,
+          "cards": 3
+        },
+        "senior_chem_c27": {
+          "questions": 6,
+          "cards": 3
+        },
+        "senior_chem_c28": {
+          "questions": 4,
+          "cards": 2
+        },
+        "senior_chem_c29": {
+          "questions": 6,
+          "cards": 2
+        },
+        "senior_chem_c30": {
+          "questions": 4,
+          "cards": 2
+        },
+        "senior_chem_c31": {
+          "questions": 3,
+          "cards": 1
+        },
+        "senior_chem_c32": {
+          "questions": 4,
+          "cards": 2
+        },
+        "senior_chem_c33": {
+          "questions": 7,
+          "cards": 3
+        },
+        "senior_chem_c34": {
+          "questions": 7,
+          "cards": 4
+        },
+        "senior_chem_c35": {
+          "questions": 6,
+          "cards": 4
+        },
+        "senior_chem_c36": {
+          "questions": 5,
+          "cards": 2
+        }
+      },
+      "questionSvg": 0,
+      "cardSvg": 80,
+      "distinctSvg": 80,
+      "cards": 80,
+      "recitations": 55,
+      "validatedEquations": 55
+    },
+    {
+      "subject": "bio",
+      "questions": 200,
+      "difficulty": {
+        "基础": 100,
+        "中等": 80,
+        "压轴": 20
+      },
+      "experiments": 26,
+      "chapters": 25,
+      "coverage": {
+        "senior_bio_c1": {
+          "questions": 6,
+          "cards": 2
+        },
+        "senior_bio_c2": {
+          "questions": 12,
+          "cards": 5
+        },
+        "senior_bio_c3": {
+          "questions": 7,
+          "cards": 3
+        },
+        "senior_bio_c4": {
+          "questions": 8,
+          "cards": 3
+        },
+        "senior_bio_c5": {
+          "questions": 12,
+          "cards": 5
+        },
+        "senior_bio_c6": {
+          "questions": 8,
+          "cards": 3
+        },
+        "senior_bio_c7": {
+          "questions": 11,
+          "cards": 4
+        },
+        "senior_bio_c8": {
+          "questions": 14,
+          "cards": 5
+        },
+        "senior_bio_c9": {
+          "questions": 8,
+          "cards": 3
+        },
+        "senior_bio_c10": {
+          "questions": 8,
+          "cards": 3
+        },
+        "senior_bio_c11": {
+          "questions": 7,
+          "cards": 3
+        },
+        "senior_bio_c12": {
+          "questions": 6,
+          "cards": 2
+        },
+        "senior_bio_c13": {
+          "questions": 7,
+          "cards": 3
+        },
+        "senior_bio_c14": {
+          "questions": 8,
+          "cards": 3
+        },
+        "senior_bio_c15": {
+          "questions": 8,
+          "cards": 3
+        },
+        "senior_bio_c16": {
+          "questions": 7,
+          "cards": 3
+        },
+        "senior_bio_c17": {
+          "questions": 7,
+          "cards": 3
+        },
+        "senior_bio_c18": {
+          "questions": 9,
+          "cards": 4
+        },
+        "senior_bio_c19": {
+          "questions": 8,
+          "cards": 3
+        },
+        "senior_bio_c20": {
+          "questions": 12,
+          "cards": 5
+        },
+        "senior_bio_c21": {
+          "questions": 6,
+          "cards": 3
+        },
+        "senior_bio_c22": {
+          "questions": 5,
+          "cards": 2
+        },
+        "senior_bio_c23": {
+          "questions": 7,
+          "cards": 3
+        },
+        "senior_bio_c24": {
+          "questions": 4,
+          "cards": 2
+        },
+        "senior_bio_c25": {
+          "questions": 5,
+          "cards": 2
+        }
+      },
+      "questionSvg": 0,
+      "cardSvg": 80,
+      "distinctSvg": 80,
+      "cards": 80,
+      "recitations": 80
+    }
+  ]
+}

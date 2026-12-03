@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#1d63eb">
+  <title>智学方舟 · 初中数学英语学习平台（UI/UX Preview）</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="styles/tokens.css">
+  <link rel="stylesheet" href="styles/layout.css">
+  <link rel="stylesheet" href="styles/components.css">
+  <script src="vendor/chart.min.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main-stage">跳到主要内容</a>
+
+  <header class="topbar" role="banner">
+    <div class="topbar-left">
+      <button type="button" class="icon-btn mobile-menu-btn" id="btn-mobile-menu" aria-label="打开导航菜单" aria-expanded="false" aria-controls="sidebar-nav">
+        ☰ 菜单
+      </button>
+      <button type="button" class="brand-mark" id="btn-brand-home" aria-label="返回平台门户首页">
+        <span class="brand-logo" aria-hidden="true">智</span>
+        <span class="brand-text">
+          <span class="brand-title">智学方舟 · 初中学习平台</span>
+          <span class="brand-ver">UI Preview · Math &amp; English</span>
+        </span>
+      </button>
+    </div>
+
+    <div class="topbar-center" role="navigation" aria-label="演示视图切换（非正式鉴权，生产环境由 /api/v1/auth/session 决定）">
+      <div class="role-switcher" id="role-switcher"></div>
+    </div>
+
+    <div class="topbar-right">
+      <span class="status-chip hide-mobile" id="session-status-chip" title="当前为独立静态预览；角色切换仅用于 UI 演示，真实权限由同源 /api/v1/auth/session 与 X-Actor-Id 校验">
+        <span class="dot" aria-hidden="true"></span>
+        预览态 · 非正式鉴权
+      </span>
+      <select class="select" id="select-ui-state" aria-label="预览页面状态（正常、加载中、空数据、待教师审核、权限不足、网络错误、无复测或保存失败）" style="width:auto;min-height:34px;padding:3px 8px;font-size:12px;">
+        <option value="normal">状态: 正常预览</option>
+        <option value="loading">状态: 加载中 (Skeleton)</option>
+        <option value="empty">状态: 空数据 (Empty)</option>
+        <option value="pending_review">状态: 待教师审核 (409/draft)</option>
+        <option value="forbidden">状态: 权限不足 (403/404)</option>
+        <option value="error">状态: 网络错误 (502/503)</option>
+        <option value="unretested">状态: 无复测 (无进步曲线)</option>
+        <option value="save_failed">状态: 保存失败 (409/断网未确认)</option>
+      </select>
+      <button type="button" class="icon-btn" id="btn-theme-toggle" aria-label="切换浅色或深色主题">
+        ☀ 浅色
+      </button>
+    </div>
+  </header>
+
+  <div class="drawer-backdrop" id="drawer-backdrop" aria-hidden="true"></div>
+
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar-nav" aria-label="工作台主导航">
+      <div>
+        <div class="nav-section-label">演示角色视角（非鉴权）</div>
+        <div class="nav-list" id="sidebar-roles"></div>
+      </div>
+      <div>
+        <div class="nav-section-label" id="sidebar-menu-label">工作区导航</div>
+        <nav class="nav-list" id="sidebar-menu" aria-label="当前角色功能菜单"></nav>
+      </div>
+      <div class="sidebar-footer">
+        <div class="sidebar-footer-title">
+          <span>本地预览数据</span>
+          <span class="badge badge-real">Local</span>
+        </div>
+        <p style="margin:0 0 8px;">筛查作答、复核确认、记背卡与复测分数会在浏览器本地保存。</p>
+        <button type="button" class="btn btn-sm btn-block" id="btn-reset-demo">重置本地演示记录</button>
+      </div>
+    </aside>
+
+    <main class="main-stage" id="main-stage" tabindex="-1">
+      <div class="stage-container" id="stage-container"></div>
+    </main>
+  </div>
+
+  <nav class="bottom-nav" id="bottom-nav" aria-label="移动端底部快捷导航"></nav>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="utils/mathRenderer.js"></script>
+  <script src="utils/samplePaperGen.js"></script>
+  <script src="mock/mockData.js"></script>
+  <script src="services/dataService.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

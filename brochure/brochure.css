@@ -1,0 +1,1032 @@
+/* 《九维学母题，胜过好老师》出版级 24 面 A4 白皮书样式 — 清透浅天蓝 + 大字易读 + 无天窗流式排版 */
+/* 严格锁定每面 210mm × 297mm，打印时整整 24 页，适配 6 张 A3 骑马订装订 */
+
+@page {
+  size: A4 portrait;
+  margin: 0;
+}
+
+:root {
+  --ink: #0F294A;
+  --ink-body: #1E334D;
+  --muted: #475E78;
+  --sky-accent: #1677FF;
+  --sky-deep: #0958D9;
+  --sky-soft: #F2F8FF;
+  --sky-mist: #E4F1FE;
+  --sky-border: #B8D8FA;
+  --gold-accent: #B45309;
+  --gold-tint: #FFFBEB;
+  --gold-border: #FCD34D;
+  --teal-accent: #0F766E;
+  --teal-tint: #EFFAF7;
+  --teal-border: #99DFD3;
+  --green: #15803D;
+  --green-tint: #F0FDF4;
+  --green-border: #86EFAC;
+  --red: #B91C1C;
+  --red-tint: #FEF2F2;
+  --red-border: #FECACA;
+  --line: #CEE2F7;
+  --paper: #FFFFFF;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: #DCEBFA;
+  color: var(--ink-body);
+  font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", -apple-system, BlinkMacSystemFont, sans-serif;
+  line-height: 1.56;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ==================== 屏幕端悬浮工具栏（打印时严格隐藏） ==================== */
+.brochure-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 900;
+  background: linear-gradient(135deg, #F5FAFF 0%, #E3F0FF 100%);
+  color: var(--ink);
+  border-bottom: 1.5px solid #B8D8FA;
+  padding: 10px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  box-shadow: 0 4px 18px rgba(22, 119, 255, 0.12);
+}
+
+.tb-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.tb-back-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: #FFFFFF;
+  border: 1px solid #93C5FD;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.tb-back-btn:hover { background: #EBF5FF; }
+
+.tb-title {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.tb-sub {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.tb-jumps {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.tb-jumps a {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #FFFFFF;
+  border: 1px solid #BFDBFE;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+}
+.tb-jumps a:hover {
+  background: var(--sky-accent);
+  border-color: var(--sky-accent);
+  color: #FFFFFF;
+}
+
+.hidden {
+  display: none !important;
+}
+
+.tb-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.tb-tip {
+  font-size: 11.5px;
+  color: var(--sky-deep);
+  background: #FFFFFF;
+  border: 1px solid #93C5FD;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.tb-download-btn {
+  appearance: none;
+  border: 1px solid #0F766E;
+  background: linear-gradient(135deg, #0D9488 0%, #0F766E 100%);
+  color: #FFFFFF;
+  font-size: 13.5px;
+  font-weight: 800;
+  padding: 8px 16px;
+  border-radius: 10px;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(13, 148, 136, 0.28);
+  transition: filter 0.15s ease, opacity 0.15s ease;
+}
+.tb-download-btn:hover:not(:disabled) { filter: brightness(1.07); }
+.tb-download-btn:disabled {
+  opacity: 0.72;
+  cursor: wait;
+}
+
+.tb-print-btn {
+  appearance: none;
+  border: 1px solid #0958D9;
+  background: linear-gradient(135deg, #1677FF 0%, #0958D9 100%);
+  color: #FFFFFF;
+  font-size: 13.5px;
+  font-weight: 800;
+  padding: 8px 16px;
+  border-radius: 10px;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(22, 119, 255, 0.28);
+}
+.tb-print-btn:hover { filter: brightness(1.06); }
+
+/* ==================== 书册容器与标准 A4 单面 ==================== */
+.brochure-book {
+  width: 100%;
+  padding: 20px 12px 44px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+}
+
+.a4-page {
+  width: 210mm;
+  height: 297mm;
+  background: linear-gradient(180deg, #FFFFFF 0%, #F7FBFF 55%, #EFF7FF 100%);
+  padding: 9.5mm 11.5mm 8.5mm;
+  box-shadow: 0 10px 30px rgba(15, 41, 74, 0.14);
+  border-radius: 3px;
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  page-break-after: always;
+  break-after: page;
+}
+
+.a4-page:last-of-type {
+  page-break-after: auto;
+  break-after: auto;
+}
+
+.a4-page.is-cover,
+.a4-page.is-backcover {
+  padding: 0;
+  background: linear-gradient(160deg, #F2F8FF 0%, #E4F1FE 58%, #F0F7FF 100%);
+  color: var(--ink);
+}
+
+@media screen and (max-width: 860px) {
+  .a4-page {
+    width: 100%;
+    max-width: 794px;
+    height: auto;
+    min-height: 1040px;
+    padding: 18px 14px;
+  }
+  .a4-page.is-cover,
+  .a4-page.is-backcover {
+    padding: 0;
+  }
+}
+
+@media print {
+  .no-print,
+  .brochure-toolbar {
+    display: none !important;
+  }
+  html, body {
+    background: #FFFFFF !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+  .brochure-book {
+    padding: 0 !important;
+    gap: 0 !important;
+    display: block !important;
+  }
+  .a4-page {
+    width: 210mm !important;
+    height: 297mm !important;
+    margin: 0 !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    page-break-after: always !important;
+    break-after: page !important;
+    overflow: hidden !important;
+  }
+  .a4-page:last-of-type {
+    page-break-after: auto !important;
+    break-after: auto !important;
+  }
+}
+
+/* ==================== 内页天头与地脚 ==================== */
+.page-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 2px solid var(--sky-accent);
+  padding-bottom: 5px;
+  margin-bottom: 9px;
+  flex-shrink: 0;
+}
+
+.ph-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ph-kicker {
+  display: inline-block;
+  background: #E6F2FF;
+  border: 1px solid #93C5FD;
+  color: var(--sky-deep);
+  font-size: 9.5pt;
+  font-weight: 800;
+  padding: 2px 9px;
+  border-radius: 5px;
+  letter-spacing: 0.3px;
+}
+
+.ph-title {
+  font-size: 13pt;
+  font-weight: 900;
+  color: var(--ink);
+}
+
+.ph-right {
+  font-size: 9.5pt;
+  font-weight: 800;
+  color: var(--sky-deep);
+  background: #FFFFFF;
+  border: 1px solid #93C5FD;
+  padding: 2px 10px;
+  border-radius: 999px;
+}
+
+/* 关键修复：绝对禁止 justify-content: space-between，改用流式排布，让标题紧贴正文、彻底消灭天窗 */
+.page-body {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 10px;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.page-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-top: 1px solid var(--sky-border);
+  padding-top: 5px;
+  margin-top: auto;
+  font-size: 8.8pt;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.pf-num {
+  font-weight: 900;
+  color: var(--sky-deep);
+  font-size: 10pt;
+}
+
+/* ==================== 极简出版级浅天蓝封面（P.01 · ≥45% 呼吸留白） ==================== */
+.cover-min-frame {
+  width: 100%;
+  height: 100%;
+  padding: 24mm 19mm 18mm;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  text-align: center;
+  position: relative;
+}
+
+.cover-min-frame::before {
+  content: "";
+  position: absolute;
+  inset: 7mm;
+  border: 1.4px solid #93C5FD;
+  border-radius: 8px;
+  pointer-events: none;
+}
+
+.cover-min-frame::after {
+  content: "";
+  position: absolute;
+  inset: 9mm;
+  border: 0.75px solid #CFE5FC;
+  border-radius: 5px;
+  pointer-events: none;
+}
+
+.cover-min-badge {
+  display: inline-block;
+  padding: 7px 20px;
+  border-radius: 999px;
+  background: #FFFFFF;
+  border: 1.5px solid #93C5FD;
+  color: var(--sky-deep);
+  font-size: 12pt;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+  box-shadow: 0 3px 12px rgba(22, 119, 255, 0.08);
+}
+
+.cover-min-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  margin: 8mm 0;
+}
+
+.cover-min-title {
+  margin: 0;
+  font-size: 38pt;
+  font-weight: 900;
+  line-height: 1.24;
+  color: var(--ink);
+  letter-spacing: 1px;
+}
+
+.cover-min-title .sky {
+  color: var(--sky-accent);
+}
+
+.cover-min-divider {
+  width: 44mm;
+  height: 3.5px;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #60A5FA 0%, #1677FF 100%);
+}
+
+.cover-min-sub {
+  margin: 0;
+  font-size: 15pt;
+  font-weight: 600;
+  line-height: 1.72;
+  color: #2B4563;
+  max-width: 158mm;
+}
+
+.cover-min-pillars {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+}
+
+.cover-min-pillar {
+  background: #FFFFFF;
+  border: 1.2px solid #B8D8FA;
+  border-top: 4px solid var(--sky-accent);
+  border-radius: 12px;
+  padding: 18px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  box-shadow: 0 6px 18px rgba(15, 41, 74, 0.06);
+}
+
+.cover-min-icon {
+  font-size: 24pt;
+  line-height: 1.1;
+}
+
+.cover-min-ptitle {
+  font-size: 14.8pt;
+  font-weight: 900;
+  color: var(--ink);
+}
+
+.cover-min-pdesc {
+  font-size: 11pt;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.cover-min-footer {
+  width: 100%;
+  padding-top: 12px;
+  border-top: 1.2px solid #B8D8FA;
+  font-size: 12.2pt;
+  font-weight: 800;
+  color: var(--ink);
+  letter-spacing: 0.4px;
+}
+
+/* ==================== 极简清爽封底（P.24 · 作战指挥舱 + 双码 + 联系卡） ==================== */
+.back-min-frame {
+  width: 100%;
+  height: 100%;
+  padding: 20mm 17mm 16mm;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  text-align: center;
+  position: relative;
+}
+
+.back-min-frame::before {
+  content: "";
+  position: absolute;
+  inset: 7mm;
+  border: 1.4px solid #93C5FD;
+  border-radius: 8px;
+  pointer-events: none;
+}
+
+.back-min-frame::after {
+  content: "";
+  position: absolute;
+  inset: 9mm;
+  border: 0.75px solid #CFE5FC;
+  border-radius: 5px;
+  pointer-events: none;
+}
+
+.back-min-header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.back-min-title {
+  margin: 0;
+  font-size: 30pt;
+  font-weight: 900;
+  line-height: 1.2;
+  color: var(--ink);
+  letter-spacing: 0.6px;
+}
+
+.back-min-sub {
+  margin: 0;
+  font-size: 14pt;
+  font-weight: 700;
+  color: var(--sky-deep);
+  line-height: 1.6;
+  max-width: 160mm;
+}
+
+.back-min-lamps {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 4px;
+  flex-wrap: wrap;
+}
+
+.back-min-pill {
+  padding: 7px 16px;
+  border-radius: 999px;
+  font-size: 12pt;
+  font-weight: 800;
+}
+.back-min-pill.is-red { background: #FEF2F2; border: 1.2px solid #FCA5A5; color: #991B1B; }
+.back-min-pill.is-amber { background: #FFFBEB; border: 1.2px solid #FCD34D; color: #92400E; }
+.back-min-pill.is-green { background: #ECFDF5; border: 1.2px solid #6EE7B7; color: #065F46; }
+
+.back-min-arrow {
+  font-size: 14pt;
+  font-weight: 900;
+  color: var(--sky-accent);
+}
+
+.back-min-qrs {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+}
+
+.back-min-qr-card {
+  background: #FFFFFF;
+  border: 1.5px solid #93C5FD;
+  border-radius: 14px;
+  padding: 18px 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  box-shadow: 0 8px 22px rgba(22, 119, 255, 0.08);
+}
+
+.back-min-qr-box {
+  width: 50mm;
+  height: 50mm;
+  background: #FFFFFF;
+  border: 1px solid #CFE5FC;
+  border-radius: 10px;
+  padding: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.back-min-qr-box svg,
+.back-min-qr-box img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.back-min-qr-label {
+  font-size: 12pt;
+  font-weight: 900;
+  color: var(--ink);
+  line-height: 1.45;
+}
+
+.back-min-contact {
+  width: 100%;
+  background: #FFFFFF;
+  border: 1.5px solid #93C5FD;
+  border-top: 4px solid var(--sky-accent);
+  border-radius: 12px;
+  padding: 16px 22px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  box-shadow: 0 6px 18px rgba(15, 41, 74, 0.06);
+}
+
+.back-min-org {
+  font-size: 16pt;
+  font-weight: 900;
+  color: var(--ink);
+}
+
+.back-min-addr {
+  font-size: 12.8pt;
+  font-weight: 700;
+  color: var(--ink-body);
+}
+
+.back-min-tel {
+  font-size: 14.5pt;
+  font-weight: 900;
+  color: var(--sky-deep);
+}
+
+/* ==================== 内页通用大字号、紧致无天窗组件 ==================== */
+.lead-banner {
+  background: linear-gradient(135deg, #EDF6FF 0%, #DCEEFF 100%);
+  color: var(--ink);
+  border: 1px solid #B8D8FA;
+  border-left: 5px solid var(--sky-accent);
+  border-radius: 9px;
+  padding: 10px 14px;
+  flex-shrink: 0;
+}
+
+.lead-banner h2 {
+  margin: 0 0 4px;
+  font-size: 18pt;
+  font-weight: 900;
+  line-height: 1.25;
+  color: var(--ink);
+}
+
+.lead-banner p {
+  margin: 0;
+  font-size: 11.4pt;
+  color: var(--ink-body);
+  line-height: 1.54;
+}
+
+.grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 9px;
+}
+
+.grid-4 {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+/* 卡片统一采用顶部流式排布，绝不上下撑开出现中间天窗 */
+.b-card {
+  background: #FFFFFF;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 10px 13px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 6px;
+  font-size: 11.2pt;
+  line-height: 1.6;
+}
+
+.b-card.is-sky { background: #F2F8FF; border-color: #BFDBFE; }
+.b-card.is-gold { background: var(--gold-tint); border-color: #F3D999; }
+.b-card.is-teal { background: var(--teal-tint); border-color: var(--teal-border); }
+.b-card.is-red { background: var(--red-tint); border-color: var(--red-border); }
+.b-card.is-green { background: var(--green-tint); border-color: #BBF7D0; }
+
+.b-card-title {
+  font-size: 13.8pt;
+  font-weight: 900;
+  color: var(--ink);
+  margin: 0;
+  line-height: 1.32;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.b-card.is-sky .b-card-title { color: var(--sky-deep); }
+.b-card.is-gold .b-card-title { color: #92400E; }
+.b-card.is-teal .b-card-title { color: var(--teal-accent); }
+.b-card.is-red .b-card-title { color: var(--red); }
+.b-card.is-green .b-card-title { color: var(--green); }
+
+/* 表格大幅加粗加宽内边距，高清好读 */
+.b-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 10.6pt;
+}
+
+.b-table th {
+  background: #E8F3FF;
+  color: var(--ink);
+  text-align: left;
+  padding: 7.5px 8.5px;
+  font-weight: 800;
+  border: 1px solid #B8D8FA;
+  border-bottom: 2px solid var(--sky-accent);
+  line-height: 1.38;
+}
+
+.b-table td {
+  padding: 7px 8.5px;
+  border: 1px solid #D7E7F8;
+  vertical-align: top;
+  line-height: 1.48;
+  background: #FFFFFF;
+}
+
+.b-table tr:nth-child(even) td {
+  background: #F6FAFF;
+}
+
+/* 11 行作息表专用紧凑大字规格，确保 11 行完整装入 297mm */
+.b-table.is-schedule {
+  font-size: 10.2pt;
+}
+.b-table.is-schedule th,
+.b-table.is-schedule td {
+  padding: 5.5px 8px;
+  line-height: 1.42;
+}
+
+/* 流程链 */
+.chain-flow {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  flex-wrap: nowrap;
+}
+
+.chain-step {
+  flex: 1;
+  background: #FFFFFF;
+  border: 1px solid #B8D8FA;
+  border-top: 3px solid var(--sky-accent);
+  border-radius: 7px;
+  padding: 8px 9px;
+  font-size: 10.4pt;
+  line-height: 1.46;
+}
+
+.chain-arrow {
+  display: flex;
+  align-items: center;
+  font-weight: 900;
+  color: var(--sky-accent);
+  font-size: 14pt;
+}
+
+.dim-list {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.dim-list li {
+  margin-bottom: 4px;
+}
+
+.master-note-box {
+  background: linear-gradient(135deg, #F0F7FF 0%, #FFFBEB 100%);
+  border: 1.2px solid #93C5FD;
+  border-left: 4.5px solid #D97706;
+  border-radius: 8px;
+  padding: 8.5px 12px;
+  font-size: 10.6pt;
+  line-height: 1.54;
+  color: var(--ink);
+}
+
+/* ==================== 真题九维实录页（P.03–P.16）高密度精准适配 297mm ==================== */
+.is-sample-page .page-body {
+  gap: 5.5px;
+}
+
+.is-sample-page .b-card {
+  padding: 6px 9px;
+  gap: 3px;
+  font-size: 9.2pt;
+  line-height: 1.44;
+}
+
+.is-sample-page .b-card-title {
+  font-size: 10.6pt;
+}
+
+.is-sample-page .b-table {
+  font-size: 8.8pt;
+}
+
+.is-sample-page .b-table th,
+.is-sample-page .b-table td {
+  padding: 4.5px 6.5px;
+  line-height: 1.38;
+}
+
+.is-sample-page .chain-step {
+  padding: 5.5px 7.5px;
+  font-size: 9pt;
+  line-height: 1.4;
+}
+
+.is-sample-page .master-note-box {
+  padding: 6px 9px;
+  font-size: 9.1pt;
+  line-height: 1.44;
+}
+
+.is-sample-page .stem-box {
+  background: #FFFFFF;
+  border: 1px solid #B8D8FA;
+  border-left: 4.5px solid var(--sky-accent);
+  border-radius: 8px;
+  padding: 6.5px 10px;
+  font-size: 9.2pt;
+  line-height: 1.45;
+}
+
+/* 第 13/14/16 面内容偏简练版面适当放大字号填满 85%+ */
+.is-sample-page.is-roomy-sample .page-body {
+  gap: 8px;
+}
+.is-sample-page.is-roomy-sample .stem-box,
+.is-sample-page.is-roomy-sample .b-card {
+  padding: 8.5px 11px;
+  font-size: 10.1pt;
+  line-height: 1.54;
+}
+.is-sample-page.is-roomy-sample .b-card-title {
+  font-size: 11.6pt;
+}
+.is-sample-page.is-roomy-sample .master-note-box {
+  padding: 8.5px 11px;
+  font-size: 10pt;
+  line-height: 1.52;
+}
+
+/* 第 16 面语文专版适当放大字号填满 90%+ */
+.is-sample-page.is-chinese-page .page-body {
+  gap: 8px;
+}
+.is-sample-page.is-chinese-page .stem-box,
+.is-sample-page.is-chinese-page .b-card {
+  padding: 8px 11px;
+  font-size: 10.2pt;
+  line-height: 1.54;
+}
+.is-sample-page.is-chinese-page .b-card-title {
+  font-size: 11.8pt;
+}
+.is-sample-page.is-chinese-page .master-note-box {
+  padding: 8px 11px;
+  font-size: 10.2pt;
+  line-height: 1.52;
+}
+
+/* 第 2 面 520分总控表紧凑大字适配 */
+.is-p2-compact .page-body {
+  gap: 6.5px;
+}
+.is-p2-compact .lead-banner {
+  padding: 8px 12px;
+}
+.is-p2-compact .lead-banner h2 {
+  font-size: 16pt;
+}
+.is-p2-compact .lead-banner p {
+  font-size: 10.2pt;
+}
+.is-p2-compact .b-card {
+  padding: 7.5px 11px;
+  gap: 4px;
+}
+.is-p2-compact .b-card-title {
+  font-size: 12.2pt;
+}
+.is-p2-compact .b-table {
+  font-size: 9.5pt;
+}
+.is-p2-compact .b-table th,
+.is-p2-compact .b-table td {
+  padding: 4.5px 6.5px;
+  line-height: 1.38;
+}
+
+/* 第 22 / 23 面微调消除 4~13px 微溢出 */
+.is-tight-editorial .page-body {
+  gap: 7.5px;
+}
+.is-tight-editorial .lead-banner {
+  padding: 8px 12px;
+}
+.is-tight-editorial .lead-banner h2 {
+  font-size: 16.5pt;
+}
+.is-tight-editorial .lead-banner p {
+  font-size: 10.6pt;
+}
+.is-tight-editorial .b-card {
+  padding: 8.5px 11px;
+  gap: 4.5px;
+  font-size: 10.6pt;
+  line-height: 1.5;
+}
+.is-tight-editorial .b-card-title {
+  font-size: 12.8pt;
+}
+.is-tight-editorial .b-table {
+  font-size: 10pt;
+}
+.is-tight-editorial .b-table th,
+.is-tight-editorial .b-table td {
+  padding: 5.5px 7.5px;
+  line-height: 1.42;
+}
+.is-tight-editorial .vip-gift-card {
+  padding: 10px 14px;
+  gap: 6px;
+}
+
+.stem-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 4px;
+  align-items: center;
+}
+
+.m-pill {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 5px;
+  font-size: 8.8pt;
+  font-weight: 800;
+  background: #E6F2FF;
+  border: 1px solid #93C5FD;
+  color: var(--sky-deep);
+}
+.m-pill.is-gold { background: #FEF3C7; color: #92400E; border-color: #FCD34D; }
+.m-pill.is-teal { background: #CCFBF1; color: #0F766E; border-color: #99F6E4; }
+
+.timeline-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 7px;
+}
+
+.tl-item {
+  background: #FFFFFF;
+  border: 1px solid #C8E1FB;
+  border-top: 3px solid var(--sky-accent);
+  border-radius: 6px;
+  padding: 6px 8px;
+  font-size: 9.1pt;
+  line-height: 1.42;
+}
+
+.tl-year {
+  font-weight: 900;
+  color: var(--sky-deep);
+  font-size: 9.8pt;
+}
+
+.en-opts-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px 10px;
+  font-size: 9.4pt;
+  margin-top: 4px;
+}
+
+.vip-gift-card {
+  background: linear-gradient(135deg, #EDF6FF 0%, #FFFBEB 100%);
+  color: var(--ink);
+  border: 2px solid var(--sky-accent);
+  border-radius: 12px;
+  padding: 13px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.vip-gift-badge {
+  display: inline-block;
+  align-self: flex-start;
+  background: var(--sky-accent);
+  color: #FFFFFF;
+  font-weight: 800;
+  font-size: 10.5pt;
+  padding: 3px 12px;
+  border-radius: 999px;
+}
+
+.math-inline-svg {
+  float: right;
+  width: 35mm;
+  max-height: 28mm;
+  margin: 0 0 4px 8px;
+  background: #FFFFFF;
+  border: 1px solid #C8E1FB;
+  border-radius: 6px;
+  padding: 3px;
+}
+
+.math-inline-svg svg {
+  width: 100%;
+  height: auto;
+  max-height: 24mm;
+  display: block;
+}
+
+.katex {
+  font-size: 0.96em !important;
+}

@@ -1,0 +1,155 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {DatabaseSync} from 'node:sqlite';
+import test from 'node:test';
+import vm from 'node:vm';
+import worker from '../paper-worker.mjs';
+import {writeRbacAccount} from '../rbac-account-store.mjs';
+import {loadReportProgress} from '../combat-upgrade-engine.mjs';
+import {FULL_MANUAL_CATALOG} from '../manual-catalog.mjs';
+
+const load = path => readFileSync(new URL(path, import.meta.url),'utf8');
+const senior = FULL_MANUAL_CATALOG.senior.math.flatNodes[0];
+const junior = FULL_MANUAL_CATALOG.junior.math.flatNodes.find(node => node.nodeId.startsWith('junior_math_pep_'));
+
+function fixture() {
+  const sqlite = new DatabaseSync(':memory:');
+  sqlite.exec(load('../schema.sql'));
+  sqlite.exec(load('../migrations/20261204_four_role_accounts.sql'));
+  sqlite.exec(load('../migrations/20261208_teacher_classroom.sql'));
+  sqlite.exec(load('../migrations/20261208_teacher_classroom.sql'));
+  const DB = {
+    prepare(sql) {
+      const bind = (...args) => ({
+        first: async () => sqlite.prepare(sql).get(...args),
+        all: async () => ({results:sqlite.prepare(sql).all(...args)}),
+        run: async () => ({meta:{changes:Number(sqlite.prepare(sql).run(...args).changes)}})
+      });
+      return {...bind(),bind};
+    },
+    async batch(statements) {
+      sqlite.exec('BEGIN');
+      try {
+        const values = [];
+        for (const stmt of statements) values.push(await stmt.run());
+        sqlite.exec('COMMIT');
+        return values;
+      } catch (error) {
+        sqlite.exec('ROLLBACK');
+        throw error;
+      }
+    }
+  };
+  const archives = new Map();
+  const env = {DB,ADMIN_ACCESS_CODE:'legacy-test-admin',DOWNLOADS_BUCKET:{
+    put:async (key,bytes) => archives.set(key,bytes),delete:async key => archives.delete(key)
+  }};
+  const create = (role,loginName,extra={}) => writeRbacAccount(DB,{role:'admin'}, {role,loginName,displayName:loginName,...extra});
+  const call = (path,opts={}) => worker.fetch(new Request('https://mrxu.uk'+path,{
+    method:opts.body?'POST':'GET',
+    headers:{...(opts.code?{'X-Paper-Access-Code':opts.code}:{}),...(opts.body?{'Content-Type':'application/json',Origin:opts.origin||'https://mrxu.uk'}:{})},
+    ...(opts.body?{body:JSON.stringify(opts.body)}:{})
+  }),env);
+  return { sqlite,DB,env,archives,create,call };
+}
+
+function seedQuestions(sqlite, stage, node, ids) {
+  const add = sqlite.prepare("INSERT INTO question_bank(q_id,stage,subject_key,manual_node_id,difficulty,question_type,stem_text,answer_text,analysis_text,text_hash,semantic_sig,review_status,is_variant) VALUES (?,?,'math',?,'基础','填空','已审核的课堂试题文字','1','本题使用基础公式。',?,?,'approved',?)");
+  ids.forEach((id,index) => add.run(id,stage,node.nodeId,id,id,Number(index>0)));
+}
+
+function seedLesson(sqlite, studentId, lessonId, ids) {
+  const planId = 'plan_'+lessonId;
+  const nodeId = senior.nodeId;
+  const data = {nodeIds:[nodeId],topics:[{nodeId,nodeTitle:senior.title,acceptanceQuestionIds:ids.slice(1)}],
+    phaseBindings:{mother:{questionIds:[ids[0]]},acceptance:{questionIds:ids.slice(1)}}};
+  sqlite.prepare("INSERT INTO user_subject_plans(plan_id,user_id,subject,stage,start_score,target_score,exam_date,daily_minutes,plan_json,started_at,created_at,updated_at) VALUES (?,?,'math','senior',20,90,'2027-06-07',120,?,'2026-12-01','2026-12-01','2026-12-01')").run(planId,studentId,JSON.stringify({startDate:'2026-12-01',studyMode:'full_time',maxScore:150,
+    subjectPlan:{label:'数学'},delivery:{effectiveDays:180,course:{subjectKey:'math'}}}));
+  sqlite.prepare("INSERT INTO user_lesson_plans(lesson_id,user_id,plan_id,group_id,stage,subject,lesson_number,lesson_date,lesson_json) VALUES (?,?,?,?,'senior','math',1,'2026-12-03',?)").run(lessonId,studentId,planId,planId,JSON.stringify(data));
+}
+
+test('Teacher workspace reads assigned roster and streams both Word types without persistent copies', async () => {
+  const {sqlite,archives,create,call} = fixture();
+  const t = await create('teacher','teacher_alpha');
+  const otherTeacher = await create('teacher','teacher_beta');
+  const z = t.account.accountId;
+  const mine = await create('student','student_alpha',{userScene:'senior_full',teacherAccountId:z});
+  const burst = await create('student','student_burst',{userScene:'junior_burst',subjectKeys:['math'],teacherAccountId:z});
+  const unrelated = await create('student','student_beta',{userScene:'senior_full',teacherAccountId:otherTeacher.account.accountId});
+  seedQuestions(sqlite,'senior',senior,['lesson_m','lesson_a','lesson_b']);
+  seedQuestions(sqlite,'junior',junior,['burst_m','burst_a','burst_b']);
+  seedLesson(sqlite,mine.account.studentId,'lesson_public',['lesson_m','lesson_a','lesson_b']);
+  seedLesson(sqlite,unrelated.account.studentId,'lesson_other',['lesson_m','lesson_a','lesson_b']);
+  const roster = await call('/api/teacher/roster',{code:t.accessCode});
+  assert.equal(roster.status,200);
+  const dto = await roster.json();
+  assert.deepEqual(dto.students.map(row=>row.studentAlias),['student_alpha','student_burst']);
+  assert.deepEqual(dto.lessons.map(row=>row.lessonId),['lesson_public']);
+  assert.equal((await call('/api/teacher/student?studentId='+unrelated.account.studentId,{code:t.accessCode})).status,403);
+  assert.equal((await call('/api/teacher/lesson/preview?studentId='+mine.account.studentId+'&lessonId=lesson_other',{code:t.accessCode})).status,404);
+  assert.equal((await call('/api/teacher/roster',{code:mine.accessCode})).status,403);
+  assert.equal((await call('/api/qbank/stats',{code:t.accessCode})).status,403);
+  const lesson = await call('/api/teacher/lesson/docx',{code:t.accessCode,body:{studentId:mine.account.studentId,lessonId:'lesson_public'}});
+  assert.equal(lesson.status,200);
+  assert.equal(Buffer.from(await lesson.arrayBuffer()).subarray(0,2).toString(),'PK');
+  const burstWord = await call('/api/teacher/burst/docx',{code:t.accessCode,body:{studentId:burst.account.studentId,subjectKey:'math',nodeIds:[junior.nodeId]}});
+  assert.equal(burstWord.status,200);
+  assert.equal(Buffer.from(await burstWord.arrayBuffer()).subarray(0,2).toString(),'PK');
+  assert.equal((await call('/api/teacher/burst/docx',{code:t.accessCode,body:{studentId:burst.account.studentId,subjectKey:'math',nodeIds:[senior.nodeId]}})).status,422);
+  assert.equal(archives.size,0);
+  assert.equal(lesson.headers.get('Cache-Control'),'private, no-store');
+  assert.equal(sqlite.prepare('SELECT count(*) AS n FROM user_download_files WHERE user_id=?').get(mine.account.studentId).n,0);
+});
+
+test('Teacher confirmations grade exact two approved lesson IDs, are replay-safe, and respect later reassignment', async () => {
+  const {sqlite,create,call,DB} = fixture();
+  const t = await create('teacher','teacher_alpha');
+  const otherTeacher = await create('teacher','teacher_beta');
+  const mine = await create('student','student_alpha',{userScene:'senior_full',teacherAccountId:t.account.accountId});
+  const studentId = mine.account.studentId;
+  seedQuestions(sqlite,'senior',senior,['lesson_m','lesson_a','lesson_b','unbound_c']);
+  seedLesson(sqlite,studentId,'lesson_1',['lesson_m','lesson_a','lesson_b']);
+  const body = {studentId,lessonId:'lesson_1',submissionId:'submission-safe-1',outcomes:[{nodeId:senior.nodeId,questions:[
+    {qId:'lesson_a',score:83},{qId:'lesson_b',score:87}
+  ]}]};
+  const route = '/api/teacher/acceptance';
+  assert.equal((await call(route,{code:mine.accessCode,body})).status,403);
+  assert.equal((await call(route,{code:t.accessCode,body,origin:'https://example.org'})).status,403);
+  const changed = {...body,outcomes:[{...body.outcomes[0],questions:[{qId:'lesson_a',score:100},{qId:'unbound_c',score:100}]}]};
+  assert.equal((await call(route,{code:t.accessCode,body:changed})).status,422);
+  const accepted = await call(route,{code:t.accessCode,body});
+  assert.equal(accepted.status,200,await accepted.clone().text());
+  const fresh = await accepted.json();
+  assert.equal(fresh.outcomes[0].nextLight,'yellow');
+  assert.equal((await (await call(route,{code:t.accessCode,body})).json()).assessmentId,fresh.assessmentId);
+  assert.equal(sqlite.prepare('SELECT count(*) AS n FROM teacher_classroom_assessments').get().n,1);
+  assert.equal(sqlite.prepare('SELECT count(*) AS n FROM user_question_logs').get().n,2);
+  const newScore = {...body,submissionId:'submission-safe-2',outcomes:[{...body.outcomes[0],questions:[
+    {qId:'lesson_a',score:100},{qId:'lesson_b',score:100}
+  ]}]};
+  assert.equal((await call(route,{code:t.accessCode,body:newScore})).status,200);
+  assert.equal(sqlite.prepare('SELECT light_status FROM student_manual_progress WHERE student_id=?').get(studentId).light_status,'green');
+  const report = await loadReportProgress(DB,studentId,'senior','full_time');
+  assert.equal(report.progress.find(row=>row.nodeId===senior.nodeId).after,'green');
+  const help = await call('/api/v1/combat/help-requests/my',{code:mine.accessCode});
+  assert.equal(help.status,200);
+  assert.equal((await help.json()).classroomLights[0].nextLight,'green');
+  const completed = await call('/api/teacher/lesson/complete',{code:t.accessCode,body:{studentId,lessonId:'lesson_1'}});
+  assert.equal((await completed.json()).status,'done');
+  sqlite.prepare('UPDATE rbac_student_links SET teacher_account_id=? WHERE student_id=?').run(otherTeacher.account.accountId,studentId);
+  assert.equal((await call(route,{code:t.accessCode,body:{...body,submissionId:'submission-safe-3'}})).status,403);
+  assert.equal((await call('/api/teacher/lesson/preview?studentId='+studentId+'&lessonId=lesson_1',{code:otherTeacher.accessCode})).status,200);
+});
+
+test('Teacher demo grades locally without accessing role APIs', () => {
+  const outcome = {};
+  const form = {reportValidity:()=>true,elements:{first:{valueAsNumber:90},second:{valueAsNumber:80}},querySelector:()=>outcome};
+  const root = {querySelector:()=>form};
+  const window = {MingshiV2Api:{requestJson(){throw Error('demo should not contact API');}}};
+  vm.runInNewContext(load('../frontend/modules/module-teacher-portal.js'),{window});
+  window.MingshiV2Modules.ModuleTeacherPortal.render(root,{demo:true});
+  assert.match(root.innerHTML,/data-teacher-demo/);
+  assert.match(root.innerHTML,/课堂验收/);
+  form.onsubmit({preventDefault(){}});
+  assert.match(outcome.textContent,/85% · 黄灯/);
+});

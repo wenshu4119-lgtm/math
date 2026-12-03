@@ -1,0 +1,559 @@
+import { sceneAccount } from './scene-routing.mjs';
+
+const ROLES = ['admin', 'teacher', 'student', 'parent'];
+const GRADES = ['junior', 'senior', 'art'];
+const SUBJECTS = ['cn', 'math', 'en', 'phys', 'chem', 'bio', 'politics', 'hist', 'geo'];
+export const SESSION_AGE_SECONDS = 60 * 60 * 24 * 14;
+const PASSWORD_ITERATIONS = 100_000;
+const ENCODER = new TextEncoder();
+const ID = /^acct_[a-f0-9]{32}$/;
+const TOKEN = /^[a-f0-9]{64}$/;
+const BIND_CODE = /^[A-Z0-9]{6}$/;
+const ACTIVATE_CODE = /^MX-[0-9A-F]{24}$/;
+const PHONE = /^1[3-9]\d{9}$/;
+const USERNAME = /^[a-z0-9][a-z0-9_.-]{2,47}$/;
+const MEMBERSHIP_PLANS = Object.freeze({ term: '学期靶向消灯卡', exam: '中高考冲刺全包卡' });
+
+const accountFields = `id, student_id, role, username, phone, display_name, status, grade_band,
+  membership_status, membership_expires_at, created_at, updated_at, teaching_subjects_json`;
+const accountSql = `SELECT ${accountFields} FROM users`;
+
+const scopedStudentSelect = `SELECT p.student_id,p.display_alias,p.stage,p.target_score_tier,u.id,u.grade_band,
+  u.membership_status,u.membership_expires_at,u.user_scene,u.subject_keys_json,
+  json_extract(CASE WHEN json_valid(p.workspace_state_json) THEN p.workspace_state_json ELSE '{}' END,
+    '$.v2State.goalPlanning.targetScore') AS goal_target`;
+
+function fail(status, code, message) {
+  throw Object.assign(new Error(message), { status, code });
+}
+
+function text(value) { return typeof value === 'string' ? value.trim() : ''; }
+function now() { return new Date().toISOString(); }
+function newId(prefix) { return prefix + crypto.randomUUID().replaceAll('-', ''); }
+function hex(bytes) { return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join(''); }
+function randomHex(size) { return hex(crypto.getRandomValues(new Uint8Array(size))); }
+function changes(result) { return Number(result?.meta?.changes || 0); }
+function uniqueViolation(error) { return /UNIQUE constraint|SQLITE_CONSTRAINT_UNIQUE/i.test(error?.message || ''); }
+
+async function hash(value) {
+  return hex(new Uint8Array(await crypto.subtle.digest('SHA-256', ENCODER.encode(value))));
+}
+
+async function passwordDigest(password, salt, hexSalt = false) {
+  const key = await crypto.subtle.importKey('raw', ENCODER.encode(password), 'PBKDF2', false, ['deriveBits']);
+  const bytes = hexSalt ? Uint8Array.from(salt.match(/../g), byte => Number.parseInt(byte, 16)) : ENCODER.encode(salt);
+  const value = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: bytes,
+    iterations: PASSWORD_ITERATIONS }, key, 256);
+  return hex(new Uint8Array(value));
+}
+
+async function newPassword(value) {
+  if (typeof value !== 'string' || [...value].length < 8 || ENCODER.encode(value).length > 256) {
+    fail(400, 'invalid_password', '请输入至少 8 个字符的密码，最多 256 字节。');
+  }
+  const salt = randomHex(16);
+  return `pbkdf2-sha256:${salt}:${await passwordDigest(value, salt)}`;
+}
+
+function equalHash(left, right) {
+  let difference = left.length ^ right.length;
+  for (let index = 0; index < left.length; index++) difference |= left.charCodeAt(index) ^ right.charCodeAt(index);
+  return difference === 0;
+}
+
+async function passwordMatches(password, encoded) {
+  const [, scheme, salt, digest] = /^(pbkdf2-sha256|pbkdf2-hex-salt):([a-f0-9]{32}):([a-f0-9]{64})$/.exec(encoded || '') || [];
+  const legacy = /^legacy-sha256:([a-f0-9]{64})$/.exec(encoded || '');
+  const derived = await passwordDigest(password, salt || '00000000000000000000000000000000', scheme === 'pbkdf2-hex-salt');
+  if (legacy) return equalHash(await hash(`mrxu-account-v1:${password}`), legacy[1]);
+  return Boolean(digest && equalHash(derived, digest));
+}
+
+function normalizedPhone(value) { return text(value).replace(/^(?:\+86|0086)[ -]?/, ''); }
+
+function normalizeAccount(input) {
+  const phone = normalizedPhone(input.phone);
+  const supplied = text(input.username ?? input.loginName ?? input.account).toLowerCase();
+  const username = supplied ? normalizedPhone(supplied) : phone;
+  const displayName = text(input.displayName || input.name) || username;
+  if (!USERNAME.test(username) || (phone && !PHONE.test(phone)) || [...displayName].length > 50 || /[\u0000-\u001f\u007f]/.test(displayName)) {
+    fail(400, 'invalid_account_name', '请输入有效的手机号或 3 至 48 位登录账号，姓名最多 50 个字符。');
+  }
+  if (PHONE.test(username) && phone && phone !== username) fail(400, 'invalid_phone', '登录手机号与联系手机号不一致。');
+  return { username, phone: phone || (PHONE.test(username) ? username : null), displayName };
+}
+
+function bindingCode() {
+  const alphabet = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  let code = '';
+  while (code.length < 6) {
+    const bytes = crypto.getRandomValues(new Uint8Array(8));
+    for (const byte of bytes) if (byte < 252 && code.length < 6) code += alphabet[byte % alphabet.length];
+  }
+  return code;
+}
+
+function currentMembership(row, time = now()) {
+  if (row.membership_status === 'active' && row.membership_expires_at && row.membership_expires_at <= time) return 'archived';
+  return row.membership_status || 'free';
+}
+
+export function unifiedIdentity(row) {
+  const membershipStatus = currentMembership(row);
+  return { sessionAccount: true, accountId: row.id, studentId: row.role === 'admin' ? 'admin' : row.student_id,
+    role: row.role, loginName: row.username, username: row.username, displayName: row.display_name,
+    gradeBand: row.grade_band, membershipStatus, membershipExpiresAt: row.membership_expires_at,
+    memberLevel: membershipStatus === 'active' ? 'member' : 'guest' };
+}
+
+function publicAccount(row) {
+  const { accountId, studentId, role, username, loginName, displayName, membershipStatus, membershipExpiresAt, gradeBand } = unifiedIdentity(row);
+  return { accountId, studentId: role === 'student' ? studentId : '', role, username, loginName, displayName,
+    membershipStatus, membershipExpiresAt, gradeBand, phone: row.phone, status: row.status, active: row.status === 'active',
+    subjectKeys: JSON.parse(row.teaching_subjects_json || '[]'), createdAt: row.created_at, updatedAt: row.updated_at };
+}
+
+function requireActor(actor, roles) {
+  if (!actor?.sessionAccount || !ID.test(actor.accountId || '') || !roles.includes(actor.role)) {
+    fail(403, 'role_required', '当前账号无权执行此操作。');
+  }
+}
+
+export async function readUnifiedRoleStudents(db, actor, role, studentId = '', subjectKey = '') {
+  requireActor(actor, [role]);
+  if (!['teacher','parent'].includes(role)) fail(403, 'role_required', '当前账号无权访问此工作台。');
+  const teacher = role === 'teacher';
+  const relationship = teacher
+    ? `FROM teacher_student_assignments l JOIN users a ON a.id=l.teacher_id WHERE l.status='active'`
+    : `FROM parent_student_links l JOIN users a ON a.id=l.parent_id WHERE 1`;
+  const scoped = `SELECT l.student_id,${teacher ? 'json_group_array(l.subject_key)' : "'[]'"} AS assigned_subjects
+    ${relationship} AND a.id=?1 AND a.role=?2 AND a.status='active'
+    ${teacher ? 'AND (?4=\'\' OR l.subject_key=?4)' : ''} GROUP BY l.student_id`;
+  const { results = [] } = await db.prepare(`${scopedStudentSelect},link.assigned_subjects FROM (${scoped}) link
+    JOIN users u ON u.id=link.student_id AND u.role='student' AND u.status='active'
+    JOIN student_profiles p ON p.student_id=u.student_id
+    WHERE (?3='' OR p.student_id=?3) ORDER BY p.display_alias,p.student_id`)
+    .bind(actor.accountId, role, studentId, ...(teacher ? [subjectKey] : [])).all();
+  return results.map(row => {
+    const assignedSubjectKeys = JSON.parse(row.assigned_subjects);
+    const account = sceneAccount(row);
+    return { ...account, accountId: row.id, displayAlias: row.display_alias, gradeBand: row.grade_band,
+      membershipStatus: currentMembership(row), membershipExpiresAt: row.membership_expires_at,
+      ...(teacher ? { subjectKeys: assignedSubjectKeys, assignedSubjectKeys, allowedSubjectKeys: assignedSubjectKeys } : {}) };
+  });
+}
+
+export function teacherAssignmentExistsSql(student, subject) {
+  return `EXISTS (SELECT 1 FROM teacher_student_assignments assignment
+    JOIN users teacher ON teacher.id=assignment.teacher_id AND teacher.role='teacher' AND teacher.status='active'
+    JOIN users student ON student.id=assignment.student_id AND student.role='student' AND student.status='active'
+    WHERE assignment.teacher_id=? AND assignment.status='active' AND student.student_id=${student}
+      AND assignment.subject_key=${subject})`;
+}
+
+async function newSession(db, id, time, expectedPasswordHash) {
+  const token = randomHex(32);
+  const expires = new Date(Date.parse(time) + SESSION_AGE_SECONDS * 1000).toISOString();
+  const digest = await hash(`account-session:${token}`);
+  const statement = expectedPasswordHash
+    ? db.prepare(`INSERT INTO account_sessions(token_hash,account_id,expires_at)
+      SELECT ?,id,? FROM users WHERE id=? AND status='active' AND password_hash=?`).bind(digest, expires, id, expectedPasswordHash)
+    : db.prepare('INSERT INTO account_sessions(token_hash,account_id,expires_at) VALUES(?,?,?)').bind(digest, id, expires);
+  return { token, statement };
+}
+
+export async function archiveExpiredMemberships(db) {
+  const time = now();
+  await db.batch([
+    db.prepare(`UPDATE users SET membership_status='archived',updated_at=?
+      WHERE membership_status='active' AND membership_expires_at<=?`).bind(time, time),
+    db.prepare('DELETE FROM account_sessions WHERE expires_at<=?').bind(time)
+  ]);
+}
+
+async function archiveIfExpired(db, row, time) {
+  if (row.membership_status !== 'active' || currentMembership(row, time) !== 'archived') return row;
+  const updated = await db.prepare(`UPDATE users SET membership_status='archived',updated_at=?
+    WHERE id=? AND membership_status='active' AND membership_expires_at<=? RETURNING ${accountFields}`).bind(time, row.id, time).first();
+  return updated || await db.prepare(`${accountSql} WHERE id=?`).bind(row.id).first();
+}
+
+export async function resolveAccountSession(db, token) {
+  if (!db || !TOKEN.test(token || '')) return null;
+  const time = now();
+  const row = await db.prepare(`${accountSql} WHERE status='active' AND role IS NOT NULL
+    AND id=(SELECT account_id FROM account_sessions WHERE token_hash=? AND expires_at>?)`)
+    .bind(await hash(`account-session:${token}`), time).first();
+  return row ? unifiedIdentity(await archiveIfExpired(db, row, time)) : null;
+}
+
+export async function revokeAccountSession(db, token) {
+  if (db && TOKEN.test(token || '')) {
+    await db.prepare('DELETE FROM account_sessions WHERE token_hash=?').bind(await hash(`account-session:${token}`)).run();
+  }
+}
+
+export async function loginAccount(db, input = {}) {
+  const key = normalizedPhone(text(input.username) || text(input.account) || text(input.loginName) || input.phone).toLowerCase();
+  const password = typeof input.password === 'string' ? input.password : '';
+  if (!USERNAME.test(key) || !password || ENCODER.encode(password).length > 256) {
+    fail(401, 'invalid_credentials', '账号或密码不正确。');
+  }
+  const account = await db.prepare(`SELECT ${accountFields},password_hash FROM users
+    WHERE username=? COLLATE NOCASE OR phone=? ORDER BY CASE WHEN username=? COLLATE NOCASE THEN 0 ELSE 1 END LIMIT 1`)
+    .bind(key, key, key).first();
+  if (!await passwordMatches(password, account?.password_hash) || account?.status !== 'active' || !ROLES.includes(account.role)) {
+    fail(401, 'invalid_credentials', '账号或密码不正确。');
+  }
+  const time = now();
+  const session = await newSession(db, account.id, time, account.password_hash);
+  if (!changes(await session.statement.run())) fail(401, 'invalid_credentials', '账号或密码不正确。');
+  return { identity: unifiedIdentity(await archiveIfExpired(db, account, time)), token: session.token };
+}
+
+function profileStatement(db, account, time) {
+  const junior = account.gradeBand === 'junior';
+  return db.prepare(`INSERT INTO student_profiles
+    (student_id,display_alias,stage,grade_label,enrollment_category,province,sprint_sub_type,created_at,updated_at)
+    VALUES (?,?,?,?,'graduation_sprint','湖北省',?,?,?)`)
+    .bind(account.studentId, account.displayName, junior ? 'junior' : 'senior', junior ? '初中' : '高中',
+      junior ? 'zhongkao' : account.gradeBand === 'art' ? 'gaokao_art' : 'gaokao_culture', time, time);
+}
+
+function createAccountStatement(db, account, time) {
+  return db.prepare(`INSERT INTO users
+    (student_id,id,username,phone,password_hash,role,display_name,grade_band,bind_code,created_by,created_at,updated_at,teaching_subjects_json)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(account.studentId, account.id, account.username, account.phone,
+    account.passwordHash, account.role, account.displayName, account.gradeBand || null, account.bindCode || null,
+    account.createdBy || null, time, time, JSON.stringify(account.subjectKeys || []));
+}
+
+async function diagnosisProof(db, diagnosis) {
+  const id = text(diagnosis?.diagId);
+  const token = text(diagnosis?.claimToken);
+  const suppliedHash = text(diagnosis?.claimTokenHash);
+  if (!/^diag_[a-f0-9]{32}$/.test(id) || (!TOKEN.test(token) && !TOKEN.test(suppliedHash))) return null;
+  const proof = TOKEN.test(token) ? await hash(`enrollment-claim:${token}`) : suppliedHash;
+  const cutoff = new Date(Date.now() - 7 * 864e5).toISOString();
+  const row = await db.prepare(`SELECT subdomain FROM exam_photo_diagnoses
+    WHERE diag_id=? AND claim_token_hash=? AND claimed_user_id IS NULL AND created_at>=?`).bind(id, proof, cutoff).first();
+  return row ? { id, proof, cutoff, gradeBand: row.subdomain } : null;
+}
+
+export async function registerAccount(db, input = {}, options = {}) {
+  const role = text(input.role);
+  if (!['student', 'parent'].includes(role)) fail(403, 'registration_role_forbidden', '公开注册仅支持学生和家长。');
+  const account = { ...normalizeAccount(input), role, id: newId('acct_'), passwordHash: await newPassword(input.password) };
+  const time = now();
+  const diagnosis = await diagnosisProof(db, options.diagnosis);
+  const gradeBand = diagnosis?.gradeBand || text(input.gradeBand || input.from) || 'senior';
+  if (!GRADES.includes(gradeBand)) fail(400, 'invalid_grade_band', '请选择初中、高中或艺考文化课。');
+  const childName = text(input.childDisplayName ?? input.studentDisplayName) || '我的孩子';
+  if ([...childName].length > 50 || /[\u0000-\u001f\u007f]/.test(childName)) fail(400, 'invalid_child_name', '请输入有效的孩子姓名，最多 50 个字符。');
+  const childPassword = role === 'parent' ? randomHex(9) : '';
+  const child = role === 'parent'
+    ? { id: newId('acct_'), role: 'student', phone: null, displayName: childName,
+      passwordHash: await newPassword(childPassword), createdBy: account.id }
+    : account;
+  child.gradeBand = gradeBand;
+  child.studentId = newId('stu_');
+  if (role === 'parent') account.studentId = account.id;
+  const session = await newSession(db, account.id, time);
+  for (let attempt = 0; attempt < 5; attempt++) {
+    child.bindCode = bindingCode();
+    if (role === 'parent') child.username = `stu_${(account.phone || '').slice(-4)}${randomHex(4)}`;
+    const statements = role === 'parent' ? [createAccountStatement(db, account, time)] : [];
+    statements.push(profileStatement(db, child, time), createAccountStatement(db, child, time), session.statement);
+    if (role === 'parent') statements.push(db.prepare(`INSERT INTO parent_student_links
+      (id,parent_id,student_id,bind_code,relation_label,created_at) VALUES (?,?,?,?,'家长',?)`)
+      .bind(newId('link_'), account.id, child.id, child.bindCode, time));
+    if (diagnosis) statements.push(db.prepare(`UPDATE exam_photo_diagnoses SET claimed_user_id=?,claimed_at=?
+      WHERE diag_id=? AND claim_token_hash=? AND claimed_user_id IS NULL AND created_at>=?`)
+      .bind(child.studentId, time, diagnosis.id, diagnosis.proof, diagnosis.cutoff));
+    try {
+      const results = await db.batch(statements);
+      const saved = await db.prepare(`${accountSql} WHERE id=?`).bind(account.id).first();
+      return { identity: unifiedIdentity(saved), token: session.token, studentId: child.studentId,
+        diagnosisClaimed: Boolean(diagnosis && changes(results.at(-1))),
+        ...(role === 'parent' ? { childCredentials: { username: child.username, loginName: child.username,
+          password: childPassword, studentId: child.studentId, displayName: child.displayName } } : { bindCode: child.bindCode }) };
+    } catch (error) {
+      if (!uniqueViolation(error)) throw error;
+      const duplicate = await db.prepare(`SELECT 1 FROM users WHERE username=? COLLATE NOCASE OR phone=?
+        OR username=? COLLATE NOCASE OR phone=?`).bind(account.username, account.phone, account.phone, account.username).first();
+      if (duplicate) fail(409, 'account_already_exists', '账号或手机号已注册。');
+    }
+  }
+  fail(503, 'account_creation_retry', '暂时无法生成账号，请稍后重试。');
+}
+
+export async function getStudentBindCode(db, actor) {
+  requireActor(actor, ['student']);
+  for (let attempt = 0; attempt < 5; attempt++) {
+    try {
+      const code = bindingCode();
+      const row = await db.prepare(`UPDATE users SET bind_code=COALESCE(bind_code,?)
+        WHERE id=? AND role='student' AND status='active' RETURNING bind_code`).bind(code, actor.accountId).first();
+      if (!row) fail(403, 'role_required', '当前账号无权查看绑定码。');
+      const linked = await db.prepare('SELECT 1 FROM parent_student_links WHERE bind_code=?').bind(row.bind_code).first();
+      return { ok: true, bindCode: row.bind_code, alreadyLinked: Boolean(linked) };
+    } catch (error) { if (!uniqueViolation(error)) throw error; }
+  }
+  fail(503, 'bind_code_retry', '暂时无法生成绑定码，请稍后重试。');
+}
+
+export async function bindFamilyStudent(db, actor, input = {}) {
+  requireActor(actor, ['parent']);
+  const code = text(input?.bindCode || input?.code).toUpperCase();
+  const label = text(input?.relationLabel) || '家长';
+  if (!BIND_CODE.test(code) || [...label].length > 30) fail(400, 'invalid_bind_code', '请输入六位字母或数字绑定码。');
+  const row = await db.prepare(`INSERT INTO parent_student_links(id,parent_id,student_id,bind_code,relation_label,created_at)
+    SELECT ?,g.id,s.id,?,?,? FROM users g JOIN users s ON s.bind_code=?
+    WHERE g.id=? AND g.role='parent' AND g.status='active' AND s.role='student' AND s.status='active'
+    ON CONFLICT DO NOTHING RETURNING student_id`).bind(newId('link_'), code, label, now(), code, actor.accountId).first();
+  const matched = row || await db.prepare('SELECT student_id FROM parent_student_links WHERE parent_id=? AND bind_code=?')
+    .bind(actor.accountId, code).first();
+  if (!matched) fail(404, 'bind_code_unavailable', '该绑定码不可用，请向孩子确认。');
+  const student = await db.prepare(`${accountSql} WHERE id=?`).bind(matched.student_id).first();
+  return { ok: true, student: { studentId: student.student_id, displayName: student.display_name, gradeBand: student.grade_band,
+    membershipStatus: currentMembership(student) } };
+}
+
+const familyScope = `WITH actor AS (SELECT id,role FROM users WHERE id=?1 AND status='active' AND role IN ('parent','student')),
+  parents AS (SELECT id FROM actor WHERE role='parent' UNION SELECT l.parent_id FROM parent_student_links l
+    JOIN actor a ON a.role='student' AND a.id=l.student_id JOIN users g ON g.id=l.parent_id AND g.status='active'),
+  students AS (SELECT id FROM actor WHERE role='student' UNION SELECT l.student_id FROM parent_student_links l JOIN parents g ON g.id=l.parent_id),
+  family AS (SELECT id FROM parents UNION SELECT id FROM students)`;
+
+export async function activateMembership(db, actor, input = {}) {
+  requireActor(actor, ['parent', 'student']);
+  const code = text(input?.code).toUpperCase();
+  const studentId = text(input?.studentId);
+  if (!ACTIVATE_CODE.test(code)) fail(400, 'invalid_activation_code', '请输入有效的会员激活码。');
+  const codeHash = await hash(`membership-activation:${code}`);
+  const redemptionId = newId('redeem_');
+  const time = now();
+  const beneficiary = actor.role === 'student' ? actor.studentId : studentId;
+  if (actor.role === 'student' && studentId && studentId !== actor.studentId) fail(403, 'student_not_assigned', '当前账号无权操作此学员。');
+  if (beneficiary) {
+    const student = await db.prepare(`${familyScope} SELECT 1 FROM users u JOIN students s ON s.id=u.id
+      WHERE u.student_id=?2 AND u.role='student' AND u.status='active'`).bind(actor.accountId, beneficiary).first();
+    if (!student) fail(403, 'student_not_assigned', '当前账号无权操作此学员。');
+  }
+  const redeem = db.prepare(`${familyScope} UPDATE activation_codes SET status='used',used_at=?2,redemption_id=?3,
+    used_by_parent_id=(SELECT id FROM parents ORDER BY id LIMIT 1),
+    used_by_student_id=(SELECT u.id FROM users u JOIN students s ON s.id=u.id WHERE u.status='active'
+      AND (?5='' OR u.student_id=?5) ORDER BY u.created_at,u.id LIMIT 1)
+    WHERE code=?4 AND status='unused' AND EXISTS (SELECT 1 FROM actor)
+      AND (?5='' OR EXISTS (SELECT 1 FROM users u JOIN students s ON s.id=u.id WHERE u.student_id=?5 AND u.status='active'))`)
+    .bind(actor.accountId, time, redemptionId, codeHash, beneficiary);
+  const grant = db.prepare(`${familyScope},
+    renewal AS (SELECT strftime('%Y-%m-%dT%H:%M:%fZ', MAX(?2,COALESCE(
+      (SELECT MAX(u.membership_expires_at) FROM users u JOIN family f ON f.id=u.id WHERE u.membership_status='active'),?2)),
+      '+' || c.duration_days || ' days') AS expires FROM activation_codes c WHERE c.redemption_id=?3)
+    UPDATE users SET membership_status='active',updated_at=?2,
+      membership_expires_at=CASE WHEN membership_status='active' AND membership_expires_at IS NULL THEN NULL
+        ELSE (SELECT expires FROM renewal) END
+    WHERE id IN (SELECT id FROM family) AND EXISTS (SELECT 1 FROM renewal)`)
+    .bind(actor.accountId, time, redemptionId);
+  const [result] = await db.batch([redeem, grant,
+    db.prepare(`INSERT INTO account_audit_log(id,actor_id,action,target_id,created_at)
+      SELECT ?,?,'membership_activated',code_suffix,? FROM activation_codes WHERE redemption_id=?`)
+      .bind(newId('audit_'), actor.accountId, time, redemptionId)]);
+  if (!changes(result)) fail(409, 'activation_code_unavailable', '该激活码不可用，或已经核销。');
+  const { results = [] } = await db.prepare(`${familyScope} SELECT u.* FROM users u JOIN family f ON f.id=u.id`)
+    .bind(actor.accountId).all();
+  const account = results.find(row => row.id === actor.accountId);
+  return { ok: true, membershipStatus: 'active', membershipExpiresAt: account?.membership_expires_at ?? null,
+    studentIds: results.filter(row => row.role === 'student').map(row => row.student_id) };
+}
+
+function audit(db, actorId, action, target, time = now()) {
+  return db.prepare('INSERT INTO account_audit_log(id,actor_id,action,target_id,created_at) VALUES(?,?,?,?,?)')
+    .bind(newId('audit_'), actorId, action, target, time);
+}
+
+export async function bootstrapAdminAccount(db, input = {}) {
+  const credentials = normalizeAccount({ ...input, displayName: input.displayName || '教务管理员' });
+  const time = now();
+  const id = newId('acct_');
+  const password = await newPassword(input.password);
+  await db.prepare(`INSERT INTO users(student_id,id,username,phone,password_hash,role,display_name,created_at,updated_at)
+    SELECT ?,?,?,?,?,'admin',?,?,? WHERE NOT EXISTS(SELECT 1 FROM users WHERE role='admin')
+    ON CONFLICT DO NOTHING`).bind(id, id, credentials.username, credentials.phone, password, credentials.displayName, time, time).run();
+}
+
+export async function listUnifiedAccounts(db, actor, filters = {}) {
+  requireActor(actor, ['admin']);
+  const role = text(filters.role);
+  const term = text(filters.query || filters.q).slice(0, 80);
+  if (role && role !== 'all' && !ROLES.includes(role)) fail(400, 'invalid_role', '请选择有效的账号角色。');
+  const offset = Math.min(100_000, Math.max(0, Math.trunc(Number(filters.offset) || 0)));
+  const { results = [] } = await db.prepare(`${accountSql} WHERE id IS NOT NULL AND (?1 IN ('','all') OR role=?1)
+    AND (?2='' OR instr(lower(username),lower(?2))>0 OR instr(COALESCE(phone,''),?2)>0
+      OR instr(display_name,?2)>0 OR instr(student_id,?2)>0)
+    ORDER BY status,role,username LIMIT 31 OFFSET ?3`).bind(role, term, offset).all();
+  const accounts = results.slice(0, 30).map(publicAccount);
+  const accountIds = JSON.stringify(accounts.map(account => account.accountId));
+  const { results: links = [] } = await db.prepare(`SELECT l.parent_id,l.student_id,l.relation_label,p.display_name AS parent_name,
+    s.display_name AS student_name,s.student_id AS profile_id FROM parent_student_links l
+    JOIN users p ON p.id=l.parent_id JOIN users s ON s.id=l.student_id
+    WHERE l.parent_id IN (SELECT value FROM json_each(?1)) OR l.student_id IN (SELECT value FROM json_each(?1))
+    ORDER BY p.display_name,s.display_name`).bind(accountIds).all();
+  return { ok: true, accounts, links: links.map(row => ({ parentId: row.parent_id, studentAccountId: row.student_id,
+    studentId: row.profile_id, relationLabel: row.relation_label, parentName: row.parent_name, studentName: row.student_name })),
+    hasMore: results.length > 30 };
+}
+
+export async function writeUnifiedAccount(db, actor, input = {}) {
+  requireActor(actor, ['admin']);
+  const id = text(input.accountId || input.id);
+  if (id && !ID.test(id)) fail(400, 'invalid_account_id', '账号编号无效。');
+  const row = id ? await db.prepare(`SELECT ${accountFields},password_hash FROM users WHERE id=?`).bind(id).first() : null;
+  if (id && !row) fail(404, 'account_not_found', '指定账号不存在。');
+  const password = input.newPassword ?? input.password ?? input.initialPassword;
+  const selectedSubjects = input.subjectKeys ?? input.teachingSubjects ?? input.subjectKey ?? input.subject;
+  const time = now();
+  if (!row) {
+    if (input.role !== 'teacher') fail(403, 'account_creation_forbidden', '后台只支持新增授课老师账号。');
+    const subjects = [...new Set(Array.isArray(selectedSubjects) ? selectedSubjects : [selectedSubjects])];
+    if (!subjects.length || subjects.some(subject => !SUBJECTS.includes(subject))) fail(400, 'invalid_subject', '请选择有效的任教学科。');
+    const accountId = newId('acct_');
+    const account = { ...normalizeAccount(input), role: 'teacher', id: accountId, studentId: accountId,
+      subjectKeys: subjects, passwordHash: await newPassword(password), createdBy: actor.accountId };
+    try { await db.batch([createAccountStatement(db, account, time), audit(db, actor.accountId, 'teacher_created', accountId, time)]); }
+    catch (error) {
+      if (uniqueViolation(error)) fail(409, 'account_already_exists', '账号或手机号已注册。');
+      throw error;
+    }
+    const saved = await db.prepare(`${accountSql} WHERE id=?`).bind(accountId).first();
+    return { ok: true, account: publicAccount(saved) };
+  }
+  if (input.role && input.role !== row.role) fail(400, 'account_role_immutable', '账号角色已锁定。');
+  const status = input.status ?? (typeof input.active === 'boolean' ? (input.active ? 'active' : 'disabled') : row.status);
+  if (!['active', 'disabled'].includes(status)) fail(400, 'invalid_account_state', '请选择启用或停用。');
+  if (row.role === 'admin') {
+    if (id !== actor.accountId || status !== row.status) fail(403, 'admin_account_locked', '管理员主账号已锁定。');
+    const current = typeof input.currentPassword === 'string' ? input.currentPassword : '';
+    if (!password || ENCODER.encode(current).length > 256 || !await passwordMatches(current, row.password_hash)) {
+      fail(400, 'current_password_required', '请输入正确的当前密码。');
+    }
+  }
+  if (password == null && row.status === status) return { ok: true, account: publicAccount(row) };
+  const hashed = password == null ? null : await newPassword(password);
+  const statements = [db.prepare(`UPDATE users SET status=?,password_hash=COALESCE(?,password_hash),updated_at=? WHERE id=?`)
+    .bind(status, hashed, time, id),
+    db.prepare(`UPDATE rbac_accounts SET active=?,credential_hash=COALESCE(?,credential_hash),updated_at=? WHERE account_id=?`)
+      .bind(status === 'active' ? 1 : 0, hashed ? randomHex(32) : null, time, id)];
+  if (hashed || status === 'disabled') statements.push(db.prepare('DELETE FROM account_sessions WHERE account_id=?').bind(id));
+  if (hashed) statements.push(audit(db, actor.accountId, 'password_reset', id, time));
+  if (row.status !== status) statements.push(audit(db, actor.accountId, status === 'active' ? 'account_enabled' : 'account_disabled', id, time));
+  await db.batch(statements);
+  const saved = await db.prepare(`${accountSql} WHERE id=?`).bind(id).first();
+  return { ok: true, account: publicAccount(saved) };
+}
+
+export async function listAccountAudit(db, actor) {
+  requireActor(actor, ['admin']);
+  const { results = [] } = await db.prepare(`SELECT a.id,a.actor_id,u.display_name AS actor_name,a.action,a.target_id,a.created_at
+    FROM account_audit_log a LEFT JOIN users u ON u.id=a.actor_id ORDER BY a.created_at DESC,a.id LIMIT 100`).all();
+  return { ok: true, entries: results.map(row => ({ id: row.id, actorId: row.actor_id, actorName: row.actor_name,
+    action: row.action, targetId: row.target_id, createdAt: row.created_at })) };
+}
+
+export async function listTeacherAssignments(db, actor, filters = {}) {
+  requireActor(actor, ['admin']);
+  const teacherId = text(filters.teacherId);
+  const studentId = text(filters.studentId);
+  const { results = [] } = await db.prepare(`SELECT a.*,t.display_name teacher_name,s.display_name student_name,s.student_id profile_id
+    FROM teacher_student_assignments a JOIN users t ON t.id=a.teacher_id JOIN users s ON s.id=a.student_id
+    WHERE (?1='' OR a.teacher_id=?1) AND (?2='' OR a.student_id=?2 OR s.student_id=?2)
+    ORDER BY a.status,a.created_at DESC,a.id LIMIT 100`).bind(teacherId, studentId).all();
+  return { ok: true, assignments: results.map(row => ({ id: row.id, teacherId: row.teacher_id, studentId: row.profile_id,
+    studentAccountId: row.student_id, teacherName: row.teacher_name, studentName: row.student_name,
+    subjectKey: row.subject_key, status: row.status, assignedBy: row.assigned_by, createdAt: row.created_at })) };
+}
+
+export async function writeTeacherAssignment(db, actor, input = {}) {
+  requireActor(actor, ['admin']);
+  const teacherId = text(input.teacherId || input.teacherAccountId);
+  const studentId = text(input.studentId || input.studentAccountId);
+  const subjectKey = text(input.subjectKey);
+  const status = text(input.status) || 'active';
+  if (!ID.test(teacherId) || !studentId || !SUBJECTS.includes(subjectKey) || !['active', 'completed'].includes(status)) {
+    fail(400, 'invalid_assignment', '请选择有效的学员、老师、科目和派单状态。');
+  }
+  const time = now();
+  const id = newId('assign_');
+  const assignment = db.prepare(`INSERT INTO teacher_student_assignments(id,teacher_id,student_id,subject_key,status,assigned_by,created_at)
+    SELECT ?1,t.id,s.id,?4,?5,?6,?7 FROM users t JOIN users s ON (s.id=?3 OR s.student_id=?3) AND s.role='student'
+    WHERE t.id=?2 AND t.role='teacher' AND (?5='completed' OR (t.status='active' AND s.status='active'
+       AND (json_array_length(t.teaching_subjects_json)=0 OR EXISTS (SELECT 1 FROM json_each(t.teaching_subjects_json) WHERE value=?4))
+       AND (s.grade_band<>'junior' OR ?4 IN ('cn','math','en','phys','chem'))))
+       AND (?5='active' OR EXISTS (SELECT 1 FROM teacher_student_assignments
+         WHERE teacher_id=t.id AND student_id=s.id AND subject_key=?4))
+    ON CONFLICT(teacher_id,student_id,subject_key) DO UPDATE SET status=excluded.status,assigned_by=excluded.assigned_by`)
+    .bind(id, teacherId, studentId, subjectKey, status, actor.accountId, time);
+  const [result] = await db.batch([assignment, db.prepare(`INSERT INTO account_audit_log(id,actor_id,action,target_id,created_at)
+    SELECT ?,?,?,?,? WHERE changes()>0`).bind(newId('audit_'), actor.accountId,
+      status === 'active' ? 'teacher_assigned' : 'teacher_assignment_completed', `${teacherId}/${studentId}/${subjectKey}`, time)]);
+  if (!changes(result)) fail(400, 'invalid_assignment', '账号或科目不符合教学派单条件。');
+  const list = await listTeacherAssignments(db, actor, { teacherId, studentId });
+  return { ok: true, assignment: list.assignments.find(item => item.subjectKey === subjectKey) };
+}
+
+export async function createActivationCodes(db, actor, input = {}) {
+  requireActor(actor, ['admin']);
+  const planName = text(input.planName || MEMBERSHIP_PLANS[input.planId] || input.plan);
+  const days = Number(input.durationDays);
+  const count = Number(input.count ?? input.quantity ?? 1);
+  if (!planName || [...planName].length > 50 || !Number.isInteger(days) || days < 1 || days > 1095 ||
+      !Number.isInteger(count) || count < 1 || count > 50) fail(400, 'invalid_activation_batch', '请输入有效的权益名称、天数和生成数量。');
+  const time = now();
+  const codes = Array.from({ length: count }, () => 'MX-' + randomHex(12).toUpperCase());
+  const { results = [] } = await db.prepare('PRAGMA table_info(activation_codes)').all();
+  const legacyLayout = results.some(row => row.name === 'code_id');
+  const statements = await Promise.all(codes.map(async code => {
+    const digest = await hash(`membership-activation:${code}`);
+    const suffix = code.slice(-6);
+    if (legacyLayout) return db.prepare(`INSERT INTO activation_codes
+      (code_id,code_hash,code,code_suffix,plan_id,plan_name,duration_days,created_by,created_at,expires_at)
+      VALUES(?,?,?,?,?,?,?,?,?,?)`).bind(newId('familycode_'), randomHex(32), digest, suffix, planName === MEMBERSHIP_PLANS.exam ? 'exam' : 'term',
+      planName, days, actor.accountId, time, time);
+    return db.prepare(`INSERT INTO activation_codes
+      (code,code_suffix,plan_name,duration_days,created_by,created_at) VALUES(?,?,?,?,?,?)`)
+      .bind(digest, suffix, planName, days, actor.accountId, time);
+  }));
+  await db.batch([...statements, audit(db, actor.accountId, 'activation_codes_created', `${planName}/${count}`, time)]);
+  return { ok: true, codes, planName, durationDays: days };
+}
+
+export async function listActivationCodes(db, actor, input = {}) {
+  requireActor(actor, ['admin']);
+  const status = text(input.status);
+  const offset = Math.min(100_000, Math.max(0, Math.trunc(Number(input.offset) || 0)));
+  if (status && status !== 'all' && !['unused', 'used', 'revoked'].includes(status)) fail(400, 'invalid_code_state', '激活码状态无效。');
+  const { results = [] } = await db.prepare(`SELECT code,code_suffix,plan_name,duration_days,status,created_by,
+    used_by_parent_id,used_by_student_id,used_at,created_at FROM activation_codes
+    WHERE (?1 IN ('','all') OR status=?1) ORDER BY created_at DESC,code LIMIT 31 OFFSET ?2`).bind(status, offset).all();
+  return { ok: true, codes: results.slice(0, 30).map(row => ({ id: row.code, codeId: row.code, suffix: row.code_suffix,
+    planName: row.plan_name, durationDays: row.duration_days, status: row.status, createdBy: row.created_by,
+    usedByParentId: row.used_by_parent_id, usedByStudentId: row.used_by_student_id, usedAt: row.used_at,
+    createdAt: row.created_at })), hasMore: results.length > 30 };
+}
+
+export async function revokeActivationCode(db, actor, input = {}) {
+  requireActor(actor, ['admin']);
+  const id = text(input.codeId || input.id || input.code);
+  const codeHash = TOKEN.test(id) ? id : ACTIVATE_CODE.test(id.toUpperCase()) ? await hash(`membership-activation:${id.toUpperCase()}`) : '';
+  if (!codeHash) fail(400, 'invalid_activation_code', '请选择有效的激活码。');
+  const time = now();
+  const [result] = await db.batch([
+    db.prepare(`UPDATE activation_codes SET status='revoked' WHERE code=? AND status='unused'`).bind(codeHash),
+    db.prepare(`INSERT INTO account_audit_log(id,actor_id,action,target_id,created_at)
+      SELECT ?,?,'activation_code_revoked',code_suffix,? FROM activation_codes WHERE code=? AND changes()>0`)
+      .bind(newId('audit_'), actor.accountId, time, codeHash)
+  ]);
+  if (!changes(result)) fail(409, 'activation_code_unavailable', '仅未核销的激活码可作废。');
+  return { ok: true };
+}

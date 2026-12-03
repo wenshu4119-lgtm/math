@@ -1,0 +1,51 @@
+{
+  "batch": "senior_geography-ca6be86d2ace",
+  "database": "mingshi-planning-db",
+  "remote": true,
+  "verified_at_utc": "2026-12-03T03:03:30.362Z",
+  "proposed": 10,
+  "inserted_this_execution": 4,
+  "confirmed": 8,
+  "attempted_ids": [
+    "min10_bf_senior_geography_senior_geo_c12_i1_5859177733486999872",
+    "min10_bf_senior_geography_senior_geo_c13_i8_13404868127621608949",
+    "min10_bf_senior_geography_senior_geo_c16_i3_8769917434483633018",
+    "min10_bf_senior_geography_senior_geo_c17_i1_343437870044882897",
+    "min10_bf_senior_geography_senior_geo_c18_i13_2914585398659074941",
+    "min10_bf_senior_geography_senior_geo_c7_i1_15834918223516705702",
+    "min10_bf_senior_geography_senior_geo_c7_i1_13674879448059327243",
+    "min10_bf_senior_geography_senior_geo_c8_i9_2676936099032493909",
+    "min10_bf_senior_geography_senior_geo_c8_i9_11100920401188588061",
+    "min10_bf_senior_geography_senior_geo_c12_i7_15558247256834066131"
+  ],
+  "present_ids": [
+    "min10_bf_senior_geography_senior_geo_c12_i1_5859177733486999872",
+    "min10_bf_senior_geography_senior_geo_c13_i8_13404868127621608949",
+    "min10_bf_senior_geography_senior_geo_c16_i3_8769917434483633018",
+    "min10_bf_senior_geography_senior_geo_c18_i13_2914585398659074941",
+    "min10_bf_senior_geography_senior_geo_c7_i1_15834918223516705702",
+    "min10_bf_senior_geography_senior_geo_c8_i9_2676936099032493909",
+    "min10_bf_senior_geography_senior_geo_c8_i9_11100920401188588061",
+    "min10_bf_senior_geography_senior_geo_c12_i7_15558247256834066131"
+  ],
+  "d1_metadata": [
+    {
+      "served_by": "v3-prod",
+      "served_by_region": "WNAM",
+      "served_by_colo": "SJC",
+      "served_by_primary": true,
+      "timings": {
+        "sql_duration_ms": 113.275
+      },
+      "duration": 113.275,
+      "changes": 4,
+      "last_row_id": 14795,
+      "changed_db": true,
+      "size_after": 146284544,
+      "rows_read": 9990,
+      "rows_written": 20,
+      "num_tables": 61,
+      "total_attempts": 1
+    }
+  ]
+}

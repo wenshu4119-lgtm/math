@@ -1,0 +1,1022 @@
+[
+  {
+    "node_id": "senior_phys_c1_i2",
+    "topic": "质点 参考系",
+    "category": "核心概念",
+    "title": "质点与参考系的选取",
+    "plain_definition": "研究列车何时到站时，可先把它看成一个点；研究整列车何时过桥时，车长就得算进去。同一辆车在不同参考系里可以有不同速度。",
+    "textbook_ref": "人教版高中物理必修第一册 P11–P14《质点 参考系》",
+    "formula_or_template": "先选参考系和正方向；若尺寸和转动不影响所求量，再用质点模型。一维同向运动用 v物/地=v物/车+v车/地。",
+    "trap_comparison": [
+      {
+        "correct": "质点取舍由所问问题决定。",
+        "trap": "把一切小物体都当质点，或认为参考系只能选地面。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 108\" role=\"img\" aria-label=\"质点与参考系的选取示意图\"><line x1=\"30\" y1=\"74\" x2=\"194\" y2=\"74\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"194.0,74.0 187.0,71.0 187.0,77.0\" fill=\"#207862\"/><text x=\"116\" y=\"69\" font-size=\"10\" fill=\"#15634e\">地面</text><rect x=\"60\" y=\"44\" width=\"65\" height=\"25\" rx=\"3\" fill=\"#e9f2f7\" stroke=\"#526981\"/><text x=\"83.5\" y=\"59.5\" font-size=\"10\" fill=\"#183c5d\">列车</text><line x1=\"127\" y1=\"57\" x2=\"193\" y2=\"57\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"193.0,57.0 186.0,54.0 186.0,60.0\" fill=\"#207862\"/><text x=\"164\" y=\"52\" font-size=\"10\" fill=\"#15634e\">v</text><circle cx=\"160\" cy=\"30\" r=\"2.8\" fill=\"#1f4f77\"/><text x=\"165\" y=\"26\" font-size=\"10\" fill=\"#183c5d\">质点</text></svg>",
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/708256b6-6f06-4d14-89c7-4df16dfe3b81.pkg/pdf.pdf"
+  },
+  {
+    "node_id": "senior_phys_c1_i6",
+    "topic": "时间 位移",
+    "category": "核心概念",
+    "title": "位移、路程与坐标正负",
+    "plain_definition": "位移只问起点到终点怎样挪动，路程则把实际走过的路量一遍。原路跑回出发点，位移为零，路程依然累加。",
+    "textbook_ref": "人教版高中物理必修第一册 P15–P20《时间 位移》",
+    "formula_or_template": "一维位移 Δx=x末−x初；路程 s≥绝对值(Δx)。若中途折返，按各段的位移绝对值求路程。",
+    "trap_comparison": [
+      {
+        "correct": "位移的负号表达方向，路程与路径有关。",
+        "trap": "把每一段位移的绝对值相加当成总位移。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 108\" role=\"img\" aria-label=\"位移、路程与坐标正负示意图\"><polyline points=\"34,65 75,28 119,79 188,65\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\" stroke-linejoin=\"round\"/><line x1=\"34\" y1=\"65\" x2=\"188\" y2=\"65\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"188.0,65.0 181.0,62.0 181.0,68.0\" fill=\"#207862\"/><text x=\"115\" y=\"60\" font-size=\"10\" fill=\"#15634e\">位移</text><circle cx=\"34\" cy=\"65\" r=\"2.8\" fill=\"#1f4f77\"/><text x=\"39\" y=\"61\" font-size=\"10\" fill=\"#183c5d\">A</text><circle cx=\"188\" cy=\"65\" r=\"2.8\" fill=\"#1f4f77\"/><text x=\"193\" y=\"61\" font-size=\"10\" fill=\"#183c5d\">B</text></svg>",
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/708256b6-6f06-4d14-89c7-4df16dfe3b81.pkg/pdf.pdf"
+  },
+  {
+    "node_id": "senior_phys_c1_i11",
+    "topic": "位置变化快慢的描述——速度",
+    "category": "核心概念",
+    "title": "平均速度和平均速率",
+    "plain_definition": "平均速度看总位移和总时间，平均速率看总路程和总时间。走一圈回原点可能走得很快，平均速度仍为零。",
+    "textbook_ref": "人教版高中物理必修第一册 P21–P26《位置变化快慢的描述——速度》",
+    "formula_or_template": "平均速度 = Δx/Δt；平均速率 = 总路程/Δt。分段做题先相加位移或路程，再除以总时间。",
+    "trap_comparison": [
+      {
+        "correct": "平均速度是矢量，一维按正方向写正负。",
+        "trap": "只把各段速度大小做算术平均，漏掉各段时间权重和方向。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 108\" role=\"img\" aria-label=\"平均速度和平均速率示意图\"><polyline points=\"52,76 52,34 160,34 160,76 52,76\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\" stroke-linejoin=\"round\"/><line x1=\"68\" y1=\"34\" x2=\"132\" y2=\"34\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"132.0,34.0 125.0,31.0 125.0,37.0\" fill=\"#207862\"/><text x=\"104\" y=\"29\" font-size=\"10\" fill=\"#15634e\">行进</text><circle cx=\"52\" cy=\"76\" r=\"2.8\" fill=\"#1f4f77\"/><text x=\"57\" y=\"72\" font-size=\"10\" fill=\"#183c5d\">起终点</text></svg>",
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/708256b6-6f06-4d14-89c7-4df16dfe3b81.pkg/pdf.pdf"
+  },
+  {
+    "node_id": "senior_phys_c1_i14",
+    "topic": "速度变化快慢的描述——加速度",
+    "category": "图像判读",
+    "title": "加速度正负与速度增减",
+    "plain_definition": "加速度表示速度变得多快。若速度向左、加速度也向左，物体越跑越快，虽然两个量在向右为正的坐标里都写负号。",
+    "textbook_ref": "人教版高中物理必修第一册 P27–P34《速度变化快慢的描述——加速度》",
+    "formula_or_template": "a=Δv/Δt；在 v–t 图上读斜率。v 与 a 同号时速率增大，异号时速率减小；经过 v=0 时分段判断。",
+    "trap_comparison": [
+      {
+        "correct": "加速度符号由正方向决定，速率增减要比较 v 与 a。",
+        "trap": "看到 a＜0 就断定减速。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 108\" role=\"img\" aria-label=\"加速度正负与速度增减示意图\"><line x1=\"28\" y1=\"52\" x2=\"196\" y2=\"52\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"196.0,52.0 189.0,49.0 189.0,55.0\" fill=\"#207862\"/><text x=\"116\" y=\"47\" font-size=\"10\" fill=\"#15634e\">t</text><line x1=\"39\" y1=\"88\" x2=\"39\" y2=\"10\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"39.0,10.0 36.0,17.0 42.0,17.0\" fill=\"#207862\"/><text x=\"43\" y=\"44\" font-size=\"10\" fill=\"#15634e\">v</text><polyline points=\"46,63 166,84\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\" stroke-linejoin=\"round\"/><text x=\"111\" y=\"31\" font-size=\"10\" fill=\"#183c5d\">v＜0、a＜0</text></svg>",
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/708256b6-6f06-4d14-89c7-4df16dfe3b81.pkg/pdf.pdf"
+  },
+  {
+    "node_id": "senior_phys_c2_i5",
+    "topic": "实验：探究小车速度随时间变化的规律",
+    "category": "实验模型",
+    "title": "打点纸带求瞬时速度与加速度",
+    "plain_definition": "计时器隔同样时长打一次点。选定一个点，用它两边对称位置的距离除以对应的总时间，就能估算该点瞬时速度。",
+    "textbook_ref": "人教版高中物理必修第一册 P36–P38《实验：探究小车速度随时间变化的规律》",
+    "formula_or_template": "等间隔 T 的计数点位置记作 xᵢ：vᵢ≈(xᵢ₊₁−xᵢ₋₁)/(2T)；匀变速时相邻段位移差 Δs=aT²。T 按跨过的原始时间间隔数确定。",
+    "trap_comparison": [
+      {
+        "correct": "若相邻计数点跨 n 个原始间隔，则 T=n/f。",
+        "trap": "只数中间可见圆点的个数，漏掉端点之间的一个间隔。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 108\" role=\"img\" aria-label=\"打点纸带求瞬时速度与加速度示意图\"><polyline points=\"24,52 194,52\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\" stroke-linejoin=\"round\"/><circle cx=\"35\" cy=\"52\" r=\"2.8\" fill=\"#1f4f77\"/><text x=\"40\" y=\"48\" font-size=\"10\" fill=\"#183c5d\">A</text><circle cx=\"64\" cy=\"52\" r=\"2.8\" fill=\"#1f4f77\"/><text x=\"69\" y=\"48\" font-size=\"10\" fill=\"#183c5d\">B</text><circle cx=\"104\" cy=\"52\" r=\"2.8\" fill=\"#1f4f77\"/><text x=\"109\" y=\"48\" font-size=\"10\" fill=\"#183c5d\">C</text><circle cx=\"154\" cy=\"52\" r=\"2.8\" fill=\"#1f4f77\"/><text x=\"159\" y=\"48\" font-size=\"10\" fill=\"#183c5d\">D</text><line x1=\"64\" y1=\"81\" x2=\"154\" y2=\"81\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"154.0,81.0 147.0,78.0 147.0,84.0\" fill=\"#207862\"/><text x=\"113\" y=\"76\" font-size=\"10\" fill=\"#15634e\">2T</text></svg>",
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/708256b6-6f06-4d14-89c7-4df16dfe3b81.pkg/pdf.pdf"
+  },
+  {
+    "node_id": "senior_phys_c2_i8",
+    "topic": "匀变速直线运动的速度与时间的关系",
+    "category": "图像判读",
+    "title": "速度时间图与刹车分段",
+    "plain_definition": "匀变速时速度每秒改变同样多，速度图像是一条直线。车辆刹停后若保持静止，图线从停下的时刻开始沿时间轴走。",
+    "textbook_ref": "人教版高中物理必修第一册 P39–P41《匀变速直线运动的速度与时间的关系》",
+    "formula_or_template": "v=v₀+at；匀减速停下时 t停=−v₀/a。若题意为停后静止，则 t≥t停 时 v=0，位移用停前时段计算。",
+    "trap_comparison": [
+      {
+        "correct": "要用真实运动分段解释图线。",
+        "trap": "过了刹停时刻仍把 v₀+at 向负速度延长。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 108\" role=\"img\" aria-label=\"速度时间图与刹车分段示意图\"><line x1=\"29\" y1=\"79\" x2=\"194\" y2=\"79\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"194.0,79.0 187.0,76.0 187.0,82.0\" fill=\"#207862\"/><text x=\"115.5\" y=\"74\" font-size=\"10\" fill=\"#15634e\">t</text><line x1=\"36\" y1=\"89\" x2=\"36\" y2=\"12\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"36.0,12.0 33.0,19.0 39.0,19.0\" fill=\"#207862\"/><text x=\"40\" y=\"45.5\" font-size=\"10\" fill=\"#15634e\">v</text><polyline points=\"36,23 122,79 176,79\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\" stroke-linejoin=\"round\"/><text x=\"112\" y=\"67\" font-size=\"10\" fill=\"#183c5d\">停</text></svg>",
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/708256b6-6f06-4d14-89c7-4df16dfe3b81.pkg/pdf.pdf"
+  },
+  {
+    "node_id": "senior_phys_c2_i3",
+    "topic": "匀变速直线运动的位移与时间的关系",
+    "category": "图像判读",
+    "title": "速度图像的有向面积",
+    "plain_definition": "速度图上，横轴上方表示朝正方向走，横轴下方表示朝负方向走。两个部分算位移时会互相抵，算路程时都要加进去。",
+    "textbook_ref": "人教版高中物理必修第一册 P42–P46《匀变速直线运动的位移与时间的关系》",
+    "formula_or_template": "Δx=∫v dt，即 v–t 图的带符号面积；匀变速有 x=v₀t+at²/2、v²−v₀²=2ax。横轴下方的面积求路程时也取正。",
+    "trap_comparison": [
+      {
+        "correct": "先分清求末位置、总位移还是总路程。",
+        "trap": "把横轴两侧几何面积都加成正值来求位移。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 108\" role=\"img\" aria-label=\"速度图像的有向面积示意图\"><line x1=\"27\" y1=\"53\" x2=\"195\" y2=\"53\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"195.0,53.0 188.0,50.0 188.0,56.0\" fill=\"#207862\"/><text x=\"115\" y=\"48\" font-size=\"10\" fill=\"#15634e\">t</text><line x1=\"37\" y1=\"86\" x2=\"37\" y2=\"11\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"37.0,11.0 34.0,18.0 40.0,18.0\" fill=\"#207862\"/><text x=\"41\" y=\"43.5\" font-size=\"10\" fill=\"#15634e\">v</text><polyline points=\"37,20 105,53 149,78 177,53\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\" stroke-linejoin=\"round\"/><text x=\"67\" y=\"45\" font-size=\"10\" fill=\"#183c5d\">+</text><text x=\"149\" y=\"68\" font-size=\"10\" fill=\"#183c5d\">−</text></svg>",
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/708256b6-6f06-4d14-89c7-4df16dfe3b81.pkg/pdf.pdf"
+  },
+  {
+    "node_id": "senior_phys_c2_i10",
+    "topic": "自由落体运动",
+    "category": "核心公式",
+    "title": "自由落体的等时位移差",
+    "plain_definition": "同一地点，物体由静止落下且空气阻力可忽略时，每过同样久，速度就多增加同样多，因此后一段等时位移总比前一段多出固定长度。",
+    "textbook_ref": "人教版高中物理必修第一册 P47–P51《自由落体运动》",
+    "formula_or_template": "向下为正：v=gt，h=gt²/2。由静止开始的连续等时段位移比为 1:3:5:…，相邻段位移差为 gT²。",
+    "trap_comparison": [
+      {
+        "correct": "等时位移的奇数比要求从静止开始计时。",
+        "trap": "把 1:3:5 当成各时刻到起点的累计位移比。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 108\" role=\"img\" aria-label=\"自由落体的等时位移差示意图\"><circle cx=\"84\" cy=\"19\" r=\"2.8\" fill=\"#1f4f77\"/><text x=\"89\" y=\"15\" font-size=\"10\" fill=\"#183c5d\">0</text><circle cx=\"84\" cy=\"28\" r=\"2.8\" fill=\"#1f4f77\"/><text x=\"89\" y=\"24\" font-size=\"10\" fill=\"#183c5d\">T</text><circle cx=\"84\" cy=\"48\" r=\"2.8\" fill=\"#1f4f77\"/><text x=\"89\" y=\"44\" font-size=\"10\" fill=\"#183c5d\">2T</text><circle cx=\"84\" cy=\"81\" r=\"2.8\" fill=\"#1f4f77\"/><text x=\"89\" y=\"77\" font-size=\"10\" fill=\"#183c5d\">3T</text><line x1=\"142\" y1=\"21\" x2=\"142\" y2=\"79\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"142.0,79.0 145.0,72.0 139.0,72.0\" fill=\"#207862\"/><text x=\"146\" y=\"45\" font-size=\"10\" fill=\"#15634e\">g</text></svg>",
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/708256b6-6f06-4d14-89c7-4df16dfe3b81.pkg/pdf.pdf"
+  },
+  {
+    "node_id": "senior_phys_c3_i25",
+    "topic": "重力与弹力",
+    "category": "受力分析",
+    "title": "斜面受力图的三个步骤",
+    "plain_definition": "先把斜面上的物块单独圈出来，画竖直向下的重力，再看斜面托住它的方向，最后用相对滑动或滑动趋势判断摩擦方向。",
+    "textbook_ref": "人教版高中物理必修第一册 P57–P62《重力与弹力》",
+    "formula_or_template": "沿斜面向下为 x 正向，垂直斜面向外为 y 正向，则 Gₓ=mg sinθ、Gᵧ=−mg cosθ；若法向无加速度及其他法向力，则 N=mg cosθ。",
+    "trap_comparison": [
+      {
+        "correct": "支持力垂直接触面；重力分量只用于列式。",
+        "trap": "把 mg 和两个重力分量同时算作三个外力。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 108\" role=\"img\" aria-label=\"斜面受力图的三个步骤示意图\"><polyline points=\"31,86 31,30 175,86 31,86\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\" stroke-linejoin=\"round\"/><circle cx=\"93\" cy=\"54\" r=\"2.8\" fill=\"#1f4f77\"/><text x=\"98\" y=\"50\" font-size=\"10\" fill=\"#183c5d\">物块</text><line x1=\"93\" y1=\"54\" x2=\"93\" y2=\"81\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"93.0,81.0 96.0,74.0 90.0,74.0\" fill=\"#207862\"/><text x=\"97\" y=\"62.5\" font-size=\"10\" fill=\"#15634e\">G</text><line x1=\"93\" y1=\"54\" x2=\"109\" y2=\"19\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"109.0,19.0 103.4,24.1 108.8,26.6\" fill=\"#207862\"/><text x=\"105\" y=\"31.5\" font-size=\"10\" fill=\"#15634e\">N</text><line x1=\"93\" y1=\"54\" x2=\"57\" y2=\"40\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"57.0,40.0 62.4,45.3 64.6,39.7\" fill=\"#207862\"/><text x=\"79\" y=\"42\" font-size=\"10\" fill=\"#15634e\">f</text></svg>",
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/708256b6-6f06-4d14-89c7-4df16dfe3b81.pkg/pdf.pdf"
+  },
+  {
+    "node_id": "senior_phys_c3_i3",
+    "topic": "重力与弹力",
+    "category": "实验模型",
+    "title": "弹簧图线求劲度系数",
+    "plain_definition": "弹簧在弹性限度内，拉得越长，所需拉力越大。把力和形变量放到坐标图上，直线的陡缓就能表示弹簧有多难拉伸。",
+    "textbook_ref": "人教版高中物理必修第一册 P57–P62《重力与弹力》",
+    "formula_or_template": "F=kx，其中 x=L−L₀。作 F–x 图时斜率为 k；若用 F–L 图，则横轴截距为原长 L₀，斜率仍为 k。",
+    "trap_comparison": [
+      {
+        "correct": "形变量要扣除原长，k 的单位是 N/m。",
+        "trap": "直接将弹簧伸长后的总长度 L 代入 F=kx。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 108\" role=\"img\" aria-label=\"弹簧图线求劲度系数示意图\"><line x1=\"27\" y1=\"79\" x2=\"194\" y2=\"79\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"194.0,79.0 187.0,76.0 187.0,82.0\" fill=\"#207862\"/><text x=\"114.5\" y=\"74\" font-size=\"10\" fill=\"#15634e\">L</text><line x1=\"35\" y1=\"86\" x2=\"35\" y2=\"12\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"35.0,12.0 32.0,19.0 38.0,19.0\" fill=\"#207862\"/><text x=\"39\" y=\"44\" font-size=\"10\" fill=\"#15634e\">F</text><polyline points=\"80,79 161,19\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\" stroke-linejoin=\"round\"/><text x=\"75\" y=\"96\" font-size=\"10\" fill=\"#183c5d\">L₀</text><text x=\"121\" y=\"42\" font-size=\"10\" fill=\"#183c5d\">k</text></svg>",
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/708256b6-6f06-4d14-89c7-4df16dfe3b81.pkg/pdf.pdf"
+  },
+  {
+    "node_id": "senior_phys_c3_i8",
+    "topic": "摩擦力",
+    "category": "受力分析",
+    "title": "静摩擦和滑动摩擦的切换",
+    "plain_definition": "没发生相对滑动时，静摩擦会按平衡或加速的需要调整，直到上限；已经发生滑动时，再按滑动摩擦模型计算。",
+    "textbook_ref": "人教版高中物理必修第一册 P63–P67《摩擦力》",
+    "formula_or_template": "先试设接触面不滑，由牛顿第二定律求 f所需；若 绝对值(f所需)≤fₛ,max，静摩擦成立，否则切换到 fₖ=μₖN。",
+    "trap_comparison": [
+      {
+        "correct": "静摩擦从零到最大值可变；方向反抗相对滑动趋势。",
+        "trap": "认为静摩擦大小总等于最大静摩擦力，且一定与物体对地速度反向。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 108\" role=\"img\" aria-label=\"静摩擦和滑动摩擦的切换示意图\"><rect x=\"76\" y=\"46\" width=\"56\" height=\"29\" rx=\"3\" fill=\"#e9f2f7\" stroke=\"#526981\"/><text x=\"99.5\" y=\"63.5\" font-size=\"10\" fill=\"#183c5d\">箱</text><polyline points=\"28,76 189,76\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\" stroke-linejoin=\"round\"/><line x1=\"129\" y1=\"59\" x2=\"189\" y2=\"59\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"189.0,59.0 182.0,56.0 182.0,62.0\" fill=\"#207862\"/><text x=\"163\" y=\"54\" font-size=\"10\" fill=\"#15634e\">F</text><line x1=\"76\" y1=\"59\" x2=\"29\" y2=\"59\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"29.0,59.0 36.0,62.0 36.0,56.0\" fill=\"#207862\"/><text x=\"56.5\" y=\"54\" font-size=\"10\" fill=\"#15634e\">f</text></svg>",
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/708256b6-6f06-4d14-89c7-4df16dfe3b81.pkg/pdf.pdf"
+  },
+  {
+    "node_id": "senior_phys_c3_i10",
+    "topic": "牛顿第三定律",
+    "category": "受力分析",
+    "title": "相互作用力与平衡力辨认",
+    "plain_definition": "桌子托书向上，书压桌子向下，这两个力落在不同物体上。书的重力和桌子对书的支持力都落在书上，静止时可以互相抵消。",
+    "textbook_ref": "人教版高中物理必修第一册 P68–P71《牛顿第三定律》",
+    "formula_or_template": "标出施力物和受力物：F_{A→B}=−F_{B→A}。求单个物体合力时只加它受到的力。",
+    "trap_comparison": [
+      {
+        "correct": "作用力和反作用力等大、反向、同性质、落在两个物体上。",
+        "trap": "用书受重力和支持力这一对同物体的力验证第三定律。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 108\" role=\"img\" aria-label=\"相互作用力与平衡力辨认示意图\"><rect x=\"44\" y=\"44\" width=\"45\" height=\"26\" rx=\"3\" fill=\"#e9f2f7\" stroke=\"#526981\"/><text x=\"62\" y=\"60\" font-size=\"10\" fill=\"#183c5d\">书</text><rect x=\"132\" y=\"44\" width=\"45\" height=\"26\" rx=\"3\" fill=\"#e9f2f7\" stroke=\"#526981\"/><text x=\"150\" y=\"60\" font-size=\"10\" fill=\"#183c5d\">桌</text><line x1=\"89\" y1=\"50\" x2=\"131\" y2=\"50\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"131.0,50.0 124.0,47.0 124.0,53.0\" fill=\"#207862\"/><text x=\"114\" y=\"45\" font-size=\"10\" fill=\"#15634e\">书→桌</text><line x1=\"132\" y1=\"67\" x2=\"90\" y2=\"67\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"90.0,67.0 97.0,70.0 97.0,64.0\" fill=\"#207862\"/><text x=\"115\" y=\"62\" font-size=\"10\" fill=\"#15634e\">桌→书</text></svg>",
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/708256b6-6f06-4d14-89c7-4df16dfe3b81.pkg/pdf.pdf"
+  },
+  {
+    "node_id": "senior_phys_c3_i26",
+    "topic": "共点力的平衡",
+    "category": "解题模型",
+    "title": "共点力平衡与三力闭合",
+    "plain_definition": "被几根绳子拉着的结点静止时，各个力按头接尾拼起来会回到原点。力的方向不好拼时，可以沿两个坐标轴分别算。",
+    "textbook_ref": "人教版高中物理必修第一册 P76–P81《共点力的平衡》",
+    "formula_or_template": "平衡条件 ΣF=0；正交分解为 ΣFₓ=0、ΣFᵧ=0。若只有三个共点力，按矢量首尾相接作闭合三角形。",
+    "trap_comparison": [
+      {
+        "correct": "平衡状态包括静止和匀速直线运动。",
+        "trap": "一看到物体正运动，就断定它受到非零合力。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 108\" role=\"img\" aria-label=\"共点力平衡与三力闭合示意图\"><line x1=\"48\" y1=\"74\" x2=\"107\" y2=\"19\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"107.0,19.0 99.8,21.6 103.9,26.0\" fill=\"#207862\"/><text x=\"81.5\" y=\"41.5\" font-size=\"10\" fill=\"#15634e\">F₁</text><line x1=\"107\" y1=\"19\" x2=\"172\" y2=\"74\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"172.0,74.0 168.6,67.2 164.7,71.8\" fill=\"#207862\"/><text x=\"143.5\" y=\"41.5\" font-size=\"10\" fill=\"#15634e\">F₂</text><line x1=\"172\" y1=\"74\" x2=\"48\" y2=\"74\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"48.0,74.0 55.0,77.0 55.0,71.0\" fill=\"#207862\"/><text x=\"114\" y=\"69\" font-size=\"10\" fill=\"#15634e\">F₃</text></svg>",
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/708256b6-6f06-4d14-89c7-4df16dfe3b81.pkg/pdf.pdf"
+  },
+  {
+    "node_id": "senior_phys_c4_i4",
+    "topic": "实验：探究加速度与力、质量的关系",
+    "category": "实验模型",
+    "title": "小车加速度实验的控制变量",
+    "plain_definition": "想知道拉力变大会怎样，就先让总质量保持不变；想知道质量变大会怎样，就先让合力保持不变。两次实验分别看两条关系。",
+    "textbook_ref": "人教版高中物理必修第一册 P88–P93《实验：探究加速度与力、质量的关系》",
+    "formula_or_template": "固定质量时作 a–F 图；固定合力时作 a–1/m 图。用悬码重力近似绳张力时要求悬码质量远小于小车及其载荷质量。",
+    "trap_comparison": [
+      {
+        "correct": "先补偿阻力，再建立拉力与合力的实验关系。",
+        "trap": "认为悬码质量越大，绳张力就越等于悬码重力。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 108\" role=\"img\" aria-label=\"小车加速度实验的控制变量示意图\"><rect x=\"41\" y=\"36\" width=\"55\" height=\"27\" rx=\"3\" fill=\"#e9f2f7\" stroke=\"#526981\"/><text x=\"59.5\" y=\"52.5\" font-size=\"10\" fill=\"#183c5d\">小车</text><polyline points=\"22,64 163,64\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\" stroke-linejoin=\"round\"/><polyline points=\"96,45 155,45 164,54 164,76\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\" stroke-linejoin=\"round\"/><circle cx=\"155\" cy=\"54\" r=\"2.8\" fill=\"#1f4f77\"/><text x=\"160\" y=\"50\" font-size=\"10\" fill=\"#183c5d\">滑轮</text><rect x=\"150\" y=\"76\" width=\"28\" height=\"17\" rx=\"3\" fill=\"#e9f2f7\" stroke=\"#526981\"/><text x=\"159.5\" y=\"87.5\" font-size=\"10\" fill=\"#183c5d\">m</text></svg>",
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/708256b6-6f06-4d14-89c7-4df16dfe3b81.pkg/pdf.pdf"
+  },
+  {
+    "node_id": "senior_phys_c4_i12",
+    "topic": "牛顿运动定律的应用",
+    "category": "解题模型",
+    "title": "连接体的整体法与隔离法",
+    "plain_definition": "几件东西被理想细绳带着一起动，先把它们当一个整体，可暂时省掉内部拉力。题目若问绳拉多大，再把其中一件单独拿出来列式。",
+    "textbook_ref": "人教版高中物理必修第一册 P104–P108《牛顿运动定律的应用》",
+    "formula_or_template": "以水平光滑面上两物块同向加速为例，F 作用于前块：a=F/(m₁+m₂)；隔离后块得 T=m后a。各物体加速度分量不相同时分别建方程加约束。",
+    "trap_comparison": [
+      {
+        "correct": "整体法便于求共同加速度，隔离法便于求内力。",
+        "trap": "在把两块都圈入系统后仍将其间的张力计作外力。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 108\" role=\"img\" aria-label=\"连接体的整体法与隔离法示意图\"><rect x=\"34\" y=\"43\" width=\"37\" height=\"26\" rx=\"3\" fill=\"#e9f2f7\" stroke=\"#526981\"/><text x=\"43.5\" y=\"59\" font-size=\"10\" fill=\"#183c5d\">m₂</text><rect x=\"111\" y=\"43\" width=\"37\" height=\"26\" rx=\"3\" fill=\"#e9f2f7\" stroke=\"#526981\"/><text x=\"120.5\" y=\"59\" font-size=\"10\" fill=\"#183c5d\">m₁</text><polyline points=\"71,56 111,56\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\" stroke-linejoin=\"round\"/><line x1=\"149\" y1=\"56\" x2=\"193\" y2=\"56\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"193.0,56.0 186.0,53.0 186.0,59.0\" fill=\"#207862\"/><text x=\"175\" y=\"51\" font-size=\"10\" fill=\"#15634e\">F</text><polyline points=\"22,70 197,70\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\" stroke-linejoin=\"round\"/></svg>",
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/708256b6-6f06-4d14-89c7-4df16dfe3b81.pkg/pdf.pdf"
+  },
+  {
+    "node_id": "senior_phys_c4_i18",
+    "topic": "超重和失重",
+    "category": "解题模型",
+    "title": "电梯的支持力与视重",
+    "plain_definition": "站在电梯的秤上，读数取决于地板把你推得多大。电梯正在向下但快要停时，加速度朝上，秤的读数仍可比平时大。",
+    "textbook_ref": "人教版高中物理必修第一册 P109–P115《超重和失重》",
+    "formula_or_template": "取竖直向上为正：N−mg=ma。a＞0 则 N＞mg；a＜0 则 N＜mg；自由落体时 a=−g，N=0。",
+    "trap_comparison": [
+      {
+        "correct": "判断超重或失重要看竖直加速度的方向。",
+        "trap": "看到向上运动就判超重，看到向下运动就判失重。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 108\" role=\"img\" aria-label=\"电梯的支持力与视重示意图\"><rect x=\"63\" y=\"14\" width=\"90\" height=\"70\" rx=\"3\" fill=\"#e9f2f7\" stroke=\"#526981\"/><text x=\"99\" y=\"52\" font-size=\"10\" fill=\"#183c5d\">电梯</text><circle cx=\"108\" cy=\"47\" r=\"2.8\" fill=\"#1f4f77\"/><text x=\"113\" y=\"43\" font-size=\"10\" fill=\"#183c5d\">人</text><line x1=\"108\" y1=\"47\" x2=\"108\" y2=\"20\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"108.0,20.0 105.0,27.0 111.0,27.0\" fill=\"#207862\"/><text x=\"112\" y=\"28.5\" font-size=\"10\" fill=\"#15634e\">N</text><line x1=\"108\" y1=\"47\" x2=\"108\" y2=\"77\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"108.0,77.0 111.0,70.0 105.0,70.0\" fill=\"#207862\"/><text x=\"112\" y=\"57\" font-size=\"10\" fill=\"#15634e\">G</text><line x1=\"166\" y1=\"64\" x2=\"166\" y2=\"25\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"166.0,25.0 163.0,32.0 169.0,32.0\" fill=\"#207862\"/><text x=\"170\" y=\"39.5\" font-size=\"10\" fill=\"#15634e\">a</text></svg>",
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/708256b6-6f06-4d14-89c7-4df16dfe3b81.pkg/pdf.pdf"
+  },
+  {
+    "node_id": "senior_phys_c5_i2",
+    "topic": "曲线运动",
+    "category": "核心概念",
+    "title": "曲线速度切线与弯曲方向",
+    "plain_definition": "沿弯道跑的人在某一瞬间朝切线方向运动。如果合力有垂直速度的分量，它就会把速度转向曲线弯进去的一侧。",
+    "textbook_ref": "人教版高中物理必修第二册 P2–P5《曲线运动》",
+    "formula_or_template": "在轨迹点上作切线得 v；将合力沿速度和法向分解，F切改变速率，F法改变速度方向。",
+    "trap_comparison": [
+      {
+        "correct": "匀速率的曲线运动仍有加速度。",
+        "trap": "把速度箭头画向圆心，或把速率不变理解为速度不变。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 108\" role=\"img\" aria-label=\"曲线速度切线与弯曲方向示意图\"><path d=\"M28 73 Q92 11 175 55\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\"/><circle cx=\"97\" cy=\"38\" r=\"2.8\" fill=\"#1f4f77\"/><text x=\"102\" y=\"34\" font-size=\"10\" fill=\"#183c5d\">P</text><line x1=\"97\" y1=\"38\" x2=\"163\" y2=\"30\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"163.0,30.0 155.7,27.9 156.4,33.8\" fill=\"#207862\"/><text x=\"134\" y=\"29\" font-size=\"10\" fill=\"#15634e\">v</text><line x1=\"97\" y1=\"38\" x2=\"103\" y2=\"77\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"103.0,77.0 104.9,69.6 99.0,70.5\" fill=\"#207862\"/><text x=\"104\" y=\"52.5\" font-size=\"10\" fill=\"#15634e\">F法</text></svg>",
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/55baa3cc-156f-4358-8e28-bfa21a864450.pkg/pdf.pdf"
+  },
+  {
+    "node_id": "senior_phys_c5_i7",
+    "topic": "运动的合成与分解",
+    "category": "解题模型",
+    "title": "渡河最短时间与正对岸",
+    "plain_definition": "船头朝哪决定相对水的速度；水流还会把整条船往下游带。想最快到对岸，就把船相对水的速度全用在横渡上。",
+    "textbook_ref": "人教版高中物理必修第二册 P6–P9《运动的合成与分解》",
+    "formula_or_template": "v船/岸=v船/水+v水/岸。河宽 d，船速 u，流速 w，船头与垂岸方向夹角 θ 时 t=d/(u cosθ)；要正对岸，需有足够向上游分速度抵消 w 且保有横渡分速度。",
+    "trap_comparison": [
+      {
+        "correct": "最短时间取 θ=0；有正对岸航线须 u＞w。",
+        "trap": "直接把斜着漂过去的合速度用来除河宽，或认为两种最优目标等价。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 108\" role=\"img\" aria-label=\"渡河最短时间与正对岸示意图\"><polyline points=\"22,24 194,24\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\" stroke-linejoin=\"round\"/><polyline points=\"22,81 194,81\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\" stroke-linejoin=\"round\"/><line x1=\"75\" y1=\"81\" x2=\"75\" y2=\"24\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"75.0,24.0 72.0,31.0 78.0,31.0\" fill=\"#207862\"/><text x=\"79\" y=\"47.5\" font-size=\"10\" fill=\"#15634e\">u</text><line x1=\"75\" y1=\"45\" x2=\"133\" y2=\"45\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"133.0,45.0 126.0,42.0 126.0,48.0\" fill=\"#207862\"/><text x=\"108\" y=\"40\" font-size=\"10\" fill=\"#15634e\">水流</text><line x1=\"75\" y1=\"81\" x2=\"133\" y2=\"24\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"133.0,24.0 125.9,26.8 130.1,31.0\" fill=\"#207862\"/><text x=\"108\" y=\"47.5\" font-size=\"10\" fill=\"#15634e\">合</text></svg>",
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/55baa3cc-156f-4358-8e28-bfa21a864450.pkg/pdf.pdf"
+  },
+  {
+    "node_id": "senior_phys_c5_i15",
+    "topic": "实验：探究平抛运动的特点",
+    "category": "实验模型",
+    "title": "频闪平抛图用逐差求初速度",
+    "plain_definition": "等时间拍一张照片，水平间距应接近相同，竖直间距则越来越大。两方向放在一起，既能验规律，也能反推初速度。",
+    "textbook_ref": "人教版高中物理必修第二册 P10–P13《实验：探究平抛运动的特点》",
+    "formula_or_template": "令 y 轴向下；相邻水平差 Δx≈v₀T，连续三帧有 y₃−2y₂+y₁≈gT²。若 T 未知，先由竖直二阶差求 T，再算 v₀。",
+    "trap_comparison": [
+      {
+        "correct": "读同一球心位置，确认照片各帧等时，并以已知尺度换算。",
+        "trap": "把照片上等水平间距的点直接当成等竖直间距，或把抛出点设在球的底边。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 108\" role=\"img\" aria-label=\"频闪平抛图用逐差求初速度示意图\"><line x1=\"26\" y1=\"23\" x2=\"196\" y2=\"23\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"196.0,23.0 189.0,20.0 189.0,26.0\" fill=\"#207862\"/><text x=\"115\" y=\"18\" font-size=\"10\" fill=\"#15634e\">x</text><line x1=\"26\" y1=\"23\" x2=\"26\" y2=\"89\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"26.0,89.0 29.0,82.0 23.0,82.0\" fill=\"#207862\"/><text x=\"30\" y=\"51\" font-size=\"10\" fill=\"#15634e\">y</text><circle cx=\"34\" cy=\"27\" r=\"2.8\" fill=\"#1f4f77\"/><text x=\"39\" y=\"23\" font-size=\"10\" fill=\"#183c5d\">0</text><circle cx=\"68\" cy=\"32\" r=\"2.8\" fill=\"#1f4f77\"/><text x=\"73\" y=\"28\" font-size=\"10\" fill=\"#183c5d\">T</text><circle cx=\"102\" cy=\"45\" r=\"2.8\" fill=\"#1f4f77\"/><text x=\"107\" y=\"41\" font-size=\"10\" fill=\"#183c5d\">2T</text><circle cx=\"136\" cy=\"66\" r=\"2.8\" fill=\"#1f4f77\"/><text x=\"141\" y=\"62\" font-size=\"10\" fill=\"#183c5d\">3T</text><circle cx=\"170\" cy=\"91\" r=\"2.8\" fill=\"#1f4f77\"/><text x=\"175\" y=\"87\" font-size=\"10\" fill=\"#183c5d\">4T</text></svg>",
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/55baa3cc-156f-4358-8e28-bfa21a864450.pkg/pdf.pdf"
+  },
+  {
+    "node_id": "senior_phys_c5_i11",
+    "topic": "抛体运动的规律",
+    "category": "解题模型",
+    "title": "平抛的时间、射程与末速度",
+    "plain_definition": "平抛物体在横向靠原有速度前进，在竖向像从静止落下一样。只要落差相同，忽略空气阻力时抛得快会落得更远，落地时间相同。",
+    "textbook_ref": "人教版高中物理必修第二册 P14–P21《抛体运动的规律》",
+    "formula_or_template": "从抛出点取 x 水平、y 向下：x=v₀t，y=gt²/2；落差 h 对应 t=√(2h/g)，射程 R=v₀t，末速大小 √(v₀²+2gh)。",
+    "trap_comparison": [
+      {
+        "correct": "速度方向角正切为 gt/v₀，位移方向角正切为 gt/(2v₀)。",
+        "trap": "用位移方向代替末速度方向。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 108\" role=\"img\" aria-label=\"平抛的时间、射程与末速度示意图\"><path d=\"M25 21 Q101 21 169 81\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\"/><line x1=\"25\" y1=\"21\" x2=\"88\" y2=\"21\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"88.0,21.0 81.0,18.0 81.0,24.0\" fill=\"#207862\"/><text x=\"60.5\" y=\"16\" font-size=\"10\" fill=\"#15634e\">v₀</text><line x1=\"123\" y1=\"52\" x2=\"162\" y2=\"83\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"162.0,83.0 158.4,76.3 154.7,81.0\" fill=\"#207862\"/><text x=\"146.5\" y=\"62.5\" font-size=\"10\" fill=\"#15634e\">v</text><polyline points=\"25,81 191,81\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\" stroke-linejoin=\"round\"/></svg>",
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/55baa3cc-156f-4358-8e28-bfa21a864450.pkg/pdf.pdf"
+  },
+  {
+    "node_id": "senior_phys_c6_i3",
+    "topic": "圆周运动",
+    "category": "核心公式",
+    "title": "同轴与无滑动传动",
+    "plain_definition": "同一根轴上的两个轮一秒转过同样的角度；皮带不滑时，与皮带接触的两个轮边缘每秒走过同样的距离。",
+    "textbook_ref": "人教版高中物理必修第二册 P23–P26《圆周运动》",
+    "formula_or_template": "v=ωr，ω=2π/T。刚性同轴轮有 ω₁=ω₂；无滑动皮带在两轮边缘有 v₁=v₂，故 ω₁r₁=ω₂r₂。",
+    "trap_comparison": [
+      {
+        "correct": "先辨同轴和边缘接触，速度关系来自各自约束。",
+        "trap": "无论怎样连接，一律说两轮角速度相同。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 108\" role=\"img\" aria-label=\"同轴与无滑动传动示意图\"><circle cx=\"62\" cy=\"52\" r=\"27\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\"/><circle cx=\"62\" cy=\"52\" r=\"14\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\"/><circle cx=\"152\" cy=\"52\" r=\"19\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\"/><polyline points=\"62,25 152,33\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\" stroke-linejoin=\"round\"/><polyline points=\"62,79 152,71\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\" stroke-linejoin=\"round\"/><text x=\"78\" y=\"94\" font-size=\"10\" fill=\"#183c5d\">皮带</text></svg>",
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/55baa3cc-156f-4358-8e28-bfa21a864450.pkg/pdf.pdf"
+  },
+  {
+    "node_id": "senior_phys_c6_i6",
+    "topic": "向心加速度",
+    "category": "核心公式",
+    "title": "向心加速度与半径分量",
+    "plain_definition": "圆周运动中，不管跑得快慢是否变化，速度方向都在转。指向圆心的加速度负责转向；速率要变还得另有沿切线的分量。",
+    "textbook_ref": "人教版高中物理必修第二册 P31–P34《向心加速度》",
+    "formula_or_template": "沿半径向内取正：aₙ=v²/r=ω²r。在非匀速圆周运动中，用 Fₙ=maₙ 和 F切=ma切 分别处理。",
+    "trap_comparison": [
+      {
+        "correct": "向心加速度随质点位置改变方向，非匀速时只占总加速度的一个分量。",
+        "trap": "把所有圆周运动的合加速度都画向圆心。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 108\" role=\"img\" aria-label=\"向心加速度与半径分量示意图\"><circle cx=\"103\" cy=\"52\" r=\"34\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\"/><circle cx=\"103\" cy=\"52\" r=\"2.8\" fill=\"#1f4f77\"/><text x=\"108\" y=\"48\" font-size=\"10\" fill=\"#183c5d\">O</text><circle cx=\"137\" cy=\"52\" r=\"2.8\" fill=\"#1f4f77\"/><text x=\"142\" y=\"48\" font-size=\"10\" fill=\"#183c5d\">P</text><line x1=\"137\" y1=\"52\" x2=\"109\" y2=\"52\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"109.0,52.0 116.0,55.0 116.0,49.0\" fill=\"#207862\"/><text x=\"127\" y=\"47\" font-size=\"10\" fill=\"#15634e\">aₙ</text><line x1=\"137\" y1=\"52\" x2=\"137\" y2=\"18\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"137.0,18.0 134.0,25.0 140.0,25.0\" fill=\"#207862\"/><text x=\"141\" y=\"30\" font-size=\"10\" fill=\"#15634e\">v</text></svg>",
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/55baa3cc-156f-4358-8e28-bfa21a864450.pkg/pdf.pdf"
+  },
+  {
+    "node_id": "senior_phys_c6_i18",
+    "topic": "生活中的圆周运动",
+    "category": "受力分析",
+    "title": "轻绳圆周的最高点临界",
+    "plain_definition": "轻绳能拉、不能推。小球过最高点时，最勉强的情况是绳子刚好不需要拉，此时重力单独提供转弯需要的力。",
+    "textbook_ref": "人教版高中物理必修第二册 P35–P42《生活中的圆周运动》",
+    "formula_or_template": "最高点以向下为正：mg+T=mv²/r，T≥0，所以 v最高≥√(gr)。改为能推也能拉的刚杆，临界条件需另判。",
+    "trap_comparison": [
+      {
+        "correct": "先写径向方程，再由 T 不能为负找临界。",
+        "trap": "看到最高点就设 v=0，或把轻绳临界直接搬给轻杆。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 108\" role=\"img\" aria-label=\"轻绳圆周的最高点临界示意图\"><circle cx=\"92\" cy=\"56\" r=\"29\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\"/><circle cx=\"92\" cy=\"56\" r=\"2.8\" fill=\"#1f4f77\"/><text x=\"97\" y=\"52\" font-size=\"10\" fill=\"#183c5d\">O</text><circle cx=\"92\" cy=\"27\" r=\"2.8\" fill=\"#1f4f77\"/><text x=\"97\" y=\"23\" font-size=\"10\" fill=\"#183c5d\">球</text><line x1=\"92\" y1=\"27\" x2=\"92\" y2=\"51\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"92.0,51.0 95.0,44.0 89.0,44.0\" fill=\"#207862\"/><text x=\"96\" y=\"34\" font-size=\"10\" fill=\"#15634e\">mg</text><line x1=\"94\" y1=\"27\" x2=\"154\" y2=\"27\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"154.0,27.0 147.0,24.0 147.0,30.0\" fill=\"#207862\"/><text x=\"128\" y=\"22\" font-size=\"10\" fill=\"#15634e\">v</text><text x=\"157\" y=\"63\" font-size=\"10\" fill=\"#183c5d\">T＝0</text></svg>",
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/55baa3cc-156f-4358-8e28-bfa21a864450.pkg/pdf.pdf"
+  },
+  {
+    "node_id": "senior_phys_c7_i13",
+    "topic": "宇宙航行",
+    "category": "解题模型",
+    "title": "同一中心天体的圆轨道比较",
+    "plain_definition": "只靠引力绕同一中心天体转的卫星，轨道越远，引力越弱，转一圈也越久。比较时看离天体中心的距离。",
+    "textbook_ref": "人教版高中物理必修第二册 P59–P64《宇宙航行》",
+    "formula_or_template": "GMm/r²=mv²/r，得 v=√(GM/r)、T=2π√(r³/(GM))、a=GM/r²；r=天体半径＋离地高度。",
+    "trap_comparison": [
+      {
+        "correct": "适用同一中心天体的近似圆轨道。",
+        "trap": "直接把离地高度代替 r，或因高轨道周长大就认为运行速度也大。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 108\" role=\"img\" aria-label=\"同一中心天体的圆轨道比较示意图\"><circle cx=\"100\" cy=\"54\" r=\"19\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\"/><circle cx=\"100\" cy=\"54\" r=\"31\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\"/><circle cx=\"100\" cy=\"54\" r=\"44\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\"/><circle cx=\"100\" cy=\"54\" r=\"2.8\" fill=\"#1f4f77\"/><text x=\"105\" y=\"50\" font-size=\"10\" fill=\"#183c5d\">M</text><circle cx=\"144\" cy=\"54\" r=\"2.8\" fill=\"#1f4f77\"/><text x=\"149\" y=\"50\" font-size=\"10\" fill=\"#183c5d\">m</text><line x1=\"144\" y1=\"54\" x2=\"144\" y2=\"26\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"144.0,26.0 141.0,33.0 147.0,33.0\" fill=\"#207862\"/><text x=\"148\" y=\"35\" font-size=\"10\" fill=\"#15634e\">v</text></svg>",
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/55baa3cc-156f-4358-8e28-bfa21a864450.pkg/pdf.pdf"
+  },
+  {
+    "node_id": "senior_phys_c8_i6",
+    "topic": "功与功率",
+    "category": "核心公式",
+    "title": "恒力功与即时功率",
+    "plain_definition": "推力在前进方向上的那部分才帮物体做功。功率看做功快慢，因此同样的力与速度大小，方向不同也可以得到不同功率。",
+    "textbook_ref": "人教版高中物理必修第二册 P74–P78《功与功率》",
+    "formula_or_template": "恒力做功 W=Fs cosθ；平均功率 W/Δt；瞬时功率 P=Fv cosα，其中 α 是力和该时刻速度的夹角。",
+    "trap_comparison": [
+      {
+        "correct": "分别用位移夹角算功、瞬时速度夹角算功率。",
+        "trap": "把摩擦力的功一律判负，或直接用 Fv 忽略夹角。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 108\" role=\"img\" aria-label=\"恒力功与即时功率示意图\"><circle cx=\"53\" cy=\"69\" r=\"2.8\" fill=\"#1f4f77\"/><text x=\"58\" y=\"65\" font-size=\"10\" fill=\"#183c5d\">物体</text><line x1=\"53\" y1=\"69\" x2=\"157\" y2=\"69\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"157.0,69.0 150.0,66.0 150.0,72.0\" fill=\"#207862\"/><text x=\"109\" y=\"64\" font-size=\"10\" fill=\"#15634e\">v</text><line x1=\"53\" y1=\"69\" x2=\"133\" y2=\"27\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"133.0,27.0 125.4,27.6 128.2,32.9\" fill=\"#207862\"/><text x=\"97\" y=\"43\" font-size=\"10\" fill=\"#15634e\">F</text><text x=\"83\" y=\"61\" font-size=\"10\" fill=\"#183c5d\">α</text></svg>",
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/55baa3cc-156f-4358-8e28-bfa21a864450.pkg/pdf.pdf"
+  },
+  {
+    "node_id": "senior_phys_c8_i15",
+    "topic": "动能和动能定理",
+    "category": "解题模型",
+    "title": "全程动能定理和分段求功",
+    "plain_definition": "想求末速度，可以把这一段中所有外力做的功记成总账。总账为正，动能就增加；哪怕路不好分段求时间，仍可以直接用功。",
+    "textbook_ref": "人教版高中物理必修第二册 P84–P88《动能和动能定理》",
+    "formula_or_template": "W合=ΣWᵢ=mv末²/2−mv初²/2。分阶段按各段实际作用力和位移求功，再加总；变力的功可从相应力与位移图像读出。",
+    "trap_comparison": [
+      {
+        "correct": "方程右边是动能变化，左边含所有力的功。",
+        "trap": "把某一个外力的功直接等同于总动能变化。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 108\" role=\"img\" aria-label=\"全程动能定理和分段求功示意图\"><rect x=\"26\" y=\"34\" width=\"43\" height=\"28\" rx=\"3\" fill=\"#e9f2f7\" stroke=\"#526981\"/><text x=\"38.5\" y=\"51\" font-size=\"10\" fill=\"#183c5d\">初态</text><line x1=\"69\" y1=\"48\" x2=\"153\" y2=\"48\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"153.0,48.0 146.0,45.0 146.0,51.0\" fill=\"#207862\"/><text x=\"115\" y=\"43\" font-size=\"10\" fill=\"#15634e\">ΣW</text><rect x=\"154\" y=\"34\" width=\"44\" height=\"28\" rx=\"3\" fill=\"#e9f2f7\" stroke=\"#526981\"/><text x=\"167\" y=\"51\" font-size=\"10\" fill=\"#183c5d\">末态</text><text x=\"82\" y=\"76\" font-size=\"10\" fill=\"#183c5d\">ΔEₖ</text></svg>",
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/55baa3cc-156f-4358-8e28-bfa21a864450.pkg/pdf.pdf"
+  },
+  {
+    "node_id": "senior_phys_c8_i18",
+    "topic": "实验：验证机械能守恒定律",
+    "category": "实验模型",
+    "title": "落体纸带验证机械能守恒",
+    "plain_definition": "同一个重物下落，势能减少的那部分应大致变成动能。用纸带上的点同时测速度和高度，就能比较这两笔能量账。",
+    "textbook_ref": "人教版高中物理必修第二册 P95–P101《实验：验证机械能守恒定律》",
+    "formula_or_template": "选择同纸带上两个位置 A、B，用相邻点差分求 v_A、v_B；检验 mg(h_A−h_B)≈m(v_B²−v_A²)/2。也可作 v²–下落高度图，理想斜率为 2g。",
+    "trap_comparison": [
+      {
+        "correct": "速度应由点距与时间独立测得；阻力会带来系统偏差。",
+        "trap": "用 v=√(2gΔh) 代入后再声称验证守恒，形成循环论证。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 108\" role=\"img\" aria-label=\"落体纸带验证机械能守恒示意图\"><polyline points=\"71,16 71,88\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\" stroke-linejoin=\"round\"/><circle cx=\"71\" cy=\"25\" r=\"2.8\" fill=\"#1f4f77\"/><text x=\"76\" y=\"21\" font-size=\"10\" fill=\"#183c5d\">A</text><circle cx=\"71\" cy=\"42\" r=\"2.8\" fill=\"#1f4f77\"/><text x=\"76\" y=\"38\" font-size=\"10\" fill=\"#183c5d\">B</text><circle cx=\"71\" cy=\"64\" r=\"2.8\" fill=\"#1f4f77\"/><text x=\"76\" y=\"60\" font-size=\"10\" fill=\"#183c5d\">C</text><circle cx=\"71\" cy=\"90\" r=\"2.8\" fill=\"#1f4f77\"/><text x=\"76\" y=\"86\" font-size=\"10\" fill=\"#183c5d\">D</text><line x1=\"134\" y1=\"25\" x2=\"134\" y2=\"64\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"134.0,64.0 137.0,57.0 131.0,57.0\" fill=\"#207862\"/><text x=\"138\" y=\"39.5\" font-size=\"10\" fill=\"#15634e\">Δh</text></svg>",
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/55baa3cc-156f-4358-8e28-bfa21a864450.pkg/pdf.pdf"
+  },
+  {
+    "node_id": "senior_phys_c9_i2",
+    "topic": "电荷",
+    "category": "核心概念",
+    "title": "静电感应与电荷守恒",
+    "plain_definition": "带电棒靠近金属时，金属里的自由电子会挪动，让两端带上不同种类的电。若金属和外界始终没有电荷交换，它合起来还是原来的总电荷量。",
+    "textbook_ref": "人教版高中物理必修第三册 P2–P5《电荷》",
+    "formula_or_template": "隔离系统满足 Σq前=Σq后。正电棒近端吸引电子；若要求把两端分别带电，需在带电棒仍靠近时分开原本相接的导体。",
+    "trap_comparison": [
+      {
+        "correct": "感应时电荷只是重新分布；接地会改变单个导体的电荷量。",
+        "trap": "以为原来中性的金属两端出现异种电荷，说明系统凭空产生了净电荷。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 108\" role=\"img\" aria-label=\"静电感应与电荷守恒示意图\"><circle cx=\"31\" cy=\"54\" r=\"2.8\" fill=\"#1f4f77\"/><text x=\"36\" y=\"50\" font-size=\"10\" fill=\"#183c5d\">正棒</text><rect x=\"67\" y=\"34\" width=\"115\" height=\"35\" rx=\"3\" fill=\"#e9f2f7\" stroke=\"#526981\"/><text x=\"115.5\" y=\"54.5\" font-size=\"10\" fill=\"#183c5d\">导体</text><text x=\"78\" y=\"58\" font-size=\"10\" fill=\"#183c5d\">− −</text><text x=\"154\" y=\"58\" font-size=\"10\" fill=\"#183c5d\">+ +</text><line x1=\"143\" y1=\"78\" x2=\"82\" y2=\"78\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"82.0,78.0 89.0,81.0 89.0,75.0\" fill=\"#207862\"/><text x=\"116.5\" y=\"73\" font-size=\"10\" fill=\"#15634e\">电子</text></svg>",
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/dcd8cc6b-5380-4008-a2d0-a061f24d34dd.pkg/pdf.pdf"
+  },
+  {
+    "node_id": "senior_phys_c9_i7",
+    "topic": "库仑定律",
+    "category": "核心公式",
+    "title": "点电荷的库仑力大小和方向",
+    "plain_definition": "两个很小的带电体相距越远，互相推或拉的力越弱。距离加倍，其他条件不变，力只剩四分之一。",
+    "textbook_ref": "人教版高中物理必修第三册 P6–P10《库仑定律》",
+    "formula_or_template": "真空中静止点电荷 F=k·绝对值(q₁q₂)/r²；方向沿连线，同号相斥、异号相吸。受多个电荷作用时按矢量相加。",
+    "trap_comparison": [
+      {
+        "correct": "用绝对值算大小，用电荷类型判方向。",
+        "trap": "把负号塞进大小公式，得到一个“负的力大小”。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 108\" role=\"img\" aria-label=\"点电荷的库仑力大小和方向示意图\"><circle cx=\"71\" cy=\"50\" r=\"2.8\" fill=\"#1f4f77\"/><text x=\"76\" y=\"46\" font-size=\"10\" fill=\"#183c5d\">+</text><circle cx=\"144\" cy=\"50\" r=\"2.8\" fill=\"#1f4f77\"/><text x=\"149\" y=\"46\" font-size=\"10\" fill=\"#183c5d\">+</text><line x1=\"68\" y1=\"50\" x2=\"23\" y2=\"50\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"23.0,50.0 30.0,53.0 30.0,47.0\" fill=\"#207862\"/><text x=\"49.5\" y=\"45\" font-size=\"10\" fill=\"#15634e\">F</text><line x1=\"147\" y1=\"50\" x2=\"193\" y2=\"50\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"193.0,50.0 186.0,47.0 186.0,53.0\" fill=\"#207862\"/><text x=\"174\" y=\"45\" font-size=\"10\" fill=\"#15634e\">F</text><line x1=\"71\" y1=\"76\" x2=\"144\" y2=\"76\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"144.0,76.0 137.0,73.0 137.0,79.0\" fill=\"#207862\"/><text x=\"111.5\" y=\"71\" font-size=\"10\" fill=\"#15634e\">r</text></svg>",
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/dcd8cc6b-5380-4008-a2d0-a061f24d34dd.pkg/pdf.pdf"
+  },
+  {
+    "node_id": "senior_phys_c9_i13",
+    "topic": "电场 电场强度",
+    "category": "核心公式",
+    "title": "多个电荷的电场叠加",
+    "plain_definition": "某点可能同时受到几个源电荷的影响。先问每个源电荷会把正试探电荷推向哪，再把这些方向和大小拼起来。",
+    "textbook_ref": "人教版高中物理必修第三册 P11–P17《电场 电场强度》",
+    "formula_or_template": "E=F/q₀（q₀ 为正试探电荷）；点电荷在距离 r 处的场强大小 E=k·绝对值(Q)/r²。各源场强按矢量叠加。",
+    "trap_comparison": [
+      {
+        "correct": "电场方向等于正试探电荷受力方向，负电荷受力与场强反向。",
+        "trap": "把各场强大小直接相加，或把负电荷的受力方向当作场强方向。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 108\" role=\"img\" aria-label=\"多个电荷的电场叠加示意图\"><circle cx=\"57\" cy=\"58\" r=\"2.8\" fill=\"#1f4f77\"/><text x=\"62\" y=\"54\" font-size=\"10\" fill=\"#183c5d\">+Q</text><circle cx=\"165\" cy=\"58\" r=\"2.8\" fill=\"#1f4f77\"/><text x=\"170\" y=\"54\" font-size=\"10\" fill=\"#183c5d\">−Q</text><circle cx=\"113\" cy=\"58\" r=\"2.8\" fill=\"#1f4f77\"/><text x=\"118\" y=\"54\" font-size=\"10\" fill=\"#183c5d\">P</text><line x1=\"110\" y1=\"45\" x2=\"155\" y2=\"45\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"155.0,45.0 148.0,42.0 148.0,48.0\" fill=\"#207862\"/><text x=\"136.5\" y=\"40\" font-size=\"10\" fill=\"#15634e\">E₊</text><line x1=\"110\" y1=\"77\" x2=\"155\" y2=\"77\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"155.0,77.0 148.0,74.0 148.0,80.0\" fill=\"#207862\"/><text x=\"136.5\" y=\"72\" font-size=\"10\" fill=\"#15634e\">E₋</text></svg>",
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/dcd8cc6b-5380-4008-a2d0-a061f24d34dd.pkg/pdf.pdf"
+  },
+  {
+    "node_id": "senior_phys_c10_i1",
+    "topic": "电势能和电势",
+    "category": "核心公式",
+    "title": "电场力做功与电势能增减",
+    "plain_definition": "电场拉着电荷朝受力方向移动时，电场力做正功，电荷的电势能就下降。负电荷的受力方向和电场相反，不能只看它去了高电势还是低电势。",
+    "textbook_ref": "人教版高中物理必修第三册 P26–P30《电势能和电势》",
+    "formula_or_template": "W_AB=q(φ_A−φ_B)=−ΔEₚ；Eₚ=qφ。先确定电荷的符号，再读电势差和功的正负。",
+    "trap_comparison": [
+      {
+        "correct": "电势是场的属性，电势能还和电荷正负有关。",
+        "trap": "认为从高电势移向低电势时，任何电荷的电势能都减少。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 108\" role=\"img\" aria-label=\"电场力做功与电势能增减示意图\"><line x1=\"39\" y1=\"27\" x2=\"180\" y2=\"27\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"180.0,27.0 173.0,24.0 173.0,30.0\" fill=\"#207862\"/><text x=\"113.5\" y=\"22\" font-size=\"10\" fill=\"#15634e\">E</text><circle cx=\"54\" cy=\"62\" r=\"2.8\" fill=\"#1f4f77\"/><text x=\"59\" y=\"58\" font-size=\"10\" fill=\"#183c5d\">A高</text><circle cx=\"157\" cy=\"62\" r=\"2.8\" fill=\"#1f4f77\"/><text x=\"162\" y=\"58\" font-size=\"10\" fill=\"#183c5d\">B低</text><line x1=\"58\" y1=\"76\" x2=\"151\" y2=\"76\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"151.0,76.0 144.0,73.0 144.0,79.0\" fill=\"#207862\"/><text x=\"108.5\" y=\"71\" font-size=\"10\" fill=\"#15634e\">+q做正功</text></svg>",
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/dcd8cc6b-5380-4008-a2d0-a061f24d34dd.pkg/pdf.pdf"
+  },
+  {
+    "node_id": "senior_phys_c10_i15",
+    "topic": "电容器的电容",
+    "category": "解题模型",
+    "title": "平行板电容器的接通与断开",
+    "plain_definition": "电源接着时，会补充或带走电荷，让板间电压保持不变；与外界隔离时，板上的电荷量保持不变。相同的板距变化会有不同后果。",
+    "textbook_ref": "人教版高中物理必修第三册 P38–P43《电容器的电容》",
+    "formula_or_template": "平行板忽略边缘效应时 C=εS/d、Q=CU、E=U/d。接电源先锁定 U；断开且无漏电先锁定 Q。再按题意改变 d、S 或 ε。",
+    "trap_comparison": [
+      {
+        "correct": "先判断电源连接状态，再处理电容、电量与场强。",
+        "trap": "条件改变时同时假定 Q 和 U 都不变。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 108\" role=\"img\" aria-label=\"平行板电容器的接通与断开示意图\"><polyline points=\"34,25 176,25\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\" stroke-linejoin=\"round\"/><polyline points=\"34,75 176,75\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\" stroke-linejoin=\"round\"/><text x=\"51\" y=\"19\" font-size=\"10\" fill=\"#183c5d\">＋ ＋ ＋</text><text x=\"51\" y=\"94\" font-size=\"10\" fill=\"#183c5d\">− − −</text><line x1=\"192\" y1=\"25\" x2=\"192\" y2=\"75\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"192.0,75.0 195.0,68.0 189.0,68.0\" fill=\"#207862\"/><text x=\"185.5\" y=\"45\" font-size=\"10\" fill=\"#15634e\">d</text><line x1=\"110\" y1=\"31\" x2=\"110\" y2=\"68\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"110.0,68.0 113.0,61.0 107.0,61.0\" fill=\"#207862\"/><text x=\"114\" y=\"44.5\" font-size=\"10\" fill=\"#15634e\">E</text></svg>",
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/dcd8cc6b-5380-4008-a2d0-a061f24d34dd.pkg/pdf.pdf"
+  },
+  {
+    "node_id": "senior_phys_c10_i18",
+    "topic": "带电粒子在电场中的运动",
+    "category": "解题模型",
+    "title": "匀强电场偏转的类平抛",
+    "plain_definition": "带电粒子水平飞入两块平行板时，水平方向照常前进，电场在竖直方向不断把它拉偏。带正、负电的粒子会向相反的方向弯。",
+    "textbook_ref": "人教版高中物理必修第三册 P44–P51《带电粒子在电场中的运动》",
+    "formula_or_template": "忽略重力及边缘效应，取 E 方向为 y 正：aᵧ=qE/m、x=v₀t、y=qEt²/(2m)。板长 L 时若未撞板，t=L/v₀。",
+    "trap_comparison": [
+      {
+        "correct": "用 y 的正负判断偏转方向，并核对是否在出板前碰板。",
+        "trap": "固定套 y 的正值，或任何情况下都直接令运动时间等于 L/v₀。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 108\" role=\"img\" aria-label=\"匀强电场偏转的类平抛示意图\"><polyline points=\"29,14 176,14\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\" stroke-linejoin=\"round\"/><polyline points=\"29,86 176,86\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\" stroke-linejoin=\"round\"/><line x1=\"52\" y1=\"24\" x2=\"52\" y2=\"75\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"52.0,75.0 55.0,68.0 49.0,68.0\" fill=\"#207862\"/><text x=\"56\" y=\"44.5\" font-size=\"10\" fill=\"#15634e\">E</text><path d=\"M29 39 Q107 39 177 73\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\"/><line x1=\"32\" y1=\"35\" x2=\"84\" y2=\"35\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"84.0,35.0 77.0,32.0 77.0,38.0\" fill=\"#207862\"/><text x=\"62\" y=\"30\" font-size=\"10\" fill=\"#15634e\">v₀</text><circle cx=\"136\" cy=\"54\" r=\"2.8\" fill=\"#1f4f77\"/><text x=\"141\" y=\"50\" font-size=\"10\" fill=\"#183c5d\">+q</text></svg>",
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/dcd8cc6b-5380-4008-a2d0-a061f24d34dd.pkg/pdf.pdf"
+  },
+  {
+    "node_id": "senior_phys_c11_i6",
+    "topic": "实验：导体电阻率的测量",
+    "category": "实验模型",
+    "title": "金属丝电阻率与电表误差",
+    "plain_definition": "同样粗细的金属丝越长，电阻越大。先测一段丝的电阻和有效长度，再测直径，就能把尺寸带来的差别扣掉。",
+    "textbook_ref": "人教版高中物理必修第三册 P62–P67《实验：导体电阻率的测量》",
+    "formula_or_template": "ρ=RS/L=Rπd²/(4L)。伏安法取 U–I 图斜率为 R；电流表外接时电压表分流使 R测偏小，内接时电流表分压使 R测偏大。",
+    "trap_comparison": [
+      {
+        "correct": "L 取两测量接点间丝长，多处测直径；根据 R 与电表内阻比选择接法。",
+        "trap": "用截面直径代替面积，或以为斜率总是电导。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 108\" role=\"img\" aria-label=\"金属丝电阻率与电表误差示意图\"><polyline points=\"24,57 56,57\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\" stroke-linejoin=\"round\"/><circle cx=\"70\" cy=\"57\" r=\"13\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\"/><text x=\"66\" y=\"61\" font-size=\"10\" fill=\"#183c5d\">A</text><polyline points=\"83,57 113,57\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\" stroke-linejoin=\"round\"/><rect x=\"113\" y=\"48\" width=\"60\" height=\"18\" rx=\"3\" fill=\"#e9f2f7\" stroke=\"#526981\"/><text x=\"138.5\" y=\"60\" font-size=\"10\" fill=\"#183c5d\">R</text><polyline points=\"173,57 196,57\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\" stroke-linejoin=\"round\"/><polyline points=\"102,57 102,26 131,26\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\" stroke-linejoin=\"round\"/><circle cx=\"146\" cy=\"26\" r=\"13\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\"/><text x=\"142\" y=\"30\" font-size=\"10\" fill=\"#183c5d\">V</text><polyline points=\"159,26 186,26 186,57\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\" stroke-linejoin=\"round\"/></svg>",
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/dcd8cc6b-5380-4008-a2d0-a061f24d34dd.pkg/pdf.pdf"
+  },
+  {
+    "node_id": "senior_phys_c11_i15",
+    "topic": "实验：练习使用多用电表",
+    "category": "实验模型",
+    "title": "模拟多用电表的电阻挡",
+    "plain_definition": "欧姆挡会靠表内电池给被测元件送一点电流，再根据电流判断电阻。倍率一换，表内测量条件变了，要重新调零。",
+    "textbook_ref": "人教版高中物理必修第三册 P72–P78《实验：练习使用多用电表》",
+    "formula_or_template": "断电并把元件与其他回路隔开；选倍率，短接表笔调至 0 Ω；测量并以刻度值乘倍率，尽量让指针靠近欧姆刻度中部。",
+    "trap_comparison": [
+      {
+        "correct": "欧姆刻度的 0 在右端、∞ 在左端，单位由倍率决定。",
+        "trap": "给通电电路测电阻，或换挡后沿用上一个倍率的调零结果。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 108\" role=\"img\" aria-label=\"模拟多用电表的电阻挡示意图\"><path d=\"M36 76 Q110 0 185 76\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\"/><line x1=\"113\" y1=\"83\" x2=\"133\" y2=\"39\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"133.0,39.0 127.4,44.1 132.8,46.6\" fill=\"#207862\"/><text x=\"127\" y=\"56\" font-size=\"10\" fill=\"#15634e\">指针</text><text x=\"27\" y=\"90\" font-size=\"10\" fill=\"#183c5d\">∞</text><text x=\"184\" y=\"90\" font-size=\"10\" fill=\"#183c5d\">0</text><text x=\"65\" y=\"91\" font-size=\"10\" fill=\"#183c5d\">×10</text></svg>",
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/dcd8cc6b-5380-4008-a2d0-a061f24d34dd.pkg/pdf.pdf"
+  },
+  {
+    "node_id": "senior_phys_c12_i7",
+    "topic": "闭合电路的欧姆定律",
+    "category": "图像判读",
+    "title": "电源路端电压与外电阻",
+    "plain_definition": "电流通过电源内部也会损失一部分电压。外接电阻变小，回路电流变大时，电源两端给外部的电压反而会降低。",
+    "textbook_ref": "人教版高中物理必修第三册 P83–P88《闭合电路的欧姆定律》",
+    "formula_or_template": "恒定电动势和内阻时，I=ℰ/(R+r)，U=ℰ−Ir。U–I 图纵截距为 ℰ，斜率为 −r；理想开路时 I=0。",
+    "trap_comparison": [
+      {
+        "correct": "路端电压随工作电流改变，电动势在模型中保持不变。",
+        "trap": "把所有负载状态的端电压都当成电动势。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 108\" role=\"img\" aria-label=\"电源路端电压与外电阻示意图\"><line x1=\"29\" y1=\"83\" x2=\"194\" y2=\"83\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"194.0,83.0 187.0,80.0 187.0,86.0\" fill=\"#207862\"/><text x=\"115.5\" y=\"78\" font-size=\"10\" fill=\"#15634e\">I</text><line x1=\"36\" y1=\"91\" x2=\"36\" y2=\"12\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"36.0,12.0 33.0,19.0 39.0,19.0\" fill=\"#207862\"/><text x=\"40\" y=\"46.5\" font-size=\"10\" fill=\"#15634e\">U</text><polyline points=\"36,24 166,72\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\" stroke-linejoin=\"round\"/><text x=\"18\" y=\"28\" font-size=\"10\" fill=\"#183c5d\">ℰ</text><text x=\"108\" y=\"69\" font-size=\"10\" fill=\"#183c5d\">−r</text></svg>",
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/dcd8cc6b-5380-4008-a2d0-a061f24d34dd.pkg/pdf.pdf"
+  },
+  {
+    "node_id": "senior_phys_c12_i15",
+    "topic": "实验：电池电动势和内阻的测量",
+    "category": "实验模型",
+    "title": "测电动势和内阻的伏安图",
+    "plain_definition": "改变外电路电阻，记录几组端电压和电流。把点放在同一张图上，直线回到零电流时的高度给出电动势，下降快慢给出内阻。",
+    "textbook_ref": "人教版高中物理必修第三册 P89–P92《实验：电池电动势和内阻的测量》",
+    "formula_or_template": "拟合 U=ℰ−Ir。在拟合线上选两点以 r=−ΔU/ΔI 求内阻，I=0 的纵截距给 ℰ。纵轴若从非零值开始，图线与横轴的交点不能直接当短路电流。",
+    "trap_comparison": [
+      {
+        "correct": "结合坐标单位和刻度读斜率，控制电流并及时断开开关。",
+        "trap": "由两组偶然误差较大的原始点代替拟合，或看图上夹角直接读内阻。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 108\" role=\"img\" aria-label=\"测电动势和内阻的伏安图示意图\"><line x1=\"30\" y1=\"84\" x2=\"195\" y2=\"84\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"195.0,84.0 188.0,81.0 188.0,87.0\" fill=\"#207862\"/><text x=\"116.5\" y=\"79\" font-size=\"10\" fill=\"#15634e\">I</text><line x1=\"38\" y1=\"92\" x2=\"38\" y2=\"12\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"38.0,12.0 35.0,19.0 41.0,19.0\" fill=\"#207862\"/><text x=\"42\" y=\"47\" font-size=\"10\" fill=\"#15634e\">U</text><polyline points=\"39,28 173,76\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\" stroke-linejoin=\"round\"/><circle cx=\"65\" cy=\"36\" r=\"2.8\" fill=\"#1f4f77\"/><text x=\"70\" y=\"32\" font-size=\"10\" fill=\"#183c5d\">路端</text><circle cx=\"100\" cy=\"51\" r=\"2.8\" fill=\"#1f4f77\"/><circle cx=\"134\" cy=\"61\" r=\"2.8\" fill=\"#1f4f77\"/><circle cx=\"161\" cy=\"69\" r=\"2.8\" fill=\"#1f4f77\"/><text x=\"18\" y=\"27\" font-size=\"10\" fill=\"#183c5d\">ℰ</text></svg>",
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/dcd8cc6b-5380-4008-a2d0-a061f24d34dd.pkg/pdf.pdf"
+  },
+  {
+    "node_id": "senior_phys_c13_i7",
+    "topic": "磁感应强度 磁通量",
+    "category": "核心公式",
+    "title": "磁通量看穿过线圈的投影",
+    "plain_definition": "磁场直直穿过线圈时，穿过同一片面积的效果最强。把线圈转得和磁场平行，虽然场还在，穿过这个面的磁通量却变为零。",
+    "textbook_ref": "人教版高中物理必修第三册 P109–P113《磁感应强度 磁通量》",
+    "formula_or_template": "匀强场 Φ=BS cosθ，θ 为 B 与面积法线的夹角。多匝线圈每匝通量都为 Φ 时，磁链为 NΦ。",
+    "trap_comparison": [
+      {
+        "correct": "先选面积法线；若题给的是场与平面的夹角，应取其余角代入。",
+        "trap": "把场与线圈平面的夹角直接代入 cos，或在定义单匝通量时乘匝数。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 108\" role=\"img\" aria-label=\"磁通量看穿过线圈的投影示意图\"><polyline points=\"39,70 101,52 168,62 107,81 39,70\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\" stroke-linejoin=\"round\"/><line x1=\"103\" y1=\"67\" x2=\"103\" y2=\"17\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"103.0,17.0 100.0,24.0 106.0,24.0\" fill=\"#207862\"/><text x=\"107\" y=\"37\" font-size=\"10\" fill=\"#15634e\">法线</text><line x1=\"103\" y1=\"67\" x2=\"150\" y2=\"23\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"150.0,23.0 142.8,25.6 146.9,30.0\" fill=\"#207862\"/><text x=\"130.5\" y=\"40\" font-size=\"10\" fill=\"#15634e\">B</text><text x=\"111\" y=\"48\" font-size=\"10\" fill=\"#183c5d\">θ</text></svg>",
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/dcd8cc6b-5380-4008-a2d0-a061f24d34dd.pkg/pdf.pdf"
+  },
+  {
+    "node_id": "senior_phys_c14_i6",
+    "topic": "动量定理",
+    "category": "解题模型",
+    "title": "冲量图与缓冲的平均力",
+    "plain_definition": "同一物体从同样的速度停下来，动量改变量相同。软垫让停下过程持续更久，因此同样的动量改变量可以由较小的平均合力提供。",
+    "textbook_ref": "人教版高中物理选择性必修第一册 P6–P11《动量定理》",
+    "formula_or_template": "I合=Δp；一维的 F–t 图有向面积为冲量。求接触平均力时先用 Δp/Δt 求平均合力，再按受力图扣除重力等其他力。",
+    "trap_comparison": [
+      {
+        "correct": "平均合力和题中某个力要分开。",
+        "trap": "把 Δp/Δt 直接当成任何一个接触力，漏掉重力的冲量。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 108\" role=\"img\" aria-label=\"冲量图与缓冲的平均力示意图\"><line x1=\"26\" y1=\"83\" x2=\"198\" y2=\"83\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"198.0,83.0 191.0,80.0 191.0,86.0\" fill=\"#207862\"/><text x=\"116\" y=\"78\" font-size=\"10\" fill=\"#15634e\">t</text><line x1=\"34\" y1=\"92\" x2=\"34\" y2=\"13\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"34.0,13.0 31.0,20.0 37.0,20.0\" fill=\"#207862\"/><text x=\"38\" y=\"47.5\" font-size=\"10\" fill=\"#15634e\">F</text><path d=\"M50 83 Q92 4 140 83\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\"/><text x=\"84\" y=\"62\" font-size=\"10\" fill=\"#183c5d\">冲量</text></svg>",
+    "source_url": "https://r1-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/346c3c04-1663-472c-849e-ff876dcf293f.pkg/pdf.pdf"
+  },
+  {
+    "node_id": "senior_phys_c14_i8",
+    "topic": "动量守恒定律",
+    "category": "解题模型",
+    "title": "动量守恒先选系统和方向",
+    "plain_definition": "两辆小车碰撞时，彼此的作用力会改变各自的动量。只要外界给两车的总冲量可忽略，碰前碰后加在一起的动量就一样。",
+    "textbook_ref": "人教版高中物理选择性必修第一册 P12–P16《动量守恒定律》",
+    "formula_or_template": "系统所受合外力冲量为零时 Σp前=Σp后。仅 x 方向的外力总冲量为零时，只列 x 分量守恒。",
+    "trap_comparison": [
+      {
+        "correct": "从选定的系统看外力冲量，碰前后速度要用同一正方向。",
+        "trap": "仅用内力成对抵消说明单个小车的动量守恒。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 108\" role=\"img\" aria-label=\"动量守恒先选系统和方向示意图\"><rect x=\"44\" y=\"34\" width=\"44\" height=\"31\" rx=\"3\" fill=\"#e9f2f7\" stroke=\"#526981\"/><text x=\"61.5\" y=\"52.5\" font-size=\"10\" fill=\"#183c5d\">A</text><rect x=\"127\" y=\"34\" width=\"44\" height=\"31\" rx=\"3\" fill=\"#e9f2f7\" stroke=\"#526981\"/><text x=\"144.5\" y=\"52.5\" font-size=\"10\" fill=\"#183c5d\">B</text><polyline points=\"24,69 196,69\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\" stroke-linejoin=\"round\"/><line x1=\"45\" y1=\"23\" x2=\"101\" y2=\"23\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"101.0,23.0 94.0,20.0 94.0,26.0\" fill=\"#207862\"/><text x=\"77\" y=\"18\" font-size=\"10\" fill=\"#15634e\">v₁</text><line x1=\"169\" y1=\"84\" x2=\"116\" y2=\"84\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"116.0,84.0 123.0,87.0 123.0,81.0\" fill=\"#207862\"/><text x=\"146.5\" y=\"79\" font-size=\"10\" fill=\"#15634e\">v₂</text></svg>",
+    "source_url": "https://r1-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/346c3c04-1663-472c-849e-ff876dcf293f.pkg/pdf.pdf"
+  },
+  {
+    "node_id": "senior_phys_c14_i9",
+    "topic": "实验：验证动量守恒定律",
+    "category": "实验模型",
+    "title": "光电门验证一维碰撞动量",
+    "plain_definition": "遮光片经过光电门时，门记录它挡光多久。已知片宽就能估算小车经过光电门的速度，再比较两车碰前和碰后的总动量。",
+    "textbook_ref": "人教版高中物理选择性必修第一册 P17–P20《实验：验证动量守恒定律》",
+    "formula_or_template": "轨道调平；分别称量含遮光片在内的小车质量。用 v≈b/Δt 算过门速率并按方向赋号，比较 p前 与 p后，评估差值和不确定度。",
+    "trap_comparison": [
+      {
+        "correct": "速度方向和车体附件质量都记入，尽量靠近碰撞点测速。",
+        "trap": "反弹时仍把两个速度都录为正，或漏称挡光片等随车附件。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 108\" role=\"img\" aria-label=\"光电门验证一维碰撞动量示意图\"><rect x=\"50\" y=\"54\" width=\"47\" height=\"24\" rx=\"3\" fill=\"#e9f2f7\" stroke=\"#526981\"/><text x=\"64.5\" y=\"69\" font-size=\"10\" fill=\"#183c5d\">小车</text><polyline points=\"21,81 193,81\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\" stroke-linejoin=\"round\"/><polyline points=\"79,55 79,37\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\" stroke-linejoin=\"round\"/><polyline points=\"120,69 120,23 158,23 158,69\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\" stroke-linejoin=\"round\"/><line x1=\"72\" y1=\"46\" x2=\"117\" y2=\"46\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"117.0,46.0 110.0,43.0 110.0,49.0\" fill=\"#207862\"/><text x=\"98.5\" y=\"41\" font-size=\"10\" fill=\"#15634e\">v</text><text x=\"116\" y=\"91\" font-size=\"10\" fill=\"#183c5d\">光电门</text></svg>",
+    "source_url": "https://r1-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/346c3c04-1663-472c-849e-ff876dcf293f.pkg/pdf.pdf"
+  },
+  {
+    "node_id": "senior_phys_c14_i11",
+    "topic": "弹性碰撞和非弹性碰撞",
+    "category": "解题模型",
+    "title": "一维碰撞的能量条件",
+    "plain_definition": "两物体撞完能弹回多少，取决于碰撞时有多少动能变成了形变、热等。完全弹性碰撞保留总动能，完全非弹性碰撞后两物体一起运动。",
+    "textbook_ref": "人教版高中物理选择性必修第一册 P21–P24《弹性碰撞和非弹性碰撞》",
+    "formula_or_template": "外界冲量可忽略时先列总动量守恒。完全弹性时再列总动能守恒；完全非弹性时同速 v共=(m₁v₁+m₂v₂)/(m₁+m₂)。",
+    "trap_comparison": [
+      {
+        "correct": "按碰撞类型选第二个条件，并检查动能变化是否合理。",
+        "trap": "碰前后动量相同就额外写动能相同。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 108\" role=\"img\" aria-label=\"一维碰撞的能量条件示意图\"><rect x=\"28\" y=\"23\" width=\"45\" height=\"25\" rx=\"3\" fill=\"#e9f2f7\" stroke=\"#526981\"/><text x=\"46\" y=\"38.5\" font-size=\"10\" fill=\"#183c5d\">A</text><rect x=\"147\" y=\"23\" width=\"45\" height=\"25\" rx=\"3\" fill=\"#e9f2f7\" stroke=\"#526981\"/><text x=\"165\" y=\"38.5\" font-size=\"10\" fill=\"#183c5d\">B</text><line x1=\"74\" y1=\"35\" x2=\"142\" y2=\"35\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"142.0,35.0 135.0,32.0 135.0,38.0\" fill=\"#207862\"/><text x=\"112\" y=\"30\" font-size=\"10\" fill=\"#15634e\">碰前</text><rect x=\"69\" y=\"67\" width=\"41\" height=\"23\" rx=\"3\" fill=\"#e9f2f7\" stroke=\"#526981\"/><text x=\"85\" y=\"81.5\" font-size=\"10\" fill=\"#183c5d\">A</text><rect x=\"110\" y=\"67\" width=\"41\" height=\"23\" rx=\"3\" fill=\"#e9f2f7\" stroke=\"#526981\"/><text x=\"126\" y=\"81.5\" font-size=\"10\" fill=\"#183c5d\">B</text><line x1=\"152\" y1=\"79\" x2=\"194\" y2=\"79\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"194.0,79.0 187.0,76.0 187.0,82.0\" fill=\"#207862\"/><text x=\"177\" y=\"74\" font-size=\"10\" fill=\"#15634e\">v共</text></svg>",
+    "source_url": "https://r1-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/346c3c04-1663-472c-849e-ff876dcf293f.pkg/pdf.pdf"
+  },
+  {
+    "node_id": "senior_phys_c15_i3",
+    "topic": "简谐运动的回复力和能量",
+    "category": "核心公式",
+    "title": "振子平衡点和端点能量交换",
+    "plain_definition": "水平弹簧振子经过平衡位置时跑得最快；到两端先停一下，再被拉回去。动能和势能总在交换。",
+    "textbook_ref": "人教版高中物理选择性必修第一册 P43–P45《简谐运动的回复力和能量》",
+    "formula_or_template": "水平无阻尼弹簧振子 F=−kx，Eₚ=kx²/2，E=Eₚ+Eₖ=kA²/2。平衡点 Eₖ 最大，端点速度为零且回复力大小最大。",
+    "trap_comparison": [
+      {
+        "correct": "两端 v=0 但回复力及加速度大小最大。",
+        "trap": "认为瞬时速度为零就意味着加速度为零。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 108\" role=\"img\" aria-label=\"振子平衡点和端点能量交换示意图\"><polyline points=\"33,52 189,52\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\" stroke-linejoin=\"round\"/><circle cx=\"43\" cy=\"52\" r=\"2.8\" fill=\"#1f4f77\"/><text x=\"48\" y=\"48\" font-size=\"10\" fill=\"#183c5d\">−A</text><circle cx=\"110\" cy=\"52\" r=\"2.8\" fill=\"#1f4f77\"/><text x=\"115\" y=\"48\" font-size=\"10\" fill=\"#183c5d\">O</text><circle cx=\"177\" cy=\"52\" r=\"2.8\" fill=\"#1f4f77\"/><text x=\"182\" y=\"48\" font-size=\"10\" fill=\"#183c5d\">+A</text><line x1=\"45\" y1=\"76\" x2=\"101\" y2=\"76\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"101.0,76.0 94.0,73.0 94.0,79.0\" fill=\"#207862\"/><text x=\"77\" y=\"71\" font-size=\"10\" fill=\"#15634e\">F</text><line x1=\"177\" y1=\"76\" x2=\"119\" y2=\"76\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"119.0,76.0 126.0,79.0 126.0,73.0\" fill=\"#207862\"/><text x=\"152\" y=\"71\" font-size=\"10\" fill=\"#15634e\">F</text></svg>",
+    "source_url": "https://r1-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/346c3c04-1663-472c-849e-ff876dcf293f.pkg/pdf.pdf"
+  },
+  {
+    "node_id": "senior_phys_c15_i5",
+    "topic": "实验：用单摆测量重力加速度",
+    "category": "实验模型",
+    "title": "单摆多周期计时测 g",
+    "plain_definition": "数很多次摆动，总计时误差再被平均到每次。摆长取悬点到摆球球心的距离，球比较小、摆角也小，单摆公式才适用。",
+    "textbook_ref": "人教版高中物理选择性必修第一册 P51–P53《实验：用单摆测量重力加速度》",
+    "formula_or_template": "小摆角下 T=2π√(L/g)。完成 N 个整周期总用时 t，则 T=t/N，g=4π²L/T²；多组数据可拟合 T²–L 图斜率 k=4π²/g。",
+    "trap_comparison": [
+      {
+        "correct": "选同一位置同一方向作为每周期基准，L 要量到球心。",
+        "trap": "把来回各半次都记一个周期，或只量到悬线末端。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 108\" role=\"img\" aria-label=\"单摆多周期计时测 g示意图\"><polyline points=\"53,17 151,17\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\" stroke-linejoin=\"round\"/><polyline points=\"109,17 109,83\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\" stroke-linejoin=\"round\"/><polyline points=\"109,17 147,74\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\" stroke-linejoin=\"round\"/><circle cx=\"109\" cy=\"83\" r=\"2.8\" fill=\"#1f4f77\"/><text x=\"114\" y=\"79\" font-size=\"10\" fill=\"#183c5d\">O</text><circle cx=\"147\" cy=\"74\" r=\"2.8\" fill=\"#1f4f77\"/><text x=\"152\" y=\"70\" font-size=\"10\" fill=\"#183c5d\">球心</text><text x=\"118\" y=\"51\" font-size=\"10\" fill=\"#183c5d\">L</text><path d=\"M79 74 Q111 94 147 74\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\"/></svg>",
+    "source_url": "https://r1-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/346c3c04-1663-472c-849e-ff876dcf293f.pkg/pdf.pdf"
+  },
+  {
+    "node_id": "senior_phys_c15_i20",
+    "topic": "波的描述",
+    "category": "图像判读",
+    "title": "行波图像分清空间与时间",
+    "plain_definition": "一张波形图是同一时刻给整条绳拍的照片。振动图像则是盯着一个点看它怎样上下摆，两种图的横轴分别是位置和时间。",
+    "textbook_ref": "人教版高中物理选择性必修第一册 P67–P70《波的描述》",
+    "formula_or_template": "波形图的相邻同相点距离为 λ；质点振动图的相邻同相时刻间隔为 T；波速 u=λ/T。已知传播方向时，先将整条波形按传播方向平移小距离，再判断定点将上移还是下移。",
+    "trap_comparison": [
+      {
+        "correct": "质点在平衡位置附近振动，波形向前传播。",
+        "trap": "把波形上的横向距离当作质点振动周期。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 108\" role=\"img\" aria-label=\"行波图像分清空间与时间示意图\"><line x1=\"27\" y1=\"54\" x2=\"196\" y2=\"54\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"196.0,54.0 189.0,51.0 189.0,57.0\" fill=\"#207862\"/><text x=\"115.5\" y=\"49\" font-size=\"10\" fill=\"#15634e\">x</text><path d=\"M38 54 Q71 4 103 54\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\"/><path d=\"M103 54 Q135 104 167 54\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\"/><line x1=\"41\" y1=\"87\" x2=\"164\" y2=\"87\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"164.0,87.0 157.0,84.0 157.0,90.0\" fill=\"#207862\"/><text x=\"106.5\" y=\"82\" font-size=\"10\" fill=\"#15634e\">λ</text></svg>",
+    "source_url": "https://r1-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/346c3c04-1663-472c-849e-ff876dcf293f.pkg/pdf.pdf"
+  },
+  {
+    "node_id": "senior_phys_c16_i3",
+    "topic": "全反射",
+    "category": "解题模型",
+    "title": "全反射的两个必要条件",
+    "plain_definition": "光从折射率大的材料射向折射率小的材料，例如从水射向空气，入射角越来越大时，折射光先贴着界面走，之后只剩反射光。",
+    "textbook_ref": "人教版高中物理选择性必修第一册 P90–P94《全反射》",
+    "formula_or_template": "当 n₁＞n₂ 时临界角 C=arcsin(n₂/n₁)；i＞C 发生全反射，i=C 时按折射角 90° 的临界情况处理。",
+    "trap_comparison": [
+      {
+        "correct": "角度从法线量，先判传播方向再比较临界角。",
+        "trap": "只说入射角够大，却没检查光是否从高折射率侧射来。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 108\" role=\"img\" aria-label=\"全反射的两个必要条件示意图\"><polyline points=\"21,53 197,53\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\" stroke-linejoin=\"round\"/><polyline points=\"112,12 112,91\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\" stroke-linejoin=\"round\"/><line x1=\"51\" y1=\"88\" x2=\"112\" y2=\"53\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"112.0,53.0 104.4,53.9 107.4,59.1\" fill=\"#207862\"/><text x=\"85.5\" y=\"65.5\" font-size=\"10\" fill=\"#15634e\">入射</text><line x1=\"112\" y1=\"53\" x2=\"173\" y2=\"88\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"173.0,88.0 168.4,81.9 165.4,87.1\" fill=\"#207862\"/><text x=\"146.5\" y=\"65.5\" font-size=\"10\" fill=\"#15634e\">反射</text><text x=\"29\" y=\"29\" font-size=\"10\" fill=\"#183c5d\">n₂</text><text x=\"28\" y=\"71\" font-size=\"10\" fill=\"#183c5d\">n₁</text></svg>",
+    "source_url": "https://r1-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/346c3c04-1663-472c-849e-ff876dcf293f.pkg/pdf.pdf"
+  },
+  {
+    "node_id": "senior_phys_c16_i13",
+    "topic": "实验：用双缝干涉测量光的波长",
+    "category": "实验模型",
+    "title": "双缝多条纹测波长",
+    "plain_definition": "两条窄缝让同一束光在屏上叠加，留下等间距的明暗条纹。一次量许多条纹的距离再平均，比只量一对条纹更准。",
+    "textbook_ref": "人教版高中物理选择性必修第一册 P101–P103《实验：用双缝干涉测量光的波长》",
+    "formula_or_template": "近轴远场条件下 Δx=Lλ/d。若量第 a 条和第 b 条同类型条纹中心间距 s，则 Δx=s/(b−a)，λ=dΔx/L。",
+    "trap_comparison": [
+      {
+        "correct": "L 是双缝到屏的距离，d 是两缝中心间距。",
+        "trap": "把从第 1 条到第 6 条的距离除以 6，实际只有 5 个间隔。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 108\" role=\"img\" aria-label=\"双缝多条纹测波长示意图\"><polyline points=\"51,17 51,41\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\" stroke-linejoin=\"round\"/><polyline points=\"51,46 51,59\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\" stroke-linejoin=\"round\"/><polyline points=\"51,65 51,91\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\" stroke-linejoin=\"round\"/><polyline points=\"171,17 171,91\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\" stroke-linejoin=\"round\"/><line x1=\"57\" y1=\"80\" x2=\"164\" y2=\"80\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"164.0,80.0 157.0,77.0 157.0,83.0\" fill=\"#207862\"/><text x=\"114.5\" y=\"75\" font-size=\"10\" fill=\"#15634e\">L</text><path d=\"M53 43 Q110 38 169 47\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\"/><path d=\"M53 62 Q110 63 169 47\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\"/><text x=\"179\" y=\"48\" font-size=\"10\" fill=\"#183c5d\">屏</text></svg>",
+    "source_url": "https://r1-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/346c3c04-1663-472c-849e-ff876dcf293f.pkg/pdf.pdf"
+  },
+  {
+    "node_id": "senior_phys_c17_i1",
+    "topic": "磁场对通电导线的作用力",
+    "category": "受力分析",
+    "title": "安培力与导线的有效长度",
+    "plain_definition": "通电导线放在磁场里可能被推向侧面。导线的电流方向越接近与磁场垂直，受力越大；沿磁场放置则不受这一力。",
+    "textbook_ref": "人教版高中物理选择性必修第二册 P2–P7《磁场对通电导线的作用力》",
+    "formula_or_template": "匀强场中直导线 F=BIL sinθ，θ 为电流与 B 的夹角。左手定则判断方向；同一匀强场内的弯曲导线可用电流入口到出口的有向线段求合力。",
+    "trap_comparison": [
+      {
+        "correct": "安培力同时垂直于电流和磁场。",
+        "trap": "把处在场外的导线也计入 L，或用弯曲导线全长代替有效长度。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 108\" role=\"img\" aria-label=\"安培力与导线的有效长度示意图\"><text x=\"20\" y=\"28\" font-size=\"10\" fill=\"#183c5d\">×　×　×　×</text><text x=\"20\" y=\"78\" font-size=\"10\" fill=\"#183c5d\">×　×　×　×</text><line x1=\"37\" y1=\"53\" x2=\"178\" y2=\"53\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"178.0,53.0 171.0,50.0 171.0,56.0\" fill=\"#207862\"/><text x=\"111.5\" y=\"48\" font-size=\"10\" fill=\"#15634e\">I</text><line x1=\"112\" y1=\"53\" x2=\"112\" y2=\"14\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"112.0,14.0 109.0,21.0 115.0,21.0\" fill=\"#207862\"/><text x=\"116\" y=\"28.5\" font-size=\"10\" fill=\"#15634e\">F</text></svg>",
+    "source_url": "https://jymxkt.com/rht_soft_updata/jiaocai/%E6%99%AE%E9%80%9A%E9%AB%98%E4%B8%AD%E6%95%99%E7%A7%91%E4%B9%A6%C2%B7%E7%89%A9%E7%90%86%E9%80%89%E6%8B%A9%E6%80%A7%E5%BF%85%E4%BF%AE%20%E7%AC%AC%E4%BA%8C%E5%86%8C.pdf"
+  },
+  {
+    "node_id": "senior_phys_c17_i6",
+    "topic": "磁场对运动电荷的作用力",
+    "category": "核心公式",
+    "title": "洛伦兹力方向与不做功",
+    "plain_definition": "运动中的电荷会被磁场侧着推。这个力总与瞬时速度垂直，所以如果只有磁场作用，粒子会转向，跑得一样快。",
+    "textbook_ref": "人教版高中物理选择性必修第二册 P8–P12《磁场对运动电荷的作用力》",
+    "formula_or_template": "F=绝对值(q)vB sinθ。按正电荷速度用左手定则，负电荷的力反向。磁力的瞬时功率 F·v=0。",
+    "trap_comparison": [
+      {
+        "correct": "平行磁场运动时磁力为零；垂直时在给定 v 下最大。",
+        "trap": "认为磁场越强，粒子速度就一定越大，或忘记由电性决定力的正反。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 108\" role=\"img\" aria-label=\"洛伦兹力方向与不做功示意图\"><text x=\"25\" y=\"27\" font-size=\"10\" fill=\"#183c5d\">B 向里 ×</text><circle cx=\"86\" cy=\"64\" r=\"2.8\" fill=\"#1f4f77\"/><text x=\"91\" y=\"60\" font-size=\"10\" fill=\"#183c5d\">+q</text><line x1=\"86\" y1=\"64\" x2=\"173\" y2=\"64\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"173.0,64.0 166.0,61.0 166.0,67.0\" fill=\"#207862\"/><text x=\"133.5\" y=\"59\" font-size=\"10\" fill=\"#15634e\">v</text><line x1=\"86\" y1=\"64\" x2=\"86\" y2=\"24\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"86.0,24.0 83.0,31.0 89.0,31.0\" fill=\"#207862\"/><text x=\"90\" y=\"39\" font-size=\"10\" fill=\"#15634e\">F</text></svg>",
+    "source_url": "https://jymxkt.com/rht_soft_updata/jiaocai/%E6%99%AE%E9%80%9A%E9%AB%98%E4%B8%AD%E6%95%99%E7%A7%91%E4%B9%A6%C2%B7%E7%89%A9%E7%90%86%E9%80%89%E6%8B%A9%E6%80%A7%E5%BF%85%E4%BF%AE%20%E7%AC%AC%E4%BA%8C%E5%86%8C.pdf"
+  },
+  {
+    "node_id": "senior_phys_c17_i14",
+    "topic": "带电粒子在匀强磁场中的运动",
+    "category": "解题模型",
+    "title": "有界磁场中的圆心、半径和时间",
+    "plain_definition": "粒子垂直飞进匀强磁场，磁力像始终拉向圆心的一只手。画出入射和出射位置的速度法线，通常能把轨迹圆心找到。",
+    "textbook_ref": "人教版高中物理选择性必修第二册 P13–P16《带电粒子在匀强磁场中的运动》",
+    "formula_or_template": "仅磁力作用且 v⊥B 时 r=mv/(绝对值(q)B)，T=2πm/(绝对值(q)B)。由弧与边界确定实际圆心角 Δθ，再算 t=(Δθ/2π)T。",
+    "trap_comparison": [
+      {
+        "correct": "圆心在指向受力侧的速度法线上，且轨迹弧要符合入射方向。",
+        "trap": "把速度偏转角的补角一律当圆心角，或认为速度越大周期越大。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 108\" role=\"img\" aria-label=\"有界磁场中的圆心、半径和时间示意图\"><polyline points=\"25,70 193,70\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\" stroke-linejoin=\"round\"/><path d=\"M66 70 A42.6 42.6 0 0 1 150 70\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\"/><circle cx=\"108\" cy=\"77\" r=\"2.8\" fill=\"#1f4f77\"/><text x=\"113\" y=\"73\" font-size=\"10\" fill=\"#183c5d\">O</text><polyline points=\"66,70 108,77 150,70\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\" stroke-linejoin=\"round\"/><line x1=\"66\" y1=\"70\" x2=\"71\" y2=\"38\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"71.0,38.0 67.0,44.5 72.9,45.4\" fill=\"#207862\"/><text x=\"72.5\" y=\"49\" font-size=\"10\" fill=\"#15634e\">v入</text><line x1=\"150\" y1=\"70\" x2=\"155\" y2=\"96\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"155.0,96.0 156.6,88.6 150.7,89.7\" fill=\"#207862\"/><text x=\"156.5\" y=\"78\" font-size=\"10\" fill=\"#15634e\">v出</text><text x=\"97\" y=\"23\" font-size=\"10\" fill=\"#183c5d\">× B</text></svg>",
+    "source_url": "https://jymxkt.com/rht_soft_updata/jiaocai/%E6%99%AE%E9%80%9A%E9%AB%98%E4%B8%AD%E6%95%99%E7%A7%91%E4%B9%A6%C2%B7%E7%89%A9%E7%90%86%E9%80%89%E6%8B%A9%E6%80%A7%E5%BF%85%E4%BF%AE%20%E7%AC%AC%E4%BA%8C%E5%86%8C.pdf"
+  },
+  {
+    "node_id": "senior_phys_c13_i13",
+    "topic": "楞次定律",
+    "category": "实验模型",
+    "title": "楞次定律的线圈磁极四步判断",
+    "plain_definition": "磁铁靠近或离开线圈时，线圈会用自己的磁场抵抗穿过它的磁通量变化。磁铁离开时，它可以产生同向磁场，把磁铁往回拉。",
+    "textbook_ref": "人教版高中物理选择性必修第二册 P24–P29《楞次定律》",
+    "formula_or_template": "先定原磁场方向；判原磁通增加或减少；感应磁场阻碍变化；再用右手螺旋定则推感应电流。线圈须闭合才有持续于变化过程中的感应电流。",
+    "trap_comparison": [
+      {
+        "correct": "磁通增加时感应场与原场反向，磁通减少时可同向。",
+        "trap": "将“阻碍磁通变化”理解为感应磁场永远反向。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 108\" role=\"img\" aria-label=\"楞次定律的线圈磁极四步判断示意图\"><rect x=\"31\" y=\"37\" width=\"44\" height=\"28\" rx=\"3\" fill=\"#e9f2f7\" stroke=\"#526981\"/><text x=\"48.5\" y=\"54\" font-size=\"10\" fill=\"#183c5d\">N</text><circle cx=\"154\" cy=\"50\" r=\"26\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\"/><line x1=\"78\" y1=\"51\" x2=\"122\" y2=\"51\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"122.0,51.0 115.0,48.0 115.0,54.0\" fill=\"#207862\"/><text x=\"104\" y=\"46\" font-size=\"10\" fill=\"#15634e\">靠近</text><line x1=\"152\" y1=\"86\" x2=\"105\" y2=\"86\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"105.0,86.0 112.0,89.0 112.0,83.0\" fill=\"#207862\"/><text x=\"132.5\" y=\"81\" font-size=\"10\" fill=\"#15634e\">B感</text><text x=\"141\" y=\"20\" font-size=\"10\" fill=\"#183c5d\">线圈</text></svg>",
+    "source_url": "https://jymxkt.com/rht_soft_updata/jiaocai/%E6%99%AE%E9%80%9A%E9%AB%98%E4%B8%AD%E6%95%99%E7%A7%91%E4%B9%A6%C2%B7%E7%89%A9%E7%90%86%E9%80%89%E6%8B%A9%E6%80%A7%E5%BF%85%E4%BF%AE%20%E7%AC%AC%E4%BA%8C%E5%86%8C.pdf"
+  },
+  {
+    "node_id": "senior_phys_c17_i20",
+    "topic": "法拉第电磁感应定律",
+    "category": "解题模型",
+    "title": "导轨滑杆的感应电动势",
+    "plain_definition": "金属杆在磁场里沿导轨滑动，闭合回路围住的面积不断变化，于是产生感应电流。滑得越快，磁通变得越快，电动势越大。",
+    "textbook_ref": "人教版高中物理选择性必修第二册 P30–P34《法拉第电磁感应定律》",
+    "formula_or_template": "通用 E=绝对值(d(NΦ)/dt)。杆、速度、匀强磁场两两垂直，杆有效长度 L 时 E=BLv；回路闭合时 I=E/R总，电流由右手定则或楞次定律判断。",
+    "trap_comparison": [
+      {
+        "correct": "面积变化率是 Lv；开路仍可产生杆两端电势差。",
+        "trap": "用磁通量 ΔΦ 本身当电动势，或开路时仍写出持续回路电流。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 108\" role=\"img\" aria-label=\"导轨滑杆的感应电动势示意图\"><polyline points=\"26,24 187,24\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\" stroke-linejoin=\"round\"/><polyline points=\"26,79 187,79\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\" stroke-linejoin=\"round\"/><polyline points=\"26,24 26,79\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\" stroke-linejoin=\"round\"/><polyline points=\"128,24 128,79\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\" stroke-linejoin=\"round\"/><line x1=\"131\" y1=\"53\" x2=\"182\" y2=\"53\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"182.0,53.0 175.0,50.0 175.0,56.0\" fill=\"#207862\"/><text x=\"160.5\" y=\"48\" font-size=\"10\" fill=\"#15634e\">v</text><text x=\"66\" y=\"52\" font-size=\"10\" fill=\"#183c5d\">× B</text><text x=\"132\" y=\"29\" font-size=\"10\" fill=\"#183c5d\">杆</text></svg>",
+    "source_url": "https://jymxkt.com/rht_soft_updata/jiaocai/%E6%99%AE%E9%80%9A%E9%AB%98%E4%B8%AD%E6%95%99%E7%A7%91%E4%B9%A6%C2%B7%E7%89%A9%E7%90%86%E9%80%89%E6%8B%A9%E6%80%A7%E5%BF%85%E4%BF%AE%20%E7%AC%AC%E4%BA%8C%E5%86%8C.pdf"
+  },
+  {
+    "node_id": "senior_phys_c17_i25",
+    "topic": "互感和自感",
+    "category": "核心公式",
+    "title": "自感阻碍电流变化",
+    "plain_definition": "线圈电流变大或变小时，自己周围的磁场也变，于是线圈里出现电动势，试着把电流变化拖慢。",
+    "textbook_ref": "人教版高中物理选择性必修第二册 P40–P47《互感和自感》",
+    "formula_or_template": "线性元件 E自=−L di/dt，L 为自感系数。电流增大时自感电动势与原电流反向，电流减小时同向。",
+    "trap_comparison": [
+      {
+        "correct": "自感阻碍的是电流的变化；分析断电过程必须看有没有闭合路径。",
+        "trap": "认为感应电动势总和原电流反向，或线圈能凭空维持长期电流。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 108\" role=\"img\" aria-label=\"自感阻碍电流变化示意图\"><line x1=\"26\" y1=\"84\" x2=\"194\" y2=\"84\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"194.0,84.0 187.0,81.0 187.0,87.0\" fill=\"#207862\"/><text x=\"114\" y=\"79\" font-size=\"10\" fill=\"#15634e\">t</text><line x1=\"35\" y1=\"92\" x2=\"35\" y2=\"12\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"35.0,12.0 32.0,19.0 38.0,19.0\" fill=\"#207862\"/><text x=\"39\" y=\"47\" font-size=\"10\" fill=\"#15634e\">i</text><path d=\"M45 81 Q59 21 103 24\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\"/><polyline points=\"102,24 138,24\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\" stroke-linejoin=\"round\"/><path d=\"M138 24 Q154 79 184 81\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\"/><text x=\"73\" y=\"56\" font-size=\"10\" fill=\"#183c5d\">建立</text><text x=\"151\" y=\"52\" font-size=\"10\" fill=\"#183c5d\">衰减</text></svg>",
+    "source_url": "https://jymxkt.com/rht_soft_updata/jiaocai/%E6%99%AE%E9%80%9A%E9%AB%98%E4%B8%AD%E6%95%99%E7%A7%91%E4%B9%A6%C2%B7%E7%89%A9%E7%90%86%E9%80%89%E6%8B%A9%E6%80%A7%E5%BF%85%E4%BF%AE%20%E7%AC%AC%E4%BA%8C%E5%86%8C.pdf"
+  },
+  {
+    "node_id": "senior_phys_c18_i8",
+    "topic": "交变电流的描述",
+    "category": "核心公式",
+    "title": "有效值按电热等效计算",
+    "plain_definition": "交流一会儿向正、一会儿向反，但两边都使电阻发热。用某个恒定直流在同样时间产生相同的热量，这个直流值就是有效值。",
+    "textbook_ref": "人教版高中物理选择性必修第二册 P54–P57《交变电流的描述》",
+    "formula_or_template": "周期电流满足 I有效=√[(∫₀ᵀ i²dt)/T]。正弦电流 I有效=I峰/√2；分段恒定时 I有效²=Σ(Iᵢ²Δtᵢ)/T。",
+    "trap_comparison": [
+      {
+        "correct": "先平方再按时间平均，最后开方。",
+        "trap": "用一个周期的代数平均值代替有效值，或给方波也一律除以 √2。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 108\" role=\"img\" aria-label=\"有效值按电热等效计算示意图\"><line x1=\"27\" y1=\"54\" x2=\"196\" y2=\"54\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"196.0,54.0 189.0,51.0 189.0,57.0\" fill=\"#207862\"/><text x=\"115.5\" y=\"49\" font-size=\"10\" fill=\"#15634e\">t</text><line x1=\"35\" y1=\"90\" x2=\"35\" y2=\"12\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"35.0,12.0 32.0,19.0 38.0,19.0\" fill=\"#207862\"/><text x=\"39\" y=\"46\" font-size=\"10\" fill=\"#15634e\">i</text><polyline points=\"41,54 41,25 89,25 89,72 145,72 145,25 179,25\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\" stroke-linejoin=\"round\"/><text x=\"55\" y=\"22\" font-size=\"10\" fill=\"#183c5d\">+I₁</text><text x=\"101\" y=\"91\" font-size=\"10\" fill=\"#183c5d\">−I₂</text></svg>",
+    "source_url": "https://jymxkt.com/rht_soft_updata/jiaocai/%E6%99%AE%E9%80%9A%E9%AB%98%E4%B8%AD%E6%95%99%E7%A7%91%E4%B9%A6%C2%B7%E7%89%A9%E7%90%86%E9%80%89%E6%8B%A9%E6%80%A7%E5%BF%85%E4%BF%AE%20%E7%AC%AC%E4%BA%8C%E5%86%8C.pdf"
+  },
+  {
+    "node_id": "senior_phys_c18_i12",
+    "topic": "变压器",
+    "category": "实验模型",
+    "title": "变压器匝数比实验",
+    "plain_definition": "把两组线圈绕在同一铁芯上，用变化的电流在一组产生变化磁场，另一组就能得到交流电压。改变副线圈匝数，可以观察电压随匝数的比例。",
+    "textbook_ref": "人教版高中物理选择性必修第二册 P58–P62《变压器》",
+    "formula_or_template": "对理想变压器，用低压交流源固定 U₁ 和 N₁，多次改变 N₂，测 U₂ 并作 U₂–N₂ 图；U₂/U₁=N₂/N₁。单副边理想条件下 U₁I₁=U₂I₂。",
+    "trap_comparison": [
+      {
+        "correct": "比较的是交流有效值；多组数据并检查铁芯闭合、读数和匝数。",
+        "trap": "用稳恒直流代替交流，或把电流之比也写成与匝数同向变化。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 108\" role=\"img\" aria-label=\"变压器匝数比实验示意图\"><rect x=\"81\" y=\"27\" width=\"59\" height=\"49\" rx=\"3\" fill=\"#e9f2f7\" stroke=\"#526981\"/><text x=\"101.5\" y=\"54.5\" font-size=\"10\" fill=\"#183c5d\">铁芯</text><polyline points=\"67,31 83,31 83,39 67,39 67,47 83,47 83,55 67,55 67,63 83,63\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\" stroke-linejoin=\"round\"/><polyline points=\"138,30 153,30 153,43 138,43 138,56 153,56 153,67 138,67\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\" stroke-linejoin=\"round\"/><text x=\"29\" y=\"51\" font-size=\"10\" fill=\"#183c5d\">U₁</text><text x=\"171\" y=\"51\" font-size=\"10\" fill=\"#183c5d\">U₂</text></svg>",
+    "source_url": "https://jymxkt.com/rht_soft_updata/jiaocai/%E6%99%AE%E9%80%9A%E9%AB%98%E4%B8%AD%E6%95%99%E7%A7%91%E4%B9%A6%C2%B7%E7%89%A9%E7%90%86%E9%80%89%E6%8B%A9%E6%80%A7%E5%BF%85%E4%BF%AE%20%E7%AC%AC%E4%BA%8C%E5%86%8C.pdf"
+  },
+  {
+    "node_id": "senior_phys_c19_i3",
+    "topic": "电磁场与电磁波",
+    "category": "核心概念",
+    "title": "电磁波能在真空传播",
+    "plain_definition": "电场和磁场的变化可以相互联系，脱离波源向外传播。阳光和无线电波都能穿过真空，传播时不需要空气把振动传过去。",
+    "textbook_ref": "人教版高中物理选择性必修第二册 P76–P79《电磁场与电磁波》",
+    "formula_or_template": "真空中 c=fλ，c≈3.0×10⁸ m/s。频率由波源决定；从真空进入介质时通常频率不变，波速和波长可以改变。",
+    "trap_comparison": [
+      {
+        "correct": "同一介质比较频率与波长；跨介质比较先固定频率。",
+        "trap": "认为电磁波必须依靠介质，或认为任何介质中的电磁波速度都等于 c。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 108\" role=\"img\" aria-label=\"电磁波能在真空传播示意图\"><line x1=\"29\" y1=\"55\" x2=\"197\" y2=\"55\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"197.0,55.0 190.0,52.0 190.0,58.0\" fill=\"#207862\"/><text x=\"117\" y=\"50\" font-size=\"10\" fill=\"#15634e\">传播</text><path d=\"M34 55 Q58 6 83 55\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\"/><path d=\"M83 55 Q109 103 136 55\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\"/><path d=\"M136 55 Q160 6 186 55\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\"/><text x=\"45\" y=\"30\" font-size=\"10\" fill=\"#183c5d\">电场</text><text x=\"91\" y=\"80\" font-size=\"10\" fill=\"#183c5d\">真空</text></svg>",
+    "source_url": "https://jymxkt.com/rht_soft_updata/jiaocai/%E6%99%AE%E9%80%9A%E9%AB%98%E4%B8%AD%E6%95%99%E7%A7%91%E4%B9%A6%C2%B7%E7%89%A9%E7%90%86%E9%80%89%E6%8B%A9%E6%80%A7%E5%BF%85%E4%BF%AE%20%E7%AC%AC%E4%BA%8C%E5%86%8C.pdf"
+  },
+  {
+    "node_id": "senior_phys_c20_i4",
+    "topic": "实验：用油膜法估测油酸分子的大小",
+    "category": "实验模型",
+    "title": "单分子油膜的厚度估算",
+    "plain_definition": "一小滴油酸在水面铺开。若它大致摊成一层分子，已知其中纯油酸体积和覆盖面积，就可以用体积除面积估算分子大小。",
+    "textbook_ref": "人教版高中物理选择性必修第三册 P7–P9《实验：用油膜法估测油酸分子的大小》",
+    "formula_or_template": "设一滴稀溶液体积为 V滴，油酸体积分数为 c，油膜面积为 S，则 d≈cV滴/S。用多滴总体积除以滴数估计单滴体积。",
+    "trap_comparison": [
+      {
+        "correct": "用一滴中纯油酸的体积，并统一面积与体积单位。",
+        "trap": "把整滴稀溶液的体积全算成油酸，或把直径直接认成油膜面积。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 108\" role=\"img\" aria-label=\"单分子油膜的厚度估算示意图\"><path d=\"M35 59 Q108 16 183 57\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\"/><path d=\"M183 57 Q108 93 35 59\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\"/><text x=\"92\" y=\"59\" font-size=\"10\" fill=\"#183c5d\">面积 S</text><line x1=\"105\" y1=\"11\" x2=\"105\" y2=\"31\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"105.0,31.0 108.0,24.0 102.0,24.0\" fill=\"#207862\"/><text x=\"109\" y=\"16\" font-size=\"10\" fill=\"#15634e\">V</text></svg>",
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/2109c25c-2e52-4da3-8ab3-18cbe632ec11.pkg/pdf.pdf"
+  },
+  {
+    "node_id": "senior_phys_c22_i2",
+    "topic": "热力学第一定律",
+    "category": "解题模型",
+    "title": "气体热量、做功与内能符号",
+    "plain_definition": "给气体加热可以增加内能，压缩气体同样可以。要是气体吸热又把活塞推了出去，内能怎么变，要看两边哪笔能量更多。",
+    "textbook_ref": "人教版高中物理选择性必修第三册 P50–P53《热力学第一定律》",
+    "formula_or_template": "ΔU=Q+W，其中 Q＞0 表示系统吸热，W＞0 表示外界对系统做功。定量理想气体等温时 ΔU=0，吸热量等于它对外做的功。",
+    "trap_comparison": [
+      {
+        "correct": "先写系统与符号约定，再相加；气体对外做功时 W＜0。",
+        "trap": "把气体对外做的功直接用正号代入 ΔU=Q+W。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 108\" role=\"img\" aria-label=\"气体热量、做功与内能符号示意图\"><rect x=\"68\" y=\"31\" width=\"88\" height=\"51\" rx=\"3\" fill=\"#e9f2f7\" stroke=\"#526981\"/><text x=\"103\" y=\"59.5\" font-size=\"10\" fill=\"#183c5d\">气体</text><polyline points=\"67,35 157,35\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\" stroke-linejoin=\"round\"/><line x1=\"26\" y1=\"63\" x2=\"66\" y2=\"63\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"66.0,63.0 59.0,60.0 59.0,66.0\" fill=\"#207862\"/><text x=\"50\" y=\"58\" font-size=\"10\" fill=\"#15634e\">吸热 Q</text><line x1=\"112\" y1=\"11\" x2=\"112\" y2=\"31\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"112.0,31.0 115.0,24.0 109.0,24.0\" fill=\"#207862\"/><text x=\"116\" y=\"16\" font-size=\"10\" fill=\"#15634e\">压缩 W</text></svg>",
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/2109c25c-2e52-4da3-8ab3-18cbe632ec11.pkg/pdf.pdf"
+  },
+  {
+    "node_id": "senior_phys_c23_i8",
+    "topic": "光电效应",
+    "category": "图像判读",
+    "title": "光电效应的截止频率与遏止电压",
+    "plain_definition": "光子得先拿出一部分能量把电子从材料中带出来，剩下的才是电子可能得到的最大动能。频率太低时，把灯调得更亮也补不了单个光子的能量。",
+    "textbook_ref": "人教版高中物理选择性必修第三册 P71–P77《光电效应》",
+    "formula_or_template": "hν=W₀+Eₖ,max，eU遏=Eₖ,max，截止频率 ν₀=W₀/h。同一材料的 U遏–ν 图在产生光电子范围内斜率为 h/e。",
+    "trap_comparison": [
+      {
+        "correct": "频率决定单个光子的能量，光强影响一定条件下的光电子数量。",
+        "trap": "把高于截止频率时增大光强，误判为最大初动能或遏止电压上升。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 108\" role=\"img\" aria-label=\"光电效应的截止频率与遏止电压示意图\"><line x1=\"26\" y1=\"84\" x2=\"193\" y2=\"84\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"193.0,84.0 186.0,81.0 186.0,87.0\" fill=\"#207862\"/><text x=\"113.5\" y=\"79\" font-size=\"10\" fill=\"#15634e\">ν</text><line x1=\"34\" y1=\"90\" x2=\"34\" y2=\"13\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"34.0,13.0 31.0,20.0 37.0,20.0\" fill=\"#207862\"/><text x=\"38\" y=\"46.5\" font-size=\"10\" fill=\"#15634e\">U遏</text><polyline points=\"82,84 164,22\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\" stroke-linejoin=\"round\"/><circle cx=\"82\" cy=\"84\" r=\"2.8\" fill=\"#1f4f77\"/><text x=\"87\" y=\"80\" font-size=\"10\" fill=\"#183c5d\">ν₀</text><text x=\"121\" y=\"54\" font-size=\"10\" fill=\"#183c5d\">h/e</text></svg>",
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/2109c25c-2e52-4da3-8ab3-18cbe632ec11.pkg/pdf.pdf"
+  },
+  {
+    "node_id": "senior_phys_c24_i4",
+    "topic": "放射性元素的衰变",
+    "category": "核心公式",
+    "title": "半衰期描述大量原子核",
+    "plain_definition": "一堆同种放射性原子核经过一个半衰期，平均约剩一半尚未衰变；再过一个半衰期，又是剩下的那一半再减半。",
+    "textbook_ref": "人教版高中物理选择性必修第三册 P108–P114《放射性元素的衰变》",
+    "formula_or_template": "N(t)=N₀·(1/2)^(t/T₁/₂)。同种母核的剩余质量及活度在对应理想条件下按相同比例衰减。",
+    "trap_comparison": [
+      {
+        "correct": "半衰期描述大量原子核的统计规律，单个核只能说存活概率。",
+        "trap": "每过一个半衰期都从当初的 N₀ 中减去 N₀/2，或预测某一个核的准确衰变时刻。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 220 108\" role=\"img\" aria-label=\"半衰期描述大量原子核示意图\"><line x1=\"24\" y1=\"85\" x2=\"195\" y2=\"85\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"195.0,85.0 188.0,82.0 188.0,88.0\" fill=\"#207862\"/><text x=\"113.5\" y=\"80\" font-size=\"10\" fill=\"#15634e\">t</text><line x1=\"35\" y1=\"93\" x2=\"35\" y2=\"12\" stroke=\"#207862\" stroke-width=\"1.6\"/><polygon points=\"35.0,12.0 32.0,19.0 38.0,19.0\" fill=\"#207862\"/><text x=\"39\" y=\"47.5\" font-size=\"10\" fill=\"#15634e\">N</text><path d=\"M35 23 Q69 58 99 64\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\"/><path d=\"M99 64 Q124 74 170 80\" fill=\"none\" stroke=\"#526981\" stroke-width=\"1.6\"/><circle cx=\"99\" cy=\"64\" r=\"2.8\" fill=\"#1f4f77\"/><text x=\"104\" y=\"60\" font-size=\"10\" fill=\"#183c5d\">一半</text><text x=\"86\" y=\"97\" font-size=\"10\" fill=\"#183c5d\">T₁/₂</text></svg>",
+    "source_url": "https://r2-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/2109c25c-2e52-4da3-8ab3-18cbe632ec11.pkg/pdf.pdf"
+  }
+]

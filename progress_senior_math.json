@@ -1,0 +1,22 @@
+{
+  "startedAt": "2026/11/24 20:48:00",
+  "updatedAt": "2026/11/25 10:58:00",
+  "status": "frozen",
+  "stopReason": "user_frozen_after_last2_cleanup",
+  "currentStage": "已全部收尾冻结（存量 1311/1311 题 100% 升级 + 768/768 考点 100% 覆盖）",
+  "totalCatalogNodes": 768,
+  "upgradedExistingCount": 152,
+  "realignedCount": 107,
+  "createdNewCount": 1158,
+  "totalCommittedThisRun": 811,
+  "totalEnrichedInD1": 1311,
+  "coveredNodeCount": 768,
+  "totalEstimatedCostUsd": 68.095939,
+  "providerCounts": {
+    "openai:gpt-6.2-sol": 1310
+  },
+  "lastChapterTitle": "第53讲 传统方法求角度与距离",
+  "lastNodeTitle": "3 题型三：二面角",
+  "lastNodeId": "senior_math_c53_i3",
+  "failedItems": []
+}

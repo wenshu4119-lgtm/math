@@ -1,0 +1,33 @@
+{
+  "series": "art_hubei_jun_v1",
+  "sqliteReplays": 2,
+  "subjects": [
+    {
+      "subject": "en",
+      "papers": 8,
+      "questions": 72,
+      "presets": 288,
+      "diagrams": 0,
+      "equationsChecked": 0,
+      "distinctNodes": 7
+    },
+    {
+      "subject": "phys",
+      "papers": 8,
+      "questions": 160,
+      "presets": 120,
+      "diagrams": 35,
+      "equationsChecked": 0,
+      "distinctNodes": 57
+    },
+    {
+      "subject": "chem",
+      "papers": 8,
+      "questions": 144,
+      "presets": 120,
+      "diagrams": 0,
+      "equationsChecked": 22,
+      "distinctNodes": 81
+    }
+  ]
+}

@@ -1,0 +1,49 @@
+.role-accounts, .role-admin-review { min-width: 0; }
+.role-accounts .role-overflow { overflow: auto; margin-block: 14px; }
+.role-account-editor { margin-block: 16px; padding: 14px; border: 1px solid var(--border-main); border-radius: 12px; }
+.role-account-editor h3 { margin-top: 0; }
+.role-account-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: 12px; margin-bottom: 12px; }
+.role-account-fields label { display: grid; gap: 5px; min-width: 0; }
+.role-account-fields :is(input,select) { width: 100%; min-width: 0; }
+.role-accounts [data-rbac-issued] code { overflow-wrap: anywhere; }
+.role-admin-review { margin-top: 12px; }
+.role-plan-reviews { display: grid; gap: 10px; padding-left: 18px; }
+.role-plan-reviews span { display: block; margin-block: 5px 8px; }
+.role-batch { margin-top: 12px; }
+.role-batch > summary { cursor: pointer; font-weight: 650; }
+.role-lesson-checks { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: 8px; max-height: 14rem; overflow: auto; margin-bottom: 12px; }
+
+.account-dialog {
+  width: min(calc(100% - 30px), 440px);
+  box-sizing: border-box;
+  max-height: calc(100dvh - 30px);
+  padding: clamp(20px, 5vw, 30px);
+  border: 1px solid #cbd9dc;
+  border-radius: 16px;
+  background: #fff;
+  color: #142a2f;
+  box-shadow: 0 20px 80px #102c3940;
+}
+.account-dialog::backdrop { background: #10252c9e; backdrop-filter: blur(4px); }
+.account-dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
+.account-dialog-head h2 { margin: 0; font-size: clamp(20px, 5vw, 27px); color: #142a2f; }
+.account-dialog [hidden] { display: none; }
+.account-dismiss { border: 1px solid #cbd9dc; border-radius: 999px; width: 38px; height: 38px; flex: none; background: #f4f8f8; color: #142a2f; font: 24px/1 system-ui; cursor: pointer; }
+.account-form, .account-receipt { display: grid; gap: 12px; }
+.account-form label, .account-receipt label { display: grid; gap: 5px; font-weight: 650; }
+.account-form :is(input, select), .account-receipt textarea { box-sizing: border-box; width: 100%; min-width: 0; color: #142a2f; }
+.account-form > button[type="submit"] { min-height: 44px; margin-top: 4px; background: #173d44; border-color: #173d44; color: #fff; }
+.account-form > button[type="submit"]:hover { background: #245862; }
+.account-text-button { padding: 6px 0; margin-top: 8px; border: 0; background: transparent; color: #174b54; text-decoration: underline; font: inherit; cursor: pointer; }
+.account-feedback { margin: 14px 0 0; }
+.account-receipt h3 { margin: 0; }
+.account-receipt textarea { height: auto; resize: vertical; }
+.account-membership-note { padding: 12px 14px; border: 1px solid #cbd9dc; border-radius: 10px; background: #f4f8f8; }
+.account-admin-tools { display: grid; gap: 14px; }
+.account-admin-tools summary { cursor: pointer; font-weight: 700; }
+.account-admin-tools form { margin-block: 10px; }
+.account-diagnosis-list { display: grid; gap: 12px; margin-block: 10px; }
+.account-diagnosis-list details { padding: 10px 12px; border: 1px solid var(--border-main); border-radius: 8px; }
+.account-trend-svg { display: block; width: 100%; height: auto; max-width: 180px; margin-top: 8px; color: #155e75; }
+
+.account-receipt[hidden] { display: none; }

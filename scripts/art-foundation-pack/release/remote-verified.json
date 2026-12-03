@@ -1,0 +1,98 @@
+{
+  "database": "mingshi-planning-db",
+  "total": 360,
+  "subjects": {
+    "math": {
+      "total": 80,
+      "weeks": [
+        28,
+        26,
+        26
+      ],
+      "types": {
+        "选择": 42,
+        "填空": 30,
+        "解答": 8
+      },
+      "nodes": 59,
+      "svgs": 80
+    },
+    "en": {
+      "total": 60,
+      "weeks": [
+        20,
+        20,
+        20
+      ],
+      "types": {
+        "选择": 40,
+        "填空": 20,
+        "解答": 0
+      },
+      "nodes": 14,
+      "svgs": 0
+    },
+    "cn": {
+      "total": 60,
+      "weeks": [
+        20,
+        20,
+        20
+      ],
+      "types": {
+        "选择": 29,
+        "填空": 23,
+        "解答": 8
+      },
+      "nodes": 11,
+      "svgs": 0
+    },
+    "hist": {
+      "total": 60,
+      "weeks": [
+        20,
+        20,
+        20
+      ],
+      "types": {
+        "选择": 36,
+        "填空": 0,
+        "解答": 24
+      },
+      "nodes": 55,
+      "svgs": 0
+    },
+    "politics": {
+      "total": 50,
+      "weeks": [
+        17,
+        17,
+        16
+      ],
+      "types": {
+        "选择": 30,
+        "填空": 0,
+        "解答": 20
+      },
+      "nodes": 35,
+      "svgs": 0
+    },
+    "geo": {
+      "total": 50,
+      "weeks": [
+        17,
+        17,
+        16
+      ],
+      "types": {
+        "选择": 30,
+        "填空": 0,
+        "解答": 20
+      },
+      "nodes": 38,
+      "svgs": 50
+    }
+  },
+  "verifiedFields": true,
+  "remoteConflicts": 0
+}

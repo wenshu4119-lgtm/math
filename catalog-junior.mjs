@@ -1,4 +1,4 @@
-// 许老师工作室 / 铭师学习规划管理平台 (mrxu.uk)
+// 考点消灯 | 艺考生文化课靶向过关规划系统 (mrxu.uk)
 // 来自《初中（内页）.pdf》（第 1-110 页）完整目录与题型数据
 
 export const JUNIOR_CATALOG_RAW = {

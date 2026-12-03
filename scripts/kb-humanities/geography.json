@@ -1,0 +1,758 @@
+[
+  {
+    "node_id": "senior_geo_c4_i4",
+    "category": "自然地理因果链",
+    "title": "地球适合生命的条件",
+    "plain_definition": "地球离太阳的远近合适，能保有液态水和适宜的大气，也有相对稳定的外部环境。",
+    "textbook_ref": "人教版高中地理必修第一册第5–6页《地球的宇宙环境》",
+    "source_url": "https://r1-ndr.ykt.cbern.com.cn/edu_product/esp/assets/e2c5fb9c-9a73-4f1a-8fb5-10b1299c7f5c.pkg/pdf.pdf#page=10",
+    "formula_or_template": "答生命条件先分内外。内部写日地距离适中→温度适宜→可有液态水，质量和体积适当→能保持一定厚度的大气。外部写太阳辐射相对稳定，主要行星轨道互不干扰。",
+    "trap_comparison": [
+      {
+        "trap": "只写离太阳近所以能住人",
+        "correct": "距离过近也会过热，液态水和气温要与稳定轨道、大气等条件合看。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 320 146\"><title>日地距离适中 → 温度较适宜 → 地表可有液态水</title><g fill=\"#eff6ff\" stroke=\"#93c5fd\"><rect x=\"5\" y=\"5\" width=\"310\" height=\"30\" rx=\"5\"/><rect x=\"5\" y=\"58\" width=\"310\" height=\"30\" rx=\"5\"/><rect x=\"5\" y=\"111\" width=\"310\" height=\"30\" rx=\"5\"/></g><path d=\"M160 36V56M155 51L160 56L165 51M160 89V109M155 104L160 109L165 104\" fill=\"none\" stroke=\"#2563eb\" stroke-width=\"2\"/><g fill=\"#172554\" font-size=\"14\" text-anchor=\"middle\"><text x=\"160\" y=\"25\">日地距离适中</text><text x=\"160\" y=\"78\">温度较适宜</text><text x=\"160\" y=\"131\">地表可有液态水</text></g></svg>"
+  },
+  {
+    "node_id": "senior_geo_c4_i8",
+    "category": "自然地理因果链",
+    "title": "读懂太阳辐射强弱",
+    "plain_definition": "到地面的太阳辐射有多少，既看太阳照得正不正，也看云有多厚、空气有多薄。",
+    "textbook_ref": "人教版高中地理必修第一册第8–10页《太阳对地球的影响》",
+    "source_url": "https://r1-ndr.ykt.cbern.com.cn/edu_product/esp/assets/e2c5fb9c-9a73-4f1a-8fb5-10b1299c7f5c.pkg/pdf.pdf#page=13",
+    "formula_or_template": "圈出图中极值→找同纬度参照→按太阳高度、日照时数、大气削弱解释。高原若海拔高、空气稀薄且晴天多，可写大气削弱较弱、日照较长，地面辐射较强。",
+    "trap_comparison": [
+      {
+        "trap": "把太阳辐射强当成气温高",
+        "correct": "辐射反映地面接收到的能量，气温还受海拔、大气和地表热交换等影响。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 320 146\"><title>海拔高或云量少 → 大气削弱较弱 → 地面辐射较强</title><g fill=\"#eff6ff\" stroke=\"#93c5fd\"><rect x=\"5\" y=\"5\" width=\"310\" height=\"30\" rx=\"5\"/><rect x=\"5\" y=\"58\" width=\"310\" height=\"30\" rx=\"5\"/><rect x=\"5\" y=\"111\" width=\"310\" height=\"30\" rx=\"5\"/></g><path d=\"M160 36V56M155 51L160 56L165 51M160 89V109M155 104L160 109L165 104\" fill=\"none\" stroke=\"#2563eb\" stroke-width=\"2\"/><g fill=\"#172554\" font-size=\"14\" text-anchor=\"middle\"><text x=\"160\" y=\"25\">海拔高或云量少</text><text x=\"160\" y=\"78\">大气削弱较弱</text><text x=\"160\" y=\"131\">地面辐射较强</text></g></svg>"
+  },
+  {
+    "node_id": "senior_geo_c4_i7",
+    "category": "自然地理因果链",
+    "title": "太阳活动怎样影响通信",
+    "plain_definition": "太阳剧烈活动时，射出的强辐射和带电粒子能扰动地球周围的空间环境。",
+    "textbook_ref": "人教版高中地理必修第一册第10–13页《太阳对地球的影响》",
+    "source_url": "https://r1-ndr.ykt.cbern.com.cn/edu_product/esp/assets/e2c5fb9c-9a73-4f1a-8fb5-10b1299c7f5c.pkg/pdf.pdf#page=15",
+    "formula_or_template": "先写活动类型，再写传导途径。耀斑增强的高能辐射扰动电离层，可干扰短波通信。进入地球周围的带电粒子也可扰动磁场，并在合适条件下引发极光。",
+    "trap_comparison": [
+      {
+        "trap": "把耀斑和黑子都写在光球层",
+        "correct": "黑子主要出现在光球层，教材把耀斑作为色球层太阳活动的典型现象介绍。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 320 146\"><title>耀斑高能辐射增强 → 扰动地球电离层 → 短波通信受干扰</title><g fill=\"#eff6ff\" stroke=\"#93c5fd\"><rect x=\"5\" y=\"5\" width=\"310\" height=\"30\" rx=\"5\"/><rect x=\"5\" y=\"58\" width=\"310\" height=\"30\" rx=\"5\"/><rect x=\"5\" y=\"111\" width=\"310\" height=\"30\" rx=\"5\"/></g><path d=\"M160 36V56M155 51L160 56L165 51M160 89V109M155 104L160 109L165 104\" fill=\"none\" stroke=\"#2563eb\" stroke-width=\"2\"/><g fill=\"#172554\" font-size=\"14\" text-anchor=\"middle\"><text x=\"160\" y=\"25\">耀斑高能辐射增强</text><text x=\"160\" y=\"78\">扰动地球电离层</text><text x=\"160\" y=\"131\">短波通信受干扰</text></g></svg>"
+  },
+  {
+    "node_id": "senior_geo_c4_i14",
+    "category": "自然地理因果链",
+    "title": "地震波如何揭开地球剖面",
+    "plain_definition": "地震波就像给地球做检查的信号。传播速度突然变了，就说明经过的材料变了。",
+    "textbook_ref": "人教版高中地理必修第一册第21–22页《地球的圈层结构》",
+    "source_url": "https://r1-ndr.ykt.cbern.com.cn/edu_product/esp/assets/e2c5fb9c-9a73-4f1a-8fb5-10b1299c7f5c.pkg/pdf.pdf#page=26",
+    "formula_or_template": "找两处波速突变→莫霍面分地壳和地幔→古登堡面分地幔和地核。横波在核幔边界消失，可据此推断外核是液态的。",
+    "trap_comparison": [
+      {
+        "trap": "横波消失说明整个地核都是液体",
+        "correct": "横波无法穿过液态外核，这条证据直接指向外核。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 320 146\"><title>进入液态外核 → 横波无法继续传播 → 判定核幔边界</title><g fill=\"#eff6ff\" stroke=\"#93c5fd\"><rect x=\"5\" y=\"5\" width=\"310\" height=\"30\" rx=\"5\"/><rect x=\"5\" y=\"58\" width=\"310\" height=\"30\" rx=\"5\"/><rect x=\"5\" y=\"111\" width=\"310\" height=\"30\" rx=\"5\"/></g><path d=\"M160 36V56M155 51L160 56L165 51M160 89V109M155 104L160 109L165 104\" fill=\"none\" stroke=\"#2563eb\" stroke-width=\"2\"/><g fill=\"#172554\" font-size=\"14\" text-anchor=\"middle\"><text x=\"160\" y=\"25\">进入液态外核</text><text x=\"160\" y=\"78\">横波无法继续传播</text><text x=\"160\" y=\"131\">判定核幔边界</text></g></svg>"
+  },
+  {
+    "node_id": "senior_geo_c5_i4",
+    "category": "自然地理因果链",
+    "title": "太阳怎样把近地面空气晒暖",
+    "plain_definition": "太阳先把地面晒热，地面再把能量传给上方的空气。",
+    "textbook_ref": "人教版高中地理必修第一册第34–35页《大气受热过程和大气运动》",
+    "source_url": "https://r1-ndr.ykt.cbern.com.cn/edu_product/esp/assets/e2c5fb9c-9a73-4f1a-8fb5-10b1299c7f5c.pkg/pdf.pdf#page=39",
+    "formula_or_template": "按顺序复述三步。太阳辐射到达地表→地表吸收后增温并发出长波辐射→近地面大气吸收地面长波辐射而增温。",
+    "trap_comparison": [
+      {
+        "trap": "说太阳直接把对流层主要加热",
+        "correct": "太阳是根本能量来源，地面则是近地面大气主要的直接热源。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 320 146\"><title>太阳短波到达地面 → 地面发出长波辐射 → 近地面大气升温</title><g fill=\"#eff6ff\" stroke=\"#93c5fd\"><rect x=\"5\" y=\"5\" width=\"310\" height=\"30\" rx=\"5\"/><rect x=\"5\" y=\"58\" width=\"310\" height=\"30\" rx=\"5\"/><rect x=\"5\" y=\"111\" width=\"310\" height=\"30\" rx=\"5\"/></g><path d=\"M160 36V56M155 51L160 56L165 51M160 89V109M155 104L160 109L165 104\" fill=\"none\" stroke=\"#2563eb\" stroke-width=\"2\"/><g fill=\"#172554\" font-size=\"14\" text-anchor=\"middle\"><text x=\"160\" y=\"25\">太阳短波到达地面</text><text x=\"160\" y=\"78\">地面发出长波辐射</text><text x=\"160\" y=\"131\">近地面大气升温</text></g></svg>"
+  },
+  {
+    "node_id": "senior_geo_c5_i5",
+    "category": "自然地理因果链",
+    "title": "阴天夜晚为何更保暖",
+    "plain_definition": "云像夜里的一层被子，能增强向下的长波辐射，让地面少丢一些热量。",
+    "textbook_ref": "人教版高中地理必修第一册第34–35页《大气受热过程和大气运动》",
+    "source_url": "https://r1-ndr.ykt.cbern.com.cn/edu_product/esp/assets/e2c5fb9c-9a73-4f1a-8fb5-10b1299c7f5c.pkg/pdf.pdf#page=39",
+    "formula_or_template": "白天写云反射部分太阳短波→地面升温较弱。夜晚写云使向地面的长波辐射增加→地面降温较慢。其他条件接近时，阴天昼夜温差通常较小。",
+    "trap_comparison": [
+      {
+        "trap": "白天、夜晚都只写云挡太阳",
+        "correct": "白天比较太阳短波，夜晚比较大气向下长波和地面散热。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 320 146\"><title>夜间云量较多 → 向地面长波增强 → 地面降温较慢</title><g fill=\"#eff6ff\" stroke=\"#93c5fd\"><rect x=\"5\" y=\"5\" width=\"310\" height=\"30\" rx=\"5\"/><rect x=\"5\" y=\"58\" width=\"310\" height=\"30\" rx=\"5\"/><rect x=\"5\" y=\"111\" width=\"310\" height=\"30\" rx=\"5\"/></g><path d=\"M160 36V56M155 51L160 56L165 51M160 89V109M155 104L160 109L165 104\" fill=\"none\" stroke=\"#2563eb\" stroke-width=\"2\"/><g fill=\"#172554\" font-size=\"14\" text-anchor=\"middle\"><text x=\"160\" y=\"25\">夜间云量较多</text><text x=\"160\" y=\"78\">向地面长波增强</text><text x=\"160\" y=\"131\">地面降温较慢</text></g></svg>"
+  },
+  {
+    "node_id": "senior_geo_c5_i6",
+    "category": "自然地理因果链",
+    "title": "海陆风的昼夜换向",
+    "plain_definition": "海水升温降温都慢一些，因此海边近地面的风在白天和夜里常会换方向。",
+    "textbook_ref": "人教版高中地理必修第一册第36–38页《大气受热过程和大气运动》",
+    "source_url": "https://r1-ndr.ykt.cbern.com.cn/edu_product/esp/assets/e2c5fb9c-9a73-4f1a-8fb5-10b1299c7f5c.pkg/pdf.pdf#page=41",
+    "formula_or_template": "白天陆暖海凉→陆面空气上升，海面空气下沉→近地面陆低海高→吹海风。夜里陆地冷得快，局地气压关系反转，近地面吹陆风。",
+    "trap_comparison": [
+      {
+        "trap": "说热的地方上空和地面都是低压",
+        "correct": "比较同一高度，热侧一般近地面为相对低压，高空为相对高压。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 320 146\"><title>白天陆地升温更快 → 陆面上升成相对低压 → 近地面风由海吹向陆</title><g fill=\"#eff6ff\" stroke=\"#93c5fd\"><rect x=\"5\" y=\"5\" width=\"310\" height=\"30\" rx=\"5\"/><rect x=\"5\" y=\"58\" width=\"310\" height=\"30\" rx=\"5\"/><rect x=\"5\" y=\"111\" width=\"310\" height=\"30\" rx=\"5\"/></g><path d=\"M160 36V56M155 51L160 56L165 51M160 89V109M155 104L160 109L165 104\" fill=\"none\" stroke=\"#2563eb\" stroke-width=\"2\"/><g fill=\"#172554\" font-size=\"14\" text-anchor=\"middle\"><text x=\"160\" y=\"25\">白天陆地升温更快</text><text x=\"160\" y=\"78\">陆面上升成相对低压</text><text x=\"160\" y=\"131\">近地面风由海吹向陆</text></g></svg>"
+  },
+  {
+    "node_id": "senior_geo_c5_i7",
+    "category": "自然地理因果链",
+    "title": "等压线怎样判断风力和风向",
+    "plain_definition": "等压线像气压的等高线。挤得越紧，同样距离内气压差通常越大。",
+    "textbook_ref": "人教版高中地理必修第一册第38–40页《大气受热过程和大气运动》",
+    "source_url": "https://r1-ndr.ykt.cbern.com.cn/edu_product/esp/assets/e2c5fb9c-9a73-4f1a-8fb5-10b1299c7f5c.pkg/pdf.pdf#page=43",
+    "formula_or_template": "同图先比等压线疏密，再在该点作垂线由高压指向低压，最后加偏转。近地面风斜穿等压线，北半球向右偏、南半球向左偏。",
+    "trap_comparison": [
+      {
+        "trap": "只凭两根线的距离跨图比风大",
+        "correct": "跨图须先统一比例尺和相邻等压线的气压差，还要考虑摩擦等条件。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 320 146\"><title>等压线相对密集 → 水平气压梯度较大 → 其他条件相近风较强</title><g fill=\"#eff6ff\" stroke=\"#93c5fd\"><rect x=\"5\" y=\"5\" width=\"310\" height=\"30\" rx=\"5\"/><rect x=\"5\" y=\"58\" width=\"310\" height=\"30\" rx=\"5\"/><rect x=\"5\" y=\"111\" width=\"310\" height=\"30\" rx=\"5\"/></g><path d=\"M160 36V56M155 51L160 56L165 51M160 89V109M155 104L160 109L165 104\" fill=\"none\" stroke=\"#2563eb\" stroke-width=\"2\"/><g fill=\"#172554\" font-size=\"14\" text-anchor=\"middle\"><text x=\"160\" y=\"25\">等压线相对密集</text><text x=\"160\" y=\"78\">水平气压梯度较大</text><text x=\"160\" y=\"131\">其他条件相近风较强</text></g></svg>"
+  },
+  {
+    "node_id": "senior_geo_c5_i3",
+    "category": "自然地理因果链",
+    "title": "逆温为何容易积住污染",
+    "plain_definition": "有时近地面比上面冷，就像给低层空气扣了个盖子，污染物更难往上散。",
+    "textbook_ref": "人教版高中地理必修第一册第29–31页《大气的组成和垂直分层》",
+    "source_url": "https://r1-ndr.ykt.cbern.com.cn/edu_product/esp/assets/e2c5fb9c-9a73-4f1a-8fb5-10b1299c7f5c.pkg/pdf.pdf#page=34",
+    "formula_or_template": "晴朗微风的夜间，地面辐射降温快→贴地空气更冷→一定高度内气温随高度升高→对流减弱，污染物易积在近地面。",
+    "trap_comparison": [
+      {
+        "trap": "看到气温随高度下降就判逆温",
+        "correct": "逆温在指定高度层内随高度上升而增温，需读清温度和高度两个坐标轴。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 320 146\"><title>夜间地面辐射降温 → 近地面气温更低 → 垂直扩散受抑</title><g fill=\"#eff6ff\" stroke=\"#93c5fd\"><rect x=\"5\" y=\"5\" width=\"310\" height=\"30\" rx=\"5\"/><rect x=\"5\" y=\"58\" width=\"310\" height=\"30\" rx=\"5\"/><rect x=\"5\" y=\"111\" width=\"310\" height=\"30\" rx=\"5\"/></g><path d=\"M160 36V56M155 51L160 56L165 51M160 89V109M155 104L160 109L165 104\" fill=\"none\" stroke=\"#2563eb\" stroke-width=\"2\"/><g fill=\"#172554\" font-size=\"14\" text-anchor=\"middle\"><text x=\"160\" y=\"25\">夜间地面辐射降温</text><text x=\"160\" y=\"78\">近地面气温更低</text><text x=\"160\" y=\"131\">垂直扩散受抑</text></g></svg>"
+  },
+  {
+    "node_id": "senior_geo_c6_i1",
+    "category": "自然地理因果链",
+    "title": "海陆间水循环怎样闭合",
+    "plain_definition": "海水蒸发后飘到陆地，下成雨雪，最终经地表或地下径流回到海里。",
+    "textbook_ref": "人教版高中地理必修第一册第46–49页《水循环》",
+    "source_url": "https://r1-ndr.ykt.cbern.com.cn/edu_product/esp/assets/e2c5fb9c-9a73-4f1a-8fb5-10b1299c7f5c.pkg/pdf.pdf#page=51",
+    "formula_or_template": "画海面蒸发→水汽输送到陆地→陆地降水→陆地径流入海。其中降水可先下渗，再汇入地下径流，也可直接形成地表径流。",
+    "trap_comparison": [
+      {
+        "trap": "把水汽输送当成海水本身流动",
+        "correct": "水汽随大气移动，地表与地下径流则是液态水在地表或地下流动。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 320 146\"><title>海水蒸发 → 水汽输送到陆地 → 降水后径流入海</title><g fill=\"#eff6ff\" stroke=\"#93c5fd\"><rect x=\"5\" y=\"5\" width=\"310\" height=\"30\" rx=\"5\"/><rect x=\"5\" y=\"58\" width=\"310\" height=\"30\" rx=\"5\"/><rect x=\"5\" y=\"111\" width=\"310\" height=\"30\" rx=\"5\"/></g><path d=\"M160 36V56M155 51L160 56L165 51M160 89V109M155 104L160 109L165 104\" fill=\"none\" stroke=\"#2563eb\" stroke-width=\"2\"/><g fill=\"#172554\" font-size=\"14\" text-anchor=\"middle\"><text x=\"160\" y=\"25\">海水蒸发</text><text x=\"160\" y=\"78\">水汽输送到陆地</text><text x=\"160\" y=\"131\">降水后径流入海</text></g></svg>"
+  },
+  {
+    "node_id": "senior_geo_c6_i3",
+    "category": "自然地理因果链",
+    "title": "城市硬化为何推高洪峰",
+    "plain_definition": "水泥路让更多雨水留在地面，短时间冲进河沟的水就多了。",
+    "textbook_ref": "人教版高中地理必修第一册第46–49页《水循环》",
+    "source_url": "https://r1-ndr.ykt.cbern.com.cn/edu_product/esp/assets/e2c5fb9c-9a73-4f1a-8fb5-10b1299c7f5c.pkg/pdf.pdf#page=51",
+    "formula_or_template": "同等降水下，硬化面积扩大→下渗减少→地表径流增多，排水网络若加快汇流，洪峰也可能提前。改用透水铺装、下凹绿地或调蓄设施可以削峰。",
+    "trap_comparison": [
+      {
+        "trap": "把洪峰增大等同于降水量增大",
+        "correct": "洪峰也取决于下渗、调蓄和汇流速度，须结合材料比较。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 320 146\"><title>地表硬化增加 → 下渗与滞蓄减少 → 径流更快集中</title><g fill=\"#eff6ff\" stroke=\"#93c5fd\"><rect x=\"5\" y=\"5\" width=\"310\" height=\"30\" rx=\"5\"/><rect x=\"5\" y=\"58\" width=\"310\" height=\"30\" rx=\"5\"/><rect x=\"5\" y=\"111\" width=\"310\" height=\"30\" rx=\"5\"/></g><path d=\"M160 36V56M155 51L160 56L165 51M160 89V109M155 104L160 109L165 104\" fill=\"none\" stroke=\"#2563eb\" stroke-width=\"2\"/><g fill=\"#172554\" font-size=\"14\" text-anchor=\"middle\"><text x=\"160\" y=\"25\">地表硬化增加</text><text x=\"160\" y=\"78\">下渗与滞蓄减少</text><text x=\"160\" y=\"131\">径流更快集中</text></g></svg>"
+  },
+  {
+    "node_id": "senior_geo_c6_i7",
+    "category": "自然地理因果链",
+    "title": "海水盐度看水怎么进出",
+    "plain_definition": "盐分变化不大的时候，蒸发带走的淡水多，盐度容易升高。河流注入淡水，盐度容易下降。",
+    "textbook_ref": "人教版高中地理必修第一册第52–54页《海水的性质》",
+    "source_url": "https://r1-ndr.ykt.cbern.com.cn/edu_product/esp/assets/e2c5fb9c-9a73-4f1a-8fb5-10b1299c7f5c.pkg/pdf.pdf#page=57",
+    "formula_or_template": "开阔海域对照蒸发和降水，近岸再查河流、融冰或结冰，狭窄海域补查与外海交换。解释某河口盐度偏低，可写淡水入海使海水稀释。",
+    "trap_comparison": [
+      {
+        "trap": "一看纬度低就断定盐度最高",
+        "correct": "低纬降水可很充足，局地盐度要看蒸发、降水、径流和海水交换。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 320 146\"><title>河口淡水注入 → 海水被稀释 → 近岸盐度降低</title><g fill=\"#eff6ff\" stroke=\"#93c5fd\"><rect x=\"5\" y=\"5\" width=\"310\" height=\"30\" rx=\"5\"/><rect x=\"5\" y=\"58\" width=\"310\" height=\"30\" rx=\"5\"/><rect x=\"5\" y=\"111\" width=\"310\" height=\"30\" rx=\"5\"/></g><path d=\"M160 36V56M155 51L160 56L165 51M160 89V109M155 104L160 109L165 104\" fill=\"none\" stroke=\"#2563eb\" stroke-width=\"2\"/><g fill=\"#172554\" font-size=\"14\" text-anchor=\"middle\"><text x=\"160\" y=\"25\">河口淡水注入</text><text x=\"160\" y=\"78\">海水被稀释</text><text x=\"160\" y=\"131\">近岸盐度降低</text></g></svg>"
+  },
+  {
+    "node_id": "senior_geo_c6_i14",
+    "category": "自然地理因果链",
+    "title": "喇叭口为何能放大潮浪",
+    "plain_definition": "海潮往逐渐变窄的河口推进，加上浅滩影响，可能形成很陡的潮头。",
+    "textbook_ref": "人教版高中地理必修第一册第59–61页《海水的运动》",
+    "source_url": "https://r1-ndr.ykt.cbern.com.cn/edu_product/esp/assets/e2c5fb9c-9a73-4f1a-8fb5-10b1299c7f5c.pkg/pdf.pdf#page=64",
+    "formula_or_template": "先写天体引潮力使海面周期涨落。再写外宽内窄的河口使潮水集中、河底变浅使潮流受阻，水量叠积推动潮头增高。节律、来水或风向须有材料才写。",
+    "trap_comparison": [
+      {
+        "trap": "把河口大潮全归因于风力",
+        "correct": "普通风浪主要由风产生，河口涌潮还要解释天文潮和河口地形。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 320 146\"><title>潮水由外海进入 → 河口收窄且变浅 → 水体拥挤潮头抬升</title><g fill=\"#eff6ff\" stroke=\"#93c5fd\"><rect x=\"5\" y=\"5\" width=\"310\" height=\"30\" rx=\"5\"/><rect x=\"5\" y=\"58\" width=\"310\" height=\"30\" rx=\"5\"/><rect x=\"5\" y=\"111\" width=\"310\" height=\"30\" rx=\"5\"/></g><path d=\"M160 36V56M155 51L160 56L165 51M160 89V109M155 104L160 109L165 104\" fill=\"none\" stroke=\"#2563eb\" stroke-width=\"2\"/><g fill=\"#172554\" font-size=\"14\" text-anchor=\"middle\"><text x=\"160\" y=\"25\">潮水由外海进入</text><text x=\"160\" y=\"78\">河口收窄且变浅</text><text x=\"160\" y=\"131\">水体拥挤潮头抬升</text></g></svg>"
+  },
+  {
+    "node_id": "senior_geo_c7_i1",
+    "category": "自然地理因果链",
+    "title": "喀斯特里的溶洞和钟乳石",
+    "plain_definition": "含二氧化碳的水能慢慢溶掉石灰岩。到了洞顶等处，水里的物质又可能沉出来。",
+    "textbook_ref": "人教版高中地理必修第一册第66–67页《常见地貌类型》",
+    "source_url": "https://r1-ndr.ykt.cbern.com.cn/edu_product/esp/assets/e2c5fb9c-9a73-4f1a-8fb5-10b1299c7f5c.pkg/pdf.pdf#page=71",
+    "formula_or_template": "露出地表或地下裂隙中的碳酸盐岩遇含二氧化碳的水→沿裂隙溶蚀→洞穴扩大。含钙滴水流入洞内，条件改变使碳酸钙沉积，可长成钟乳石或石笋。",
+    "trap_comparison": [
+      {
+        "trap": "把溶洞和石笋都判为侵蚀",
+        "correct": "洞穴主要由溶蚀扩大，石笋主要由滴水中的碳酸钙沉积形成。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 320 146\"><title>石灰岩裂隙进水 → 长期溶蚀扩出洞穴 → 洞中滴水沉积石笋</title><g fill=\"#eff6ff\" stroke=\"#93c5fd\"><rect x=\"5\" y=\"5\" width=\"310\" height=\"30\" rx=\"5\"/><rect x=\"5\" y=\"58\" width=\"310\" height=\"30\" rx=\"5\"/><rect x=\"5\" y=\"111\" width=\"310\" height=\"30\" rx=\"5\"/></g><path d=\"M160 36V56M155 51L160 56L165 51M160 89V109M155 104L160 109L165 104\" fill=\"none\" stroke=\"#2563eb\" stroke-width=\"2\"/><g fill=\"#172554\" font-size=\"14\" text-anchor=\"middle\"><text x=\"160\" y=\"25\">石灰岩裂隙进水</text><text x=\"160\" y=\"78\">长期溶蚀扩出洞穴</text><text x=\"160\" y=\"131\">洞中滴水沉积石笋</text></g></svg>"
+  },
+  {
+    "node_id": "senior_geo_c7_i5",
+    "category": "自然地理因果链",
+    "title": "沙丘两坡如何读风向",
+    "plain_definition": "典型新月形沙丘迎风一面较缓，背风一面较陡，沙丘整体会顺主导风向移动。",
+    "textbook_ref": "人教版高中地理必修第一册第70–72页《常见地貌类型》",
+    "source_url": "https://r1-ndr.ykt.cbern.com.cn/edu_product/esp/assets/e2c5fb9c-9a73-4f1a-8fb5-10b1299c7f5c.pkg/pdf.pdf#page=75",
+    "formula_or_template": "风推沙粒爬缓坡→沙粒到脊顶后掉到背风陡坡→迎风面被搬运、背风面堆积→沙丘随风移动。判图前先确认给的是典型新月形沙丘。",
+    "trap_comparison": [
+      {
+        "trap": "把任意沙丘的陡坡都当迎风坡",
+        "correct": "典型新月形沙丘的迎风缓坡利于沙粒被吹上去，陡坡在背风侧。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 320 146\"><title>沙粒沿迎风缓坡上移 → 越过丘顶后滑落 → 背风面堆积</title><g fill=\"#eff6ff\" stroke=\"#93c5fd\"><rect x=\"5\" y=\"5\" width=\"310\" height=\"30\" rx=\"5\"/><rect x=\"5\" y=\"58\" width=\"310\" height=\"30\" rx=\"5\"/><rect x=\"5\" y=\"111\" width=\"310\" height=\"30\" rx=\"5\"/></g><path d=\"M160 36V56M155 51L160 56L165 51M160 89V109M155 104L160 109L165 104\" fill=\"none\" stroke=\"#2563eb\" stroke-width=\"2\"/><g fill=\"#172554\" font-size=\"14\" text-anchor=\"middle\"><text x=\"160\" y=\"25\">沙粒沿迎风缓坡上移</text><text x=\"160\" y=\"78\">越过丘顶后滑落</text><text x=\"160\" y=\"131\">背风面堆积</text></g></svg>"
+  },
+  {
+    "node_id": "senior_geo_c7_i4",
+    "category": "自然地理因果链",
+    "title": "海崖为什么往陆地退",
+    "plain_definition": "浪老打在海崖底部，那里被掏空后，上面的岩石容易塌，崖就一步步后退。",
+    "textbook_ref": "人教版高中地理必修第一册第73–75页《常见地貌类型》",
+    "source_url": "https://r1-ndr.ykt.cbern.com.cn/edu_product/esp/assets/e2c5fb9c-9a73-4f1a-8fb5-10b1299c7f5c.pkg/pdf.pdf#page=78",
+    "formula_or_template": "用海浪冲蚀崖脚→形成海蚀凹槽→上部失稳崩塌→海崖向陆地后退解释。若题问海滩，转而检查泥沙来源与波浪搬运后沉积。",
+    "trap_comparison": [
+      {
+        "trap": "把海蚀平台写成泥沙堆成的滩",
+        "correct": "海蚀平台是海崖后退留下的岩石基面，沙滩则主要由松散泥沙堆积。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 320 146\"><title>海浪冲蚀崖脚 → 凹槽扩大上部失稳 → 崩塌使海崖后退</title><g fill=\"#eff6ff\" stroke=\"#93c5fd\"><rect x=\"5\" y=\"5\" width=\"310\" height=\"30\" rx=\"5\"/><rect x=\"5\" y=\"58\" width=\"310\" height=\"30\" rx=\"5\"/><rect x=\"5\" y=\"111\" width=\"310\" height=\"30\" rx=\"5\"/></g><path d=\"M160 36V56M155 51L160 56L165 51M160 89V109M155 104L160 109L165 104\" fill=\"none\" stroke=\"#2563eb\" stroke-width=\"2\"/><g fill=\"#172554\" font-size=\"14\" text-anchor=\"middle\"><text x=\"160\" y=\"25\">海浪冲蚀崖脚</text><text x=\"160\" y=\"78\">凹槽扩大上部失稳</text><text x=\"160\" y=\"131\">崩塌使海崖后退</text></g></svg>"
+  },
+  {
+    "node_id": "senior_geo_c8_i9",
+    "category": "自然地理因果链",
+    "title": "岩石碎屑怎样慢慢变成土壤",
+    "plain_definition": "岩石碎成土的颗粒之后，还要有生物活动、气候影响和时间，才会逐渐形成土壤。",
+    "textbook_ref": "人教版高中地理必修第一册第90–93页《土壤》",
+    "source_url": "https://r1-ndr.ykt.cbern.com.cn/edu_product/esp/assets/e2c5fb9c-9a73-4f1a-8fb5-10b1299c7f5c.pkg/pdf.pdf#page=95",
+    "formula_or_template": "写母质经风化提供矿物颗粒→生物残体分解形成腐殖质→水热条件影响风化、分解与淋溶→长期形成可辨认的土层。地形还可控制排水和侵蚀。",
+    "trap_comparison": [
+      {
+        "trap": "把岩石碎屑直接叫肥沃土壤",
+        "correct": "判断肥力还要看腐殖质、养分、水气条件及其对植物的支持。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 320 146\"><title>岩石风化为母质 → 生物作用增添有机质 → 水热与时间塑造土层</title><g fill=\"#eff6ff\" stroke=\"#93c5fd\"><rect x=\"5\" y=\"5\" width=\"310\" height=\"30\" rx=\"5\"/><rect x=\"5\" y=\"58\" width=\"310\" height=\"30\" rx=\"5\"/><rect x=\"5\" y=\"111\" width=\"310\" height=\"30\" rx=\"5\"/></g><path d=\"M160 36V56M155 51L160 56L165 51M160 89V109M155 104L160 109L165 104\" fill=\"none\" stroke=\"#2563eb\" stroke-width=\"2\"/><g fill=\"#172554\" font-size=\"14\" text-anchor=\"middle\"><text x=\"160\" y=\"25\">岩石风化为母质</text><text x=\"160\" y=\"78\">生物作用增添有机质</text><text x=\"160\" y=\"131\">水热与时间塑造土层</text></g></svg>"
+  },
+  {
+    "node_id": "senior_geo_c9_i1",
+    "category": "自然地理因果链",
+    "title": "洪涝题分清来水和排水",
+    "plain_definition": "来水来得又急又多，河道和低地又排不出去，就更容易积水成灾。",
+    "textbook_ref": "人教版高中地理必修第一册第100–101页《气象灾害》",
+    "source_url": "https://r1-ndr.ykt.cbern.com.cn/edu_product/esp/assets/e2c5fb9c-9a73-4f1a-8fb5-10b1299c7f5c.pkg/pdf.pdf#page=105",
+    "formula_or_template": "成因拆成输入、汇流、排出三层。强降水增来水，陡坡或不透水地表加快汇流，低洼地形、河道淤积或外河顶托使水难排。最后按暴露的居民或作物写灾情。",
+    "trap_comparison": [
+      {
+        "trap": "暴雨发生就推定灾情严重",
+        "correct": "降雨只是致灾因子，险情还受地势、排水、防护和暴露对象影响。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 320 146\"><title>短时来水增加 → 汇流快而排水慢 → 水位超出承受范围</title><g fill=\"#eff6ff\" stroke=\"#93c5fd\"><rect x=\"5\" y=\"5\" width=\"310\" height=\"30\" rx=\"5\"/><rect x=\"5\" y=\"58\" width=\"310\" height=\"30\" rx=\"5\"/><rect x=\"5\" y=\"111\" width=\"310\" height=\"30\" rx=\"5\"/></g><path d=\"M160 36V56M155 51L160 56L165 51M160 89V109M155 104L160 109L165 104\" fill=\"none\" stroke=\"#2563eb\" stroke-width=\"2\"/><g fill=\"#172554\" font-size=\"14\" text-anchor=\"middle\"><text x=\"160\" y=\"25\">短时来水增加</text><text x=\"160\" y=\"78\">汇流快而排水慢</text><text x=\"160\" y=\"131\">水位超出承受范围</text></g></svg>"
+  },
+  {
+    "node_id": "senior_geo_c9_i8",
+    "category": "自然地理因果链",
+    "title": "滑坡和泥石流怎样区别",
+    "plain_definition": "滑坡像整块山坡下滑。泥石流像混着大量泥沙石块的急流，常顺沟谷冲下去。",
+    "textbook_ref": "人教版高中地理必修第一册第107–109页《地质灾害》",
+    "source_url": "https://r1-ndr.ykt.cbern.com.cn/edu_product/esp/assets/e2c5fb9c-9a73-4f1a-8fb5-10b1299c7f5c.pkg/pdf.pdf#page=112",
+    "formula_or_template": "识别泥石流要找三项条件。坡陡沟深提供势能，岩土破碎或堆积物提供物源，强降水等提供水源。识别滑坡重点找斜坡失稳、滑动面和整体位移。",
+    "trap_comparison": [
+      {
+        "trap": "一见暴雨和陡坡就判断是泥石流",
+        "correct": "还要看松散物源和水流能否在沟谷汇集，并用材料识别运动方式。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 320 146\"><title>沟谷陡且松散物多 → 强降水集成急流 → 挟泥石沿沟下泄</title><g fill=\"#eff6ff\" stroke=\"#93c5fd\"><rect x=\"5\" y=\"5\" width=\"310\" height=\"30\" rx=\"5\"/><rect x=\"5\" y=\"58\" width=\"310\" height=\"30\" rx=\"5\"/><rect x=\"5\" y=\"111\" width=\"310\" height=\"30\" rx=\"5\"/></g><path d=\"M160 36V56M155 51L160 56L165 51M160 89V109M155 104L160 109L165 104\" fill=\"none\" stroke=\"#2563eb\" stroke-width=\"2\"/><g fill=\"#172554\" font-size=\"14\" text-anchor=\"middle\"><text x=\"160\" y=\"25\">沟谷陡且松散物多</text><text x=\"160\" y=\"78\">强降水集成急流</text><text x=\"160\" y=\"131\">挟泥石沿沟下泄</text></g></svg>"
+  },
+  {
+    "node_id": "senior_geo_c9_i3",
+    "category": "自然地理因果链",
+    "title": "台风的大风暴雨和风暴潮",
+    "plain_definition": "台风经过时，强气流带来大风，湿空气被抬升带来暴雨，近海还可能异常涨水。",
+    "textbook_ref": "人教版高中地理必修第一册第103–104页《气象灾害》",
+    "source_url": "https://r1-ndr.ykt.cbern.com.cn/edu_product/esp/assets/e2c5fb9c-9a73-4f1a-8fb5-10b1299c7f5c.pkg/pdf.pdf#page=108",
+    "formula_or_template": "题目问致灾机制时分三路作答。强气压梯度→大风。暖湿空气辐合上升→暴雨。向岸强风推水加上低气压的增水效应→风暴潮。灾情再结合沿海低地、河口与人口暴露。",
+    "trap_comparison": [
+      {
+        "trap": "把风暴潮当成每天定时涨落的潮汐",
+        "correct": "风暴潮是风和气压造成的异常海面升降，可能与天文高潮叠加。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 320 146\"><title>向岸强风叠加强低压 → 岸边海水堆积增水 → 低洼沿海淹没风险升高</title><g fill=\"#eff6ff\" stroke=\"#93c5fd\"><rect x=\"5\" y=\"5\" width=\"310\" height=\"30\" rx=\"5\"/><rect x=\"5\" y=\"58\" width=\"310\" height=\"30\" rx=\"5\"/><rect x=\"5\" y=\"111\" width=\"310\" height=\"30\" rx=\"5\"/></g><path d=\"M160 36V56M155 51L160 56L165 51M160 89V109M155 104L160 109L165 104\" fill=\"none\" stroke=\"#2563eb\" stroke-width=\"2\"/><g fill=\"#172554\" font-size=\"14\" text-anchor=\"middle\"><text x=\"160\" y=\"25\">向岸强风叠加强低压</text><text x=\"160\" y=\"78\">岸边海水堆积增水</text><text x=\"160\" y=\"131\">低洼沿海淹没风险升高</text></g></svg>"
+  },
+  {
+    "node_id": "senior_geo_c15_i3",
+    "category": "自然地理因果链",
+    "title": "黄赤交角让直射点南北移动",
+    "plain_definition": "地球倾斜着地轴绕太阳转，太阳在地面正上方的位置，一年里会在南北回归线之间往返。",
+    "textbook_ref": "人教版高中地理选择性必修1《自然地理基础》第4–5页《地球的自转和公转》",
+    "source_url": "https://r1-ndr.ykt.cbern.com.cn/edu_product/esp/assets/373d48bd-c1b4-4edd-b148-628713692ba3.pkg/pdf.pdf#page=9",
+    "formula_or_template": "先画赤道面和黄道面夹角约23°26′，再标春分赤道、夏至北回归线、秋分赤道、冬至南回归线。答变化时说清所在半球和移动方向。",
+    "trap_comparison": [
+      {
+        "trap": "把直射点所在半球当作移动方向",
+        "correct": "例如北半球夏至到秋分，直射点仍在北半球时也在向南移动。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 320 146\"><title>地轴倾斜并绕日公转 → 太阳直射点南北往返 → 各地昼长与太阳高度随季节变</title><g fill=\"#eff6ff\" stroke=\"#93c5fd\"><rect x=\"5\" y=\"5\" width=\"310\" height=\"30\" rx=\"5\"/><rect x=\"5\" y=\"58\" width=\"310\" height=\"30\" rx=\"5\"/><rect x=\"5\" y=\"111\" width=\"310\" height=\"30\" rx=\"5\"/></g><path d=\"M160 36V56M155 51L160 56L165 51M160 89V109M155 104L160 109L165 104\" fill=\"none\" stroke=\"#2563eb\" stroke-width=\"2\"/><g fill=\"#172554\" font-size=\"14\" text-anchor=\"middle\"><text x=\"160\" y=\"25\">地轴倾斜并绕日公转</text><text x=\"160\" y=\"78\">太阳直射点南北往返</text><text x=\"160\" y=\"131\">各地昼长与太阳高度随季节变</text></g></svg>"
+  },
+  {
+    "node_id": "senior_geo_c15_i9",
+    "category": "自然地理因果链",
+    "title": "直射点如何决定哪里白天更长",
+    "plain_definition": "太阳直射在哪个半球，哪个半球多数地方当天的白天就比夜晚长。",
+    "textbook_ref": "人教版高中地理选择性必修1《自然地理基础》第10–11页《地球运动的地理意义》",
+    "source_url": "https://r1-ndr.ykt.cbern.com.cn/edu_product/esp/assets/373d48bd-c1b4-4edd-b148-628713692ba3.pkg/pdf.pdf#page=15",
+    "formula_or_template": "先定直射点纬度，再定昼长分布。夏至直射北回归线，北半球除极昼地区外通常越往北白天越长。用昼弧度数÷15°求昼长小时数。",
+    "trap_comparison": [
+      {
+        "trap": "说太阳直射北半球时北半球昼长每天都增加",
+        "correct": "昼长大于12小时与昼长正在增加是两回事，还须判断直射点向北或向南。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 320 146\"><title>直射点在北半球 → 北半球多数地点昼弧更长 → 昼长多大于12小时</title><g fill=\"#eff6ff\" stroke=\"#93c5fd\"><rect x=\"5\" y=\"5\" width=\"310\" height=\"30\" rx=\"5\"/><rect x=\"5\" y=\"58\" width=\"310\" height=\"30\" rx=\"5\"/><rect x=\"5\" y=\"111\" width=\"310\" height=\"30\" rx=\"5\"/></g><path d=\"M160 36V56M155 51L160 56L165 51M160 89V109M155 104L160 109L165 104\" fill=\"none\" stroke=\"#2563eb\" stroke-width=\"2\"/><g fill=\"#172554\" font-size=\"14\" text-anchor=\"middle\"><text x=\"160\" y=\"25\">直射点在北半球</text><text x=\"160\" y=\"78\">北半球多数地点昼弧更长</text><text x=\"160\" y=\"131\">昼长多大于12小时</text></g></svg>"
+  },
+  {
+    "node_id": "senior_geo_c15_i10",
+    "category": "自然地理因果链",
+    "title": "正午太阳高度用纬度差算",
+    "plain_definition": "正午太阳有多高，可以先找太阳直射在哪条纬线，再看自己离那条线有多远。",
+    "textbook_ref": "人教版高中地理选择性必修1《自然地理基础》第11–12页《地球运动的地理意义》",
+    "source_url": "https://r1-ndr.ykt.cbern.com.cn/edu_product/esp/assets/373d48bd-c1b4-4edd-b148-628713692ba3.pkg/pdf.pdf#page=16",
+    "formula_or_template": "正午太阳高度＝90°－当地与直射点的纬度差。南北纬取带符号数后作差再取绝对值。如30°N与20°S相差50°，正午太阳高度为40°。",
+    "trap_comparison": [
+      {
+        "trap": "异半球时把30°和20°直接相减",
+        "correct": "一北一南应把两地纬度绝对值相加。计算值小于0°，当地正午太阳仍在地平线以下。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 320 146\"><title>找当地和直射点纬度 → 算两地纬度差 → 90°减去纬度差</title><g fill=\"#eff6ff\" stroke=\"#93c5fd\"><rect x=\"5\" y=\"5\" width=\"310\" height=\"30\" rx=\"5\"/><rect x=\"5\" y=\"58\" width=\"310\" height=\"30\" rx=\"5\"/><rect x=\"5\" y=\"111\" width=\"310\" height=\"30\" rx=\"5\"/></g><path d=\"M160 36V56M155 51L160 56L165 51M160 89V109M155 104L160 109L165 104\" fill=\"none\" stroke=\"#2563eb\" stroke-width=\"2\"/><g fill=\"#172554\" font-size=\"14\" text-anchor=\"middle\"><text x=\"160\" y=\"25\">找当地和直射点纬度</text><text x=\"160\" y=\"78\">算两地纬度差</text><text x=\"160\" y=\"131\">90°减去纬度差</text></g></svg>"
+  },
+  {
+    "node_id": "senior_geo_c16_i3",
+    "category": "自然地理因果链",
+    "title": "三大类岩石如何互相转化",
+    "plain_definition": "岩浆冷了会成岩石，碎屑压实胶结也能成岩石，旧岩石在高温高压下还会变样。",
+    "textbook_ref": "人教版高中地理选择性必修1《自然地理基础》第23–25页《塑造地表形态的力量》",
+    "source_url": "https://r1-ndr.ykt.cbern.com.cn/edu_product/esp/assets/373d48bd-c1b4-4edd-b148-628713692ba3.pkg/pdf.pdf#page=28",
+    "formula_or_template": "在图中找出箭头代表的过程。岩浆冷却凝固→岩浆岩，沉积物压实胶结→沉积岩，已有岩石发生变质→变质岩，岩石熔融→岩浆。再从确定的节点反推未知节点。",
+    "trap_comparison": [
+      {
+        "trap": "把高温高压变质直接写成岩浆",
+        "correct": "发生变质时岩石主要保持固态，发生熔融才会形成岩浆。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 320 146\"><title>岩浆冷却成岩浆岩 → 风化搬运形成沉积物 → 压实胶结成沉积岩</title><g fill=\"#eff6ff\" stroke=\"#93c5fd\"><rect x=\"5\" y=\"5\" width=\"310\" height=\"30\" rx=\"5\"/><rect x=\"5\" y=\"58\" width=\"310\" height=\"30\" rx=\"5\"/><rect x=\"5\" y=\"111\" width=\"310\" height=\"30\" rx=\"5\"/></g><path d=\"M160 36V56M155 51L160 56L165 51M160 89V109M155 104L160 109L165 104\" fill=\"none\" stroke=\"#2563eb\" stroke-width=\"2\"/><g fill=\"#172554\" font-size=\"14\" text-anchor=\"middle\"><text x=\"160\" y=\"25\">岩浆冷却成岩浆岩</text><text x=\"160\" y=\"78\">风化搬运形成沉积物</text><text x=\"160\" y=\"131\">压实胶结成沉积岩</text></g></svg>"
+  },
+  {
+    "node_id": "senior_geo_c16_i8",
+    "category": "自然地理因果链",
+    "title": "板块汇聚为何能造山造岛",
+    "plain_definition": "板块相向移动时，岩层可能被挤高，也可能有一块板块俯冲到另一块下边。",
+    "textbook_ref": "人教版高中地理选择性必修1《自然地理基础》第28–31页《构造地貌的形成》",
+    "source_url": "https://r1-ndr.ykt.cbern.com.cn/edu_product/esp/assets/373d48bd-c1b4-4edd-b148-628713692ba3.pkg/pdf.pdf#page=33",
+    "formula_or_template": "先读边界箭头。大陆与大陆相撞→挤压增厚、抬升成山。大洋板块向另一板块下俯冲→边界形成海沟，上覆板块一侧可形成火山弧。",
+    "trap_comparison": [
+      {
+        "trap": "一见海沟就写两板块分离",
+        "correct": "海沟常在俯冲的汇聚边界形成，张裂边界常对应洋中脊或大陆裂谷。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 320 146\"><title>大洋板块向下俯冲 → 俯冲板块上方可形成岩浆 → 岩浆上升可形成火山弧</title><g fill=\"#eff6ff\" stroke=\"#93c5fd\"><rect x=\"5\" y=\"5\" width=\"310\" height=\"30\" rx=\"5\"/><rect x=\"5\" y=\"58\" width=\"310\" height=\"30\" rx=\"5\"/><rect x=\"5\" y=\"111\" width=\"310\" height=\"30\" rx=\"5\"/></g><path d=\"M160 36V56M155 51L160 56L165 51M160 89V109M155 104L160 109L165 104\" fill=\"none\" stroke=\"#2563eb\" stroke-width=\"2\"/><g fill=\"#172554\" font-size=\"14\" text-anchor=\"middle\"><text x=\"160\" y=\"25\">大洋板块向下俯冲</text><text x=\"160\" y=\"78\">俯冲板块上方可形成岩浆</text><text x=\"160\" y=\"131\">岩浆上升可形成火山弧</text></g></svg>"
+  },
+  {
+    "node_id": "senior_geo_c16_i15",
+    "category": "自然地理因果链",
+    "title": "出山口为何堆出冲积扇",
+    "plain_definition": "河水出了山口，地面变缓，水流向外铺开，原先带得动的砂石就逐渐落下。",
+    "textbook_ref": "人教版高中地理选择性必修1《自然地理基础》第35–37页《河流地貌的发育》",
+    "source_url": "https://r1-ndr.ykt.cbern.com.cn/edu_product/esp/assets/373d48bd-c1b4-4edd-b148-628713692ba3.pkg/pdf.pdf#page=40",
+    "formula_or_template": "山沟来水携带泥沙→出山口后坡度变小、径流扩散→流速与搬运能力减弱→沉积形成扇形。近山口多粗颗粒，向扇缘一般变细。",
+    "trap_comparison": [
+      {
+        "trap": "把冲积扇和三角洲混在一起",
+        "correct": "冲积扇典型位置是出山口，三角洲典型位置是河流入海或入湖处。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 320 146\"><title>河流流出山口 → 坡缓扩散搬运能力下降 → 砂石堆成冲积扇</title><g fill=\"#eff6ff\" stroke=\"#93c5fd\"><rect x=\"5\" y=\"5\" width=\"310\" height=\"30\" rx=\"5\"/><rect x=\"5\" y=\"58\" width=\"310\" height=\"30\" rx=\"5\"/><rect x=\"5\" y=\"111\" width=\"310\" height=\"30\" rx=\"5\"/></g><path d=\"M160 36V56M155 51L160 56L165 51M160 89V109M155 104L160 109L165 104\" fill=\"none\" stroke=\"#2563eb\" stroke-width=\"2\"/><g fill=\"#172554\" font-size=\"14\" text-anchor=\"middle\"><text x=\"160\" y=\"25\">河流流出山口</text><text x=\"160\" y=\"78\">坡缓扩散搬运能力下降</text><text x=\"160\" y=\"131\">砂石堆成冲积扇</text></g></svg>"
+  },
+  {
+    "node_id": "senior_geo_c17_i3",
+    "category": "自然地理因果链",
+    "title": "冷锋暖锋都找谁在主动前进",
+    "plain_definition": "冷空气往前推叫冷锋，暖空气往前推叫暖锋，两种情况都能让暖空气往上升。",
+    "textbook_ref": "人教版高中地理选择性必修1《自然地理基础》第42–45页《常见天气系统》",
+    "source_url": "https://r1-ndr.ykt.cbern.com.cn/edu_product/esp/assets/373d48bd-c1b4-4edd-b148-628713692ba3.pkg/pdf.pdf#page=47",
+    "formula_or_template": "看冷暖气团移动箭头→认主动前进的一侧→判断过境天气。冷锋常见降温、增压并可伴雨雪，暖锋常见升温且可有较持续的锋面降水。",
+    "trap_comparison": [
+      {
+        "trap": "把降水只看成暖锋标志",
+        "correct": "两种锋都可能降水。冷锋降水多在锋后或锋线附近，暖锋降水多在锋前。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 320 146\"><title>冷气团向暖气团推进 → 迫使暖空气上升冷却 → 可出现云雨和降温</title><g fill=\"#eff6ff\" stroke=\"#93c5fd\"><rect x=\"5\" y=\"5\" width=\"310\" height=\"30\" rx=\"5\"/><rect x=\"5\" y=\"58\" width=\"310\" height=\"30\" rx=\"5\"/><rect x=\"5\" y=\"111\" width=\"310\" height=\"30\" rx=\"5\"/></g><path d=\"M160 36V56M155 51L160 56L165 51M160 89V109M155 104L160 109L165 104\" fill=\"none\" stroke=\"#2563eb\" stroke-width=\"2\"/><g fill=\"#172554\" font-size=\"14\" text-anchor=\"middle\"><text x=\"160\" y=\"25\">冷气团向暖气团推进</text><text x=\"160\" y=\"78\">迫使暖空气上升冷却</text><text x=\"160\" y=\"131\">可出现云雨和降温</text></g></svg>"
+  },
+  {
+    "node_id": "senior_geo_c17_i10",
+    "category": "自然地理因果链",
+    "title": "地中海气候为何夏干冬雨",
+    "plain_definition": "夏季下沉气流多，少下雨。冬季西风从海上带来水汽，雨就多起来。",
+    "textbook_ref": "人教版高中地理选择性必修1《自然地理基础》第54–57页《气压带和风带对气候的影响》",
+    "source_url": "https://r1-ndr.ykt.cbern.com.cn/edu_product/esp/assets/373d48bd-c1b4-4edd-b148-628713692ba3.pkg/pdf.pdf#page=59",
+    "formula_or_template": "先落位南北纬约30°至40°的大陆西岸。夏季副热带高压控制→气流下沉→降水少。冬季西风带控制→海上水汽输入并在合适条件下抬升→降水多。",
+    "trap_comparison": [
+      {
+        "trap": "见冬天多雨就判全年多雨的温带海洋性气候",
+        "correct": "用整年的气温和降水曲线判断，地中海气候的高温季和多雨季错开。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 320 146\"><title>夏季副热带高压控制 → 下沉气流抑制云雨 → 夏季降水少</title><g fill=\"#eff6ff\" stroke=\"#93c5fd\"><rect x=\"5\" y=\"5\" width=\"310\" height=\"30\" rx=\"5\"/><rect x=\"5\" y=\"58\" width=\"310\" height=\"30\" rx=\"5\"/><rect x=\"5\" y=\"111\" width=\"310\" height=\"30\" rx=\"5\"/></g><path d=\"M160 36V56M155 51L160 56L165 51M160 89V109M155 104L160 109L165 104\" fill=\"none\" stroke=\"#2563eb\" stroke-width=\"2\"/><g fill=\"#172554\" font-size=\"14\" text-anchor=\"middle\"><text x=\"160\" y=\"25\">夏季副热带高压控制</text><text x=\"160\" y=\"78\">下沉气流抑制云雨</text><text x=\"160\" y=\"131\">夏季降水少</text></g></svg>"
+  },
+  {
+    "node_id": "senior_geo_c18_i3",
+    "category": "自然地理因果链",
+    "title": "河流补给用涨水月份反推",
+    "plain_definition": "河水能从雨雪、冰雪融水、湖泊和地下水等来源得到补充，涨水时间能提供线索。",
+    "textbook_ref": "人教版高中地理选择性必修1《自然地理基础》第64–67页《陆地水体及其相互关系》",
+    "source_url": "https://r1-ndr.ykt.cbern.com.cn/edu_product/esp/assets/373d48bd-c1b4-4edd-b148-628713692ba3.pkg/pdf.pdf#page=69",
+    "formula_or_template": "先比流量峰值和雨量、气温的时间关系。暖季与雨峰同现偏向雨水补给，春季升温后增水可联想到季节性积雪融水，夏季高温期高山冰川融水通常增加。",
+    "trap_comparison": [
+      {
+        "trap": "把春汛和夏汛都笼统写成冰川融水",
+        "correct": "区分季节性积雪与高山冰川，并通过海拔、温度和降水图进一步核实。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 320 146\"><title>春季气温回升 → 季节性积雪融化 → 可能出现春汛</title><g fill=\"#eff6ff\" stroke=\"#93c5fd\"><rect x=\"5\" y=\"5\" width=\"310\" height=\"30\" rx=\"5\"/><rect x=\"5\" y=\"58\" width=\"310\" height=\"30\" rx=\"5\"/><rect x=\"5\" y=\"111\" width=\"310\" height=\"30\" rx=\"5\"/></g><path d=\"M160 36V56M155 51L160 56L165 51M160 89V109M155 104L160 109L165 104\" fill=\"none\" stroke=\"#2563eb\" stroke-width=\"2\"/><g fill=\"#172554\" font-size=\"14\" text-anchor=\"middle\"><text x=\"160\" y=\"25\">春季气温回升</text><text x=\"160\" y=\"78\">季节性积雪融化</text><text x=\"160\" y=\"131\">可能出现春汛</text></g></svg>"
+  },
+  {
+    "node_id": "senior_geo_c18_i9",
+    "category": "自然地理因果链",
+    "title": "沿岸上升流怎样养出渔场",
+    "plain_definition": "表层海水离岸后，深层海水补上来，也把营养盐带到了有光的水域。",
+    "textbook_ref": "人教版高中地理选择性必修1《自然地理基础》第70–71页《洋流》",
+    "source_url": "https://r1-ndr.ykt.cbern.com.cn/edu_product/esp/assets/373d48bd-c1b4-4edd-b148-628713692ba3.pkg/pdf.pdf#page=75",
+    "formula_or_template": "离岸输运由盛行风和偏转等共同作用形成→深层海水上涌→营养盐供应增加→浮游生物增长，提供鱼类饵料。可用秘鲁沿岸作例子。",
+    "trap_comparison": [
+      {
+        "trap": "把所有大渔场都归因于寒暖流交汇",
+        "correct": "秘鲁沿岸主要看上升流带来营养盐；有的渔场需解释寒暖流交汇或浅海陆架条件。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 320 146\"><title>表层海水被输离岸 → 富含营养盐的深水上涌 → 浮游生物增多</title><g fill=\"#eff6ff\" stroke=\"#93c5fd\"><rect x=\"5\" y=\"5\" width=\"310\" height=\"30\" rx=\"5\"/><rect x=\"5\" y=\"58\" width=\"310\" height=\"30\" rx=\"5\"/><rect x=\"5\" y=\"111\" width=\"310\" height=\"30\" rx=\"5\"/></g><path d=\"M160 36V56M155 51L160 56L165 51M160 89V109M155 104L160 109L165 104\" fill=\"none\" stroke=\"#2563eb\" stroke-width=\"2\"/><g fill=\"#172554\" font-size=\"14\" text-anchor=\"middle\"><text x=\"160\" y=\"25\">表层海水被输离岸</text><text x=\"160\" y=\"78\">富含营养盐的深水上涌</text><text x=\"160\" y=\"131\">浮游生物增多</text></g></svg>"
+  },
+  {
+    "node_id": "senior_geo_c18_i12",
+    "category": "自然地理因果链",
+    "title": "厄尔尼诺为何能让东太平洋变暖",
+    "plain_definition": "赤道太平洋的信风偏弱时，东边补上来的冷水少了，中东部海面可能持续偏暖。",
+    "textbook_ref": "人教版高中地理选择性必修1《自然地理基础》第73–76页《海—气相互作用》",
+    "source_url": "https://r1-ndr.ykt.cbern.com.cn/edu_product/esp/assets/373d48bd-c1b4-4edd-b148-628713692ba3.pkg/pdf.pdf#page=78",
+    "formula_or_template": "用东南信风减弱→赤道太平洋西向表层输运及东部冷水上涌减弱→中东部海温偏高→热带降水带往东移动串起来。具体地区影响按材料数据判断。",
+    "trap_comparison": [
+      {
+        "trap": "把一次海温偏高或一次暴雨都叫厄尔尼诺",
+        "correct": "它指赤道太平洋中东部海温持续异常偏高的海气事件，区域天气响应还受其他因素影响。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 320 146\"><title>赤道信风偏弱 → 东部冷水上涌减弱 → 中东太平洋海温偏高</title><g fill=\"#eff6ff\" stroke=\"#93c5fd\"><rect x=\"5\" y=\"5\" width=\"310\" height=\"30\" rx=\"5\"/><rect x=\"5\" y=\"58\" width=\"310\" height=\"30\" rx=\"5\"/><rect x=\"5\" y=\"111\" width=\"310\" height=\"30\" rx=\"5\"/></g><path d=\"M160 36V56M155 51L160 56L165 51M160 89V109M155 104L160 109L165 104\" fill=\"none\" stroke=\"#2563eb\" stroke-width=\"2\"/><g fill=\"#172554\" font-size=\"14\" text-anchor=\"middle\"><text x=\"160\" y=\"25\">赤道信风偏弱</text><text x=\"160\" y=\"78\">东部冷水上涌减弱</text><text x=\"160\" y=\"131\">中东太平洋海温偏高</text></g></svg>"
+  },
+  {
+    "node_id": "senior_geo_c19_i3",
+    "category": "自然地理因果链",
+    "title": "植被变化如何传给河流和土壤",
+    "plain_definition": "砍掉山坡上的树，地表少了挡雨和固土的保护，泥水会更容易冲进河里。",
+    "textbook_ref": "人教版高中地理选择性必修1《自然地理基础》第80–85页《自然环境的整体性》",
+    "source_url": "https://r1-ndr.ykt.cbern.com.cn/edu_product/esp/assets/373d48bd-c1b4-4edd-b148-628713692ba3.pkg/pdf.pdf#page=85",
+    "formula_or_template": "按植被减少→冠层截留及根系固土作用减弱→坡面侵蚀增强→入河泥沙量增多答。若题目追问下游洪涝，补泥沙沉积、河道过水能力等条件。",
+    "trap_comparison": [
+      {
+        "trap": "只写植被是气候的产物，忽略反馈",
+        "correct": "植被受水热条件制约，也能改变局地径流、土壤和小气候。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 320 146\"><title>山坡植被覆盖减少 → 固土减弱且侵蚀增强 → 河流含沙量可上升</title><g fill=\"#eff6ff\" stroke=\"#93c5fd\"><rect x=\"5\" y=\"5\" width=\"310\" height=\"30\" rx=\"5\"/><rect x=\"5\" y=\"58\" width=\"310\" height=\"30\" rx=\"5\"/><rect x=\"5\" y=\"111\" width=\"310\" height=\"30\" rx=\"5\"/></g><path d=\"M160 36V56M155 51L160 56L165 51M160 89V109M155 104L160 109L165 104\" fill=\"none\" stroke=\"#2563eb\" stroke-width=\"2\"/><g fill=\"#172554\" font-size=\"14\" text-anchor=\"middle\"><text x=\"160\" y=\"25\">山坡植被覆盖减少</text><text x=\"160\" y=\"78\">固土减弱且侵蚀增强</text><text x=\"160\" y=\"131\">河流含沙量可上升</text></g></svg>"
+  },
+  {
+    "node_id": "senior_geo_c19_i8",
+    "category": "自然地理因果链",
+    "title": "山地植被为何从山脚到山顶分层",
+    "plain_definition": "山越高通常越冷，水分条件也会变，所以从山脚到山顶会换几次植被类型。",
+    "textbook_ref": "人教版高中地理选择性必修1《自然地理基础》第88–90页《自然环境的地域差异性》",
+    "source_url": "https://r1-ndr.ykt.cbern.com.cn/edu_product/esp/assets/373d48bd-c1b4-4edd-b148-628713692ba3.pkg/pdf.pdf#page=93",
+    "formula_or_template": "先认基带→再比较同山坡水热变化→再找坡向和海拔差。判断雪线高低要同时看消融能量和降雪补给，迎风坡降雪多时雪线可更低。",
+    "trap_comparison": [
+      {
+        "trap": "一见阳坡就断定所有带界和雪线都更高",
+        "correct": "光照、降水、风与地形可共同决定雪线和带界，先作同山同纬对照。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 320 146\"><title>海拔升高 → 气温降低且水分条件变化 → 自然带垂直分层</title><g fill=\"#eff6ff\" stroke=\"#93c5fd\"><rect x=\"5\" y=\"5\" width=\"310\" height=\"30\" rx=\"5\"/><rect x=\"5\" y=\"58\" width=\"310\" height=\"30\" rx=\"5\"/><rect x=\"5\" y=\"111\" width=\"310\" height=\"30\" rx=\"5\"/></g><path d=\"M160 36V56M155 51L160 56L165 51M160 89V109M155 104L160 109L165 104\" fill=\"none\" stroke=\"#2563eb\" stroke-width=\"2\"/><g fill=\"#172554\" font-size=\"14\" text-anchor=\"middle\"><text x=\"160\" y=\"25\">海拔升高</text><text x=\"160\" y=\"78\">气温降低且水分条件变化</text><text x=\"160\" y=\"131\">自然带垂直分层</text></g></svg>"
+  },
+  {
+    "node_id": "senior_geo_c10_i4",
+    "category": "人文区域模板",
+    "title": "人口分布题先圈密区再追原因",
+    "plain_definition": "人口分布题先看现住的人挤在哪里、哪些地方稀，再找地形、气候和机会差异。",
+    "textbook_ref": "人教版高中地理必修第二册第2–7页《人口分布》",
+    "source_url": "https://r1-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/8452d2cf-1a23-4656-84b9-26616cbd2eff.pkg/pdf.pdf#page=7",
+    "formula_or_template": "题问特点时按这个顺序。总体【疏密是否均衡】→密在【地带或节点】、疏在【地带】→用【图例或数据】作证。题问原因时逐点解释。用【自然条件或就业可达性】→【农业、生活或就业优势】→【人口集中】逐点推。",
+    "trap_comparison": [
+      {
+        "trap": "只列气候好、地形好",
+        "correct": "将材料写具体，如河谷地势较平、水源可得，适合耕作和定居。"
+      },
+      {
+        "trap": "把某年人口密度图写成年增长率",
+        "correct": "密度是单位面积人口，增长率要有跨期人口变动数据。"
+      }
+    ]
+  },
+  {
+    "node_id": "senior_geo_c10_i7",
+    "category": "人文区域模板",
+    "title": "用推力、拉力与阻力分析人口迁移",
+    "plain_definition": "人们换到别处长期生活，往往同时考虑原地的难处、新地方的机会和搬迁的成本。",
+    "textbook_ref": "人教版高中地理必修第二册第8–15页《人口迁移》",
+    "source_url": "https://r1-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/8452d2cf-1a23-4656-84b9-26616cbd2eff.pkg/pdf.pdf#page=13",
+    "formula_or_template": "成因按起点推力【岗位少／灾害频发】、终点拉力【岗位多／公共服务较好】、途中条件【交通／政策／搬迁成本】回答。问影响时分迁出地与迁入地，再各看劳动力、公共服务和环境压力。",
+    "trap_comparison": [
+      {
+        "trap": "把旅游、通勤和人口迁移划等号",
+        "correct": "关键看居住地是否长期或永久改变。"
+      },
+      {
+        "trap": "只写迁入地增加就业",
+        "correct": "迁入可补充劳动力，也可能增加就业竞争和住房、交通压力，具体看材料。"
+      }
+    ]
+  },
+  {
+    "node_id": "senior_geo_c11_i5",
+    "category": "人文区域模板",
+    "title": "按活动需求判断城市功能区",
+    "plain_definition": "商店看客流，工厂常看运输和用地，住宅还要看通勤和住得舒不舒服。",
+    "textbook_ref": "人教版高中地理必修第二册第24–30页《乡村和城镇空间结构》",
+    "source_url": "https://r1-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/8452d2cf-1a23-4656-84b9-26616cbd2eff.pkg/pdf.pdf#page=29",
+    "formula_or_template": "先找【土地利用的主体】→看【可达性、地租、用地面积、环境】→按不同活动写收益与成本。若规划工业用地，再检查【主导风向、水流方向与居民区的关系】。",
+    "trap_comparison": [
+      {
+        "trap": "功能区内只能做一种事",
+        "correct": "商业区常混有住宅或公共服务，以主导功能来判。"
+      },
+      {
+        "trap": "说商业地一定在几何中心",
+        "correct": "读重要交通节点、副中心和客流图，商业活动也会沿主干线或在节点集中。"
+      }
+    ]
+  },
+  {
+    "node_id": "senior_geo_c11_i10",
+    "category": "人文区域模板",
+    "title": "给城镇化问题配上具体措施",
+    "plain_definition": "人和产业往城镇集中，若住房、交通和排水跟不上，就会出现拥堵、内涝或服务压力。",
+    "textbook_ref": "人教版高中地理必修第二册第31–40页《城镇化》",
+    "source_url": "https://r1-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/8452d2cf-1a23-4656-84b9-26616cbd2eff.pkg/pdf.pdf#page=36",
+    "formula_or_template": "判水平先算城镇人口占比，判进程再比变化。措施要逐条对上原因。路网和通勤不匹配→完善公共交通。雨水径流集中→增加渗滞蓄。公共服务挤兑→按人口分布配置学校和医疗。",
+    "trap_comparison": [
+      {
+        "trap": "城镇面积增长就是城镇化水平提升",
+        "correct": "常用城镇人口占总人口的比重衡量城镇化水平。"
+      },
+      {
+        "trap": "套用加快发展回答所有城市病",
+        "correct": "先找具体短板，再说明设施或管理如何降低其影响。"
+      }
+    ]
+  },
+  {
+    "node_id": "senior_geo_c12_i6",
+    "category": "人文区域模板",
+    "title": "用作物需求分析农业区位",
+    "plain_definition": "先问作物需要什么，再看当地有没有合适的热量、水、土地，还有没有办法卖出去。",
+    "textbook_ref": "人教版高中地理必修第二册第54–62页《农业区位因素及其变化》",
+    "source_url": "https://r1-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/8452d2cf-1a23-4656-84b9-26616cbd2eff.pkg/pdf.pdf#page=59",
+    "formula_or_template": "按【作物或畜种需求】→【材料条件】→【对产量、品质或收益的作用】。逐项选气候、地形、水源、土壤、市场和运输。若题问变化，写明冷链、品种或设施使原限制如何减弱。",
+    "trap_comparison": [
+      {
+        "trap": "填气候适宜就当完成原因分析",
+        "correct": "用题图具体说明如昼夜温差大、光照足，有利于部分果品积累糖分。"
+      },
+      {
+        "trap": "把最优区位误判为只看自然条件",
+        "correct": "鲜活产品还需检视冷链、销售时效、市场规模与成本。"
+      }
+    ]
+  },
+  {
+    "node_id": "senior_geo_c12_i11",
+    "category": "人文区域模板",
+    "title": "工业区位题看主要成本和协作条件",
+    "plain_definition": "工厂选址会算谁离得近、运输贵不贵、工人够不够、配套顺不顺。",
+    "textbook_ref": "人教版高中地理必修第二册第63–70页《工业区位因素及其变化》",
+    "source_url": "https://r1-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/8452d2cf-1a23-4656-84b9-26616cbd2eff.pkg/pdf.pdf#page=68",
+    "formula_or_template": "先找产品和生产过程，看哪些支出最敏感。原料易腐或投入重→近产地。产品不便远运→近市场。依赖协作→看园区配套与物流。补查水能、技术、环保和政策要求。",
+    "trap_comparison": [
+      {
+        "trap": "见水源地就写水电资源丰富",
+        "correct": "区分生产用水和发电条件，并找水量、水位落差与供电证据。"
+      },
+      {
+        "trap": "只写交通便利，略掉什么在运",
+        "correct": "说明材料中的大宗原料转运、成品配送或通勤具体节省了什么。"
+      }
+    ]
+  },
+  {
+    "node_id": "senior_geo_c12_i18",
+    "category": "人文区域模板",
+    "title": "从客流、可达性和成本判断服务业区位",
+    "plain_definition": "店铺、学校和医院都提供服务，但吸引谁来、需要多大范围和承担多少地租各不相同。",
+    "textbook_ref": "人教版高中地理必修第二册第71–76页《服务业区位因素及其变化》",
+    "source_url": "https://r1-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/8452d2cf-1a23-4656-84b9-26616cbd2eff.pkg/pdf.pdf#page=76",
+    "formula_or_template": "先定服务对象与频次→圈人口密集区或交通节点→估可达性与租金→写能否覆盖目标人群。若材料说线上下单，考虑仓配、网络与最后一公里。",
+    "trap_comparison": [
+      {
+        "trap": "客流最多的地方一定适合开任何店",
+        "correct": "还需比较租金、竞争、消费者层次与目标顾客。"
+      },
+      {
+        "trap": "忽略公益服务的覆盖目标",
+        "correct": "社区卫生服务应检查居民步行可达、设施覆盖与需求分布。"
+      }
+    ]
+  },
+  {
+    "node_id": "senior_geo_c13_i5",
+    "category": "人文区域模板",
+    "title": "交通线路和站点兼顾工程条件与需求",
+    "plain_definition": "修路要考虑能不能修、谁会用、能接上什么，以及怎么绕开容易出问题的地方。",
+    "textbook_ref": "人教版高中地理必修第二册第80–86页《区域发展对交通运输布局的影响》",
+    "source_url": "https://r1-ndr.ykt.cbern.com.cn/edu_product/esp/assets_document/8452d2cf-1a23-4656-84b9-26616cbd2eff.pkg/pdf.pdf#page=85",
+    "formula_or_template": "线路或站点先写【服务需求】连人口、产业或港口，再写【建设约束】看坡度、地质、河流与土地，然后写【网络衔接】接干线、枢纽或货场，最后检查【生态、安全与费用】。",
+    "trap_comparison": [
+      {
+        "trap": "把线路最短直接当成总方案最优",
+        "correct": "穿越断层、湿地或陡坡可能明显提高建设、运营和生态成本。"
+      },
+      {
+        "trap": "只从施工难度判断客运站选址",
+        "correct": "还要比较换乘效率、客源覆盖和到达市区的时间。"
+      }
+    ]
+  },
+  {
+    "node_id": "senior_geo_c21_i9",
+    "category": "人文区域模板",
+    "title": "先找退化为什么反复再选生态措施",
+    "plain_definition": "降雨少或土层薄的地方恢复慢，人要是再过度开垦放牧，一次退化就可能长期持续。",
+    "textbook_ref": "人教版高中地理选择性必修2《区域发展》第23–30页《生态脆弱区的综合治理》",
+    "source_url": "https://r1-ndr.ykt.cbern.com.cn/edu_product/esp/assets/db7e6c9c-44b3-4818-96c6-ce81dabb3cc7.pkg/pdf.pdf#page=28",
+    "formula_or_template": "用【读出退化现象】→【自然脆弱性与人为压力】→【关键传导环节】→【对应措施】。例如超载放牧→植被稀疏→风蚀加重，对应合理载畜、轮牧和草地修复，并向生计转型。",
+    "trap_comparison": [
+      {
+        "trap": "治理措施一律写大规模植树",
+        "correct": "树种和覆盖方式需与水分承载力匹配，干旱草原可恢复乡土草灌。"
+      },
+      {
+        "trap": "只写自然原因，漏掉人类压力",
+        "correct": "据材料明确过牧、开垦、取水或采矿具体加重了哪条退化路径。"
+      }
+    ]
+  },
+  {
+    "node_id": "senior_geo_c21_i13",
+    "category": "人文区域模板",
+    "title": "给资源枯竭型城市找能落地的新产业",
+    "plain_definition": "矿快挖完时，靠一座矿撑起的岗位和财政都会受影响，城市要找能接住它们的新产业。",
+    "textbook_ref": "人教版高中地理选择性必修2《区域发展》第31–36页《资源枯竭型城市的转型发展》",
+    "source_url": "https://r1-ndr.ykt.cbern.com.cn/edu_product/esp/assets/db7e6c9c-44b3-4818-96c6-ce81dabb3cc7.pkg/pdf.pdf#page=36",
+    "formula_or_template": "先诊断【资源衰减、结构单一、失业、环境损伤】→盘点【技术人才、厂房铁路、文化景观】→匹配【产业延伸、接续产业、就业培训、生态修复】。说明新产业为何能落地。",
+    "trap_comparison": [
+      {
+        "trap": "通用对策只写发展第三产业",
+        "correct": "用当地真实资产与市场举证，如工业遗址保护后结合交通客源开发研学。"
+      },
+      {
+        "trap": "把关停矿井当成转型已经完成",
+        "correct": "继续回答替代岗位、历史污染、土地再利用和收益来源。"
+      }
+    ]
+  },
+  {
+    "node_id": "senior_geo_c23_i6",
+    "category": "人文区域模板",
+    "title": "沿着上下游分析流域综合治理",
+    "plain_definition": "同一条河的上下游共享水量，也会互相传递泥沙和污染，治理要把整条河串起来。",
+    "textbook_ref": "人教版高中地理选择性必修2《区域发展》第60–68页《流域内协调发展》",
+    "source_url": "https://r1-ndr.ykt.cbern.com.cn/edu_product/esp/assets/db7e6c9c-44b3-4818-96c6-ce81dabb3cc7.pkg/pdf.pdf#page=65",
+    "formula_or_template": "先识别分段问题。上游看水源涵养和坡面侵蚀，中游看蓄泄与用水冲突，下游看洪涝、淤积、供水和生态流量。再用统一调度、水质监测、用水配额和补偿写跨区协调。",
+    "trap_comparison": [
+      {
+        "trap": "只问过度开发，也照抄上中下游所有措施",
+        "correct": "按题目对象和证据选措施。上游拦沙与下游河口补沙等目标可能需要平衡。"
+      },
+      {
+        "trap": "把治理写成多修几个水库",
+        "correct": "水库调度只是工程手段，还要写污染控制、生态流量和协商分配。"
+      }
+    ]
+  },
+  {
+    "node_id": "senior_geo_c23_i14",
+    "category": "人文区域模板",
+    "title": "用两地四栏分析产业转移",
+    "plain_definition": "企业把部分生产放到别处，原地和新地方的岗位、产业配套和资源压力都会跟着变。",
+    "textbook_ref": "人教版高中地理选择性必修2《区域发展》第76–82页《产业转移》",
+    "source_url": "https://r1-ndr.ykt.cbern.com.cn/edu_product/esp/assets/db7e6c9c-44b3-4818-96c6-ce81dabb3cc7.pkg/pdf.pdf#page=81",
+    "formula_or_template": "先定位转出、转入和转移环节，再做两地乘利弊的四格。转出地可能升级，也可能损失岗位。承接地可能获就业和投资，也可能增加环境与资源压力。每格配材料因果。",
+    "trap_comparison": [
+      {
+        "trap": "把承接地一律判成经济受损",
+        "correct": "需检视就业、产业配套和技术扩散，也要考虑环境成本与承接能力。"
+      },
+      {
+        "trap": "套用转出地污染必然减轻",
+        "correct": "要看转移的是何种工序，以及污染是否已治理或留在原地。"
+      }
+    ]
+  }
+]

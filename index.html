@@ -3,1349 +3,240 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>许老师工作室 · 铭师学习规划管理平台 (mrxu.uk)</title>
-  <link rel="stylesheet" href="style.css">
+  <meta name="theme-color" content="#0F172A">
+  <link rel="manifest" href="/public/manifest.json">
+  <link rel="apple-touch-icon" href="/public/assets/pwa/apple-touch-icon.png">
+  <link rel="stylesheet" href="/public/styles/pwa.css">
+  <script src="/public/shared/pwa.js" defer></script>
+  <script src="/public/shared/offline-recitation.js" defer></script>
+  <title>考点消灯｜自主提分规划与学习效果检测系统 (mrxu.uk)</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
+  <link rel="stylesheet" href="frontend/styles/app-v2.css?v=20261203_workbench">
+  <link rel="stylesheet" href="frontend/styles/scene-workspaces.css?v=20261203_workbench">
+  <link rel="stylesheet" href="frontend/styles/workspace-shell.css?v=20261203_master">
+  <link rel="stylesheet" href="frontend/styles/qbank.css?v=20261203_master">
+  <link rel="stylesheet" href="frontend/styles/dynamic-plan.css?v=20261203_workbench">
+  <link rel="stylesheet" href="frontend/styles/compact-lights.css?v=20261203_workbench">
+  <link rel="stylesheet" href="frontend/styles/guest-landing.css?v=20261203_workbench">
+  <link rel="stylesheet" href="frontend/styles/foundation.css?v=20261203_workbench">
+  <link rel="stylesheet" href="frontend/styles/scene-planning.css?v=20261203_workbench">
+  <link rel="stylesheet" href="frontend/styles/scene-study.css?v=20261203_workbench">
+  <link rel="stylesheet" href="frontend/styles/nine-dimensions.css?v=20261203_workbench">
+  <link rel="stylesheet" href="frontend/styles/family-report.css?v=20261203_workbench">
+  <link rel="stylesheet" href="frontend/styles/role-accounts.css?v=20261203_accounts">
+  <link rel="stylesheet" href="frontend/styles/teacher-portal.css?v=20261203_workbench">
+  <link rel="stylesheet" href="frontend/styles/art-foundation.css?v=20261203_workbench">
+  <link rel="stylesheet" href="/frontend/styles/knowledge-hub.css?v=20261203_master">
+  <link rel="stylesheet" href="/frontend/styles/workbench.css?v=20261203_master">
+  <link rel="stylesheet" href="/public/modules/deeptutor-qa.css?v=20261203_wyj">
+  <link rel="stylesheet" href="/public/styles/wyj-home.css?v=20261203_wyj">
+  <link rel="stylesheet" href="/public/styles/wyj-design-system.css?v=20261203_conversion">
+  <link rel="stylesheet" href="/public/shared/command-palette.css?v=20261203_search">
+  <link rel="stylesheet" href="/public/styles/study-upgrades.css">
+  <link rel="stylesheet" href="/public/styles/content-feedback.css?v=20261203">
+  <link rel="stylesheet" href="/frontend/styles/membership.css?v=20261203_conversion">
+  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 </head>
 <body>
-  <!-- 版权锁 3：全屏倾斜半透明防伪水印（保护视图激活） -->
-  <div id="watermarkOverlay" class="watermark-overlay hidden" aria-hidden="true"></div>
-
-  <!-- 机构极简顶栏 -->
-  <header id="siteHeader" class="site-header">
-    <div class="header-inner">
-      <div class="brand-block">
-        <div class="brand-crest">铭</div>
-        <div>
-          <h1 class="brand-title">许老师工作室 · 铭师学习规划管理平台</h1>
-          <div class="brand-sub">mrxu.uk · 升学建档诊断 · 红黄绿灯过关手册 · 定制规划档案</div>
-        </div>
-      </div>
-
-      <div id="headerControls" class="header-controls hidden">
-        <div class="cloud-bar-group">
-          <select id="cloudStudentSelect" class="cloud-select" title="切换云端学员档案">
-            <option value="">当前本地档案</option>
-          </select>
-          <button type="button" id="newStudentBtn" class="btn-ghost-light" style="padding:4px 8px; font-size:12px;">+ 新建学员</button>
-          <button type="button" id="syncCloudNowBtn" class="btn-ghost-light" style="padding:4px 8px; font-size:12px;">☁️ 保存云端</button>
-          <span id="cloudSyncStatusBadge" class="cloud-status-pill">云端就绪</span>
-        </div>
-        <div id="activeProfilePill" class="student-pill">尚未建档</div>
-        <button type="button" id="headerWalletBtn" class="wallet-btn-pill">💰 积分: -- · 自学模式</button>
-        <div id="roleSwitchGroup" class="role-switch" role="group" aria-label="视角切换">
-          <button type="button" id="roleStudentBtn" class="role-btn active" data-role="student">学员 / 家长端</button>
-          <button type="button" id="roleAdminBtn" class="role-btn" data-role="admin">名师 / 管理员</button>
-        </div>
-        <button type="button" id="openWizardBtn" class="btn-ghost-light">修改当前档案</button>
-        <button type="button" id="lockAppBtn" class="btn-ghost-light">退出锁定</button>
-      </div>
+  <!-- 顶部全局 Word (.docx) 导出成功提示条（与 downloads-center.js 互通） -->
+  <div id="globalDownloadBanner" class="global-download-banner hidden no-print" role="status" aria-live="polite">
+    <span id="globalDownloadBannerText">✅ 已生成《文档.docx》，正在下载，也可在右上角【我的下载】随时查看</span>
+    <div style="display:flex;gap:8px;align-items:center;flex-shrink:0;">
+      <button type="button" id="globalDownloadBannerOpenBtn" class="btn btn-sm" style="background:#fff;color:#166534;font-weight:700;">📂 查看文件</button>
+      <button type="button" id="globalDownloadBannerCloseBtn" class="btn-ghost-light" style="padding:2px 8px;">✕</button>
     </div>
-  </header>
-
-  <!-- 版权锁 1：授权码验证大门（未解锁前严禁加载核心目录、地区分数线及题型库） -->
-  <main id="authGate" class="auth-gate-wrap">
-    <section class="auth-card">
-      <h2>平台授权访问验证</h2>
-      <p class="auth-sub">许老师工作室 / 铭师学习规划原创体系 · 核心地区分数线与十六学科过关题型库受后台鉴权保护。</p>
-
-      <div class="notice-box">
-        本系统严守隐私安全红线：AI 拍卷测漏仅识别印刷体题干结构，绝不读取学生姓名、学校与手写答案，所有识别结果均标注“需人工复核”。
-      </div>
-
-      <div id="localPreviewNotice" class="notice-box warn hidden"></div>
-
-      <div class="field-group" style="margin-bottom: 12px;">
-        <label class="field-label" for="authRoleSelect">进入身份</label>
-        <select id="authRoleSelect" class="select">
-          <option value="student">学员 / 家长（查看规划、打卡消灯、录入考分）</option>
-          <option value="admin">许老师 / 管理员（含阈值微调、诊断润色与全能代管）</option>
-        </select>
-      </div>
-
-      <div class="field-group" style="margin-bottom: 16px;">
-        <label class="field-label" for="accessCodeInput">授权访问码（学员码 / 管理员专属密码）</label>
-        <input id="accessCodeInput" class="input" type="password" placeholder="请输入工作室分配的学员访问码或管理员专属密码" autocomplete="off">
-      </div>
-
-      <div id="authErrorBox" class="notice-box warn hidden"></div>
-
-      <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
-        <button type="button" id="unlockBtn" class="btn btn-primary" style="flex:1;">验证并进入平台</button>
-        <button type="button" id="fillLocalCodeBtn" class="btn btn-outline hidden">填入本地调试码</button>
-      </div>
-
-      <div class="legal-links-bar">
-        <button type="button" class="legal-link-btn" data-legal-doc="terms">《用户服务协议》</button>
-        <span>·</span>
-        <button type="button" class="legal-link-btn" data-legal-doc="privacy">《隐私保护协议》</button>
-        <span>·</span>
-        <button type="button" class="legal-link-btn" data-legal-doc="sources">《数据与引用声明》</button>
-      </div>
-    </section>
-  </main>
-
-  <!-- 主工作台（授权解锁后呈现） -->
-  <div id="mainApp" class="app-container hidden">
-
-    <!-- ==================== 模块 1：入学建档向导（3 步清爽分流） ==================== -->
-    <section id="wizardSection" class="card hidden">
-      <div class="card-head">
-        <h2 class="card-title">入学学情建档向导 <span class="badge badge-navy">地区精准匹配 · 目标分自动倒推</span></h2>
-        <button type="button" id="closeWizardBtn" class="btn btn-outline btn-sm hidden">返回主工作台</button>
-      </div>
-
-      <div class="wizard-steps-indicator">
-        <div id="wizInd1" class="wiz-ind active">第 1 步 · 学员类型与分流</div>
-        <div id="wizInd2" class="wiz-ind">第 2 步 · 地区分数线 / 成长目标</div>
-        <div id="wizInd3" class="wiz-ind">第 3 步 · 学习节奏与任务生成</div>
-      </div>
-
-      <!-- 向导 Step 1 -->
-      <div id="wizPane1">
-        <div class="form-grid" style="margin-bottom:16px;">
-          <div class="field-group">
-            <label class="field-label" for="stuNameInput">学员代号 / 昵称（隐私脱敏，勿填身份证或实名学校）</label>
-            <input id="stuNameInput" class="input" type="text" placeholder="例如：小铭同学 / 2026届A18号" maxlength="32">
-          </div>
-          <div class="field-group">
-            <label class="field-label" for="stuGradeSelect">当前所在年级</label>
-            <select id="stuGradeSelect" class="select">
-              <option value="九年级（初三冲刺）">九年级（初三冲刺）</option>
-              <option value="八年级（初二）">八年级（初二）</option>
-              <option value="七年级（初一）">七年级（初一）</option>
-              <option value="高三 / 复读冲刺">高三 / 复读冲刺</option>
-              <option value="高二">高二</option>
-              <option value="高一">高一</option>
-            </select>
-          </div>
-        </div>
-
-        <label class="field-label" style="display:block; margin-bottom:8px;">请选择培养类别（点击卡片分流）</label>
-        <div class="choice-grid">
-          <div id="catSprintCard" class="choice-card selected" data-category="graduation_sprint">
-            <h4>第一类 · 毕业冲刺类</h4>
-            <p>精准匹配中考（省+市）、高考文化课（省+科类）及艺考（分省综合分折算），自动倒推文化目标分。</p>
-          </div>
-          <div id="catSyncCard" class="choice-card" data-category="sync_growth">
-            <h4>第二类 · 非毕业班同步成长类</h4>
-            <p>支持【超前进度】、【同步拔高】与【查漏补缺】三大路径，定制阶段难度与预期达标等级。</p>
-          </div>
-        </div>
-
-        <div style="display:flex; justify-content:flex-end; margin-top:12px;">
-          <button type="button" id="wizNext1Btn" class="btn btn-primary">下一步：设定地区与目标 →</button>
-        </div>
-      </div>
-
-      <!-- 向导 Step 2 -->
-      <div id="wizPane2" class="hidden">
-        <!-- Step 2A：毕业冲刺 -->
-        <div id="sprintConfigPanel">
-          <div class="form-grid" style="margin-bottom:14px;">
-            <div class="field-group">
-              <label class="field-label" for="sprintSubTypeSelect">毕业冲刺细分方向</label>
-              <select id="sprintSubTypeSelect" class="select">
-                <option value="zhongkao">冲刺中考（必选 省 + 市）</option>
-                <option value="gaokao_culture">冲刺高考 · 文化课（必选 省 + 科类方向）</option>
-                <option value="gaokao_art">冲刺高考 · 艺考（分省综合分折算倒推文化分）</option>
-              </select>
-            </div>
-            <div class="field-group">
-              <label class="field-label" for="sprintProvinceSelect">所在省份 / 直辖市</label>
-              <select id="sprintProvinceSelect" class="select"></select>
-            </div>
-            <div id="zkCityGroup" class="field-group">
-              <label class="field-label" for="sprintCitySelect">所在城市（地级市）</label>
-              <select id="sprintCitySelect" class="select"></select>
-            </div>
-            <div id="gkTrackGroup" class="field-group hidden">
-              <label class="field-label" for="sprintTrackSelect">科类方向</label>
-              <select id="sprintTrackSelect" class="select"></select>
-            </div>
-          </div>
-
-          <!-- 艺考专属折算面板 -->
-          <div id="artConfigBox" class="cutoff-preview-panel hidden" style="margin-bottom:14px;">
-            <div class="card-head" style="margin-bottom:10px; padding-bottom:8px;">
-              <strong style="color:var(--accent);">艺考综合分折算比例 &amp; 文化最低分自动倒推引擎</strong>
-              <span class="badge badge-gold">支持按省匹配 + 快捷比例 + 自定义比例</span>
-            </div>
-            <div class="form-grid">
-              <div class="field-group">
-                <label class="field-label" for="artRatioPresetSelect">综合分折算比例规则</label>
-                <select id="artRatioPresetSelect" class="select"></select>
-              </div>
-              <div id="artCustomWeightsWrap" class="field-group hidden">
-                <label class="field-label">自定义比例（文化% / 专业%）</label>
-                <div style="display:flex; gap:6px; align-items:center;">
-                  <input id="artCultureWeightInput" class="input" type="number" step="0.05" min="0.1" max="0.9" value="0.5">
-                  <span>:</span>
-                  <input id="artMajorWeightInput" class="input" type="number" step="0.05" min="0.1" max="0.9" value="0.5">
-                </div>
-              </div>
-              <div class="field-group">
-                <label class="field-label" for="artMajorMaxInput">专业统考/校考满分</label>
-                <input id="artMajorMaxInput" class="input" type="number" value="300" min="100" max="750">
-              </div>
-              <div class="field-group">
-                <label class="field-label" for="artMajorScoreInput">学员当前/预估专业课成绩</label>
-                <input id="artMajorScoreInput" class="input" type="number" value="238" min="0" max="750">
-              </div>
-              <div class="field-group">
-                <label class="field-label" for="artTargetCombinedInput">目标院校综合分参考线（可手改）</label>
-                <input id="artTargetCombinedInput" class="input" type="number" value="545" min="100" max="750">
-              </div>
-            </div>
-            <div id="artFormulaResultBox" class="notice-box" style="margin-top:10px; margin-bottom:0;"></div>
-          </div>
-
-          <!-- 目标学校选择与全国兜底/AI检索 -->
-          <div class="form-grid">
-            <div class="field-group">
-              <label class="field-label" for="targetSchoolSelect">从地区参照库选择目标院校 / 高中</label>
-              <select id="targetSchoolSelect" class="select"></select>
-            </div>
-            <div class="field-group">
-              <label class="field-label" for="customSchoolNameInput">未收录县市高中 / 特定高校名称</label>
-              <div style="display:flex; gap:8px;">
-                <input id="customSchoolNameInput" class="input" type="text" placeholder="输入校名点击AI参照检索">
-                <button type="button" id="aiLookupCutoffBtn" class="btn btn-accent btn-sm" style="white-space:nowrap;">AI 尝试检索参考线</button>
-              </div>
-            </div>
-          </div>
-
-          <div id="cutoffSourceNote" class="cutoff-preview-panel">
-            请选择目标学校或输入未收录学校名称获取近三年参考录取线。
-          </div>
-
-          <!-- 强制保留可手动编辑的满分与三年平均线窗口 -->
-          <div class="editable-override-box">
-            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
-              <strong style="color:#6B4D18;">当地满分与目标线手动核校窗（支持学员与管理员随时修正）</strong>
-              <button type="button" id="adminRefreshCutoffsBtn" class="btn btn-outline btn-sm hidden">管理员：年度录取线批量校准</button>
-            </div>
-            <div class="form-grid">
-              <div class="field-group">
-                <label class="field-label" for="localMaxScoreInput">当地考试总满分（可手动改）</label>
-                <input id="localMaxScoreInput" class="input" type="number" value="680" min="300" max="1100">
-              </div>
-              <div class="field-group">
-                <label id="targetCutoffLabel" class="field-label" for="targetCutoffScoreInput">目标校近三年平均线（可手动改）</label>
-                <input id="targetCutoffScoreInput" class="input" type="number" value="618" min="100" max="1100">
-              </div>
-              <div class="field-group">
-                <label class="field-label" for="baselineScoreInput">当前最近一次模考 / 起步总分</label>
-                <input id="baselineScoreInput" class="input" type="number" value="525" min="0" max="1100">
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Step 2B：非毕业班同步成长 -->
-        <div id="syncConfigPanel" class="hidden">
-          <label class="field-label" style="display:block; margin-bottom:8px;">选择非毕业班培养模式</label>
-          <div class="choice-grid">
-            <div class="choice-card selected" data-growth="advance">
-              <h4>1. 超前进度</h4>
-              <p>设定当前学期与超前周数跨度、目标难度及预期达标等级，生成超前预习过关表。</p>
-            </div>
-            <div class="choice-card" data-growth="sync_boost">
-              <h4>2. 同步拔高</h4>
-              <p>紧贴校内最新章节进度，匹配中档至压轴变式题型形成提优训练任务。</p>
-            </div>
-            <div class="choice-card" data-growth="remediate">
-              <h4>3. 查漏补缺</h4>
-              <p>先通过拍卷测漏或摸底清单锁定红色盲区，集中生成专属消灯包快速清零。</p>
-            </div>
-          </div>
-
-          <div class="form-grid">
-            <div class="field-group">
-              <label class="field-label" for="syncSemesterSelect">当前所处学期</label>
-              <select id="syncSemesterSelect" class="select">
-                <option value="上学期">上学期</option>
-                <option value="下学期">下学期</option>
-                <option value="寒假衔接班">寒假衔接班</option>
-                <option value="暑假衔接班">暑假衔接班</option>
-              </select>
-            </div>
-            <div class="field-group">
-              <label class="field-label" for="syncSpanSelect">超前 / 计划时间跨度</label>
-              <select id="syncSpanSelect" class="select">
-                <option value="4">4 周（短期单元推进）</option>
-                <option value="8" selected>8 周（半学期跨度）</option>
-                <option value="16">16 周（整学期系统超前）</option>
-              </select>
-            </div>
-            <div class="field-group">
-              <label class="field-label" for="syncDifficultySelect">目标难度定位</label>
-              <select id="syncDifficultySelect" class="select">
-                <option value="基础">基础（稳拿基础题分值）</option>
-                <option value="中等" selected>中等（立足中档主力题型）</option>
-                <option value="标准考试难度">标准考试难度（含综合性拉分题）</option>
-              </select>
-            </div>
-            <div class="field-group">
-              <label class="field-label" for="syncTargetGradeSelect">期望达标等级</label>
-              <select id="syncTargetGradeSelect" class="select">
-                <option value="合格">合格（≥ 70%）</option>
-                <option value="良好" selected>良好（≥ 82%）</option>
-                <option value="优秀">优秀（≥ 92%）</option>
-              </select>
-            </div>
-            <div class="field-group">
-              <label class="field-label" for="syncCurrentChapterInput">校内当前学习章节 / 进度说明</label>
-              <input id="syncCurrentChapterInput" class="input" type="text" placeholder="例如：二次函数专题 / 选必一数列" value="期中阶段核心章节梳理">
-            </div>
-            <div class="field-group">
-              <label class="field-label" for="syncBaselinePctInput">当前校内平均得分率（%）</label>
-              <input id="syncBaselinePctInput" class="input" type="number" value="72" min="20" max="100">
-            </div>
-          </div>
-        </div>
-
-        <div style="display:flex; justify-content:space-between; margin-top:16px;">
-          <button type="button" id="wizBack2Btn" class="btn btn-outline">← 上一步</button>
-          <button type="button" id="wizNext2Btn" class="btn btn-primary">下一步：设定学习节奏 →</button>
-        </div>
-      </div>
-
-      <!-- 向导 Step 3 -->
-      <div id="wizPane3" class="hidden">
-        <label class="field-label" style="display:block; margin-bottom:8px;">请选择学习节奏（决定任务排期与自动提醒频率）</label>
-        <div class="choice-grid">
-          <div id="rhythmFullCard" class="choice-card selected" data-rhythm="full_time">
-            <h4>全脱产备考节奏</h4>
-            <p>按全天可支配时间拆解每日任务，系统<strong>每天</strong>自动弹出今日打卡提醒与当日复盘清灯检查。</p>
-          </div>
-          <div id="rhythmPartCard" class="choice-card" data-rhythm="part_time">
-            <h4>非脱产 / 在校同步节奏</h4>
-            <p>按课余可用时间动态排课，默认<strong>每周</strong>（或自定义间隔天数）弹出阶段复盘提醒，精准防过劳。</p>
-          </div>
-        </div>
-
-        <div class="form-grid" style="margin-bottom:14px;">
-          <div class="field-group">
-            <label class="field-label" for="hoursPerDayInput">日均可投入学科规划时长（小时）</label>
-            <input id="hoursPerDayInput" class="input" type="number" step="0.5" min="0.5" max="14" value="6.5">
-          </div>
-          <div class="field-group">
-            <label class="field-label" for="cycleDaysSelect">复盘与提醒周期</label>
-            <select id="cycleDaysSelect" class="select">
-              <option value="1">每日自动提醒（全脱产默认）</option>
-              <option value="7">每周定期复盘提醒（非脱产默认）</option>
-              <option value="3">每 3 天短周期冲刺复盘</option>
-              <option value="14">每 14 天双周阶段复盘</option>
-            </select>
-          </div>
-        </div>
-
-        <div id="wizardPlanPreviewBox" class="cutoff-preview-panel">
-          点击“即时测算提分路径与任务单”预览倒推目标差额与首发任务计划。
-        </div>
-
-        <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:10px; margin-top:16px;">
-          <button type="button" id="wizBack3Btn" class="btn btn-outline">← 返回修正目标</button>
-          <div style="display:flex; gap:10px;">
-            <button type="button" id="calculatePlanBtn" class="btn btn-accent">即时测算提分路径</button>
-            <button type="button" id="finishWizardBtn" class="btn btn-primary">保存档案并进入“清爽三步走” ✓</button>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- ==================== 模块 2：清爽三步走主导航 + 二三期预留板块 ==================== -->
-    <nav id="mainNavBar" class="main-nav-bar">
-      <div class="primary-steps">
-        <button type="button" id="navStep1" class="step-tab active" data-view="viewStep1">
-          <span class="step-num">1</span> 今日任务 &amp; 拍卷测漏
-        </button>
-        <button type="button" id="navStep2" class="step-tab" data-view="viewStep2">
-          <span class="step-num">2</span> 考点过关手册（红黄绿灯）
-        </button>
-        <button type="button" id="navStep3" class="step-tab" data-view="viewStep3">
-          <span class="step-num">3</span> 成长进步档案 &amp; 定制规划书
-        </button>
-      </div>
-      <div class="secondary-modules">
-        <button type="button" id="navPhase2" class="sub-tab" data-view="viewPhase2Preview">自助与 AI 智能组卷中心</button>
-        <button type="button" id="navPhase3" class="sub-tab" data-view="viewPhase3Preview">💰 积分钱包 &amp; 邀请裂变</button>
-        <button type="button" id="navAdminConsole" class="sub-tab" data-view="viewAdminConsole">🛡️ 管理员总控 &amp; 智能入库</button>
-      </div>
-    </nav>
-
-    <!-- ==================== 第 1 步：今日任务 & 拍卷测漏 ==================== -->
-    <section id="viewStep1">
-      <div class="two-col-layout">
-        <!-- 左栏：节奏任务清单 -->
-        <div class="card">
-          <div class="card-head">
-            <h3 class="card-title">今日 / 本周期过关任务 <span id="taskProgressBadge" class="badge badge-navy">0 / 0</span></h3>
-            <span id="rhythmModeBadge" class="badge badge-green">全脱产每日</span>
-          </div>
-
-          <div id="rhythmReminderBanner" class="notice-box">
-            请先完成建档以激活每日/每周自动化打卡提醒。
-          </div>
-
-          <div id="dailyTaskList"></div>
-
-          <div style="display:flex; gap:8px; margin-top:12px;">
-            <input id="newTaskTitleInput" class="input" type="text" placeholder="添加自定义复盘任务（例如：复测函数单调性红灯错题）">
-            <button type="button" id="addTaskBtn" class="btn btn-outline" style="white-space:nowrap;">+ 添加任务</button>
-          </div>
-        </div>
-
-        <!-- 右栏：拍卷测漏 -->
-        <div class="card">
-          <div class="card-head">
-            <h3 class="card-title">拍卷测漏 · 印刷体结构识别与手工标注 <span class="badge badge-gold">隐私红线受控</span></h3>
-          </div>
-
-          <div class="notice-box warn">
-            <strong>隐私与专业红线</strong>：AI 仅提取试卷印刷体题号、科目、考点与分值结构，绝不读取学生姓名、学校与手写答案，绝不自动判分；所有结果强制标注“需人工复核”，由老师或家长人工勾选对错后写入过关手册。
-          </div>
-
-          <div class="form-grid" style="margin-bottom:12px;">
-            <div class="field-group">
-              <label class="field-label" for="paperStageSelect">试卷学段</label>
-              <select id="paperStageSelect" class="select">
-                <option value="junior">初中 / 中考学段</option>
-                <option value="senior">高中 / 高考学段</option>
-              </select>
-            </div>
-            <div class="field-group">
-              <label class="field-label" for="paperSubjectHintSelect">优先学科提示（可选）</label>
-              <select id="paperSubjectHintSelect" class="select">
-                <option value="auto">自动识别学科</option>
-              </select>
-            </div>
-          </div>
-
-          <label style="display:flex; align-items:center; gap:8px; font-size:13px; color:var(--primary); margin-bottom:12px; cursor:pointer;">
-            <input id="paperConsentCheck" type="checkbox">
-            <span>本人已确认遮挡试卷上的学生姓名、学校名称与个人隐私标识，同意仅提取印刷体题干结构。</span>
-          </label>
-
-          <div class="upload-zone" id="paperDropZone">
-            <input id="paperFileInput" type="file" accept="image/*" style="display:none;">
-            <div style="font-weight:700; color:var(--primary); margin-bottom:4px;">点击选择试卷照片（前端自动压至 ≤ 2000px / ≤ 2MB）</div>
-            <div id="paperFileStatus" style="font-size:12.5px; color:var(--muted);">尚未选择图片文件，支持拍照或相册原图</div>
-          </div>
-
-          <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:12px;">
-            <button type="button" id="analyzePaperBtn" class="btn btn-primary">识别试卷题干结构</button>
-            <button type="button" id="demoPaperAnalyzeBtn" class="btn btn-outline">载入典型摸底卷示例（线下快速演练）</button>
-          </div>
-
-          <div id="paperResultWrap" class="hidden" style="margin-top:16px;">
-            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
-              <strong id="paperExamTitleText" style="color:var(--primary);">识别结果待复核</strong>
-              <span class="badge badge-red">需人工复核 · 请勾选对错与映射手册节点</span>
-            </div>
-            <div style="overflow-x:auto;">
-              <table class="data-table">
-                <thead>
-                  <tr>
-                    <th>题号</th>
-                    <th>科目与识别考点</th>
-                    <th>难度 / 分值</th>
-                    <th>绑定《过关手册》考点</th>
-                    <th>人工判定对错 / 讲解</th>
-                  </tr>
-                </thead>
-                <tbody id="paperQuestionsTableBody"></tbody>
-              </table>
-            </div>
-            <div style="display:flex; justify-content:flex-end; margin-top:12px;">
-              <button type="button" id="syncPaperToManualBtn" class="btn btn-accent">一键同步标注结果至《考点过关手册》并点亮红黄绿灯</button>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- ==================== 第 2 步：考点过关手册（红黄绿灯 + DeepTutor 消灯任务包） ==================== -->
-    <section id="viewStep2" class="hidden anti-theft-protected">
-      <div class="card">
-        <div class="card-head">
-          <h3 class="card-title">考点过关手册 · 全自动红黄绿灯作战台 <span class="badge badge-navy">版权锁定 · 严禁复制</span></h3>
-          <div style="display:flex; gap:8px; align-items:center;">
-            <button type="button" id="manualStageJuniorBtn" class="btn btn-sm btn-primary">初中学段（7科）</button>
-            <button type="button" id="manualStageSeniorBtn" class="btn btn-sm btn-outline">高中学段（9科）</button>
-          </div>
-        </div>
-
-        <!-- 学科切换胶囊 -->
-        <div id="subjectPillsBar" class="subject-pills"></div>
-
-        <!-- 实时 KPI 灯位总览 -->
-        <div class="traffic-summary-bar">
-          <div class="kpi-tile">
-            <div class="kpi-label">本学科手册总题型节点</div>
-            <div id="kpiTotalNodes" class="kpi-val">0</div>
-          </div>
-          <div class="kpi-tile red">
-            <div class="kpi-label">🔴 红灯未过关（需消灯）</div>
-            <div id="kpiRedCount" class="kpi-val">0</div>
-          </div>
-          <div class="kpi-tile yellow">
-            <div class="kpi-label">🟡 黄灯巩固中（待复测）</div>
-            <div id="kpiYellowCount" class="kpi-val">0</div>
-          </div>
-          <div class="kpi-tile green">
-            <div class="kpi-label">🟢 绿灯已过关</div>
-            <div id="kpiGreenCount" class="kpi-val">0</div>
-          </div>
-          <div class="kpi-tile">
-            <div class="kpi-label">已启动过关率</div>
-            <div id="kpiPassRate" class="kpi-val">0%</div>
-          </div>
-        </div>
-
-        <!-- 检索过滤与管理员阈值调优区 -->
-        <div class="form-grid" style="margin-bottom:14px;">
-          <div class="field-group">
-            <label class="field-label" for="manualSearchInput">关键词定位知识点 / 题型</label>
-            <input id="manualSearchInput" class="input" type="text" placeholder="输入章节名或题型关键词筛选...">
-          </div>
-          <div class="field-group">
-            <label class="field-label" for="manualLightFilter">按状态灯筛查</label>
-            <select id="manualLightFilter" class="select">
-              <option value="all">显示全部题型节点</option>
-              <option value="red">🔴 仅看红灯未过关（优先消灯）</option>
-              <option value="yellow">🟡 仅看黄灯巩固中</option>
-              <option value="green">🟢 仅看绿灯已过关</option>
-              <option value="unstarted">⚪ 未录入练题节点</option>
-            </select>
-          </div>
-        </div>
-
-        <!-- 管理员亮灯阈值调节（仅管理员视角显示） -->
-        <div id="adminThresholdPanel" class="editable-override-box hidden" style="margin-bottom:14px;">
-          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
-            <strong style="color:#6B4D18;">管理员专属：红黄绿灯自动判定阈值调优（全学科实时生效）</strong>
-            <button type="button" id="saveThresholdsBtn" class="btn btn-primary btn-sm">应用阈值并重算状态灯</button>
-          </div>
-          <div class="form-grid">
-            <div class="field-group">
-              <label class="field-label" for="thRedRateInput">🔴 红灯错误率下限（% ≥ 此值亮红灯）</label>
-              <input id="thRedRateInput" class="input" type="number" value="40" min="15" max="90">
-            </div>
-            <div class="field-group">
-              <label class="field-label" for="thConsecutiveWrongInput">🔴 连续错误触发红灯题数（题）</label>
-              <input id="thConsecutiveWrongInput" class="input" type="number" value="2" min="1" max="10">
-            </div>
-            <div class="field-group">
-              <label class="field-label" for="thYellowRateInput">🟡 黄灯/绿灯分界线（&lt; 此值可转绿灯 %）</label>
-              <input id="thYellowRateInput" class="input" type="number" value="15" min="1" max="39">
-            </div>
-          </div>
-        </div>
-
-        <!-- 目录树手风琴 + 严格 5 项统计字段表格 -->
-        <div id="manualChaptersContainer"></div>
-      </div>
-    </section>
-
-    <!-- ==================== 第 3 步：成长进步档案库 & 精装定制规划计划书 ==================== -->
-    <section id="viewStep3" class="hidden">
-      <!-- 动态成长轨迹摘要 + 家长录入成绩与走势折线图 -->
-      <div class="card anti-theft-protected">
-        <div class="card-head">
-          <h3 class="card-title">学员动态成长进步档案库 <span class="badge badge-green">阶段成绩追踪 · 消灯趋势曲线</span></h3>
-        </div>
-
-        <div class="traffic-summary-bar">
-          <div class="kpi-tile">
-            <div class="kpi-label">建档起步基准分</div>
-            <div id="archiveBaselineScore" class="kpi-val">--</div>
-          </div>
-          <div class="kpi-tile green">
-            <div class="kpi-label">累计已消灭红灯数</div>
-            <div id="archiveClearedRedCount" class="kpi-val">0</div>
-          </div>
-          <div class="kpi-tile">
-            <div class="kpi-label">全科综合过关率</div>
-            <div id="archiveOverallPassRate" class="kpi-val">0%</div>
-          </div>
-          <div class="kpi-tile">
-            <div class="kpi-label">已登记校内阶段考</div>
-            <div id="archiveExamCount" class="kpi-val">0 次</div>
-          </div>
-        </div>
-
-        <div class="two-col-layout">
-          <div>
-            <h4 style="margin:0 0 10px; color:var(--primary);">家长 / 老师录入学校阶段考试分数</h4>
-            <div class="form-grid" style="margin-bottom:10px;">
-              <div class="field-group">
-                <label class="field-label" for="examNameInput">考试名称（如：九年级十月月考）</label>
-                <input id="examNameInput" class="input" type="text" placeholder="期中 / 月考 / 调考名称">
-              </div>
-              <div class="field-group">
-                <label class="field-label" for="examTypeSelect">考试类型</label>
-                <select id="examTypeSelect" class="select">
-                  <option value="月考">月考</option>
-                  <option value="期中">期中</option>
-                  <option value="期末">期末</option>
-                  <option value="一模/二模">一模/二模</option>
-                </select>
-              </div>
-              <div class="field-group">
-                <label class="field-label" for="examDateInput">考试日期</label>
-                <input id="examDateInput" class="input" type="date">
-              </div>
-              <div class="field-group">
-                <label class="field-label" for="examTotalScoreInput">实得总分</label>
-                <input id="examTotalScoreInput" class="input" type="number" placeholder="例如：548">
-              </div>
-              <div class="field-group">
-                <label class="field-label" for="examMaxScoreInput">该次满分</label>
-                <input id="examMaxScoreInput" class="input" type="number" value="680">
-              </div>
-              <div class="field-group">
-                <label class="field-label" for="examRankNoteInput">位次 / 备注（可选）</label>
-                <input id="examRankNoteInput" class="input" type="text" placeholder="如：年级前180 / 数学进步12分">
-              </div>
-            </div>
-            <button type="button" id="addExamScoreBtn" class="btn btn-accent">登记分数并更新成长曲线</button>
-
-            <div style="margin-top:14px; overflow-x:auto;">
-              <table class="data-table">
-                <thead>
-                  <tr>
-                    <th>日期与考试</th>
-                    <th>得分 / 满分</th>
-                    <th>备注</th>
-                    <th>操作</th>
-                  </tr>
-                </thead>
-                <tbody id="examScoreHistoryBody"></tbody>
-              </table>
-            </div>
-          </div>
-
-          <div>
-            <h4 style="margin:0 0 10px; color:var(--primary);">阶段分数上升走势图（Chart.js）</h4>
-            <div class="chart-box">
-              <canvas id="scoreTrendChart"></canvas>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- 精装级定制规划计划书工具栏 -->
-      <div class="card no-print">
-        <div class="card-head" style="margin-bottom:0; padding-bottom:0; border:none;">
-          <h3 class="card-title">精装级独家定制升学规划计划书 <span class="badge badge-gold">高净值报告输出 · 双印鉴 + 水印防盗</span></h3>
-          <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <button type="button" id="refreshReportBtn" class="btn btn-outline">刷新生成名师诊断报告</button>
-            <button type="button" id="adminEditCommentaryBtn" class="btn btn-outline hidden">管理员：二次文字润色</button>
-            <button type="button" id="printReportBtn" class="btn btn-primary">导出打印级 A4 PDF</button>
-            <button type="button" id="exportLongImageBtn" class="btn btn-gold">导出高清长图 PNG</button>
-          </div>
-        </div>
-
-        <!-- 管理员高阶客户报告润色窗口 -->
-        <div id="adminCommentaryPanel" class="editable-override-box hidden" style="margin-top:14px;">
-          <label class="field-label" for="adminCommentaryTextarea">管理员专属：名师诊断评语微调与二次润色</label>
-          <textarea id="adminCommentaryTextarea" class="textarea" rows="5" style="margin:8px 0;"></textarea>
-          <div style="display:flex; gap:8px; justify-content:flex-end;">
-            <button type="button" id="resetAdminCommentaryBtn" class="btn btn-outline btn-sm">恢复系统名师话术生成</button>
-            <button type="button" id="applyAdminCommentaryBtn" class="btn btn-accent btn-sm">保存润色评语并重绘报告</button>
-          </div>
-        </div>
-      </div>
-
-      <!-- 精装规划计划书正文主体（受防选中防右键+斜向水印保护） -->
-      <article id="hardcoverReportBook" class="report-book anti-theft-protected">
-        <div class="report-cover-header">
-          <div class="report-org-tag">XU STUDIO · MINGSHI ACADEMIC PLANNING SYSTEM</div>
-          <h2 class="report-main-title">《许老师工作室 · 独家升学规划与过关诊断报告》</h2>
-          <div class="report-meta-row">
-            <span>学员档案：<strong id="repStudentName">--</strong></span>
-            <span>目标区域与方向：<strong id="repRegionTarget">--</strong></span>
-            <span>学习节奏：<strong id="repRhythm">--</strong></span>
-            <span>签发日期：<strong id="repDate">--</strong></span>
-          </div>
-        </div>
-
-        <div class="two-col-layout" style="align-items:center;">
-          <div>
-            <div class="report-section-title">一、学情差距定位与多维能力雷达图</div>
-            <div id="repGapSummaryBox" class="cutoff-preview-panel"></div>
-          </div>
-          <div>
-            <div class="chart-box" style="height:260px;">
-              <canvas id="radarGapChart"></canvas>
-            </div>
-          </div>
-        </div>
-
-        <div class="report-section-title">二、红黄绿灯考点过关作战表（依据 5 项统计字段实时汇总）</div>
-        <div style="overflow-x:auto;">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>所属专题 / 重点题型</th>
-                <th>计划数</th>
-                <th>已完成</th>
-                <th>不会/错题</th>
-                <th>讲解数</th>
-                <th>是否过关（当前灯态）</th>
-              </tr>
-            </thead>
-            <tbody id="repBattleTableBody"></tbody>
-          </table>
-        </div>
-
-        <div class="report-section-title">三、专属周期任务排期与消灯处方</div>
-        <div id="repScheduleBox" class="cutoff-preview-panel"></div>
-
-        <div class="report-section-title">四、铭师学情总评与提分路径建议</div>
-        <div id="repCommentaryText" class="commentary-paper"></div>
-
-        <div class="signature-row">
-          <div>
-            <div style="font-size:13px; color:var(--muted);">主规划导师签字：_____________________</div>
-            <div style="font-size:13px; color:var(--muted); margin-top:8px;">家长 / 学员确认：_____________________</div>
-            <div style="font-size:12px; color:var(--muted); margin-top:8px;">许老师工作室（mrxu.uk） · 电话/微信：18986280310 · 江岸区百步亭花园路现代城一区</div>
-          </div>
-          <div class="studio-seal" aria-label="许老师工作室印章">
-            <span class="seal-star">★</span>
-            <span>许老师工作室</span>
-            <span>铭师学习规划</span>
-            <span>诊断专用章</span>
-          </div>
-        </div>
-      </article>
-    </section>
-
-    <!-- ==================== 模块 3：自助与 AI 智能组卷中心（独立快捷入口） ==================== -->
-    <section id="viewPhase2Preview" class="hidden">
-      <div class="card no-print">
-        <div class="card-head">
-          <h3 class="card-title">自助与 AI 智能组卷中心 <span class="badge badge-gold">按手册题型抽题 · 双版本标准 A4 输出</span></h3>
-          <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-            <button type="button" id="examModeManualBtn" class="btn btn-sm btn-primary">手动精准组卷</button>
-            <button type="button" id="examModeAiBtn" class="btn btn-sm btn-outline">AI 一句话智能组卷</button>
-          </div>
-        </div>
-
-        <!-- 历史云端试卷回溯 -->
-        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:14px; padding:10px 12px; background:var(--surface-soft); border-radius:var(--radius-sm);">
-          <strong style="font-size:12.5px; color:var(--primary);">云端历史组卷：</strong>
-          <select id="savedExamsSelect" class="select" style="flex:1; min-width:220px;">
-            <option value="">暂无已保存试卷，可在下方快速组卷</option>
-          </select>
-          <button type="button" id="loadSavedExamBtn" class="btn btn-outline btn-sm">调取试卷</button>
-        </div>
-
-        <!-- 方式 1：手动精准组卷面板 -->
-        <div id="examManualPanel">
-          <div class="form-grid" style="margin-bottom:12px;">
-            <div class="field-group">
-              <label class="field-label" for="examStageSelect">学段选择</label>
-              <select id="examStageSelect" class="select">
-                <option value="senior">高中 / 高考</option>
-                <option value="junior">初中 / 中考</option>
-              </select>
-            </div>
-            <div class="field-group">
-              <label class="field-label" for="examGradeSelect">适用年级</label>
-              <select id="examGradeSelect" class="select">
-                <option value="高二">高二</option>
-                <option value="高一">高一</option>
-                <option value="高三">高三</option>
-                <option value="九年级">九年级</option>
-                <option value="八年级">八年级</option>
-                <option value="七年级">七年级</option>
-              </select>
-            </div>
-            <div class="field-group">
-              <label class="field-label" for="examSubjectSelect">考试学科</label>
-              <select id="examSubjectSelect" class="select"></select>
-            </div>
-            <div class="field-group">
-              <label class="field-label" for="examDurationInput">建议答题时长（分钟）</label>
-              <input id="examDurationInput" class="input" type="number" value="90" min="30" max="180">
-            </div>
-          </div>
-
-          <div class="form-grid" style="margin-bottom:12px;">
-            <div class="field-group">
-              <label class="field-label" for="examBasicCountInput">【基础】题量（题）</label>
-              <input id="examBasicCountInput" class="input" type="number" value="4" min="0" max="20">
-            </div>
-            <div class="field-group">
-              <label class="field-label" for="examMediumCountInput">【中等】题量（题）</label>
-              <input id="examMediumCountInput" class="input" type="number" value="4" min="0" max="20">
-            </div>
-            <div class="field-group">
-              <label class="field-label" for="examHardCountInput">【压轴】题量（题）</label>
-              <input id="examHardCountInput" class="input" type="number" value="2" min="0" max="12">
-            </div>
-            <div class="field-group">
-              <label class="field-label" for="examCustomTitleInput">自定义试卷名称（选填）</label>
-              <input id="examCustomTitleInput" class="input" type="text" placeholder="留空则按年级与学科自动命名">
-            </div>
-          </div>
-
-          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
-            <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; flex:1;">
-              <strong style="font-size:13px; color:var(--primary);">按《过关手册》勾选目标题型节点（不选则按全科均衡抽取）：</strong>
-              <input id="examNodeSearchInput" class="input" type="text" placeholder="搜索章节或题型关键词..." style="max-width:240px; padding:5px 9px; font-size:12.5px;">
-            </div>
-            <div style="display:flex; gap:6px; flex-wrap:wrap;">
-              <button type="button" id="examSelectWeakNodesBtn" class="btn btn-gold btn-sm">🎯 一键勾选红黄灯薄弱题型</button>
-              <button type="button" id="examSelectAllNodesBtn" class="btn btn-outline btn-sm">全选当前筛查</button>
-              <button type="button" id="examClearNodesBtn" class="btn btn-outline btn-sm">清空勾选</button>
-            </div>
-          </div>
-
-          <div id="examNodeChecklist" class="node-check-grid"></div>
-
-          <div style="display:flex; justify-content:flex-end; margin-top:14px;">
-            <button type="button" id="generateManualExamBtn" class="btn btn-primary">按手册勾选题型智能抽题组卷 →</button>
-          </div>
-        </div>
-
-        <!-- 方式 2：AI 自然语言一句话智能组卷面板 -->
-        <div id="examAiPanel" class="hidden">
-          <div class="notice-box">
-            输入一句话教学需求，系统将结合 Workers AI 教研规则自动识别学段、学科、期中/期末范围、标准难度梯度并匹配《过关手册》题型组卷；若某类真题库存不足将明确发出缺题补充提示。
-          </div>
-          <div class="field-group" style="margin-bottom:10px;">
-            <label class="field-label" for="aiExamPromptInput">一句话描述您的组卷需求</label>
-            <textarea id="aiExamPromptInput" class="textarea" rows="3" placeholder="例如：高二数学第一学期期中考试试卷，中等偏难"></textarea>
-          </div>
-          <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:14px;">
-            <span style="font-size:12px; color:var(--muted);">快捷示例：</span>
-            <button type="button" class="btn btn-outline btn-sm" data-ai-preset="高二数学第一学期期中考试试卷，中等偏难">高二数学第一学期期中（中等偏难）</button>
-            <button type="button" class="btn btn-outline btn-sm" data-ai-preset="九年级中考数学二次函数与方程专题提优训练，偏难压轴">初三数学函数方程专题压轴</button>
-            <button type="button" class="btn btn-outline btn-sm" data-ai-preset="高一物理上学期基础巩固过关小测">高一物理基础夯实小测</button>
-          </div>
-          <div style="display:flex; justify-content:flex-end;">
-            <button type="button" id="generateAiExamBtn" class="btn btn-accent">✨ AI 自动识别结构并智能组卷 →</button>
-          </div>
-        </div>
-      </div>
-
-      <!-- 缺题储备预警提示条 -->
-      <div id="examShortageAlertBox" class="notice-box warn hidden no-print"></div>
-
-      <!-- 双版本切换与 A4/长图导出工具栏 -->
-      <div id="examResultToolbar" class="card hidden no-print">
-        <div class="card-head" style="margin-bottom:0; padding-bottom:0; border:none;">
-          <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <button type="button" id="examViewStudentBtn" class="btn btn-primary btn-sm">【学生原卷版（无答案）】</button>
-            <button type="button" id="examViewTeacherBtn" class="btn btn-outline btn-sm">【教师解析版（含答案、解析及手册标签）】</button>
-          </div>
-          <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <button type="button" id="printExamPaperBtn" class="btn btn-primary btn-sm">导出打印级 A4 试卷 PDF</button>
-            <button type="button" id="exportExamImageBtn" class="btn btn-gold btn-sm">导出试卷高清长图 PNG</button>
-          </div>
-        </div>
-      </div>
-
-      <!-- 标准 A4 考卷实体预览区（含密封线、姓名栏、得分栏与全屏斜向水印） -->
-      <article id="examPaperSheet" class="exam-paper-sheet anti-theft-protected hidden">
-        <div class="exam-seal-line">
-          <span>班级：_________　姓名：_________　学号：_________　密 封 线 内 请 勿 答 题</span>
-        </div>
-
-        <div class="exam-header-box">
-          <h2 id="examPaperMainTitle">标准过关测验试卷</h2>
-          <div id="examPaperMetaRow" class="exam-meta-line"></div>
-          <table class="exam-score-table">
-            <thead>
-              <tr>
-                <th>题号 / 大题</th>
-                <th>一、选择题</th>
-                <th>二、填空题</th>
-                <th>三、解答综合题</th>
-                <th>卷面总分</th>
-                <th>实得分数</th>
-                <th>复核人</th>
-              </tr>
-            </thead>
-            <tbody id="examScoreTableBody"></tbody>
-          </table>
-        </div>
-
-        <div id="examQuestionsList"></div>
-
-        <div style="margin-top:24px; padding-top:12px; border-top:1px dashed var(--border); font-size:12px; color:var(--muted); display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px;">
-          <span>许老师工作室 · 铭师学习规划平台 (mrxu.uk) 原创教研出品 · 盗版必究</span>
-          <span>配套《考点过关手册》红黄绿灯闭环系统</span>
-        </div>
-      </article>
-    </section>
-
-    <!-- ==================== 模块 4：四种服务模式、积分钱包与邀请裂变提现 ==================== -->
-    <section id="viewPhase3Preview" class="hidden">
-      <div class="card">
-        <div class="card-head">
-          <h3 class="card-title">我的积分钱包与服务模式 <span class="badge badge-gold">四种模式灵活切换 · 云端实时结算</span></h3>
-          <button type="button" id="refreshWalletBtn" class="btn btn-outline btn-sm">刷新账本</button>
-        </div>
-
-        <div class="traffic-summary-bar">
-          <div class="kpi-tile green">
-            <div class="kpi-label">当前可用积分</div>
-            <div id="walletPointsVal" class="kpi-val">--</div>
-          </div>
-          <div class="kpi-tile">
-            <div class="kpi-label">当前生效服务模式</div>
-            <div id="walletModeVal" class="kpi-val" style="font-size:17px;">自学模式</div>
-          </div>
-          <div class="kpi-tile">
-            <div class="kpi-label">报课特权状态</div>
-            <div id="walletCourseVal" class="kpi-val" style="font-size:17px;">未开通</div>
-          </div>
-          <div class="kpi-tile">
-            <div class="kpi-label">我的专属邀请码</div>
-            <div id="walletInviteCodeVal" class="kpi-val" style="font-size:17px;">--</div>
-          </div>
-        </div>
-
-        <div class="wechat-guide-card">
-          <div class="wechat-guide-info">
-            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
-              <strong style="color:var(--primary); font-size:15px;">💬 线下 / 微信充值积分与报课开通引导</strong>
-              <span class="badge badge-gold">官方直通 · 极速人工充值开通</span>
-            </div>
-            <p style="margin:0 0 8px; font-size:13px; color:var(--text); line-height:1.65;">
-              如需购买学习积分或开通线下/线上【报课畅享权限】，请添加工作室微信号后联系许老师核对缴费并即时后台充点开通：
-            </p>
-            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:8px;">
-              <span style="font-size:13px;">工作室微信号：<strong id="studioWechatIdVal" style="color:var(--accent); font-size:15px; letter-spacing:0.4px;">xulaoshi_studio</strong></span>
-              <button type="button" id="copyStudioWechatBtn" class="btn btn-outline btn-sm">📋 复制微信号</button>
-              <span style="font-size:12.5px; color:var(--muted);">客服电话 / 备用微信：<strong>18986280310</strong></span>
-            </div>
-            <div style="font-size:12px; color:var(--muted); line-height:1.6;">
-              1. 复制微信号（或右侧扫码）添加工作室微信 → 2. 发送您的“学员匿名代号”及充值积分档位/报课意向 → 3. 管理员核对后在后台即时为您充点或开通【报课模式】。
-            </div>
-          </div>
-          <div id="studioWechatQrBox" class="wechat-qr-slot">
-            <img id="studioWechatQrImg" src="/wechat-qr.png" alt="许老师工作室微信二维码" style="display:none; width:100%; height:100%; object-fit:contain; border-radius:6px;">
-            <div id="studioWechatQrFallback" class="wechat-qr-fallback">
-              <div style="font-size:20px; margin-bottom:4px;">📱</div>
-              <div style="font-weight:700; color:var(--primary);">微信二维码预留位</div>
-              <div style="font-size:11px; color:var(--muted); margin-top:2px;">wechat-qr.png</div>
-              <div style="font-size:11px; color:var(--accent); margin-top:4px;">请搜：xulaoshi_studio</div>
-            </div>
-          </div>
-        </div>
-
-        <label class="field-label" style="display:block; margin-bottom:8px;">切换或查看服务模式（线下 / 企业微信缴费后由许老师在总控台充值积分或开通报课权限）</label>
-        <div class="choice-grid">
-          <div class="choice-card selected" data-service-mode="self_study">
-            <h4>1. 自学模式</h4>
-            <p>按使用模块扣分：知识库讲义 2 分 · 消灯任务包 5 分 · 智能组卷 8 分 · 规划报告 3 分。</p>
-          </div>
-          <div class="choice-card" data-service-mode="qa_tutoring">
-            <h4>2. 答疑模式</h4>
-            <p>分“全功能包干（排计划+批改+讲错题）”与“主动提交错题答疑”，按功能+年级+时长计分。</p>
-          </div>
-          <div class="choice-card" data-service-mode="periodic_eval">
-            <h4>3. 定期测评模式</h4>
-            <p>支持每周 / 每两周 / 每月自动测评出诊断报告并登记一次规划分析课（15 积分/次，报课免扣）。</p>
-          </div>
-          <div class="choice-card" data-service-mode="enrolled_course">
-            <h4>4. 报课模式（机构学员）</h4>
-            <p>管理员后台开通课程权限后，免费畅享除“答疑服务”外的全部题库、组卷与规划功能。</p>
-          </div>
-        </div>
-
-        <div class="two-col-layout" style="margin-top:10px;">
-          <!-- 自学与定期测评即时体验结算区 -->
-          <div class="cutoff-preview-panel">
-            <strong style="color:var(--primary);">自学资源调用 / 定期测评记录（报课权限自动享 0 积分）</strong>
-            <div class="form-grid" style="margin-top:10px;">
-              <div class="field-group">
-                <label class="field-label" for="selfStudyModuleSelect">自学调用模块</label>
-                <select id="selfStudyModuleSelect" class="select">
-                  <option value="kb_doc">调取【知识库】基础/归纳讲义（2 积分）</option>
-                  <option value="light_pack">解锁 DeepTutor【消灯任务包】（5 积分）</option>
-                  <option value="smart_exam">生成【智能组卷中心】标准卷（8 积分）</option>
-                  <option value="report_export">生成并导出规划复盘报告（3 积分）</option>
-                </select>
-              </div>
-              <div class="field-group" style="justify-content:flex-end;">
-                <button type="button" id="selfStudyConsumeBtn" class="btn btn-primary">使用模块并自动结算</button>
-              </div>
-            </div>
-
-            <div class="form-grid" style="margin-top:12px; padding-top:10px; border-top:1px dashed #C8DAD3;">
-              <div class="field-group">
-                <label class="field-label" for="evalFreqSelect">定期测评频率设定</label>
-                <select id="evalFreqSelect" class="select">
-                  <option value="weekly">每周测评一次（周度规划复盘课）</option>
-                  <option value="biweekly" selected>每两周测评一次（双周过关分析课）</option>
-                  <option value="monthly">每月测评一次（月考趋势总结课）</option>
-                </select>
-              </div>
-              <div class="field-group" style="justify-content:flex-end;">
-                <button type="button" id="triggerPeriodicEvalBtn" class="btn btn-accent">登记一次定期测评与规划分析课</button>
-              </div>
-            </div>
-          </div>
-
-          <!-- 答疑模式计费与扣减计算器 -->
-          <div class="editable-override-box" style="margin-top:0;">
-            <strong style="color:#6B4D18;">答疑模式积分结算（含全功能包干 / 主动错题答疑）</strong>
-            <div class="form-grid" style="margin-top:10px;">
-              <div class="field-group">
-                <label class="field-label" for="qaSubModeSelect">答疑服务档位</label>
-                <select id="qaSubModeSelect" class="select">
-                  <option value="single_question">主动提交错题答疑（基础 8 积分）</option>
-                  <option value="full_package">全功能包干：排计划+批改+只讲错题（基础 30 积分）</option>
-                </select>
-              </div>
-              <div class="field-group">
-                <label class="field-label" for="qaGradeStageSelect">学员学段系数</label>
-                <select id="qaGradeStageSelect" class="select">
-                  <option value="junior">初中阶段（1.0× 基准系数）</option>
-                  <option value="senior">高中阶段（1.2× 高阶系数）</option>
-                </select>
-              </div>
-              <div class="field-group">
-                <label class="field-label" for="qaDurationInput">预计答疑时长（分钟）</label>
-                <input id="qaDurationInput" class="input" type="number" value="30" min="10" max="180" step="5">
-              </div>
-              <div class="field-group" style="justify-content:flex-end;">
-                <button type="button" id="submitQaConsumeBtn" class="btn btn-gold">提交答疑申请并扣减积分</button>
-              </div>
-            </div>
-            <div id="qaCostPreviewText" style="font-size:12.5px; color:#6B4D18; margin-top:8px;">预计扣除积分计算中...</div>
-          </div>
-        </div>
-      </div>
-
-      <!-- 邀请好友赚积分（海报裂变） + 现金提现申请 -->
-      <div class="two-col-layout">
-        <div class="card">
-          <div class="card-head">
-            <h3 class="card-title">邀请好友赚积分 · 专属推广海报 <span class="badge badge-green">注册+20分 · 消费自动返10%</span></h3>
-          </div>
-
-          <div class="field-group" style="margin-bottom:10px;">
-            <label class="field-label" for="inviteShareLinkInput">我的专属邀请推广链接</label>
-            <div style="display:flex; gap:8px;">
-              <input id="inviteShareLinkInput" class="input" type="text" readonly>
-              <button type="button" id="copyInviteLinkBtn" class="btn btn-outline btn-sm" style="white-space:nowrap;">复制链接</button>
-            </div>
-          </div>
-
-          <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
-            <button type="button" id="generatePosterBtn" class="btn btn-primary btn-sm">一键生成推广海报</button>
-            <button type="button" id="downloadPosterBtn" class="btn btn-gold btn-sm">下载高清海报 PNG</button>
-          </div>
-
-          <div class="form-grid" style="margin-bottom:10px; padding-top:10px; border-top:1px dashed var(--border);">
-            <div class="field-group">
-              <label class="field-label" for="bindFriendCodeInput">受邀填写好友邀请码（领 10 迎新积分，好友得 20 分）</label>
-              <div style="display:flex; gap:8px;">
-                <input id="bindFriendCodeInput" class="input" type="text" placeholder="输入 MXUXXXXXX" maxlength="16">
-                <button type="button" id="bindFriendCodeBtn" class="btn btn-accent btn-sm" style="white-space:nowrap;">绑定并领分</button>
-              </div>
-            </div>
-          </div>
-
-          <canvas id="referralPosterCanvas" class="poster-canvas-preview"></canvas>
-        </div>
-
-        <div class="card">
-          <div class="card-head">
-            <h3 class="card-title">积分现金提现申请与账本明细 <span class="badge badge-navy">满 200 分可提现 (1分 = ¥0.5)</span></h3>
-          </div>
-
-          <div class="form-grid" style="margin-bottom:10px;">
-            <div class="field-group">
-              <label class="field-label" for="withdrawPointsInput">提现积分数量（≥ 200）</label>
-              <input id="withdrawPointsInput" class="input" type="number" value="200" min="200" step="50">
-            </div>
-            <div class="field-group">
-              <label class="field-label" for="withdrawAccountInput">收款微信 / 支付宝账号说明</label>
-              <input id="withdrawAccountInput" class="input" type="text" placeholder="例如：微信 189xxxx0310（备注家长称呼）">
-            </div>
-          </div>
-
-          <label style="display:flex; align-items:flex-start; gap:8px; font-size:12.5px; color:var(--primary); margin-bottom:10px; cursor:pointer;">
-            <input id="withdrawRulesCheck" type="checkbox" style="margin-top:3px;">
-            <span>我已阅读并同意<button type="button" class="legal-link-btn" data-legal-doc="terms" style="font-size:12.5px; font-weight:700;">《用户服务协议》及积分奖励规则</button>：积分可用于系统内抵扣充值，满 200 积分（折合 ¥100）可申请现金提现；<strong>未成年学员须在家长监护与知情同意下参与分享及提现</strong>。</span>
-          </label>
-
-          <button type="button" id="submitWithdrawBtn" class="btn btn-primary btn-sm">提交现金提现申请</button>
-
-          <h4 style="margin:14px 0 6px; font-size:13.5px; color:var(--primary);">我的提现申请记录</h4>
-          <div style="overflow-x:auto; max-height:140px;">
-            <table class="data-table">
-              <thead><tr><th>积分 / 金额</th><th>收款说明</th><th>状态</th></tr></thead>
-              <tbody id="walletWithdrawalsBody"></tbody>
-            </table>
-          </div>
-
-          <h4 style="margin:14px 0 6px; font-size:13.5px; color:var(--primary);">最近积分收支账本</h4>
-          <div style="overflow-x:auto; max-height:200px;">
-            <table class="data-table">
-              <thead><tr><th>变动</th><th>余额</th><th>业务说明</th></tr></thead>
-              <tbody id="walletLedgerBody"></tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- ==================== 模块 5：管理员全能总控台 & 智能切题三级去重入库 ==================== -->
-    <section id="viewAdminConsole" class="hidden">
-      <!-- 子区 1：管理员全能代客总控台 -->
-      <div class="card">
-        <div class="card-head">
-          <h3 class="card-title">管理员全能总控台 · 代客管理 / 充减积分 / 报课开通 / 提现审批 <span class="badge badge-red">最高权限</span></h3>
-          <div class="btn-row">
-            <button type="button" id="exportFullDbBackupBtn" class="btn btn-gold btn-sm">📥 一键导出全库数据备份</button>
-            <button type="button" id="refreshAdminOverviewBtn" class="btn btn-outline btn-sm">刷新云端总控数据</button>
-          </div>
-        </div>
-
-        <h4 style="margin:0 0 8px; color:var(--primary);">学员总览（一键切换视角代填建档 / 代录分数 / 改红绿灯 / 润色规划书 / 充减积分 / 开通报课）</h4>
-        <div style="overflow-x:auto; margin-bottom:16px;">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>学员代号 / 年级</th>
-                <th>当前服务模式</th>
-                <th>积分余额</th>
-                <th>报课权限</th>
-                <th>快捷操作（代客管理 &amp; 权益控制）</th>
-              </tr>
-            </thead>
-            <tbody id="adminStudentsTableBody"></tbody>
-          </table>
-        </div>
-
-        <h4 style="margin:0 0 8px; color:var(--primary);">现金提现待审清单</h4>
-        <div style="overflow-x:auto;">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>申请学员</th>
-                <th>积分 / 现金</th>
-                <th>收款账户说明</th>
-                <th>审核状态</th>
-                <th>审核操作</th>
-              </tr>
-            </thead>
-            <tbody id="adminWithdrawalsTableBody"></tbody>
-          </table>
-        </div>
-      </div>
-
-      <!-- 子区 2：智能文档上传入库（知识库归档 + AI 切题 + 三档难度 + 三级防重拦截） -->
-      <div class="card">
-        <div class="card-head">
-          <h3 class="card-title">智能文档切题 &amp; 三级防重入库工作台 <span id="qbStatsBadge" class="badge badge-navy">云端题库：0 题</span></h3>
-          <button type="button" id="runDeepDedupBtn" class="btn btn-gold btn-sm">🧹 全库一键深度查重清理（三级防重）</button>
-        </div>
-
-        <div class="form-grid" style="margin-bottom:14px;">
-          <div class="field-group">
-            <label class="field-label" for="ingestTargetSelect">入库目标库</label>
-            <select id="ingestTargetSelect" class="select">
-              <option value="question_bank">【题目库】（AI 自动切分为独立单题 + 难度分档 + 三级去重）</option>
-              <option value="knowledge_base">【知识库】（标记为基础必掌握类或总结归纳类讲义）</option>
-            </select>
-          </div>
-          <div class="field-group">
-            <label class="field-label" for="ingestStageSelect">适用学段</label>
-            <select id="ingestStageSelect" class="select">
-              <option value="senior">高中 / 高考</option>
-              <option value="junior">初中 / 中考</option>
-            </select>
-          </div>
-          <div class="field-group">
-            <label class="field-label" for="ingestGradeSelect">适用年级说明</label>
-            <select id="ingestGradeSelect" class="select">
-              <option value="高二">高二</option>
-              <option value="高一">高一</option>
-              <option value="高三">高三</option>
-              <option value="九年级">九年级</option>
-              <option value="八年级">八年级</option>
-              <option value="七年级">七年级</option>
-            </select>
-          </div>
-          <div class="field-group">
-            <label class="field-label" for="ingestSubjectSelect">归属学科</label>
-            <select id="ingestSubjectSelect" class="select"></select>
-          </div>
-        </div>
-
-        <!-- 知识库录入分支 -->
-        <div id="ingestKbPanel" class="hidden">
-          <div class="form-grid" style="margin-bottom:10px;">
-            <div class="field-group">
-              <label class="field-label" for="ingestKbCategorySelect">知识库文档分类</label>
-              <select id="ingestKbCategorySelect" class="select">
-                <option value="基础必掌握类">基础必掌握类（核心定义/公式前提/易错清单）</option>
-                <option value="总结归纳类">总结归纳类（模型母题/通法套路/高频题型梳理）</option>
-              </select>
-            </div>
-            <div class="field-group">
-              <label class="field-label" for="ingestKbNodeSelect">关联《过关手册》考点</label>
-              <select id="ingestKbNodeSelect" class="select"></select>
-            </div>
-            <div class="field-group">
-              <label class="field-label" for="ingestKbTitleInput">讲义标题</label>
-              <input id="ingestKbTitleInput" class="input" type="text" placeholder="例如：函数单调性与奇偶性综合通法清单">
-            </div>
-          </div>
-          <div class="field-group" style="margin-bottom:10px;">
-            <label class="field-label" for="ingestKbContentInput">讲义正文内容（可结合下方上传文件解析写入）</label>
-            <textarea id="ingestKbContentInput" class="textarea" rows="5" placeholder="输入或粘贴知识库讲义内容..."></textarea>
-          </div>
-          <div style="display:flex; justify-content:flex-end; margin-bottom:14px;">
-            <button type="button" id="saveKbDocBtn" class="btn btn-accent">保存归档至【知识库】✓</button>
-          </div>
-
-          <h4 style="margin:0 0 8px; color:var(--primary);">已入库【知识库】讲义清单</h4>
-          <div style="overflow-x:auto; max-height:220px;">
-            <table class="data-table">
-              <thead><tr><th>分类标签</th><th>标题与学科</th><th>入库时间</th></tr></thead>
-              <tbody id="kbDocsTableBody"></tbody>
-            </table>
-          </div>
-        </div>
-
-        <!-- 题目库智能切题 + 三级查重分支 -->
-        <div id="ingestQbPanel">
-          <div class="upload-zone" id="ingestDropZone" style="margin-bottom:12px;">
-            <input id="ingestFileInput" type="file" accept=".docx,.txt,.md,.csv,.pdf" style="display:none;">
-            <div style="font-weight:700; color:var(--primary); margin-bottom:4px;">点击上传单题文本、Word (.docx) 或 PDF 套卷（前端自动解析正文文本）</div>
-            <div id="ingestFileStatus" style="font-size:12.5px; color:var(--muted);">支持 .docx / .txt 直接提取段落，或下方粘贴试题内容快速切题</div>
-          </div>
-
-          <div class="field-group" style="margin-bottom:10px;">
-            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-              <label class="field-label" for="ingestRawTextInput">试卷原文 / 待切分题目文本</label>
-              <button type="button" id="loadSampleIngestBtn" class="btn btn-outline btn-sm">载入含“原题重复+85%变式+新题”演练样卷</button>
-            </div>
-            <textarea id="ingestRawTextInput" class="textarea" rows="6" placeholder="粘贴整套试卷或若干道题干（支持带题号 1. 2. 3.、选项 A-D、【答案】与【解析】）..."></textarea>
-          </div>
-
-          <div style="display:flex; justify-content:flex-end; gap:10px; margin-bottom:14px;">
-            <button type="button" id="runIngestPreviewBtn" class="btn btn-primary">✨ AI 自动切题 · 匹配难度标签 · 一二级防重预览 →</button>
-          </div>
-
-          <div id="ingestDedupAlertBox" class="notice-box warn hidden"></div>
-
-          <div id="ingestPreviewWrap" class="hidden">
-            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
-              <strong style="color:var(--primary);">切题与三级防重预览列表（请管理员核对难度、手册标签与去重处置后入库）</strong>
-              <button type="button" id="confirmIngestBtn" class="btn btn-accent">确认入库（写入云端 D1 题库）✓</button>
-            </div>
-            <div style="overflow-x:auto;">
-              <table class="data-table">
-                <thead>
-                  <tr>
-                    <th>序 / 题型</th>
-                    <th>切分题干预览与防重相似比对</th>
-                    <th>难度分档</th>
-                    <th>归属《过关手册》标签</th>
-                    <th>入库处置决策</th>
-                  </tr>
-                </thead>
-                <tbody id="ingestPreviewTableBody"></tbody>
-              </table>
-            </div>
-          </div>
-
-          <h4 style="margin:16px 0 8px; color:var(--primary);">最近已入库云端题库清单（含变式题标识）</h4>
-          <div style="overflow-x:auto; max-height:220px;">
-            <table class="data-table">
-              <thead><tr><th>题型 / 难度</th><th>题干摘要</th><th>防重标签</th></tr></thead>
-              <tbody id="recentQuestionsBody"></tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <footer id="siteFooter" class="site-footer no-print">
-      <div>许老师工作室 · 铭师学习规划管理平台 (mrxu.uk) · 电话/微信：18986280310 · 江岸区百步亭花园路现代城一区</div>
-      <div class="legal-links-bar">
-        <button type="button" class="legal-link-btn" data-legal-doc="terms">《用户服务协议》</button>
-        <span>·</span>
-        <button type="button" class="legal-link-btn" data-legal-doc="privacy">《隐私保护协议》</button>
-        <span>·</span>
-        <button type="button" class="legal-link-btn" data-legal-doc="sources">《数据与引用声明》</button>
-      </div>
-    </footer>
-
   </div>
 
-  <!-- ==================== DeepTutor 闭环：【专属消灯任务包】互动弹窗 ==================== -->
-  <div id="packDrawerBackdrop" class="drawer-backdrop hidden anti-theft-protected" role="dialog" aria-modal="true" aria-labelledby="packModalTitle">
-    <div class="drawer-modal">
-      <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; margin-bottom:12px;">
-        <div>
-          <span id="packLightBadge" class="badge badge-red">🔴 红灯待消灯</span>
-          <h3 id="packModalTitle" style="margin:6px 0 4px; color:var(--primary);">专属消灯任务包</h3>
-          <div id="packSubMeta" style="font-size:12.5px; color:var(--muted);"></div>
+  <div id="v2AppShell" class="v2-app-shell no-print" data-layout="landing">
+    <a href="#v2ModuleRoot" class="shell-skip">跳到当前任务</a>
+    <div class="shell-chrome">
+      <div id="v2TopNavRoot"></div>
+      <div id="v2StatusBarRoot"></div>
+    </div>
+    <div class="shell-work-area">
+      <aside id="v2StudentProductNav" class="shell-student-nav" hidden></aside>
+      <div id="v2DynamicPlanBanner" class="no-print"></div>
+      <main id="v2ModuleRoot" class="v2-main no-print" tabindex="-1" aria-live="polite"></main>
+      <footer id="v2GuestFooter" class="v2-guest-footer hidden no-print">
+        <section class="research-updates" data-research-updates aria-labelledby="research-updates-title">
+          <h2 id="research-updates-title">教研与题库更新动态</h2>
+        </section>
+        <div><strong>考点消灯 · mrxu.uk</strong><p>诊断与目标分测算供规划参考，招考信息以官方发布为准。</p></div>
+        <div class="wyj-home-footer-links">
+          <a href="/brochure">艺考文化课白皮书（24 面全览）</a>
+          <details><summary>服务与版权</summary><p>题库目录与题干开放预览，解析、作答和下载须具备相应权限。教研内容供学习使用，转载和传播须经授权。</p></details>
+          <details><summary>隐私与未成年人保护</summary><p>未成年学员请在监护人知情同意后使用。拍照请遮挡姓名、考号和学校信息。查阅、更正或删除学习档案可联系 <a href="tel:18986280310">18986280310</a>。</p></details>
         </div>
-        <button type="button" id="closePackDrawerBtn" class="btn btn-outline btn-sm">关闭窗口 ✕</button>
+      </footer>
+    </div>
+  </div>
+
+  <!-- 4. 全局弹窗 / 通知 / 打印容器 -->
+  <div id="v2ModalRoot" class="no-print"></div>
+  <div id="v2ToastRoot" class="v2-toast-container no-print" aria-live="polite"></div>
+  <div id="v2PrintSheet"></div>
+
+  <dialog id="authModalBackdrop" class="account-dialog no-print" aria-labelledby="authModalTitle">
+    <header class="account-dialog-head">
+      <h2 id="authModalTitle">登录考点消灯</h2>
+      <button type="button" class="account-dismiss" data-account-close aria-label="关闭登录">×</button>
+    </header>
+    <form id="accountLoginForm" class="account-form">
+      <label>账号或手机号<input class="v2-input" name="identifier" required maxlength="48" autocomplete="username" autocapitalize="none" spellcheck="false" autofocus></label>
+      <label>密码<input class="v2-input" name="password" type="password" required maxlength="128" autocomplete="current-password"></label>
+      <button type="submit" class="v2-btn v2-btn-primary">登录</button>
+    </form>
+    <p class="account-feedback" data-account-feedback role="alert" hidden></p>
+    <button type="button" class="account-text-button" data-account-register>免费注册</button>
+  </dialog>
+
+  <dialog id="accountRegisterDialog" class="account-dialog no-print" aria-labelledby="accountRegisterTitle">
+    <header class="account-dialog-head">
+      <h2 id="accountRegisterTitle">创建免费账号</h2>
+      <button type="button" class="account-dismiss" data-account-close aria-label="关闭注册">×</button>
+    </header>
+    <form id="accountRegisterForm" class="account-form">
+      <label>注册类型<select class="v2-select" name="role"><option value="parent">家长账号（附孩子独立账号）</option><option value="student">学生账号</option></select></label>
+      <label>称呼<input class="v2-input" name="displayName" required maxlength="50" autocomplete="nickname"></label>
+      <label>账号<input class="v2-input" name="username" required minlength="3" maxlength="48" pattern="[a-zA-Z0-9][a-zA-Z0-9_.\-]{2,47}" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
+      <label>手机号（选填）<input class="v2-input" name="phone" type="tel" maxlength="20" autocomplete="tel"></label>
+      <label>密码<input class="v2-input" name="password" type="password" required minlength="10" maxlength="128" autocomplete="new-password"></label>
+      <label>学段<select class="v2-select" name="gradeBand"><option value="junior">初中</option><option value="senior">高中</option><option value="art">艺考文化课</option></select></label>
+      <label data-account-child-name>孩子称呼（选填）<input class="v2-input" name="studentDisplayName" maxlength="50"></label>
+      <button type="submit" class="v2-btn v2-btn-primary">创建账号</button>
+    </form>
+    <section class="account-receipt" data-account-receipt hidden>
+      <h3></h3>
+      <label>登录信息<textarea class="v2-input" rows="3" readonly></textarea></label>
+      <div class="scene-actions">
+        <button type="button" class="v2-btn" data-account-copy>复制登录信息</button>
+        <button type="button" class="v2-btn v2-btn-primary" data-account-continue>进入工作台</button>
       </div>
+    </section>
+    <p class="account-feedback" data-account-feedback role="status" hidden></p>
+    <button type="button" class="account-text-button" data-account-login>已有账号？登录</button>
+  </dialog>
 
-      <div id="packDiagnosisText" class="notice-box warn"></div>
-      <div id="packAdviceText" class="notice-box" style="white-space:pre-line;"></div>
-
-      <h4 style="margin:14px 0 8px; color:var(--primary);">一、配套讲义与错因扫雷（来自【知识库】）</h4>
-      <div id="packKbList"></div>
-
-      <h4 style="margin:14px 0 8px; color:var(--primary);">二、同题型靶向巩固练（来自【题目库】）</h4>
-      <div id="packQuestionsList"></div>
-
-      <div class="editable-override-box" style="margin-top:14px;">
-        <strong style="color:#6B4D18;">三、消灯复测验收（完成训练后录入本次表现，自动降低错误率并切换状态灯）</strong>
-        <div class="form-grid" style="margin-top:10px;">
-          <div class="field-group">
-            <label class="field-label" for="packRetestCompletedInput">本次额外复测完成题数</label>
-            <input id="packRetestCompletedInput" class="input" type="number" value="3" min="1" max="30">
+  <!-- ==================== 📂 我的下载文件（云端 R2 + D1 Word 归档中心） ==================== -->
+  <div id="downloadsCenterModalBackdrop" class="drawer-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="downloadsCenterModalTitle">
+    <div class="legal-modal-box" style="max-width:860px;padding:0;overflow:hidden;">
+      <div class="legal-modal-head" style="background:#1D4ED8;color:#FFFFFF;">
+        <div>
+          <span class="badge" style="background:rgba(255,255,255,.18);color:#fff;">Cloudflare R2 云端归档 · Word (.docx)</span>
+          <h3 id="downloadsCenterModalTitle" style="margin:6px 0 2px;color:#FFFFFF;font-size:18px;">📂 我的下载文件中心</h3>
+          <div id="downloadsCenterOwnerMeta" style="font-size:12px;color:rgba(255,255,255,.88);">正在加载账户归档记录...</div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <button type="button" id="downloadsCenterRefreshBtn" class="btn btn-outline btn-sm" style="background:rgba(255,255,255,.16);color:#fff;border-color:rgba(255,255,255,.4);">↻ 刷新</button>
+          <button type="button" id="downloadsCenterCloseBtn" class="btn btn-outline btn-sm" style="background:#fff;color:#0F172A;">关闭 ✕</button>
+        </div>
+      </div>
+      <div style="padding:16px 18px;display:flex;flex-direction:column;gap:10px;">
+        <div style="padding:12px 14px;border:1px solid #BFDBFE;border-radius:10px;background:#EFF6FF;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+          <div>
+            <div style="font-size:13.5px;font-weight:700;color:#1E3A8A;">📚 艺考生五科核心必背双版合集（湖北新高考 420～480 分冲刺 · 870 条）</div>
+            <div style="font-size:12px;color:#334155;margin-top:2px;">涵盖语文(180)·英语笔试(220)·历史(160)·政治(160)·地理(150)，双版编号 1:1 严格对齐、白底可双面装订</div>
           </div>
-          <div class="field-group">
-            <label class="field-label" for="packRetestWrongInput">本次仍不会 / 做错题数</label>
-            <input id="packRetestWrongInput" class="input" type="number" value="0" min="0" max="30">
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-primary btn-sm" data-dl-compendium="art_compendium_full">📄 完整背诵版 (.docx)</button>
+            <button type="button" class="btn btn-outline btn-sm" style="background:#fff;border-color:#D97706;color:#92400E;" data-dl-compendium="art_compendium_blank">✍️ 挖空默写版 (.docx)</button>
           </div>
         </div>
-        <div style="display:flex; justify-content:flex-end; margin-top:12px;">
-          <button type="button" id="packCompleteBtn" class="btn btn-accent">提交复测结果并自动消灯 ✓</button>
+        <form id="downloadsKickoffForm" hidden>
+          <label for="downloadsKickoffLesson">艺考生第 1 节 2h 面授开班破冰与定级攻坚讲义</label>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px;">
+            <select id="downloadsKickoffLesson" style="max-width:100%;" disabled></select>
+            <button type="submit" id="downloadsKickoffExport" class="btn btn-primary btn-sm" disabled>导出 Word (.docx)</button>
+          </div>
+          <div id="downloadsKickoffStatus" role="status"></div>
+        </form>
+        <div id="downloadsCenterFilterRow" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button type="button" class="art-recit-mode-pill active" data-dl-filter="all">全部文件</button>
+            <button type="button" class="art-recit-mode-pill" data-dl-filter="proposal">计划书</button>
+            <button type="button" class="art-recit-mode-pill" data-dl-filter="task_packet">任务包</button>
+            <button type="button" class="art-recit-mode-pill" data-dl-filter="mock">模考/报告</button>
+            <button type="button" class="art-recit-mode-pill" data-dl-filter="art_lesson1_kickoff">艺考首课讲义</button>
+            <button type="button" class="art-recit-mode-pill" data-dl-filter="kb_chapter_manual">知识库讲义</button>
+          </div>
+          <span id="downloadsCenterCountLabel" style="font-size:12px;color:#64748B;">共 0 份归档文档</span>
         </div>
+        <div id="downloadsCenterListBody" style="max-height:56vh;overflow-y:auto;display:flex;flex-direction:column;gap:8px;"></div>
       </div>
     </div>
   </div>
 
-  <!-- ==================== 正式协议与声明独立阅读弹窗 ==================== -->
-  <div id="legalModalBackdrop" class="drawer-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="legalModalTitle">
-    <div class="legal-modal-box">
-      <div class="legal-modal-head">
+  <!-- ==================== 🔒 访客安全体验模式导出限制提示弹窗 ==================== -->
+  <div id="guestLockModalBackdrop" class="drawer-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="guestLockModalTitle">
+    <div class="auth-card" style="max-width:480px;">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:10px;">
         <div>
-          <span id="legalModalBadge" class="badge badge-navy">官方协议文本</span>
-          <h3 id="legalModalTitle" style="margin:6px 0 2px; color:var(--primary); font-size:18px;">协议详情</h3>
-          <div id="legalModalMeta" style="font-size:12px; color:var(--muted);">许老师工作室 / 铭师学习规划管理平台 (mrxu.uk)</div>
+          <span class="badge badge-gold">访客体验模式</span>
+          <h3 id="guestLockModalTitle" style="margin:8px 0 0;font-size:18px;">🔒 云端 Word 归档导出仅对正式学员开放</h3>
         </div>
-        <button type="button" id="closeLegalModalBtn" class="btn btn-outline btn-sm">关闭 ✕</button>
+        <button type="button" id="guestLockCloseBtn" class="btn btn-outline btn-sm">✕</button>
       </div>
-      <div id="legalModalBody" class="legal-modal-body"></div>
-      <div class="legal-modal-foot">
-        <span>生效主体：许老师工作室（mrxu.uk） · 如有疑问请联系：18986280310（微信同号）</span>
-        <button type="button" id="confirmLegalModalBtn" class="btn btn-primary btn-sm">我已阅读并了解</button>
+      <div id="guestLockModalMessage" class="notice-box warn" style="font-size:14px;font-weight:700;line-height:1.7;margin:12px 0;">
+        访客体验模式暂不支持导出，请联系百步亭现代城一区商铺 授课老师 18986280310 解锁完整学员权限
+      </div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;">
+        <button type="button" id="guestLockOpenAuthBtn" class="btn btn-primary" style="flex:1;">🔐 已有学员码？立即登录</button>
+        <button type="button" id="guestLockConfirmBtn" class="btn btn-outline">继续体验</button>
       </div>
     </div>
   </div>
 
-  <script src="chart.min.js"></script>
-  <script src="app.js"></script>
+  <!-- 既有公共能力脚本（防误触手写板 & R2 下载中心） -->
+  <script src="handwriting-pad.js?v=20261202_qbank"></script>
+  <script src="downloads-center.js?v=20261203_accounts"></script>
+
+  <!-- 重构后的四大模块与实战升级前端脚本 -->
+  <script src="frontend/data/catalog-fallback.js?v=20261202_qbank"></script>
+  <script src="frontend/services/api-bridge.js?v=20261203_accounts"></script>
+  <script type="module" src="frontend/services/junior-math-answer.js?v=20261203_workbench"></script>
+  <script src="frontend/store/learning-store.js?v=20261203_deeptutor"></script>
+  <script src="/public/js/wyj-home-plan.js?v=20261203_wyj"></script>
+  <script src="/public/js/wyj-home.js?v=20261203_wyj"></script>
+  <script src="/public/js/wyj-motion.js?v=20261203_conversion"></script>
+  <script src="/public/shared/research-updates.js"></script>
+  <script src="/public/js/drill-shortcuts.js"></script>
+  <script src="/public/shared/conversion-modals.js?v=20261203_accounts"></script>
+  <script src="/public/shared/command-palette.js?v=20261203_search"></script>
+  <script src="frontend/components/top-nav.js?v=20261203_accounts"></script>
+  <script src="frontend/components/status-bar.js?v=20261203_master"></script>
+  <script src="frontend/components/answer-matrix.js?v=20261203_workbench"></script>
+  <script src="frontend/components/call-teacher-modal.js?v=20261203_workbench"></script>
+  <script src="frontend/components/rumination-gate.js?v=20261203_workbench"></script>
+  <script src="frontend/components/nine-dimensions.js?v=20261203_workbench"></script>
+  <script src="frontend/components/english-daily-pass.js?v=20261203_workbench"></script>
+  <script src="frontend/components/art-foundation.js?v=20261203_workbench"></script>
+  <script src="frontend/modules/module1-lights.js?v=20261203_master"></script>
+  <script src="frontend/modules/module2-planner.js?v=20261203_workbench"></script>
+  <script src="frontend/modules/module3-daily.js?v=20261203_master"></script>
+  <script src="frontend/modules/module4-exam.js?v=20261203_deeptutor"></script>
+  <script src="frontend/modules/module-acceptance.js?v=20261203_workbench"></script>
+  <script src="frontend/modules/module-battle-report.js?v=20261203_workbench"></script>
+  <script src="frontend/modules/module-quick-test.js?v=20261203_workbench"></script>
+  <script src="frontend/modules/module-member.js?v=20261203_accounts"></script>
+  <script src="/public/shared/content-feedback.js?v=20261203" defer></script>
+  <script src="frontend/modules/module-admin-accounts.js?v=20261203_accounts"></script>
+  <script src="frontend/modules/module-admin-review.js?v=20261203_workbench"></script>
+  <script src="frontend/modules/module-admin.js?v=20261203_accounts"></script>
+  <script src="frontend/modules/module-scene-foundation.js?v=20261203_workbench"></script>
+  <script src="frontend/modules/module-scene-planning.js?v=20261203_workbench"></script>
+  <script src="frontend/modules/module-scene-study.js?v=20261203_workbench"></script>
+  <script src="frontend/modules/module-family-report.js?v=20261203_workbench"></script>
+  <script src="frontend/modules/module-parent-portal.js?v=20261203_accounts"></script>
+  <script src="frontend/modules/module-teacher-portal.js?v=20261203_accounts"></script>
+  <script src="frontend/modules/module-scene-assessment.js?v=20261203_deeptutor"></script>
+  <script src="frontend/modules/module-dynamic-plan.js?v=20261203_workbench"></script>
+  <script src="frontend/modules/module-qbank.js?v=20261203_accounts"></script>
+  <script src="/frontend/modules/module-knowledge.js?v=20261203_master"></script>
+  <script src="/frontend/modules/module-student-dashboard.js?v=20261203_accounts"></script>
+  <script src="frontend/modules/module-scene-workspaces.js?v=20261203_workbench"></script>
+  <script src="/frontend/modules/module-deeptutor.js?v=20261203_accounts"></script>
+  <script src="frontend/main.js?v=20261203_accounts"></script>
 </body>
 </html>

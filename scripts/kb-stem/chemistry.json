@@ -1,0 +1,814 @@
+[
+  {
+    "node_id": "senior_chem_c1_i3",
+    "topic": "物质的分类及转化",
+    "category": "概念辨析",
+    "title": "胶体与丁达尔效应",
+    "plain_definition": "胶体的分散粒子大小介于溶液和浊液之间。光束从胶体里穿过时，颗粒把光散射到侧面，观察者看得见光走过的路径。",
+    "textbook_ref": "人教版《普通高中教科书·化学》必修 第一册 P9–P10",
+    "source_url": "https://raw.githubusercontent.com/TapXWorld/ChinaTextbook/master/%E9%AB%98%E4%B8%AD/%E5%8C%96%E5%AD%A6/%E4%BA%BA%E6%95%99%E7%89%88-%E4%BA%BA%E6%B0%91%E6%95%99%E8%82%B2%E5%87%BA%E7%89%88%E7%A4%BE/%E6%99%AE%E9%80%9A%E9%AB%98%E4%B8%AD%E6%95%99%E7%A7%91%E4%B9%A6%C2%B7%E5%8C%96%E5%AD%A6%E5%BF%85%E4%BF%AE%20%E7%AC%AC%E4%B8%80%E5%86%8C.pdf#page=14",
+    "formula_or_template": "按分散质粒子直径分类：溶液＜1 nm，胶体约1～100 nm，浊液＞100 nm。在相同观察条件下，从光束侧面观察光路。",
+    "trap_comparison": [
+      {
+        "correct": "胶体和溶液都可能透明，典型胶体能出现可观察的丁达尔效应。",
+        "trap": "只检查液体是否透明，或把丁达尔效应归因于新物质生成。"
+      }
+    ]
+  },
+  {
+    "node_id": "senior_chem_c2_i1",
+    "topic": "离子反应",
+    "category": "概念辨析",
+    "title": "电解质与溶液导电",
+    "plain_definition": "某种化合物溶于水或熔融时，若能靠自身产生的可移动离子导电，它就是电解质。实际导电强弱还受到离子浓度等条件影响。",
+    "textbook_ref": "人教版《普通高中教科书·化学》必修 第一册 P14–P16",
+    "source_url": "https://raw.githubusercontent.com/TapXWorld/ChinaTextbook/master/%E9%AB%98%E4%B8%AD/%E5%8C%96%E5%AD%A6/%E4%BA%BA%E6%95%99%E7%89%88-%E4%BA%BA%E6%B0%91%E6%95%99%E8%82%B2%E5%87%BA%E7%89%88%E7%A4%BE/%E6%99%AE%E9%80%9A%E9%AB%98%E4%B8%AD%E6%95%99%E7%A7%91%E4%B9%A6%C2%B7%E5%8C%96%E5%AD%A6%E5%BF%85%E4%BF%AE%20%E7%AC%AC%E4%B8%80%E5%86%8C.pdf#page=19",
+    "formula_or_template": "先判断是不是化合物，再追踪自由离子来自该物质本身还是与水形成的新化合物。典型例：NaCl(s) 溶于水形成 Na⁺ 和 Cl⁻。",
+    "trap_comparison": [
+      {
+        "correct": "NaCl 固体中离子难以移动，但 NaCl 属于电解质。",
+        "trap": "用纯固体能否导电直接判断，或把能导电的铜单质归为电解质。"
+      }
+    ]
+  },
+  {
+    "node_id": "senior_chem_c2_i2",
+    "topic": "离子反应",
+    "category": "解题模型",
+    "title": "净离子方程式的拆、删、查",
+    "plain_definition": "离子方程式把真正发生变化的粒子单独列出来。两边形态和数量都一样的旁观离子可以消去。",
+    "textbook_ref": "人教版《普通高中教科书·化学》必修 第一册 P17–P19",
+    "source_url": "https://raw.githubusercontent.com/TapXWorld/ChinaTextbook/master/%E9%AB%98%E4%B8%AD/%E5%8C%96%E5%AD%A6/%E4%BA%BA%E6%95%99%E7%89%88-%E4%BA%BA%E6%B0%91%E6%95%99%E8%82%B2%E5%87%BA%E7%89%88%E7%A4%BE/%E6%99%AE%E9%80%9A%E9%AB%98%E4%B8%AD%E6%95%99%E7%A7%91%E4%B9%A6%C2%B7%E5%8C%96%E5%AD%A6%E5%BF%85%E4%BF%AE%20%E7%AC%AC%E4%B8%80%E5%86%8C.pdf#page=22",
+    "formula_or_template": "写配平的化学方程式→拆水溶液中易溶强电解质→消去旁观离子→复查元素和总电荷。例如 H⁺ + OH⁻ → H₂O。",
+    "trap_comparison": [
+      {
+        "correct": "水、弱电解质、难溶物和气体按其实际形态书写。",
+        "trap": "看到酸就拆成 H⁺ 和酸根，例如把醋酸在反应物端直接拆开。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 503 70\" role=\"img\"><title>净离子方程式的拆、删、查</title><path d=\"M120 35h12m-5-4 5 4-5 4M245 35h12m-5-4 5 4-5 4M370 35h12m-5-4 5 4-5 4\" fill=\"none\" stroke=\"#32805c\"/><rect x=\"8\" y=\"16\" width=\"112\" height=\"38\" rx=\"6\" fill=\"#eef5ef\" stroke=\"#32805c\"/><text x=\"64\" y=\"40\" fill=\"#123a2b\" font-size=\"13\" text-anchor=\"middle\">写方程式</text><rect x=\"133\" y=\"16\" width=\"112\" height=\"38\" rx=\"6\" fill=\"#eef5ef\" stroke=\"#32805c\"/><text x=\"189\" y=\"40\" fill=\"#123a2b\" font-size=\"13\" text-anchor=\"middle\">拆可溶强电解质</text><rect x=\"258\" y=\"16\" width=\"112\" height=\"38\" rx=\"6\" fill=\"#eef5ef\" stroke=\"#32805c\"/><text x=\"314\" y=\"40\" fill=\"#123a2b\" font-size=\"13\" text-anchor=\"middle\">去旁观离子</text><rect x=\"383\" y=\"16\" width=\"112\" height=\"38\" rx=\"6\" fill=\"#eef5ef\" stroke=\"#32805c\"/><text x=\"439\" y=\"40\" fill=\"#123a2b\" font-size=\"13\" text-anchor=\"middle\">核对守恒</text></svg>"
+  },
+  {
+    "node_id": "senior_chem_c2_i11",
+    "topic": "离子反应",
+    "category": "解题模型",
+    "title": "离子大量共存的筛查顺序",
+    "plain_definition": "若一组离子在规定条件下会发生明显反应，其中至少一方就难以继续大量存在。先补齐题目暗示的环境，再找会被消耗的搭档。",
+    "textbook_ref": "人教版《普通高中教科书·化学》必修 第一册 P19–P20",
+    "source_url": "https://raw.githubusercontent.com/TapXWorld/ChinaTextbook/master/%E9%AB%98%E4%B8%AD/%E5%8C%96%E5%AD%A6/%E4%BA%BA%E6%95%99%E7%89%88-%E4%BA%BA%E6%B0%91%E6%95%99%E8%82%B2%E5%87%BA%E7%89%88%E7%A4%BE/%E6%99%AE%E9%80%9A%E9%AB%98%E4%B8%AD%E6%95%99%E7%A7%91%E4%B9%A6%C2%B7%E5%8C%96%E5%AD%A6%E5%BF%85%E4%BF%AE%20%E7%AC%AC%E4%B8%80%E5%86%8C.pdf#page=24",
+    "formula_or_template": "①补 H⁺、OH⁻ 等题设条件 ②查沉淀、气体、弱电解质 ③查氧化还原及题给配合反应 ④核对无色或指定微粒。例 Ba²⁺ + SO₄²⁻ → BaSO₄↓。",
+    "trap_comparison": [
+      {
+        "correct": "共存要求各离子都能大量保留，并满足环境约束。",
+        "trap": "只看能否生成沉淀，漏掉酸碱中和、氧化还原或题设限定。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 503 70\" role=\"img\"><title>离子大量共存的筛查顺序</title><path d=\"M120 35h12m-5-4 5 4-5 4M245 35h12m-5-4 5 4-5 4M370 35h12m-5-4 5 4-5 4\" fill=\"none\" stroke=\"#32805c\"/><rect x=\"8\" y=\"16\" width=\"112\" height=\"38\" rx=\"6\" fill=\"#eef5ef\" stroke=\"#32805c\"/><text x=\"64\" y=\"40\" fill=\"#123a2b\" font-size=\"13\" text-anchor=\"middle\">补题设条件</text><rect x=\"133\" y=\"16\" width=\"112\" height=\"38\" rx=\"6\" fill=\"#eef5ef\" stroke=\"#32805c\"/><text x=\"189\" y=\"40\" fill=\"#123a2b\" font-size=\"13\" text-anchor=\"middle\">查复分解</text><rect x=\"258\" y=\"16\" width=\"112\" height=\"38\" rx=\"6\" fill=\"#eef5ef\" stroke=\"#32805c\"/><text x=\"314\" y=\"40\" fill=\"#123a2b\" font-size=\"13\" text-anchor=\"middle\">查氧化还原</text><rect x=\"383\" y=\"16\" width=\"112\" height=\"38\" rx=\"6\" fill=\"#eef5ef\" stroke=\"#32805c\"/><text x=\"439\" y=\"40\" fill=\"#123a2b\" font-size=\"13\" text-anchor=\"middle\">复核题意</text></svg>"
+  },
+  {
+    "node_id": "senior_chem_c2_i3",
+    "topic": "离子反应",
+    "category": "易错辨析",
+    "title": "离子共存中的酸碱暗示",
+    "plain_definition": "试纸颜色和 pH 给出的酸碱条件，也会影响选项里的离子。例如，碳酸根遇较强酸性环境会被消耗并释放二氧化碳。",
+    "textbook_ref": "人教版《普通高中教科书·化学》必修 第一册 P19–P20",
+    "source_url": "https://raw.githubusercontent.com/TapXWorld/ChinaTextbook/master/%E9%AB%98%E4%B8%AD/%E5%8C%96%E5%AD%A6/%E4%BA%BA%E6%95%99%E7%89%88-%E4%BA%BA%E6%B0%91%E6%95%99%E8%82%B2%E5%87%BA%E7%89%88%E7%A4%BE/%E6%99%AE%E9%80%9A%E9%AB%98%E4%B8%AD%E6%95%99%E7%A7%91%E4%B9%A6%C2%B7%E5%8C%96%E5%AD%A6%E5%BF%85%E4%BF%AE%20%E7%AC%AC%E4%B8%80%E5%86%8C.pdf#page=24",
+    "formula_or_template": "酸性明显时补入 H⁺，核查 CO₃²⁻、HCO₃⁻ 等。碱性明显时补入 OH⁻，核查 NH₄⁺ 等。CO₃²⁻ + 2H⁺ → H₂O + CO₂↑。",
+    "trap_comparison": [
+      {
+        "correct": "把题干隐含离子同题给离子一起检查。",
+        "trap": "默认只检查选项内部，漏掉酸性溶液中 CO₃²⁻ 被消耗。"
+      }
+    ]
+  },
+  {
+    "node_id": "senior_chem_c3_i14",
+    "topic": "硝酸的氧化性",
+    "category": "易错辨析",
+    "title": "酸化硝酸根与亚铁离子",
+    "plain_definition": "硝酸根在酸性环境里可表现出氧化性，能消耗还原性的亚铁离子。判断要把酸性条件和两种离子一起看。",
+    "textbook_ref": "人教版《普通高中教科书·化学》必修 第二册 P15（相关教材内容，模型为应用拓展）",
+    "source_url": "https://raw.githubusercontent.com/TapXWorld/ChinaTextbook/master/%E9%AB%98%E4%B8%AD/%E5%8C%96%E5%AD%A6/%E4%BA%BA%E6%95%99%E7%89%88-%E4%BA%BA%E6%B0%91%E6%95%99%E8%82%B2%E5%87%BA%E7%89%88%E7%A4%BE/%E6%99%AE%E9%80%9A%E9%AB%98%E4%B8%AD%E6%95%99%E7%A7%91%E4%B9%A6%C2%B7%E5%8C%96%E5%AD%A6%E5%BF%85%E4%BF%AE%20%E7%AC%AC%E4%BA%8C%E5%86%8C.pdf#page=20",
+    "formula_or_template": "NO₃⁻ + 4H⁺ + 3Fe²⁺ → NO↑ + 2H₂O + 3Fe³⁺，作为酸性环境中生成 NO 的典型模型。",
+    "trap_comparison": [
+      {
+        "correct": "有 H⁺ 参与时，须检验题设的 NO₃⁻ 与 Fe²⁺ 是否发生氧化还原。",
+        "trap": "机械套用硝酸盐易溶，把 NO₃⁻ 在任何酸碱条件下都视为旁观者。"
+      }
+    ]
+  },
+  {
+    "node_id": "senior_chem_c2_i13",
+    "topic": "粗盐沉淀",
+    "category": "实验判读",
+    "title": "硫酸根检验中的先酸化",
+    "plain_definition": "检验硫酸根时先排除碳酸根等会造成白色沉淀的干扰，再观察钡离子是否生成耐酸的白色沉淀。",
+    "textbook_ref": "人教版《普通高中教科书·化学》必修 第二册 P29",
+    "source_url": "https://raw.githubusercontent.com/TapXWorld/ChinaTextbook/master/%E9%AB%98%E4%B8%AD/%E5%8C%96%E5%AD%A6/%E4%BA%BA%E6%95%99%E7%89%88-%E4%BA%BA%E6%B0%91%E6%95%99%E8%82%B2%E5%87%BA%E7%89%88%E7%A4%BE/%E6%99%AE%E9%80%9A%E9%AB%98%E4%B8%AD%E6%95%99%E7%A7%91%E4%B9%A6%C2%B7%E5%8C%96%E5%AD%A6%E5%BF%85%E4%BF%AE%20%E7%AC%AC%E4%BA%8C%E5%86%8C.pdf#page=34",
+    "formula_or_template": "取样→先加稀盐酸，确认无沉淀或分离已有沉淀→向澄清酸化液加 BaCl₂ 溶液→观察白色沉淀。Ba²⁺ + SO₄²⁻ → BaSO₄↓。",
+    "trap_comparison": [
+      {
+        "correct": "使用不会引入待测硫酸根的试剂，并记录每次加试剂后的现象。",
+        "trap": "用稀硫酸酸化，或只见加入 BaCl₂ 后出现白色沉淀便定性。"
+      }
+    ]
+  },
+  {
+    "node_id": "senior_chem_c3_i1",
+    "topic": "氧化还原反应",
+    "category": "概念辨析",
+    "title": "看化合价判断氧化还原",
+    "plain_definition": "氧化还原反应发生时，相关原子之间出现电子转移或共用电子对偏移。题目里找出化合价的升降，就能追踪变化。",
+    "textbook_ref": "人教版《普通高中教科书·化学》必修 第一册 P22–P24",
+    "source_url": "https://raw.githubusercontent.com/TapXWorld/ChinaTextbook/master/%E9%AB%98%E4%B8%AD/%E5%8C%96%E5%AD%A6/%E4%BA%BA%E6%95%99%E7%89%88-%E4%BA%BA%E6%B0%91%E6%95%99%E8%82%B2%E5%87%BA%E7%89%88%E7%A4%BE/%E6%99%AE%E9%80%9A%E9%AB%98%E4%B8%AD%E6%95%99%E7%A7%91%E4%B9%A6%C2%B7%E5%8C%96%E5%AD%A6%E5%BF%85%E4%BF%AE%20%E7%AC%AC%E4%B8%80%E5%86%8C.pdf#page=27",
+    "formula_or_template": "标反应前后同一元素的化合价→升价对应氧化并失电子，降价对应还原并得电子。例如 Zn + Cu²⁺ → Zn²⁺ + Cu。",
+    "trap_comparison": [
+      {
+        "correct": "化合价变化是识别氧化还原的依据。",
+        "trap": "只看有没有氧元素参与，或把所有分解反应都归作氧化还原。"
+      }
+    ]
+  },
+  {
+    "node_id": "senior_chem_c3_i2",
+    "topic": "氧化还原反应",
+    "category": "概念辨析",
+    "title": "氧化剂、还原剂与产物",
+    "plain_definition": "氧化剂从对方夺取电子，自身被还原。还原剂把电子交给对方，自身被氧化。两种叫法指的是反应物在这一反应中的角色。",
+    "textbook_ref": "人教版《普通高中教科书·化学》必修 第一册 P25–P26",
+    "source_url": "https://raw.githubusercontent.com/TapXWorld/ChinaTextbook/master/%E9%AB%98%E4%B8%AD/%E5%8C%96%E5%AD%A6/%E4%BA%BA%E6%95%99%E7%89%88-%E4%BA%BA%E6%B0%91%E6%95%99%E8%82%B2%E5%87%BA%E7%89%88%E7%A4%BE/%E6%99%AE%E9%80%9A%E9%AB%98%E4%B8%AD%E6%95%99%E7%A7%91%E4%B9%A6%C2%B7%E5%8C%96%E5%AD%A6%E5%BF%85%E4%BF%AE%20%E7%AC%AC%E4%B8%80%E5%86%8C.pdf#page=30",
+    "formula_or_template": "氧化剂 + 电子 → 还原产物。还原剂 → 氧化产物 + 电子。例 Fe + 2Fe³⁺ → 3Fe²⁺ 中 Fe³⁺ 是氧化剂。",
+    "trap_comparison": [
+      {
+        "correct": "角色随反应对象和条件而定，还原剂对应氧化产物。",
+        "trap": "把被氧化的物质叫氧化剂，或把生成物和反应物角色混在一起。"
+      }
+    ]
+  },
+  {
+    "node_id": "senior_chem_c3_i4",
+    "topic": "氧化还原反应",
+    "category": "解题模型",
+    "title": "氧化还原配平的电子账本",
+    "plain_definition": "配平先数每种变价原子交出或得到几个电子，再让两边电子总数一致。酸碱介质决定了氢、氧和电荷如何补齐。",
+    "textbook_ref": "人教版《普通高中教科书·化学》选择性必修1 化学反应原理 P96–P98（相关教材内容，模型为应用拓展）",
+    "source_url": "https://raw.githubusercontent.com/TapXWorld/ChinaTextbook/master/%E9%AB%98%E4%B8%AD/%E5%8C%96%E5%AD%A6/%E4%BA%BA%E6%95%99%E7%89%88-%E4%BA%BA%E6%B0%91%E6%95%99%E8%82%B2%E5%87%BA%E7%89%88%E7%A4%BE/%E6%99%AE%E9%80%9A%E9%AB%98%E4%B8%AD%E6%95%99%E7%A7%91%E4%B9%A6%C2%B7%E5%8C%96%E5%AD%A6%E9%80%89%E6%8B%A9%E6%80%A7%E5%BF%85%E4%BF%AE1%20%E5%8C%96%E5%AD%A6%E5%8F%8D%E5%BA%94%E5%8E%9F%E7%90%86.pdf#page=101",
+    "formula_or_template": "标价→先配变价原子的得失电子→补元素与电荷→复查。酸性半反应用 H₂O、H⁺、e⁻ 配平，碱性时再以 OH⁻ 消去 H⁺。",
+    "trap_comparison": [
+      {
+        "correct": "总失电子数等于总得电子数，净式还应满足元素和电荷守恒。",
+        "trap": "只让化合价变化总量相等就结束，或者把电子留在总反应式上。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 503 70\" role=\"img\"><title>氧化还原配平的电子账本</title><path d=\"M120 35h12m-5-4 5 4-5 4M245 35h12m-5-4 5 4-5 4M370 35h12m-5-4 5 4-5 4\" fill=\"none\" stroke=\"#32805c\"/><rect x=\"8\" y=\"16\" width=\"112\" height=\"38\" rx=\"6\" fill=\"#eef5ef\" stroke=\"#32805c\"/><text x=\"64\" y=\"40\" fill=\"#123a2b\" font-size=\"13\" text-anchor=\"middle\">标价</text><rect x=\"133\" y=\"16\" width=\"112\" height=\"38\" rx=\"6\" fill=\"#eef5ef\" stroke=\"#32805c\"/><text x=\"189\" y=\"40\" fill=\"#123a2b\" font-size=\"13\" text-anchor=\"middle\">配得失电子</text><rect x=\"258\" y=\"16\" width=\"112\" height=\"38\" rx=\"6\" fill=\"#eef5ef\" stroke=\"#32805c\"/><text x=\"314\" y=\"40\" fill=\"#123a2b\" font-size=\"13\" text-anchor=\"middle\">补元素电荷</text><rect x=\"383\" y=\"16\" width=\"112\" height=\"38\" rx=\"6\" fill=\"#eef5ef\" stroke=\"#32805c\"/><text x=\"439\" y=\"40\" fill=\"#123a2b\" font-size=\"13\" text-anchor=\"middle\">复查守恒</text></svg>"
+  },
+  {
+    "node_id": "senior_chem_c3_i5",
+    "topic": "氧化还原反应",
+    "category": "二级结论",
+    "title": "电子转移量只数一边",
+    "plain_definition": "反应转移的电子量按失电子方或得电子方任选一边统计。同一批电子从一边流到另一边，加在一起会重复记账。",
+    "textbook_ref": "人教版《普通高中教科书·化学》必修 第一册 P24–P25（相关教材内容，模型为应用拓展）",
+    "source_url": "https://raw.githubusercontent.com/TapXWorld/ChinaTextbook/master/%E9%AB%98%E4%B8%AD/%E5%8C%96%E5%AD%A6/%E4%BA%BA%E6%95%99%E7%89%88-%E4%BA%BA%E6%B0%91%E6%95%99%E8%82%B2%E5%87%BA%E7%89%88%E7%A4%BE/%E6%99%AE%E9%80%9A%E9%AB%98%E4%B8%AD%E6%95%99%E7%A7%91%E4%B9%A6%C2%B7%E5%8C%96%E5%AD%A6%E5%BF%85%E4%BF%AE%20%E7%AC%AC%E4%B8%80%E5%86%8C.pdf#page=29",
+    "formula_or_template": "n(e⁻) = Σ[n(实际变价原子) × |化合价变化|]，只取统一的升价或降价一侧。反应 2Fe²⁺ + Cl₂ → 2Fe³⁺ + 2Cl⁻ 中，每反应 1 mol Cl₂ 转移 2 mol e⁻。",
+    "trap_comparison": [
+      {
+        "correct": "在同一侧把真正变价的原子按化学计量数计全。",
+        "trap": "把得、失两边相加，或直接把 1 mol 氯分子当作 1 mol 氯原子。"
+      }
+    ]
+  },
+  {
+    "node_id": "senior_chem_c3_i3",
+    "topic": "不同价态含硫物质的转化",
+    "category": "解题模型",
+    "title": "歧化与归中看同一种元素",
+    "plain_definition": "同一价态的元素同时向高价和低价走是歧化。不同价态的同一元素朝中间价态靠拢是归中。",
+    "textbook_ref": "人教版《普通高中教科书·化学》必修 第二册 P8–P9（相关教材内容，模型为应用拓展）",
+    "source_url": "https://raw.githubusercontent.com/TapXWorld/ChinaTextbook/master/%E9%AB%98%E4%B8%AD/%E5%8C%96%E5%AD%A6/%E4%BA%BA%E6%95%99%E7%89%88-%E4%BA%BA%E6%B0%91%E6%95%99%E8%82%B2%E5%87%BA%E7%89%88%E7%A4%BE/%E6%99%AE%E9%80%9A%E9%AB%98%E4%B8%AD%E6%95%99%E7%A7%91%E4%B9%A6%C2%B7%E5%8C%96%E5%AD%A6%E5%BF%85%E4%BF%AE%20%E7%AC%AC%E4%BA%8C%E5%86%8C.pdf#page=13",
+    "formula_or_template": "画同元素的价态数轴。Cl₂ + 2OH⁻ → Cl⁻ + ClO⁻ + H₂O 中 0 价氯分别变成 −1 与 +1。2H₂S + SO₂ → 3S + 2H₂O 中硫由 −2、+4 归到 0。",
+    "trap_comparison": [
+      {
+        "correct": "判断要跟踪同一种元素，配平仍用电子守恒。",
+        "trap": "只看两种产物就判歧化，或忽略方程式中的介质条件。"
+      }
+    ]
+  },
+  {
+    "node_id": "senior_chem_c2_i8",
+    "topic": "粗盐沉淀",
+    "category": "工艺流程",
+    "title": "粗盐除杂的试剂顺序",
+    "plain_definition": "粗盐水中的杂质会随沉淀分离。每种试剂有自己的处理对象，多加的试剂也要有后续步骤清除。",
+    "textbook_ref": "人教版《普通高中教科书·化学》必修 第二册 P29",
+    "source_url": "https://raw.githubusercontent.com/TapXWorld/ChinaTextbook/master/%E9%AB%98%E4%B8%AD/%E5%8C%96%E5%AD%A6/%E4%BA%BA%E6%95%99%E7%89%88-%E4%BA%BA%E6%B0%91%E6%95%99%E8%82%B2%E5%87%BA%E7%89%88%E7%A4%BE/%E6%99%AE%E9%80%9A%E9%AB%98%E4%B8%AD%E6%95%99%E7%A7%91%E4%B9%A6%C2%B7%E5%8C%96%E5%AD%A6%E5%BF%85%E4%BF%AE%20%E7%AC%AC%E4%BA%8C%E5%86%8C.pdf#page=34",
+    "formula_or_template": "口诀：钡在碳前、滤后再酸。依次用 BaCl₂ 除 SO₄²⁻，用 NaOH 除 Mg²⁺，用 Na₂CO₃ 除 Ca²⁺ 与过量 Ba²⁺。过滤后用适量稀盐酸处理滤液中剩余 OH⁻、CO₃²⁻。",
+    "trap_comparison": [
+      {
+        "correct": "NaOH 的加入位置可按题设调整，确保 BaCl₂ 先于 Na₂CO₃ 且过滤先于加酸。",
+        "trap": "最后才加 BaCl₂ 却没有后续除钡步骤，或过滤前加酸造成部分沉淀溶解。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 503 70\" role=\"img\"><title>粗盐除杂的试剂顺序</title><path d=\"M120 35h12m-5-4 5 4-5 4M245 35h12m-5-4 5 4-5 4M370 35h12m-5-4 5 4-5 4\" fill=\"none\" stroke=\"#32805c\"/><rect x=\"8\" y=\"16\" width=\"112\" height=\"38\" rx=\"6\" fill=\"#eef5ef\" stroke=\"#32805c\"/><text x=\"64\" y=\"40\" fill=\"#123a2b\" font-size=\"13\" text-anchor=\"middle\">除硫酸根</text><rect x=\"133\" y=\"16\" width=\"112\" height=\"38\" rx=\"6\" fill=\"#eef5ef\" stroke=\"#32805c\"/><text x=\"189\" y=\"40\" fill=\"#123a2b\" font-size=\"13\" text-anchor=\"middle\">沉镁和钙</text><rect x=\"258\" y=\"16\" width=\"112\" height=\"38\" rx=\"6\" fill=\"#eef5ef\" stroke=\"#32805c\"/><text x=\"314\" y=\"40\" fill=\"#123a2b\" font-size=\"13\" text-anchor=\"middle\">滤去沉淀</text><rect x=\"383\" y=\"16\" width=\"112\" height=\"38\" rx=\"6\" fill=\"#eef5ef\" stroke=\"#32805c\"/><text x=\"439\" y=\"40\" fill=\"#123a2b\" font-size=\"13\" text-anchor=\"middle\">滤液再酸化</text></svg>"
+  },
+  {
+    "node_id": "senior_chem_c4_i1",
+    "topic": "物质的量",
+    "category": "核心公式",
+    "title": "物质的量串起质量与粒子数",
+    "plain_definition": "摩尔像一盒固定数量的粒子。拿到质量时可先除摩尔质量，再按每摩尔的粒子数计算指定粒子有多少。",
+    "textbook_ref": "人教版《普通高中教科书·化学》必修 第一册 P53–P55",
+    "source_url": "https://raw.githubusercontent.com/TapXWorld/ChinaTextbook/master/%E9%AB%98%E4%B8%AD/%E5%8C%96%E5%AD%A6/%E4%BA%BA%E6%95%99%E7%89%88-%E4%BA%BA%E6%B0%91%E6%95%99%E8%82%B2%E5%87%BA%E7%89%88%E7%A4%BE/%E6%99%AE%E9%80%9A%E9%AB%98%E4%B8%AD%E6%95%99%E7%A7%91%E4%B9%A6%C2%B7%E5%8C%96%E5%AD%A6%E5%BF%85%E4%BF%AE%20%E7%AC%AC%E4%B8%80%E5%86%8C.pdf#page=58",
+    "formula_or_template": "n = m/M = N/Nₐ。若每个粒子含 k 个指定原子，则其原子数 N(原子) = k·n·Nₐ。",
+    "trap_comparison": [
+      {
+        "correct": "1 mol O₂ 对应 1 mol 氧分子和 2 mol 氧原子。",
+        "trap": "只写 1 mol 氧却不明确实体，或把氧气的摩尔质量写成 16 g·mol⁻¹。"
+      }
+    ]
+  },
+  {
+    "node_id": "senior_chem_c4_i3",
+    "topic": "物质的量",
+    "category": "核心公式",
+    "title": "用气体摩尔体积前先看状态",
+    "plain_definition": "气体的体积很受温度和压强影响。约 22.4 L·mol⁻¹ 是高中题常用的标准状况近似值，使用前要确认物质是气体。",
+    "textbook_ref": "人教版《普通高中教科书·化学》必修 第一册 P56–P57",
+    "source_url": "https://raw.githubusercontent.com/TapXWorld/ChinaTextbook/master/%E9%AB%98%E4%B8%AD/%E5%8C%96%E5%AD%A6/%E4%BA%BA%E6%95%99%E7%89%88-%E4%BA%BA%E6%B0%91%E6%95%99%E8%82%B2%E5%87%BA%E7%89%88%E7%A4%BE/%E6%99%AE%E9%80%9A%E9%AB%98%E4%B8%AD%E6%95%99%E7%A7%91%E4%B9%A6%C2%B7%E5%8C%96%E5%AD%A6%E5%BF%85%E4%BF%AE%20%E7%AC%AC%E4%B8%80%E5%86%8C.pdf#page=61",
+    "formula_or_template": "V = nVₘ。标准状况为 0 ℃、约 101 kPa，此时许多气体的 Vₘ≈22.4 L·mol⁻¹。同温同压的理想气体 V₁/V₂ = n₁/n₂。",
+    "trap_comparison": [
+      {
+        "correct": "先确认温度、压强及该状况下的物态。",
+        "trap": "对标准状况下是液体的水或室温任意压强的气体直接套 22.4。"
+      }
+    ]
+  },
+  {
+    "node_id": "senior_chem_c26_i10",
+    "topic": "分子结构与物质的性质",
+    "category": "概念辨析",
+    "title": "氢键如何改变沸点",
+    "plain_definition": "当氢与某些电负性强的原子相连时，它能和邻近分子的合适原子发生较强的相互吸引。液体要汽化时克服这些吸引需要额外能量。",
+    "textbook_ref": "人教版《普通高中教科书·化学》选择性必修2 物质结构与性质 P57–P59",
+    "source_url": "https://raw.githubusercontent.com/TapXWorld/ChinaTextbook/master/%E9%AB%98%E4%B8%AD/%E5%8C%96%E5%AD%A6/%E4%BA%BA%E6%95%99%E7%89%88-%E4%BA%BA%E6%B0%91%E6%95%99%E8%82%B2%E5%87%BA%E7%89%88%E7%A4%BE/%E6%99%AE%E9%80%9A%E9%AB%98%E4%B8%AD%E6%95%99%E7%A7%91%E4%B9%A6%C2%B7%E5%8C%96%E5%AD%A6%E9%80%89%E6%8B%A9%E6%80%A7%E5%BF%85%E4%BF%AE2%20%E7%89%A9%E8%B4%A8%E7%BB%93%E6%9E%84%E4%B8%8E%E6%80%A7%E8%B4%A8.pdf#page=60",
+    "formula_or_template": "先找常见氢键供体 O—H、N—H、F—H，再找可接受氢键的孤电子对。比较结构相近、分子量相近的分子，结合分子间氢键解释沸点差异。",
+    "trap_comparison": [
+      {
+        "correct": "水汽化主要要克服分子间作用力，水分子内的 O—H 键通常保留。",
+        "trap": "看到结构式含 H 就断言能形成氢键，或把汽化当作断共价键。"
+      }
+    ]
+  },
+  {
+    "node_id": "senior_chem_c5_i9",
+    "topic": "容量瓶",
+    "category": "实验判读",
+    "title": "容量瓶定容误差从 n 和 V 判断",
+    "plain_definition": "浓度最后由实际装进容量瓶的溶质量和定容体积决定。判断偏高偏低时，先找操作改变的是分子还是分母。",
+    "textbook_ref": "人教版《普通高中教科书·化学》必修 第一册 P65–P66",
+    "source_url": "https://raw.githubusercontent.com/TapXWorld/ChinaTextbook/master/%E9%AB%98%E4%B8%AD/%E5%8C%96%E5%AD%A6/%E4%BA%BA%E6%95%99%E7%89%88-%E4%BA%BA%E6%B0%91%E6%95%99%E8%82%B2%E5%87%BA%E7%89%88%E7%A4%BE/%E6%99%AE%E9%80%9A%E9%AB%98%E4%B8%AD%E6%95%99%E7%A7%91%E4%B9%A6%C2%B7%E5%8C%96%E5%AD%A6%E5%BF%85%E4%BF%AE%20%E7%AC%AC%E4%B8%80%E5%86%8C.pdf#page=70",
+    "formula_or_template": "c = n/V。洗液遗漏→n 偏小→c 偏低。冷却后平视，使凹液面最低点与刻度线相切。对水溶液按常规读法，俯视定容→实际 V 偏小→c 偏高。",
+    "trap_comparison": [
+      {
+        "correct": "容量瓶事先用蒸馏水洗过而略湿，正常定容时不改变 n 或最终 V。",
+        "trap": "把容量瓶必须干燥当作要点，或把俯视定容误判为体积偏大。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 503 70\" role=\"img\"><title>容量瓶定容误差从 n 和 V 判断</title><path d=\"M120 35h12m-5-4 5 4-5 4M245 35h12m-5-4 5 4-5 4M370 35h12m-5-4 5 4-5 4\" fill=\"none\" stroke=\"#32805c\"/><rect x=\"8\" y=\"16\" width=\"112\" height=\"38\" rx=\"6\" fill=\"#eef5ef\" stroke=\"#32805c\"/><text x=\"64\" y=\"40\" fill=\"#123a2b\" font-size=\"13\" text-anchor=\"middle\">溶解并冷却</text><rect x=\"133\" y=\"16\" width=\"112\" height=\"38\" rx=\"6\" fill=\"#eef5ef\" stroke=\"#32805c\"/><text x=\"189\" y=\"40\" fill=\"#123a2b\" font-size=\"13\" text-anchor=\"middle\">转移并洗涤</text><rect x=\"258\" y=\"16\" width=\"112\" height=\"38\" rx=\"6\" fill=\"#eef5ef\" stroke=\"#32805c\"/><text x=\"314\" y=\"40\" fill=\"#123a2b\" font-size=\"13\" text-anchor=\"middle\">平视定容</text><rect x=\"383\" y=\"16\" width=\"112\" height=\"38\" rx=\"6\" fill=\"#eef5ef\" stroke=\"#32805c\"/><text x=\"439\" y=\"40\" fill=\"#123a2b\" font-size=\"13\" text-anchor=\"middle\">倒转混匀</text></svg>"
+  },
+  {
+    "node_id": "senior_chem_c6_i9",
+    "topic": "钠及其化合物",
+    "category": "解题模型",
+    "title": "碳酸盐滴加强酸的两段图",
+    "plain_definition": "向充分搅拌的碳酸钠溶液逐滴加入强酸，按化学计量分析时，先有显著的碳酸根转为碳酸氢根，继续加酸才进入大量放出二氧化碳的阶段。",
+    "textbook_ref": "人教版《普通高中教科书·化学》必修 第一册 P38–P39（相关教材内容，模型为应用拓展）",
+    "source_url": "https://raw.githubusercontent.com/TapXWorld/ChinaTextbook/master/%E9%AB%98%E4%B8%AD/%E5%8C%96%E5%AD%A6/%E4%BA%BA%E6%95%99%E7%89%88-%E4%BA%BA%E6%B0%91%E6%95%99%E8%82%B2%E5%87%BA%E7%89%88%E7%A4%BE/%E6%99%AE%E9%80%9A%E9%AB%98%E4%B8%AD%E6%95%99%E7%A7%91%E4%B9%A6%C2%B7%E5%8C%96%E5%AD%A6%E5%BF%85%E4%BF%AE%20%E7%AC%AC%E4%B8%80%E5%86%8C.pdf#page=43",
+    "formula_or_template": "先 CO₃²⁻ + H⁺ → HCO₃⁻，再 HCO₃⁻ + H⁺ → CO₂↑ + H₂O。在理想滴加模型中，第一计量点满足 n(H⁺) = n₀(CO₃²⁻)，完全反应点满足 n(H⁺) = 2n₀(CO₃²⁻)。",
+    "trap_comparison": [
+      {
+        "correct": "等浓度酸、纯 Na₂CO₃ 且采用理想模型时，两阶段耗酸体积相等。",
+        "trap": "忽略加液顺序，把向酸中滴加碳酸钠也一律画成同一两段图。"
+      }
+    ]
+  },
+  {
+    "node_id": "senior_chem_c6_i7",
+    "topic": "钠及其化合物",
+    "category": "二级结论",
+    "title": "过氧化钠反应的计量关系",
+    "plain_definition": "过氧化钠能和水或二氧化碳反应，同时放出氧气。配平后可以看见两条反应中释放氧气的比例相同。",
+    "textbook_ref": "人教版《普通高中教科书·化学》必修 第一册 P37–P38",
+    "source_url": "https://raw.githubusercontent.com/TapXWorld/ChinaTextbook/master/%E9%AB%98%E4%B8%AD/%E5%8C%96%E5%AD%A6/%E4%BA%BA%E6%95%99%E7%89%88-%E4%BA%BA%E6%B0%91%E6%95%99%E8%82%B2%E5%87%BA%E7%89%88%E7%A4%BE/%E6%99%AE%E9%80%9A%E9%AB%98%E4%B8%AD%E6%95%99%E7%A7%91%E4%B9%A6%C2%B7%E5%8C%96%E5%AD%A6%E5%BF%85%E4%BF%AE%20%E7%AC%AC%E4%B8%80%E5%86%8C.pdf#page=42",
+    "formula_or_template": "2Na₂O₂ + 2H₂O → 4NaOH + O₂↑；2Na₂O₂ + 2CO₂ → 2Na₂CO₃ + O₂。按所列方程反应，每消耗 2 mol Na₂O₂ 生成 1 mol O₂。",
+    "trap_comparison": [
+      {
+        "correct": "过氧化物中氧的化合价为 −1，反应中可转成 −2 和 0。",
+        "trap": "把 Na₂O₂ 当作 Na₂O，写成与水反应只生成 NaOH。"
+      }
+    ]
+  },
+  {
+    "node_id": "senior_chem_c27_i3",
+    "topic": "物质的聚集状态与晶体的常识",
+    "category": "解题模型",
+    "title": "立方晶胞的均摊法",
+    "plain_definition": "相邻晶胞共用顶点、棱和面上的粒子。数一个晶胞实际占有的份额，就能还原晶体的组成比。",
+    "textbook_ref": "人教版《普通高中教科书·化学》选择性必修2 物质结构与性质 P73–P74",
+    "source_url": "https://raw.githubusercontent.com/TapXWorld/ChinaTextbook/master/%E9%AB%98%E4%B8%AD/%E5%8C%96%E5%AD%A6/%E4%BA%BA%E6%95%99%E7%89%88-%E4%BA%BA%E6%B0%91%E6%95%99%E8%82%B2%E5%87%BA%E7%89%88%E7%A4%BE/%E6%99%AE%E9%80%9A%E9%AB%98%E4%B8%AD%E6%95%99%E7%A7%91%E4%B9%A6%C2%B7%E5%8C%96%E5%AD%A6%E9%80%89%E6%8B%A9%E6%80%A7%E5%BF%85%E4%BF%AE2%20%E7%89%A9%E8%B4%A8%E7%BB%93%E6%9E%84%E4%B8%8E%E6%80%A7%E8%B4%A8.pdf#page=76",
+    "formula_or_template": "常规立方晶胞中，顶点粒子计 1/8，棱上非端点计 1/4，面上非棱计 1/2，内部计 1。分别统计各元素；例如体心立方晶胞 8×1/8 + 1 = 2。",
+    "trap_comparison": [
+      {
+        "correct": "均摊权重由有多少个晶胞共享该位置决定。",
+        "trap": "看到 8 个角和 1 个体心就写该晶胞拥有 9 个完整粒子。"
+      }
+    ]
+  },
+  {
+    "node_id": "senior_chem_c10_i6",
+    "topic": "氯及其化合物",
+    "category": "实验判读",
+    "title": "新制氯水的平衡与漂白",
+    "plain_definition": "氯气进入水中后，只有一部分与水反应，产生的次氯酸能氧化一些有色物质。潮湿条件帮助氯气形成次氯酸。",
+    "textbook_ref": "人教版《普通高中教科书·化学》必修 第一册 P46–P48",
+    "source_url": "https://raw.githubusercontent.com/TapXWorld/ChinaTextbook/master/%E9%AB%98%E4%B8%AD/%E5%8C%96%E5%AD%A6/%E4%BA%BA%E6%95%99%E7%89%88-%E4%BA%BA%E6%B0%91%E6%95%99%E8%82%B2%E5%87%BA%E7%89%88%E7%A4%BE/%E6%99%AE%E9%80%9A%E9%AB%98%E4%B8%AD%E6%95%99%E7%A7%91%E4%B9%A6%C2%B7%E5%8C%96%E5%AD%A6%E5%BF%85%E4%BF%AE%20%E7%AC%AC%E4%B8%80%E5%86%8C.pdf#page=51",
+    "formula_or_template": "Cl₂ + H₂O ⇌ H⁺ + Cl⁻ + HClO。按题设区分 Cl₂ 的颜色、H⁺ 的酸性、Cl⁻ 的检验和 HClO 的氧化漂白。",
+    "trap_comparison": [
+      {
+        "correct": "新制氯水中的不同现象可由不同粒子引起。",
+        "trap": "把全部氯气视为已转成次氯酸，或把酸性作为漂白的原因。"
+      }
+    ]
+  },
+  {
+    "node_id": "senior_chem_c7_i8",
+    "topic": "铁及其化合物",
+    "category": "实验判读",
+    "title": "先检原液，再检被氧化的亚铁",
+    "plain_definition": "铁离子和硫氰酸根能产生明显的红色。检验亚铁离子时先看起始样品有没有铁离子，再对比氧化后的变化。",
+    "textbook_ref": "人教版《普通高中教科书·化学》必修 第一册 P72–P73",
+    "source_url": "https://raw.githubusercontent.com/TapXWorld/ChinaTextbook/master/%E9%AB%98%E4%B8%AD/%E5%8C%96%E5%AD%A6/%E4%BA%BA%E6%95%99%E7%89%88-%E4%BA%BA%E6%B0%91%E6%95%99%E8%82%B2%E5%87%BA%E7%89%88%E7%A4%BE/%E6%99%AE%E9%80%9A%E9%AB%98%E4%B8%AD%E6%95%99%E7%A7%91%E4%B9%A6%C2%B7%E5%8C%96%E5%AD%A6%E5%BF%85%E4%BF%AE%20%E7%AC%AC%E4%B8%80%E5%86%8C.pdf#page=77",
+    "formula_or_template": "原液加 KSCN 的一份用于排查原有 Fe³⁺。另取样品，按题设把 Fe²⁺ 氧化成 Fe³⁺，随后加 KSCN 对照；记录颜色前后变化。",
+    "trap_comparison": [
+      {
+        "correct": "原来无明显红色、氧化后呈红色时，结合干扰控制可支持原样含 Fe²⁺。",
+        "trap": "先把整份样品氧化再凭红色直接断言，漏掉原样已经含 Fe³⁺ 的可能。"
+      }
+    ]
+  },
+  {
+    "node_id": "senior_chem_c7_i11",
+    "topic": "应用沉淀",
+    "category": "工艺流程",
+    "title": "铁杂质分离的价态和 pH",
+    "plain_definition": "有些含铁杂质先调整价态，再利用氢氧化物的溶解差异分离。流程是否可行，要看杂质先沉淀时目标组分还能保留多少。",
+    "textbook_ref": "人教版《普通高中教科书·化学》选择性必修1 化学反应原理 P81–P87（相关教材内容，模型为应用拓展）",
+    "source_url": "https://raw.githubusercontent.com/TapXWorld/ChinaTextbook/master/%E9%AB%98%E4%B8%AD/%E5%8C%96%E5%AD%A6/%E4%BA%BA%E6%95%99%E7%89%88-%E4%BA%BA%E6%B0%91%E6%95%99%E8%82%B2%E5%87%BA%E7%89%88%E7%A4%BE/%E6%99%AE%E9%80%9A%E9%AB%98%E4%B8%AD%E6%95%99%E7%A7%91%E4%B9%A6%C2%B7%E5%8C%96%E5%AD%A6%E9%80%89%E6%8B%A9%E6%80%A7%E5%BF%85%E4%BF%AE1%20%E5%8C%96%E5%AD%A6%E5%8F%8D%E5%BA%94%E5%8E%9F%E7%90%86.pdf#page=86",
+    "formula_or_template": "口诀：先辨价，再看表，定窗口，验去向。若题给 Fe³⁺ 的完全沉淀 pH 小于目标离子开始沉淀 pH，可在两者之间选择合适范围，再过滤。",
+    "trap_comparison": [
+      {
+        "correct": "根据题给浓度、沉淀区间和目标回收要求选 pH。",
+        "trap": "看到 Fe³⁺ 就无限提高 pH，导致目标离子也进入滤渣。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 503 70\" role=\"img\"><title>铁杂质分离的价态和 pH</title><path d=\"M120 35h12m-5-4 5 4-5 4M245 35h12m-5-4 5 4-5 4M370 35h12m-5-4 5 4-5 4\" fill=\"none\" stroke=\"#32805c\"/><rect x=\"8\" y=\"16\" width=\"112\" height=\"38\" rx=\"6\" fill=\"#eef5ef\" stroke=\"#32805c\"/><text x=\"64\" y=\"40\" fill=\"#123a2b\" font-size=\"13\" text-anchor=\"middle\">辨认铁价态</text><rect x=\"133\" y=\"16\" width=\"112\" height=\"38\" rx=\"6\" fill=\"#eef5ef\" stroke=\"#32805c\"/><text x=\"189\" y=\"40\" fill=\"#123a2b\" font-size=\"13\" text-anchor=\"middle\">查沉淀区间</text><rect x=\"258\" y=\"16\" width=\"112\" height=\"38\" rx=\"6\" fill=\"#eef5ef\" stroke=\"#32805c\"/><text x=\"314\" y=\"40\" fill=\"#123a2b\" font-size=\"13\" text-anchor=\"middle\">选择 pH</text><rect x=\"383\" y=\"16\" width=\"112\" height=\"38\" rx=\"6\" fill=\"#eef5ef\" stroke=\"#32805c\"/><text x=\"439\" y=\"40\" fill=\"#123a2b\" font-size=\"13\" text-anchor=\"middle\">过滤并追踪</text></svg>"
+  },
+  {
+    "node_id": "senior_chem_c29_i7",
+    "topic": "自然资源",
+    "category": "工艺流程",
+    "title": "工艺流程的浸、调、分、收",
+    "plain_definition": "工艺题把混合物的处理拆成几步。每走一步就问目标元素在哪里、变成何种形态，以及杂质通过哪条支路离开。",
+    "textbook_ref": "人教版《普通高中教科书·化学》必修 第二册 P100–P101（相关教材内容，模型为应用拓展）",
+    "source_url": "https://raw.githubusercontent.com/TapXWorld/ChinaTextbook/master/%E9%AB%98%E4%B8%AD/%E5%8C%96%E5%AD%A6/%E4%BA%BA%E6%95%99%E7%89%88-%E4%BA%BA%E6%B0%91%E6%95%99%E8%82%B2%E5%87%BA%E7%89%88%E7%A4%BE/%E6%99%AE%E9%80%9A%E9%AB%98%E4%B8%AD%E6%95%99%E7%A7%91%E4%B9%A6%C2%B7%E5%8C%96%E5%AD%A6%E5%BF%85%E4%BF%AE%20%E7%AC%AC%E4%BA%8C%E5%86%8C.pdf#page=105",
+    "formula_or_template": "口诀：浸看转入，调看价态，分看两相，收看产品。先画元素流向，再根据题给反应和溶解度补充浸取、调 pH、固液分离或结晶的作用。",
+    "trap_comparison": [
+      {
+        "correct": "浸出液、滤渣和母液应分别追踪。",
+        "trap": "把每次滤渣都当废物，或直接把结晶母液当作纯水。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 503 70\" role=\"img\"><title>工艺流程的浸、调、分、收</title><path d=\"M120 35h12m-5-4 5 4-5 4M245 35h12m-5-4 5 4-5 4M370 35h12m-5-4 5 4-5 4\" fill=\"none\" stroke=\"#32805c\"/><rect x=\"8\" y=\"16\" width=\"112\" height=\"38\" rx=\"6\" fill=\"#eef5ef\" stroke=\"#32805c\"/><text x=\"64\" y=\"40\" fill=\"#123a2b\" font-size=\"13\" text-anchor=\"middle\">浸出</text><rect x=\"133\" y=\"16\" width=\"112\" height=\"38\" rx=\"6\" fill=\"#eef5ef\" stroke=\"#32805c\"/><text x=\"189\" y=\"40\" fill=\"#123a2b\" font-size=\"13\" text-anchor=\"middle\">调反应条件</text><rect x=\"258\" y=\"16\" width=\"112\" height=\"38\" rx=\"6\" fill=\"#eef5ef\" stroke=\"#32805c\"/><text x=\"314\" y=\"40\" fill=\"#123a2b\" font-size=\"13\" text-anchor=\"middle\">分离两相</text><rect x=\"383\" y=\"16\" width=\"112\" height=\"38\" rx=\"6\" fill=\"#eef5ef\" stroke=\"#32805c\"/><text x=\"439\" y=\"40\" fill=\"#123a2b\" font-size=\"13\" text-anchor=\"middle\">回收产品</text></svg>"
+  },
+  {
+    "node_id": "senior_chem_c25_i11",
+    "topic": "元素周期律",
+    "category": "二级结论",
+    "title": "同周期同主族趋势怎么用",
+    "plain_definition": "周期表里的元素性质有规律地变化。比较半径和金属性时，要先确认是在同一周期或主族比较，还是换成了离子之间的比较。",
+    "textbook_ref": "人教版《普通高中教科书·化学》必修 第一册 P107–P110（相关教材内容，模型为应用拓展）",
+    "source_url": "https://raw.githubusercontent.com/TapXWorld/ChinaTextbook/master/%E9%AB%98%E4%B8%AD/%E5%8C%96%E5%AD%A6/%E4%BA%BA%E6%95%99%E7%89%88-%E4%BA%BA%E6%B0%91%E6%95%99%E8%82%B2%E5%87%BA%E7%89%88%E7%A4%BE/%E6%99%AE%E9%80%9A%E9%AB%98%E4%B8%AD%E6%95%99%E7%A7%91%E4%B9%A6%C2%B7%E5%8C%96%E5%AD%A6%E5%BF%85%E4%BF%AE%20%E7%AC%AC%E4%B8%80%E5%86%8C.pdf#page=112",
+    "formula_or_template": "同一主族自上而下，原子半径通常增大；同周期主族元素自左向右，原子半径通常减小。等电子离子中核电荷数越大，半径通常越小。",
+    "trap_comparison": [
+      {
+        "correct": "Na⁺、Mg²⁺、Al³⁺ 等电子，半径通常依次减小。",
+        "trap": "把同周期原子半径规律直接套用到电子层结构不同的一组离子。"
+      }
+    ]
+  },
+  {
+    "node_id": "senior_chem_c26_i1",
+    "topic": "化学键",
+    "category": "概念辨析",
+    "title": "化学键类型与化合物类型",
+    "plain_definition": "离子键把阴、阳离子结合起来，共价键让原子分享电子对。同一种化合物里可以同时有这两种键。",
+    "textbook_ref": "人教版《普通高中教科书·化学》必修 第一册 P113–P116",
+    "source_url": "https://raw.githubusercontent.com/TapXWorld/ChinaTextbook/master/%E9%AB%98%E4%B8%AD/%E5%8C%96%E5%AD%A6/%E4%BA%BA%E6%95%99%E7%89%88-%E4%BA%BA%E6%B0%91%E6%95%99%E8%82%B2%E5%87%BA%E7%89%88%E7%A4%BE/%E6%99%AE%E9%80%9A%E9%AB%98%E4%B8%AD%E6%95%99%E7%A7%91%E4%B9%A6%C2%B7%E5%8C%96%E5%AD%A6%E5%BF%85%E4%BF%AE%20%E7%AC%AC%E4%B8%80%E5%86%8C.pdf#page=118",
+    "formula_or_template": "先看构成粒子。离子化合物由阴阳离子构成，内部还可能有共价键。例如 NH₄Cl 中 NH₄⁺ 与 Cl⁻ 间为离子键，NH₄⁺ 内有 N—H 共价键。",
+    "trap_comparison": [
+      {
+        "correct": "离子化合物里可以出现共价键。",
+        "trap": "只要发现某一条共价键，就把该物质判为共价化合物。"
+      }
+    ]
+  },
+  {
+    "node_id": "senior_chem_c11_i5",
+    "topic": "硫及其化合物",
+    "category": "易错辨析",
+    "title": "二氧化硫褪色并非同一机制",
+    "plain_definition": "二氧化硫遇不同有色体系可让颜色消退，背后原因可能不同。判断要结合被褪色试剂和反应产物。",
+    "textbook_ref": "人教版《普通高中教科书·化学》必修 第二册 P4–P5",
+    "source_url": "https://raw.githubusercontent.com/TapXWorld/ChinaTextbook/master/%E9%AB%98%E4%B8%AD/%E5%8C%96%E5%AD%A6/%E4%BA%BA%E6%95%99%E7%89%88-%E4%BA%BA%E6%B0%91%E6%95%99%E8%82%B2%E5%87%BA%E7%89%88%E7%A4%BE/%E6%99%AE%E9%80%9A%E9%AB%98%E4%B8%AD%E6%95%99%E7%A7%91%E4%B9%A6%C2%B7%E5%8C%96%E5%AD%A6%E5%BF%85%E4%BF%AE%20%E7%AC%AC%E4%BA%8C%E5%86%8C.pdf#page=9",
+    "formula_or_template": "酸性高锰酸钾褪色是氧化还原过程，SO₂ 作还原剂变成硫酸根。SO₂ 使品红褪色时生成的无色物质不稳定，部分情形加热可复色。",
+    "trap_comparison": [
+      {
+        "correct": "用试剂类型和复色条件区分相应机理。",
+        "trap": "把酸性高锰酸钾褪色只解释为 SO₂ 与色素形成无色加合物。"
+      }
+    ]
+  },
+  {
+    "node_id": "senior_chem_c12_i2",
+    "topic": "氮及其化合物",
+    "category": "实验判读",
+    "title": "用湿润红色石蕊试纸确认氨",
+    "plain_definition": "铵根遇强碱并在适当加热时可释放氨。氨溶到湿试纸上的水里，使试纸附近呈碱性。",
+    "textbook_ref": "人教版《普通高中教科书·化学》必修 第二册 P13–P14",
+    "source_url": "https://raw.githubusercontent.com/TapXWorld/ChinaTextbook/master/%E9%AB%98%E4%B8%AD/%E5%8C%96%E5%AD%A6/%E4%BA%BA%E6%95%99%E7%89%88-%E4%BA%BA%E6%B0%91%E6%95%99%E8%82%B2%E5%87%BA%E7%89%88%E7%A4%BE/%E6%99%AE%E9%80%9A%E9%AB%98%E4%B8%AD%E6%95%99%E7%A7%91%E4%B9%A6%C2%B7%E5%8C%96%E5%AD%A6%E5%BF%85%E4%BF%AE%20%E7%AC%AC%E4%BA%8C%E5%86%8C.pdf#page=18",
+    "formula_or_template": "NH₄⁺ + OH⁻ → NH₃↑ + H₂O（加热）。把湿润红色石蕊试纸置于容器口附近，防止接触或沾到待测溶液。",
+    "trap_comparison": [
+      {
+        "correct": "湿润试纸变蓝可作为放出碱性气体的证据，须排除试液飞溅等干扰。",
+        "trap": "用干燥试纸，或直接让试纸接触碱性待测液后据颜色判断。"
+      }
+    ]
+  },
+  {
+    "node_id": "senior_chem_c34_i1",
+    "topic": "卤代烃",
+    "category": "解题模型",
+    "title": "卤代烃水解和消去先看条件",
+    "plain_definition": "卤代烃可用羟基换掉卤素，形成醇。有合适的邻碳氢时，也可能在相应条件下脱去卤素和氢，形成双键。",
+    "textbook_ref": "人教版《普通高中教科书·化学》选择性必修3 有机化学基础 P55–P56",
+    "source_url": "https://raw.githubusercontent.com/TapXWorld/ChinaTextbook/master/%E9%AB%98%E4%B8%AD/%E5%8C%96%E5%AD%A6/%E4%BA%BA%E6%95%99%E7%89%88-%E4%BA%BA%E6%B0%91%E6%95%99%E8%82%B2%E5%87%BA%E7%89%88%E7%A4%BE/%E6%99%AE%E9%80%9A%E9%AB%98%E4%B8%AD%E6%95%99%E7%A7%91%E4%B9%A6%C2%B7%E5%8C%96%E5%AD%A6%E9%80%89%E6%8B%A9%E6%80%A7%E5%BF%85%E4%BF%AE3%20%E6%9C%89%E6%9C%BA%E5%8C%96%E5%AD%A6%E5%9F%BA%E7%A1%80.pdf#page=60",
+    "formula_or_template": "以溴乙烷为例：NaOH 水溶液加热常用于水解，得到 CH₃CH₂OH；NaOH 乙醇溶液加热常用于消去，得到 CH₂=CH₂。先检查卤素所在碳的邻碳是否有 H。",
+    "trap_comparison": [
+      {
+        "correct": "同一卤代烃的反应条件与结构共同决定可走的反应路径。",
+        "trap": "见到 NaOH 就认定唯一产物为醇，或给没有邻碳氢的卤代烃硬写消去产物。"
+      }
+    ]
+  },
+  {
+    "node_id": "senior_chem_c35_i12",
+    "topic": "乙烯与有机高分子材料",
+    "category": "解题模型",
+    "title": "从乙烯双键画出聚乙烯",
+    "plain_definition": "乙烯的双键能参与加成，把许多个乙烯分子连续接起来，最后得到长链聚乙烯。重复单元保留乙烯组成。",
+    "textbook_ref": "人教版《普通高中教科书·化学》必修 第二册 P68–P69",
+    "source_url": "https://raw.githubusercontent.com/TapXWorld/ChinaTextbook/master/%E9%AB%98%E4%B8%AD/%E5%8C%96%E5%AD%A6/%E4%BA%BA%E6%95%99%E7%89%88-%E4%BA%BA%E6%B0%91%E6%95%99%E8%82%B2%E5%87%BA%E7%89%88%E7%A4%BE/%E6%99%AE%E9%80%9A%E9%AB%98%E4%B8%AD%E6%95%99%E7%A7%91%E4%B9%A6%C2%B7%E5%8C%96%E5%AD%A6%E5%BF%85%E4%BF%AE%20%E7%AC%AC%E4%BA%8C%E5%86%8C.pdf#page=73",
+    "formula_or_template": "nCH₂=CH₂ → [—CH₂—CH₂—]ₙ。写加聚产物时，把参与反应的 C=C 画成链上的 C—C，并在重复单元边界标出延伸键。",
+    "trap_comparison": [
+      {
+        "correct": "聚乙烯重复单元为 —CH₂—CH₂—。",
+        "trap": "把 C=C 原样留在乙烯加聚所得的重复单元上。"
+      }
+    ]
+  },
+  {
+    "node_id": "senior_chem_c34_i14",
+    "topic": "乙酸乙酯的制备与性质",
+    "category": "实验判读",
+    "title": "乙酸乙酯收集液的三项作用",
+    "plain_definition": "乙醇和乙酸发生可逆酯化。收集的蒸气中可能还混有两种原料，饱和碳酸钠溶液能帮助去掉其中的部分杂质。",
+    "textbook_ref": "人教版《普通高中教科书·化学》选择性必修3 有机化学基础 P98",
+    "source_url": "https://raw.githubusercontent.com/TapXWorld/ChinaTextbook/master/%E9%AB%98%E4%B8%AD/%E5%8C%96%E5%AD%A6/%E4%BA%BA%E6%95%99%E7%89%88-%E4%BA%BA%E6%B0%91%E6%95%99%E8%82%B2%E5%87%BA%E7%89%88%E7%A4%BE/%E6%99%AE%E9%80%9A%E9%AB%98%E4%B8%AD%E6%95%99%E7%A7%91%E4%B9%A6%C2%B7%E5%8C%96%E5%AD%A6%E9%80%89%E6%8B%A9%E6%80%A7%E5%BF%85%E4%BF%AE3%20%E6%9C%89%E6%9C%BA%E5%8C%96%E5%AD%A6%E5%9F%BA%E7%A1%80.pdf#page=103",
+    "formula_or_template": "CH₃COOH + CH₃CH₂OH ⇌ CH₃COOCH₂CH₃ + H₂O。饱和 Na₂CO₃ 溶液中和乙酸、溶解部分乙醇，并降低乙酸乙酯在水中的溶解度。",
+    "trap_comparison": [
+      {
+        "correct": "酸催化、加热条件与收集液的作用分开判断。",
+        "trap": "把饱和 Na₂CO₃ 换成强 NaOH 溶液，忽略强碱促进酯水解。"
+      }
+    ]
+  },
+  {
+    "node_id": "senior_chem_c14_i6",
+    "topic": "反应热",
+    "category": "核心公式",
+    "title": "热化学方程式连同状态一起读",
+    "plain_definition": "焓变和方程式写出的反应量、反应方向、各物质状态配套。方程式倍数变动，或水由气态换成液态，热量也会变。",
+    "textbook_ref": "人教版《普通高中教科书·化学》选择性必修1 化学反应原理 P8–P9",
+    "source_url": "https://raw.githubusercontent.com/TapXWorld/ChinaTextbook/master/%E9%AB%98%E4%B8%AD/%E5%8C%96%E5%AD%A6/%E4%BA%BA%E6%95%99%E7%89%88-%E4%BA%BA%E6%B0%91%E6%95%99%E8%82%B2%E5%87%BA%E7%89%88%E7%A4%BE/%E6%99%AE%E9%80%9A%E9%AB%98%E4%B8%AD%E6%95%99%E7%A7%91%E4%B9%A6%C2%B7%E5%8C%96%E5%AD%A6%E9%80%89%E6%8B%A9%E6%80%A7%E5%BF%85%E4%BF%AE1%20%E5%8C%96%E5%AD%A6%E5%8F%8D%E5%BA%94%E5%8E%9F%E7%90%86.pdf#page=13",
+    "formula_or_template": "ΔH = H(生成物) − H(反应物)；放热 ΔH＜0。方程式反写则 ΔH 变号，系数乘 k 则 ΔH 同乘 k，标记 (g)、(l)、(s) 等状态。",
+    "trap_comparison": [
+      {
+        "correct": "H₂O(l) 和 H₂O(g) 的焓不同，其他条件相同也会得到不同 ΔH。",
+        "trap": "仅配平元素就认为热化学方程式无误，漏写状态或调整系数后保留原 ΔH。"
+      }
+    ]
+  },
+  {
+    "node_id": "senior_chem_c14_i3",
+    "topic": "反应热的计算",
+    "category": "解题模型",
+    "title": "盖斯定律消去中间物质",
+    "plain_definition": "同一初态走到同一终态，焓变相同。把已知方程式当作带热量的等式做加减，就能拼出待求反应。",
+    "textbook_ref": "人教版《普通高中教科书·化学》选择性必修1 化学反应原理 P14–P16",
+    "source_url": "https://raw.githubusercontent.com/TapXWorld/ChinaTextbook/master/%E9%AB%98%E4%B8%AD/%E5%8C%96%E5%AD%A6/%E4%BA%BA%E6%95%99%E7%89%88-%E4%BA%BA%E6%B0%91%E6%95%99%E8%82%B2%E5%87%BA%E7%89%88%E7%A4%BE/%E6%99%AE%E9%80%9A%E9%AB%98%E4%B8%AD%E6%95%99%E7%A7%91%E4%B9%A6%C2%B7%E5%8C%96%E5%AD%A6%E9%80%89%E6%8B%A9%E6%80%A7%E5%BF%85%E4%BF%AE1%20%E5%8C%96%E5%AD%A6%E5%8F%8D%E5%BA%94%E5%8E%9F%E7%90%86.pdf#page=19",
+    "formula_or_template": "写出目标式→按相同物态消去中间物质→记录各已知式的倍数 kᵢ→求 ΔH目标 = ΣkᵢΔHᵢ。反向式对应负系数。",
+    "trap_comparison": [
+      {
+        "correct": "抵消要求同一物质及相同物态，反向同时改变 ΔH 符号。",
+        "trap": "把中间物质的液态和气态直接抵消，或对 ΔH 取绝对值后相加。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 503 70\" role=\"img\"><title>盖斯定律消去中间物质</title><path d=\"M120 35h12m-5-4 5 4-5 4M245 35h12m-5-4 5 4-5 4M370 35h12m-5-4 5 4-5 4\" fill=\"none\" stroke=\"#32805c\"/><rect x=\"8\" y=\"16\" width=\"112\" height=\"38\" rx=\"6\" fill=\"#eef5ef\" stroke=\"#32805c\"/><text x=\"64\" y=\"40\" fill=\"#123a2b\" font-size=\"13\" text-anchor=\"middle\">写目标式</text><rect x=\"133\" y=\"16\" width=\"112\" height=\"38\" rx=\"6\" fill=\"#eef5ef\" stroke=\"#32805c\"/><text x=\"189\" y=\"40\" fill=\"#123a2b\" font-size=\"13\" text-anchor=\"middle\">反向或倍乘</text><rect x=\"258\" y=\"16\" width=\"112\" height=\"38\" rx=\"6\" fill=\"#eef5ef\" stroke=\"#32805c\"/><text x=\"314\" y=\"40\" fill=\"#123a2b\" font-size=\"13\" text-anchor=\"middle\">抵消物质</text><rect x=\"383\" y=\"16\" width=\"112\" height=\"38\" rx=\"6\" fill=\"#eef5ef\" stroke=\"#32805c\"/><text x=\"439\" y=\"40\" fill=\"#123a2b\" font-size=\"13\" text-anchor=\"middle\">同算焓变</text></svg>"
+  },
+  {
+    "node_id": "senior_chem_c17_i5",
+    "topic": "化学反应速率",
+    "category": "核心公式",
+    "title": "速率比较先除化学计量数",
+    "plain_definition": "同一反应中，各物质的浓度变化速度可能不同。要比较不同物质表示的反应进展快慢，先换到同一个化学计量基准。",
+    "textbook_ref": "人教版《普通高中教科书·化学》选择性必修1 化学反应原理 P24–P25",
+    "source_url": "https://raw.githubusercontent.com/TapXWorld/ChinaTextbook/master/%E9%AB%98%E4%B8%AD/%E5%8C%96%E5%AD%A6/%E4%BA%BA%E6%95%99%E7%89%88-%E4%BA%BA%E6%B0%91%E6%95%99%E8%82%B2%E5%87%BA%E7%89%88%E7%A4%BE/%E6%99%AE%E9%80%9A%E9%AB%98%E4%B8%AD%E6%95%99%E7%A7%91%E4%B9%A6%C2%B7%E5%8C%96%E5%AD%A6%E9%80%89%E6%8B%A9%E6%80%A7%E5%BF%85%E4%BF%AE1%20%E5%8C%96%E5%AD%A6%E5%8F%8D%E5%BA%94%E5%8E%9F%E7%90%86.pdf#page=29",
+    "formula_or_template": "恒容、同一时间段：v(A) = |Δc(A)|/Δt。对 aA + bB → cC，同一反应的 v(A)/a = v(B)/b = v(C)/c，比较前统一单位。",
+    "trap_comparison": [
+      {
+        "correct": "不同物质的 v 原值可以不同，归一化后才可公平比较。",
+        "trap": "直接拿两种物质的 v 数值比大小，忽略方程式系数。"
+      }
+    ]
+  },
+  {
+    "node_id": "senior_chem_c34_i14",
+    "topic": "羧酸 羧酸衍生物",
+    "category": "核心公式",
+    "title": "酯水解的酸性与碱性条件",
+    "plain_definition": "酯能拆回醇和羧酸相关产物。碱性条件下羧酸被转成羧酸盐，有利于反应向水解方向推进。",
+    "textbook_ref": "人教版《普通高中教科书·化学》选择性必修3 有机化学基础 P77–P78",
+    "source_url": "https://raw.githubusercontent.com/TapXWorld/ChinaTextbook/master/%E9%AB%98%E4%B8%AD/%E5%8C%96%E5%AD%A6/%E4%BA%BA%E6%95%99%E7%89%88-%E4%BA%BA%E6%B0%91%E6%95%99%E8%82%B2%E5%87%BA%E7%89%88%E7%A4%BE/%E6%99%AE%E9%80%9A%E9%AB%98%E4%B8%AD%E6%95%99%E7%A7%91%E4%B9%A6%C2%B7%E5%8C%96%E5%AD%A6%E9%80%89%E6%8B%A9%E6%80%A7%E5%BF%85%E4%BF%AE3%20%E6%9C%89%E6%9C%BA%E5%8C%96%E5%AD%A6%E5%9F%BA%E7%A1%80.pdf#page=82",
+    "formula_or_template": "酸性水解：RCOOR′ + H₂O ⇌ RCOOH + R′OH（酸催化）。碱性水解净式：RCOOR′ + OH⁻ → RCOO⁻ + R′OH。",
+    "trap_comparison": [
+      {
+        "correct": "碱性水解所得羧酸组分主要以羧酸根存在，酸化后可转成羧酸。",
+        "trap": "把碱性水解的产物直接写成游离羧酸，同时把 OH⁻ 当作完全不消耗的催化剂。"
+      }
+    ]
+  },
+  {
+    "node_id": "senior_chem_c18_i5",
+    "topic": "化学平衡",
+    "category": "解题模型",
+    "title": "化学平衡的速率与宏观量判据",
+    "plain_definition": "可逆反应达到平衡时，正逆两个方向仍在进行，但同一种物质消耗和生成一样快。能够改变的宏观量从此保持稳定。",
+    "textbook_ref": "人教版《普通高中教科书·化学》选择性必修1 化学反应原理 P32–P33",
+    "source_url": "https://raw.githubusercontent.com/TapXWorld/ChinaTextbook/master/%E9%AB%98%E4%B8%AD/%E5%8C%96%E5%AD%A6/%E4%BA%BA%E6%95%99%E7%89%88-%E4%BA%BA%E6%B0%91%E6%95%99%E8%82%B2%E5%87%BA%E7%89%88%E7%A4%BE/%E6%99%AE%E9%80%9A%E9%AB%98%E4%B8%AD%E6%95%99%E7%A7%91%E4%B9%A6%C2%B7%E5%8C%96%E5%AD%A6%E9%80%89%E6%8B%A9%E6%80%A7%E5%BF%85%E4%BF%AE1%20%E5%8C%96%E5%AD%A6%E5%8F%8D%E5%BA%94%E5%8E%9F%E7%90%86.pdf#page=37",
+    "formula_or_template": "固定条件下，同一物质 v正 = v逆。若用宏观量恒定判断，先确认该量随反应进程本来会变，才具有判别力。",
+    "trap_comparison": [
+      {
+        "correct": "正逆速率相等仍可同时大于零。",
+        "trap": "把平衡当成反应停止，或以密闭体系总质量恒定判断平衡。"
+      }
+    ]
+  },
+  {
+    "node_id": "senior_chem_c18_i2",
+    "topic": "化学平衡",
+    "category": "解题模型",
+    "title": "浓度商与平衡常数判断移动方向",
+    "plain_definition": "平衡常数描述特定温度下的平衡组成关系。把当前浓度按同一形式算出浓度商，就能判断接下来主要向哪边走。",
+    "textbook_ref": "人教版《普通高中教科书·化学》选择性必修1 化学反应原理 P34–P38",
+    "source_url": "https://raw.githubusercontent.com/TapXWorld/ChinaTextbook/master/%E9%AB%98%E4%B8%AD/%E5%8C%96%E5%AD%A6/%E4%BA%BA%E6%95%99%E7%89%88-%E4%BA%BA%E6%B0%91%E6%95%99%E8%82%B2%E5%87%BA%E7%89%88%E7%A4%BE/%E6%99%AE%E9%80%9A%E9%AB%98%E4%B8%AD%E6%95%99%E7%A7%91%E4%B9%A6%C2%B7%E5%8C%96%E5%AD%A6%E9%80%89%E6%8B%A9%E6%80%A7%E5%BF%85%E4%BF%AE1%20%E5%8C%96%E5%AD%A6%E5%8F%8D%E5%BA%94%E5%8E%9F%E7%90%86.pdf#page=39",
+    "formula_or_template": "对 aA + bB ⇌ cC + dD，按题设建立 Qc 与 Kc 表达式。Q＜K 时向正向，Q＞K 时向逆向，Q＝K 时满足相应平衡条件。纯固体和纯液体的活度按常数处理。",
+    "trap_comparison": [
+      {
+        "correct": "变更温度时比较新温度的 K，写表达式时保留计量指数。",
+        "trap": "把所有物质的初始浓度都填入 K，或把纯固体的质量直接代入表达式。"
+      }
+    ]
+  },
+  {
+    "node_id": "senior_chem_c18_i4",
+    "topic": "化学平衡",
+    "category": "解题模型",
+    "title": "平衡计算的始、变、平三行",
+    "plain_definition": "已知初始组成和一个平衡量时，可以用一个反应进度把所有物质的变化串起来。三行表能防止把初始量和平衡量混用。",
+    "textbook_ref": "人教版《普通高中教科书·化学》选择性必修1 化学反应原理 P34–P35",
+    "source_url": "https://raw.githubusercontent.com/TapXWorld/ChinaTextbook/master/%E9%AB%98%E4%B8%AD/%E5%8C%96%E5%AD%A6/%E4%BA%BA%E6%95%99%E7%89%88-%E4%BA%BA%E6%B0%91%E6%95%99%E8%82%B2%E5%87%BA%E7%89%88%E7%A4%BE/%E6%99%AE%E9%80%9A%E9%AB%98%E4%B8%AD%E6%95%99%E7%A7%91%E4%B9%A6%C2%B7%E5%8C%96%E5%AD%A6%E9%80%89%E6%8B%A9%E6%80%A7%E5%BF%85%E4%BF%AE1%20%E5%8C%96%E5%AD%A6%E5%8F%8D%E5%BA%94%E5%8E%9F%E7%90%86.pdf#page=39",
+    "formula_or_template": "设反应进度 ξ，列 n平 = n初 + νᵢξ，νᵢ 对反应物取负、生成物取正。由平衡约束求 ξ，再由 c平 = n平/V 代入 Kc。",
+    "trap_comparison": [
+      {
+        "correct": "反应物初量不同时，按各自的初量分别算转化率。",
+        "trap": "把各反应物化学计量数之比直接当作它们转化率之比。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 503 70\" role=\"img\"><title>平衡计算的始、变、平三行</title><path d=\"M120 35h12m-5-4 5 4-5 4M245 35h12m-5-4 5 4-5 4M370 35h12m-5-4 5 4-5 4\" fill=\"none\" stroke=\"#32805c\"/><rect x=\"8\" y=\"16\" width=\"112\" height=\"38\" rx=\"6\" fill=\"#eef5ef\" stroke=\"#32805c\"/><text x=\"64\" y=\"40\" fill=\"#123a2b\" font-size=\"13\" text-anchor=\"middle\">写初始量</text><rect x=\"133\" y=\"16\" width=\"112\" height=\"38\" rx=\"6\" fill=\"#eef5ef\" stroke=\"#32805c\"/><text x=\"189\" y=\"40\" fill=\"#123a2b\" font-size=\"13\" text-anchor=\"middle\">列改变量</text><rect x=\"258\" y=\"16\" width=\"112\" height=\"38\" rx=\"6\" fill=\"#eef5ef\" stroke=\"#32805c\"/><text x=\"314\" y=\"40\" fill=\"#123a2b\" font-size=\"13\" text-anchor=\"middle\">得平衡量</text><rect x=\"383\" y=\"16\" width=\"112\" height=\"38\" rx=\"6\" fill=\"#eef5ef\" stroke=\"#32805c\"/><text x=\"439\" y=\"40\" fill=\"#123a2b\" font-size=\"13\" text-anchor=\"middle\">代入常数</text></svg>"
+  },
+  {
+    "node_id": "senior_chem_c20_i10",
+    "topic": "合成氨调控",
+    "category": "工艺流程",
+    "title": "合成氨的平衡、速率、循环",
+    "plain_definition": "合成氨是放热、气体分子数减少的可逆反应。工业条件还要兼顾生产速率、设备成本和原料回收。",
+    "textbook_ref": "人教版《普通高中教科书·化学》选择性必修1 化学反应原理 P46–P49",
+    "source_url": "https://raw.githubusercontent.com/TapXWorld/ChinaTextbook/master/%E9%AB%98%E4%B8%AD/%E5%8C%96%E5%AD%A6/%E4%BA%BA%E6%95%99%E7%89%88-%E4%BA%BA%E6%B0%91%E6%95%99%E8%82%B2%E5%87%BA%E7%89%88%E7%A4%BE/%E6%99%AE%E9%80%9A%E9%AB%98%E4%B8%AD%E6%95%99%E7%A7%91%E4%B9%A6%C2%B7%E5%8C%96%E5%AD%A6%E9%80%89%E6%8B%A9%E6%80%A7%E5%BF%85%E4%BF%AE1%20%E5%8C%96%E5%AD%A6%E5%8F%8D%E5%BA%94%E5%8E%9F%E7%90%86.pdf#page=51",
+    "formula_or_template": "N₂(g) + 3H₂(g) ⇌ 2NH₃(g)，ΔH＜0。口诀：压促少气，温兼速率，催提效率，产分原回。按题设冷却分离氨，再回收未反应气体。",
+    "trap_comparison": [
+      {
+        "correct": "催化剂帮助更快达到平衡，循环进料提高原料利用率。",
+        "trap": "把提高单程平衡转化率和提高全流程原料利用率视为同一个指标。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 503 70\" role=\"img\"><title>合成氨的平衡、速率、循环</title><path d=\"M120 35h12m-5-4 5 4-5 4M245 35h12m-5-4 5 4-5 4M370 35h12m-5-4 5 4-5 4\" fill=\"none\" stroke=\"#32805c\"/><rect x=\"8\" y=\"16\" width=\"112\" height=\"38\" rx=\"6\" fill=\"#eef5ef\" stroke=\"#32805c\"/><text x=\"64\" y=\"40\" fill=\"#123a2b\" font-size=\"13\" text-anchor=\"middle\">原料气混合</text><rect x=\"133\" y=\"16\" width=\"112\" height=\"38\" rx=\"6\" fill=\"#eef5ef\" stroke=\"#32805c\"/><text x=\"189\" y=\"40\" fill=\"#123a2b\" font-size=\"13\" text-anchor=\"middle\">适压催化</text><rect x=\"258\" y=\"16\" width=\"112\" height=\"38\" rx=\"6\" fill=\"#eef5ef\" stroke=\"#32805c\"/><text x=\"314\" y=\"40\" fill=\"#123a2b\" font-size=\"13\" text-anchor=\"middle\">冷却分出氨</text><rect x=\"383\" y=\"16\" width=\"112\" height=\"38\" rx=\"6\" fill=\"#eef5ef\" stroke=\"#32805c\"/><text x=\"439\" y=\"40\" fill=\"#123a2b\" font-size=\"13\" text-anchor=\"middle\">余气回流</text></svg>"
+  },
+  {
+    "node_id": "senior_chem_c21_i7",
+    "topic": "电离平衡",
+    "category": "二级结论",
+    "title": "稀释弱酸时程度和浓度一起看",
+    "plain_definition": "醋酸加水后，有更大比例的醋酸分子电离。溶液总体积也变大，因此氢离子浓度通常下降。",
+    "textbook_ref": "人教版《普通高中教科书·化学》选择性必修1 化学反应原理 P59–P62",
+    "source_url": "https://raw.githubusercontent.com/TapXWorld/ChinaTextbook/master/%E9%AB%98%E4%B8%AD/%E5%8C%96%E5%AD%A6/%E4%BA%BA%E6%95%99%E7%89%88-%E4%BA%BA%E6%B0%91%E6%95%99%E8%82%B2%E5%87%BA%E7%89%88%E7%A4%BE/%E6%99%AE%E9%80%9A%E9%AB%98%E4%B8%AD%E6%95%99%E7%A7%91%E4%B9%A6%C2%B7%E5%8C%96%E5%AD%A6%E9%80%89%E6%8B%A9%E6%80%A7%E5%BF%85%E4%BF%AE1%20%E5%8C%96%E5%AD%A6%E5%8F%8D%E5%BA%94%E5%8E%9F%E7%90%86.pdf#page=64",
+    "formula_or_template": "HA ⇌ H⁺ + A⁻。仅有一元弱酸且可忽略水电离时，Kₐ = x²/(c₀−x)，α = x/c₀；稀释使 α 增大而 x = c(H⁺) 减小。",
+    "trap_comparison": [
+      {
+        "correct": "电离程度和粒子浓度可能朝不同方向变化。",
+        "trap": "看到平衡向电离方向移动，就判稀释后 c(H⁺) 增大。"
+      }
+    ]
+  },
+  {
+    "node_id": "senior_chem_c22_i7",
+    "topic": "水的电离和溶液的pH",
+    "category": "核心公式",
+    "title": "中性 pH 随水的离子积改变",
+    "plain_definition": "中性的判据是氢离子与氢氧根浓度相等。水的电离随温度变化，所以中性 pH 也随温度变化。",
+    "textbook_ref": "人教版《普通高中教科书·化学》选择性必修1 化学反应原理 P63–P65",
+    "source_url": "https://raw.githubusercontent.com/TapXWorld/ChinaTextbook/master/%E9%AB%98%E4%B8%AD/%E5%8C%96%E5%AD%A6/%E4%BA%BA%E6%95%99%E7%89%88-%E4%BA%BA%E6%B0%91%E6%95%99%E8%82%B2%E5%87%BA%E7%89%88%E7%A4%BE/%E6%99%AE%E9%80%9A%E9%AB%98%E4%B8%AD%E6%95%99%E7%A7%91%E4%B9%A6%C2%B7%E5%8C%96%E5%AD%A6%E9%80%89%E6%8B%A9%E6%80%A7%E5%BF%85%E4%BF%AE1%20%E5%8C%96%E5%AD%A6%E5%8F%8D%E5%BA%94%E5%8E%9F%E7%90%86.pdf#page=68",
+    "formula_or_template": "pH = −lg c(H⁺)（稀溶液近似）。Kʷ = c(H⁺)c(OH⁻)，故 pH中性 = ½pKʷ；25 ℃ 时约为 7。",
+    "trap_comparison": [
+      {
+        "correct": "在题给温度下比较 c(H⁺) 和 c(OH⁻)。",
+        "trap": "把任何温度下 pH 小于 7 的水溶液都判为酸性。"
+      }
+    ]
+  },
+  {
+    "node_id": "senior_chem_c22_i3",
+    "topic": "中和滴定",
+    "category": "实验判读",
+    "title": "滴定终点、等当点与读数",
+    "plain_definition": "滴定靠已知浓度溶液逐步消耗待测物。等当点按反应计量定义，指示剂的颜色变化给出可观测的终点。",
+    "textbook_ref": "人教版《普通高中教科书·化学》选择性必修1 化学反应原理 P91–P93",
+    "source_url": "https://raw.githubusercontent.com/TapXWorld/ChinaTextbook/master/%E9%AB%98%E4%B8%AD/%E5%8C%96%E5%AD%A6/%E4%BA%BA%E6%95%99%E7%89%88-%E4%BA%BA%E6%B0%91%E6%95%99%E8%82%B2%E5%87%BA%E7%89%88%E7%A4%BE/%E6%99%AE%E9%80%9A%E9%AB%98%E4%B8%AD%E6%95%99%E7%A7%91%E4%B9%A6%C2%B7%E5%8C%96%E5%AD%A6%E9%80%89%E6%8B%A9%E6%80%A7%E5%BF%85%E4%BF%AE1%20%E5%8C%96%E5%AD%A6%E5%8F%8D%E5%BA%94%E5%8E%9F%E7%90%86.pdf#page=96",
+    "formula_or_template": "对一元强酸和一元强碱，等当点满足 c酸V酸 = c碱V碱。计算滴定体积时用末读数减初读数，并按题给滴定曲线从突跃区选择指示剂。",
+    "trap_comparison": [
+      {
+        "correct": "滴定体积来自前后读数差，选合适指示剂使终点接近等当点。",
+        "trap": "把末读数直接当滴定体积，或任意给所有酸碱滴定选择同一指示剂。"
+      }
+    ]
+  },
+  {
+    "node_id": "senior_chem_c23_i1",
+    "topic": "盐类的水解",
+    "category": "解题模型",
+    "title": "盐类水解先找弱酸弱碱的对应离子",
+    "plain_definition": "盐溶液中的一些离子会与水作用，让氢离子和氢氧根浓度偏向一边。题目可用共轭酸碱和水解平衡来分析。",
+    "textbook_ref": "人教版《普通高中教科书·化学》选择性必修1 化学反应原理 P71–P74",
+    "source_url": "https://raw.githubusercontent.com/TapXWorld/ChinaTextbook/master/%E9%AB%98%E4%B8%AD/%E5%8C%96%E5%AD%A6/%E4%BA%BA%E6%95%99%E7%89%88-%E4%BA%BA%E6%B0%91%E6%95%99%E8%82%B2%E5%87%BA%E7%89%88%E7%A4%BE/%E6%99%AE%E9%80%9A%E9%AB%98%E4%B8%AD%E6%95%99%E7%A7%91%E4%B9%A6%C2%B7%E5%8C%96%E5%AD%A6%E9%80%89%E6%8B%A9%E6%80%A7%E5%BF%85%E4%BF%AE1%20%E5%8C%96%E5%AD%A6%E5%8F%8D%E5%BA%94%E5%8E%9F%E7%90%86.pdf#page=76",
+    "formula_or_template": "例：CH₃COO⁻ + H₂O ⇌ CH₃COOH + OH⁻，稀溶液近似下，Kʰ = Kʷ/Kₐ。若阴阳离子都显著水解，比较各自酸碱作用。",
+    "trap_comparison": [
+      {
+        "correct": "乙酸根水解可使乙酸钠水溶液呈碱性。",
+        "trap": "仅见有金属离子就判碱性，或把所有酸式盐都判酸性。"
+      }
+    ]
+  },
+  {
+    "node_id": "senior_chem_c24_i1",
+    "topic": "沉淀溶解平衡",
+    "category": "核心公式",
+    "title": "用离子积判断会不会沉淀",
+    "plain_definition": "沉淀会少量溶解，溶液也可重新生成固体。先算混合后离子积，与同温下的溶度积比较即可判断。",
+    "textbook_ref": "人教版《普通高中教科书·化学》选择性必修1 化学反应原理 P80–P82",
+    "source_url": "https://raw.githubusercontent.com/TapXWorld/ChinaTextbook/master/%E9%AB%98%E4%B8%AD/%E5%8C%96%E5%AD%A6/%E4%BA%BA%E6%95%99%E7%89%88-%E4%BA%BA%E6%B0%91%E6%95%99%E8%82%B2%E5%87%BA%E7%89%88%E7%A4%BE/%E6%99%AE%E9%80%9A%E9%AB%98%E4%B8%AD%E6%95%99%E7%A7%91%E4%B9%A6%C2%B7%E5%8C%96%E5%AD%A6%E9%80%89%E6%8B%A9%E6%80%A7%E5%BF%85%E4%BF%AE1%20%E5%8C%96%E5%AD%A6%E5%8F%8D%E5%BA%94%E5%8E%9F%E7%90%86.pdf#page=85",
+    "formula_or_template": "AₘBₙ(s) ⇌ mA + nB。按稀溶液近似，Q = c(A)ᵐc(B)ⁿ。Q＞Ksp 有析出趋势，Q＜Ksp 为不饱和，有固体时可继续溶解。",
+    "trap_comparison": [
+      {
+        "correct": "算混合前后要考虑总体积，指数取溶解方程式系数。",
+        "trap": "把混合前浓度直接相乘，或只以 Ksp 数值大小比较不同组成的盐的摩尔溶解度。"
+      }
+    ]
+  },
+  {
+    "node_id": "senior_chem_c15_i1",
+    "topic": "原电池",
+    "category": "解题模型",
+    "title": "盐桥只运离子，外线运电子",
+    "plain_definition": "原电池要能持续供电，两侧溶液需要通过盐桥等途径补偿电荷积累。外电路负责传输电子。",
+    "textbook_ref": "人教版《普通高中教科书·化学》选择性必修1 化学反应原理 P96–P97",
+    "source_url": "https://raw.githubusercontent.com/TapXWorld/ChinaTextbook/master/%E9%AB%98%E4%B8%AD/%E5%8C%96%E5%AD%A6/%E4%BA%BA%E6%95%99%E7%89%88-%E4%BA%BA%E6%B0%91%E6%95%99%E8%82%B2%E5%87%BA%E7%89%88%E7%A4%BE/%E6%99%AE%E9%80%9A%E9%AB%98%E4%B8%AD%E6%95%99%E7%A7%91%E4%B9%A6%C2%B7%E5%8C%96%E5%AD%A6%E9%80%89%E6%8B%A9%E6%80%A7%E5%BF%85%E4%BF%AE1%20%E5%8C%96%E5%AD%A6%E5%8F%8D%E5%BA%94%E5%8E%9F%E7%90%86.pdf#page=101",
+    "formula_or_template": "以锌铜电池为例：Zn → Zn²⁺ + 2e⁻；Cu²⁺ + 2e⁻ → Cu。盐桥中阴离子趋向负极侧、阳离子趋向正极侧，电子经导线从锌极到铜极。",
+    "trap_comparison": [
+      {
+        "correct": "先识别具体电极反应，再判断电子和离子流向。",
+        "trap": "画电子穿过盐桥，或认为只有电子传输就能形成持续电流。"
+      }
+    ]
+  },
+  {
+    "node_id": "senior_chem_c16_i1",
+    "topic": "电解池",
+    "category": "解题模型",
+    "title": "电极正负先找电源，再写半反应",
+    "plain_definition": "电解由外电源推动反应。接电源正极的一端发生氧化，接负极的一端发生还原，产物还取决于电极材料和介质。",
+    "textbook_ref": "人教版《普通高中教科书·化学》选择性必修1 化学反应原理 P104–P106",
+    "source_url": "https://raw.githubusercontent.com/TapXWorld/ChinaTextbook/master/%E9%AB%98%E4%B8%AD/%E5%8C%96%E5%AD%A6/%E4%BA%BA%E6%95%99%E7%89%88-%E4%BA%BA%E6%B0%91%E6%95%99%E8%82%B2%E5%87%BA%E7%89%88%E7%A4%BE/%E6%99%AE%E9%80%9A%E9%AB%98%E4%B8%AD%E6%95%99%E7%A7%91%E4%B9%A6%C2%B7%E5%8C%96%E5%AD%A6%E9%80%89%E6%8B%A9%E6%80%A7%E5%BF%85%E4%BF%AE1%20%E5%8C%96%E5%AD%A6%E5%8F%8D%E5%BA%94%E5%8E%9F%E7%90%86.pdf#page=109",
+    "formula_or_template": "阳极接电源正端、发生氧化；阴极接负端、发生还原。根据电极是否活泼、溶液或熔融体系及题设条件写两极半反应，再配平电子。",
+    "trap_comparison": [
+      {
+        "correct": "阳极总是氧化、阴极总是还原；在电解池中阳极接电源正端。",
+        "trap": "用原电池的正负极对应关系给电解池命名，或不看水溶液条件就默认金属阳离子析出。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 503 70\" role=\"img\"><title>电极正负先找电源，再写半反应</title><path d=\"M120 35h12m-5-4 5 4-5 4M245 35h12m-5-4 5 4-5 4M370 35h12m-5-4 5 4-5 4\" fill=\"none\" stroke=\"#32805c\"/><rect x=\"8\" y=\"16\" width=\"112\" height=\"38\" rx=\"6\" fill=\"#eef5ef\" stroke=\"#32805c\"/><text x=\"64\" y=\"40\" fill=\"#123a2b\" font-size=\"13\" text-anchor=\"middle\">看电源正负</text><rect x=\"133\" y=\"16\" width=\"112\" height=\"38\" rx=\"6\" fill=\"#eef5ef\" stroke=\"#32805c\"/><text x=\"189\" y=\"40\" fill=\"#123a2b\" font-size=\"13\" text-anchor=\"middle\">辨阴极阳极</text><rect x=\"258\" y=\"16\" width=\"112\" height=\"38\" rx=\"6\" fill=\"#eef5ef\" stroke=\"#32805c\"/><text x=\"314\" y=\"40\" fill=\"#123a2b\" font-size=\"13\" text-anchor=\"middle\">写半反应</text><rect x=\"383\" y=\"16\" width=\"112\" height=\"38\" rx=\"6\" fill=\"#eef5ef\" stroke=\"#32805c\"/><text x=\"439\" y=\"40\" fill=\"#123a2b\" font-size=\"13\" text-anchor=\"middle\">配电子守恒</text></svg>"
+  },
+  {
+    "node_id": "senior_chem_c15_i12",
+    "topic": "金属的腐蚀与防护",
+    "category": "工艺流程",
+    "title": "牺牲阳极保护钢铁",
+    "plain_definition": "把较活泼的金属与待保护钢铁接通并置于同一电解质环境中，较活泼金属优先失电子，钢铁一侧受到阴极保护。",
+    "textbook_ref": "人教版《普通高中教科书·化学》选择性必修1 化学反应原理 P114–P115",
+    "source_url": "https://raw.githubusercontent.com/TapXWorld/ChinaTextbook/master/%E9%AB%98%E4%B8%AD/%E5%8C%96%E5%AD%A6/%E4%BA%BA%E6%95%99%E7%89%88-%E4%BA%BA%E6%B0%91%E6%95%99%E8%82%B2%E5%87%BA%E7%89%88%E7%A4%BE/%E6%99%AE%E9%80%9A%E9%AB%98%E4%B8%AD%E6%95%99%E7%A7%91%E4%B9%A6%C2%B7%E5%8C%96%E5%AD%A6%E9%80%89%E6%8B%A9%E6%80%A7%E5%BF%85%E4%BF%AE1%20%E5%8C%96%E5%AD%A6%E5%8F%8D%E5%BA%94%E5%8E%9F%E7%90%86.pdf#page=119",
+    "formula_or_template": "以锌保护钢铁为例：Zn → Zn²⁺ + 2e⁻，钢铁表面可发生相应还原反应。排查顺序：材料活泼性→电接触→电解质通路→定期更换阳极。",
+    "trap_comparison": [
+      {
+        "correct": "牺牲的是较活泼的阳极，被保护钢铁作为阴极。",
+        "trap": "把钢铁接成阳极，或因为锌层局部破损就认定周围钢铁必然完全失去电化学保护。"
+      }
+    ]
+  },
+  {
+    "node_id": "senior_chem_c26_i2",
+    "topic": "分子的空间结构",
+    "category": "解题模型",
+    "title": "价层电子对互斥先数电子域",
+    "plain_definition": "中心原子周围的电子域会尽量拉开。成键电子域和孤电子对都影响排布，描述分子形状时只报原子所在的位置。",
+    "textbook_ref": "人教版《普通高中教科书·化学》选择性必修2 物质结构与性质 P44–P47",
+    "source_url": "https://raw.githubusercontent.com/TapXWorld/ChinaTextbook/master/%E9%AB%98%E4%B8%AD/%E5%8C%96%E5%AD%A6/%E4%BA%BA%E6%95%99%E7%89%88-%E4%BA%BA%E6%B0%91%E6%95%99%E8%82%B2%E5%87%BA%E7%89%88%E7%A4%BE/%E6%99%AE%E9%80%9A%E9%AB%98%E4%B8%AD%E6%95%99%E7%A7%91%E4%B9%A6%C2%B7%E5%8C%96%E5%AD%A6%E9%80%89%E6%8B%A9%E6%80%A7%E5%BF%85%E4%BF%AE2%20%E7%89%A9%E8%B4%A8%E7%BB%93%E6%9E%84%E4%B8%8E%E6%80%A7%E8%B4%A8.pdf#page=47",
+    "formula_or_template": "按 Lewis 结构数中心原子的 σ 键方向及孤电子对；多键算一个成键域。CO₂ 为二域直线形，NH₃ 为四域中有一个孤对的三角锥形。",
+    "trap_comparison": [
+      {
+        "correct": "电子域构型与分子形状可因孤电子对而不同。",
+        "trap": "把双键数作两个方向，或把 NH₃ 的分子形状直接称为正四面体。"
+      }
+    ]
+  },
+  {
+    "node_id": "senior_chem_c26_i9",
+    "topic": "分子结构与物质的性质",
+    "category": "概念辨析",
+    "title": "有极性键的分子也可无极性",
+    "plain_definition": "一条键偏向一端时有键偶极。分子整体的正负电荷中心是否重合，还要看这些方向在空间中能否抵消。",
+    "textbook_ref": "人教版《普通高中教科书·化学》选择性必修2 物质结构与性质 P52–P53",
+    "source_url": "https://raw.githubusercontent.com/TapXWorld/ChinaTextbook/master/%E9%AB%98%E4%B8%AD/%E5%8C%96%E5%AD%A6/%E4%BA%BA%E6%95%99%E7%89%88-%E4%BA%BA%E6%B0%91%E6%95%99%E8%82%B2%E5%87%BA%E7%89%88%E7%A4%BE/%E6%99%AE%E9%80%9A%E9%AB%98%E4%B8%AD%E6%95%99%E7%A7%91%E4%B9%A6%C2%B7%E5%8C%96%E5%AD%A6%E9%80%89%E6%8B%A9%E6%80%A7%E5%BF%85%E4%BF%AE2%20%E7%89%A9%E8%B4%A8%E7%BB%93%E6%9E%84%E4%B8%8E%E6%80%A7%E8%B4%A8.pdf#page=55",
+    "formula_or_template": "先判断键偶极，再结合空间构型做矢量合成。CO₂ 的两个 C=O 键偶极抵消；折线形 H₂O 的两个 O—H 键偶极不能完全抵消。",
+    "trap_comparison": [
+      {
+        "correct": "分子极性要结合空间构型判断。",
+        "trap": "看到任何一条极性键就断言整分子必有极性。"
+      }
+    ]
+  },
+  {
+    "node_id": "senior_chem_c36_i8",
+    "topic": "有机化合物的结构特点",
+    "category": "解题模型",
+    "title": "有限制的同分异构体按骨架枚举",
+    "plain_definition": "分子式相同的有机物可以有不同连接方式。枚举时先定碳骨架，再摆官能团，并把对称位置产生的重复结构删掉。",
+    "textbook_ref": "人教版《普通高中教科书·化学》选择性必修3 有机化学基础 P8–P9",
+    "source_url": "https://raw.githubusercontent.com/TapXWorld/ChinaTextbook/master/%E9%AB%98%E4%B8%AD/%E5%8C%96%E5%AD%A6/%E4%BA%BA%E6%95%99%E7%89%88-%E4%BA%BA%E6%B0%91%E6%95%99%E8%82%B2%E5%87%BA%E7%89%88%E7%A4%BE/%E6%99%AE%E9%80%9A%E9%AB%98%E4%B8%AD%E6%95%99%E7%A7%91%E4%B9%A6%C2%B7%E5%8C%96%E5%AD%A6%E9%80%89%E6%8B%A9%E6%80%A7%E5%BF%85%E4%BF%AE3%20%E6%9C%89%E6%9C%BA%E5%8C%96%E5%AD%A6%E5%9F%BA%E7%A1%80.pdf#page=13",
+    "formula_or_template": "读分子式和限制→列碳骨架→放官能团→用等价位置去重→核对氢数。例 C₄H₁₀ 有正丁烷和异丁烷两种构造异构体。",
+    "trap_comparison": [
+      {
+        "correct": "画法不同但原子连接顺序相同，只算同一种。",
+        "trap": "把分子旋转或绕单键转动后的普通构象另算成新的构造异构体。"
+      }
+    ],
+    "svg_diagram": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 503 70\" role=\"img\"><title>有限制的同分异构体按骨架枚举</title><path d=\"M120 35h12m-5-4 5 4-5 4M245 35h12m-5-4 5 4-5 4M370 35h12m-5-4 5 4-5 4\" fill=\"none\" stroke=\"#32805c\"/><rect x=\"8\" y=\"16\" width=\"112\" height=\"38\" rx=\"6\" fill=\"#eef5ef\" stroke=\"#32805c\"/><text x=\"64\" y=\"40\" fill=\"#123a2b\" font-size=\"13\" text-anchor=\"middle\">列碳骨架</text><rect x=\"133\" y=\"16\" width=\"112\" height=\"38\" rx=\"6\" fill=\"#eef5ef\" stroke=\"#32805c\"/><text x=\"189\" y=\"40\" fill=\"#123a2b\" font-size=\"13\" text-anchor=\"middle\">放官能团</text><rect x=\"258\" y=\"16\" width=\"112\" height=\"38\" rx=\"6\" fill=\"#eef5ef\" stroke=\"#32805c\"/><text x=\"314\" y=\"40\" fill=\"#123a2b\" font-size=\"13\" text-anchor=\"middle\">排除对称重复</text><rect x=\"383\" y=\"16\" width=\"112\" height=\"38\" rx=\"6\" fill=\"#eef5ef\" stroke=\"#32805c\"/><text x=\"439\" y=\"40\" fill=\"#123a2b\" font-size=\"13\" text-anchor=\"middle\">核对分子式</text></svg>"
+  }
+]

@@ -1,0 +1,277 @@
+import {
+  activateMembership, bindFamilyStudent, createActivationCodes, getStudentBindCode, listAccountAudit,
+  listActivationCodes, listTeacherAssignments, listUnifiedAccounts, loginAccount, registerAccount,
+  resolveAccountSession, revokeAccountSession, revokeActivationCode, SESSION_AGE_SECONDS, writeTeacherAssignment, writeUnifiedAccount
+} from '../rbac-account-store.mjs';
+import { getEnrollmentClaimProof } from './enrollment-api.mjs';
+import { isDeepTutorStaffRead } from './deeptutor-qa-api.mjs';
+import { isContentFeedbackPath } from './content-feedback.mjs';
+
+const SESSION_COOKIE = 'mrxu_session';
+const ACCOUNT_SITE = /^(?:(?:junior|senior|art)\.)?mrxu\.uk$/i;
+const WORKSPACES = new Set(['admin', 'teacher', 'student', 'parent']);
+const AUTH_ROUTES = new Map([
+  ['/api/auth/login', 'POST'], ['/api/auth/register', 'POST'],
+  ['/api/auth/session', 'GET'], ['/api/auth/logout', 'POST'],
+  ['/api/membership/activate', 'POST']
+]);
+const sessionLookups = new WeakMap();
+
+export function cookieSession(request, db) {
+  const entries = (request.headers.get('Cookie') || '').split(';').map(value => value.trim())
+    .filter(value => value.startsWith(SESSION_COOKIE + '='));
+  if (!entries.length) return undefined;
+  if (!sessionLookups.has(request)) {
+    const token = entries.length === 1 ? entries[0].slice(SESSION_COOKIE.length + 1) : '';
+    sessionLookups.set(request, token && db ? resolveAccountSession(db, token) : Promise.resolve(null));
+  }
+  return sessionLookups.get(request);
+}
+
+function sessionCookie(url, value = '', maxAge = SESSION_AGE_SECONDS) {
+  const domain = ACCOUNT_SITE.test(url.hostname) ? '; Domain=.mrxu.uk' : '';
+  const secure = domain || url.protocol === 'https:' ? '; Secure' : '';
+  return `${SESSION_COOKIE}=${value}; Path=/; Max-Age=${maxAge}; HttpOnly; SameSite=Lax${domain}${secure}`;
+}
+
+function redirect(location) {
+  return new Response(null, { status: 302, headers: { Location: location, 'Cache-Control': 'private, no-store' } });
+}
+
+function workspacePath(path) {
+  const role = path.split('/')[1];
+  return WORKSPACES.has(role) ? role : '';
+}
+
+export async function guardWorkspace(request, env, url) {
+  if (!['GET', 'HEAD'].includes(request.method)) return null;
+  const role = workspacePath(url.pathname);
+  const authPage = /^\/(?:login|register)\/?$/.test(url.pathname);
+  const mainHost = ACCOUNT_SITE.test(url.hostname) ? 'https://mrxu.uk' : url.origin;
+  const authMode = ['login', 'register'].includes(url.searchParams.get('mode')) && ['/', '/index.html'].includes(url.pathname);
+  if ((authPage || authMode) && url.origin !== mainHost) {
+    const target = new URL(authPage ? url.pathname : '/', mainHost);
+    target.search = url.search;
+    if (authMode && !target.searchParams.has('from')) target.searchParams.set('from', url.hostname);
+    return redirect(target.href);
+  }
+  if (!role && !authPage) return null;
+  const identity = await cookieSession(request, env.DB);
+  if (role && !identity) return redirect(new URL('/login', mainHost).href);
+  if (identity && (identity.role !== role || url.origin !== mainHost || url.pathname !== '/' + role)) {
+    return redirect(new URL('/' + identity.role, mainHost).href);
+  }
+  const index = new URL('/', url);
+  const asset = await env.ASSETS.fetch(new Request(index, request));
+  const headers = new Headers(asset.headers);
+  headers.set('Cache-Control', 'private, no-store');
+  return new Response(asset.body, { status: asset.status, headers });
+}
+
+const SHARED_KNOWLEDGE = new Set(['/api/v1/knowledge/catalog', '/api/v1/knowledge/list', '/api/v1/knowledge/detail']);
+const QBANK_PREVIEW = new Set(['/api/qbank/catalog', '/api/qbank/questions', '/api/qbank/question', '/api/qbank/stats', '/api/v1/questions']);
+const STUDENT_PREVIEW = new Set([
+  '/api/v1/bootstrap', '/api/v1/manual/node-counts', '/api/v1/auth/status', '/api/paper/status',
+  '/api/v1/combat/member/status', '/api/v1/enrollment/diagnoses', '/api/plan/progress',
+  '/api/v1/art-sprint/overall-progress', '/api/v1/art-sprint/mocks/list', '/api/v1/combat/family-report',
+  '/api/v1/combat/family-report/phase-mocks', '/api/v1/cloud/student', '/api/v1/membership'
+]);
+const STUDENT_RESTRICTED = new Set([
+  '/api/plan/lesson-complete', '/api/plan/resolve-lag', '/api/v1/art-sprint/lessons/adjust', '/api/v1/art-sprint/task/update-day-schedule',
+  '/api/v1/art-sprint/task-packet/save', '/api/v1/art-sprint/teacher-prep/mark-lectured',
+  '/api/v1/art-sprint/teacher-prep/grade-reclear', '/api/v1/art-sprint/recitation/assign',
+  '/api/v1/combat/family-report/acknowledge', '/api/v1/combat/family-report/phase-mocks/grade',
+  '/api/v1/cloud/student/save', '/api/v1/combat/member/redeem', '/api/v1/membership/redeem',
+  '/api/v1/membership/opening'
+]);
+
+export function accountRoleDenied(reply) {
+  return reply({ error: 'role_not_allowed', message: '当前角色无权访问该接口。' }, 403);
+}
+
+export function unifiedMembershipRequired(reply, identity) {
+  return reply({ error: 'membership_required', membershipStatus: identity.membershipStatus,
+    message: identity.membershipStatus === 'archived' ? '会员已归档，续期后可继续学习。' : '激活会员后可使用此学习功能。' }, 403);
+}
+
+export function guardUnifiedApi(identity, path, method, reply) {
+  const routeRole = workspacePath(path.slice(4));
+  if (path === '/api/v1/auth/verify' || path === '/api/v1/auth/register-trial' ||
+      (path === '/api/v1/rbac/accounts' && method !== 'GET')) return accountRoleDenied(reply);
+  if (routeRole && routeRole !== identity.role) return accountRoleDenied(reply);
+  if (identity.role !== 'admin' && (/^\/api\/v1\/(?:combat\/|membership\/)?admin(?:\/|$)/.test(path) || path === '/api/v1/rbac/accounts')) {
+    return accountRoleDenied(reply);
+  }
+  if (identity.role === 'admin') return null;
+  const read = method === 'GET';
+  const sharedRead = read && (SHARED_KNOWLEDGE.has(path) || path === '/api/v1/auth/status');
+  const contentFeedback = method === 'POST' && path === '/api/v1/content/errata';
+  if (identity.role === 'parent') {
+    return routeRole === 'parent' || sharedRead || (read && (QBANK_PREVIEW.has(path) || path === '/api/v1/enrollment/diagnoses')) ||
+      contentFeedback ? null : accountRoleDenied(reply);
+  }
+  if (identity.role === 'teacher') {
+    const teacherDownloads = read && (path === '/api/v1/downloads/kickoff-options' || path === '/api/v1/downloads/list' ||
+      /^\/api\/v1\/downloads\/file\/[A-Za-z0-9_-]{4,64}$/.test(path));
+    const teacherWrites = method === 'POST' && (path === '/api/v1/downloads/generate' || path === '/api/v1/knowledge/state');
+    return routeRole === 'teacher' || sharedRead || isDeepTutorStaffRead(path, method) || teacherDownloads || teacherWrites ||
+      contentFeedback
+      ? null : accountRoleDenied(reply);
+  }
+  if (!read && STUDENT_RESTRICTED.has(path)) return accountRoleDenied(reply);
+  if (routeRole === 'student' || identity.membershipStatus === 'active') return null;
+  if (sharedRead || (read && (STUDENT_PREVIEW.has(path) || QBANK_PREVIEW.has(path)))) return null;
+  if (path === '/api/v1/enrollment/claim-diagnosis' && identity.membershipStatus === 'free') return null;
+  return unifiedMembershipRequired(reply, identity);
+}
+
+export async function rateLimitAccount(request, env, action, reply, accountId = '') {
+  if (!env.PAPER_RATE_LIMITER) return null;
+  const ip = request.headers.get('CF-Connecting-IP');
+  const keys = [...new Set([ip, accountId].filter(Boolean))];
+  const limits = await Promise.all(keys.map(key => env.PAPER_RATE_LIMITER.limit({ key: `unified-account:${action}:${key}` })));
+  return limits.some(limit => !limit.success)
+    ? reply({ error: 'account_rate_limited', message: '请求过于频繁，请稍后再试。' }, 429, { 'Retry-After': '60' })
+    : null;
+}
+
+function requireSessionRole(identity, role, reply) {
+  if (!identity) return reply({ error: 'login_required', message: '请先登录。' }, 401);
+  return identity.sessionAccount && identity.role === role ? null : accountRoleDenied(reply);
+}
+
+async function enrollmentSummary(db) {
+  const { results = [] } = await db.prepare(`SELECT d.subdomain, COUNT(*) AS diagnosed_count,
+    COUNT(d.claimed_user_id) AS claimed_count,
+    SUM(CASE WHEN student.membership_status IN ('active','archived') THEN 1 ELSE 0 END) AS converted_count
+    FROM exam_photo_diagnoses d LEFT JOIN users student ON student.role='student'
+      AND (student.student_id=d.claimed_user_id OR student.id=d.claimed_user_id)
+    GROUP BY d.subdomain`).all();
+  const counts = new Map(results.map(row => [row.subdomain, row]));
+  return { ok: true, tracks: ['junior', 'senior', 'art'].map(subdomain => {
+    const row = counts.get(subdomain);
+    return { subdomain, diagnosedCount: Number(row?.diagnosed_count || 0), claimedCount: Number(row?.claimed_count || 0),
+      convertedCount: Number(row?.converted_count || 0), qrUrl: `/public/assets/enrollment-qrs/${subdomain}.png`,
+      url: `https://${subdomain}.mrxu.uk/` };
+  }) };
+}
+
+const ADMIN_READ = new Map([
+  ['/api/admin/accounts', listUnifiedAccounts], ['/api/admin/assignments', listTeacherAssignments],
+  ['/api/admin/activation-codes', listActivationCodes], ['/api/admin/audit', listAccountAudit]
+]);
+const ADMIN_WRITE = new Map([
+  ['/api/admin/accounts', writeUnifiedAccount], ['/api/admin/assignments', writeTeacherAssignment],
+  ['/api/admin/activation-codes', createActivationCodes], ['/api/admin/activation-codes/revoke', revokeActivationCode]
+]);
+
+async function handleAdmin(request, env, url, services) {
+  const { reply, readJsonBody, sameOrigin, resolveAccessIdentity } = services;
+  const identity = await resolveAccessIdentity(request, env, url);
+  const denied = requireSessionRole(identity, 'admin', reply);
+  if (denied) return denied;
+  const path = url.pathname;
+  if (request.method === 'GET') {
+    if (path === '/api/admin/enrollment') return reply(await enrollmentSummary(env.DB));
+    const query = ADMIN_READ.get(path);
+    if (query) return reply(await query(env.DB, identity, Object.fromEntries(url.searchParams)));
+  }
+  if (request.method === 'POST') {
+    if (!sameOrigin(request, url)) return reply({ error: 'origin_not_allowed' }, 403);
+    const input = await readJsonBody(request, 16 * 1024);
+    if (!input || typeof input !== 'object' || Array.isArray(input)) return reply({ error: 'invalid_account_input' }, 400);
+    const write = ADMIN_WRITE.get(path);
+    if (write) return reply(await write(env.DB, identity, input));
+    if (path === '/api/admin/accounts/status' && input.accountId) {
+      return reply(await writeUnifiedAccount(env.DB, identity, { accountId: input.accountId, status: input.status, active: input.active }));
+    }
+    if (path === '/api/admin/accounts/reset-password' && input.accountId) {
+      return reply(await writeUnifiedAccount(env.DB, identity, { accountId: input.accountId, password: input.password ?? input.newPassword,
+        currentPassword: input.currentPassword }));
+    }
+    if (path === '/api/admin/password') {
+      if (!input.currentPassword || !(input.newPassword || input.password)) return reply({ error: 'password_required' }, 400);
+      return reply(await writeUnifiedAccount(env.DB, identity, { accountId: identity.accountId,
+        currentPassword: input.currentPassword, password: input.newPassword || input.password }));
+    }
+  }
+  return reply({ error: 'admin_route_not_found' }, 404);
+}
+
+async function handleStudent(request, env, url, services) {
+  const { reply, resolveAccessIdentity } = services;
+  const identity = await resolveAccessIdentity(request, env, url);
+  const denied = requireSessionRole(identity, 'student', reply);
+  if (denied) return denied;
+  if (request.method === 'GET' && url.pathname === '/api/student/bind-code') {
+    const result = await getStudentBindCode(env.DB, identity);
+    return reply(typeof result === 'string' ? { ok: true, bindCode: result } : result);
+  }
+  return reply({ error: 'student_route_not_found' }, 404);
+}
+
+async function handleAuth(request, env, url, method, services) {
+  const { reply, readJsonBody, sameOrigin, resolveAccessIdentity, getSessionAccount } = services;
+  if (request.method !== method) return reply({ error: 'method_not_allowed' }, 405, { Allow: method });
+  if (method === 'POST' && !sameOrigin(request, url)) return reply({ error: 'origin_not_allowed' }, 403);
+  const path = url.pathname;
+  if (path === '/api/auth/logout') {
+    const cookie = (request.headers.get('Cookie') || '').split(';').map(value => value.trim())
+      .find(value => value.startsWith(SESSION_COOKIE + '='));
+    if (cookie) await revokeAccountSession(env.DB, cookie.slice(SESSION_COOKIE.length + 1));
+    return reply({ ok: true }, 200, { 'Set-Cookie': sessionCookie(url, '', 0) });
+  }
+  if (path === '/api/auth/session' || path === '/api/membership/activate') {
+    const identity = await resolveAccessIdentity(request, env, url);
+    if (!identity?.sessionAccount) return reply({ ok: false, verified: false, error: 'login_required' }, 401);
+    if (path === '/api/auth/session') return reply({ ok: true, ...await getSessionAccount(env, identity) });
+    if (!['student', 'parent'].includes(identity.role)) return accountRoleDenied(reply);
+    const limited = await rateLimitAccount(request, env, 'activate', reply, identity.accountId);
+    if (limited) return limited;
+    return reply(await activateMembership(env.DB, identity, await readJsonBody(request, 8192)));
+  }
+  const register = path.endsWith('/register');
+  const input = await readJsonBody(request, 8192);
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return reply({ error: 'invalid_account_input' }, 400);
+  if (register && ['admin', 'teacher'].includes(input.role)) return accountRoleDenied(reply);
+  const limited = await rateLimitAccount(request, env, register ? 'register' : 'login', reply);
+  if (limited) return limited;
+  const result = register ? await registerAccount(env.DB, {
+    ...input, childDisplayName: input.childDisplayName ?? input.studentDisplayName,
+    ...(typeof input.from === 'string' && /^(?:junior|senior|art)\.mrxu\.uk$/.test(input.from) ? { from: input.from.split('.')[0] } : {})
+  }, { diagnosis: await getEnrollmentClaimProof(request, input) }) : await loginAccount(env.DB, {
+    ...input, account: input.account ?? input.identifier
+  });
+  const { identity, token, childCredentials, bindCode, diagnosisClaimed, studentId } = result;
+  const session = await getSessionAccount(env, identity);
+  return reply({ ok: true, ...session, redirectTo: `/${identity.role}`, ...(register ? {
+    ...(childCredentials ? { childCredentials } : {}), ...(bindCode ? { bindCode } : {}),
+    ...(studentId ? { studentId } : {}), diagnosisClaimed: Boolean(diagnosisClaimed)
+  } : {}) }, register ? 201 : 200, { 'Set-Cookie': sessionCookie(url, token) });
+}
+
+export async function handleUnifiedAccountApi(request, env, url, services) {
+  const { reply } = services;
+  const path = url.pathname;
+  const method = AUTH_ROUTES.get(path);
+  const admin = path.startsWith('/api/admin/') && !isContentFeedbackPath(path);
+  const student = path.startsWith('/api/student/');
+  if (!method && !admin && !student) return null;
+  if (!env.DB) return reply({ error: 'd1_not_configured' }, 503);
+  try {
+    if (method) return await handleAuth(request, env, url, method, services);
+    if (admin) return await handleAdmin(request, env, url, services);
+    return await handleStudent(request, env, url, services);
+  } catch (error) {
+    if (error.status) return reply({ error: error.code || 'account_request_failed', message: error.message }, error.status);
+    console.error('Unified account request failed', error?.name);
+    return reply({ error: 'account_access_unavailable', message: '账号暂时无法处理，请稍后重试。' }, 503);
+  }
+}
+
+export async function bindParentAccount(request, env, identity, services) {
+  const { reply, readJsonBody } = services;
+  if (!identity.sessionAccount) return accountRoleDenied(reply);
+  const limited = await rateLimitAccount(request, env, 'bind', reply, identity.accountId);
+  return limited || reply(await bindFamilyStudent(env.DB, identity, await readJsonBody(request, 8192)));
+}

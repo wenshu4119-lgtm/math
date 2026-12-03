@@ -1,0 +1,920 @@
+{
+  "database": "mingshi-planning-db",
+  "operation": "verify",
+  "series": "zk_final",
+  "remote": true,
+  "writesAttempted": 0,
+  "startedAt": "2026-12-03T05:18:36.073Z",
+  "baselinePublicFields": {
+    "fullText": [
+      {
+        "source": "manual_nodes",
+        "scanned": 5134,
+        "wording_hits": 0,
+        "teacher_name_hits": 0
+      },
+      {
+        "source": "question_bank",
+        "scanned": 14609,
+        "wording_hits": 0,
+        "teacher_name_hits": 0
+      }
+    ],
+    "sourceColumns": {
+      "historical_rows": 14609,
+      "source_filename_hits": 0,
+      "source_label_hits": 0
+    }
+  },
+  "before": {
+    "prefixRows": 360,
+    "diagramFields": [
+      {
+        "subject_key": "chem",
+        "rows": 526,
+        "stem_svg": 103,
+        "junior_process_svg": 148
+      },
+      {
+        "subject_key": "math",
+        "rows": 1387,
+        "stem_svg": 290,
+        "junior_process_svg": 150
+      },
+      {
+        "subject_key": "phys",
+        "rows": 557,
+        "stem_svg": 119,
+        "junior_process_svg": 295
+      }
+    ],
+    "conflicts": {
+      "expected": 360,
+      "present": 360,
+      "missing": 0,
+      "different": 0,
+      "examples": [],
+      "existingJuniorRowsChecked": 2110
+    }
+  },
+  "renderPrefixProbe": [
+    {
+      "subject": "phys",
+      "prefix": "zk_final_",
+      "qbankStemSvg": true,
+      "structuredProcessSvg": true,
+      "qbankPaperSvg": true,
+      "scoreHandoutSvg": true
+    },
+    {
+      "subject": "phys",
+      "prefix": "art_hubei_jun_v1_",
+      "qbankStemSvg": true,
+      "structuredProcessSvg": true,
+      "qbankPaperSvg": true,
+      "scoreHandoutSvg": true
+    },
+    {
+      "subject": "phys",
+      "prefix": "other_bank_",
+      "qbankStemSvg": true,
+      "structuredProcessSvg": true,
+      "qbankPaperSvg": true,
+      "scoreHandoutSvg": true
+    },
+    {
+      "subject": "chem",
+      "prefix": "zk_final_",
+      "qbankStemSvg": true,
+      "structuredProcessSvg": true,
+      "qbankPaperSvg": true,
+      "scoreHandoutSvg": true
+    },
+    {
+      "subject": "chem",
+      "prefix": "art_hubei_jun_v1_",
+      "qbankStemSvg": true,
+      "structuredProcessSvg": true,
+      "qbankPaperSvg": true,
+      "scoreHandoutSvg": true
+    },
+    {
+      "subject": "chem",
+      "prefix": "other_bank_",
+      "qbankStemSvg": true,
+      "structuredProcessSvg": true,
+      "qbankPaperSvg": true,
+      "scoreHandoutSvg": true
+    }
+  ],
+  "assetGate": {
+    "svg_valid_count": 360,
+    "equations_valid_count": 260,
+    "process_svg_valid_count": 175,
+    "distinct_svg_count": 525,
+    "errors": []
+  },
+  "groups": [
+    {
+      "subject": "math",
+      "kind": "xf",
+      "questions": 75,
+      "svg": 75,
+      "processSvg": 75,
+      "topics": {
+        "反比例函数面积与同支割线": 8,
+        "动区间二次函数双端点极值": 8,
+        "双边反射与将军饮马": 8,
+        "胡不归加权线段化距离": 8,
+        "阿氏圆与双向径向极值": 8,
+        "瓜豆原理与线段裁剪": 7,
+        "隐圆定弦定角与径向最近点": 7,
+        "旋转中点轨迹与双交点": 7,
+        "矩形翻折与像点分类": 7,
+        "抛物线割线双交点的区间约束": 7
+      },
+      "nodes": {
+        "junior_math_c27_i5": 8,
+        "junior_math_pep_c22_s1": 8,
+        "junior_math_c16_i5": 8,
+        "junior_math_c22_i5": 8,
+        "junior_math_c21_i11": 8,
+        "junior_math_c21_i12": 7,
+        "junior_math_c20_i9": 7,
+        "junior_math_c19_i1": 7,
+        "junior_math_c17_i10": 7,
+        "junior_math_c26_i12": 7
+      },
+      "types": {
+        "选择": 38,
+        "填空": 37
+      }
+    },
+    {
+      "subject": "math",
+      "kind": "big",
+      "questions": 75,
+      "svg": 75,
+      "processSvg": 75,
+      "topics": {
+        "铅垂面积与目标值双解": 8,
+        "抛物线上直角三角形存在性": 8,
+        "抛物线上平行四边形的三种对角线": 8,
+        "平移后的角度定值与面积反求": 8,
+        "手拉手全等与中点面积": 8,
+        "交叉手拉手相似与四点共圆": 7,
+        "正方形半角旋转与面积": 7,
+        "等邻边对角互补与定弦交点": 7,
+        "邻边同步动点的最短距离与往返时刻": 7,
+        "动点两段平方和与中线投影": 7
+      },
+      "nodes": {
+        "junior_math_pep_c22_s3": 8,
+        "junior_math_pep_c22_s2": 8,
+        "junior_math_pep_c18_s1": 8,
+        "junior_math_c26_i5": 8,
+        "junior_math_c15_i12": 8,
+        "junior_math_c21_i9": 7,
+        "junior_math_c15_i16": 7,
+        "junior_math_c15_i15": 7,
+        "junior_math_c16_i7": 14
+      },
+      "types": {
+        "解答": 75
+      }
+    },
+    {
+      "subject": "phys",
+      "kind": "xf",
+      "questions": 55,
+      "svg": 55,
+      "processSvg": 0,
+      "topics": {
+        "串联动态电路与双表量程": 5,
+        "并联干路与调阻功率边界": 5,
+        "限功率条件下的变阻器峰值": 5,
+        "串并切换三档与分段电热": 5,
+        "电热旁路切换的时间反演": 5,
+        "切割与翻转的固体压强最值": 5,
+        "固体叠放与切块入水的双压强": 5,
+        "两液称重和部分浸没的密度反演": 5,
+        "浮体载荷与溢流双重上限": 5,
+        "水中滑轮组动载与机械效率": 5,
+        "杠杆联动与支持力临界": 5
+      },
+      "nodes": {
+        "junior_phys_c28_i6": 15,
+        "junior_phys_c28_i4": 5,
+        "junior_phys_c28_i8": 5,
+        "junior_phys_c22_i1": 5,
+        "junior_phys_c22_i2": 5,
+        "junior_phys_c23_i1": 5,
+        "junior_phys_c23_i3": 5,
+        "junior_phys_c25_i3": 5,
+        "junior_phys_c25_i1": 5
+      },
+      "types": {
+        "选择": 28,
+        "填空": 27
+      }
+    },
+    {
+      "subject": "phys",
+      "kind": "big",
+      "questions": 55,
+      "svg": 55,
+      "processSvg": 20,
+      "topics": {
+        "水位浮力—杠杆—压敏联动": 5,
+        "压敏量水台与排液反推密度": 5,
+        "供电线损—水泵扬程—效率": 5,
+        "电动牵引斜面与制动热回收": 5,
+        "电热两阶段的保温功率反演": 5,
+        "换热—电补热—耗电差比较": 5,
+        "浮力排液探究与异常数据交叉核对": 5,
+        "欧姆实验的控制变量、量程与故障": 5,
+        "小灯泡伏安法与表头倍率校准": 5,
+        "焦耳热两阶段记录与控制变量设计": 5,
+        "滑轮测量拟合与浮力降载": 5
+      },
+      "nodes": {
+        "junior_phys_c28_i2": 5,
+        "junior_phys_c23_i3": 5,
+        "junior_phys_c26_i4": 5,
+        "junior_phys_c25_i3": 10,
+        "junior_phys_c26_i3": 10,
+        "junior_phys_c23_i2": 5,
+        "junior_phys_c28_i4": 5,
+        "junior_phys_c28_i7": 5,
+        "junior_phys_c28_i8": 5
+      },
+      "types": {
+        "解答": 30,
+        "实验": 25
+      }
+    },
+    {
+      "subject": "chem",
+      "kind": "xf",
+      "questions": 50,
+      "svg": 50,
+      "processSvg": 5,
+      "topics": {
+        "酸碱混合滴定与气体拐点": 5,
+        "先中和后沉淀的双拐点": 5,
+        "金属与酸反应分段限量": 5,
+        "混合银盐铜盐与五种投铁临界状态": 5,
+        "锌逐段置换与滤渣二次检验": 5,
+        "混合盐的沉淀酸洗反推": 5,
+        "除硫酸根后清除过量钡与碳酸根": 5,
+        "无外加试剂的四瓶反应网络": 5,
+        "二氧化碳过量使碳酸钙消失": 5,
+        "碳酸氢盐加热失重再滴酸": 5
+      },
+      "nodes": {
+        "junior_chem_c8_i6": 5,
+        "junior_chem_c3_i7": 5,
+        "junior_chem_c7_i3": 5,
+        "junior_chem_c7_i5": 10,
+        "junior_chem_c16_i6": 5,
+        "junior_chem_c16_i7": 5,
+        "junior_chem_c16_i4": 5,
+        "junior_chem_c5_i7": 5,
+        "junior_chem_c3_i6": 5
+      },
+      "types": {
+        "选择": 25,
+        "填空": 25
+      }
+    },
+    {
+      "subject": "chem",
+      "kind": "big",
+      "questions": 50,
+      "svg": 50,
+      "processSvg": 0,
+      "topics": {
+        "海水晒盐后粗盐除三种可溶杂质": 5,
+        "盐卤镁回收率与产品溶液配制": 5,
+        "清洗液变质的平行样定量": 5,
+        "石灰石两相分离与产品稀释": 5,
+        "钙系闭环推断与回收损耗": 5,
+        "铜系颜色推断与氧化物回收": 5,
+        "碳酸氢钠热分解的气固双证据": 5,
+        "气路气密性诊断与收集损失": 5,
+        "两种氯化物的总质量与银盐联立": 5,
+        "金属离子分批沉降与返溶": 5
+      },
+      "nodes": {
+        "junior_chem_c9_i6": 5,
+        "junior_chem_c6_i8": 5,
+        "junior_chem_c8_i6": 5,
+        "junior_chem_c3_i7": 5,
+        "junior_chem_c5_i10": 5,
+        "junior_chem_c16_i2": 5,
+        "junior_chem_c3_i6": 5,
+        "junior_chem_c15_i7": 5,
+        "junior_chem_c9_i5": 5,
+        "junior_chem_c16_i7": 5
+      },
+      "types": {
+        "解答": 50
+      }
+    }
+  ],
+  "nodes": [
+    {
+      "node_id": "junior_chem_c15_i7",
+      "stage": "junior",
+      "subject_key": "chem",
+      "parent_id": "junior_chem_c15",
+      "node_level": 3,
+      "title": "【题型7】气体制备的综合考查",
+      "chapterTitle": null,
+      "questions": 5
+    },
+    {
+      "node_id": "junior_chem_c16_i2",
+      "stage": "junior",
+      "subject_key": "chem",
+      "parent_id": "junior_chem_c16",
+      "node_level": 3,
+      "title": "【题型2】几种物质的检验",
+      "chapterTitle": null,
+      "questions": 5
+    },
+    {
+      "node_id": "junior_chem_c16_i4",
+      "stage": "junior",
+      "subject_key": "chem",
+      "parent_id": "junior_chem_c16",
+      "node_level": 3,
+      "title": "【题型4】不加试剂鉴别酸碱盐溶液",
+      "chapterTitle": null,
+      "questions": 5
+    },
+    {
+      "node_id": "junior_chem_c16_i6",
+      "stage": "junior",
+      "subject_key": "chem",
+      "parent_id": "junior_chem_c16",
+      "node_level": 3,
+      "title": "【题型6】通过检验离子确定混合物的组成",
+      "chapterTitle": null,
+      "questions": 5
+    },
+    {
+      "node_id": "junior_chem_c16_i7",
+      "stage": "junior",
+      "subject_key": "chem",
+      "parent_id": "junior_chem_c16",
+      "node_level": 3,
+      "title": "【题型7】溶液中杂质的除去",
+      "chapterTitle": null,
+      "questions": 10
+    },
+    {
+      "node_id": "junior_chem_c3_i6",
+      "stage": "junior",
+      "subject_key": "chem",
+      "parent_id": "junior_chem_c3",
+      "node_level": 3,
+      "title": "【题型6】化学方程式结合实验的计算",
+      "chapterTitle": null,
+      "questions": 10
+    },
+    {
+      "node_id": "junior_chem_c3_i7",
+      "stage": "junior",
+      "subject_key": "chem",
+      "parent_id": "junior_chem_c3",
+      "node_level": 3,
+      "title": "【题型7】溶液和化学方程式的综合计算",
+      "chapterTitle": null,
+      "questions": 10
+    },
+    {
+      "node_id": "junior_chem_c5_i10",
+      "stage": "junior",
+      "subject_key": "chem",
+      "parent_id": "junior_chem_c5",
+      "node_level": 3,
+      "title": "【题型10】碳及其化合物的关系",
+      "chapterTitle": null,
+      "questions": 5
+    },
+    {
+      "node_id": "junior_chem_c5_i7",
+      "stage": "junior",
+      "subject_key": "chem",
+      "parent_id": "junior_chem_c5",
+      "node_level": 3,
+      "title": "【题型7】二氧化碳与水和碱溶液反应的实验探究",
+      "chapterTitle": null,
+      "questions": 5
+    },
+    {
+      "node_id": "junior_chem_c6_i8",
+      "stage": "junior",
+      "subject_key": "chem",
+      "parent_id": "junior_chem_c6",
+      "node_level": 3,
+      "title": "【题型8】溶质质量分数结合化学方程式的计算",
+      "chapterTitle": null,
+      "questions": 5
+    },
+    {
+      "node_id": "junior_chem_c7_i3",
+      "stage": "junior",
+      "subject_key": "chem",
+      "parent_id": "junior_chem_c7",
+      "node_level": 3,
+      "title": "【题型3】金属的化学性质",
+      "chapterTitle": null,
+      "questions": 5
+    },
+    {
+      "node_id": "junior_chem_c7_i5",
+      "stage": "junior",
+      "subject_key": "chem",
+      "parent_id": "junior_chem_c7",
+      "node_level": 3,
+      "title": "【题型5】滤渣滤液成分的分析",
+      "chapterTitle": null,
+      "questions": 10
+    },
+    {
+      "node_id": "junior_chem_c8_i6",
+      "stage": "junior",
+      "subject_key": "chem",
+      "parent_id": "junior_chem_c8",
+      "node_level": 3,
+      "title": "【题型6】强碱变质的探究",
+      "chapterTitle": null,
+      "questions": 10
+    },
+    {
+      "node_id": "junior_chem_c9_i5",
+      "stage": "junior",
+      "subject_key": "chem",
+      "parent_id": "junior_chem_c9",
+      "node_level": 3,
+      "title": "【题型5】复分解反应的实质与应用",
+      "chapterTitle": null,
+      "questions": 5
+    },
+    {
+      "node_id": "junior_chem_c9_i6",
+      "stage": "junior",
+      "subject_key": "chem",
+      "parent_id": "junior_chem_c9",
+      "node_level": 3,
+      "title": "【题型6】粗盐中可溶性杂质的除去",
+      "chapterTitle": null,
+      "questions": 5
+    },
+    {
+      "node_id": "junior_math_c15_i12",
+      "stage": "junior",
+      "subject_key": "math",
+      "parent_id": "junior_math_c15",
+      "node_level": 3,
+      "title": "题型方法12:手拉手模型【培优】",
+      "chapterTitle": null,
+      "questions": 8
+    },
+    {
+      "node_id": "junior_math_c15_i15",
+      "stage": "junior",
+      "subject_key": "math",
+      "parent_id": "junior_math_c15",
+      "node_level": 3,
+      "title": "题型方法15:等邻边对角互补模型【培优】",
+      "chapterTitle": null,
+      "questions": 7
+    },
+    {
+      "node_id": "junior_math_c15_i16",
+      "stage": "junior",
+      "subject_key": "math",
+      "parent_id": "junior_math_c15",
+      "node_level": 3,
+      "title": "题型方法16:半角模型【培优】",
+      "chapterTitle": null,
+      "questions": 7
+    },
+    {
+      "node_id": "junior_math_c16_i5",
+      "stage": "junior",
+      "subject_key": "math",
+      "parent_id": "junior_math_c16",
+      "node_level": 3,
+      "title": "题型方法5:将军饮马模型【培优】",
+      "chapterTitle": null,
+      "questions": 8
+    },
+    {
+      "node_id": "junior_math_c16_i7",
+      "stage": "junior",
+      "subject_key": "math",
+      "parent_id": "junior_math_c16",
+      "node_level": 3,
+      "title": "题型方法7:三动点问题【培优】",
+      "chapterTitle": null,
+      "questions": 14
+    },
+    {
+      "node_id": "junior_math_c17_i10",
+      "stage": "junior",
+      "subject_key": "math",
+      "parent_id": "junior_math_c17",
+      "node_level": 3,
+      "title": "题型方法10:矩形翻折问题【培优】",
+      "chapterTitle": null,
+      "questions": 7
+    },
+    {
+      "node_id": "junior_math_c19_i1",
+      "stage": "junior",
+      "subject_key": "math",
+      "parent_id": "junior_math_c19",
+      "node_level": 3,
+      "title": "题型方法1:图形旋转的性质【基础】",
+      "chapterTitle": null,
+      "questions": 7
+    },
+    {
+      "node_id": "junior_math_c20_i9",
+      "stage": "junior",
+      "subject_key": "math",
+      "parent_id": "junior_math_c20",
+      "node_level": 3,
+      "title": "题型方法9:隐形圆【培优】",
+      "chapterTitle": null,
+      "questions": 7
+    },
+    {
+      "node_id": "junior_math_c21_i11",
+      "stage": "junior",
+      "subject_key": "math",
+      "parent_id": "junior_math_c21",
+      "node_level": 3,
+      "title": "题型方法11:阿氏圆问题【培优】",
+      "chapterTitle": null,
+      "questions": 8
+    },
+    {
+      "node_id": "junior_math_c21_i12",
+      "stage": "junior",
+      "subject_key": "math",
+      "parent_id": "junior_math_c21",
+      "node_level": 3,
+      "title": "题型方法12:瓜豆原理【培优】",
+      "chapterTitle": null,
+      "questions": 7
+    },
+    {
+      "node_id": "junior_math_c21_i9",
+      "stage": "junior",
+      "subject_key": "math",
+      "parent_id": "junior_math_c21",
+      "node_level": 3,
+      "title": "题型方法9:手拉手相似模型【培优】",
+      "chapterTitle": null,
+      "questions": 7
+    },
+    {
+      "node_id": "junior_math_c22_i5",
+      "stage": "junior",
+      "subject_key": "math",
+      "parent_id": "junior_math_c22",
+      "node_level": 3,
+      "title": "题型方法5:胡不归问题【培优】",
+      "chapterTitle": null,
+      "questions": 8
+    },
+    {
+      "node_id": "junior_math_c26_i12",
+      "stage": "junior",
+      "subject_key": "math",
+      "parent_id": "junior_math_c26",
+      "node_level": 3,
+      "title": "题型方法12:二次函数和一元二次方程根的分布问题【培优】",
+      "chapterTitle": null,
+      "questions": 7
+    },
+    {
+      "node_id": "junior_math_c26_i5",
+      "stage": "junior",
+      "subject_key": "math",
+      "parent_id": "junior_math_c26",
+      "node_level": 3,
+      "title": "题型方法5:二次函数图象变换【基础】",
+      "chapterTitle": null,
+      "questions": 8
+    },
+    {
+      "node_id": "junior_math_c27_i5",
+      "stage": "junior",
+      "subject_key": "math",
+      "parent_id": "junior_math_c27",
+      "node_level": 3,
+      "title": "题型方法5:反比例函数k的几何意义【培优】",
+      "chapterTitle": null,
+      "questions": 8
+    },
+    {
+      "node_id": "junior_math_pep_c18_s1",
+      "stage": "junior",
+      "subject_key": "math",
+      "parent_id": "junior_math_pep_c18",
+      "node_level": 3,
+      "title": "18.1 平行四边形",
+      "chapterTitle": "第 18 章 平行四边形",
+      "questions": 8
+    },
+    {
+      "node_id": "junior_math_pep_c22_s1",
+      "stage": "junior",
+      "subject_key": "math",
+      "parent_id": "junior_math_pep_c22",
+      "node_level": 3,
+      "title": "22.1 二次函数的图象和性质",
+      "chapterTitle": "第 22 章 二次函数",
+      "questions": 8
+    },
+    {
+      "node_id": "junior_math_pep_c22_s2",
+      "stage": "junior",
+      "subject_key": "math",
+      "parent_id": "junior_math_pep_c22",
+      "node_level": 3,
+      "title": "22.2 二次函数与一元二次方程",
+      "chapterTitle": "第 22 章 二次函数",
+      "questions": 8
+    },
+    {
+      "node_id": "junior_math_pep_c22_s3",
+      "stage": "junior",
+      "subject_key": "math",
+      "parent_id": "junior_math_pep_c22",
+      "node_level": 3,
+      "title": "22.3 实际问题与二次函数",
+      "chapterTitle": "第 22 章 二次函数",
+      "questions": 8
+    },
+    {
+      "node_id": "junior_phys_c22_i1",
+      "stage": "junior",
+      "subject_key": "phys",
+      "parent_id": "junior_phys_c22",
+      "node_level": 3,
+      "title": "9.1 压力概念、固体压强公式及p=ρgh柱体应用（共50小题）",
+      "chapterTitle": null,
+      "questions": 5
+    },
+    {
+      "node_id": "junior_phys_c22_i2",
+      "stage": "junior",
+      "subject_key": "phys",
+      "parent_id": "junior_phys_c22",
+      "node_level": 3,
+      "title": "9.2 液体压强特点、公式、不同容器对比及连通器（共48小题）",
+      "chapterTitle": null,
+      "questions": 5
+    },
+    {
+      "node_id": "junior_phys_c23_i1",
+      "stage": "junior",
+      "subject_key": "phys",
+      "parent_id": "junior_phys_c23",
+      "node_level": 3,
+      "title": "10.1 浮力方向、原因、称重法及影响因素探究（共41小题）",
+      "chapterTitle": null,
+      "questions": 5
+    },
+    {
+      "node_id": "junior_phys_c23_i2",
+      "stage": "junior",
+      "subject_key": "phys",
+      "parent_id": "junior_phys_c23",
+      "node_level": 3,
+      "title": "10.2 阿基米德原理实验、计算、二次称重及图像（共43小题）",
+      "chapterTitle": null,
+      "questions": 5
+    },
+    {
+      "node_id": "junior_phys_c23_i3",
+      "stage": "junior",
+      "subject_key": "phys",
+      "parent_id": "junior_phys_c23",
+      "node_level": 3,
+      "title": "10.3 物体的浮沉条件、密度计/轮船/潜水艇及浮力压强综合（共51小题）",
+      "chapterTitle": null,
+      "questions": 10
+    },
+    {
+      "node_id": "junior_phys_c25_i1",
+      "stage": "junior",
+      "subject_key": "phys",
+      "parent_id": "junior_phys_c25",
+      "node_level": 3,
+      "title": "12.1 杠杆五要素、力臂作图、平衡条件、动态及最小力（共58小题）",
+      "chapterTitle": null,
+      "questions": 5
+    },
+    {
+      "node_id": "junior_phys_c25_i3",
+      "stage": "junior",
+      "subject_key": "phys",
+      "parent_id": "junior_phys_c25",
+      "node_level": 3,
+      "title": "12.3 有用功与额外功、滑轮组及斜面/杠杆机械效率（共55小题）",
+      "chapterTitle": null,
+      "questions": 15
+    },
+    {
+      "node_id": "junior_phys_c26_i3",
+      "stage": "junior",
+      "subject_key": "phys",
+      "parent_id": "junior_phys_c26",
+      "node_level": 3,
+      "title": "13.3 比热容概念、吸热实验及热量计算（共39小题）",
+      "chapterTitle": null,
+      "questions": 10
+    },
+    {
+      "node_id": "junior_phys_c26_i4",
+      "stage": "junior",
+      "subject_key": "phys",
+      "parent_id": "junior_phys_c26",
+      "node_level": 3,
+      "title": "14.1~14.2 热机能量转化、汽柴油机及热值/热机效率计算（共64小题）",
+      "chapterTitle": null,
+      "questions": 5
+    },
+    {
+      "node_id": "junior_phys_c28_i2",
+      "stage": "junior",
+      "subject_key": "phys",
+      "parent_id": "junior_phys_c28",
+      "node_level": 3,
+      "title": "17.2 欧姆定律表达式、图像、计算及敏感电阻动态分析（共56小题）",
+      "chapterTitle": null,
+      "questions": 5
+    },
+    {
+      "node_id": "junior_phys_c28_i4",
+      "stage": "junior",
+      "subject_key": "phys",
+      "parent_id": "junior_phys_c28",
+      "node_level": 3,
+      "title": "17.4 欧姆定律在串、并联电路中的应用（共35小题）",
+      "chapterTitle": null,
+      "questions": 10
+    },
+    {
+      "node_id": "junior_phys_c28_i6",
+      "stage": "junior",
+      "subject_key": "phys",
+      "parent_id": "junior_phys_c28",
+      "node_level": 3,
+      "title": "18.2 电功率P=UI计算、铭牌、多挡位及动态范围问题（共76小题）",
+      "chapterTitle": null,
+      "questions": 15
+    },
+    {
+      "node_id": "junior_phys_c28_i7",
+      "stage": "junior",
+      "subject_key": "phys",
+      "parent_id": "junior_phys_c28",
+      "node_level": 3,
+      "title": "18.3 测量小灯泡的电功率（伏安/伏阻/安阻法）（共29小题）",
+      "chapterTitle": null,
+      "questions": 5
+    },
+    {
+      "node_id": "junior_phys_c28_i8",
+      "stage": "junior",
+      "subject_key": "phys",
+      "parent_id": "junior_phys_c28",
+      "node_level": 3,
+      "title": "18.4 焦耳定律实验及公式推导应用（共50小题）",
+      "chapterTitle": null,
+      "questions": 10
+    }
+  ],
+  "sql": {
+    "rows": 360,
+    "bytes": 4755853,
+    "sha256": "ccdc9fd288c50e7ba4cbb2f5b43407f5607f1219b8a50ede9feba6d6d06a213a"
+  },
+  "localReplay": {
+    "rowsAfterFirstRun": 360,
+    "writesOnSecondRun": 0,
+    "conflictingRowRetained": true
+  },
+  "rendering": {
+    "chem": {
+      "rows": 100,
+      "hydratedStemSvg": 100,
+      "qbankPaperStemSvg": 100,
+      "handoutSvg": 100,
+      "handoutAuthoredSvg": 100,
+      "handoutAuthoredStemSvg": 100,
+      "handoutAuthoredProcessSvg": 100,
+      "handoutMissingExamples": []
+    },
+    "math": {
+      "rows": 150,
+      "hydratedStemSvg": 150,
+      "qbankPaperStemSvg": 150,
+      "handoutSvg": 150,
+      "handoutAuthoredSvg": 150,
+      "handoutAuthoredStemSvg": 150,
+      "handoutAuthoredProcessSvg": 150,
+      "handoutMissingExamples": []
+    },
+    "phys": {
+      "rows": 110,
+      "hydratedStemSvg": 110,
+      "qbankPaperStemSvg": 110,
+      "handoutSvg": 110,
+      "handoutAuthoredSvg": 110,
+      "handoutAuthoredStemSvg": 110,
+      "handoutAuthoredProcessSvg": 110,
+      "handoutMissingExamples": []
+    }
+  },
+  "layoutGate": {
+    "figures": 535,
+    "labels": 6783,
+    "failedFigures": 0,
+    "failures": []
+  },
+  "handoutPassed": true,
+  "production": {
+    "comparison": {
+      "expected": 360,
+      "present": 360,
+      "missing": 0,
+      "different": 0,
+      "examples": []
+    },
+    "assessment": {
+      "counts": [
+        {
+          "subject_key": "chem",
+          "category": "大题压轴",
+          "rows": 50,
+          "svg_rows": 50,
+          "nodes": 10
+        },
+        {
+          "subject_key": "chem",
+          "category": "选填压轴",
+          "rows": 50,
+          "svg_rows": 50,
+          "nodes": 9
+        },
+        {
+          "subject_key": "math",
+          "category": "大题压轴",
+          "rows": 75,
+          "svg_rows": 75,
+          "nodes": 9
+        },
+        {
+          "subject_key": "math",
+          "category": "选填压轴",
+          "rows": 75,
+          "svg_rows": 75,
+          "nodes": 10
+        },
+        {
+          "subject_key": "phys",
+          "category": "大题压轴",
+          "rows": 55,
+          "svg_rows": 55,
+          "nodes": 9
+        },
+        {
+          "subject_key": "phys",
+          "category": "选填压轴",
+          "rows": 55,
+          "svg_rows": 55,
+          "nodes": 9
+        }
+      ],
+      "checks": {
+        "rows": 360,
+        "emptyAnalysis": 0,
+        "invalidNode": 0,
+        "forbidden": 0,
+        "invalidTagOrDifficulty": 0
+      }
+    }
+  },
+  "status": "passed",
+  "finishedAt": "2026-12-03T05:20:20.293Z"
+}

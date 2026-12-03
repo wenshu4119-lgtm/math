@@ -1,0 +1,176 @@
+:root {
+  --wyj-canvas: #f8fafc;
+  --wyj-surface: #fff;
+  --wyj-ink: #0f172a;
+  --wyj-muted: #475569;
+  --wyj-line: rgba(15, 23, 42, 0.08);
+  --wyj-line-raised: rgba(15, 23, 42, 0.18);
+  --wyj-shadow: 0 1px 2px rgba(15, 23, 42, 0.045), 0 8px 26px rgba(15, 23, 42, 0.045);
+  --wyj-raised: 0 12px 30px rgba(15, 23, 42, 0.085);
+  --wyj-radius: 18px;
+  --wyj-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --wyj-fast: 140ms;
+  --wyj-duration: 220ms;
+  --wyj-drawer-duration: 300ms;
+  --wyj-amber: #924f08;
+  --wyj-green: #087149;
+  --wyj-red: #ad243a;
+  --wyj-gray: #475569;
+}
+
+body {
+  background: var(--wyj-canvas);
+  font-variant-numeric: tabular-nums;
+}
+
+:where(button, input, select, textarea, .wyj-numeric) { font-variant-numeric: tabular-nums; }
+.v2-main :where(svg:not([width])), .v2-main :where(.qb-diagram, .kb-diagram) svg {
+  max-width: 100%;
+  height: auto;
+}
+
+.auth-modes { display: flex; flex-wrap: wrap; gap: 6px; margin-block: 15px; }
+.auth-modes [aria-pressed="true"] { color: #164487; font-weight: 700; }
+.auth-student-form { display: grid; gap: 12px; }
+.auth-student-form [hidden], .auth-student-form[hidden], #accountAccessFields[hidden] { display: none; }
+.auth-student-form input { width: 100%; }
+.auth-hint { margin: 0; color: var(--wyj-muted); font-size: .875rem; }
+.workbench-diagnoses ul { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 0; padding: 0; }
+.workbench-diagnosis-topics { display: grid; gap: 8px; }
+.workbench-diagnosis-topics h3 { margin: 0 0 8px; }
+.wyj-skeleton {
+  min-height: 2.5rem;
+  display: flex;
+  align-items: center;
+  padding-inline: .8rem;
+  border-radius: .75rem;
+  background: linear-gradient(105deg, #f1f5f9 15%, #f8fafc 42%, #f1f5f9 69%);
+  background-size: 260% 100%;
+  animation: wyj-shimmer 1.5s linear infinite;
+}
+@keyframes wyj-shimmer { to { background-position: -160% 0; } }
+
+.wyj-card, .qb-question, .kb-card {
+  background: var(--wyj-surface);
+  border: 1px solid var(--wyj-line);
+  border-radius: var(--wyj-radius);
+  box-shadow: var(--wyj-shadow);
+  transition: transform var(--wyj-duration) var(--wyj-ease), border-color var(--wyj-duration) var(--wyj-ease),
+    box-shadow var(--wyj-duration) var(--wyj-ease);
+}
+
+@media (hover: hover) {
+  :is(.wyj-card, .qb-question, .kb-card):hover {
+    transform: translateY(-2px);
+    border-color: var(--wyj-line-raised);
+    box-shadow: var(--wyj-raised);
+  }
+}
+
+.wyj-glass {
+  background: rgba(248, 250, 252, 0.88);
+  backdrop-filter: blur(16px) saturate(145%);
+  border-bottom: 1px solid var(--wyj-line);
+}
+
+:where(.wyj-btn, .v2-btn, .kb-button, [data-wyj-press]) {
+  transition: scale var(--wyj-fast) var(--wyj-ease), color var(--wyj-fast) var(--wyj-ease),
+    background-color var(--wyj-fast) var(--wyj-ease), border-color var(--wyj-fast) var(--wyj-ease);
+}
+
+:where(.wyj-btn, .v2-btn, .kb-button, [data-wyj-press]):active:not(:disabled) { scale: .98; }
+
+:where(.wyj-btn, [data-wyj-pill] a, [data-wyj-drawer] button):focus-visible {
+  outline: 2px solid #345db7;
+  outline-offset: 3px;
+}
+
+.wyj-lamp {
+  --wyj-lamp-color: var(--wyj-gray);
+  display: inline-flex;
+  align-items: center;
+  gap: .42em;
+  width: max-content;
+  border-radius: 999px;
+  padding: .24em .62em;
+  color: var(--wyj-lamp-color);
+  background: color-mix(in srgb, var(--wyj-lamp-color) 8%, white);
+  transition: color var(--wyj-duration) var(--wyj-ease), background-color var(--wyj-duration) var(--wyj-ease);
+}
+
+.wyj-lamp::before { content: ""; width: .52em; height: .52em; border-radius: 50%; background: currentColor; }
+.wyj-lamp[data-light="red"] { --wyj-lamp-color: var(--wyj-red); }
+.wyj-lamp[data-light="yellow"] { --wyj-lamp-color: var(--wyj-amber); }
+.wyj-lamp[data-light="green"] { --wyj-lamp-color: var(--wyj-green); }
+
+[data-wyj-pill] { position: relative; isolation: isolate; }
+.wyj-sliding-pill {
+  position: absolute;
+  z-index: -1;
+  left: 0;
+  top: 0;
+  border: 1px solid var(--wyj-line);
+  border-radius: 999px;
+  background: #eaf0f8;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--wyj-fast) var(--wyj-ease), transform var(--wyj-duration) var(--wyj-ease),
+    width var(--wyj-duration) var(--wyj-ease), height var(--wyj-duration) var(--wyj-ease);
+}
+.wyj-sliding-pill.is-positioned { opacity: 1; }
+.qb-filter-tabs:has(.wyj-sliding-pill.is-positioned) [aria-pressed="true"] { background: transparent; border-color: transparent; }
+
+@keyframes wyj-reveal {
+  from { opacity: 0; translate: 0 8px; }
+  to { opacity: 1; translate: 0 0; }
+}
+.wyj-revealing { animation: wyj-reveal var(--wyj-duration) var(--wyj-ease) var(--wyj-reveal-delay, 0ms) both; }
+
+@keyframes wyj-green-pulse {
+  0% { box-shadow: 0 0 0 0 rgba(16, 145, 98, .24); }
+  100% { box-shadow: 0 0 0 10px rgba(16, 145, 98, 0); }
+}
+.wyj-green-pulse { animation: wyj-green-pulse 650ms var(--wyj-ease); }
+[data-wyj-progress] { transition: width var(--wyj-drawer-duration) var(--wyj-ease), transform var(--wyj-drawer-duration) var(--wyj-ease); }
+
+dialog[data-wyj-drawer] {
+  position: fixed;
+  inset: 0 0 0 auto;
+  margin: 0;
+  width: min(100%, var(--wyj-drawer-width, 720px));
+  max-width: 100%;
+  height: 100%;
+  height: 100dvh;
+  max-height: 100%;
+  max-height: 100dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 0;
+  border-inline-start: 1px solid var(--wyj-line);
+  border-radius: 18px 0 0 18px;
+  background: var(--wyj-surface);
+  color: var(--wyj-ink);
+  box-shadow: -16px 0 56px rgba(15, 23, 42, .15);
+}
+dialog[data-wyj-drawer]::backdrop { background: rgba(15, 23, 42, .32); }
+dialog[data-wyj-drawer][data-wyj-motion] {
+  transform: translateX(102%);
+  transition: transform var(--wyj-drawer-duration) var(--wyj-ease);
+}
+dialog[data-wyj-drawer][data-wyj-motion]::backdrop {
+  opacity: 0;
+  transition: opacity var(--wyj-drawer-duration) var(--wyj-ease);
+}
+dialog[data-wyj-drawer][data-wyj-motion].wyj-drawer-visible { transform: translateX(0); }
+dialog[data-wyj-drawer][data-wyj-motion].wyj-drawer-visible::backdrop { opacity: 1; }
+html.wyj-drawer-open { overflow: hidden; scrollbar-gutter: stable; }
+
+@media (max-width: 600px) {
+  dialog[data-wyj-drawer] { border-radius: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --wyj-fast: 0ms; --wyj-duration: 0ms; --wyj-drawer-duration: 0ms; }
+  .wyj-revealing, .wyj-green-pulse, .wyj-skeleton { animation: none; }
+  :is(.wyj-card, .qb-question, .kb-card):hover { transform: none; }
+}

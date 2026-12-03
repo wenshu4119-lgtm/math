@@ -1,0 +1,2402 @@
+[
+  {
+    "qId": "art_hubei_cn_v1_p01_info_q01",
+    "subject": "cn",
+    "nodeId": "senior_cn_c14_i5",
+    "topic": "信息类阅读·原文定位",
+    "textHash": "fp_5568f09d82539f7d",
+    "basis": "cn_direct_recall_or_text_location"
+  },
+  {
+    "qId": "art_hubei_cn_v1_p01_lit_q06",
+    "subject": "cn",
+    "nodeId": "senior_cn_c15_i6",
+    "topic": "文学阅读·情节复核",
+    "textHash": "fp_4efffa49384a1f81",
+    "basis": "cn_direct_recall_or_text_location"
+  },
+  {
+    "qId": "art_hubei_cn_v1_p01_classical_q11",
+    "subject": "cn",
+    "nodeId": "senior_cn_c11_i6",
+    "topic": "文言文·基础义项",
+    "textHash": "fp_7c5b136061c77b2c",
+    "basis": "cn_direct_recall_or_text_location"
+  },
+  {
+    "qId": "art_hubei_cn_v1_p01_poem_q15",
+    "subject": "cn",
+    "nodeId": "senior_cn_c12_i5",
+    "topic": "古诗鉴赏·诗句理解",
+    "textHash": "fp_e4996fe7a3956009",
+    "basis": "cn_direct_recall_or_text_location"
+  },
+  {
+    "qId": "art_hubei_cn_v1_p01_dicta_q17",
+    "subject": "cn",
+    "nodeId": "senior_cn_c13_i1",
+    "topic": "名篇名句·原句默写",
+    "textHash": "fp_e165bcf55a196301",
+    "basis": "cn_direct_recall_or_text_location"
+  },
+  {
+    "qId": "art_hubei_cn_v1_p01_language_q18",
+    "subject": "cn",
+    "nodeId": "senior_cn_c2_i6",
+    "topic": "语言文字运用·语境选词",
+    "textHash": "fp_59b58353b600ae9f",
+    "basis": "cn_direct_recall_or_text_location"
+  },
+  {
+    "qId": "art_hubei_cn_v1_p02_info_q01",
+    "subject": "cn",
+    "nodeId": "senior_cn_c14_i5",
+    "topic": "信息类阅读·原文定位",
+    "textHash": "fp_ce60140ea83f9d76",
+    "basis": "cn_direct_recall_or_text_location"
+  },
+  {
+    "qId": "art_hubei_cn_v1_p02_lit_q06",
+    "subject": "cn",
+    "nodeId": "senior_cn_c15_i6",
+    "topic": "文学阅读·情节复核",
+    "textHash": "fp_75e0c461da5d0939",
+    "basis": "cn_direct_recall_or_text_location"
+  },
+  {
+    "qId": "art_hubei_cn_v1_p02_classical_q11",
+    "subject": "cn",
+    "nodeId": "senior_cn_c11_i6",
+    "topic": "文言文·基础义项",
+    "textHash": "fp_fe1cb2aa86c39d46",
+    "basis": "cn_direct_recall_or_text_location"
+  },
+  {
+    "qId": "art_hubei_cn_v1_p02_poem_q15",
+    "subject": "cn",
+    "nodeId": "senior_cn_c12_i5",
+    "topic": "古诗鉴赏·诗句理解",
+    "textHash": "fp_7ab90b74c7f0eaf6",
+    "basis": "cn_direct_recall_or_text_location"
+  },
+  {
+    "qId": "art_hubei_cn_v1_p02_dicta_q17",
+    "subject": "cn",
+    "nodeId": "senior_cn_c13_i1",
+    "topic": "名篇名句·原句默写",
+    "textHash": "fp_bae50ab8818d2a86",
+    "basis": "cn_direct_recall_or_text_location"
+  },
+  {
+    "qId": "art_hubei_cn_v1_p02_language_q18",
+    "subject": "cn",
+    "nodeId": "senior_cn_c2_i6",
+    "topic": "语言文字运用·语境选词",
+    "textHash": "fp_a036f9e9dd967309",
+    "basis": "cn_direct_recall_or_text_location"
+  },
+  {
+    "qId": "art_hubei_cn_v1_p03_info_q01",
+    "subject": "cn",
+    "nodeId": "senior_cn_c14_i5",
+    "topic": "信息类阅读·原文定位",
+    "textHash": "fp_5c69d5b1706f94eb",
+    "basis": "cn_direct_recall_or_text_location"
+  },
+  {
+    "qId": "art_hubei_cn_v1_p03_lit_q06",
+    "subject": "cn",
+    "nodeId": "senior_cn_c15_i6",
+    "topic": "文学阅读·情节复核",
+    "textHash": "fp_d51a24d6b9b63de8",
+    "basis": "cn_direct_recall_or_text_location"
+  },
+  {
+    "qId": "art_hubei_cn_v1_p03_classical_q11",
+    "subject": "cn",
+    "nodeId": "senior_cn_c11_i6",
+    "topic": "文言文·基础义项",
+    "textHash": "fp_1ec1bf2520dd3f2f",
+    "basis": "cn_direct_recall_or_text_location"
+  },
+  {
+    "qId": "art_hubei_cn_v1_p03_poem_q15",
+    "subject": "cn",
+    "nodeId": "senior_cn_c12_i5",
+    "topic": "古诗鉴赏·诗句理解",
+    "textHash": "fp_449a7fe024aa5bd0",
+    "basis": "cn_direct_recall_or_text_location"
+  },
+  {
+    "qId": "art_hubei_cn_v1_p03_dicta_q17",
+    "subject": "cn",
+    "nodeId": "senior_cn_c13_i1",
+    "topic": "名篇名句·原句默写",
+    "textHash": "fp_958297772ab00491",
+    "basis": "cn_direct_recall_or_text_location"
+  },
+  {
+    "qId": "art_hubei_cn_v1_p03_language_q18",
+    "subject": "cn",
+    "nodeId": "senior_cn_c2_i6",
+    "topic": "语言文字运用·语境选词",
+    "textHash": "fp_627368df92da8949",
+    "basis": "cn_direct_recall_or_text_location"
+  },
+  {
+    "qId": "art_hubei_cn_v1_p04_info_q01",
+    "subject": "cn",
+    "nodeId": "senior_cn_c14_i5",
+    "topic": "信息类阅读·原文定位",
+    "textHash": "fp_12bc8ff37c71b5cf",
+    "basis": "cn_direct_recall_or_text_location"
+  },
+  {
+    "qId": "art_hubei_cn_v1_p04_lit_q06",
+    "subject": "cn",
+    "nodeId": "senior_cn_c15_i6",
+    "topic": "文学阅读·情节复核",
+    "textHash": "fp_342d6b1d2a52abdd",
+    "basis": "cn_direct_recall_or_text_location"
+  },
+  {
+    "qId": "art_hubei_cn_v1_p04_classical_q11",
+    "subject": "cn",
+    "nodeId": "senior_cn_c11_i6",
+    "topic": "文言文·基础义项",
+    "textHash": "fp_ec915f54bc6eaad2",
+    "basis": "cn_direct_recall_or_text_location"
+  },
+  {
+    "qId": "art_hubei_cn_v1_p04_poem_q15",
+    "subject": "cn",
+    "nodeId": "senior_cn_c12_i5",
+    "topic": "古诗鉴赏·诗句理解",
+    "textHash": "fp_c4187d54a174c308",
+    "basis": "cn_direct_recall_or_text_location"
+  },
+  {
+    "qId": "art_hubei_cn_v1_p04_dicta_q17",
+    "subject": "cn",
+    "nodeId": "senior_cn_c13_i1",
+    "topic": "名篇名句·原句默写",
+    "textHash": "fp_ab841a7f12bf90c7",
+    "basis": "cn_direct_recall_or_text_location"
+  },
+  {
+    "qId": "art_hubei_cn_v1_p04_language_q18",
+    "subject": "cn",
+    "nodeId": "senior_cn_c2_i6",
+    "topic": "语言文字运用·语境选词",
+    "textHash": "fp_ef6f3fdcd108eba2",
+    "basis": "cn_direct_recall_or_text_location"
+  },
+  {
+    "qId": "art_hubei_cn_v1_p05_info_q01",
+    "subject": "cn",
+    "nodeId": "senior_cn_c14_i5",
+    "topic": "信息类阅读·原文定位",
+    "textHash": "fp_ebe12278e6f7bc7a",
+    "basis": "cn_direct_recall_or_text_location"
+  },
+  {
+    "qId": "art_hubei_cn_v1_p05_lit_q06",
+    "subject": "cn",
+    "nodeId": "senior_cn_c15_i6",
+    "topic": "文学阅读·情节复核",
+    "textHash": "fp_1eef38380da7b1b6",
+    "basis": "cn_direct_recall_or_text_location"
+  },
+  {
+    "qId": "art_hubei_cn_v1_p05_classical_q11",
+    "subject": "cn",
+    "nodeId": "senior_cn_c11_i6",
+    "topic": "文言文·基础义项",
+    "textHash": "fp_49170e021ae09b2a",
+    "basis": "cn_direct_recall_or_text_location"
+  },
+  {
+    "qId": "art_hubei_cn_v1_p05_poem_q15",
+    "subject": "cn",
+    "nodeId": "senior_cn_c12_i5",
+    "topic": "古诗鉴赏·诗句理解",
+    "textHash": "fp_e7fb5257833bfc65",
+    "basis": "cn_direct_recall_or_text_location"
+  },
+  {
+    "qId": "art_hubei_cn_v1_p05_dicta_q17",
+    "subject": "cn",
+    "nodeId": "senior_cn_c13_i1",
+    "topic": "名篇名句·原句默写",
+    "textHash": "fp_94f7be2a74e8d850",
+    "basis": "cn_direct_recall_or_text_location"
+  },
+  {
+    "qId": "art_hubei_cn_v1_p05_language_q18",
+    "subject": "cn",
+    "nodeId": "senior_cn_c2_i6",
+    "topic": "语言文字运用·语境选词",
+    "textHash": "fp_a3be0b0744733fb9",
+    "basis": "cn_direct_recall_or_text_location"
+  },
+  {
+    "qId": "art_hubei_cn_v1_p06_info_q01",
+    "subject": "cn",
+    "nodeId": "senior_cn_c14_i5",
+    "topic": "信息类阅读·原文定位",
+    "textHash": "fp_77ffe02debc28819",
+    "basis": "cn_direct_recall_or_text_location"
+  },
+  {
+    "qId": "art_hubei_cn_v1_p06_lit_q06",
+    "subject": "cn",
+    "nodeId": "senior_cn_c15_i6",
+    "topic": "文学阅读·情节复核",
+    "textHash": "fp_e6e08315748b63a3",
+    "basis": "cn_direct_recall_or_text_location"
+  },
+  {
+    "qId": "art_hubei_cn_v1_p06_classical_q11",
+    "subject": "cn",
+    "nodeId": "senior_cn_c11_i2",
+    "topic": "文言文·基础义项",
+    "textHash": "fp_4a1efe7ba634ec6b",
+    "basis": "cn_direct_recall_or_text_location"
+  },
+  {
+    "qId": "art_hubei_cn_v1_p06_poem_q15",
+    "subject": "cn",
+    "nodeId": "senior_cn_c12_i2",
+    "topic": "古诗鉴赏·诗句理解",
+    "textHash": "fp_16224b015f238623",
+    "basis": "cn_direct_recall_or_text_location"
+  },
+  {
+    "qId": "art_hubei_cn_v1_p06_dicta_q17",
+    "subject": "cn",
+    "nodeId": "senior_cn_c13_i1",
+    "topic": "名篇名句·原句默写",
+    "textHash": "fp_c5d789000adda60e",
+    "basis": "cn_direct_recall_or_text_location"
+  },
+  {
+    "qId": "art_hubei_cn_v1_p06_language_q18",
+    "subject": "cn",
+    "nodeId": "senior_cn_c2_i6",
+    "topic": "语言文字运用·语境选词",
+    "textHash": "fp_c1e91c3f46b5ebb9",
+    "basis": "cn_direct_recall_or_text_location"
+  },
+  {
+    "qId": "art_hubei_cn_v1_p07_info_q01",
+    "subject": "cn",
+    "nodeId": "senior_cn_c14_i5",
+    "topic": "信息类阅读·原文定位",
+    "textHash": "fp_54495262ad206ec0",
+    "basis": "cn_direct_recall_or_text_location"
+  },
+  {
+    "qId": "art_hubei_cn_v1_p07_lit_q06",
+    "subject": "cn",
+    "nodeId": "senior_cn_c15_i6",
+    "topic": "文学阅读·情节复核",
+    "textHash": "fp_9f40a800f449ad62",
+    "basis": "cn_direct_recall_or_text_location"
+  },
+  {
+    "qId": "art_hubei_cn_v1_p07_classical_q11",
+    "subject": "cn",
+    "nodeId": "senior_cn_c11_i2",
+    "topic": "文言文·基础义项",
+    "textHash": "fp_497c3e0b4f751ec7",
+    "basis": "cn_direct_recall_or_text_location"
+  },
+  {
+    "qId": "art_hubei_cn_v1_p07_poem_q15",
+    "subject": "cn",
+    "nodeId": "senior_cn_c12_i2",
+    "topic": "古诗鉴赏·诗句理解",
+    "textHash": "fp_e19f371d31415b2d",
+    "basis": "cn_direct_recall_or_text_location"
+  },
+  {
+    "qId": "art_hubei_cn_v1_p07_dicta_q17",
+    "subject": "cn",
+    "nodeId": "senior_cn_c13_i1",
+    "topic": "名篇名句·原句默写",
+    "textHash": "fp_2f419acc909bc9a8",
+    "basis": "cn_direct_recall_or_text_location"
+  },
+  {
+    "qId": "art_hubei_cn_v1_p07_language_q18",
+    "subject": "cn",
+    "nodeId": "senior_cn_c2_i6",
+    "topic": "语言文字运用·语境选词",
+    "textHash": "fp_eeb00329ecb911f9",
+    "basis": "cn_direct_recall_or_text_location"
+  },
+  {
+    "qId": "art_hubei_cn_v1_p08_info_q01",
+    "subject": "cn",
+    "nodeId": "senior_cn_c14_i5",
+    "topic": "信息类阅读·原文定位",
+    "textHash": "fp_5cc16fc3cd746e6f",
+    "basis": "cn_direct_recall_or_text_location"
+  },
+  {
+    "qId": "art_hubei_cn_v1_p08_lit_q06",
+    "subject": "cn",
+    "nodeId": "senior_cn_c15_i6",
+    "topic": "文学阅读·情节复核",
+    "textHash": "fp_6058a78c5d71bf18",
+    "basis": "cn_direct_recall_or_text_location"
+  },
+  {
+    "qId": "art_hubei_cn_v1_p08_classical_q11",
+    "subject": "cn",
+    "nodeId": "senior_cn_c11_i2",
+    "topic": "文言文·基础义项",
+    "textHash": "fp_aa29deae07136cac",
+    "basis": "cn_direct_recall_or_text_location"
+  },
+  {
+    "qId": "art_hubei_cn_v1_p08_poem_q15",
+    "subject": "cn",
+    "nodeId": "senior_cn_c12_i2",
+    "topic": "古诗鉴赏·诗句理解",
+    "textHash": "fp_cec33de3f637f529",
+    "basis": "cn_direct_recall_or_text_location"
+  },
+  {
+    "qId": "art_hubei_cn_v1_p08_dicta_q17",
+    "subject": "cn",
+    "nodeId": "senior_cn_c13_i1",
+    "topic": "名篇名句·原句默写",
+    "textHash": "fp_066bb6bb76867225",
+    "basis": "cn_direct_recall_or_text_location"
+  },
+  {
+    "qId": "art_hubei_cn_v1_p08_language_q18",
+    "subject": "cn",
+    "nodeId": "senior_cn_c2_i6",
+    "topic": "语言文字运用·语境选词",
+    "textHash": "fp_5e4243357742990b",
+    "basis": "cn_direct_recall_or_text_location"
+  },
+  {
+    "qId": "art_hubei_cn_v1_p09_info_q01",
+    "subject": "cn",
+    "nodeId": "senior_cn_c14_i5",
+    "topic": "信息类阅读·原文定位",
+    "textHash": "fp_1f332fb64139b5fe",
+    "basis": "cn_direct_recall_or_text_location"
+  },
+  {
+    "qId": "art_hubei_cn_v1_p09_lit_q06",
+    "subject": "cn",
+    "nodeId": "senior_cn_c15_i6",
+    "topic": "文学阅读·情节复核",
+    "textHash": "fp_13aaa8aafee836e0",
+    "basis": "cn_direct_recall_or_text_location"
+  },
+  {
+    "qId": "art_hubei_cn_v1_p09_classical_q11",
+    "subject": "cn",
+    "nodeId": "senior_cn_c11_i2",
+    "topic": "文言文·基础义项",
+    "textHash": "fp_e1f7bc04717a4d12",
+    "basis": "cn_direct_recall_or_text_location"
+  },
+  {
+    "qId": "art_hubei_cn_v1_p09_poem_q15",
+    "subject": "cn",
+    "nodeId": "senior_cn_c12_i2",
+    "topic": "古诗鉴赏·诗句理解",
+    "textHash": "fp_e55da8a00d8eb874",
+    "basis": "cn_direct_recall_or_text_location"
+  },
+  {
+    "qId": "art_hubei_cn_v1_p09_dicta_q17",
+    "subject": "cn",
+    "nodeId": "senior_cn_c13_i1",
+    "topic": "名篇名句·原句默写",
+    "textHash": "fp_11b3df45dd59b86b",
+    "basis": "cn_direct_recall_or_text_location"
+  },
+  {
+    "qId": "art_hubei_cn_v1_p09_language_q18",
+    "subject": "cn",
+    "nodeId": "senior_cn_c2_i6",
+    "topic": "语言文字运用·语境选词",
+    "textHash": "fp_46406e406df75a34",
+    "basis": "cn_direct_recall_or_text_location"
+  },
+  {
+    "qId": "art_hubei_cn_v1_p10_info_q01",
+    "subject": "cn",
+    "nodeId": "senior_cn_c14_i5",
+    "topic": "信息类阅读·原文定位",
+    "textHash": "fp_34ff3bce3ddf39f4",
+    "basis": "cn_direct_recall_or_text_location"
+  },
+  {
+    "qId": "art_hubei_cn_v1_p10_lit_q06",
+    "subject": "cn",
+    "nodeId": "senior_cn_c15_i6",
+    "topic": "文学阅读·情节复核",
+    "textHash": "fp_4d27a5f6902fd1de",
+    "basis": "cn_direct_recall_or_text_location"
+  },
+  {
+    "qId": "art_hubei_cn_v1_p10_classical_q11",
+    "subject": "cn",
+    "nodeId": "senior_cn_c11_i2",
+    "topic": "文言文·基础义项",
+    "textHash": "fp_6cf0f22b8653d611",
+    "basis": "cn_direct_recall_or_text_location"
+  },
+  {
+    "qId": "art_hubei_cn_v1_p10_poem_q15",
+    "subject": "cn",
+    "nodeId": "senior_cn_c12_i2",
+    "topic": "古诗鉴赏·诗句理解",
+    "textHash": "fp_efa99c94dc84057c",
+    "basis": "cn_direct_recall_or_text_location"
+  },
+  {
+    "qId": "art_hubei_cn_v1_p10_dicta_q17",
+    "subject": "cn",
+    "nodeId": "senior_cn_c13_i1",
+    "topic": "名篇名句·原句默写",
+    "textHash": "fp_4ab1f35981c9bfe9",
+    "basis": "cn_direct_recall_or_text_location"
+  },
+  {
+    "qId": "art_hubei_cn_v1_p10_language_q18",
+    "subject": "cn",
+    "nodeId": "senior_cn_c2_i6",
+    "topic": "语言文字运用·语境选词",
+    "textHash": "fp_d8698b132b4115dd",
+    "basis": "cn_direct_recall_or_text_location"
+  },
+  {
+    "qId": "qb_415a4c334f6f17ea",
+    "subject": "math",
+    "nodeId": "senior_math_c1_i5",
+    "topic": "5 题型五：集合的交、并、补运算",
+    "textHash": "fp_cd5629203e35384e",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_gpt_mwnibwne_8_emht",
+    "subject": "math",
+    "nodeId": "senior_math_c2_i1",
+    "topic": "1 题型一：充分条件与必要条件的判断",
+    "textHash": "fp_c1f8f470ce9096aa",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_math9d_fp_0debd0b1690d9095_c3_i5",
+    "subject": "math",
+    "nodeId": "senior_math_c3_i5",
+    "topic": "5 题型五：糖水不等式",
+    "textHash": "fp_0debd0b1690d9095",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_math9d_fp_16c0783d85e7df37_c4_i2",
+    "subject": "math",
+    "nodeId": "senior_math_c4_i2",
+    "topic": "2 题型二：直接法求最值",
+    "textHash": "fp_16c0783d85e7df37",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_math9d_fp_b5e16e4cafdd4c9c_c5_i4",
+    "subject": "math",
+    "nodeId": "senior_math_c5_i4",
+    "topic": "4 题型四：其他不等式解法",
+    "textHash": "fp_b5e16e4cafdd4c9c",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_math9d_fp_accc36e4ab749fda_c6_i3",
+    "subject": "math",
+    "nodeId": "senior_math_c6_i3",
+    "topic": "3 题型三：给出函数解析式求解定义域",
+    "textHash": "fp_accc36e4ab749fda",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_math9d_fp_3e16247cb562615a_c7_i8",
+    "subject": "math",
+    "nodeId": "senior_math_c7_i8",
+    "topic": "8 题型八：已知函数的奇偶性求表达式、求值",
+    "textHash": "fp_3e16247cb562615a",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_480138c6a38f1b61",
+    "subject": "math",
+    "nodeId": "senior_math_c10_i3",
+    "topic": "3 题型三：对数函数的性质(单调性、最值(值域))",
+    "textHash": "fp_3680a115cf8301cb",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_math9d_fp_d58e798c74296ce8_c11_i1",
+    "subject": "math",
+    "nodeId": "senior_math_c11_i1",
+    "topic": "1 题型一：由解析式选图(识图)",
+    "textHash": "fp_d58e798c74296ce8",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_edc4433ab68093a4",
+    "subject": "math",
+    "nodeId": "senior_math_c14_i3",
+    "topic": "3 题型三：导数的几何意义",
+    "textHash": "fp_5f941e7806b73de0",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_math9d_fp_4f3661946c143256_c15_i1",
+    "subject": "math",
+    "nodeId": "senior_math_c15_i1",
+    "topic": "1 题型一：利用导函数与原函数的关系确定原函数图像",
+    "textHash": "fp_4f3661946c143256",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_math9d_fp_344afcdeb7e2982a_c19_i13",
+    "subject": "math",
+    "nodeId": "senior_math_c19_i13",
+    "topic": "13 题型十三：找出原函数",
+    "textHash": "fp_344afcdeb7e2982a",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_998516aba33cfbab",
+    "subject": "math",
+    "nodeId": "senior_math_c23_i8",
+    "topic": "8 题型八：max，min函数问题",
+    "textHash": "fp_ad0934095a78cf4b",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_gpt_mwnk32t2_11_w3c3",
+    "subject": "math",
+    "nodeId": "senior_math_c27_i4",
+    "topic": "4 题型四：辅助角公式法",
+    "textHash": "fp_a6882b0ec55987ee",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_math9d_fp_252b994e4651be70_c28_i5",
+    "subject": "math",
+    "nodeId": "senior_math_c28_i5",
+    "topic": "5 题型五：象限符号与坐标轴角的三角函数值",
+    "textHash": "fp_252b994e4651be70",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_math9d_fp_bc8361189b3fa9d6_c29_i5",
+    "subject": "math",
+    "nodeId": "senior_math_c29_i5",
+    "topic": "5 题型五：给角求值",
+    "textHash": "fp_bc8361189b3fa9d6",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_8e970b79bae6b9ea",
+    "subject": "math",
+    "nodeId": "senior_math_c30_i5",
+    "topic": "5 题型五：函数的对称性(对称轴、对称中心)",
+    "textHash": "fp_b45054a2b166afb6",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_math9d_fp_2e14cedc14cef838_c33_i10",
+    "subject": "math",
+    "nodeId": "senior_math_c33_i10",
+    "topic": "10 题型十：内心及内切圆问题",
+    "textHash": "fp_2e14cedc14cef838",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_math9d_fp_e816689d50eeebef_c35_i1",
+    "subject": "math",
+    "nodeId": "senior_math_c35_i1",
+    "topic": "1 题型一：平面向量的基本概念",
+    "textHash": "fp_e816689d50eeebef",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_4eb93f01fb5c4149",
+    "subject": "math",
+    "nodeId": "senior_math_c36_i5",
+    "topic": "5 题型五：平面向量的垂直问题",
+    "textHash": "fp_42e3c7e24c16dec6",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_gpt_mwnk32r6_1_ofef",
+    "subject": "math",
+    "nodeId": "senior_math_c39_i4",
+    "topic": "4 题型四：复数的相等与共轭复数",
+    "textHash": "fp_a5d988404af8b6b6",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_gpt_mwnk32rj_3_8kfe",
+    "subject": "math",
+    "nodeId": "senior_math_c41_i3",
+    "topic": "3 题型三：等差数列的性质",
+    "textHash": "fp_08794a693c44caf5",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_gpt_mwng25zm_12_5pd7",
+    "subject": "math",
+    "nodeId": "senior_math_c42_i4",
+    "topic": "4 题型四：等比数列前n项和的性质",
+    "textHash": "fp_d48ab088038c55f4",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_math9d_fp_c2186bcfbe17dc09_c43_i1",
+    "subject": "math",
+    "nodeId": "senior_math_c43_i1",
+    "topic": "1 题型一：观察法",
+    "textHash": "fp_c2186bcfbe17dc09",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_gpt_mwnibwob_13_ruco",
+    "subject": "math",
+    "nodeId": "senior_math_c46_i3",
+    "topic": "3 题型三：空间几何体的体积",
+    "textHash": "fp_c794df38554f9a42",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_math9d_fp_09a251274f4e8313_c47_i4",
+    "subject": "math",
+    "nodeId": "senior_math_c47_i4",
+    "topic": "4 题型四：异面直线所成的角",
+    "textHash": "fp_09a251274f4e8313",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_750d121b4b478d9a",
+    "subject": "math",
+    "nodeId": "senior_math_c49_i2",
+    "topic": "2 题型二：证明线线垂直",
+    "textHash": "fp_58cd3902994a2ba0",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_math9d_fp_c1549410fb9d5e54_c50_i4",
+    "subject": "math",
+    "nodeId": "senior_math_c50_i4",
+    "topic": "4 题型四：外接球之直棱柱模型",
+    "textHash": "fp_c1549410fb9d5e54",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_math9d_fp_07041d72697c973e_c54_i3",
+    "subject": "math",
+    "nodeId": "senior_math_c54_i3",
+    "topic": "3 题型三：空间向量的数量积运算",
+    "textHash": "fp_07041d72697c973e",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_gpt_mwnk32s1_6_usgj",
+    "subject": "math",
+    "nodeId": "senior_math_c57_i5",
+    "topic": "5 题型五：直线与坐标轴围成的三角形问题",
+    "textHash": "fp_9f40151127d3f46d",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_math9d_fp_6d83b3c5240ece03_c58_i2",
+    "subject": "math",
+    "nodeId": "senior_math_c58_i2",
+    "topic": "2 题型二：两直线的交点与距离问题",
+    "textHash": "fp_6d83b3c5240ece03",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_eb25bcc10e6809fe",
+    "subject": "math",
+    "nodeId": "senior_math_c59_i4",
+    "topic": "4 题型四：用二元二次方程表示圆的一般方程的充要条件",
+    "textHash": "fp_aa2488e50b3a422b",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_math9d_fp_c8b890fff0fbcde7_c60_i2",
+    "subject": "math",
+    "nodeId": "senior_math_c60_i2",
+    "topic": "2 题型二：弦长与面积问题",
+    "textHash": "fp_c8b890fff0fbcde7",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_math9d_fp_0d7410382eee0d2a_c63_i6",
+    "subject": "math",
+    "nodeId": "senior_math_c63_i6",
+    "topic": "6 题型六：圆中的垂直问题",
+    "textHash": "fp_0d7410382eee0d2a",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_math9d_fp_7eabd84e667e2c58_c64_i1",
+    "subject": "math",
+    "nodeId": "senior_math_c64_i1",
+    "topic": "1 题型一：椭圆的定义与标准方程",
+    "textHash": "fp_7eabd84e667e2c58",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_gpt_mwng3v9a_11_v11h",
+    "subject": "math",
+    "nodeId": "senior_math_c65_i6",
+    "topic": "6 题型六：离心率的值及取值范围",
+    "textHash": "fp_87198d6561a8b81d",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_gpt_mwng3v87_4_g4ik",
+    "subject": "math",
+    "nodeId": "senior_math_c66_i3",
+    "topic": "3 题型三：与抛物线有关的距离和最值问题",
+    "textHash": "fp_aad56c11a415c8b5",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_math9d_fp_4f714ed1cc825ac7_c71_i1",
+    "subject": "math",
+    "nodeId": "senior_math_c71_i1",
+    "topic": "1 题型一：三角形的面积问题之S△=1/2∙底∙高",
+    "textHash": "fp_4f714ed1cc825ac7",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_gpt_mwng3v83_3_k5zp",
+    "subject": "math",
+    "nodeId": "senior_math_c75_i1",
+    "topic": "1 题型一：切线问题",
+    "textHash": "fp_1a1605e96a6921f9",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_gpt_mwng3v7p_0_qzdy",
+    "subject": "math",
+    "nodeId": "senior_math_c83_i5",
+    "topic": "5 题型五：样本的数字特征",
+    "textHash": "fp_8b538a685fbac6a2",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_math9d_fp_beae4c6a727a0aac_c84_i1",
+    "subject": "math",
+    "nodeId": "senior_math_c84_i1",
+    "topic": "1 题型一：变量间的相关关系",
+    "textHash": "fp_beae4c6a727a0aac",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_math9d_fp_517f12c50b063273_c85_i2",
+    "subject": "math",
+    "nodeId": "senior_math_c85_i2",
+    "topic": "2 题型二：分步乘法计数原理的应用",
+    "textHash": "fp_517f12c50b063273",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_math9d_fp_b80a29fbfa72e521_c87_i10",
+    "subject": "math",
+    "nodeId": "senior_math_c87_i10",
+    "topic": "10 题型十：求奇数项或偶数项系数和",
+    "textHash": "fp_b80a29fbfa72e521",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_math9d_fp_44b98f1650ceceb2_c88_i3",
+    "subject": "math",
+    "nodeId": "senior_math_c88_i3",
+    "topic": "3 题型三：频率与概率",
+    "textHash": "fp_44b98f1650ceceb2",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_gpt_mwnk32ro_4_25qo",
+    "subject": "math",
+    "nodeId": "senior_math_c89_i1",
+    "topic": "1 题型一：简单的古典概型问题",
+    "textHash": "fp_702b6409fee066fb",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_math9d_fp_7ad0aaf0b6244790_c90_i2",
+    "subject": "math",
+    "nodeId": "senior_math_c90_i2",
+    "topic": "2 题型二：相互独立事件的判断",
+    "textHash": "fp_7ad0aaf0b6244790",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_math9d_fp_414d1ef35ebd5841_c91_i1",
+    "subject": "math",
+    "nodeId": "senior_math_c91_i1",
+    "topic": "1 题型一：离散型随机变量",
+    "textHash": "fp_414d1ef35ebd5841",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_math9d_fp_c60ac0aa314425cc_c92_i3",
+    "subject": "math",
+    "nodeId": "senior_math_c92_i3",
+    "topic": "3 题型三：二项分布",
+    "textHash": "fp_c60ac0aa314425cc",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_math9d_fp_bd12fa48e72b3cb8_c1_i4",
+    "subject": "math",
+    "nodeId": "senior_math_c1_i4",
+    "topic": "4 题型四：集合与集合之间的关系",
+    "textHash": "fp_bd12fa48e72b3cb8",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_math9d_fp_59db80f48f526ab4_c2_i4",
+    "subject": "math",
+    "nodeId": "senior_math_c2_i4",
+    "topic": "4 题型四：全称量词命题与存在量词命题的否定",
+    "textHash": "fp_59db80f48f526ab4",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_math9d_fp_97525d6a9c295f40_c4_i9",
+    "subject": "math",
+    "nodeId": "senior_math_c4_i9",
+    "topic": "9 题型九：利用基本不等式解决实际问题",
+    "textHash": "fp_97525d6a9c295f40",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_math9d_fp_d699b4777db6b4f5_c6_i2",
+    "subject": "math",
+    "nodeId": "senior_math_c6_i2",
+    "topic": "2 题型二：同一函数的判断",
+    "textHash": "fp_d699b4777db6b4f5",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_gpt_mwng25yv_4_a4b5",
+    "subject": "math",
+    "nodeId": "senior_math_c7_i10",
+    "topic": "10 题型十：函数的对称性与周期性",
+    "textHash": "fp_47bbf6379e686385",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_gpt_mwnibwoi_14_573t",
+    "subject": "math",
+    "nodeId": "senior_math_c10_i1",
+    "topic": "1 题型一：对数运算及对数方程、对数不等式",
+    "textHash": "fp_684efb6f56397abb",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_math9d_fp_1f9871f9f7bbcbbb_c14_i1",
+    "subject": "math",
+    "nodeId": "senior_math_c14_i1",
+    "topic": "1 题型一：导数的定义",
+    "textHash": "fp_1f9871f9f7bbcbbb",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_gpt_mwnibwna_7_atew",
+    "subject": "math",
+    "nodeId": "senior_math_c28_i6",
+    "topic": "6 题型六：同角求值-条件中出现的角和结论中出现的角是相同的",
+    "textHash": "fp_681badf047db590e",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_math9d_fp_73e8f5bda829fe89_c29_i7",
+    "subject": "math",
+    "nodeId": "senior_math_c29_i7",
+    "topic": "7 题型七：给值求角",
+    "textHash": "fp_73e8f5bda829fe89",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_math9d_fp_528e449d611e07a5_c30_i6",
+    "subject": "math",
+    "nodeId": "senior_math_c30_i6",
+    "topic": "6 题型六：函数的定义域、值域(最值)",
+    "textHash": "fp_528e449d611e07a5",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_gpt_mwng3v7t_1_x6ql",
+    "subject": "math",
+    "nodeId": "senior_math_c35_i4",
+    "topic": "4 题型四：平面向量基本定理及应用",
+    "textHash": "fp_6584241a4c58a78a",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_math9d_fp_26465534639f0bc4_c36_i6",
+    "subject": "math",
+    "nodeId": "senior_math_c36_i6",
+    "topic": "6 题型六：建立坐标系解决向量问题",
+    "textHash": "fp_26465534639f0bc4",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_hist_mwpsu1ud_fp_bc48d",
+    "subject": "hist",
+    "nodeId": "senior_hist_c1_i4",
+    "topic": "【第1课中华文明的起源与早期国家】拓展1 中华文明起源的多元一体特征",
+    "textHash": "fp_bc48dae1c7ec6b2b",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_hist_fp_382499caf9325c10_c2_i17",
+    "subject": "hist",
+    "nodeId": "senior_hist_c2_i17",
+    "topic": "【第8课三国至隋唐的文化】知识2 文学艺术",
+    "textHash": "fp_382499caf9325c10",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_hist_mwpo46g7_fp_db3f7",
+    "subject": "hist",
+    "nodeId": "senior_hist_c3_i14",
+    "topic": "【第11课辽宋夏金元的经济、社会与文化】知识4 文学艺术和科技",
+    "textHash": "fp_db3f73c30573e7fb",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_hist_mwpsems5_fp_f2bb6",
+    "subject": "hist",
+    "nodeId": "senior_hist_c4_i3",
+    "topic": "【第12课从明朝建立到清军入关】知识3 内陆边疆与明清易代",
+    "textHash": "fp_f2bb689cb1ba69c2",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_hist_mwptdelg_fp_215f2",
+    "subject": "hist",
+    "nodeId": "senior_hist_c5_i2",
+    "topic": "【第15课两次鸦片战争】知识2 两次鸦片战争",
+    "textHash": "fp_215f2b14b85cb098",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_hist_mwptfxkh_fp_173d7",
+    "subject": "hist",
+    "nodeId": "senior_hist_c6_i1",
+    "topic": "【第18课辛亥革命】知识1 资产阶级民主革命的兴起",
+    "textHash": "fp_173d74f3f4565cbb",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_hist_mwptjf3k_fp_33264",
+    "subject": "hist",
+    "nodeId": "senior_hist_c7_i9",
+    "topic": "【第21课南京国民政府的统治和中国共产党开辟革命新道路】知识3 红军长征",
+    "textHash": "fp_332641c9f3533371",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_hist_mwptlszi_fp_f0bf8",
+    "subject": "hist",
+    "nodeId": "senior_hist_c8_i8",
+    "topic": "【第23课全民族浴血奋战与抗日战争的胜利】知识4 抗日战争的胜利",
+    "textHash": "fp_f0bf8d8f0c73371b",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_hist_mwptpost_fp_ec15d",
+    "subject": "hist",
+    "nodeId": "senior_hist_c9_i4",
+    "topic": "【第25课中华人民共和国成立和向社会主义的过渡】知识4 社会主义基本制度的建立",
+    "textHash": "fp_ec15dbfe14ebe160",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_hist_mwpp1tm9_fp_31633",
+    "subject": "hist",
+    "nodeId": "senior_hist_c11_i3",
+    "topic": "【第29课中国特色社会主义进入新时代】知识3 中共二十大与全面建设社会主义现代化国家新征程",
+    "textHash": "fp_31633bde9c17b70c",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_hist_mwpvey9a_fp_21e7e",
+    "subject": "hist",
+    "nodeId": "senior_hist_c12_i2",
+    "topic": "【第1课文明的产生与早期发展】知识2 古代文明的多元特点",
+    "textHash": "fp_21e7eae52f263ab3",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_hist_mwpvey99_fp_6585d",
+    "subject": "hist",
+    "nodeId": "senior_hist_c13_i12",
+    "topic": "【第5课古代非洲与美洲】知识2 古代美洲文明",
+    "textHash": "fp_6585d45b64d131ab",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_hist_mwpveggz_fp_a652c",
+    "subject": "hist",
+    "nodeId": "senior_hist_c15_i8",
+    "topic": "【第9课资产阶级革命与资本主义制度的确立】知识3 资本主义的扩展",
+    "textHash": "fp_a652c17b68d81d17",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_hist_mwpvfjk3_fp_1f200",
+    "subject": "hist",
+    "nodeId": "senior_hist_c18_i11",
+    "topic": "【第16课亚非拉民族民主运动的高涨】知识2 非洲独立意识的觉醒",
+    "textHash": "fp_1f20014f9fcfb389",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_hist_mwpveggz_fp_6ee24",
+    "subject": "hist",
+    "nodeId": "senior_hist_c19_i6",
+    "topic": "【第19课资本主义国家的新变化】知识1 国家的宏观调控",
+    "textHash": "fp_6ee24f2530587049",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_gpt_mwnic7h4_0_05vl",
+    "subject": "hist",
+    "nodeId": "senior_hist_c21_i1",
+    "topic": "【第1课中国古代政治制度的形成与发展】知识1 先秦时期的政治制度",
+    "textHash": "fp_1674d7326bca563a",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_hist_mwpw57zr_fp_810af",
+    "subject": "hist",
+    "nodeId": "senior_hist_c22_i4",
+    "topic": "【第5课中国古代官员的选拔与管理】拓展1 中国古代选官制度的演变趋势",
+    "textHash": "fp_810af57794dfe5a1",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_hist_mwpw2dlh_fp_a0885",
+    "subject": "hist",
+    "nodeId": "senior_hist_c23_i2",
+    "topic": "【第8课中国古代的法治与教化】知识2 秦汉至隋唐时期的法律与教化",
+    "textHash": "fp_a0885cb95ae39f7d",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_hist_mwpwcbym_fp_5b457",
+    "subject": "hist",
+    "nodeId": "senior_hist_c24_i2",
+    "topic": "【第11课中国古代的民族关系与对外交往】知识2 隋唐至两宋时期的民族关系",
+    "textHash": "fp_5b457d0997e1ca49",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_hist_mwpwa0zt_fp_78eaf",
+    "subject": "hist",
+    "nodeId": "senior_hist_c25_i1",
+    "topic": "【第15课货币的使用与世界货币体系的形成】知识1 中国货币的演进历程",
+    "textHash": "fp_78eaf2278b415bfd",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_hist_mwpwbjwk_fp_fc133",
+    "subject": "hist",
+    "nodeId": "senior_hist_c26_i1",
+    "topic": "【第17课中国古代的户籍制度与社会治理】知识1 历代户籍制度演变",
+    "textHash": "fp_fc133e993e893c61",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_hist_mwpx5gy0_fp_84403",
+    "subject": "hist",
+    "nodeId": "senior_hist_c27_i3",
+    "topic": "【第1课从食物采集到食物生产】知识3 生产关系的变化",
+    "textHash": "fp_84403e43394e1967",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_hist_mwpx1hwh_fp_98dd9",
+    "subject": "hist",
+    "nodeId": "senior_hist_c28_i5",
+    "topic": "【第4课古代的生产工具与劳作】拓展2 中国古代劳作方式的发展演变",
+    "textHash": "fp_98dd901fd90b097d",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_hist_mwp05r3c_fp_d85cf",
+    "subject": "hist",
+    "nodeId": "senior_hist_c29_i9",
+    "topic": "【第9课20世纪以来人类的经济与生活】知识3 国际金融与人类生活",
+    "textHash": "fp_d85cf345994cdb0b",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_hist_mwpr28aj_fp_57507",
+    "subject": "hist",
+    "nodeId": "senior_hist_c30_i12",
+    "topic": "【第11课近代以来的城市化进程】拓展2 现代中国城市化的基本历程、问题",
+    "textHash": "fp_57507f778778498b",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_hist_mwpqu1ua_fp_5e20d",
+    "subject": "hist",
+    "nodeId": "senior_hist_c31_i7",
+    "topic": "【第13课现代交通运输的新变化】知识1 陆海交通的发展",
+    "textHash": "fp_5e20da2ddf1f2973",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_hist_mwpqyrdd_fp_63eab",
+    "subject": "hist",
+    "nodeId": "senior_hist_c32_i3",
+    "topic": "【第14课历史上的疫病与医学成就】知识3 西医在中国的传播",
+    "textHash": "fp_63eabcfb41b57aa7",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_hist_mwpsu1ud_fp_3cbe5",
+    "subject": "hist",
+    "nodeId": "senior_hist_c1_i3",
+    "topic": "【第1课中华文明的起源与早期国家】知识3 商和西周",
+    "textHash": "fp_3cbe5c3b48a7ab3d",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_hist_fp_bd354f975f2ea393_c2_i18",
+    "subject": "hist",
+    "nodeId": "senior_hist_c2_i18",
+    "topic": "【第8课三国至隋唐的文化】知识3 科技",
+    "textHash": "fp_bd354f975f2ea393",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_hist_mwpscr4j_fp_8238a",
+    "subject": "hist",
+    "nodeId": "senior_hist_c3_i11",
+    "topic": "【第11课辽宋夏金元的经济、社会与文化】知识1 经济的发展",
+    "textHash": "fp_8238adfb5e128b7f",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_hist_mwpsdyr6_fp_0529a",
+    "subject": "hist",
+    "nodeId": "senior_hist_c4_i10",
+    "topic": "【第13课清朝前中期的鼎盛与危机】拓展2 清朝前期的边疆治理",
+    "textHash": "fp_0529a12671d7645e",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_hist_mwpoxajd_fp_896a8",
+    "subject": "hist",
+    "nodeId": "senior_hist_c5_i3",
+    "topic": "【第15课两次鸦片战争】知识3 开眼看世界",
+    "textHash": "fp_896a8e19449ddcd7",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_hist_mwptgei1_fp_066ba",
+    "subject": "hist",
+    "nodeId": "senior_hist_c6_i5",
+    "topic": "【第18课辛亥革命】拓展1 多角度认识《中华民国临时约法》",
+    "textHash": "fp_066bafb77c21c2dd",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_hist_mwptm82d_fp_8780d",
+    "subject": "hist",
+    "nodeId": "senior_hist_c8_i2",
+    "topic": "【第22课从局部抗战到全国抗战】知识2 全国抗战的开始",
+    "textHash": "fp_8780d9fe79ae5d72",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_hist_mwptq8fp_fp_e523a",
+    "subject": "hist",
+    "nodeId": "senior_hist_c9_i1",
+    "topic": "【第25课中华人民共和国成立和向社会主义的过渡】知识1 中华人民共和国的成立",
+    "textHash": "fp_e523af174a29b8f7",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_hist_fp_b779030b008992b9_c11_i6",
+    "subject": "hist",
+    "nodeId": "senior_hist_c11_i6",
+    "topic": "【第30课新时代中国特色社会主义的伟大成就】知识3 在应对风险挑战中推进各项事业",
+    "textHash": "fp_b779030b008992b9",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_hist_mwpvg4iz_fp_de8f6",
+    "subject": "hist",
+    "nodeId": "senior_hist_c12_i5",
+    "topic": "【第2课古代世界的帝国与文明的交流】知识1 古代文明的扩展",
+    "textHash": "fp_de8f640f29fd676f",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_hist_mwpvdrd2_fp_730e7",
+    "subject": "hist",
+    "nodeId": "senior_hist_c19_i1",
+    "topic": "【第18课冷战与国际格局的演变】知识1 冷战与两极格局",
+    "textHash": "fp_730e7478ce14b454",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_gpt_mwng2v0y_0_u85m",
+    "subject": "hist",
+    "nodeId": "senior_hist_c21_i2",
+    "topic": "【第1课中国古代政治制度的形成与发展】知识2 秦朝的政治制度",
+    "textHash": "fp_b4f310f432ba2848",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_hist_mwpw62f8_fp_9f434",
+    "subject": "hist",
+    "nodeId": "senior_hist_c22_i14",
+    "topic": "【第7课近代以来中国的官员选拔与管理】拓展2 中国公务员制度与西方文官制度的异同",
+    "textHash": "fp_9f4341da85a5a2a6",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_hist_mwpw2dli_fp_599ce",
+    "subject": "hist",
+    "nodeId": "senior_hist_c23_i3",
+    "topic": "【第8课中国古代的法治与教化】知识3 宋元至明清时期的法律与教化",
+    "textHash": "fp_599cebd7b7353dc3",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_hist_mwpwcsd7_fp_b15fb",
+    "subject": "hist",
+    "nodeId": "senior_hist_c24_i16",
+    "topic": "【第14课当代中国的外交】知识1 开创独立自主的和平外交",
+    "textHash": "fp_b15fb556dd0955be",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_hist_mwpw8vl7_fp_9d366",
+    "subject": "hist",
+    "nodeId": "senior_hist_c25_i3",
+    "topic": "【第15课货币的使用与世界货币体系的形成】拓展 世界货币体系的发展过程与认识",
+    "textHash": "fp_9d3663a8e83d8bb8",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_hist_mwpvxay0_fp_133d9",
+    "subject": "hist",
+    "nodeId": "senior_hist_c26_i8",
+    "topic": "【第18课世界主要国家的基层治理与社会保障】拓展 综合分析现代西方福利国家制度",
+    "textHash": "fp_133d915928cf7467",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_hist_mwozwkmw_fp_022d4",
+    "subject": "hist",
+    "nodeId": "senior_hist_c27_i9",
+    "topic": "【第2课新航路开辟后的食物物种交流】拓展2 中国明清时期食物物种的引入与传播",
+    "textHash": "fp_022d4860b2df490a",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_hist_mwpqq83a_fp_0bfdd",
+    "subject": "hist",
+    "nodeId": "senior_hist_c28_i1",
+    "topic": "【第4课古代的生产工具与劳作】知识1 农业工具的变化",
+    "textHash": "fp_0bfddb6acf51d616",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_hist_mwp06vhv_fp_1d8ad",
+    "subject": "hist",
+    "nodeId": "senior_hist_c29_i2",
+    "topic": "【第7课古代的商业贸易】知识2 货币、信贷、商业契约",
+    "textHash": "fp_1d8ad60de48cb737",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_hist_mwpr1hne_fp_8122b",
+    "subject": "hist",
+    "nodeId": "senior_hist_c30_i9",
+    "topic": "【第11课近代以来的城市化进程】知识3 基础设施的发展",
+    "textHash": "fp_8122bef0d4cb8008",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_hist_mwpqvkrn_fp_62400",
+    "subject": "hist",
+    "nodeId": "senior_hist_c31_i2",
+    "topic": "【第12课水陆交通的变迁】知识2 对海洋的探索与全球航路的建立",
+    "textHash": "fp_6240058d49ac9ff5",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_hist_mwpqyrdd_fp_f879f",
+    "subject": "hist",
+    "nodeId": "senior_hist_c32_i7",
+    "topic": "【第15课现代医疗卫生体系与社会生活】知识2 医疗卫生事业的发展与社会生活",
+    "textHash": "fp_f879f9862dbaad44",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_hist_fp_b085fb0eab4d960e_c1_i8",
+    "subject": "hist",
+    "nodeId": "senior_hist_c1_i8",
+    "topic": "【第2课诸侯纷争与变法运动】知识3 孔子和老子",
+    "textHash": "fp_b085fb0eab4d960e",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_hist_mwpsbsh8_fp_4ec99",
+    "subject": "hist",
+    "nodeId": "senior_hist_c3_i5",
+    "topic": "【第9课两宋的政治和军事】拓展1 北宋初期加强中央集权的特点及影响",
+    "textHash": "fp_4ec99840d7a679a4",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_hist_mwpo8rdk_fp_06f32",
+    "subject": "hist",
+    "nodeId": "senior_hist_c4_i14",
+    "topic": "【第14课明至清中叶的经济与文化】知识4 科技",
+    "textHash": "fp_06f32c112f47d973",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_hist_mwptcl2h_fp_a5bf3",
+    "subject": "hist",
+    "nodeId": "senior_hist_c5_i4",
+    "topic": "【第15课两次鸦片战争】拓展1 两次鸦片战争后中国近代社会发生的剧变",
+    "textHash": "fp_a5bf3eaa5eb10afe",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_hist_mwpth9dg_fp_75499",
+    "subject": "hist",
+    "nodeId": "senior_hist_c6_i4",
+    "topic": "【第18课辛亥革命】知识4 辛亥革命的历史意义",
+    "textHash": "fp_75499aaafefebe64",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_hist_mwptmyne_fp_bd82c",
+    "subject": "hist",
+    "nodeId": "senior_hist_c8_i9",
+    "topic": "【第23课全民族浴血奋战与抗日战争的胜利】拓展1 抗日战争中正面战场与敌后战场的比较",
+    "textHash": "fp_bd82c175b07f2a0d",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_hist_mwptquoh_fp_6aaf5",
+    "subject": "hist",
+    "nodeId": "senior_hist_c9_i5",
+    "topic": "【第25课中华人民共和国成立和向社会主义的过渡】拓展1 《中国人民政治协商会议共同纲领》和1954年《中华人民共和国宪法》的比较",
+    "textHash": "fp_6aaf597995f08af3",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_hist_mwpp1tm8_fp_c27e9",
+    "subject": "hist",
+    "nodeId": "senior_hist_c11_i2",
+    "topic": "【第29课中国特色社会主义进入新时代】知识2 中共十九大和习近平新时代中国特色社会主义思想",
+    "textHash": "fp_c27e9a96d8032390",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_hist_mwpq0fkl_fp_0a2b0",
+    "subject": "hist",
+    "nodeId": "senior_hist_c12_i7",
+    "topic": "【第2课古代世界的帝国与文明的交流】知识3 文明的交流",
+    "textHash": "fp_0a2b0c003301f65e",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_hist_mwpvfjk3_fp_1baca",
+    "subject": "hist",
+    "nodeId": "senior_hist_c19_i4",
+    "topic": "【第18课冷战与国际格局的演变】拓展1 关于冷战的起源问题和性质的争论",
+    "textHash": "fp_1bacaf1d62647c1d",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_geo_fp_8b6af623040c48bd_c1_i1",
+    "subject": "geo",
+    "nodeId": "senior_geo_c1_i1",
+    "topic": "地球和地球仪",
+    "textHash": "fp_8b6af623040c48bd",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "art_hubei_hg_v1_geo_p07_q04",
+    "subject": "geo",
+    "nodeId": "senior_geo_c4_i11",
+    "topic": "【第三节地球的历史】拓展 地质年代的判断方法",
+    "textHash": "fp_e982e880106e7c9a",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "art_hubei_hg_v1_geo_p01_q01",
+    "subject": "geo",
+    "nodeId": "senior_geo_c5_i6",
+    "topic": "【第二节大气受热过程和大气运动】知识3 大气热力环流",
+    "textHash": "fp_32df8285cf1c1cd9",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "art_hubei_hg_v1_geo_p06_q07",
+    "subject": "geo",
+    "nodeId": "senior_geo_c6_i7",
+    "topic": "【第二节海水的性质】知识2 海水的盐度",
+    "textHash": "fp_38b6b1e53d57da85",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "art_hubei_hg_v1_geo_p03_q01",
+    "subject": "geo",
+    "nodeId": "senior_geo_c7_i1",
+    "topic": "【第一节常见地貌类型】知识1 喀斯特地貌",
+    "textHash": "fp_92c877c07abe8f1a",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "art_hubei_hg_v1_geo_p03_q07",
+    "subject": "geo",
+    "nodeId": "senior_geo_c8_i8",
+    "topic": "【第二节土壤】知识1 观察土壤",
+    "textHash": "fp_43f71438782c7958",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "art_hubei_hg_v1_geo_p06_q02",
+    "subject": "geo",
+    "nodeId": "senior_geo_c9_i11",
+    "topic": "【第二节地质灾害】拓展3 自然灾害的关联性",
+    "textHash": "fp_7ab9b53b8f72d97b",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "art_hubei_hg_v1_geo_p06_q10",
+    "subject": "geo",
+    "nodeId": "senior_geo_c10_i14",
+    "topic": "【第三节人口容量】拓展2 资源环境的限制性",
+    "textHash": "fp_a6a930fccf2b1432",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "art_hubei_hg_v1_geo_p01_q08",
+    "subject": "geo",
+    "nodeId": "senior_geo_c11_i7",
+    "topic": "【第一节乡村和城镇空间结构】图表研读地租曲线图的判读",
+    "textHash": "fp_82d2fe5a3506f738",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "art_hubei_hg_v1_geo_p04_q10",
+    "subject": "geo",
+    "nodeId": "senior_geo_c12_i4",
+    "topic": "拓展1 新型农业生产模式的推广",
+    "textHash": "fp_de751a964417f5a4",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "art_hubei_hg_v1_geo_p04_q07",
+    "subject": "geo",
+    "nodeId": "senior_geo_c13_i5",
+    "topic": "【第一节区域发展对交通运输布局的影响】拓展2 交通运输点的选址",
+    "textHash": "fp_91c00ec79a001749",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "art_hubei_hg_v1_geo_p08_q14",
+    "subject": "geo",
+    "nodeId": "senior_geo_c14_i13",
+    "topic": "【第三节中国国家发展战略举例】知识3 拓展蓝色经济空间",
+    "textHash": "fp_f980cd366e203fbe",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "art_hubei_hg_v1_geo_p04_q05",
+    "subject": "geo",
+    "nodeId": "senior_geo_c15_i7",
+    "topic": "【第二节地球运动的地理意义】知识1 昼夜交替和时差",
+    "textHash": "fp_e9128bf68c2dee9a",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "art_hubei_hg_v1_geo_p04_q01",
+    "subject": "geo",
+    "nodeId": "senior_geo_c16_i10",
+    "topic": "【第二节构造地貌的形成】拓展1 地质构造的判读方法",
+    "textHash": "fp_a409215b4204d089",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "art_hubei_hg_v1_geo_p02_q02",
+    "subject": "geo",
+    "nodeId": "senior_geo_c17_i1",
+    "topic": "【第一节常见天气系统】知识1 锋与天气",
+    "textHash": "fp_718ace8e1ab68fe0",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "art_hubei_hg_v1_geo_p03_q10",
+    "subject": "geo",
+    "nodeId": "senior_geo_c18_i9",
+    "topic": "【第二节洋流】拓展2 世界渔场形成的条件",
+    "textHash": "fp_ba7b8fa1baafb169",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "art_hubei_hg_v1_geo_p05_q05",
+    "subject": "geo",
+    "nodeId": "senior_geo_c19_i8",
+    "topic": "【第二节自然环境的地域差异性】知识3 垂直地域分异规律",
+    "textHash": "fp_c1d658f43b1941ba",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "art_hubei_hg_v1_geo_p08_q10",
+    "subject": "geo",
+    "nodeId": "senior_geo_c20_i6",
+    "topic": "【第二节区域整体性和关联性】知识2 区域差异与区域关联性",
+    "textHash": "fp_082f0c34de0c0800",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "art_hubei_hg_v1_geo_p02_q13",
+    "subject": "geo",
+    "nodeId": "senior_geo_c21_i6",
+    "topic": "【第二节生态脆弱区的综合治理】知识2 北方农牧交错带土地退化及原因",
+    "textHash": "fp_0193ad27f4599291",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "art_hubei_hg_v1_geo_p08_q11",
+    "subject": "geo",
+    "nodeId": "senior_geo_c22_i4",
+    "topic": "【第一节城市的辐射功能】拓展2 上海市的辐射功能",
+    "textHash": "fp_32f93b7d1141feff",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "art_hubei_hg_v1_geo_p06_q13",
+    "subject": "geo",
+    "nodeId": "senior_geo_c23_i12",
+    "topic": "【第三节产业转移】知识1 影响产业转移的因素",
+    "textHash": "fp_e600de105e04a0d0",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "art_hubei_hg_v1_geo_p02_q05",
+    "subject": "geo",
+    "nodeId": "senior_geo_c24_i10",
+    "topic": "【第三节环境问题及其危害】知识1 环境问题的产生",
+    "textHash": "fp_e7b7c3042c17eb0e",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "art_hubei_hg_v1_geo_p01_q13",
+    "subject": "geo",
+    "nodeId": "senior_geo_c25_i9",
+    "topic": "【第二节中国的能源安全】拓展1 我国能源安全与国家安全",
+    "textHash": "fp_b600bd1626ea2a5e",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "art_hubei_hg_v1_geo_p08_q07",
+    "subject": "geo",
+    "nodeId": "senior_geo_c26_i4",
+    "topic": "【第二节环境污染与国家安全】知识1 突发环境事件影响国家安全",
+    "textHash": "fp_b67019af20786439",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "art_hubei_hg_v1_geo_p07_q10",
+    "subject": "geo",
+    "nodeId": "senior_geo_c27_i10",
+    "topic": "【第三节国际合作】知识1 国际合作的必要性和途径",
+    "textHash": "fp_95b4a2a26465d2fa",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_geo_fp_bcd5ca4f73e815cb_c28_i14",
+    "subject": "geo",
+    "nodeId": "senior_geo_c28_i14",
+    "topic": "【第三节非洲和欧洲】知识3 欧洲东部和北亚",
+    "textHash": "fp_bcd5ca4f73e815cb",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_geo_fp_177574692ad16b81_c29_i5",
+    "subject": "geo",
+    "nodeId": "senior_geo_c29_i5",
+    "topic": "【第一节中国自然地理】知识5 中国的自然资源",
+    "textHash": "fp_177574692ad16b81",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_geo_fp_db6448247b23e874_c1_i2",
+    "subject": "geo",
+    "nodeId": "senior_geo_c1_i2",
+    "topic": "经纬线和经纬度",
+    "textHash": "fp_db6448247b23e874",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "art_hubei_hg_v1_geo_p07_q01",
+    "subject": "geo",
+    "nodeId": "senior_geo_c4_i5",
+    "topic": "【第一节地球的宇宙环境】拓展3 “中国天眼”的选址",
+    "textHash": "fp_ed7469fa6835f7b2",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "art_hubei_hg_v1_geo_p01_q02",
+    "subject": "geo",
+    "nodeId": "senior_geo_c5_i10",
+    "topic": "【第二节大气受热过程和大气运动】拓展3 等压面图的判读",
+    "textHash": "fp_870284b231da0c9e",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "art_hubei_hg_v1_geo_p06_q08",
+    "subject": "geo",
+    "nodeId": "senior_geo_c6_i8",
+    "topic": "【第二节海水的性质】知识3 海水的密度",
+    "textHash": "fp_0300c400b0c99c5e",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "art_hubei_hg_v1_geo_p03_q02",
+    "subject": "geo",
+    "nodeId": "senior_geo_c7_i10",
+    "topic": "【第二节地貌的观察】知识2 地貌观察的内容",
+    "textHash": "fp_0cf5fda56530a35f",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "art_hubei_hg_v1_geo_p03_q08",
+    "subject": "geo",
+    "nodeId": "senior_geo_c8_i10",
+    "topic": "【第二节土壤】知识3 土壤的功能和养护",
+    "textHash": "fp_915b79b5f5aae3c7",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "art_hubei_hg_v1_geo_p06_q01",
+    "subject": "geo",
+    "nodeId": "senior_geo_c9_i8",
+    "topic": "【第二节地质灾害】知识2 滑坡和泥石流",
+    "textHash": "fp_695ca60b55e13dbf",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "art_hubei_hg_v1_geo_p06_q11",
+    "subject": "geo",
+    "nodeId": "senior_geo_c10_i13",
+    "topic": "【第三节人口容量】拓展1 区分资源环境承载力与人口合理容量的方法",
+    "textHash": "fp_7eea2a8d37607175",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "art_hubei_hg_v1_geo_p03_q05",
+    "subject": "geo",
+    "nodeId": "senior_geo_c11_i11",
+    "topic": "【第二节城镇化】知识4 地理信息技术在城市管理中的应用",
+    "textHash": "fp_0c325b09c77ca5ed",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "art_hubei_hg_v1_geo_p01_q10",
+    "subject": "geo",
+    "nodeId": "senior_geo_c12_i3",
+    "topic": "农业区位因素的变化",
+    "textHash": "fp_aba02253babd8161",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "art_hubei_hg_v1_geo_p04_q08",
+    "subject": "geo",
+    "nodeId": "senior_geo_c13_i4",
+    "topic": "【第一节区域发展对交通运输布局的影响】拓展1 交通运输方式的选择",
+    "textHash": "fp_7d5c75bc99edd5d2",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "art_hubei_hg_v1_geo_p07_q11",
+    "subject": "geo",
+    "nodeId": "senior_geo_c14_i10",
+    "topic": "【第二节走向人地协调——可持续发展】图表研读循环经济关联图的判读",
+    "textHash": "fp_e2e89913f6aaa1cf",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "art_hubei_hg_v1_geo_p04_q04",
+    "subject": "geo",
+    "nodeId": "senior_geo_c15_i12",
+    "topic": "【第二节地球运动的地理意义】拓展1 时间的计算方法",
+    "textHash": "fp_d620177d7d891ac1",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "art_hubei_hg_v1_geo_p04_q02",
+    "subject": "geo",
+    "nodeId": "senior_geo_c16_i7",
+    "topic": "【第二节构造地貌的形成】知识1 地质构造与地貌",
+    "textHash": "fp_f0afacc8cecdd414",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "art_hubei_hg_v1_geo_p02_q01",
+    "subject": "geo",
+    "nodeId": "senior_geo_c17_i3",
+    "topic": "【第一节常见天气系统】拓展1 冷锋与暖锋的判断方法",
+    "textHash": "fp_0ea8e3a444cceed0",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "art_hubei_hg_v1_geo_p08_q01",
+    "subject": "geo",
+    "nodeId": "senior_geo_c18_i3",
+    "topic": "【第一节陆地水体及其相互关系】拓展1 分析河流补给类型及其特征的方法",
+    "textHash": "fp_4ce68eaaae8c67ca",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_geo_fp_a0617f5dbc28d121_c19_i2",
+    "subject": "geo",
+    "nodeId": "senior_geo_c19_i2",
+    "topic": "【第一节自然环境的整体性】知识2 自然环境的整体功能",
+    "textHash": "fp_a0617f5dbc28d121",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "art_hubei_hg_v1_geo_p04_q13",
+    "subject": "geo",
+    "nodeId": "senior_geo_c20_i1",
+    "topic": "【第一节多种多样的区域】知识1 不同类型的区域",
+    "textHash": "fp_bf533ca0e86e8536",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "art_hubei_hg_v1_geo_p02_q14",
+    "subject": "geo",
+    "nodeId": "senior_geo_c21_i7",
+    "topic": "【第二节生态脆弱区的综合治理】知识3 北方农牧交错带土地退化的综合治理",
+    "textHash": "fp_2a7066209ed60b34",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "art_hubei_hg_v1_geo_p05_q07",
+    "subject": "geo",
+    "nodeId": "senior_geo_c22_i6",
+    "topic": "【第二节地区产业结构变化】知识2 产业结构的升级",
+    "textHash": "fp_1b431a42e919633e",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "art_hubei_hg_v1_geo_p05_q10",
+    "subject": "geo",
+    "nodeId": "senior_geo_c23_i7",
+    "topic": "【第二节资源跨区域调配】知识1 资源跨区域调配与区域发展",
+    "textHash": "fp_c1c62dfb6975ca57",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "art_hubei_hg_v1_geo_p05_q14",
+    "subject": "geo",
+    "nodeId": "senior_geo_c24_i2",
+    "topic": "【第一节自然环境的服务功能】知识2 可持续利用自然环境的服务",
+    "textHash": "fp_eb1f96956a3f18c9",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "art_hubei_hg_v1_geo_p01_q14",
+    "subject": "geo",
+    "nodeId": "senior_geo_c25_i10",
+    "topic": "【第二节中国的能源安全】拓展2 我国新能源开发及能源安全保障",
+    "textHash": "fp_e03e29aacca8be32",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "art_hubei_hg_v1_geo_p07_q14",
+    "subject": "geo",
+    "nodeId": "senior_geo_c26_i10",
+    "topic": "【第三节生态保护与国家安全】知识2 实施生态修复",
+    "textHash": "fp_9838e0d0b5faf2b8",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_geo_fp_323fa88294cc6524_c27_i7",
+    "subject": "geo",
+    "nodeId": "senior_geo_c27_i7",
+    "topic": "【第二节国家战略与政策】知识3 推动公众参与",
+    "textHash": "fp_323fa88294cc6524",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_geo_fp_e6393ac6ce7bd166_c28_i6",
+    "subject": "geo",
+    "nodeId": "senior_geo_c28_i6",
+    "topic": "【第二节亚洲】知识1 亚洲概况",
+    "textHash": "fp_e6393ac6ce7bd166",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_geo_fp_50e8828497180c9c_c29_i9",
+    "subject": "geo",
+    "nodeId": "senior_geo_c29_i9",
+    "topic": "【第二节中国人文地理】知识4 中国的交通运输业",
+    "textHash": "fp_50e8828497180c9c",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "art_hubei_hg_v1_geo_p07_q02",
+    "subject": "geo",
+    "nodeId": "senior_geo_c4_i1",
+    "topic": "【第一节地球的宇宙环境】知识1 地球在宇宙中的位置",
+    "textHash": "fp_1c26f50dad47da5d",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "art_hubei_hg_v1_geo_p06_q05",
+    "subject": "geo",
+    "nodeId": "senior_geo_c5_i4",
+    "topic": "【第二节大气受热过程和大气运动】知识1 大气的受热过程",
+    "textHash": "fp_c1e8ecc63a29816c",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "art_hubei_hg_v1_geo_p08_q04",
+    "subject": "geo",
+    "nodeId": "senior_geo_c6_i12",
+    "topic": "【第三节海水的运动】知识2 潮汐",
+    "textHash": "fp_9a760192128d0bae",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "art_hubei_hg_v1_geo_p05_q02",
+    "subject": "geo",
+    "nodeId": "senior_geo_c7_i8",
+    "topic": "【第一节常见地貌类型】图表研读河流地貌示意图的判读",
+    "textHash": "fp_7a76d6ef48242471",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_geo_fp_57dbcd39625fe53f_c8_i4",
+    "subject": "geo",
+    "nodeId": "senior_geo_c8_i4",
+    "topic": "草原与荒漠",
+    "textHash": "fp_57dbcd39625fe53f",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "art_hubei_hg_v1_geo_p04_q11",
+    "subject": "geo",
+    "nodeId": "senior_geo_c9_i1",
+    "topic": "【第一节气象灾害】知识1 洪涝灾害",
+    "textHash": "fp_35894a961ff70288",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "pol_2025_hn_q01",
+    "subject": "politics",
+    "nodeId": "senior_politics_c1_i6",
+    "topic": "科学社会主义的创立",
+    "textHash": "4f561f6570129e812ae1ea082d47b9df",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "pol_2024_hn_q01",
+    "subject": "politics",
+    "nodeId": "senior_politics_c2_i2",
+    "topic": "胜利的征程——新民主主义革命",
+    "textHash": "ebe2700f1ff5191f5b662b2acdd6a683",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "pol_2024_hn_q02",
+    "subject": "politics",
+    "nodeId": "senior_politics_c3_i3",
+    "topic": "中国特色社会主义道路、理论、制度、文化",
+    "textHash": "97124eb4621ffaf2768a7601b96417f8",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "pol_2025_hubei_q01",
+    "subject": "politics",
+    "nodeId": "senior_politics_c4_i1",
+    "topic": "中国特色社会主义进入新时代/24",
+    "textHash": "e98e86dcd5cf58b7e4a33989ed61f3b1",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "pol_2024_hb_q02",
+    "subject": "politics",
+    "nodeId": "senior_politics_c5_i13",
+    "topic": "【第二课我国的社会主义市场经济体制】知识3 更好发挥政府作用",
+    "textHash": "ff8b0a6f69cf846a345a8ae5ae47e0b9",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "pol_2025_sd_q02",
+    "subject": "politics",
+    "nodeId": "senior_politics_c6_i8",
+    "topic": "【第三课我国的经济发展】拓展5 实现经济高质量发展",
+    "textHash": "3df8b7575155542d77f7d320a722d225",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "pol_2025_hubei_q09",
+    "subject": "politics",
+    "nodeId": "senior_politics_c7_i14",
+    "topic": "【第二课中国共产党的先进性】知识4 坚持解放思想、实事求是、与时俱进、求真务实",
+    "textHash": "1597167539c3ac3203ecd74b80d83c96",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "pol_2025_hubei_q07",
+    "subject": "politics",
+    "nodeId": "senior_politics_c8_i4",
+    "topic": "【第四课人民民主专政的社会主义国家】知识4 我国的国家职能",
+    "textHash": "cdfb8fbee0cd92259bae08093f345f79",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "pol_2024_hn_q06",
+    "subject": "politics",
+    "nodeId": "senior_politics_c9_i17",
+    "topic": "【第九课全面推进依法治国的基本要求】知识2 严格执法",
+    "textHash": "9d246f6ff3613f68a8331f3ee1335233",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "pol_2024_hb_q14",
+    "subject": "politics",
+    "nodeId": "senior_politics_c10_i17",
+    "topic": "【第二课探究世界的本质】知识5 规律是客观的",
+    "textHash": "46f36fec0b9fcf8f2a19d21bd140539f",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "pol_2025_hubei_q04",
+    "subject": "politics",
+    "nodeId": "senior_politics_c11_i29",
+    "topic": "【第六课实现人生的价值】拓展3 价值判断和价值选择的标准",
+    "textHash": "3d25073b7f1e0ab50aa7b568dab7735b",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "pol_2024_hn_q09",
+    "subject": "politics",
+    "nodeId": "senior_politics_c12_i2",
+    "topic": "【第七课继承发展中华优秀传统文化】知识2 文化的功能",
+    "textHash": "037bd7c5df1d30421dfddb321a2ea653",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_politics_fp_ea2794701706cf7c_c13_i10",
+    "subject": "politics",
+    "nodeId": "senior_politics_c13_i10",
+    "topic": "【第二课国家的结构形式】知识2 中央与地方",
+    "textHash": "fp_ea2794701706cf7c",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_politics_fp_fffa34d749552e5d_c14_i18",
+    "subject": "politics",
+    "nodeId": "senior_politics_c14_i18",
+    "topic": "【第五课中国的外交】知识4 中国智慧的生动实践",
+    "textHash": "fp_fffa34d749552e5d",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_politics_fp_549b80af7bbff7a5_c15_i2",
+    "subject": "politics",
+    "nodeId": "senior_politics_c15_i2",
+    "topic": "【第六课走进经济全球化】知识2 经济全球化的主要表现",
+    "textHash": "fp_549b80af7bbff7a5",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "pol_2025_hn_q11",
+    "subject": "politics",
+    "nodeId": "senior_politics_c16_i1",
+    "topic": "【第八课主要的国际组织】知识1 国际组织的一般理论",
+    "textHash": "165b85d4b82a74e512458456d3b15273",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_politics_fp_788cf8d531159125_c17_i16",
+    "subject": "politics",
+    "nodeId": "senior_politics_c17_i16",
+    "topic": "【第三课订约履约诚信为本】知识1 订立合同",
+    "textHash": "fp_788cf8d531159125",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_politics_fp_cb5b2447ba6cff6f_c18_i7",
+    "subject": "politics",
+    "nodeId": "senior_politics_c18_i7",
+    "topic": "【第六课珍惜婚姻关系】知识1 法律保护下的婚姻",
+    "textHash": "fp_cb5b2447ba6cff6f",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_politics_fp_0c5d4b034db0329f_c19_i2",
+    "subject": "politics",
+    "nodeId": "senior_politics_c19_i2",
+    "topic": "【第七课做个明白的劳动者】知识2 劳动合同",
+    "textHash": "fp_0c5d4b034db0329f",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_politics_fp_c5785531afccb5a1_c20_i2",
+    "subject": "politics",
+    "nodeId": "senior_politics_c20_i2",
+    "topic": "【第九课纠纷的多元解决方式】知识2 解析三大诉讼",
+    "textHash": "fp_c5785531afccb5a1",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_politics_fp_4e21047af04c9e1c_c21_i1",
+    "subject": "politics",
+    "nodeId": "senior_politics_c21_i1",
+    "topic": "【第一课走进思维世界】知识1 思维的含义",
+    "textHash": "fp_4e21047af04c9e1c",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_politics_fp_7367227dcbdf4bad_c22_i21",
+    "subject": "politics",
+    "nodeId": "senior_politics_c22_i21",
+    "topic": "【第六课掌握演绎推理方法】知识4 三段论推理",
+    "textHash": "fp_7367227dcbdf4bad",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_politics_fp_3328e6bd0eb2cf95_c23_i15",
+    "subject": "politics",
+    "nodeId": "senior_politics_c23_i15",
+    "topic": "【第十课推动认识发展】知识1 简单肯定或否定的危害",
+    "textHash": "fp_3328e6bd0eb2cf95",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "pol_2024_hb_q01",
+    "subject": "politics",
+    "nodeId": "senior_politics_c1_i9",
+    "topic": "拓展2 生产力与生产关系",
+    "textHash": "dd30e397089970eb29e8ba9adae7b2f0",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_politics_fp_29624638e16082d0_c2_i3",
+    "subject": "politics",
+    "nodeId": "senior_politics_c2_i3",
+    "topic": "最为广泛而深刻的社会变革——社会主义革命",
+    "textHash": "fp_29624638e16082d0",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_politics_fp_9251f64415b80bd6_c3_i2",
+    "subject": "politics",
+    "nodeId": "senior_politics_c3_i2",
+    "topic": "改革开放以来党的全部理论和实践的主题",
+    "textHash": "fp_9251f64415b80bd6",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_politics_fp_0154add8e179f00a_c4_i2",
+    "subject": "politics",
+    "nodeId": "senior_politics_c4_i2",
+    "topic": "实现中华民族伟大复兴的中国梦/25",
+    "textHash": "fp_0154add8e179f00a",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "pol_2025_hn_q06",
+    "subject": "politics",
+    "nodeId": "senior_politics_c5_i9",
+    "topic": "【第一课我国的生产资料所有制】拓展4 国家促进非公有制经济发展的措施",
+    "textHash": "1fb60e80e9fb7bcdd1d625f3c3d54d4c",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "pol_2024_hn_q04",
+    "subject": "politics",
+    "nodeId": "senior_politics_c6_i7",
+    "topic": "【第三课我国的经济发展】拓展4 如何判断材料体现的是供给侧改革还是需求侧改革",
+    "textHash": "6180714536e9faffdd0c8c13400b569d",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "pol_2024_hn_q05",
+    "subject": "politics",
+    "nodeId": "senior_politics_c7_i23",
+    "topic": "【第三课坚持和加强党的全面领导】知识3 坚持全面从严治党",
+    "textHash": "1c26692b28955d97ceed3cbf4071c456",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "pol_2025_sd_q06",
+    "subject": "politics",
+    "nodeId": "senior_politics_c8_i25",
+    "topic": "【第六课我国的基本政治制度】知识6 基层群众自治制度",
+    "textHash": "9213e123d76381ebb80aad2ea8cd0889",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "pol_2024_hb_q08",
+    "subject": "politics",
+    "nodeId": "senior_politics_c9_i8",
+    "topic": "【第八课法治中国建设】知识2 法治政府",
+    "textHash": "96f0e300ea589af5f85c71d135d08c96",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_politics_fp_b09ed6326e87adf6_c10_i1",
+    "subject": "politics",
+    "nodeId": "senior_politics_c10_i1",
+    "topic": "【第一课时代精神的精华】知识1 哲学的起源",
+    "textHash": "fp_b09ed6326e87adf6",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_politics_fp_21494ef0223bfbd2_c11_i25",
+    "subject": "politics",
+    "nodeId": "senior_politics_c11_i25",
+    "topic": "【第六课实现人生的价值】知识3 价值判断与价值选择",
+    "textHash": "fp_21494ef0223bfbd2",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_politics_fp_86c0ca962a08393e_c12_i16",
+    "subject": "politics",
+    "nodeId": "senior_politics_c12_i16",
+    "topic": "【第八课学习借鉴外来文化的有益成果5】知识3 正确对待外来文化",
+    "textHash": "fp_86c0ca962a08393e",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_politics_fp_d325dc2447b3dcfe_c13_i3",
+    "subject": "politics",
+    "nodeId": "senior_politics_c13_i3",
+    "topic": "【第一课国体与政体】知识3 国家的政权组织形式",
+    "textHash": "fp_d325dc2447b3dcfe",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_politics_fp_41938ad89ebe2e24_c14_i3",
+    "subject": "politics",
+    "nodeId": "senior_politics_c14_i3",
+    "topic": "【第三课多极化趋势】知识3 国际关系",
+    "textHash": "fp_41938ad89ebe2e24",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_politics_fp_0229e8cf467cd7b7_c15_i14",
+    "subject": "politics",
+    "nodeId": "senior_politics_c15_i14",
+    "topic": "【第七课经济全球化与中国】知识4 推动经济全球化发展",
+    "textHash": "fp_0229e8cf467cd7b7",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_politics_fp_9b680799b8c20fb3_c16_i3",
+    "subject": "politics",
+    "nodeId": "senior_politics_c16_i3",
+    "topic": "【第八课主要的国际组织】知识3 国际组织的重要类型——区域性国际组织",
+    "textHash": "fp_9b680799b8c20fb3",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_politics_fp_98a5fb4a7f83bfae_c17_i9",
+    "subject": "politics",
+    "nodeId": "senior_politics_c17_i9",
+    "topic": "【第二课依法有效保护财产权】知识2 尊重知识产权",
+    "textHash": "fp_98a5fb4a7f83bfae",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_politics_fp_1340ddaee88c4314_c19_i12",
+    "subject": "politics",
+    "nodeId": "senior_politics_c19_i12",
+    "topic": "【第八课自主创业与诚信经营】知识3 依法纳税是义务",
+    "textHash": "fp_1340ddaee88c4314",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_politics_fp_6123b0d2a6b3c90c_c20_i11",
+    "subject": "politics",
+    "nodeId": "senior_politics_c20_i11",
+    "topic": "【第十课诉讼实现公平正义】知识4 依法收集运用证据",
+    "textHash": "fp_6123b0d2a6b3c90c",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_politics_fp_4c97be47e5119f7f_c21_i9",
+    "subject": "politics",
+    "nodeId": "senior_politics_c21_i9",
+    "topic": "【第二课把握逻辑要义】知识1 “逻辑”的不同用法",
+    "textHash": "fp_4c97be47e5119f7f",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_politics_fp_69725606b26f6c24_c22_i20",
+    "subject": "politics",
+    "nodeId": "senior_politics_c22_i20",
+    "topic": "【第六课掌握演绎推理方法】知识3 性质判断换质位推理",
+    "textHash": "fp_69725606b26f6c24",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_politics_fp_4db02078c3b94638_c23_i16",
+    "subject": "politics",
+    "nodeId": "senior_politics_c23_i16",
+    "topic": "【第十课推动认识发展】知识2 坚持辩证的否定观",
+    "textHash": "fp_4db02078c3b94638",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_politics_fp_0eb71330225783e8_c1_i2",
+    "subject": "politics",
+    "nodeId": "senior_politics_c1_i2",
+    "topic": "奴隶社会",
+    "textHash": "fp_0eb71330225783e8",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_politics_fp_231091f68f03cf22_c2_i4",
+    "subject": "politics",
+    "nodeId": "senior_politics_c2_i4",
+    "topic": "在艰辛探索中前进——社会主义建设",
+    "textHash": "fp_231091f68f03cf22",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_politics_fp_4fa551583dad5efc_c3_i1",
+    "subject": "politics",
+    "nodeId": "senior_politics_c3_i1",
+    "topic": "我国的改革开放",
+    "textHash": "fp_4fa551583dad5efc",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_politics_fp_b127640307963fe7_c4_i3",
+    "subject": "politics",
+    "nodeId": "senior_politics_c4_i3",
+    "topic": "习近平新时代中国特色社会主义思想/28",
+    "textHash": "fp_b127640307963fe7",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "pol_2025_sd_q03",
+    "subject": "politics",
+    "nodeId": "senior_politics_c5_i4",
+    "topic": "【第一课我国的生产资料所有制】知识4 非公有制经济",
+    "textHash": "3b3a538f083a99535216a50243ef6024",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "pol_2024_hb_q04",
+    "subject": "politics",
+    "nodeId": "senior_politics_c6_i2",
+    "topic": "【第三课我国的经济发展】知识2 坚持创新、协调、绿色、开放、共享发展",
+    "textHash": "97d189171ff3b300e6526f203d6a86ba",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "pol_2024_hb_q07",
+    "subject": "politics",
+    "nodeId": "senior_politics_c7_i12",
+    "topic": "【第二课中国共产党的先进性】知识2 党的执政理念",
+    "textHash": "759425b938e2c91b615b40aaa34a1edc",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "pol_2025_sd_q05",
+    "subject": "politics",
+    "nodeId": "senior_politics_c8_i18",
+    "topic": "【第五课我国的根本政治制度】拓展5 我国的国家机关",
+    "textHash": "2036b0015b6008d4b8fb6d5cbb061036",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_politics_fp_b0704ae47cc6e78e_c9_i1",
+    "subject": "politics",
+    "nodeId": "senior_politics_c9_i1",
+    "topic": "【第七课治国理政的基本方式】知识1 我国法律发展的历史",
+    "textHash": "fp_b0704ae47cc6e78e",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_politics_fp_29fda3f1f3129c4d_c10_i4",
+    "subject": "politics",
+    "nodeId": "senior_politics_c10_i4",
+    "topic": "【第一课时代精神的精华】知识4 唯物主义和唯心主义",
+    "textHash": "fp_29fda3f1f3129c4d",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_politics_fp_b9adc40eec7b888c_c11_i24",
+    "subject": "politics",
+    "nodeId": "senior_politics_c11_i24",
+    "topic": "【第六课实现人生的价值】知识2 价值观及其导向作用",
+    "textHash": "fp_b9adc40eec7b888c",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_politics_fp_c1c48ea8be0b7760_c12_i15",
+    "subject": "politics",
+    "nodeId": "senior_politics_c12_i15",
+    "topic": "【第八课学习借鉴外来文化的有益成果5】知识2 文化交流与文化交融",
+    "textHash": "fp_c1c48ea8be0b7760",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_politics_fp_944e3a8400896da6_c13_i4",
+    "subject": "politics",
+    "nodeId": "senior_politics_c13_i4",
+    "topic": "【第一课国体与政体】知识4 政党和利益集团",
+    "textHash": "fp_944e3a8400896da6",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_politics_fp_6c632f3e0f001ce8_c14_i9",
+    "subject": "politics",
+    "nodeId": "senior_politics_c14_i9",
+    "topic": "【第四课和平与发展】知识2 国际关系民主化",
+    "textHash": "fp_6c632f3e0f001ce8",
+    "basis": "approved_foundation_difficulty"
+  },
+  {
+    "qId": "qb_politics_fp_6f043c81b2ef38d9_c15_i4",
+    "subject": "politics",
+    "nodeId": "senior_politics_c15_i4",
+    "topic": "【第六课走进经济全球化】知识4 经济全球化的重要载体——跨国公司",
+    "textHash": "fp_6f043c81b2ef38d9",
+    "basis": "approved_foundation_difficulty"
+  }
+]

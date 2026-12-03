@@ -1,0 +1,60 @@
+{
+  "batch": "senior_math-c13beeca7fde",
+  "database": "mingshi-planning-db",
+  "remote": true,
+  "verified_at_utc": "2026-12-03T02:58:46.038Z",
+  "proposed": 15,
+  "inserted_this_execution": 12,
+  "confirmed": 12,
+  "attempted_ids": [
+    "min10_bf_senior_math_senior_math_c2_i1_2548629794236287170",
+    "min10_bf_senior_math_senior_math_c2_i1_453194493822820880",
+    "min10_bf_senior_math_senior_math_c2_i1_12336921584397188788",
+    "min10_bf_senior_math_senior_math_c2_i1_1784692161372928792",
+    "min10_bf_senior_math_senior_math_c2_i1_18432362895916561492",
+    "min10_bf_senior_math_senior_math_c2_i1_13209985030303054135",
+    "min10_bf_senior_math_senior_math_c2_i1_6074930932618428931",
+    "min10_bf_senior_math_senior_math_c1_i5_923798385323781004",
+    "min10_bf_senior_math_senior_math_c1_i5_15330550532465516048",
+    "min10_bf_senior_math_senior_math_c1_i5_11425499377853765003",
+    "min10_bf_senior_math_senior_math_c12_i2_7234322348684544439",
+    "min10_bf_senior_math_senior_math_c12_i2_2324267968957307855",
+    "min10_bf_senior_math_senior_math_c12_i2_8120342684846135607",
+    "min10_bf_senior_math_senior_math_c12_i2_2560327861272693096",
+    "min10_bf_senior_math_senior_math_c12_i2_1649592329541985307"
+  ],
+  "present_ids": [
+    "min10_bf_senior_math_senior_math_c2_i1_2548629794236287170",
+    "min10_bf_senior_math_senior_math_c2_i1_453194493822820880",
+    "min10_bf_senior_math_senior_math_c2_i1_12336921584397188788",
+    "min10_bf_senior_math_senior_math_c2_i1_1784692161372928792",
+    "min10_bf_senior_math_senior_math_c2_i1_18432362895916561492",
+    "min10_bf_senior_math_senior_math_c2_i1_13209985030303054135",
+    "min10_bf_senior_math_senior_math_c2_i1_6074930932618428931",
+    "min10_bf_senior_math_senior_math_c12_i2_7234322348684544439",
+    "min10_bf_senior_math_senior_math_c12_i2_2324267968957307855",
+    "min10_bf_senior_math_senior_math_c12_i2_8120342684846135607",
+    "min10_bf_senior_math_senior_math_c12_i2_2560327861272693096",
+    "min10_bf_senior_math_senior_math_c12_i2_1649592329541985307"
+  ],
+  "d1_metadata": [
+    {
+      "served_by": "v3-prod",
+      "served_by_region": "WNAM",
+      "served_by_colo": "SJC",
+      "served_by_primary": true,
+      "timings": {
+        "sql_duration_ms": 122.2943
+      },
+      "duration": 122.2943,
+      "changes": 12,
+      "last_row_id": 14401,
+      "changed_db": true,
+      "size_after": 144912384,
+      "rows_read": 31153,
+      "rows_written": 60,
+      "num_tables": 61,
+      "total_attempts": 1
+    }
+  ]
+}

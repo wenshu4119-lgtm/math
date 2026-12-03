@@ -1,0 +1,163 @@
+{
+  "checkedAt": "2026-11-15",
+  "timezone": "Asia/Shanghai",
+  "scope": "家长分享与在线合伙人模块的微信、企业微信和商家转账公开能力核验",
+  "verification": "已先浏览检索；web工具对部分腾讯原站不可打开，随后使用本机HTTPS GET直接读取下列官方原站，HTTP 200并核对标题、更新时间与正文。没有登录任何企业或商户后台，没有测试真实客户、支付或回调。",
+  "liveBusinessEnabled": false,
+  "realVisitorCollectionEnabled": false,
+  "sources": [
+    {
+      "id": "wecom-contact-way",
+      "title": "客户联系「联系我」管理",
+      "url": "https://developer.work.weixin.qq.com/document/path/92228",
+      "publisher": "企业微信开发者中心",
+      "publishedAt": null,
+      "updatedAt": "2026-10-08",
+      "scope": "企业自建、代开发、第三方应用的客户联系配置接口",
+      "verified": true,
+      "capabilities": ["创建面向已配置客户联系功能成员的二维码或小程序联系按钮", "联系我state为企业自定义渠道标识，长度不超过30字符，可随客户详情返回", "API返回config_id，应用应保存以便编辑、删除"],
+      "prerequisites": ["自建应用须配置为客户联系可调用接口应用；代开发、第三方需相应联系我权限", "成员须已激活、实名认证并配置客户联系，且在可见范围内", "小程序联系按钮须接入官方插件"],
+      "limits": ["不是任意H5网页的个人微信自动加好友接口", "不由state识别家长身份、学生授权或付款事实", "临时会话模式仅支持医疗行业，不用于本教育模块"]
+    },
+    {
+      "id": "wecom-acquisition-link",
+      "title": "获客链接管理",
+      "url": "https://developer.work.weixin.qq.com/document/path/97297",
+      "publisher": "企业微信开发者中心",
+      "publishedAt": null,
+      "updatedAt": "2025-11-17",
+      "scope": "获客助手链接创建、查询、编辑、删除",
+      "verified": true,
+      "capabilities": ["管理当前应用创建的获客链接及关联接待成员", "创建后返回link_id与获客URL，可按官方格式附customer_channel", "文档提供将获客链接转换为微信scheme的方式"],
+      "prerequisites": ["自建应用须为可调用应用；代开发、第三方需获客助手权限", "关联成员须在应用可见或可建联范围", "相关功能与经营类目、企业后台实际开通能力一致"],
+      "limits": ["客户与成员关系绑定等功能仅部分经营类目支持，应在高级功能-获客助手中确认", "链接有效不代表运营奖励活动获微信审核认可"]
+    },
+    {
+      "id": "wecom-acquisition-customer",
+      "title": "获取由获客链接添加的客户信息",
+      "url": "https://developer.work.weixin.qq.com/document/path/97298",
+      "publisher": "企业微信开发者中心",
+      "publishedAt": null,
+      "updatedAt": "2026-02-06",
+      "scope": "指定应用所建获客链接带来的客户列表",
+      "verified": true,
+      "capabilities": ["返回external_userid、跟进人userid、chat_status及state", "customer_channel不超过64字节，超长会截断，并可作为state返回", "chat_status区分未发消息、已发送消息、状态未知"],
+      "limits": ["state仅为渠道参数，不是认证令牌或支付证明", "没有承诺识别每个匿名网页访问者", "不得用点击或已聊天状态直接确认成交、应付奖励或真实学生身份"]
+    },
+    {
+      "id": "wecom-customer-detail",
+      "title": "获取客户详情",
+      "url": "https://developer.work.weixin.qq.com/document/path/92114",
+      "publisher": "企业微信开发者中心",
+      "publishedAt": null,
+      "updatedAt": "2025-12-19",
+      "scope": "按external_userid获取应用权限范围内客户及跟进关系",
+      "verified": true,
+      "capabilities": ["按权限返回客户昵称、类型及跟进关系等字段", "add_way是系统来源枚举，state是企业自定义渠道，二者不同", "自建应用在客户为微信用户、企业绑定同主体微信开发者ID等条件下可取得unionid"],
+      "limits": ["第三方和代开发应用不可取得该接口的unionid和remark_mobiles", "remark_mobiles是成员备注手机号，并非自动获得的微信实名手机号", "营销获客应用仅可读其带来的客户且跟进人须在允许范围", "微信昵称/外部联系人ID不证明法定姓名、监护关系或学生授权"]
+    },
+    {
+      "id": "wecom-customer-events",
+      "title": "客户联系回调通知：事件格式",
+      "url": "https://developer.work.weixin.qq.com/document/path/92130",
+      "publisher": "企业微信开发者中心",
+      "publishedAt": null,
+      "updatedAt": "2024-06-03",
+      "scope": "客户联系新增、删除等事件",
+      "verified": true,
+      "capabilities": ["新增客户事件可返回UserID、ExternalUserID、State，关联联系我或获客链接渠道", "需为应用配置客户联系权限及相应回调开关"],
+      "limits": ["回调代表该事件，不代表成交或支付", "实现前须配置并验证官方回调机制、去重及事件顺序，不能信任浏览器自行提交的客户ID"]
+    },
+    {
+      "id": "wecom-acquisition-events",
+      "title": "获客助手事件通知",
+      "url": "https://developer.work.weixin.qq.com/document/path/97299",
+      "publisher": "企业微信开发者中心",
+      "publishedAt": null,
+      "updatedAt": "2026-07-22",
+      "scope": "获客链接访问、好友请求、消息及额度事件",
+      "verified": true,
+      "capabilities": ["open_profile和friend_request载荷包含LinkId及State，文档未提供客户身份字段", "首次收到通过获客链接添加客户的消息时可收到ExternalUserID及LinkId", "支持额度耗尽、链接异常或删除等状态事件"],
+      "limits": ["打开链接回调仅部分经营类目支持，须在企业后台确认", "好友请求不等于已成功添加或成交", "不能把无客户ID的访问回调拼接成已确认客户身份", "多次收消息事件存在版本变化及ChatKey有效期，启用前另核当时文档"]
+    },
+    {
+      "id": "wecom-acquisition-quota",
+      "title": "获客助手额度管理与使用统计",
+      "url": "https://developer.work.weixin.qq.com/document/path/97375",
+      "publisher": "企业微信开发者中心",
+      "publishedAt": null,
+      "updatedAt": "2023-08-08",
+      "scope": "获客助手剩余额度、链接使用统计",
+      "verified": true,
+      "capabilities": ["查询剩余使用量、即将过期额度和指定链接访问统计", "统计返回点击客户数、新增客户数"],
+      "limits": ["存在购买和到期额度，具体价格及现有套餐需在企业后台确认", "历史累计使用量不是当前客户人数", "接口统计粒度为日，仅能查最近180天，单次跨度不超过30天"]
+    },
+    {
+      "id": "wechat-external-links",
+      "title": "微信外部链接内容管理规范",
+      "url": "https://weixin.qq.com/agreement/weixin_external_links_content_management_specification",
+      "publisher": "腾讯公司微信团队",
+      "publishedAt": null,
+      "updatedAt": "2025-10-23",
+      "effectiveAt": "2025-10-23",
+      "scope": "在微信内传播的非微信公众平台域名外链；部分近似内容参照管理",
+      "verified": true,
+      "constraints": ["2.1涵盖强制分享后获取服务以及以金钱、奖品等利益诱导分享外链", "2.7禁止非法分销及未满足许可或监管要求的经营内容", "2.11约束未明确告知并取得同意的数据收集使用，及擅自获取好友关系链等信息", "平台可限制链接、域名、账号传播或访问"],
+      "productImplications": ["公开入口不设分享解锁、分享领钱、转发截图领奖、集赞或邀请助力任务", "普通自愿分享与经营者推广合作须分开设计，不能凭一级佣金自称符合微信规则", "渠道参数采用不含个人资料的内部随机代号，不公开学生/家长数据或关系链", "具体推广机制、页面及经营类目应由运营主体向平台确认后再启用"]
+    },
+    {
+      "id": "wechatpay-transfer-admission",
+      "title": "开发接入准备：商家转账",
+      "url": "https://pay.weixin.qq.com/doc/v3/merchant/4013740645",
+      "publisher": "微信支付商户文档中心",
+      "publishedAt": null,
+      "updatedAt": "2026-06-01",
+      "scope": "新版商家转账开通条件",
+      "verified": true,
+      "prerequisites": ["商户号信用及风险记录符合要求", "单独申请商家转账产品权限", "开通或提额时按后台要求提交真实转账场景证明"],
+      "limits": ["当前文档暂不支持小微商户", "本研究未核验本项目商户号、资质、权限、额度或场景获批状态"]
+    },
+    {
+      "id": "wechatpay-transfer-product",
+      "title": "产品介绍：商家转账",
+      "url": "https://pay.weixin.qq.com/doc/v3/merchant/4012711988",
+      "publisher": "微信支付商户文档中心",
+      "publishedAt": null,
+      "updatedAt": "2026-08-07",
+      "scope": "2025-01-15上线的新版商家转账",
+      "verified": true,
+      "capabilities": ["获准商户可向用户零钱转账", "有用户确认收款和用户授权免确认两种模式；免确认模式仍需用户事先授权", "按实际场景报备资金背景，佣金报酬可用于向劳务提供方支付报酬"],
+      "limits": ["具备接口不代表本教育推广业务自动获准", "需商户自行完成资金准备、应用绑定、安全配置和用户身份对应", "不可将企业微信external_userid直接当作微信支付appid下的openid", "真实姓名校验规则有金额条件，应按当前模式与商户要求执行，不提前向匿名访客采集实名信息"]
+    },
+    {
+      "id": "wechatpay-transfer-faq",
+      "title": "常见问题：商家转账",
+      "url": "https://pay.weixin.qq.com/doc/v3/merchant/4013778940",
+      "publisher": "微信支付商户文档中心",
+      "publishedAt": null,
+      "updatedAt": "2026-08-05",
+      "scope": "新版商家转账调用与收款限制",
+      "verified": true,
+      "constraints": ["新商户只能接入新版商家转账，不能新接入旧商家转账到零钱", "收款微信需实名、openid正确且账号无异常", "请求被受理不等于转账成功，应查单确认终态", "用户确认模式中，超过24小时未确认会自动关单退回，实际完成时间可能更晚", "微信不主动推送确认消息，商户需拉起官方确认页"],
+      "limits": ["本模块不能默认展示奖励已到账或承诺微信零钱发佣", "付款方式、确认模式、开通场景、税务处理与实名收款流程仍需主体确认"]
+    },
+    {
+      "id": "wechatpay-commission-reporting",
+      "title": "佣金报酬：商家转账",
+      "url": "https://pay.weixin.qq.com/doc/v3/merchant/4013774590",
+      "publisher": "微信支付商户文档中心",
+      "publishedAt": null,
+      "updatedAt": "2025-07-15",
+      "scope": "已获批佣金报酬场景的报备参数",
+      "verified": true,
+      "constraints": ["发起时需传与获批业务相符的场景参数及报备背景", "佣金报酬场景需报告岗位类型与报酬说明"],
+      "limits": ["存在此场景不等于推广奖励、诱导分享活动或税务处理获得批准", "不得把场景ID、金额、收款人或支付状态交由匿名前端决定"]
+    }
+  ],
+  "safeImplementationBoundary": {
+    "canBuildBeforeActivation": ["公开可访问、无需分享解锁的介绍页", "不带身份资料的来源代号与模拟归因演示", "只在管理端维护合作邀请、审核、合同、结算草稿状态", "将点击、建联、首次沟通、交易、退款、结算、付款终态区分记录"],
+    "defaultDisabled": ["实际企业微信链接创建与客户数据同步", "真实客户绑定及外部联系人身份转换", "奖励规则生效、佣金可提现和任何自动支付"],
+    "merchantOrOperatorMustConfirm": ["教育业务资质、经营类目和推广内容的当地要求", "企业微信主体认证、实名成员、客户联系及获客助手权限、费用", "自建/代开发/第三方接入模式以及字段权限", "微信外链运营机制是否可用于实际推广活动", "支付商户主体、场景申请、appid绑定、收款授权、额度和资金来源", "真实服务与成交证据、退款扣回规则、合作合同和纳税义务"],
+    "explicitNonClaims": ["state不认证身份，不建立监护授权，不证明成交", "点击不等于成功添加，成功添加不等于咨询成交", "可以计算结算草稿不等于可以自动付款", "一级推广或直接奖励本身不是合规结论", "本研究不构成账户已获批、政策承诺或法律意见"]
+  }
+}

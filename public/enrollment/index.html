@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="zh-CN" data-enrollment-track="junior">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0F172A">
+  <link rel="manifest" href="/public/manifest.json">
+  <link rel="apple-touch-icon" href="/public/assets/pwa/apple-touch-icon.png">
+  <link rel="stylesheet" href="/public/styles/pwa.css">
+  <script src="/public/shared/pwa.js" defer></script>
+  <meta name="description" content="拍照上传平时试卷，免费查看四色考点过关表和薄弱点靶向提高讲义。">
+  <title>考点消灯 · 招生体验</title>
+  <!-- enrollment-share -->
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
+  <link rel="stylesheet" href="/public/styles/wyj-design-system.css">
+  <link rel="stylesheet" href="/public/enrollment/enrollment.css">
+  <link rel="stylesheet" href="/public/shared/command-palette.css?v=20261203_search">
+  <link rel="stylesheet" href="/public/styles/content-feedback.css?v=20261203">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js" defer crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js" defer crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <link rel="stylesheet" href="/public/styles/study-upgrades.css">
+  <script src="/public/js/wyj-motion.js" defer></script>
+  <script src="/public/shared/research-updates.js" defer></script>
+  <script src="/public/shared/conversion-modals.js" defer></script>
+  <script src="/public/shared/command-palette.js?v=20261203_search" defer></script>
+  <script src="/public/shared/content-feedback.js?v=20261203" defer></script>
+  <script src="/public/enrollment/enrollment.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">跳到主要内容</a>
+  <header class="site-header">
+    <div class="site-header-inner page-width">
+      <a class="brand" href="#main-content" aria-label="考点消灯，返回顶部">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        <span>考点消灯</span>
+      </a>
+      <details class="track-switcher">
+        <summary class="track-badge"><span data-track-label>当前：中考招生端</span><span class="track-chevron" aria-hidden="true"></span></summary>
+        <nav class="track-options" aria-label="切换招生学段">
+          <a href="https://junior.mrxu.uk/" data-track-link="junior">中考招生端</a>
+          <a href="https://senior.mrxu.uk/" data-track-link="senior">高中招生端</a>
+          <a href="https://art.mrxu.uk/" data-track-link="art">艺考招生端</a>
+          <a href="https://mrxu.uk/">考点消灯主站</a>
+        </nav>
+      </details>
+      <nav class="site-nav" aria-label="招生导航" data-wyj-pill>
+        <a href="#diagnosis" data-open-upload aria-current="location">拍照测薄弱点</a>
+        <a href="#catalog">本学段考点目录</a>
+        <a href="#question-bank">题库浏览</a>
+      </nav>
+      <span data-command-palette></span>
+      <a class="site-login" id="main-site-link" href="https://mrxu.uk/?mode=register">去主站注册/登录</a>
+    </div>
+  </header>
+
+  <main class="page-width" id="main-content" tabindex="-1">
+    <section class="hero" aria-labelledby="hero-title" data-wyj-reveal>
+      <div class="hero-copy">
+        <p class="track-scope"><span class="scope-dot" aria-hidden="true"></span><span data-track-scope>拍照测薄弱点</span></p>
+        <h1 id="hero-title">先看清孩子哪几个考点<span class="keep-together">亮红灯</span>，再决定怎么补<span class="hero-emphasis">——把时间和费用花在真正丢分的考点上</span></h1>
+        <p class="track-note" data-track-note>覆盖初中语文、数学、英语笔试、物理、化学。从常丢分的题型入手，基础同步巩固，压轴分步突破。</p>
+        <section class="art-score" aria-label="艺考保底算分条">
+          <div><strong>艺考保底算分条</strong><output id="art-target-value" for="art-target">390 分</output></div>
+          <input id="art-target" type="range" min="300" max="480" step="5" value="390" aria-label="文化课目标分">
+          <div class="art-scale"><span>300 分</span><span>480 分</span></div>
+          <p>保底备考示例：先跳过约 35% 偏难压轴题，优先攻克 28 个高频红灯考点。</p>
+        </section>
+        <div class="hero-actions" id="diagnosis">
+          <button class="button button-primary" type="button" data-open-upload>📷 拍照上传试卷 · 免费生成四色考点过关表</button>
+          <a class="button button-secondary" href="#catalog">👇 查看本学段考点目录表</a>
+        </div>
+        <button class="text-button sample-action" id="try-sample" type="button">📄 手边暂无试卷？点此用【本学段高频易错样卷】3 秒体验</button>
+        <p class="section-status" id="sample-status" role="status"></p>
+      </div>
+      <aside class="hero-preview" aria-label="四色考点过关表样式示意">
+        <div class="hero-preview-head"><strong>四色考点过关表</strong><span>样式示意</span></div>
+        <ul class="preview-lights">
+          <li data-light="red"><span class="light-dot" aria-hidden="true"></span><span>亮红灯</span><small>优先攻克</small></li>
+          <li data-light="yellow"><span class="light-dot" aria-hidden="true"></span><span>待巩固</span><small>安排复习</small></li>
+          <li data-light="green"><span class="light-dot" aria-hidden="true"></span><span>已掌握</span><small>无需补课</small></li>
+          <li data-light="gray"><span class="light-dot" aria-hidden="true"></span><span>未评估</span><small>待补充试卷</small></li>
+        </ul>
+      </aside>
+    </section>
+
+    <ol class="enrollment-steps" aria-label="免费体验三步" data-wyj-reveal>
+      <li><span class="step-number" aria-hidden="true">01</span><span><strong>拍一张平时试卷</strong><small>免登录直接传</small></span></li>
+      <li><span class="step-number" aria-hidden="true">02</span><span><strong>生成四色考点<span class="keep-together">过关表</span></strong><small>已会绿灯不花钱补</small></span></li>
+      <li><span class="step-number" aria-hidden="true">03</span><span><strong>免费试用提高讲义</strong><small>集中练习薄弱考点</small></span></li>
+    </ol>
+
+    <div id="diagnosis-results" hidden>
+      <section class="content-section card" aria-labelledby="result-title">
+        <header class="section-heading">
+          <div><h2 id="result-title" tabindex="-1">四色考点掌握情况过关表</h2><p>按照优先级查看失分原因和对应教材。</p></div>
+          <div class="section-actions no-print">
+            <button class="button button-secondary button-small" id="copy-diagnosis" type="button" hidden>🔗 复制直达链接</button>
+            <button class="button button-secondary button-small" id="save-diagnosis" type="button">📸 保存高清诊断长图</button>
+          </div>
+        </header>
+        <p class="section-status" id="result-note" role="status"></p>
+        <div class="diagnosis-summary" id="diagnosis-summary"></div>
+        <div id="diagnosis-content"></div>
+        <div id="result-recommendations"></div>
+      </section>
+      <section class="content-section card" id="trial-handout" aria-labelledby="handout-title">
+        <header class="section-heading">
+          <div><h2 id="handout-title">免费试用版《薄弱点靶向提高讲义》</h2></div>
+          <div class="section-actions no-print">
+            <a class="button button-primary button-small" id="download-handout" hidden download>下载 Word 讲义</a>
+            <button class="button button-secondary button-small" id="print-handout" type="button">打印预览</button>
+          </div>
+        </header>
+        <p class="section-status no-print" id="download-handout-status" role="status"></p>
+        <details class="handout-details" id="handout-details" open>
+          <summary>在线阅读讲义</summary>
+          <div id="handout-content"></div>
+        </details>
+      </section>
+      <section class="content-section card conversion-card" aria-labelledby="conversion-title">
+        <div>
+          <p class="conversion-label">体验完成</p>
+          <h2 id="conversion-title">前往主站注册享受更多权益</h2>
+          <p>注册后可保留本次诊断与试用讲义，并浏览全科目录和题干。</p>
+        </div>
+        <div class="section-actions">
+          <a class="button button-primary" id="registration-link" href="https://mrxu.uk/?mode=register">前往主站注册</a>
+          <button class="button button-secondary" type="button" data-offline-enrollment>📍 联系线下报名</button>
+        </div>
+      </section>
+    </div>
+
+    <section class="content-section card catalog-section" id="catalog" aria-labelledby="catalog-title">
+      <header class="section-heading">
+        <div><h2 id="catalog-title">本学段全景考点目录</h2><p>选择学科与章节，查看考频及可预览的母题。</p></div>
+        <label class="catalog-search"><span class="visually-hidden">搜索章节与考点</span><input type="search" id="catalog-search" placeholder="搜索章节与考点"></label>
+      </header>
+      <div class="filter-rows">
+        <div class="filter-row" id="senior-combinations" role="group" aria-label="新高考选科快捷筛选" hidden></div>
+        <div class="filter-row" id="subject-tabs" role="group" aria-label="选择学科" data-wyj-pill></div>
+        <div class="filter-row" id="chapter-tabs" role="group" aria-label="选择章节"></div>
+      </div>
+      <p class="section-status" id="catalog-status" role="status">正在加载考点目录…</p>
+      <div id="catalog-content"></div>
+      <button class="button button-secondary button-small" id="expand-catalog" type="button" aria-expanded="false" aria-controls="catalog-content" hidden></button>
+    </section>
+
+    <section class="content-section card" id="question-bank" aria-labelledby="bank-title">
+      <header class="section-heading"><div><h2 id="bank-title">题库浏览</h2><p id="bank-filter-description">按目录选择考点后，可在这里预览题干。</p></div></header>
+      <p class="section-status" id="bank-status" role="status">正在加载可预览的题目…</p>
+      <div id="bank-content"></div>
+      <div class="section-actions bank-actions">
+        <button class="button button-secondary button-small" type="button" data-paid-feature="下载讲义/试卷">下载讲义/试卷</button>
+        <button class="button button-secondary button-small" type="button" data-paid-feature="DeepTutor 深度解答">DeepTutor 深度解答</button>
+      </div>
+    </section>
+  </main>
+
+  <section class="research-updates" data-research-updates aria-labelledby="research-updates-title">
+    <h2 id="research-updates-title">教研与题库更新动态</h2>
+  </section>
+  <footer class="page-width site-footer">
+    <span>考点消灯</span>
+    <button class="footer-contact" type="button" data-offline-enrollment>联系线下报名</button>
+  </footer>
+
+  <div class="mobile-actions" aria-label="快速操作">
+    <button class="button button-primary" type="button" data-open-upload>📷 拍照测薄弱点</button>
+    <button class="button button-secondary" type="button" data-offline-enrollment>📍 联系线下报名</button>
+  </div>
+
+  <dialog class="enrollment-dialog upload-dialog" id="upload-dialog" aria-labelledby="upload-title">
+    <div class="dialog-heading">
+      <div><h2 id="upload-title">拍照测薄弱点</h2><p>免登录生成四色考点过关表。</p></div>
+      <button class="dialog-close" type="button" data-close-dialog aria-label="关闭上传抽屉">×</button>
+    </div>
+    <form class="upload-form" id="upload-form">
+      <p class="upload-tip">为保证公式与手写字迹识别准确率，请按大题或半页分批清晰拍照（每次 1～3 张），每台设备每天可免费体验 5 次</p>
+      <label class="upload-subject" hidden>试卷学科<select id="diagnosis-subject" name="subject"></select></label>
+      <div class="upload-options">
+        <label class="button button-secondary file-button">
+          <input class="visually-hidden" id="camera-input" type="file" accept="image/*" capture="environment">
+          <span>📷 拍照</span>
+        </label>
+        <label class="button button-secondary file-button">
+          <input class="visually-hidden" id="gallery-input" type="file" accept="image/*" multiple>
+          <span>从相册选择</span>
+        </label>
+      </div>
+      <div id="selected-images" class="selected-images"></div>
+      <label class="upload-focus">想重点分析哪几题？<input type="text" id="diagnosis-focus" name="focusQuestions" maxlength="80" placeholder="可留空自动识别卷面红叉，或填写第8题、第15题"></label>
+      <ol class="upload-progress" id="diagnosis-progress" aria-label="识别进度" hidden>
+        <li>卷面切题识字</li><li>定位教材与目录考点</li><li>生成四色诊断与讲义</li>
+      </ol>
+      <p class="section-status" id="upload-status" role="status" aria-live="polite"></p>
+      <button class="button button-primary upload-submit" id="diagnose-submit" type="submit" disabled>免费生成过关表</button>
+    </form>
+  </dialog>
+
+  <dialog class="enrollment-dialog question-dialog" id="question-dialog" aria-labelledby="question-title">
+    <div class="dialog-heading">
+      <h2 id="question-title">题干预览</h2>
+      <button class="dialog-close" type="button" data-close-dialog aria-label="关闭题干预览">×</button>
+    </div>
+    <div class="question-stem" id="question-stem"></div>
+    <div class="section-actions">
+      <button class="button button-primary button-small" type="button" data-paid-feature="查看 4+2 解析">查看 4+2 解析</button>
+      <button class="button button-secondary button-small" type="button" data-paid-feature="在线作答">在线作答</button>
+    </div>
+  </dialog>
+  <dialog class="enrollment-dialog share-dialog" id="share-dialog" aria-labelledby="share-title">
+    <div class="dialog-heading">
+      <div><h2 id="share-title">高清诊断长图</h2><p>微信内可长按图片保存或转发。</p></div>
+      <button class="dialog-close" type="button" data-close-dialog aria-label="关闭诊断长图">×</button>
+    </div>
+    <img id="share-image" class="share-image" alt="四色诊断统计和招生站点二维码">
+    <a class="button button-primary" id="share-download" download="考点消灯-四色诊断.png">下载 PNG</a>
+  </dialog>
+</body>
+</html>

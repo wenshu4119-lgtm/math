@@ -1,0 +1,82 @@
+{
+  "quarantineVersion": "1.0.0-quarantine",
+  "generatedAt": "2026-11-14T20:50:00+08:00",
+  "isolationStatus": "quarantined_do_not_deliver",
+  "reviewStatus": "rejected_or_on_hold_pending_manual_fix",
+  "teacherReviewStatus": "unreviewed",
+  "doNotImport": true,
+  "quarantinePolicy": "本文件专门集中隔离存在缺图待补、表述歧义、地区版本跨度冲突、答案争议或文本来源待确证的候选草稿；绝不计入可交付草稿总量，严禁向 Codex 正式导入流程或任何学生端页面交付。",
+  "quarantinedCount": 5,
+  "items": [
+    {
+      "id": "quarantine-math-g9-dynamic-locus-missing-diagram",
+      "subject": "math",
+      "subjectLabel": "数学",
+      "grade": 9,
+      "semester": "9上",
+      "knowledgeId": "draft-math-g9-circle-pos-arc",
+      "quarantineReasonCode": "missing_diagram_multiple_geometric_configurations",
+      "quarantineReason": "涉及直角三角形绕定点旋转与动点P到直线最小距离构造，当点P分处圆弧优弧或劣弧两侧时存在两个合法分支解；若不配有带明确字母位置标注的 SVG 几何原图直接发题将造成图形歧义与答案分歧，故整题隔离暂缓交付。",
+      "draftPrompt": "如图（原缺配套图），在 Rt△ABC 中 ∠C=90°，AC=6，BC=8，点 D 为斜边 AB 附近圆上一动点……（缺图形方向标注，暂扣）。",
+      "candidateStatus": "withheld_until_svg_drawn_and_uniqueness_proved",
+      "license": "CC0-1.0",
+      "source": "original_authored_cc0"
+    },
+    {
+      "id": "quarantine-en-g8-ambiguous-naturalness-review",
+      "subject": "english",
+      "subjectLabel": "英语",
+      "grade": 8,
+      "semester": "8上",
+      "knowledgeId": "draft-en-g8-advice-modals",
+      "quarantineReasonCode": "answer_uniqueness_and_collocation_dispute",
+      "quarantineReason": "句末同时出现 \"have to\" 与 \"must\" 在当代英语口语或个别地市模拟试卷中存在可相互替代争议，虽然教材倾向根据“主观意愿 vs 客观迫不得已”硬区分，但无更强情景限定语下易引发非唯一解争议，已隔离等待教研审校扩充语境或重写。",
+      "draftPrompt": "My bike broke down on the way home yesterday, so I ______ walk two miles in the rain. (A. had to / B. must / C. could / D. should)",
+      "candidateStatus": "withheld_due_to_option_non_uniqueness_without_stronger_context",
+      "license": "CC0-1.0",
+      "source": "original_authored_cc0"
+    },
+    {
+      "id": "quarantine-phy-g8-regional-edition-border-optics",
+      "subject": "physics",
+      "subjectLabel": "物理",
+      "grade": 8,
+      "semester": "8上",
+      "knowledgeId": "draft-phy-g8-convex-lens-imaging",
+      "quarantineReasonCode": "regional_curriculum_variance_and_edge_case_dispute",
+      "quarantineReason": "部分“五四制”地区将该光学内容编排于初二或初三跨学期，且少数省区教研题对于“当物距恰好 u = f 时到底表述为‘不成像’还是‘在无穷远处成虚像/平行光无像’”存在口径微差，未统一前暂行隔离以免产生地区批改冲突。",
+      "draftPrompt": "在验证凸透镜成像临界点实验时，若将燃烧蜡烛正好置于焦距 u = f 焦点处，光屏上与眼中看到的现象准确表述应当如何定性？",
+      "candidateStatus": "withheld_pending_regional_curriculum_consensus",
+      "license": "CC0-1.0",
+      "source": "original_authored_cc0"
+    },
+    {
+      "id": "quarantine-cn-g9-textbook-variant-classical-punctuation",
+      "subject": "chinese",
+      "subjectLabel": "语文",
+      "grade": 9,
+      "semester": "9下",
+      "knowledgeId": "draft-cn-g9-classical-transfer-prose",
+      "quarantineReasonCode": "external_text_edition_and_provenance_unverified",
+      "quarantineReason": "拟用的一则明清笔记断句选文存在不同古籍版本异文（如一处虚词“乃/遂”及逗号断句各异），未核查统编定本配套文库校勘前存在文本出处与异文不严谨隐患；遵循“不确定来源与版本不硬用、不擅标CC0进入正式库”原则，先行隔离待查。",
+      "draftPrompt": "下列对某明清小品文课外短段（存在异文版别待校勘）的断句划分最合理的一项是？",
+      "candidateStatus": "withheld_pending_authoritative_edition_check",
+      "license": "UNVERIFIED_EXTERNAL_EDITION_HELD",
+      "source": "held_external_reference_pending_verification"
+    },
+    {
+      "id": "quarantine-geo-g7-climate-answer-conflict",
+      "subject": "geography",
+      "subjectLabel": "地理",
+      "grade": 7,
+      "semester": "7上",
+      "knowledgeId": "draft-geo-g7-climate-plates",
+      "quarantineReasonCode": "diagram_legend_missing_and_threshold_overlap",
+      "quarantineReason": "候选题原拟给出某亚热带季风 vs 温带季风临界城市气候柱状图，但未附配套清晰坐标刻度与 0℃ / 100 mm 参考虚线图例；同时冬季 1 月均温接近 0.2℃ 边界点极易受版别图例微差导致答案混淆，因此整题隔离退回重绘精确矢量图。",
+      "draftPrompt": "根据下方某沿海过渡城市气温年变化曲线与降水柱状图（缺0℃基准标尺SVG），判定该城市所属气候类型。",
+      "candidateStatus": "withheld_until_calibrated_climate_chart_svg_created",
+      "license": "CC0-1.0",
+      "source": "original_authored_cc0"
+    }
+  ]
+}

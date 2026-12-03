@@ -1,0 +1,300 @@
+{
+  "database": "mingshi-planning-db",
+  "databaseId": "4efffa98-afe9-43bd-b6ba-96613f57a81b",
+  "remote": true,
+  "operation": "verified-existing",
+  "totals": {
+    "n": 300,
+    "ids": 300,
+    "text_hashes": 300,
+    "semantic_signatures": 300,
+    "nodes": 186
+  },
+  "grouped": [
+    {
+      "subject": "cn",
+      "type": "作文",
+      "questions": 4,
+      "nodes": 3,
+      "points": 240,
+      "bad_node": 0,
+      "bad_label": 0,
+      "missing_tag": 0,
+      "blocked_word": 0,
+      "svg": 0,
+      "listening": 0
+    },
+    {
+      "subject": "cn",
+      "type": "填空",
+      "questions": 5,
+      "nodes": 3,
+      "points": 27,
+      "bad_node": 0,
+      "bad_label": 0,
+      "missing_tag": 0,
+      "blocked_word": 0,
+      "svg": 0,
+      "listening": 0
+    },
+    {
+      "subject": "cn",
+      "type": "解答",
+      "questions": 29,
+      "nodes": 23,
+      "points": 140,
+      "bad_node": 0,
+      "bad_label": 0,
+      "missing_tag": 0,
+      "blocked_word": 0,
+      "svg": 0,
+      "listening": 0
+    },
+    {
+      "subject": "cn",
+      "type": "选择",
+      "questions": 12,
+      "nodes": 10,
+      "points": 36,
+      "bad_node": 0,
+      "bad_label": 0,
+      "missing_tag": 0,
+      "blocked_word": 0,
+      "svg": 0,
+      "listening": 0
+    },
+    {
+      "subject": "en",
+      "type": "七选五",
+      "questions": 5,
+      "nodes": 3,
+      "points": 22.5,
+      "bad_node": 0,
+      "bad_label": 0,
+      "missing_tag": 0,
+      "blocked_word": 0,
+      "svg": 0,
+      "listening": 0
+    },
+    {
+      "subject": "en",
+      "type": "完形填空",
+      "questions": 10,
+      "nodes": 5,
+      "points": 18,
+      "bad_node": 0,
+      "bad_label": 0,
+      "missing_tag": 0,
+      "blocked_word": 0,
+      "svg": 0,
+      "listening": 0
+    },
+    {
+      "subject": "en",
+      "type": "应用文写作",
+      "questions": 3,
+      "nodes": 3,
+      "points": 45,
+      "bad_node": 0,
+      "bad_label": 0,
+      "missing_tag": 0,
+      "blocked_word": 0,
+      "svg": 0,
+      "listening": 0
+    },
+    {
+      "subject": "en",
+      "type": "语法填空",
+      "questions": 10,
+      "nodes": 2,
+      "points": 27,
+      "bad_node": 0,
+      "bad_label": 0,
+      "missing_tag": 0,
+      "blocked_word": 0,
+      "svg": 0,
+      "listening": 0
+    },
+    {
+      "subject": "en",
+      "type": "读后续写",
+      "questions": 2,
+      "nodes": 2,
+      "points": 50,
+      "bad_node": 0,
+      "bad_label": 0,
+      "missing_tag": 0,
+      "blocked_word": 0,
+      "svg": 0,
+      "listening": 0
+    },
+    {
+      "subject": "en",
+      "type": "阅读理解",
+      "questions": 20,
+      "nodes": 8,
+      "points": 75,
+      "bad_node": 0,
+      "bad_label": 0,
+      "missing_tag": 0,
+      "blocked_word": 0,
+      "svg": 0,
+      "listening": 0
+    },
+    {
+      "subject": "geo",
+      "type": "解答",
+      "questions": 11,
+      "nodes": 11,
+      "points": 66,
+      "bad_node": 0,
+      "bad_label": 0,
+      "missing_tag": 0,
+      "blocked_word": 0,
+      "svg": 11,
+      "listening": 0
+    },
+    {
+      "subject": "geo",
+      "type": "选择",
+      "questions": 39,
+      "nodes": 25,
+      "points": 117,
+      "bad_node": 0,
+      "bad_label": 0,
+      "missing_tag": 0,
+      "blocked_word": 0,
+      "svg": 39,
+      "listening": 0
+    },
+    {
+      "subject": "hist",
+      "type": "解答",
+      "questions": 9,
+      "nodes": 9,
+      "points": 54,
+      "bad_node": 0,
+      "bad_label": 0,
+      "missing_tag": 0,
+      "blocked_word": 0,
+      "svg": 0,
+      "listening": 0
+    },
+    {
+      "subject": "hist",
+      "type": "选择",
+      "questions": 41,
+      "nodes": 25,
+      "points": 123,
+      "bad_node": 0,
+      "bad_label": 0,
+      "missing_tag": 0,
+      "blocked_word": 0,
+      "svg": 0,
+      "listening": 0
+    },
+    {
+      "subject": "math",
+      "type": "填空",
+      "questions": 11,
+      "nodes": 11,
+      "points": 55,
+      "bad_node": 0,
+      "bad_label": 0,
+      "missing_tag": 0,
+      "blocked_word": 0,
+      "svg": 11,
+      "listening": 0
+    },
+    {
+      "subject": "math",
+      "type": "多选",
+      "questions": 11,
+      "nodes": 11,
+      "points": 66,
+      "bad_node": 0,
+      "bad_label": 0,
+      "missing_tag": 0,
+      "blocked_word": 0,
+      "svg": 11,
+      "listening": 0
+    },
+    {
+      "subject": "math",
+      "type": "选择",
+      "questions": 28,
+      "nodes": 28,
+      "points": 140,
+      "bad_node": 0,
+      "bad_label": 0,
+      "missing_tag": 0,
+      "blocked_word": 0,
+      "svg": 28,
+      "listening": 0
+    },
+    {
+      "subject": "politics",
+      "type": "解答",
+      "questions": 10,
+      "nodes": 10,
+      "points": 60,
+      "bad_node": 0,
+      "bad_label": 0,
+      "missing_tag": 0,
+      "blocked_word": 0,
+      "svg": 0,
+      "listening": 0
+    },
+    {
+      "subject": "politics",
+      "type": "选择",
+      "questions": 40,
+      "nodes": 25,
+      "points": 120,
+      "bad_node": 0,
+      "bad_label": 0,
+      "missing_tag": 0,
+      "blocked_word": 0,
+      "svg": 0,
+      "listening": 0
+    }
+  ],
+  "bySubject": [
+    {
+      "subject": "math",
+      "label": "数学",
+      "rows": 50,
+      "nodes": 50
+    },
+    {
+      "subject": "en",
+      "label": "英语",
+      "rows": 50,
+      "nodes": 23
+    },
+    {
+      "subject": "cn",
+      "label": "语文",
+      "rows": 50,
+      "nodes": 37
+    },
+    {
+      "subject": "hist",
+      "label": "历史",
+      "rows": 50,
+      "nodes": 25
+    },
+    {
+      "subject": "politics",
+      "label": "思想政治",
+      "rows": 50,
+      "nodes": 26
+    },
+    {
+      "subject": "geo",
+      "label": "地理",
+      "rows": 50,
+      "nodes": 25
+    }
+  ]
+}

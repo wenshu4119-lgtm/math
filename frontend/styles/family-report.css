@@ -1,0 +1,151 @@
+.family-card {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  color: var(--text-main, #172c31);
+}
+
+.family-report-header,
+.family-subject header,
+.family-day header,
+.family-checkpoint > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+
+.family-report-header p,
+.family-muted {
+  margin: 4px 0 0;
+  color: var(--text-sub, #526168);
+}
+
+.family-lesson-banner {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #eaf3ef;
+  color: #224b42;
+}
+.family-lesson-banner strong { margin-inline-start: 9px; }
+
+.family-block { min-width: 0; }
+.family-block h3 { margin: 0 0 8px; font-size: 1rem; }
+.family-block p { margin: 6px 0; }
+
+.family-subjects,
+.family-days,
+.family-checkpoints {
+  display: grid;
+  gap: 8px;
+}
+.family-subjects { grid-template-columns: repeat(auto-fit, minmax(min(255px, 100%), 1fr)); }
+.family-days { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.family-checkpoints { grid-template-columns: repeat(auto-fit, minmax(min(270px, 100%), 1fr)); }
+
+.family-subject,
+.family-day,
+.family-checkpoint {
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--border-main, #dbe4de);
+  border-radius: 10px;
+  background: var(--surface, #fff);
+}
+.family-subject header,
+.family-day header {
+  font-size: 13px;
+  color: var(--text-sub, #526168);
+}
+.family-subject header strong,
+.family-day header strong { color: var(--text-main, #172c31); }
+
+.family-light-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 11px;
+  margin: 6px 0 4px;
+  font-size: 12px;
+}
+.family-light-counts span { white-space: nowrap; }
+.family-light-counts i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-inline-end: 4px;
+  border-radius: 50%;
+  background: #88929b;
+}
+.family-light-counts i[data-family-light="green"] { background: #16965a; }
+.family-light-counts i[data-family-light="yellow"] { background: #ca8505; }
+.family-light-counts i[data-family-light="red"] { background: #dc384f; }
+.family-light-counts i[data-family-light="unstarted"] { background: #e0e6e7; border: 1px solid #9da9af; }
+
+.family-subject progress {
+  display: block;
+  width: 100%;
+  height: 6px;
+  border: 0;
+  accent-color: #167564;
+}
+
+.family-day > b {
+  display: block;
+  margin-top: 5px;
+  font-size: 1rem;
+  color: #175e50;
+}
+.family-day > span { font-size: 12px; color: var(--text-sub, #526168); }
+
+.family-lessons { margin-top: 0; }
+.family-lessons strong { overflow-wrap: anywhere; }
+.family-adjustments { margin: 5px 0; padding-inline-start: 20px; }
+.family-adjustments li { margin-bottom: 4px; }
+.family-receipt { color: #115e4e; }
+
+.family-ack-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 8px;
+}
+.family-ack-form > input { max-width: min(180px, 100%); }
+.family-ack-form label { display: inline-flex; align-items: center; gap: 6px; }
+
+.family-checkpoint h4 { margin: 0; font-size: 0.96rem; }
+.family-checkpoint > div {
+  margin-top: 7px;
+  padding-top: 7px;
+  border-top: 1px solid var(--border-main, #dbe4de);
+}
+.family-checkpoint > div span { font-size: 13px; }
+
+.parent-portal h1 { margin: 0; }
+.parent-completed summary,
+.parent-confirmations summary { cursor: pointer; }
+.parent-confirmations article {
+  margin-block: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-main, #dbe4de);
+  border-radius: 8px;
+}
+.parent-confirmations h4 { margin: 0 0 6px; }
+.parent-confirmations ul { margin: 6px 0; padding-inline-start: 1.3rem; }
+.parent-confirmations .parent-pending-replan { background: #fff7e8; border-color: #e6c58a; }
+.parent-signature fieldset { display: flex; flex-wrap: wrap; gap: 6px 12px; border: 0; padding: 0; margin: 0; }
+.parent-signature legend { font-size: 0.9rem; font-weight: 700; padding: 0; margin-bottom: 3px; }
+
+@media (max-width: 690px) {
+  .family-days { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .family-day { padding: 6px; }
+}
+
+@media print {
+  #v2PrintSheet .family-block { break-inside: avoid; margin: 12px 0; }
+  #v2PrintSheet .family-subjects { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #v2PrintSheet .family-days { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+}
+

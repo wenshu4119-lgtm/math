@@ -1,0 +1,31 @@
+{
+  "series": "art_hubei_cn_v1",
+  "papers": 10,
+  "questions": 220,
+  "fixedPresets": 250,
+  "categoryCounts": {
+    "名篇名句默写": 78,
+    "文言实词": 93,
+    "文言长句直译": 30,
+    "文学文化常识": 20,
+    "语用阅读": 29
+  },
+  "classicalPassages": 10,
+  "poetryPassages": 10,
+  "essayPrompts": 10,
+  "essaySamples": 20,
+  "translationLines": 108,
+  "simulatedMarks": [
+    150,
+    150,
+    150,
+    150,
+    150,
+    150,
+    150,
+    150,
+    150,
+    150
+  ],
+  "sqliteReplays": 2
+}
