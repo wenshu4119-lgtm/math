@@ -5,29 +5,41 @@
   const esc = value => api().escapeHtml(value ?? '');
   const base = '/api/v1/combat/admin/';
   const names = { cn:'语文',math:'数学',en:'英语',phys:'物理',chem:'化学',bio:'生物',hist:'历史',geo:'地理',politics:'政治' };
+  const maxima = { cn:120,math:120,en:120,phys:70,chem:50,politics:60,hist:60 };
+  const abilityLabels = { fast:'接受较快', regular:'正常', intensive:'极度薄弱' };
 
   function label(plan) { return plan.label || plan.subjectPlan?.label || names[plan.subject] || '全科'; }
   function render(host, board, { onSaved, teacherName } = {}) {
     if (!host || !board?.student || app()?.getSession()?.role !== 'admin') return;
-    const { plans, lessons, student, parentReviews = [] } = board;
+    const { plans: saved, lessons, student, parentReviews = [] } = board;
+    const enrolled = student.enrolledSubjects || [];
+    const stage = student.gradeBand === 'art' ? 'art_culture' : student.stage;
+    const plans = enrolled.length ? enrolled.map(subject => saved.find(plan => plan.subject === subject) || {
+      subject, stage, startScore: null, targetScore: null, maxScore: stage === 'junior' ? maxima[subject] :
+        ['cn','math','en'].includes(subject) ? 150 : 100
+    }) : saved;
     if (!plans.length) {
       host.innerHTML = '<p class="workbench-empty">该学员尚未保存分科目标，建档定级后可审核目标与排课。</p>';
       return;
     }
     const sum = field => plans.reduce((total,plan) => total + (Number(plan[field]) || 0),0);
-    const total = plans.length > 1 && student.sceneMode !== 'weekend_burst' ? {
-      subject:'total', label:'全科总目标', stage:plans[0].stage, startScore:sum('startScore'), targetScore:sum('targetScore'),
+    const total = plans.length > 1 && (enrolled.length || student.sceneMode !== 'weekend_burst') ? {
+      subject:'total', label:enrolled.length ? '已报名科目组合' : '全科总目标', stage:plans[0].stage, startScore:sum('startScore'), targetScore:sum('targetScore'),
       maxScore:sum('maxScore'), examDate:plans.map(plan=>plan.examDate).sort().at(-1), learningAbility:plans[0].learningAbility
     } : null;
     const scopes = new Map([...(total ? [total] : []),...plans].map(plan=>[plan.subject,plan]));
-    const flagged = plans.filter(plan => plan.lagStatus === 'warning' || plan.progress?.needsAttention);
+    const flagged = saved.filter(plan => scopes.has(plan.subject) && (plan.lagStatus === 'warning' || plan.progress?.needsAttention));
     host.innerHTML = `<section class="v2-card role-admin-review">
       <h3 class="v2-card-title">目标计划审核</h3>
       <p>测算后确认才会更新该学员的计划。已归档成绩和已上课记录可继续查阅。</p>
       <form class="v2-filter-row" data-adm-target-form>
         <label>规划范围 <select name="scope" class="v2-select">${[...scopes].map(([key,plan])=>`<option value="${esc(key)}">${esc(label(plan))}</option>`).join('')}</select></label>
+        <label data-adm-own-start>起步分 <input name="start" class="v2-input" type="number" min="0" step="1" required></label>
         <label>目标分 <input name="target" class="v2-input" type="number" min="1" step="1" required></label>
         <label>考试截止日 <input name="examDate" type="date" class="v2-input" required></label>
+        <label>学员接受能力 <select name="ability" class="v2-select">${Object.entries(abilityLabels).map(([key, value]) =>
+          `<option value="${key}">${value}</option>`).join('')}</select></label>
+        <div data-adm-enrolled-scores></div>
         <button class="v2-btn v2-btn-primary">测算调整方案</button>
       </form><div data-adm-target-result></div>
       ${flagged.length ? `<h4>进度滞后与家长意见</h4><ul class="role-plan-reviews">${flagged.map(plan => {
@@ -43,32 +55,52 @@
     </section>`;
     const form = host.querySelector('[data-adm-target-form]');
     const result = host.querySelector('[data-adm-target-result]');
+    const enrolledScores = form.querySelector('[data-adm-enrolled-scores]');
     const submit = form.querySelector('button');
+    let editRevision = 0;
     async function send(action, plan) {
       return api().requestJson(`${base}plan-manage`,{method:'POST',timeoutMs:65000,body:{studentId:student.studentId,action,plan}});
     }
     function setScope() {
+      editRevision++;
       const plan = scopes.get(form.elements.scope.value);
-      form.elements.target.value = plan.targetScore;
-      form.elements.target.min = Math.round(plan.startScore)+1;
+      const grouped = enrolled.length > 1 && plan.subject === 'total';
+      form.elements.start.closest('label').hidden = form.elements.start.disabled = grouped || plan.subject === 'total';
+      form.elements.start.value = plan.startScore ?? '';
+      form.elements.start.max = plan.maxScore;
+      form.elements.target.closest('label').hidden = form.elements.target.disabled = grouped;
+      form.elements.target.value = plan.targetScore ?? '';
       form.elements.target.max = plan.maxScore;
       form.elements.examDate.value = plan.examDate || '';
+      form.elements.ability.value = plan.learningAbility || 'regular';
+      enrolledScores.innerHTML = grouped ? `<p>报名学科满分 ${plan.maxScore} 分</p>` + plans.map(lane => `<div data-adm-score-lane="${esc(lane.subject)}" class="dyn-fields">
+        <label>${esc(names[lane.subject])}起步分 <input data-lane-start type="number" class="v2-input" min="0" max="${lane.maxScore}" step="1" required value="${esc(lane.startScore ?? '')}"></label>
+        <label>${esc(names[lane.subject])}目标分 <input data-lane-target type="number" class="v2-input" min="0" max="${lane.maxScore}" step="1" required value="${esc(lane.targetScore ?? '')}"></label></div>`).join('') : '';
       result.replaceChildren();
     }
     form.elements.scope.onchange = setScope;
-    form.oninput = () => result.replaceChildren();
+    form.oninput = () => { editRevision++; result.replaceChildren(); };
     setScope();
     form.onsubmit = async event => {
       event.preventDefault();
       if (submit.disabled) return;
       const plan = scopes.get(form.elements.scope.value);
-      const startScore = Math.round(plan.startScore);
-      const targetScore = Math.round(Number(form.elements.target.value));
+      const inputs = [...enrolledScores.querySelectorAll('[data-adm-score-lane]')].map(row => ({ subjectKey: row.dataset.admScoreLane,
+        startScore: row.querySelector('[data-lane-start]').valueAsNumber, targetScore: row.querySelector('[data-lane-target]').valueAsNumber }));
+      const startScore = inputs.length ? inputs.reduce((total,row)=>total+row.startScore,0)
+        : plan.subject === 'total' ? Math.round(plan.startScore) : form.elements.start.valueAsNumber;
+      const targetScore = inputs.length ? inputs.reduce((total,row)=>total+row.targetScore,0) : form.elements.target.valueAsNumber;
       const examDate = form.elements.examDate.value;
-      const learningAbility = plan.learningAbility || 'regular';
+      const learningAbility = form.elements.ability.value;
+      const requestedRevision = editRevision;
+      if (!Number.isFinite(startScore) || !Number.isFinite(targetScore) || targetScore <= startScore) {
+        result.textContent = '请填写起步分与更高的目标分。';
+        return;
+      }
       const input = plan.subject === 'total' ? {
         stage: plan.stage, subject: plan.subject, startScore, targetScore, examDate, learningAbility,
-        subjects: plans.map(row => ({ subjectKey: row.subject, startScore: row.startScore }))
+        ...(inputs.length ? { scope:'enrolled_subjects' } : {}),
+        subjects: inputs.length ? inputs : plans.map(row => ({ subjectKey: row.subject, startScore: row.startScore }))
       } : {
         stage: plan.stage, scope: 'single_subject', target_subject: plan.subject, current_score: startScore,
         target_score: targetScore, exam_date: examDate, ability_level: learningAbility,
@@ -79,7 +111,7 @@
       try {
         const data = await send('preview',input);
         if (!host.isConnected) return;
-        if (Number(form.elements.target.value) !== targetScore || form.elements.examDate.value !== examDate || form.elements.scope.value !== plan.subject) return;
+        if (requestedRevision !== editRevision) return;
         const candidate = data.preview;
         const delivery = candidate.delivery;
         const effort = delivery ? ` · 总需 ${delivery.requiredMinutes} 分钟 · 每日净学习 ${delivery.requiredDailyMinutes ?? '—'} 分钟 · ${delivery.lessonCount} 节 × 2 小时面授` : '';

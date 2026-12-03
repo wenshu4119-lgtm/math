@@ -16,37 +16,57 @@
     `<label>${label}<input name="${name}" class="v2-input" type="password" minlength="10" maxlength="128" autocomplete="new-password" required></label>`;
   const bands = { junior: '中考冲刺', senior: '高中冲刺', art: '艺考文化课', all: '全部学段' };
   const scopes = { free: '免费体验', single_subject: '单科学习', all_subjects: '学段全科', full_sprint: '全脱产 / 冲刺' };
-  const juniorSubjects = ['cn', 'math', 'en', 'phys', 'chem'];
-  const artSubjects = ['cn', 'math', 'en', 'hist', 'geo', 'politics'];
+  const picker = () => window.MingshiEnrolledSubjects;
   const membership = (path = '', body) => api().requestJson('/api/v1/membership/admin' + path,
     body ? { method: 'POST', body } : {});
   const planCode = plan => plan.planCode || plan.planId;
   const paidPlans = plans => plans.filter(plan => plan.scopeType !== 'free' && plan.active);
   const planOptions = plans => plans.map(plan => `<option value="${esc(planCode(plan))}">${esc(plan.title)}</option>`).join('');
-  const subjectOption = (key, label) => `<option value="${esc(key)}">${esc(label)}</option>`;
   const formatDate = value => String(value || '').slice(0, 10);
+
+  function subjectFields() {
+    return `<label data-admin-form-conditional hidden>授权学段<select class="v2-select" name="allowedBand">
+      <option value="">按学员档案或套餐范围</option>${options({ senior: bands.senior, junior: bands.junior, art: bands.art })}</select></label>
+      <label data-admin-form-conditional hidden>授权方式<select class="v2-select" name="subjectMode"></select></label>
+      ${picker().markup('senior', ['math'], 'hidden')}`;
+  }
+
+  function membershipFormFields(form) {
+    const data = new FormData(form);
+    const { subjectMode, ...fields } = Object.fromEntries(data);
+    return { ...fields, ...(subjectMode === 'fixed' ? { allowed_subjects: data.getAll('allowed_subjects') }
+      : subjectMode === 'selectable' ? { allowedSubject: 'selectable' } : {}) };
+  }
 
   function bindPlanSelector(form, plans, { selectable = false, band = '' } = {}) {
     const select = form.elements.planCode;
     const days = form.elements.durationDays;
-    const subject = form.elements.allowedSubject;
+    const bandSelect = form.elements.allowedBand;
+    const mode = form.elements.subjectMode;
+    const fieldset = form.querySelector('[data-enrolled-picker]');
+    picker().bind(form);
+    function updateChoices() {
+      const selected = plans.find(plan => planCode(plan) === select.value);
+      const stage = selected?.trackBand === 'all' ? band || bandSelect.value : selected?.trackBand;
+      fieldset.querySelector('[data-enrolled-options]').innerHTML = picker().choices(stage, ['math']);
+      fieldset.hidden = fieldset.disabled = mode.value !== 'fixed' || mode.disabled;
+    }
     function update() {
       const selected = plans.find(plan => planCode(plan) === select.value);
       if (days) {
         days.placeholder = selected?.defaultDays || '';
         days.closest('label').hidden = days.disabled = selected?.scopeType === 'free';
       }
-      const single = selected?.scopeType === 'single_subject';
-      subject.closest('label').hidden = !single;
-      subject.disabled = !single;
-      subject.required = single;
-      if (!single) return;
-      const selectedBand = selected.trackBand === 'all' ? band : selected.trackBand;
-      const keys = selectedBand === 'junior' ? juniorSubjects : selectedBand === 'art' ? artSubjects : Object.keys(subjects);
-      subject.innerHTML = (selectable ? subjectOption('selectable', '由学员核销时自选 1 科') : '<option value="">请选择学科</option>') +
-        keys.map(key => subjectOption(key, subjects[key])).join('');
+      const paid = Boolean(selected && selected.scopeType !== 'free');
+      bandSelect.closest('label').hidden = bandSelect.disabled = !paid || Boolean(band) || selected.trackBand !== 'all';
+      mode.closest('label').hidden = mode.disabled = !paid;
+      mode.innerHTML = options({ ...(selected?.scopeType === 'single_subject' ? {} : { all: '按套餐范围开通' }),
+        ...(selectable ? { selectable: '由学员核销时自选' } : {}), fixed: '指定报名学科' });
+      updateChoices();
     }
     select.addEventListener('change', update);
+    bandSelect.addEventListener('change', updateChoices);
+    mode.addEventListener('change', updateChoices);
     update();
   }
 
@@ -89,7 +109,7 @@
         <td><button type="button" class="v2-btn v2-btn-sm" data-edit-membership-plan="${esc(planCode(plan))}">编辑</button></td></tr>`).join('')}</tbody></table></div>
       <h2>会员激活码</h2>${available.length ? `<form class="v2-filter-row" data-create-membership-code>
         <label>等级<select class="v2-select" name="planCode">${planOptions(available)}</select></label>
-        <label data-admin-form-conditional hidden>目标学科<select class="v2-select" name="allowedSubject"></select></label>
+        ${subjectFields()}
         <label data-admin-form-conditional>有效天数<input class="v2-input" type="number" name="durationDays" min="1" max="1095" aria-label="有效天数，留空使用套餐默认值"></label>
         <label>数量<input class="v2-input" type="number" name="count" min="1" max="10" value="1" required></label>
         <label>指定学员账号（选填）<input class="v2-input" name="loginName" maxlength="48"></label>
@@ -97,7 +117,9 @@
       <p role="status" class="membership-feedback" data-membership-notice>${esc(notice)}</p>
       ${codes.length ? `<label>本次生成的激活码<textarea readonly class="v2-input" rows="${Math.min(codes.length, 5)}">${esc(codes.join('\n'))}</textarea></label>` : ''}
       <ul class="membership-admin-list">${(data.codes || []).map(code => `<li><div><strong>尾号 ${esc(code.code_suffix)}</strong><small>
-        ${[labels.get(code.plan_code || code.plan_id), code.allowed_subject === 'selectable' ? '核销时自选' : subjects[code.allowed_subject], codeStatus(code), code.redeemed_login || code.assigned_login].filter(Boolean).map(esc).join(' · ')}</small></div>
+        ${[labels.get(code.plan_code || code.plan_id), code.allowed_subject === 'selectable' ? '核销时自选'
+          : (code.allowed_subjects?.length ? code.allowed_subjects.map(key => subjects[key] || key).join('、') : subjects[code.allowed_subject]),
+          codeStatus(code), code.redeemed_login || code.assigned_login].filter(Boolean).map(esc).join(' · ')}</small></div>
         ${codeStatus(code) === '待兑换' ? `<button class="v2-btn v2-btn-sm" type="button" data-revoke-membership-code="${esc(code.code_id)}">作废</button>` : ''}</li>`).join('') || '<li>暂无激活码。</li>'}</ul>
       <h2>待办理提醒与订单</h2><ul class="membership-admin-list">${(data.requests || []).map(order => `<li><div><strong>${esc(order.display_name)} · ${esc(order.login_name)}</strong><small>
         ${[labels.get(order.plan_code || order.plan_id), order.channel === 'online' ? '扫码支付' : '线下办理', openingStatus[order.status], formatDate(order.created_at)].filter(Boolean).map(esc).join(' · ')}</small></div>
@@ -136,8 +158,8 @@
       bindPlanSelector(form, available, { selectable: true });
       form.onsubmit = event => {
         event.preventDefault();
-        const fields = Object.fromEntries(new FormData(form));
-        void perform(form.querySelector('button'), '/codes', { ...fields, count: Number(fields.count),
+        const fields = membershipFormFields(form);
+        void perform(form.querySelector('[type=submit]'), '/codes', { ...fields, count: Number(fields.count),
           durationDays: fields.durationDays ? Number(fields.durationDays) : undefined }, '激活码已生成。');
       };
     }
@@ -169,7 +191,7 @@
         <button type="button" class="v2-btn v2-btn-sm" data-revoke-subscription="${esc(subscription.subscriptionId)}">撤销</button></li>`).join('') || '<li>当前为免费体验。</li>'}</ul>
       ${available.length ? `<form class="v2-filter-row" data-grant-membership>
         <label>会员等级<select class="v2-select" name="planCode">${planOptions(available)}</select></label>
-        <label data-admin-form-conditional hidden>目标学科<select class="v2-select" name="allowedSubject"></select></label>
+        ${subjectFields()}
         <label data-admin-form-conditional>有效天数<input class="v2-input" name="durationDays" type="number" min="1" max="1095" aria-label="有效天数，留空使用套餐默认值"></label>
         ${subscriptions.length ? `<label>办理方式<select class="v2-select" name="replacesSubscriptionId"><option value="">叠加开通</option>${subscriptions.map(subscription =>
           `<option value="${esc(subscription.subscriptionId)}">调整 ${esc(subscription.title)}${subscription.allowedSubject ? ' · ' + esc(subjects[subscription.allowedSubject] || subscription.allowedSubject) : ''}</option>`).join('')}</select></label>` : ''}
@@ -186,11 +208,11 @@
     }
     const form = root.querySelector('[data-grant-membership]');
     if (form) {
-      bindPlanSelector(form, available, { band: student.gradeBand });
+      bindPlanSelector(form, available, { band: student.gradeBand || (student.stage === 'art_culture' ? 'art' : student.stage) });
       form.onsubmit = event => {
         event.preventDefault();
-        const fields = Object.fromEntries(new FormData(form));
-        void save(form.querySelector('button'), { ...fields, durationDays: fields.durationDays ? Number(fields.durationDays) : undefined }, '会员权益已保存。');
+        const fields = membershipFormFields(form);
+        void save(form.querySelector('[type=submit]'), { ...fields, durationDays: fields.durationDays ? Number(fields.durationDays) : undefined }, '会员权益已保存。');
       };
     }
     for (const button of root.querySelectorAll('[data-revoke-subscription]')) {
@@ -233,22 +255,21 @@
       ${enrollmentAccountFields('student', '学员')}
       <label>学段<select class="v2-select" name="gradeBand"><option value="senior">高中</option><option value="junior">初中</option><option value="art">艺考文化课</option></select></label>
       <label>教学类别<select class="v2-select" name="userScene"></select></label>
-      <label data-admin-form-conditional hidden>初始学科<select class="v2-select" name="subjectKey"></select></label>
+      ${picker().markup('senior')}
       <label><input type="checkbox" name="withParent"> 同时新增并绑定家长账号</label>
       <fieldset class="account-form" data-enrollment-parent hidden disabled><legend>家长资料</legend>${enrollmentAccountFields('parent', '家长')}</fieldset>
       <button type="submit" class="v2-btn v2-btn-primary">创建并进入定级</button><p role="status" data-enrollment-result></p>
     </form></section>`;
     const form = root.querySelector('form');
-    const { gradeBand, userScene, subjectKey, withParent } = form.elements;
+    const { gradeBand, userScene, withParent } = form.elements;
+    picker().bind(form);
     const parentFields = root.querySelector('[data-enrollment-parent]');
-    const button = form.querySelector('button');
+    const button = form.querySelector('[type=submit]');
     const status = form.querySelector('[data-enrollment-result]');
     function updateSubject() {
-      const visible = userScene.value.endsWith('_burst');
-      subjectKey.closest('label').hidden = !visible;
-      subjectKey.disabled = !visible;
-      if (visible) subjectKey.innerHTML = (gradeBand.value === 'junior' ? juniorSubjects : Object.keys(subjects))
-        .map(key => `<option value="${key}"${key === 'math' ? ' selected' : ''}>${esc(subjects[key])}</option>`).join('');
+      const selected = new FormData(form).getAll('allowed_subjects');
+      form.querySelector('[data-enrolled-options]').innerHTML = picker().choices(gradeBand.value,
+        selected.length ? selected : userScene.value.endsWith('_burst') ? ['math'] : []);
     }
     function updatePlacement() {
       userScene.innerHTML = options({ online_member: '自主提分检测', ...placement[gradeBand.value] });
@@ -261,13 +282,14 @@
     form.onsubmit = async event => {
       event.preventDefault();
       if (button.disabled) return;
-      const fields = Object.fromEntries(new FormData(form));
+      const data = new FormData(form);
+      const fields = Object.fromEntries(data);
       const account = prefix => ({ displayName: fields[prefix + 'DisplayName'], username: fields[prefix + 'Username'],
         phone: fields[prefix + 'Phone'], password: fields[prefix + 'Password'] });
       button.disabled = true;
       try {
         const result = await post('accounts/enroll', { gradeBand: fields.gradeBand, userScene: fields.userScene,
-          subjectKeys: fields.subjectKey ? [fields.subjectKey] : [], student: account('student'),
+          subjectKeys: data.getAll('allowed_subjects'), student: account('student'),
           ...(fields.withParent ? { parent: account('parent') } : {}) });
         if (!root.isConnected) return;
         root.textContent = '';

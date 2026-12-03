@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import worker from '../paper-worker.mjs';
+import { bootstrapAdminAccount } from '../unified-account-store.mjs';
 
 const origin = 'https://mrxu.uk';
 const membership = '/api/v1/membership';
@@ -224,4 +225,94 @@ test('线下办理经教务确认，在线回调须匹配金额、签名和订�
   const subscriptions = db.prepare('SELECT * FROM user_subscriptions ORDER BY expires_at').all();
   assert.deepEqual(subscriptions.map(row => row.source), ['offline', 'online']);
   assert.equal(new Date(subscriptions[1].expires_at) - new Date(subscriptions[0].expires_at), 120 * 86_400_000);
+});
+
+test('多科激活码固定和自选均记录逐科订阅，老式未限科全科码保持全科', async () => {
+  const { db, request } = setup();
+  async function student(username) {
+    const result = await request('/api/auth/register', {
+      body: { role: 'student', username, displayName: '高中权益测试', password: 'membership-fixture-password', gradeBand: 'senior' }
+    });
+    assert.equal(result.status, 201, JSON.stringify(result.data));
+    return { Cookie: result.cookie };
+  }
+  const mint = body => request(membership + '/admin/codes', { code: adminCode, body });
+  const chosen = ['mathematics', 'english', 'physics'];
+  const account = await student('fixed-subjects');
+  const fixed = await mint({ planCode: 'senior_single', allowed_subjects: chosen });
+  assert.equal(fixed.status, 201, JSON.stringify(fixed.data));
+  const [code] = fixed.data.codes;
+  assert.equal((await request(membership + '/redeem', { headers: account, body: {
+    code, allowed_subjects: ['math','en','phys','chem']
+  }})).data.error, 'activation_subject_fixed');
+  const grants = await request(membership + '/redeem', { headers: account, body: { code } });
+  assert.equal(grants.status, 200, JSON.stringify(grants.data));
+  assert.deepEqual(grants.data.subscriptions.map(item => item.allowedSubject).sort(), ['en','math','phys']);
+  assert.equal((await request(membership + '/redeem', { headers: account, body: { code } })).data.subscriptions.length, 3);
+  assert.equal(db.prepare("SELECT count(*) AS n FROM user_subscriptions WHERE scope_type='single_subject'").get().n, 3);
+  const denied = await request('/api/qbank/question?stage=senior&subjectKey=chem&analysis=1&qId=fixture', { headers: account });
+  assert.equal(denied.status, 403, JSON.stringify(denied.data));
+  assert.match(denied.data.error, /membership_subject/);
+  const ledger = await request(membership + '/admin', { code: adminCode });
+  assert.ok(ledger.data.codes.some(value => JSON.stringify(value.allowed_subjects) === '["math","en","phys"]'));
+
+  const second = await student('selectable-subjects');
+  const selectable = await mint({ planCode: 'sprint_vip', allowed_band: 'senior', allowedSubject: 'selectable' });
+  const code2 = selectable.data.codes[0];
+  const prompt = await request(membership + '/redeem', { headers: second, body: { code: code2 } });
+  assert.equal(prompt.status, 409, JSON.stringify(prompt.data));
+  assert.equal(prompt.data.multiple, true);
+  const badChoice = await request(membership + '/redeem', { headers: second, body: {
+    code: code2, allowed_subjects: ['math', 'mathematics', 'en']
+  }});
+  assert.equal(badChoice.status, 400, JSON.stringify(badChoice.data));
+  const finiteSprint = await request(membership + '/redeem', { headers: second, body: {
+    code: code2, allowed_subjects: chosen
+  }});
+  assert.equal(finiteSprint.status, 200, JSON.stringify(finiteSprint.data));
+  assert.deepEqual(finiteSprint.data.subscriptions.map(item => item.allowedSubject).sort(), ['en','math','phys']);
+  assert.ok(finiteSprint.data.subscriptions.every(item => item.scopeType === 'full_sprint'));
+  const finiteDenied = await request('/api/qbank/question?stage=senior&subjectKey=chem&analysis=1&qId=fixture', { headers: second });
+  assert.equal(finiteDenied.status, 403, JSON.stringify(finiteDenied.data));
+  assert.match(finiteDenied.data.error, /membership_subject/);
+  const unrestrictedCode = await mint({ planCode: 'all_subject_term' });
+  const third = await student('legacy-unrestricted');
+  const broad = await request(membership + '/redeem', { headers: third, body: { code: unrestrictedCode.data.codes[0] } });
+  assert.equal(broad.status, 200, JSON.stringify(broad.data));
+  assert.deepEqual(broad.data.subscriptions.map(item => item.allowedSubject), [null]);
+});
+
+test('全程套卡也可按七门科目直开，初始规划、作答门禁与追加共用逐科授权', async () => {
+  const { db, env, request } = setup();
+  await bootstrapAdminAccount(env.DB, { username: 'direct-admin', password: 'member-test-admin-strong' });
+  const administrator = await request('/api/auth/login', {
+    body: { username: 'direct-admin', password: 'member-test-admin-strong' }
+  });
+  const headers = { Cookie: administrator.cookie };
+  const initialSubjects = ['cn', 'math', 'english', 'physics', 'chemistry', 'biology', 'history'];
+  const creation = await request('/api/admin/students/direct-grant', { headers, body: {
+    student_name: '多科直开测试', username: 'seven-subjects', password: 'member-test-seven-strong',
+    band: 'senior', study_mode: 'senior_full', plan_code: 'sprint_vip', valid_days: 35,
+    allowed_subjects: initialSubjects, current_score: 345, target_score: 475
+  } });
+  assert.equal(creation.status, 200, JSON.stringify(creation.data));
+  const { student } = creation.data;
+  assert.deepEqual(student.allowedSubjects, ['cn','math','en','phys','chem','bio','hist']);
+  assert.equal(student.subscriptions.length, 7);
+  assert.ok(student.subscriptions.every(g => g.scopeType === 'full_sprint' && g.allowedSubject));
+  assert.equal(db.prepare('SELECT count(*) AS count FROM user_subject_plans WHERE user_id=?').get(student.studentId).count, 7);
+  const learner = await request('/api/auth/login', {
+    body: { username: 'seven-subjects', password: 'member-test-seven-strong' }
+  });
+  assert.equal(learner.status, 200, JSON.stringify(learner.data));
+  assert.deepEqual(learner.data.enrolledSubjects, ['cn','math','en','phys','chem','bio','hist']);
+  const denied = await request('/api/qbank/question?stage=senior&subjectKey=geo&analysis=1&qId=fixture', { headers: { Cookie: learner.cookie } });
+  assert.equal(denied.status, 403, JSON.stringify(denied.data));
+  assert.match(denied.data.error, /membership_subject/);
+  const added = await request('/api/admin/students/' + student.accountId + '/append-grant', { headers, body: {
+    plan_code: 'sprint_vip', allowed_subjects: ['geography','politics'], valid_days: 15
+  } });
+  assert.equal(added.status, 200, JSON.stringify(added.data));
+  assert.equal(added.data.student.subscriptions.length, 9);
+  assert.equal(JSON.parse(db.prepare('SELECT subject_keys_json FROM users WHERE id=?').get(student.accountId).subject_keys_json).length, 9);
 });

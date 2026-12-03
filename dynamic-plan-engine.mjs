@@ -64,9 +64,6 @@ function selectedSubjects(input, stage, subject) {
   const scores = input.subjectScores && typeof input.subjectScores === 'object' ? input.subjectScores : {};
   const defaults = stage === 'junior' ? Object.keys(JUNIOR_MAX) : CORE_SUBJECTS;
   const source = subject === 'all' ? (given.length ? given : defaults) : [given.find(value => subjectKeyOf(value) === subject) || subject];
-  if (subject === 'all' && stage !== 'junior' && source.length > 6) {
-    planError('dynamic_combo_too_large', '高中总分计划最多同时包含六门学科。');
-  }
   const seen = new Set();
   return source.map(value => {
     const subjectKey = subjectKeyOf(value);

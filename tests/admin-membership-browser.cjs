@@ -59,8 +59,8 @@ async function main() {
             parentUsername: body.parent?.username
           };
           if (path === admin + '/grant') {
-            subscriptions.push({ subscriptionId: 'new-subscription', title: '高中单科爆破卡', allowedBand: 'senior',
-              allowedSubject: body.allowedSubject, expiresAt: '2027-03-03' });
+            subscriptions.push(...body.allowed_subjects.map(subject => ({ subscriptionId: `new-${subject}`, title: '高中单科爆破卡',
+              allowedBand: 'senior', allowedSubject: subject, expiresAt: '2027-03-03' })));
             return { subscriptions };
           }
           throw new Error('Unexpected endpoint: ' + path);
@@ -69,6 +69,7 @@ async function main() {
       window.MingshiV2Store = { getState: () => ({}) };
       window.WYJMotion = { openDrawer: node => node.showModal(), closeDrawer: node => node.close() };
     });
+    await page.addScriptTag({ path: 'frontend/components/enrolled-subject-picker.js' });
     await page.addScriptTag({ path: 'frontend/modules/module-admin-accounts.js' });
     await page.addScriptTag({ path: 'frontend/modules/module-admin-direct-grant.js' });
     await page.addScriptTag({ path: 'frontend/modules/module-admin.js' });
@@ -89,8 +90,13 @@ async function main() {
     assert.equal(await codeForm.locator('[name=planCode]').inputValue(), 'free');
     assert.equal(await codeForm.locator('[name=durationDays]').isVisible(), false);
     await codeForm.locator('[name=planCode]').selectOption('senior_single');
-    assert.equal(await codeForm.locator('[name=allowedSubject]').inputValue(), 'selectable');
-    await codeForm.locator('[name=allowedSubject]').selectOption('math');
+    assert.equal(await codeForm.locator('[name=subjectMode]').inputValue(), 'selectable');
+    await codeForm.locator('[name=subjectMode]').selectOption('fixed');
+    await codeForm.getByRole('button', { name: '全选当前学段' }).click();
+    assert.equal(await codeForm.locator('[name=allowed_subjects]:checked').count(), 9);
+    await codeForm.getByRole('button', { name: '清空' }).click();
+    assert.equal(await codeForm.locator('[name=allowed_subjects]:checked').count(), 0);
+    for (const key of ['math','en','phys']) await codeForm.locator(`[name=allowed_subjects][value=${key}]`).check();
     await codeForm.getByRole('button', { name: '生成激活码' }).click();
     assert.equal(await page.locator('textarea[readonly]').inputValue(), 'KDXD-AAAA-BBBB-CCCC-DDDD-EEEE-FFFF');
 
@@ -110,17 +116,17 @@ async function main() {
     await drawer.getByRole('button', { name: '创建并进入定级' }).click();
     const grant = drawer.locator('[data-grant-membership]');
     await grant.locator('[name=planCode]').selectOption('senior_single');
-    await grant.locator('[name=allowedSubject]').selectOption('math');
+    for (const key of ['math','en','phys']) await grant.locator(`[name=allowed_subjects][value=${key}]`).check();
     await grant.getByRole('button', { name: '保存会员权益' }).click();
     await drawer.getByText('会员权益已保存。').waitFor();
 
     const [plan, code, enrollment, assignment] = await page.evaluate(() => window.adminWrites.map(entry => entry.body));
     assert.equal(plan.planCode, 'math_hotspot');
-    assert.equal(code.allowedSubject, 'math');
+    assert.deepEqual(code.allowed_subjects, ['math','en','phys']);
     assert.deepEqual(enrollment.subjectKeys, ['math']);
     assert.equal(enrollment.parent.username, 'parent-local');
     assert.equal(assignment.studentId, 'new-student');
-    assert.equal(assignment.allowedSubject, 'math');
+    assert.deepEqual(assignment.allowed_subjects, ['math','en','phys']);
     await page.keyboard.press('Escape');
     await page.locator('[data-adm-tab=direct]').click();
     const direct = page.locator('[data-direct-create]');
@@ -129,23 +135,24 @@ async function main() {
     await direct.locator('[name=password]').fill('Local-pass-2026!');
     await direct.locator('[name=current_score]').fill('45');
     await direct.locator('[name=target_score]').fill('90');
+    for (const key of ['en','phys']) await direct.locator(`[name=allowed_subjects][value=${key}]`).check();
     await direct.locator('[name=teacher_id]').selectOption('math-teacher');
     await direct.getByRole('button', { name: '确认建档并立即生效授权' }).click();
     await page.locator('[data-copy-direct]').click();
-    assert.match(await page.evaluate(() => window.copiedDirectCredential), /direct-learner[\s\S]*Local-pass-2026![\s\S]*高中单科爆破卡 · 数学/);
+    assert.match(await page.evaluate(() => window.copiedDirectCredential), /direct-learner[\s\S]*Local-pass-2026![\s\S]*高中单科爆破卡 · 数学、英语、物理/);
     await page.locator('[data-direct-extend=direct-account]').click();
     const editor = page.locator('[data-direct-editor]');
-    await editor.locator('[name=allowed_subjects]').selectOption('phys');
+    await editor.locator('[name=allowed_subjects][value=chem]').check();
     await editor.getByRole('button', { name: '保存授权' }).click();
-    await page.locator('[data-direct-rows]').getByText('数学、物理').waitFor();
+    await page.locator('[data-direct-rows]').getByText('数学、英语、物理、化学').waitFor();
     await page.locator('[data-direct-password=direct-account]').click();
     await editor.locator('[name=password]').fill('New-local-2026!');
     await editor.getByRole('button', { name: '重置密码' }).click();
     await page.locator('[data-direct-credential]').getByText('New-local-2026!').waitFor();
     const [, , , , directGrant, appendGrant, reset] = await page.evaluate(() => window.adminWrites.map(entry => entry.body));
-    assert.deepEqual(directGrant.allowed_subjects, ['math']);
+    assert.deepEqual(directGrant.allowed_subjects, ['math','en','phys']);
     assert.equal(directGrant.teacher_id, 'math-teacher');
-    assert.deepEqual(appendGrant.allowed_subjects, ['phys']);
+    assert.deepEqual(appendGrant.allowed_subjects, ['chem']);
     assert.equal(reset.accountId, 'direct-account');
     assert.deepEqual(errors, []);
     console.log('Admin membership browser checks passed.');

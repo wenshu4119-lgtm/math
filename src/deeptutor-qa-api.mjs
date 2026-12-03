@@ -15,7 +15,6 @@ const VISION_PATHS = new Set(['/api/v1/vision/ocr', `${PREFIX}/ocr`]);
 const SESSION_DETAIL = /^\/api\/v1\/deeptutor\/session\/([A-Za-z0-9_-]{8,96})(\/export)?$/;
 const SAFE_ID = /^[A-Za-z0-9_:-]{1,128}$/;
 const SAFE_SESSION = /^[A-Za-z0-9_-]{8,96}$/;
-const JUNIOR_SUBJECTS = new Set(['cn', 'math', 'en', 'phys', 'chem']);
 const LISTENING = /听\s*力|听说考试|听录音|听对话|听下面|英语听说|口语考试|\blistening\s+(?:test|comprehension|practice|exercise|section)\b|\blisten\s+to\s+(?:the|an?)\s+(?:following\s+)?(?:recording|dialogue|conversation|audio)\b/i;
 const BRAND_TERMS = /\u8bb8\u8001\u5e08|\u517c\u804c/g;
 const TITLE_NUMBERS = '①②③④';
@@ -171,17 +170,17 @@ async function resolveNode(db, nodeId) {
     chapterId: chapterId || row.parent_id || nodeId, chapterTitle: row.parent_title || row.title };
 }
 
-function subjectScope(account, stage, subjectKey, nodeId) {
+function subjectScope(account, stage, subjectKey, nodeId, membershipScoped = false) {
   if (stage === 'senior' && account.lockedStage === 'art_culture' &&
       !['cn', 'math', 'en', 'hist', 'politics', 'geo'].includes(subjectKey)) {
     fail(403, 'subject_not_bound', '请选择当前学员类别支持的科目。');
   }
-  return enforceSceneScope(account, stage, subjectKey, { bridge: true, oneSubject: true, nodeId: nodeId || undefined });
+  const scopedAccount = membershipScoped && account.sceneMode === 'weekend_burst' ? { ...account, sceneMode: 'online_member' } : account;
+  return enforceSceneScope(scopedAccount, stage, subjectKey, { bridge: true, oneSubject: true, nodeId: nodeId || undefined });
 }
 
 function validateQaSubject(stage, subjectKey) {
-  if (!['senior', 'junior'].includes(stage) || !SUBJECT_ORDER[stage].some(item => item.key === subjectKey) ||
-      (stage === 'junior' && !JUNIOR_SUBJECTS.has(subjectKey))) {
+  if (!['senior', 'junior'].includes(stage) || !SUBJECT_ORDER[stage].some(item => item.key === subjectKey)) {
     fail(400, 'invalid_subject', '请选择当前学段支持的科目。');
   }
 }
@@ -564,7 +563,7 @@ async function prepareAsk(env, identity, body, signal, checkScope) {
   if (subjectKey === 'en' && isListeningContent(`${node?.title || ''} ${node?.chapterTitle || ''} ${questionText}`)) {
     fail(403, 'english_scope', '英语答疑支持阅读、语法、词汇和写作等笔试题型。');
   }
-  const scope = subjectScope(account, stage, subjectKey, nodeId);
+  const scope = subjectScope(account, stage, subjectKey, nodeId, Boolean(checkScope));
   if (env.PAPER_AI_ENABLED !== 'true' || !env.AI?.run) fail(503, 'ai_unavailable', '答疑服务暂未启用。');
   await limitQa(env, identity);
   let photoRecognition;
@@ -662,7 +661,7 @@ async function gradePractice(db, identity, body, checkScope) {
     fail(400, 'invalid_answer', '请选择题目提供的有效选项。');
   }
   const account = await loadSceneAccount(db, identity.studentId);
-  const scope = subjectScope(account, session.stage, session.subject_key, original.practice.nodeId);
+  const scope = subjectScope(account, session.stage, session.subject_key, original.practice.nodeId, Boolean(checkScope));
   if (original.practiceResult && (!original.practiceResult.correct || original.practiceResult.progressUpdated)) {
     return { ok: true, session: sessionView(session), practiceResult: original.practiceResult };
   }
@@ -764,7 +763,7 @@ async function recognizeQaPhoto(env, identity, body, signal, checkScope) {
     fail(403, 'node_scope_mismatch', '所选考点与当前学段或学科不一致。');
   }
   const account = await loadSceneAccount(env.DB, identity.studentId);
-  subjectScope(account, stage, subjectKey, nodeId);
+  subjectScope(account, stage, subjectKey, nodeId, Boolean(checkScope));
   await limitQa(env, identity, 'photo');
   const result = await recognizeTutorPhoto({ env, image: body.imageDataUrl, stage, subjectKey, signal });
   if (subjectKey === 'en' && isListeningContent(result.questionText)) {

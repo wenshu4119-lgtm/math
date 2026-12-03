@@ -6,9 +6,7 @@
   const base = '/api/admin/students';
   const bands = { senior: '高中', art: '艺考文化课', junior: '初中' };
   const names = { cn: '语文', math: '数学', en: '英语', phys: '物理', chem: '化学', bio: '生物', hist: '历史', geo: '地理', politics: '政治' };
-  const scopes = {
-    senior: Object.keys(names), art: ['cn', 'math', 'en', 'hist', 'geo', 'politics'], junior: ['cn', 'math', 'en', 'phys', 'chem']
-  };
+  const picker = () => window.MingshiEnrolledSubjects;
   const modes = {
     senior: [['senior_burst', '高中单科爆破'], ['senior_full', '高中全脱产']],
     art: [['art_full', '艺考文化课全脱产']],
@@ -76,9 +74,7 @@
       <h3 id="directEditorTitle">${reset ? '重置密码' : '追加单科或续期'}</h3>
       <p>${escape(student.displayName)} · ${escape(student.username)}</p>
       ${reset ? '<label>新密码<input class="v2-input" name="password" type="password" required minlength="8" maxlength="128" autocomplete="new-password"></label>' : `
-        <label>续期或新增学科<select class="v2-select" name="allowed_subjects" multiple size="5">
-          ${(scopes[student.band] || []).map(key => option(key, names[key])).join('')}
-        </select></label>
+        ${picker().markup(student.band)}
         <p class="direct-grant-note">留空延长当前授权，选择学科可追加开通或续期该科。</p>
         <label>有效天数<input class="v2-input" name="valid_days" type="number" min="1" max="1095" required value="${selected?.defaultDays || 90}"></label>`}
       <p class="direct-grant-status" role="status"></p>
@@ -86,6 +82,7 @@
       <button type="submit" class="v2-btn v2-btn-primary">${reset ? '重置密码' : '保存授权'}</button></div>
     </form>`;
     const form = dialog.querySelector('form');
+    picker().bind(form);
     dialog.querySelector('[data-direct-cancel]').addEventListener('click', () => dialog.close());
     form.addEventListener('submit', async event => {
       event.preventDefault();
@@ -132,7 +129,7 @@
           <label>当前分数<input class="v2-input" name="current_score" type="number" min="0" step="0.5" required></label>
           <label>目标分数<input class="v2-input" name="target_score" type="number" min="0.5" step="0.5" required></label>
           <label>首科授课老师<select class="v2-select" name="teacher_id"><option value="">暂不指派</option></select></label>
-        </div><fieldset class="direct-grant-subjects"><legend>授权学科</legend><div data-direct-subjects></div></fieldset></fieldset>
+        </div>${picker().markup('senior', ['math'], 'data-direct-subjects')}</fieldset>
         <p class="direct-grant-status" role="status" data-direct-status></p>
         <button type="submit" class="v2-btn v2-btn-primary direct-grant-submit" disabled>确认建档并立即生效授权</button>
       </form>
@@ -146,6 +143,7 @@
       <button type="button" class="v2-btn" data-direct-more hidden>加载更多</button>
     </section><dialog class="account-dialog direct-grant-dialog" aria-labelledby="directEditorTitle" data-direct-editor></dialog>`;
     const form = host.querySelector('[data-direct-create]');
+    picker().bind(form);
     const fields = form.elements;
     const status = host.querySelector('[data-direct-status]');
     const submit = form.querySelector('[type=submit]');
@@ -170,16 +168,13 @@
       const plan = plans.find(item => item.planCode === fields.plan_code.value);
       submit.disabled = !plan;
       if (!plan) return;
-      const single = plan.scopeType === 'single_subject';
       fields.valid_days.value = plan.defaultDays ?? plan.durationDays ?? 0;
       fields.valid_days.readOnly = plan.scopeType === 'free';
-      form.querySelector('[data-direct-subjects]').innerHTML = scopes[fields.band.value].map(key =>
-        `<label><input name="allowed_subjects" type="${single ? 'radio' : 'checkbox'}" value="${key}"${key === 'math' ? ' checked' : ''}> ${names[key]}</label>`
-      ).join('');
       refreshTeachers();
     }
     function updateBand() {
       const band = fields.band.value;
+      form.querySelector('[data-enrolled-options]').innerHTML = picker().choices(band, ['math']);
       fields.study_mode.innerHTML = [...modes[band], ['online_member', '自主提分检测'], ['qbank_practice', '九维题库自主刷题']]
         .map(([value, label]) => option(value, label)).join('');
       const options = plans.filter(plan => plan.active && (plan.trackBand === 'all' || plan.trackBand === band));

@@ -76,6 +76,7 @@
       learnerCategory: account.learnerCategory || '',
       lockedTargetScore: Number(account.lockedTargetScore) || null,
       subjectKeys: Array.isArray(account.subjectKeys) ? account.subjectKeys : [],
+      enrolledSubjects: Array.isArray(account.enrolledSubjects) ? account.enrolledSubjects : null,
       allowedSubjectKeys: Array.isArray(account.allowedSubjectKeys) ? account.allowedSubjectKeys : [],
       trial: Boolean(account.trial)
     };
@@ -564,12 +565,13 @@
     return await requestJson(`/api/v1/combat/member/status?studentId=${encodeURIComponent(studentId)}`, { timeoutMs: 8000 });
   }
 
-  async function redeemMemberCode({ code, studentId = '', allowedSubject = '' }) {
+  async function redeemMemberCode({ code, studentId = '', allowedSubject = '', allowedSubjects = [] }) {
     const path = code.startsWith('KDXD-') ? '/api/v1/membership/redeem' : '/api/membership/activate';
     const data = await requestJson(path, {
       method: 'POST',
       timeoutMs: 10000,
-      body: { code, ...(studentId ? { studentId } : {}), ...(allowedSubject ? { allowedSubject } : {}) }
+      body: { code, ...(studentId ? { studentId } : {}), ...(allowedSubjects.length ? { allowed_subjects: allowedSubjects }
+        : allowedSubject ? { allowedSubject } : {}) }
     });
     await restoreSessionAuth();
     return data;

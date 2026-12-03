@@ -64,7 +64,6 @@
     return session?.accountId || session?.studentId;
   }
 
-  const isBurst = category => ['junior_burst', 'senior_burst'].includes(category);
   const assignedCategory = account => account?.learnerCategory || account?.userScene;
 
   function categoryOptions(selected) {
@@ -72,12 +71,10 @@
   }
 
   function subjectBindings(field, category, selected = []) {
-    if (!isBurst(category)) return '';
-    if (category === 'junior_burst') return `<fieldset ${field} class="v2-filter-row" style="border:0;padding:0;margin:0;">
-      <legend>初中爆破科目（至多两门）</legend>${['cn','math','en','phys','chem'].map(key=>
-        `<label><input type="checkbox" value="${key}" ${(selected.length ? selected.includes(key) : key==='math')?'checked':''}> ${esc(subjects[key])}</label>`).join('')}</fieldset>`;
-    return `<fieldset ${field} class="v2-filter-row" style="border:0;padding:0;margin:0;">
-      <legend>初始科目（可选，至多两门）</legend>${Object.entries(subjects).map(([key, label]) => `<label><input type="checkbox" value="${esc(key)}"${selected.includes(key) ? ' checked' : ''}> ${esc(label)}</label>`).join('')}</fieldset>`;
+    if (!category) return '';
+    const band = ['junior_burst','zhongkao_full'].includes(category) ? 'junior' : category === 'art_full' ? 'art' : 'senior';
+    const current = selected.length || category !== 'junior_burst' ? selected : ['math'];
+    return window.MingshiEnrolledSubjects.markup(band, current, field);
   }
 
   async function loadDispatchBoard(rootEl) {
@@ -147,7 +144,7 @@
         </form>
         <div style="overflow-x:auto;margin-top:12px;">
           <table class="v2-table">
-            <thead><tr><th>学员</th><th>教学类别</th><th>初始科目</th><th>目标分</th><th>操作</th></tr></thead>
+            <thead><tr><th>学员</th><th>教学类别</th><th>报名授权科目</th><th>目标分</th><th>操作</th></tr></thead>
             <tbody>
               ${localUi.users.map(user => `
                 <tr data-adm-user="${esc(user.studentId)}">
@@ -758,6 +755,7 @@
       return;
     }
     if (localUi.activeTab === 'direct' && rootEl.querySelector('[data-adm-direct-host]')) return;
+    window.MingshiEnrolledSubjects?.bind(rootEl);
 
     const subjTabs = Object.entries({ all: '全科汇总', ...subjects });
 
@@ -1051,10 +1049,6 @@
         const button = ev.currentTarget;
         const userScene = scene.value;
         const subjectKeys = [...bindings.querySelectorAll('input:checked')].map(input => input.value);
-        if (userScene === 'senior_burst' && subjectKeys.length > 2) {
-          window.MingshiV2App?.toast?.('初始科目最多选两门。', 'warn');
-          return;
-        }
         button.disabled = true;
         try {
           const studentId = row.dataset.admUser;
@@ -1210,10 +1204,6 @@
       if (creating && !userScene) {
         window.MingshiV2App?.toast?.('请先选择学员的教学类别。', 'warn');
         rootEl.querySelector('#admCodeCategorySelect')?.focus();
-        return;
-      }
-      if (userScene === 'senior_burst' && subjectKeys.length > 2) {
-        window.MingshiV2App?.toast?.('初始科目最多选两门。', 'warn');
         return;
       }
       localUi.issuingCodes = true;

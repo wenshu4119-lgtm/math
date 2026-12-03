@@ -270,8 +270,9 @@
     if (ui.variant?.node.subjectKey !== subjectKey) ui.variant = null;
     const scope = { ...state, selectedSubject: subjectKey };
     if (state.activeModule === 'planner') {
-      root.innerHTML = weekendMenu(subjects, subjectKey) + '<div data-scene-child></div>';
-      modules.ModuleSceneFoundation.renderSetup(root.querySelector('[data-scene-child]'), scope, { subjectKey });
+      const grouped = grant?.size > 1;
+      root.innerHTML = (grouped ? '' : weekendMenu(subjects, subjectKey)) + '<div data-scene-child></div>';
+      modules.ModuleSceneFoundation.renderSetup(root.querySelector('[data-scene-child]'), scope, grouped ? {} : { subjectKey });
     } else if (state.activeModule === 'lights') {
       modules.ModuleSceneFoundation.render(root, scope);
     } else if (state.activeModule === 'acceptance') {

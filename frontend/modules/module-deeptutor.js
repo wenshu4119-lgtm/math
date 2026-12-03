@@ -4,7 +4,7 @@
   const app = () => window.MingshiV2App;
   const api = () => window.MingshiV2Api;
   const account = () => app()?.getSession();
-  const assets = '/public/modules/deeptutor-qa.js?v=membership-tiers';
+  const assets = '/public/modules/deeptutor-qa.js?v=20261203_enrolled_subjects';
   const staffMounts = new WeakMap();
   let workspace = null;
   let nextContext;

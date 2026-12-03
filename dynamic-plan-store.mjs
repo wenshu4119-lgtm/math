@@ -4,6 +4,7 @@ import { buildDynamicPlan, deriveSubjectGoals, nextDynamicExamDate, workingDays,
 import { isDeliveryDay, materializeDelivery, partitionDelivery, lessonWriteStatements, readScoreDelivery, deliveryForReader, deliveryChunks } from './score-delivery-store.mjs';
 import { assembleDeliverySchedule } from './score-delivery-engine.mjs';
 import { CHINESE_BANK_SERIES, CHINESE_PASS_COMPLETION, chinesePassHasMaterials } from './chinese-score-track.mjs';
+import { normalizeMembershipSubject } from './src/membership-api.mjs';
 
 const green = 'green';
 const gray = 'gray';
@@ -33,7 +34,7 @@ function stageFor(value) {
 }
 
 function normalizeSubject(value) {
-  return !value || value === 'all' ? 'total' : String(value);
+  return !value || ['all', 'combined', 'total'].includes(value) ? 'total' : normalizeMembershipSubject(value) || String(value);
 }
 
 function list(raw) {
@@ -59,15 +60,18 @@ function inputNumber(value) {
 }
 
 export function dynamicPlanSubject(body) {
-  if (body.scope !== 'single_subject') return body.subject || body.subjectKey;
+  if (body.scope !== 'single_subject') {
+    const subject = body.subject || body.subjectKey;
+    return subject ? normalizeSubject(subject) : undefined;
+  }
   const subject = typeof body.target_subject === 'string' ? body.target_subject.trim() : '';
   if (!subject || ['all', 'total', 'combined'].includes(subject)) {
     fail(400, 'invalid_subject', '请选择有效的学科。');
   }
-  return subject;
+  return normalizeSubject(subject);
 }
 
-function cleanInput(body, { studyMode, allowedSubjects, now, scoresOnly = false }) {
+function cleanInput(body, { studyMode, allowedSubjects, enrolledSubjectScope = false, now, scoresOnly = false }) {
   const stage = stageFor(body.stage);
   if (!stage) fail(400, 'invalid_stage', '请选择有效的初中或高中学段。');
   const catalog = FULL_MANUAL_CATALOG[stage];
@@ -75,6 +79,7 @@ function cleanInput(body, { studyMode, allowedSubjects, now, scoresOnly = false 
   const single = body.scope === 'single_subject';
   if (subject !== 'total' && !Object.hasOwn(catalog, subject)) fail(400, 'invalid_subject', '请选择有效的学科。');
   const scoped = Array.isArray(allowedSubjects) ? allowedSubjects : null;
+  if (scoped && !scoped.length) fail(403, 'subject_not_bound', '请先绑定至少一个学科。');
   if (subject !== 'total' && scoped && !scoped.includes(subject)) {
     fail(403, 'subject_not_bound', '请在已绑定的学科内生成计划。');
   }
@@ -101,9 +106,14 @@ function cleanInput(body, { studyMode, allowedSubjects, now, scoresOnly = false 
   if (!Number.isFinite(dailyMinutes) || dailyMinutes < 1 || dailyMinutes > 1440) {
     fail(400, 'invalid_daily_minutes', '请填写有效的每日净学习时间。');
   }
-  const inputSubjects = !single && Array.isArray(body.subjects) ? body.subjects.map(item => typeof item === 'string'
-    ? { subjectKey: item } : { ...item, subjectKey: item?.subjectKey || item?.subject || item?.key })
-    .filter(item => subject === 'total' || item.subjectKey === subject) : [];
+  const inputSubjects = !single && Array.isArray(body.subjects) ? body.subjects.map(item => {
+    const key = typeof item === 'string' ? item : item?.subjectKey || item?.subject || item?.key;
+    const start = item?.startScore ?? item?.currentScore ?? item?.baselineScore;
+    return { subjectKey: key ? normalizeSubject(key) : '',
+      startScore: start === '' || start === null ? undefined : start,
+      targetScore: item?.targetScore === '' || item?.targetScore === null ? undefined : item?.targetScore };
+  }).filter(item => (subject === 'total' || item.subjectKey === subject) &&
+    (!scoped || scoped.includes(item.subjectKey) || item.startScore != null || item.targetScore != null)) : [];
   if (inputSubjects.length > Object.keys(catalog).length || new Set(inputSubjects.map(item => item.subjectKey)).size !== inputSubjects.length
       || inputSubjects.some(item => !Object.hasOwn(catalog, item.subjectKey))) {
     fail(400, 'invalid_subjects', '分科目标包含重复或不支持的学科。');
@@ -111,25 +121,34 @@ function cleanInput(body, { studyMode, allowedSubjects, now, scoresOnly = false 
   if (scoped && inputSubjects.some(item => !scoped.includes(item.subjectKey))) {
     fail(403, 'subject_not_bound', '请在已绑定的学科内生成计划。');
   }
-  const subjects = inputSubjects.map(item => ({
-    ...item, startScore: item.startScore ?? item.currentScore ?? item.baselineScore, targetScore: item.targetScore
-  }));
+  const subjects = inputSubjects;
   if (subject === 'total' && scoped && !subjects.length) {
     for (const subjectKey of scoped) if (Object.hasOwn(catalog, subjectKey)) subjects.push({ subjectKey });
     if (!subjects.length) fail(403, 'subject_not_bound', '请先绑定至少一个学科。');
   }
+  const selectedSubtotal = enrolledSubjectScope && subject === 'total';
+  if (selectedSubtotal) for (const lane of subjects) {
+    const start = inputNumber(lane.startScore);
+    const target = inputNumber(lane.targetScore);
+    if (Number.isFinite(start) && Number.isFinite(target) && target < start) {
+      fail(400, 'invalid_subject_score', '各报名学科的目标分不得低于该科起步分。');
+    }
+  }
   const suppliedStart = single ? body.current_score : body.startScore ?? body.baselineTotal ?? body.baselineScore;
   const starts = (subject === 'total' ? subjects : subjects.filter(lane => lane.subjectKey === subject)).map(lane => inputNumber(lane.startScore));
   const inferredStart = starts.length && starts.every(Number.isFinite) ? starts.reduce((sum, score) => sum + scorePrecision(score), 0) : NaN;
-  const startScore = suppliedStart == null ? inferredStart : inputNumber(suppliedStart);
-  const targetScore = inputNumber(single ? body.target_score : body.targetScore ?? body.targetTotal);
+  const startScore = suppliedStart == null || (selectedSubtotal && Number.isFinite(inferredStart)) ? inferredStart : inputNumber(suppliedStart);
+  const targets = selectedSubtotal ? subjects.map(lane => inputNumber(lane.targetScore)) : [];
+  const targetScore = targets.length && targets.every(Number.isFinite) ? targets.reduce((sum, score) => sum + scorePrecision(score), 0)
+    : inputNumber(single ? body.target_score : body.targetScore ?? body.targetTotal);
   if (!Number.isFinite(startScore) || !Number.isFinite(targetScore) || startScore < 0 || targetScore <= startScore) {
     fail(400, 'invalid_score', single ? '目标分需高于当前起步分。' : '目标分须高于当前摸底分。');
   }
   return {
     stage, subject, startScore, targetScore, maxScore: body.maxScore === undefined ? undefined : Number(body.maxScore),
     startDate, examDate, dailyMinutes, studyMode: studyMode === 'full_time' ? 'full_time' : 'part_time',
-    subjects, delivery, learningAbility, juniorMathMax, profileId: String(body.profileId || '').trim().slice(0, 96),
+    subjects, delivery, learningAbility, juniorMathMax, enrolledSubjectScope,
+    profileId: String(body.profileId || '').trim().slice(0, 96),
     ...((body.stage === 'art_culture' || body.stage === 'art') && subject !== 'total' ? { artSingle: true } : {})
   };
 }
@@ -411,7 +430,7 @@ export async function prepareInitialStudyPlan(db, { userId, stage, subjects, sta
   const inputs = cleanInput({
     stage, subject: subjects.length === 1 ? subjects[0] : 'total',
     subjects, startScore, targetScore
-  }, { studyMode, allowedSubjects: subjects, now });
+  }, { studyMode, allowedSubjects: subjects, enrolledSubjectScope: true, now });
   const evidence = await planEvidence(db, userId, inputs.stage, subjects, '', false);
   const plan = buildDynamicPlan({ ...inputs, ...evidence });
   const groupId = 'plan_' + crypto.randomUUID().replaceAll('-', '');
@@ -422,14 +441,15 @@ export async function prepareInitialStudyPlan(db, { userId, stage, subjects, sta
   };
 }
 
-export async function generateDynamicStudyPlan(db, { userId, body = {}, studyMode, allowedSubjects, lockSavedCalendar = false, now = Date.now() } = {}) {
+export async function generateDynamicStudyPlan(db, { userId, body = {}, studyMode, allowedSubjects,
+  enrolledSubjectScope = false, lockSavedCalendar = false, now = Date.now() } = {}) {
   if (!userId) fail(401, 'login_required', '请登录后生成学习计划。');
   const scoresOnly = body.suggestOnly === true;
   if (scoresOnly && body.confirm === true) fail(400, 'confirm_skips_assessment', '请先完成计划评估再确认保存。');
-  const inputs = cleanInput(body, { studyMode, allowedSubjects, now, scoresOnly });
+  const inputs = cleanInput(body, { studyMode, allowedSubjects, enrolledSubjectScope, now, scoresOnly });
   const goal = deriveSubjectGoals(inputs);
   if (scoresOnly) return { ok: true, suggestion: goal };
-  if (lockSavedCalendar && body.confirm === true && goal.subject === 'all') {
+  if (lockSavedCalendar && body.confirm === true && goal.subject === 'all' && !enrolledSubjectScope) {
     const [lockedTarget, existingTotal] = await Promise.all([
       readLockedTargetScore(db,userId),
       db.prepare(`SELECT 1 AS locked FROM user_subject_plans WHERE user_id=? AND stage=?

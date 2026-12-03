@@ -24,7 +24,7 @@ test('两步核销把所选高中学科和已绑定学员交给会员接口，�
   const code = 'KDXD-0000-0000-0000-0000-0000-0000';
   const { api, calls, prompts } = loadApi((url, body) => {
     if (url === '/api/auth/session') return Response.json({ ok: true, role: 'parent' });
-    if (url === '/api/v1/membership/redeem' && !body.allowedSubject) {
+    if (url === '/api/v1/membership/redeem' && !body.allowedSubject && !body.allowed_subjects) {
       return Response.json({ error: 'activation_subject_required', allowedBand: 'senior',
         subjects: [{ value: 'math', label: '数学' }] }, { status: 409 });
     }
@@ -37,10 +37,12 @@ test('两步核销把所选高中学科和已绑定学员交给会员接口，�
     return true;
   });
   await api.redeemMemberCode({ code, studentId: 'stu_test', allowedSubject: 'math' });
+  await api.redeemMemberCode({ code, studentId: 'stu_test', allowedSubjects: ['math', 'en', 'phys'] });
   await api.redeemMemberCode({ code: 'MX-000000000000000000000000', studentId: 'stu_test' });
   assert.deepEqual(calls.filter(item => item.body), [
     { url: '/api/v1/membership/redeem', body: { code, studentId: 'stu_test' } },
     { url: '/api/v1/membership/redeem', body: { code, studentId: 'stu_test', allowedSubject: 'math' } },
+    { url: '/api/v1/membership/redeem', body: { code, studentId: 'stu_test', allowed_subjects: ['math', 'en', 'phys'] } },
     { url: '/api/membership/activate', body: { code: 'MX-000000000000000000000000', studentId: 'stu_test' } }
   ]);
   assert.equal(prompts.length, 0);

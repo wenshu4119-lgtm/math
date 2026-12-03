@@ -362,3 +362,8 @@
     transform: none;
   }
 }
+.membership-subject-choice { border: 1px solid var(--border-main); border-radius: 10px; padding: 10px 12px; min-width: 0; }
+.membership-subject-choice > legend { padding-inline: 4px; font-weight: 650; }
+.membership-subject-choice [data-member-subject-list] { display: flex; flex-wrap: wrap; gap: 8px 14px; }
+.membership-subject-choice [data-member-subject-list] label { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.membership-subject-choice [data-member-subject-actions][hidden] { display: none; }

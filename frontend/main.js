@@ -162,7 +162,8 @@
         studentId: session?.studentId,
         studentAlias: session?.studentAlias,
         stage: scenePreset.stage || session?.stage,
-        sceneSubjects: activeScene === 'weekend_burst' ? (ownScene && session.allowedSubjectKeys?.length ? session.allowedSubjectKeys : burstSubjects) : [],
+        sceneSubjects: activeScene === 'weekend_burst' ? (ownScene && (session.enrolledSubjects?.length || session.allowedSubjectKeys?.length)
+          ? session.enrolledSubjects || session.allowedSubjectKeys : burstSubjects) : [],
         preferredSubject: activeScene === 'weekend_burst' ? (ownScene && session.subjectKeys?.[0] || 'math') : '',
         scenePreview
       });

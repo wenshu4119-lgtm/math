@@ -243,7 +243,7 @@ import { serveEnrollmentPage } from './src/enrollment-page.mjs';
 import { GLOBAL_SEARCH_PATHS, handleGlobalSearch } from './src/global-search.mjs';
 import * as enrollmentApi from './src/enrollment-api.mjs';
 import { getMembershipAccess, handleMembershipRequest, isMembershipProtectedRoute, isRegisteredStudentToken,
-  membershipAllows, membershipRequired, resolveRegisteredStudent } from './src/membership-api.mjs';
+  membershipAllows, membershipRequired, membershipSubjectKeys, resolveRegisteredStudent } from './src/membership-api.mjs';
 import {
   syncProfileLightTable,
   getProfileLightSummary,
@@ -755,13 +755,27 @@ function isScopedMembership(access) {
   return access.premium && access.unrestricted === false;
 }
 
-function artFoundationMembership(access, stage) {
-  return isScopedMembership(access) && stage === 'art_culture' && !membershipAllows(access, stage, 'all');
+function artFoundationMembership(access, stage, subject) {
+  if (!isScopedMembership(access) || stage !== 'art_culture') return false;
+  const grants = access.subscriptions.filter(grant => ['art', 'all'].includes(grant.allowedBand) &&
+    (!subject || grant.allowedSubject == null || grant.allowedSubject === subject));
+  return grants.length > 0 && grants.every(grant => grant.scopeType === 'single_subject');
 }
 
 function memberStage(identity, stage) {
   if (stage === 'art' || (identity?.gradeBand === 'art' && stage === 'senior')) return 'art_culture';
   return stage;
+}
+
+function planningSubjects(account, access, stage) {
+  if (access.selfRegistered === false && access.unrestricted) return null;
+  if (isScopedMembership(access)) {
+    const paid = membershipSubjectKeys(access, stage);
+    if (paid !== null) return paid;
+  }
+  const enrolled = account?.enrolledSubjectKeys || account?.enrolledSubjects;
+  return enrolled?.length ? enrolled
+    : account?.sceneMode === 'weekend_burst' && account.subjectKeys?.length ? account.subjectKeys : null;
 }
 
 function membershipScene(account, access) {
@@ -861,7 +875,9 @@ async function getSessionAccount(env, identity) {
   if (env.DB && !identity.sessionAccount) await ensureD1Tables(env.DB);
   const account = await loadSceneAccount(env.DB, studentId);
   const membership = await memberAccess(env.DB, identity);
-  return { ...account, ...session, ...membership, scopedMembership: isScopedMembership(membership) };
+  const stage = memberStage(identity, identity.gradeBand || account.lockedStage || account.stage || 'senior');
+  return { ...account, ...session, ...membership, scopedMembership: isScopedMembership(membership),
+    enrolledSubjects: role === 'student' ? planningSubjects(account, membership, stage) : null };
 }
 
 const KNOWLEDGE_READ_ROUTES = new Map([
@@ -1580,7 +1596,7 @@ async function handleApiV1(request, env, url) {
       checkMembershipScope(access, stage, subject);
       const scope = enforceSceneScope(membershipScene(account, access), stage, subject,
         { oneSubject: account.learnerCategory === 'senior_burst' });
-      const foundationAccount = artFoundationMembership(access, stage) ? { ...account, learnerCategory: 'art_full' } : account;
+      const foundationAccount = artFoundationMembership(access, stage, subject) ? { ...account, learnerCategory: 'art_full' } : account;
       return reply(await listStudentFoundation(env.DB, foundationAccount, { subjectKey: scope.subjectKey }));
     }
     const byNode = path.endsWith('/by-node');
@@ -3139,7 +3155,7 @@ async function handleApiV1(request, env, url) {
       const excludeIds = rawEx ? rawEx.split(',').map(s => s.trim()).filter(Boolean) : [];
       const limit = Number(url.searchParams.get('limit') || 15);
       const items = await searchQuestionsForTaskEdit(env.DB, { subjectKey, nodeId, query, excludeIds, limit });
-      return reply({ ok: true, items: artFoundationMembership(artMembership, artBand) ? items.filter(isArtFoundationQuestion) : items });
+      return reply({ ok: true, items: artFoundationMembership(artMembership, artBand, subjectKey) ? items.filter(isArtFoundationQuestion) : items });
     }
 
     if (path === '/api/v1/art-sprint/task/update-day-schedule' && request.method === 'POST') {
@@ -3205,10 +3221,12 @@ async function handleApiV1(request, env, url) {
           ? await env.DB.prepare(`SELECT subject_key, manual_node_id, 'senior' AS stage FROM art_recitation_bank
               WHERE item_id=? AND (subject_key<>'en' OR (title NOT LIKE '%听力%' AND category NOT LIKE '%听力%'
                 AND lower(prompt_text) NOT LIKE '%listening%'))`).bind(qId.slice(6)).first()
-          : await env.DB.prepare(`SELECT subject_key, manual_node_id, stage FROM question_bank q
-              WHERE q.q_id=? AND ${QBANK_USABLE_SQL} AND q.review_status IN ('approved', 'verified')
-              ${artFoundationMembership(artMembership, artBand) ? `AND ${ART_FOUNDATION_QUESTION_SQL}` : ''}`).bind(qId).first();
+          : await env.DB.prepare(`SELECT subject_key, manual_node_id, stage, difficulty, question_type FROM question_bank q
+              WHERE q.q_id=? AND ${QBANK_USABLE_SQL} AND q.review_status IN ('approved', 'verified')`).bind(qId).first();
         if (row) checkScope(row.stage, row.subject_key);
+        if (row && artFoundationMembership(artMembership, artBand, row.subject_key) && !isArtFoundationQuestion(row)) {
+          return reply({ error: 'question_study_not_found' }, 404);
+        }
         if (!row || !matchesLearnerScope(membershipScene(assignedScene, access ?? {}), row.stage, row.subject_key, {
           bridge: true, oneSubject: true, nodeId: row.manual_node_id || undefined
         })) return reply({ error: 'question_study_not_found' }, 404);
@@ -3276,7 +3294,7 @@ async function handleApiV1(request, env, url) {
         `COALESCE(review_status, 'unreviewed') NOT IN ('discarded', 'invalid_incomplete', 'invalid_listening')`
       ];
       const binds = [subjectKey];
-      if (artFoundationMembership(artMembership, artBand)) whereClauses.push(ART_FOUNDATION_QUESTION_SQL.replaceAll('q.', ''));
+      if (artFoundationMembership(artMembership, artBand, subjectKey)) whereClauses.push(ART_FOUNDATION_QUESTION_SQL.replaceAll('q.', ''));
 
       if (subjectKey === 'en') {
         whereClauses.push(`question_type NOT LIKE '%听力%'`);
@@ -3622,7 +3640,8 @@ async function handleApiV1(request, env, url) {
       }
       if (nodeId.startsWith('junior_math_pep_') && !optRole) return reply({ error: 'login_required' }, 401);
       try {
-        const questionFilter = artFoundationMembership(artMembership, artBand) ? isArtFoundationQuestion : undefined;
+        const questionFilter = artFoundationMembership(artMembership, artBand, findManualNodeById(nodeId)?.subjectKey)
+          ? isArtFoundationQuestion : undefined;
         const data = await getNodeStudyPreview(env.DB, nodeId, { questionFilter });
         return reply({ ok: true, ...data });
       } catch (err) {
@@ -3925,7 +3944,8 @@ async function handleApiV1(request, env, url) {
             : { displayName: String(body.displayName || '艺考冲刺学员').trim() || '艺考冲刺学员' };
           let studyData = null;
           if (nodeId) {
-            const questionFilter = artFoundationMembership(access ?? {}, membershipScope?.band) ? isArtFoundationQuestion : undefined;
+            const questionFilter = artFoundationMembership(access ?? {}, membershipScope?.band, membershipScope?.subject)
+              ? isArtFoundationQuestion : undefined;
             studyData = await getNodeStudyPreview(env.DB, nodeId, { questionFilter });
           } else if (body.question && typeof body.question === 'object') {
             const qObj = body.question;
@@ -4699,7 +4719,8 @@ async function handleApiV1(request, env, url) {
         const parentReviews = (reviews.results || []).flatMap(row => safeParseJsonArray(row.summary_json)
           .filter(lane => plans.some(plan => lane.planId === plan.planId && lane.revision === plan.revision))
           .map(lane => ({...lane,decision:row.decision,signedAt:row.signed_at,displayName:row.display_name})));
-        return reply({ ok:true,student,plans,lessons,parentReviews,summary:{lessonCount:lessons.length,
+        const { membership, ...studentView } = student;
+        return reply({ ok:true,student:studentView,plans,lessons,parentReviews,summary:{lessonCount:lessons.length,
           completedLessons:lessons.filter(lesson => lesson.status === 'done').length,
           nextLessonNumber:lessons.find(lesson => lesson.status !== 'done')?.lessonNumber || null} });
       }
@@ -9728,13 +9749,22 @@ async function lessonBoardStudent(db,value) {
   const studentId = typeof value === 'string' ? value.trim() : '';
   if (!studentId || studentId.length > 96) throw Object.assign(new Error('请选择要查看课次的学员。'),{status:400,code:'student_required'});
   const account = await loadSceneAccount(db,studentId);
-  const profile = await db.prepare(`SELECT p.display_alias,p.stage,u.grade_band
+  const profile = await db.prepare(`SELECT p.display_alias,p.stage,u.grade_band,u.id account_id,u.membership_status,u.membership_expires_at
     FROM student_profiles p LEFT JOIN users u ON u.student_id=p.student_id WHERE p.student_id=?`).bind(studentId).first();
   if (!profile) throw Object.assign(new Error('未找到该学员。'),{status:404,code:'student_not_found'});
+  const legacyActive = profile.membership_status === 'active' &&
+    (!profile.membership_expires_at || profile.membership_expires_at > new Date().toISOString());
+  const membership = profile.account_id ? await getMembershipAccess(db, {
+    sessionAccount: true, role: 'student', accountId: profile.account_id, studentId,
+    membershipStatus: legacyActive ? 'active' : 'free', membershipExpiresAt: profile.membership_expires_at
+  }) : { premium: false, selfRegistered: false, unrestricted: true };
+  const stage = memberStage({ gradeBand: profile.grade_band }, profile.grade_band || account.stage || profile.stage);
+  const enrolledSubjects = planningSubjects(account, membership, stage);
   return { studentId,displayAlias:profile.display_alias || '学员',stage:account.stage || profile.stage,gradeBand:profile.grade_band,
     lockedStage:account.lockedStage,learnerCategory:account.learnerCategory,categoryLabel:account.categoryLabel,
     sceneMode:account.sceneMode,subjectKeys:account.subjectKeys,allowedSubjectKeys:account.allowedSubjectKeys,
-    allowedSubjects:account.sceneMode === 'weekend_burst' ? account.allowedSubjectKeys : null };
+    enrolledSubjects, allowedSubjects: enrolledSubjects ?? (account.sceneMode === 'weekend_burst' ? account.allowedSubjectKeys : null),
+    membership };
 }
 
 async function hasLockedStudentCalendar(db, studentId) {
@@ -9773,8 +9803,15 @@ async function adminStudyPlanOptions(db, identity, body, studentId, requireStude
   }
   const student = await lessonBoardStudent(db,studentId);
   const stage = memberStage(student,body.stage || student.stage);
-  const scope = enforceSceneScope(student,stage,dynamicPlanSubject(body),{oneSubject:student.sceneMode === 'weekend_burst'});
-  return { userId:student.studentId, allowedSubjects:student.allowedSubjects,
+  const subject = dynamicPlanSubject(body);
+  const learner = membershipScene(student, student.membership);
+  const allowedSubjects = planningSubjects(student, student.membership, stage) ?? student.allowedSubjects;
+  if (Array.isArray(allowedSubjects) && (!allowedSubjects.length ||
+      (subject && !['total','all','combined'].includes(subject) && !allowedSubjects.includes(subject)))) {
+    throw Object.assign(new Error('请在该学员已报名的学科内测算。'), { status:403, code:'subject_not_bound' });
+  }
+  const scope = enforceSceneScope(learner,stage,subject);
+  return { userId:student.studentId, allowedSubjects, enrolledSubjectScope: Array.isArray(allowedSubjects),
     studyMode:student.sceneMode === 'full_time' ? 'full_time' : 'part_time',
     body:{ ...body,stage:studyPlanStage(stage,scope.stage),subject:scope.subjectKey || 'total' } };
 }
@@ -9826,13 +9863,14 @@ async function handleDynamicStudyPlan(request, env, url) {
   const scopedPlan = isScopedMembership(access);
   const learner = membershipScene(actor.account, access);
   const bandFor = stage => memberStage(identity, stage || learner?.lockedStage || identity.gradeBand || 'senior');
-  const scopedSubjects = stage => SUBJECT_ORDER[stage === 'junior' ? 'junior' : 'senior'].map(item => item.key)
-    .filter(subject => membershipAllows(access, stage, subject));
+  const subjectsFor = stage => planningSubjects(actor.account, access, stage) ?? (scopedPlan
+    ? SUBJECT_ORDER[stage === 'junior' ? 'junior' : 'senior'].map(item => item.key).filter(subject => membershipAllows(access, stage, subject))
+    : actor.allowedSubjects);
   switch (request.method + ' ' + url.pathname) {
     case 'GET /api/plan/progress': {
       const selectedStage = scopedPlan ? bandFor(url.searchParams.get('stage')) : url.searchParams.get('stage');
       const { stage,subjectKey } = enforceSceneScope(learner,selectedStage,url.searchParams.get('subject'));
-      const allowedSubjects = scopedPlan ? scopedSubjects(stage) : actor.allowedSubjects;
+      const allowedSubjects = subjectsFor(stage);
       if (scopedPlan && (!allowedSubjects.length || (subjectKey && !['total','all'].includes(subjectKey)))) {
         checkMembershipScope(access, stage, subjectKey);
       }
@@ -9861,19 +9899,18 @@ async function handleDynamicStudyPlan(request, env, url) {
       if (identity.role === 'student' && url.pathname === '/api/plan/resolve-lag' && body.choice === 'lower') {
         return reply({error:'target_locked',message:'请由家长确认方案并交教务审核。'},403);
       }
-      const burstPlan = generating && actor.account?.sceneMode === 'weekend_burst';
-      const selectedStage = scopedPlan ? bandFor(body.stage) : memberStage(identity,body.stage);
-      const allowedSubjects = scopedPlan ? scopedSubjects(selectedStage) : actor.allowedSubjects;
+      const selectedStage = bandFor(body.stage);
+      const allowedSubjects = subjectsFor(selectedStage);
       const requestedSubject = generating ? dynamicPlanSubject(body) : body.subject || body.subjectKey;
-      const selectedSubject = scopedPlan && !requestedSubject && allowedSubjects.length === 1 ? allowedSubjects[0] : requestedSubject;
-      const scope = enforceSceneScope(learner,selectedStage,selectedSubject,{oneSubject:burstPlan && !scopedPlan});
+      const selectedSubject = !requestedSubject && allowedSubjects?.length === 1 ? allowedSubjects[0] : requestedSubject;
+      const scope = enforceSceneScope(learner,selectedStage,selectedSubject);
       const stage = studyPlanStage(selectedStage,scope.stage);
       if (scopedPlan && (!allowedSubjects.length || !['/api/plan/generate', '/api/plan/resolve-lag'].includes(url.pathname) ||
-          (selectedSubject && !['total','all'].includes(selectedSubject)))) {
+          (selectedSubject && !['total','all','combined'].includes(selectedSubject)))) {
         checkMembershipScope(access, stage, scope.subjectKey);
       }
       body.stage = stage;
-      if (burstPlan || (scopedPlan && selectedSubject)) body.subject = scope.subjectKey;
+      if (selectedSubject) body.subject = scope.subjectKey;
       const lessonRequest = { ...body,userId:actor.userId,studentAlias:actor.studentAlias,
         subject:scope.subjectKey,allowedSubjects,admin:false };
       if (url.pathname.startsWith('/api/plan/lesson-')) return serveScoreLesson(env,url.pathname,lessonRequest);
@@ -9891,7 +9928,9 @@ async function handleDynamicStudyPlan(request, env, url) {
         '/api/plan/resolve-lag': adjustDynamicStudyPlan,
         '/api/plan/complete-activity': completeDynamicPlanActivity
       }[url.pathname];
-      return reply(await handler(env.DB, { ...actor, body, allowedSubjects, lockSavedCalendar:identity.role === 'student' }));
+      return reply(await handler(env.DB, { ...actor, body, allowedSubjects,
+        enrolledSubjectScope: Array.isArray(planningSubjects(actor.account, access, stage)),
+        lockSavedCalendar:identity.role === 'student' }));
     }
     default:
       return reply({ error: 'not_found' }, 404);
@@ -9940,7 +9979,7 @@ async function handleQbank(request, env, url) {
   const scope = qbankScope(actor, scopedPlan && previewRoute ? { ...input, stage: stageFor(input) } : input);
   const { params,options } = scope;
   const practiceOptions = selected => ({ ...selected.options,
-    artFoundationOnly: artFoundationMembership(access, selected.params.stage) });
+    artFoundationOnly: artFoundationMembership(access, selected.params.stage, selected.params.subjectKey) });
   switch (request.method + ' ' + url.pathname) {
     case 'GET /api/qbank/catalog':
       return reply(preview(await listQbankCatalog(env.DB, params, options)));

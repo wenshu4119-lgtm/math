@@ -66,11 +66,23 @@ async function main() {
     assert.equal(await scope.count(), 0);
     assert.equal(await page.getByText('单科爆破（数学）', { exact: true }).count(), 1);
 
-    await page.evaluate(() => planningSession.subscriptions.push({
-      scopeType: 'single_subject', allowedBand: 'senior', allowedSubject: 'phys'
-    }));
+    await page.evaluate(() => {
+      planningSession.enrolledSubjects = ['math','en','phys'];
+      planningSession.subscriptions.push(...['en','phys'].map(allowedSubject => ({
+        scopeType: 'single_subject', allowedBand: 'senior', allowedSubject
+      })));
+    });
     await mount();
-    assert.deepEqual(await scope.locator('option').evaluateAll(options => options.map(option => option.value)), ['math', 'phys']);
+    assert.deepEqual(await scope.locator('option').evaluateAll(options => options.map(option => option.value)), ['total','math','en','phys']);
+    assert.equal(await scope.inputValue(), 'total');
+    for (const [key, start, target] of [['math','60','72'],['en','72','84'],['phys','42','53']]) {
+      await page.locator(`[data-dynamic-baseline=${key}]`).fill(start);
+      await page.locator(`[data-dynamic-lane-target=${key}]`).fill(target);
+    }
+    assert.equal(await page.locator('[data-dynamic-enrolled-totals]').textContent(), '报名学科满分 400 分 · 起步合计 174 分 · 目标合计 209 分');
+    assert.equal(await page.locator('[data-dynamic-net-gain]').textContent(), '35 分');
+    assert.equal(await page.locator('[name=combo], [data-dynamic-baseline-total], [data-dynamic-target-balance]').count(), 0);
+    assert.equal(await page.locator('[data-dynamic-evaluate]').isEnabled(), true);
     await scope.selectOption('phys');
     assert.equal(await baselines.count(), 1);
     assert.equal(await baselines.first().getAttribute('data-dynamic-baseline'), 'phys');
@@ -79,13 +91,15 @@ async function main() {
     await page.evaluate(() => {
       const modules = window.MingshiV2Modules;
       modules.ModuleSceneFoundation = { renderSetup: modules.ModuleDynamicPlan.renderSetup };
+      planningSession.studentId = 'fresh-multi-weekend';
       const state = { ...planningState, activeModule: 'planner', activeScene: 'weekend_burst', sceneSubjects: ['math', 'en', 'phys'] };
       modules.ModuleSceneWorkspaces.render(document.querySelector('#planner'), state, 'weekend_burst');
     });
-    const weekendScope = page.locator('[data-scene-weekend-subject]');
-    assert.deepEqual(await weekendScope.locator('option').evaluateAll(options => options.map(option => option.value)), ['math', 'phys']);
+    assert.equal(await page.locator('[data-scene-weekend-subject]').count(), 0);
+    assert.equal(await scope.inputValue(), 'total');
+    assert.deepEqual(await baselines.evaluateAll(items => items.map(item => item.dataset.dynamicBaseline)), ['math','en','phys']);
     assert.deepEqual(errors, []);
-    console.log('单科爆破规划显示与会员学科锁定通过。');
+    console.log('单科测算入口、三科报名小计与会员学科锁定通过。');
   } finally {
     await browser.close();
   }

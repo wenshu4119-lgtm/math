@@ -24,7 +24,7 @@
   <link rel="stylesheet" href="frontend/styles/scene-study.css?v=20261203_workbench">
   <link rel="stylesheet" href="frontend/styles/nine-dimensions.css?v=20261203_workbench">
   <link rel="stylesheet" href="frontend/styles/family-report.css?v=20261203_workbench">
-  <link rel="stylesheet" href="frontend/styles/role-accounts.css?v=20261203_direct_grant">
+  <link rel="stylesheet" href="frontend/styles/role-accounts.css?v=20261203_enrolled_subjects">
   <link rel="stylesheet" href="frontend/styles/teacher-portal.css?v=20261203_workbench">
   <link rel="stylesheet" href="frontend/styles/art-foundation.css?v=20261203_workbench">
   <link rel="stylesheet" href="/frontend/styles/knowledge-hub.css?v=20261203_master">
@@ -35,7 +35,7 @@
   <link rel="stylesheet" href="/public/shared/command-palette.css?v=20261203_search">
   <link rel="stylesheet" href="/public/styles/study-upgrades.css">
   <link rel="stylesheet" href="/public/styles/content-feedback.css?v=20261203">
-  <link rel="stylesheet" href="/frontend/styles/membership.css?v=20261203_membership_tiers">
+  <link rel="stylesheet" href="/frontend/styles/membership.css?v=20261203_enrolled_subjects">
   <script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 </head>
@@ -204,7 +204,7 @@
 
   <!-- 重构后的四大模块与实战升级前端脚本 -->
   <script src="frontend/data/catalog-fallback.js?v=20261202_qbank"></script>
-  <script src="frontend/services/api-bridge.js?v=20261203_membership_tiers"></script>
+  <script src="frontend/services/api-bridge.js?v=20261203_enrolled_subjects"></script>
   <script type="module" src="frontend/services/junior-math-answer.js?v=20261203_workbench"></script>
   <script src="frontend/store/learning-store.js?v=20261203_deeptutor"></script>
   <script src="/public/js/wyj-home-plan.js?v=20261203_wyj"></script>
@@ -230,25 +230,26 @@
   <script src="frontend/modules/module-acceptance.js?v=20261203_workbench"></script>
   <script src="frontend/modules/module-battle-report.js?v=20261203_workbench"></script>
   <script src="frontend/modules/module-quick-test.js?v=20261203_workbench"></script>
-  <script src="frontend/modules/module-member.js?v=20261203_membership_tiers"></script>
+  <script src="frontend/modules/module-member.js?v=20261203_enrolled_subjects"></script>
   <script src="/public/shared/content-feedback.js?v=20261203" defer></script>
-  <script src="frontend/modules/module-admin-accounts.js?v=20261203_member_levels"></script>
-  <script src="frontend/modules/module-admin-review.js?v=20261203_single_plan"></script>
-  <script src="frontend/modules/module-admin-direct-grant.js?v=20261203_direct_grant"></script>
-  <script src="frontend/modules/module-admin.js?v=20261203_direct_grant"></script>
+  <script src="frontend/components/enrolled-subject-picker.js?v=20261203_enrolled_subjects"></script>
+  <script src="frontend/modules/module-admin-accounts.js?v=20261203_enrolled_subjects"></script>
+  <script src="frontend/modules/module-admin-review.js?v=20261203_enrolled_subjects"></script>
+  <script src="frontend/modules/module-admin-direct-grant.js?v=20261203_enrolled_subjects"></script>
+  <script src="frontend/modules/module-admin.js?v=20261203_enrolled_subjects"></script>
   <script src="frontend/modules/module-scene-foundation.js?v=20261203_workbench"></script>
-  <script src="frontend/modules/module-scene-planning.js?v=20261203_workbench"></script>
+  <script src="frontend/modules/module-scene-planning.js?v=20261203_enrolled_subjects"></script>
   <script src="frontend/modules/module-scene-study.js?v=20261203_workbench"></script>
   <script src="frontend/modules/module-family-report.js?v=20261203_workbench"></script>
   <script src="frontend/modules/module-parent-portal.js?v=20261203_accounts"></script>
   <script src="frontend/modules/module-teacher-portal.js?v=20261203_accounts"></script>
   <script src="frontend/modules/module-scene-assessment.js?v=20261203_deeptutor"></script>
-  <script src="frontend/modules/module-dynamic-plan.js?v=20261203_single_plan"></script>
+  <script src="frontend/modules/module-dynamic-plan.js?v=20261203_enrolled_subjects"></script>
   <script src="frontend/modules/module-qbank.js?v=20261203_click_lock"></script>
   <script src="/frontend/modules/module-knowledge.js?v=20261203_node_actions"></script>
   <script src="/frontend/modules/module-student-dashboard.js?v=20261203_foundation_pack"></script>
-  <script src="frontend/modules/module-scene-workspaces.js?v=20261203_single_plan"></script>
-  <script src="/frontend/modules/module-deeptutor.js?v=membership-tiers"></script>
-  <script src="frontend/main.js?v=20261203_direct_grant"></script>
+  <script src="frontend/modules/module-scene-workspaces.js?v=20261203_enrolled_subjects"></script>
+  <script src="/frontend/modules/module-deeptutor.js?v=20261203_enrolled_subjects"></script>
+  <script src="frontend/main.js?v=20261203_enrolled_subjects"></script>
 </body>
 </html>

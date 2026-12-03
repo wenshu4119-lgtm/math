@@ -70,6 +70,11 @@
 .direct-grant-dialog form { display: grid; gap: 9px; }
 .direct-grant-dialog h3, .direct-grant-dialog p { margin: 0; }
 .direct-grant-account-link { justify-content: flex-start; margin-block: 12px; }
+.admin-enrolled-subjects { min-width: 0; border: 1px solid var(--border-main); border-radius: 9px; margin: 8px 0; padding: 10px; }
+.admin-enrolled-subjects legend { padding-inline: 4px; font-weight: 650; }
+.admin-enrolled-options { display: flex; flex-wrap: wrap; gap: 7px 14px; }
+.admin-enrolled-options label { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.admin-enrolled-subjects[hidden] { display: none; }
 .account-diagnosis-list { display: grid; gap: 12px; margin-block: 10px; }
 .account-diagnosis-list details { padding: 10px 12px; border: 1px solid var(--border-main); border-radius: 8px; }
 .account-trend-svg { display: block; width: 100%; height: auto; max-width: 180px; margin-top: 8px; color: #155e75; }

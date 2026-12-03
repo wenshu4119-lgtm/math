@@ -12,13 +12,13 @@ const subjects = {
   bio: '生物', politics: '政治', hist: '历史', geo: '地理'
 };
 const subjectsByBand = {
-  junior: ['cn','math','en','phys','chem'],
+  junior: ['cn','math','en','phys','chem','politics','hist'],
   senior: Object.keys(subjects),
   art: ['cn','math','en','hist','geo','politics']
 };
 const subjectAliases = {
   chinese: 'cn', english: 'en', physics: 'phys', chemistry: 'chem', biology: 'bio',
-  history: 'hist', geography: 'geo', mathematics: 'math'
+  history: 'hist', geography: 'geo', mathematics: 'math', 道法: 'politics'
 };
 
 export function normalizeMembershipBand(value) {
@@ -42,8 +42,15 @@ export function membershipAllows(access, band, subject, { fullSprint = false } =
   const key = normalizeMembershipSubject(subject);
   return Boolean(track && track !== 'all' && access?.subscriptions?.some(grant =>
     (grant.allowedBand === 'all' || grant.allowedBand === track) &&
-    (fullSprint ? grant.scopeType === 'full_sprint' : grant.scopeType === 'full_sprint' ||
-      grant.scopeType === 'all_subjects' || (grant.scopeType === 'single_subject' && grant.allowedSubject === key && Boolean(key)))));
+    (fullSprint ? grant.scopeType === 'full_sprint' : ['single_subject','all_subjects','full_sprint'].includes(grant.scopeType)) &&
+    (grant.allowedSubject != null ? Boolean(key && grant.allowedSubject === key) : grant.scopeType !== 'single_subject')));
+}
+
+// Null denotes an existing stage-wide entitlement. An empty array is a denied stage.
+export function membershipSubjectKeys(access, band, options) {
+  if (membershipAllows(access, band, '', options)) return null;
+  const track = normalizeMembershipBand(band);
+  return (subjectsByBand[track] || []).filter(subject => membershipAllows(access, track, subject, options));
 }
 
 function fail(status, code, message, details) {
@@ -326,44 +333,78 @@ function ensureMembershipAccount(db, student, now) {
     .bind(randomHex(32), now, now, student.accountId);
 }
 
-function grantScope(plan, input, student, { selectable = false } = {}) {
-  const requestedBand = normalizeMembershipBand(input.allowedBand);
+function requestedMembershipSubjects(input) {
+  const array = input.allowed_subjects ?? input.allowedSubjects;
+  if (array != null) {
+    if (!Array.isArray(array)) fail(400, 'invalid_membership_subject', '请以学科列表提交所选学科。');
+    return array;
+  }
+  const scalar = input.allowedSubject ?? input.subjectKey ?? input.subject;
+  return scalar === 'selectable' ? scalar : scalar ? [scalar] : undefined;
+}
+
+function normalizeSubjectList(values, band) {
+  const available = band === 'all' ? Object.keys(subjects) : subjectsByBand[band] || [];
+  const keys = values.map(value => typeof value === 'string' ? normalizeMembershipSubject(value) : '');
+  if (!keys.length || new Set(keys).size !== keys.length || keys.some(key => !available.includes(key))) {
+    fail(400, 'invalid_membership_subject', '请至少选择一门学段支持的学科，且不要重复选择。');
+  }
+  return keys;
+}
+
+function unpackSubjects(value) {
+  if (!value || value === 'selectable') return [];
+  if (!value.startsWith('[')) return [value];
+  try {
+    const parsed = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function packSubjects(keys) {
+  return keys.length > 1 ? JSON.stringify(keys) : keys[0] ?? null;
+}
+
+function resolveGrantBand(plan, input, student) {
+  const rawBand = input.allowed_band ?? input.allowedBand;
+  const requestedBand = normalizeMembershipBand(rawBand);
   const studentBand = normalizeMembershipBand(student?.gradeBand);
-  if ((input.allowedBand && !requestedBand) || (plan.track_band !== 'all' && requestedBand && requestedBand !== plan.track_band)) {
+  if ((rawBand && !requestedBand) || (plan.track_band !== 'all' && requestedBand && requestedBand !== plan.track_band)) {
     fail(400, 'invalid_membership_band', '请选择与套餐适用范围一致的学段。');
   }
   const allowedBand = plan.track_band === 'all' ? (requestedBand && requestedBand !== 'all' ? requestedBand : studentBand || 'all') : plan.track_band;
   if (studentBand && allowedBand !== 'all' && studentBand !== allowedBand) {
     fail(400, 'membership_band_mismatch', '此套餐的适用学段与学员档案不一致。');
   }
-  if (plan.scope_type !== 'single_subject') return { allowedBand, allowedSubject: null };
-  const choice = input.allowedSubject ?? input.subjectKey ?? input.subject;
-  const allowedSubject = choice === 'selectable' || (!choice && selectable) ? 'selectable' : normalizeMembershipSubject(choice);
-  if ((selectable && allowedSubject === 'selectable') || subjectsByBand[allowedBand]?.includes(allowedSubject)) {
-    return { allowedBand, allowedSubject };
+  return allowedBand;
+}
+
+function grantScope(plan, input, student, { selectable = false } = {}) {
+  const allowedBand = resolveGrantBand(plan, input, student);
+  if (plan.scope_type === 'free') return { allowedBand, allowedSubject: null };
+  const requested = requestedMembershipSubjects(input);
+  if (selectable && (requested === 'selectable' || (requested === undefined && plan.scope_type === 'single_subject'))) {
+    return { allowedBand, allowedSubject: 'selectable' };
   }
-  fail(400, 'invalid_membership_subject', '请选择套餐学段支持的一门学科。');
+  if (requested === undefined && plan.scope_type !== 'single_subject') return { allowedBand, allowedSubject: null };
+  if (!Array.isArray(requested)) fail(400, 'invalid_membership_subject', '请选择当前学段支持的学科。');
+  return { allowedBand, allowedSubject: packSubjects(normalizeSubjectList(requested, allowedBand)) };
 }
 
 export async function prepareDirectMembership(db, student, input, { now, renew = false } = {}) {
   const plan = await selectActivePlan(db, input.planCode, { allowFree: true });
   const track = normalizeMembershipBand(student.gradeBand);
   const available = subjectsByBand[track];
-  const supplied = input.allowedSubjects;
-  if (!available || (supplied != null && !Array.isArray(supplied))) {
-    fail(400, 'invalid_membership_subject', '请选择当前学段可用的科目。');
-  }
-  const requested = (supplied || []).map(normalizeMembershipSubject);
-  if (new Set(requested).size !== requested.length || requested.some(subject => !available.includes(subject))) {
-    fail(400, 'invalid_membership_subject', '科目重复或与学段不匹配。');
-  }
-  const single = plan.scope_type === 'single_subject';
-  if ((single && (!requested.length || (!renew && requested.length !== 1))) ||
-      (!single && !renew && track !== 'junior' && requested.length > 6)) {
-    fail(400, 'invalid_membership_subject', single ? '请为单科会员选择一门学科。' : '全科初始计划最多可选六门科目。');
-  }
-  const scope = single ? requested.map(allowedSubject => grantScope(plan, { allowedSubject }, student)) :
-    [grantScope(plan, {}, student)];
+  const requested = requestedMembershipSubjects(input);
+  const selected = requested === undefined ? [] : Array.isArray(requested) ? normalizeSubjectList(requested, track) : null;
+  if (!available || !selected) fail(400, 'invalid_membership_subject', '请选择当前学段支持的学科。');
+  const grantInput = selected.length ? { allowedSubjects: selected } : {};
+  const { allowedBand, allowedSubject } = grantScope(plan, grantInput, student);
+  const chosenScopes = unpackSubjects(allowedSubject);
+  const scope = chosenScopes.length ? chosenScopes.map(subject => ({ allowedBand, allowedSubject: subject })) :
+    [{ allowedBand, allowedSubject: null }];
   const validDays = input.validDays ?? plan.default_days;
   const days = plan.scope_type === 'free' && !renew && Number(validDays) === 0 ? 0 : grantDays(plan, { durationDays: validDays });
   const modifier = '+' + days + ' days';
@@ -386,7 +427,7 @@ export async function prepareDirectMembership(db, student, input, { now, renew =
         'sub_' + sourceId, sourceId, expiresAt, plan.plan_code, plan.scope_type));
   }
   const preferred = track === 'senior' ? ['cn','math','en','politics','hist','geo'] : available;
-  return { plan: planView(plan), planSubjects: requested.length ? requested : preferred, statements, validDays: days };
+  return { plan: planView(plan), planSubjects: selected.length ? selected : preferred, statements, validDays: days };
 }
 
 export async function listDirectMembershipSubscriptions(db, accountIds) {
@@ -414,7 +455,7 @@ export async function listDirectMembershipSubscriptions(db, accountIds) {
 export function directMembershipSubjects(band, subscriptions) {
   const available = subjectsByBand[band] || [];
   const grants = subscriptions.filter(item => item.active && item.scopeType !== 'free' && (item.allowedBand === band || item.allowedBand === 'all'));
-  return grants.some(item => item.scopeType !== 'single_subject') ? available.slice() :
+  return grants.some(item => item.scopeType !== 'single_subject' && item.allowedSubject == null) ? available.slice() :
     available.filter(subject => grants.some(item => item.allowedSubject === subject));
 }
 
@@ -423,7 +464,7 @@ async function redeemActivationCode(db, identity, input) {
   if (!activationPattern.test(code)) fail(400, 'invalid_activation_code', '请输入有效的套餐激活码。');
   const now = new Date().toISOString();
   const digest = await hash('membership-activation', code);
-  const target = await studentForIdentity(db, identity, input.studentId);
+  const target = await studentForIdentity(db, identity, input.studentId ?? input.student_id);
   const done = async () => ({
     ok: true, studentId: target.studentId,
     ...await getMembershipAccess(db, identity, { studentId: identity.role === 'parent' ? target.studentId : undefined, refresh: true })
@@ -437,20 +478,26 @@ async function redeemActivationCode(db, identity, input) {
     .bind(digest, target.accountId, now).first();
   if (!activation) fail(409, 'activation_unavailable', '激活码无效、已使用、已作废或已过期。');
   if (activation.redeemed_by_account_id === target.accountId) return done();
-  const choice = input.allowedSubject ?? input.subjectKey ?? input.subject;
-  const requested = normalizeMembershipSubject(choice);
-  if (activation.scope_type === 'single_subject' && activation.allowed_subject === 'selectable' && !choice) {
-    const { allowedBand } = grantScope({ track_band: activation.allowed_band, scope_type: activation.scope_type },
-      {}, target, { selectable: true });
-    const options = (subjectsByBand[allowedBand] || []).map(value => ({ value, label: `${bandLabels[allowedBand]} · ${subjects[value]}` }));
-    fail(409, 'activation_subject_required', '请选择要爆破的目标学科。', { allowedBand, subjects: options });
+  const supplied = requestedMembershipSubjects(input);
+  const requested = Array.isArray(supplied) && !supplied.length ? undefined : supplied;
+  const plan = { track_band: activation.allowed_band, scope_type: activation.scope_type };
+  const allowedBand = resolveGrantBand(plan, {}, target);
+  const fixed = unpackSubjects(activation.allowed_subject);
+  if (activation.allowed_subject === 'selectable' && requested === undefined) {
+    const options = (subjectsByBand[allowedBand] || []).map(value => ({
+      value, label: `${bandLabels[allowedBand]} · ${subjects[value]}`
+    }));
+    fail(409, 'activation_subject_required', '请选择要授权的学科。', { allowedBand, subjects: options, multiple: true });
   }
-  if (activation.scope_type === 'single_subject' && activation.allowed_subject !== 'selectable' &&
-      choice && activation.allowed_subject !== requested) {
-    fail(400, 'activation_subject_fixed', '该激活码已指定学科。');
+  if (requested !== undefined && !Array.isArray(requested)) {
+    fail(400, 'invalid_membership_subject', '请选择当前学段支持的学科。');
   }
-  const scope = grantScope({ track_band: activation.allowed_band, scope_type: activation.scope_type },
-    { allowedSubject: activation.allowed_subject === 'selectable' ? requested : activation.allowed_subject }, target);
+  const selected = requested ? normalizeSubjectList(requested, allowedBand) : undefined;
+  if (fixed.length && selected && (selected.length !== fixed.length || selected.some(subject => !fixed.includes(subject)))) {
+    fail(400, 'activation_subject_fixed', '该激活码已指定授权学科。');
+  }
+  const allowed = fixed.length ? fixed : selected;
+  const scope = grantScope(plan, { allowedSubjects: allowed }, target);
   const [_, result] = await db.batch([
     ensureMembershipAccount(db, target, now),
     db.prepare(`UPDATE activation_codes SET redeemed_by_account_id=?1,redeemed_at=?2,status='used',used_at=?2,
@@ -485,6 +532,10 @@ async function requestOpening(env, identity, input) {
   const db = env.DB;
   const plan = await selectActivePlan(db, input.planCode ?? input.planId);
   const student = await studentForIdentity(db, identity, input.studentId);
+  const choice = requestedMembershipSubjects(input);
+  if (Array.isArray(choice) && choice.length > 1) {
+    fail(400, 'membership_opening_subject_limit', '在线订单一次只能办理一门指定学科，多科请通过激活码办理。');
+  }
   const { allowedBand, allowedSubject } = grantScope(plan, input, student);
   if (!['online', 'offline'].includes(input.channel)) fail(400, 'invalid_opening_channel', '请选择办理方式。');
   const online = input.channel === 'online';
@@ -563,12 +614,13 @@ async function receivePayment(request, env) {
 }
 
 async function createActivationCodes(db, identity, input) {
-  const plan = await selectActivePlan(db, input.planCode ?? input.planId, { allowFree: true });
+  const plan = await selectActivePlan(db, input.plan_code ?? input.planCode ?? input.planId, { allowFree: true });
   const count = Number(input.count ?? 1);
   if (!Number.isInteger(count) || count < 1 || count > 50) fail(400, 'invalid_code_count', '每批请选择 1–50 个激活码。');
   const duration = plan.scope_type === 'free' ? 1 : grantDays(plan, input);
   const loginName = normalizedUsername(input.loginName);
-  const assigned = input.studentId ? await findStudent(db, input.studentId) : loginName ? await findStudent(db, loginName, true) : null;
+  const studentId = input.studentId ?? input.student_id;
+  const assigned = studentId ? await findStudent(db, studentId) : loginName ? await findStudent(db, loginName, true) : null;
   const { allowedBand, allowedSubject } = grantScope(plan, input, assigned, { selectable: true });
   const now = new Date().toISOString();
   const expiry = new Date(Date.now() + 365 * day).toISOString();
@@ -661,14 +713,18 @@ async function grantMembership(db, identity, input) {
   const statements = [];
   if (plan) statements.push(ensureMembershipAccount(db, student, now), db.prepare(`INSERT INTO user_subscriptions
     (subscription_id,account_id,plan_id,source,source_id,granted_at,expires_at,plan_code,scope_type,allowed_band,allowed_subject)
-    SELECT ?1,?2,?3,'offline',?4,?5,?6,?7,?8,?9,?10
+    SELECT ?1 || CASE WHEN picked.key=0 THEN '' ELSE ':' || picked.value END,
+      ?2,?3,'offline',?4 || CASE WHEN picked.key=0 THEN '' ELSE ':' || picked.value END,
+      ?5,?6,?7,?8,?9,picked.value
+    FROM json_each(?10) AS picked
     WHERE (?11='' OR EXISTS(SELECT 1 FROM user_subscriptions s WHERE s.subscription_id=?11
       AND s.account_id=?2 AND s.revoked_at IS NULL AND s.expires_at>?5))
       AND EXISTS(SELECT 1 FROM rbac_accounts r WHERE r.account_id=?2 AND r.active=1 AND r.role='student')
       AND (?12 IS NULL OR EXISTS(SELECT 1 FROM users WHERE id=?12 AND status='active' AND role='student'))`)
     .bind(id, student.accountId, plan.plan_id, source, now,
       new Date(current.getTime() + grantDays(plan, input) * day).toISOString(),
-      plan.plan_code, plan.scope_type, scope.allowedBand, scope.allowedSubject, replacement, student.unifiedId));
+      plan.plan_code, plan.scope_type, scope.allowedBand,
+      JSON.stringify(scope.allowedSubject == null ? [null] : unpackSubjects(scope.allowedSubject)), replacement, student.unifiedId));
   if (replacement) statements.push(db.prepare(`UPDATE user_subscriptions SET revoked_at=?1
     WHERE subscription_id=?2 AND account_id=?3 AND revoked_at IS NULL AND expires_at>?1
       AND (?4 IS NULL OR EXISTS(SELECT 1 FROM user_subscriptions WHERE subscription_id=?4))`)
@@ -718,7 +774,9 @@ async function adminOverview(db) {
       LEFT JOIN users u ON u.id=a.account_id
       ORDER BY CASE WHEN r.status='pending' THEN 0 ELSE 1 END,r.created_at DESC LIMIT 80`).all()
   ]);
-  return { ok: true, plans, codes: codes.results, requests: requests.results };
+  return { ok: true, plans, codes: codes.results.map(row => ({
+    ...row, allowed_subjects: unpackSubjects(row.allowed_subject)
+  })), requests: requests.results };
 }
 
 export async function handleMembershipRequest(request, env, url, services) {
@@ -793,9 +851,12 @@ export async function handleMembershipRequest(request, env, url, services) {
 }
 
 export function membershipRequired(reply, access) {
-  const singles = access?.subscriptions?.filter(grant => grant.scopeType === 'single_subject') || [];
-  if (singles.length) {
-    const labels = [...new Set(singles.map(grant => `${bandLabels[grant.allowedBand] || ''}${subjects[grant.allowedSubject] || ''}单科爆破卡`))];
+  const finite = access?.subscriptions?.filter(grant => grant.allowedSubject != null) || [];
+  if (finite.length) {
+    const labels = [...new Set(finite.map(grant => {
+      const label = `${bandLabels[grant.allowedBand] || ''}${subjects[grant.allowedSubject] || ''}`;
+      return grant.scopeType === 'single_subject' ? label + '单科爆破卡' : grant.title + ' · ' + label;
+    }))];
     return reply({ error: 'membership_subject_locked',
       message: `当前为【${labels.join('、')}】权益，如需学习本学科请增购单科爆破卡或升级全科卡`,
       upgradeUrl: 'https://mrxu.uk/?module=member' }, 403);

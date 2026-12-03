@@ -67,11 +67,13 @@
   }
 
   function singleMembershipSubjects(state, account = app()?.getSession?.()) {
-    if (!account?.scopedMembership || state.scenePreview) return null;
+    if (!account || state.scenePreview) return null;
+    if (Array.isArray(account.enrolledSubjects)) return new Set(account.enrolledSubjects);
+    if (!account.scopedMembership) return null;
     const band = state.stage === 'art_culture' || (state.stage === 'senior' && account.gradeBand === 'art') ? 'art' : state.stage;
     const grants = (account.subscriptions || []).filter(item => item.allowedBand === band || item.allowedBand === 'all');
-    if (!grants.length || grants.some(item => ['full_sprint', 'all_subjects'].includes(item.scopeType))) return null;
-    return new Set(grants.filter(item => item.scopeType === 'single_subject').map(item => item.allowedSubject));
+    if (!grants.length || grants.some(item => !item.allowedSubject && ['full_sprint', 'all_subjects'].includes(item.scopeType))) return null;
+    return new Set(grants.map(item => item.allowedSubject).filter(Boolean));
   }
 
   function subjectIndex(state, granted) {
@@ -83,7 +85,8 @@
       .filter(subject => granted ? granted.has(subject.key) : !weekend || bound.includes(subject.key));
     return subjects.map(subject => ({
       ...subject, maxScore: firstScore(subject.maxScore, fallback.find(item => item.key === subject.key)?.maxScore,
-        state.stage === 'junior' ? 100 : 150)
+        state.stage === 'junior' ? ({ cn:120,math:120,en:120,phys:70,chem:50,politics:60,hist:60 })[subject.key]
+          : ['cn','math','en'].includes(subject.key) ? 150 : 100)
     }));
   }
 
@@ -170,10 +173,12 @@
     const key = [owner, state.sceneCategory || state.activeScene, state.stage, Boolean(state.scenePreview), fixedSubject,
       granted ? [...granted].sort().join(',') : ''].join(':');
     if (!viewByScope.has(key)) {
-      const subject = fixedSubject || (granted || subjects.length === 1 ? preferred : 'total');
+      const subject = fixedSubject || (subjects.length === 1 ? preferred : 'total');
+      const draft = draftFor(state, subject, subjects);
+      if (granted) draft.subjectKeys = subjects.map(item => item.key);
       viewByScope.set(key, {
         key, owner, stage: state.stage, state, subjects, fixedSubject, singleMembership: Boolean(granted),
-        draft: draftFor(state, subject, subjects),
+        draft,
         plan: undefined, progress: null, editing: false, message: '', error: ''
       });
     }
@@ -191,10 +196,20 @@
     const rows = config.subjects || plan.subjectPlans || [];
     const scope = planScope(plan);
     if ((view.fixedSubject && scope !== view.fixedSubject) ||
-        (view.singleMembership && !view.subjects.some(item => item.key === scope))) return;
+        (view.singleMembership && scope !== 'total' && !view.subjects.some(item => item.key === scope))) return;
+    if (view.singleMembership && draft.subject === 'total' && scope !== 'total') {
+      for (const entry of view.plans || []) {
+        const lane = entry.plan || entry;
+        const key = planScope(lane);
+        if (!draft.subjectKeys.includes(key)) continue;
+        draft.baselines[key] = firstScore(lane.startScore) ?? draft.baselines[key];
+        draft.targets[key] = firstScore(lane.targetScore) ?? draft.targets[key];
+      }
+      return;
+    }
     draft.subject = scope;
     const subjectKeys = rows.map(item => item.subjectKey).filter(Boolean);
-    if (scope === 'total' && subjectKeys.length) {
+    if (scope === 'total' && subjectKeys.length && !view.singleMembership) {
       draft.subjectKeys = subjectKeys;
       draft.combo = Object.keys(seniorCombinations).find(key => seniorCombinations[key].keys.length === subjectKeys.length &&
         seniorCombinations[key].keys.every(subject => subjectKeys.includes(subject))) || 'saved';
@@ -282,17 +297,19 @@
     const rows = scoreRows(view);
     const startScore = sum(rows.map(row => row.start ?? 0));
     const maxScore = sum(rows.map(row => row.maxScore));
-    const targetScore = firstScore(draft.targetScore);
     const totalAllocated = sum(rows.map(row => row.target ?? 0));
+    const grouped = view.singleMembership && draft.subject === 'total';
+    const incomplete = rows.some(row => row.target === null);
+    const targetScore = grouped ? incomplete ? null : totalAllocated : firstScore(draft.targetScore);
     const invalidStart = rows.find(row => row.start === null || row.start < 0 || row.start > row.maxScore);
     const invalidTarget = rows.find(row => row.target !== null && (row.target < row.start || row.target > row.maxScore));
     let scoreError = '';
     if (!rows.length) scoreError = '请至少选择一门科目。';
     else if (invalidStart) scoreError = `请填写${invalidStart.short || invalidStart.label}起步分（0–${invalidStart.maxScore}）。`;
-    else if (draft.subject === 'total' && targetScore !== null && targetScore < (lockedTotalScore() ?? 0)) scoreError = '已锁定的总目标须由教务审核调整。';
-    else if (targetScore === null || targetScore <= startScore || targetScore > maxScore) scoreError = `目标分须高于起步分 ${startScore}，且不超过 ${maxScore} 分。`;
+    else if (!grouped && draft.subject === 'total' && targetScore !== null && targetScore < (lockedTotalScore() ?? 0)) scoreError = '已锁定的总目标须由教务审核调整。';
+    else if ((!grouped || !incomplete) && (targetScore === null || targetScore <= startScore || targetScore > maxScore)) scoreError = `目标分须高于起步分 ${startScore}，且不超过 ${maxScore} 分。`;
     const allocationError = invalidTarget ? `${invalidTarget.short || invalidTarget.label}目标须介于起步分 ${invalidTarget.start} 与满分 ${invalidTarget.maxScore} 之间。`
-      : rows.some(row => row.target === null) ? '请先智能拆解或填写各科目标。'
+      : incomplete ? grouped ? '请填写各报名学科的目标分。' : '请先智能拆解或填写各科目标。'
         : targetScore !== totalAllocated ? '各科目标之和须等于目标总分。' : '';
     const timingError = !draft.examDate || draft.examDate <= today() ? '请选择晚于今日的考试截止日。' : '';
     return { rows, startScore, targetScore, maxScore, totalAllocated, scoreError, allocationError, timingError };
@@ -315,9 +332,10 @@
     }
     return {
       stage: state.stage, subject: draft.subject, startScore: model.startScore, targetScore: model.targetScore,
+      ...(view.singleMembership ? { scope: 'enrolled_subjects' } : {}),
       examDate: draft.examDate, delivery: true, learningAbility: draft.learningAbility,
       subjects: model.rows.map(row => ({ subjectKey: row.key, maxScore: row.maxScore, startScore: row.start,
-        ...(draft.manualTargets.has(row.key) && row.target !== null ? { targetScore: row.target } : {}) }))
+        ...((view.singleMembership || draft.manualTargets.has(row.key)) && row.target !== null ? { targetScore: row.target } : {}) }))
     };
   }
 
@@ -608,6 +626,8 @@
     const { draft, setupRoot: root } = view;
     const baselineTotal = root.querySelector('[data-dynamic-baseline-total]');
     if (baselineTotal) baselineTotal.textContent = `${model.startScore} / ${model.maxScore} 分`;
+    const enrolledTotals = root.querySelector('[data-dynamic-enrolled-totals]');
+    if (enrolledTotals) enrolledTotals.textContent = `报名学科满分 ${model.maxScore} 分 · 起步合计 ${model.startScore} 分 · 目标合计 ${model.targetScore ?? '—'} 分`;
     const netGain = root.querySelector('[data-dynamic-net-gain]');
     if (netGain) netGain.textContent = model.scoreError ? '—' : `${model.targetScore - model.startScore} 分`;
     const balance = root.querySelector('[data-dynamic-target-balance]');
@@ -679,11 +699,13 @@
     const disabled = setupBusy(view);
     const model = draftAssessment(view);
     const multi = draft.subject === 'total';
+    const grouped = multi && view.singleMembership;
+    const fullTotal = multi && !grouped;
     const quickScores = multi ? shortcuts : model.maxScore === 100 ? [50,60,75,85] : [0.4, 0.6, 0.75, 0.9].map(ratio => Math.round(model.maxScore * ratio));
     const juniorMath = state.stage === 'junior' && draft.subject === 'math';
     const comboOptions = draft.combo === 'saved' ? { ...seniorCombinations, saved: { label: '已保存的选科' } } : seniorCombinations;
     const configuredOptions = Object.entries(comboOptions).filter(([key]) => key === 'saved' || subjectsForCombo(subjects, key).length === 6);
-    const converter = multi && view.setupOptions?.mountConverter;
+    const converter = fullTotal && view.setupOptions?.mountConverter;
     root.innerHTML = `<section class="v2-card dyn-panel dyn-setup" data-dynamic-setup aria-label="学情起点与目标分规划总台">
       <header class="dyn-head"><div><h2>学情起点与目标分规划总台</h2></div>
         ${view.plan ? `<span class="dyn-status-pill">已保存 · 目标 ${showNumber(view.plan.targetScore, '分')}</span>` : ''}
@@ -694,35 +716,36 @@
           <legend>第一步 · 录入学情起点</legend>
           <div class="dyn-fields">
             ${view.fixedSubject ? (view.singleMembership ? `<span>单科爆破（${esc(subjects[0]?.short || subjects[0]?.label)}）</span>` : '') : `<label>规划范围<select name="subject" class="v2-select">
-              ${!view.singleMembership && subjects.length > 1 ? `<option value="total"${multi ? ' selected' : ''}>全科总分</option>` : ''}
+              ${subjects.length > 1 ? `<option value="total"${multi ? ' selected' : ''}>${view.singleMembership ? '已报名科目组合' : '全科总分'}</option>` : ''}
               ${subjects.map(item => `<option value="${esc(item.key)}"${draft.subject === item.key ? ' selected' : ''}>单科爆破（${esc(item.short || item.label)}）</option>`).join('')}
             </select></label>`}
-            ${multi && isSenior(state) && configuredOptions.length ? `<label>高考选科组合<select name="combo" class="v2-select">
+            ${fullTotal && isSenior(state) && configuredOptions.length ? `<label>高考选科组合<select name="combo" class="v2-select">
               ${configuredOptions.map(([key, row]) => `<option value="${key}"${draft.combo === key ? ' selected' : ''}>${row.label}</option>`).join('')}</select></label>` : ''}
             ${juniorMath ? `<label>数学卷面满分<select name="juniorMathMax" class="v2-select">
               ${[120,150].map(max => `<option value="${max}"${draft.juniorMathMax === max ? ' selected' : ''}>${max} 分</option>`).join('')}</select></label>` : ''}
           </div>
-          ${multi && !isSenior(state) ? `<details class="dyn-total-subjects" data-dynamic-junior-subjects${view.juniorSubjectsOpen ? ' open' : ''}>
+          ${fullTotal && !isSenior(state) ? `<details class="dyn-total-subjects" data-dynamic-junior-subjects${view.juniorSubjectsOpen ? ' open' : ''}>
             <summary>中考计入科目</summary><div class="dyn-subject-checks">${subjects.map(item => `<label><input type="checkbox"
               name="totalSubject" value="${esc(item.key)}"${draft.subjectKeys.includes(item.key) ? ' checked' : ''}>${esc(item.short || item.label)}</label>`).join('')}</div></details>` : ''}
           <div class="dyn-fields dyn-scores">${model.rows.map(row => scoreInput('data-dynamic-baseline', row.key,
             `${row.short || row.label}起步分 / ${row.maxScore}`, draft.baselines[row.key], { max: row.maxScore })).join('')}</div>
-          <div class="dyn-actions dyn-score-summary">${multi ? '<strong>起步总分 <output data-dynamic-baseline-total aria-live="polite"></output></strong>' : ''}
+          <div class="dyn-actions dyn-score-summary">${fullTotal ? '<strong>起步总分 <output data-dynamic-baseline-total aria-live="polite"></output></strong>' : ''}
             <button type="button" class="v2-btn v2-btn-sm" data-dynamic-cold-fill>用冷启动测评填分</button></div>
         </fieldset>
         <fieldset class="dyn-step" ${disabled ? 'disabled' : ''}>
           <legend>第二步 · 设定与分配目标分</legend>
-          <div class="dyn-fields dyn-target-control"><label>${multi ? '目标总分' : '单科目标分'}
+          ${grouped ? '' : `<div class="dyn-fields dyn-target-control"><label>${multi ? '目标总分' : '单科目标分'}
             <input class="v2-input" name="targetScore" type="number" min="${multi ? lockedTotalScore() ?? 0 : 0}" max="${model.maxScore}" step="1" inputmode="numeric" value="${esc(draft.targetScore)}"></label>
             <div class="dyn-shortcuts" role="group" aria-label="目标分快捷档位">${quickScores.filter(score => score > 0 && score <= model.maxScore).map(score =>
               `<button type="button" class="v2-btn v2-btn-sm" data-dynamic-score="${score}">${score} 分</button>`).join('')}</div>
-          </div>
+          </div>`}
           ${converter ? '<div data-dynamic-converter></div>' : ''}
-          ${multi ? `<div class="dyn-actions dyn-score-summary">
+          ${multi ? `${fullTotal ? `<div class="dyn-actions dyn-score-summary">
             <button type="button" class="v2-btn v2-btn-sm" data-dynamic-suggest>${view.suggesting ? '正在拆分…' : '智能拆解各科目标'}</button>
-            <output class="dyn-balance" data-dynamic-target-balance aria-live="polite"></output></div>
+            <output class="dyn-balance" data-dynamic-target-balance aria-live="polite"></output></div>` : ''}
             <div class="dyn-fields dyn-scores">${model.rows.map(row => scoreInput('data-dynamic-lane-target', row.key,
-              `${row.short || row.label}目标分 / ${row.maxScore}`, draft.targets[row.key], { min: row.start ?? 0, max: row.maxScore })).join('')}</div>`
+              `${row.short || row.label}目标分 / ${row.maxScore}`, draft.targets[row.key], { min: row.start ?? 0, max: row.maxScore })).join('')}</div>
+            ${grouped ? '<p><output data-dynamic-enrolled-totals aria-live="polite"></output></p><p>预计净提分 <output data-dynamic-net-gain aria-live="polite"></output></p>' : ''}`
             : '<p>预计净提分 <output data-dynamic-net-gain aria-live="polite"></output></p>'}
         </fieldset>
         <fieldset class="dyn-step" ${disabled ? 'disabled' : ''}>
@@ -844,7 +867,7 @@
   function scheduleSuggestion(view) {
     clearTimeout(view.suggestionTimer);
     const model = draftAssessment(view);
-    if (view.draft.subject !== 'total' || !model.allocationError || model.scoreError || setupBusy(view) || !canEstimate()) return;
+    if (view.singleMembership || view.draft.subject !== 'total' || !model.allocationError || model.scoreError || setupBusy(view) || !canEstimate()) return;
     view.suggestionTimer = setTimeout(() => {
       if (view.setupRoot?.isConnected) suggest(view, { automatic: true });
     }, 400);
@@ -895,7 +918,7 @@
       const response = await post('generate', { ...payload, confirm: false });
       const plan = response.preview || response.plan;
       if (!plan) throw new Error('未收到目标可行性评估。');
-      if (view.draft.subject === 'total' && previewStats(plan).feasible !== false && plan.subjectPlans?.length && adoptAllocation(view, plan.subjectPlans)) {
+      if (!view.singleMembership && view.draft.subject === 'total' && previewStats(plan).feasible !== false && plan.subjectPlans?.length && adoptAllocation(view, plan.subjectPlans)) {
         view.message = '已按剩余学习时间更新未手动修改的目标。请核对各科目标后确认。';
       }
       view.preview = { plan, payload, previewToken: response.previewToken, expectedRevision: response.currentRevision,

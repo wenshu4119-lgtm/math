@@ -501,7 +501,7 @@ function directMode(value, band, planSubjects) {
   const category = LEARNER_CATEGORIES[scene];
   const stage = band === 'art' ? 'art_culture' : band;
   if (category.stage && category.stage !== stage) fail(400, 'invalid_study_mode', '学习模式须与学段一致。');
-  return { ...configureLearnerCategory(scene, planSubjects.slice(0, 2)),
+  return { ...configureLearnerCategory(scene, planSubjects),
     studyMode: category.mode === 'full_time' ? 'full_time' : 'part_time', stage };
 }
 
@@ -643,20 +643,30 @@ export async function appendDirectStudentGrant(db, actor, id, input = {}) {
   const student = await directStudentView(db, id);
   if (student.status !== 'active') fail(409, 'student_account_inactive', '请先启用学员账号。');
   const grantInput = submittedGrant(input);
-  grantInput.planCode ||= student.subscriptions[0]?.planCode || '';
+  grantInput.planCode ||= student.subscriptions.length ? student.planCode : '';
   if (grantInput.allowedSubjects == null || (Array.isArray(grantInput.allowedSubjects) && !grantInput.allowedSubjects.length)) {
     const matching = student.subscriptions.filter(value => value.planCode === grantInput.planCode && value.allowedSubject);
     const active = matching.filter(value => value.active);
-    grantInput.allowedSubjects = (active.length ? active : matching.slice(0, 1)).map(value => value.allowedSubject);
+    const subjects = (active.length ? active : matching.slice(0, 1)).map(value => value.allowedSubject);
+    grantInput.allowedSubjects = subjects.length ? [...new Set(subjects)] : undefined;
   }
   const time = now();
   const grant = await prepareDirectMembership(db, { accountId: student.accountId, gradeBand: student.band },
     grantInput, { now: time, renew: true });
-  const results = await db.batch([...grant.statements, db.prepare(`INSERT INTO account_audit_log(id,actor_id,action,target_id,created_at)
+  const subjects = grantInput.allowedSubjects?.length ? grant.planSubjects : [];
+  const rememberSelected = subjects.length ? [db.prepare(`UPDATE users SET subject_keys_json=(
+      SELECT json_group_array(value) FROM (
+        SELECT value FROM (
+          SELECT value,key AS seq FROM json_each(CASE WHEN json_valid(subject_keys_json) THEN subject_keys_json ELSE '[]' END)
+          UNION ALL SELECT value,key+100 AS seq FROM json_each(?1)
+        ) GROUP BY value ORDER BY MIN(seq)
+      )
+    ) WHERE id=?2 AND role='student' AND status='active'`).bind(JSON.stringify(subjects), student.accountId)] : [];
+  const results = await db.batch([...grant.statements, ...rememberSelected, db.prepare(`INSERT INTO account_audit_log(id,actor_id,action,target_id,created_at)
     SELECT ?1,?2,'student_direct_grant_appended',?3,?4
     WHERE EXISTS(SELECT 1 FROM users WHERE id=?3 AND role='student' AND status='active')`)
     .bind(newId('audit_'), actor.accountId, student.accountId, time)]);
-  if (!results.slice(1, -1).some(changes)) fail(409, 'membership_subscription_unavailable', '学员状态已变化，请刷新后重试。');
+  if (!results.slice(1, grant.statements.length).some(changes)) fail(409, 'membership_subscription_unavailable', '学员状态已变化，请刷新后重试。');
   return { ok: true, student: await directStudentView(db, student.accountId) };
 }
 

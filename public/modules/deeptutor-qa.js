@@ -7,7 +7,7 @@ const HISTORY_PAGE_SIZE = 40;
 const STAGES = { senior: '高中全脱产', junior: '初中关联知识补充' };
 const SUBJECTS = {
   senior: ['cn', 'math', 'en', 'phys', 'chem', 'bio', 'politics', 'hist', 'geo'],
-  junior: ['cn', 'math', 'en', 'phys', 'chem']
+  junior: ['cn', 'math', 'en', 'phys', 'chem', 'politics', 'hist']
 };
 const LABELS = { cn: '语文', math: '数学', en: '英语', phys: '物理', chem: '化学', bio: '生物', politics: '政治', hist: '历史', geo: '地理' };
 const PROMPTS = {

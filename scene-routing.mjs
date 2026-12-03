@@ -15,7 +15,12 @@ export const USER_SCENES = new Set([...Object.keys(LEARNER_CATEGORIES), ...Objec
 export const NORMALIZED_SCENE_SQL = `CASE u.user_scene WHEN 'weekend_burst' THEN 'senior_burst'
   WHEN 'full_time' THEN 'art_full' WHEN 'gaokao_full' THEN 'senior_full' ELSE COALESCE(u.user_scene,'online_member') END`;
 const SUBJECT_KEYS = new Set(['cn', 'math', 'en', 'phys', 'chem', 'bio', 'politics', 'hist', 'geo']);
-const BURST_SUBJECTS = Object.freeze({ junior_burst: Object.freeze(['cn','math','en','phys','chem']), senior_burst: Object.freeze([...SUBJECT_KEYS]) });
+const SCENE_SUBJECTS = Object.freeze({
+  junior: Object.freeze(['cn','math','en','phys','chem','politics','hist']),
+  senior: Object.freeze([...SUBJECT_KEYS]),
+  art_culture: Object.freeze(['cn','math','en','politics','hist','geo'])
+});
+const BURST_SUBJECTS = Object.freeze({ junior_burst: SCENE_SUBJECTS.junior, senior_burst: SCENE_SUBJECTS.senior });
 const STAGES = new Set(['junior', 'senior', 'art_culture']);
 
 export function normalizeUserScene(scene) {
@@ -72,7 +77,8 @@ export function sceneAccount(row, studentId = '') {
   const userScene = normalizeUserScene(row?.user_scene) || 'online_member';
   const category = sceneCategory(userScene);
   const configured = BURST_SUBJECTS[userScene] || [];
-  const keys = [...new Set(parseArray(row?.subject_keys_json))].filter(key => configured.includes(key)).slice(0, 2);
+  const eligible = BURST_SUBJECTS[userScene] || SCENE_SUBJECTS[category.stage || row?.stage] || SCENE_SUBJECTS.senior;
+  const keys = [...new Set(parseArray(row?.subject_keys_json))].filter(key => eligible.includes(key));
   const selected = category.mode==='weekend_burst' && !keys.length ? ['math'] : keys;
   const allowedSubjectKeys = userScene==='junior_burst' ? selected : configured;
   return {
@@ -82,6 +88,7 @@ export function sceneAccount(row, studentId = '') {
     lockedStage: category.stage, allowJuniorMathBridge: bankStage(category.stage || row?.stage) === 'senior',
     canUseFaceToFace: category.mode === 'full_time' || category.mode === 'weekend_burst',
     subjectKeys: selected,
+    enrolledSubjectKeys: keys,
     allowedSubjectKeys,
     studentAlias: row?.display_alias || '',
     targetScore: Number(row?.goal_target || targetScoreTier),
@@ -131,9 +138,10 @@ export function configureLearnerCategory(scene, subjectKeys) {
   }
   const config = sceneCategory(normalized);
   const supported = BURST_SUBJECTS[normalized];
-  const keys = supported && Array.isArray(subjectKeys) ? [...new Set(subjectKeys)] : [];
-  if (supported && (keys.length > 2 || keys.some(key => !supported.includes(key)))) {
-    throw Object.assign(new Error('请选择爆破场景支持的至多两门学科。'), { status: 400 });
+  const eligible = supported || SCENE_SUBJECTS[config.stage] || SCENE_SUBJECTS.senior;
+  const keys = Array.isArray(subjectKeys) ? [...new Set(subjectKeys)] : [];
+  if (keys.some(key => !eligible.includes(key))) {
+    throw Object.assign(new Error('请选择当前学员场景支持的学科。'), { status: 400 });
   }
   return { userScene: normalized, learnerCategory: normalized, categoryLabel: config.label,
     subjectKeys: supported && !keys.length ? ['math'] : keys, stage: bankStage(config.stage) };

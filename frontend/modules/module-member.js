@@ -50,7 +50,12 @@
         ${canRedeem ? `<form class="membership-form" data-membership-form>
           ${account.role === 'parent' ? '<label>开通学员<select class="v2-select" name="studentId" required disabled><option value="">正在读取绑定学员…</option></select></label>' : ''}
           <label>会员激活码<input class="v2-input" name="code" required maxlength="64" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
-          <label data-subject-choice hidden>请选择要爆破的目标学科<select class="v2-select" name="allowedSubject" disabled></select></label>
+          <fieldset class="membership-subject-choice" data-subject-choice hidden><legend>请选择要授权的学科</legend>
+            <select class="v2-select" aria-label="请选择要爆破的目标学科" name="allowedSubject" disabled></select>
+            <div data-member-subject-list></div>
+            <div class="scene-actions" data-member-subject-actions hidden><button class="v2-btn v2-btn-sm" type="button" data-member-subject-all>全选当前学段</button>
+              <button class="v2-btn v2-btn-sm" type="button" data-member-subject-none>清空</button></div>
+          </fieldset>
           <button type="submit" class="v2-btn v2-btn-primary"${account.role === 'parent' ? ' disabled' : ''}>兑换激活码</button>
         </form><p class="account-feedback" data-membership-status role="status"></p>` : !account ? '<button type="button" class="v2-btn v2-btn-primary" data-membership-login>登录后兑换激活码</button>' : ''}
         <button type="button" class="account-text-button" data-membership-contact>联系线下报名 / 咨询</button>
@@ -67,6 +72,8 @@
     const picker = form?.elements.studentId;
     const subject = form?.elements.allowedSubject;
     const subjectChoice = form?.querySelector('[data-subject-choice]');
+    const subjectList = form?.querySelector('[data-member-subject-list]');
+    const subjectActions = form?.querySelector('[data-member-subject-actions]');
     const submit = form?.querySelector('button[type=submit]');
     const currentBenefits = root.querySelector('[data-current-benefits]');
 
@@ -149,8 +156,15 @@
       subject.disabled = subjectChoice.hidden = true;
       subject.required = false;
       subject.replaceChildren();
+      subjectList.replaceChildren();
+      subjectActions.hidden = true;
       submit.textContent = '兑换激活码';
     }
+    const toggle = checked => {
+      for (const input of subjectList.querySelectorAll('input')) input.checked = checked;
+    };
+    form.querySelector('[data-member-subject-all]').onclick = () => toggle(true);
+    form.querySelector('[data-member-subject-none]').onclick = () => toggle(false);
     form.elements.code.oninput = resetSubject;
     if (picker) picker.onchange = () => {
       activeStudentId = picker.value;
@@ -163,13 +177,20 @@
       event.preventDefault();
       if (submit.disabled) return;
       const code = form.elements.code.value.trim().toUpperCase();
-      const allowedSubject = selectionCode === code ? subject.value : '';
+      const selecting = selectionCode === code;
+      const allowedSubject = selecting && !subject.disabled ? subject.value : '';
+      const allowedSubjects = selecting ? new FormData(form).getAll('allowed_subjects') : [];
+      if (selecting && subject.disabled && !allowedSubjects.length) {
+        status.textContent = '请选择至少一门报名学科。';
+        subjectList.querySelector('input')?.focus();
+        return;
+      }
       submit.disabled = true;
       form.elements.code.disabled = true;
       if (picker) picker.disabled = true;
       status.textContent = '正在验证激活码…';
       try {
-        await api().redeemMemberCode({ code, studentId: activeStudentId, allowedSubject });
+        await api().redeemMemberCode({ code, studentId: activeStudentId, allowedSubject, allowedSubjects });
         form.reset();
         resetSubject();
         status.textContent = '会员权益已更新。';
@@ -180,13 +201,30 @@
       } catch (error) {
         if (error.code === 'activation_subject_required' && error.data?.subjects?.length) {
           const band = bandNames[error.data.allowedBand];
-          const choices = error.data.subjects.map(item => new Option(band ? `${band} · ${item.label}` : item.label, item.value));
-          subject.replaceChildren(new Option('选择目标学科', ''), ...choices);
-          subjectChoice.hidden = subject.disabled = false;
-          subject.required = true;
+          subjectChoice.hidden = false;
+          const name = item => band ? `${band} · ${item.label}` : item.label;
+          const multiple = error.data.multiple === true;
+          subject.disabled = subject.hidden = multiple;
+          subjectActions.hidden = !multiple;
+          subject.required = !multiple;
+          if (multiple) {
+            subjectList.replaceChildren(...error.data.subjects.map(item => {
+              const label = document.createElement('label');
+              const input = document.createElement('input');
+              input.type = 'checkbox';
+              input.name = 'allowed_subjects';
+              input.value = item.value;
+              input.checked = allowedSubjects.includes(item.value);
+              label.append(input, ` ${name(item)}`);
+              return label;
+            }));
+          } else {
+            subjectList.replaceChildren();
+            subject.replaceChildren(new Option('选择目标学科', ''), ...error.data.subjects.map(item => new Option(name(item), item.value)));
+          }
           selectionCode = code;
           submit.textContent = '确认并激活';
-          subject.focus();
+          (multiple ? subjectList.querySelector('input') : subject)?.focus();
         }
         status.textContent = error.message || '激活失败，请重试。';
       } finally {

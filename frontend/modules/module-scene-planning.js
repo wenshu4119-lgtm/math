@@ -336,7 +336,7 @@
   }
 
   function mountWeekend(root, state, view) {
-    const subjects = store().getSubjectsForStage(state.stage).filter(subject => state.sceneSubjects?.includes(subject.key)).slice(0, 2);
+    const subjects = store().getSubjectsForStage(state.stage).filter(subject => state.sceneSubjects?.includes(subject.key));
     const first = subjects.find(subject => subject.key === view.subjectKey) || subjects[0];
     if (!first) {
       root.innerHTML = section('单科爆破计划', '<p>请联系老师绑定薄弱科目。</p>');
