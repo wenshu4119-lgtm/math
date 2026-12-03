@@ -104,7 +104,7 @@ async function assertSessionRead(db, identity, row, studentId) {
   }
 }
 
-async function listSessions(db, identity, query) {
+async function listSessions(db, identity, query, allowedTopics) {
   const studentId = query.get('studentId');
   const conditions = [];
   const args = [];
@@ -112,6 +112,10 @@ async function listSessions(db, identity, query) {
     studentAccess(identity, studentId ?? undefined);
     conditions.push('user_id = ?');
     args.push(identity.studentId);
+    if (allowedTopics) {
+      conditions.push("stage || '/' || subject_key IN (SELECT value FROM json_each(?))");
+      args.push(JSON.stringify(allowedTopics));
+    }
   } else {
     conditions.push('is_stuck_hotspot = 1');
     if (identity.role === 'teacher' && identity.sessionAccount) {
@@ -521,7 +525,7 @@ async function callTeachingAi(env, messages, onDelta, signal, writtenEnglish) {
   }
 }
 
-async function prepareAsk(env, identity, body, signal) {
+async function prepareAsk(env, identity, body, signal, checkScope) {
   if (body.studentId != null) studentAccess(identity, body.studentId);
   const db = env.DB;
   const sessionId = textField(body, 'sessionId');
@@ -549,6 +553,7 @@ async function prepareAsk(env, identity, body, signal) {
     (account.stage === 'junior' ? 'junior' : 'senior');
   const subjectKey = textField(body, 'subjectKey') || previous?.subject_key || node?.subjectKey || '';
   validateQaSubject(stage, subjectKey);
+  checkScope?.(stage, subjectKey);
   if (previous && (previous.stage !== stage || previous.subject_key !== subjectKey ||
       (askedNode && previous.node_id && askedNode !== previous.node_id))) {
     fail(409, 'session_topic_changed', '改问其他考点时，请开启新会话。');
@@ -638,7 +643,7 @@ async function updatePractice(db, sessionId, userId, turnId, transform) {
   fail(409, 'session_conflict', '会话更新较频繁，请稍后重试。');
 }
 
-async function gradePractice(db, identity, body) {
+async function gradePractice(db, identity, body, checkScope) {
   if (body.studentId != null) studentAccess(identity, body.studentId);
   const sessionId = textField(body, 'sessionId');
   const turnId = textField(body, 'turnId');
@@ -647,6 +652,7 @@ async function gradePractice(db, identity, body) {
   }
   const session = await loadSession(db, sessionId);
   studentAccess(identity, session.user_id);
+  checkScope?.(session.stage, session.subject_key);
   const original = jsonList(session.messages_json).find(message => message.turnId === turnId);
   if (!original?.practice) fail(404, 'practice_not_found', '未找到这次随堂自测。');
   const answer = textField(body, 'answer').normalize('NFKC').toUpperCase().replace(/[、，,；;\s]/g, '');
@@ -745,10 +751,11 @@ async function readAskBody(request, readJsonBody) {
   return { ...fields, image: images[0] };
 }
 
-async function recognizeQaPhoto(env, identity, body, signal) {
+async function recognizeQaPhoto(env, identity, body, signal, checkScope) {
   const stage = textField(body, 'stage');
   const subjectKey = textField(body, 'subjectKey');
   validateQaSubject(stage, subjectKey);
+  checkScope?.(stage, subjectKey);
   const nodeId = textField(body, 'nodeId');
   if (nodeId && !SAFE_ID.test(nodeId)) fail(400, 'invalid_node', '请选择有效考点。');
   const node = nodeId ? await resolveNode(env.DB, nodeId) : null;
@@ -767,7 +774,7 @@ async function recognizeQaPhoto(env, identity, body, signal) {
 }
 
 export async function handleDeepTutorQa(request, env, url, services) {
-  const { resolveAccessIdentity, readJsonBody, reply, replyDocx, sameOrigin } = services;
+  const { resolveAccessIdentity, readJsonBody, reply, replyDocx, sameOrigin, checkScope, allowedTopics } = services;
   const { pathname, searchParams } = url;
   const detail = SESSION_DETAIL.exec(pathname);
   const isAsk = pathname === `${PREFIX}/ask`;
@@ -784,19 +791,20 @@ export async function handleDeepTutorQa(request, env, url, services) {
     if (!['student','teacher','admin'].includes(identity.role)) fail(403, 'role_not_allowed', '当前角色无法查看深度答疑。');
     if (write || detail?.[2]) studentAccess(identity);
     if (!env.DB) fail(503, 'd1_not_configured', '答疑记录暂时无法读取。');
-    if (list) return reply(await listSessions(env.DB, identity, searchParams));
+    if (list) return reply(await listSessions(env.DB, identity, searchParams, allowedTopics));
     if (detail) {
       const row = await loadSession(env.DB, detail[1]);
       await assertSessionRead(env.DB, identity, row, searchParams.get('studentId'));
+      checkScope?.(row.stage, row.subject_key);
       const session = sessionView(row);
       return detail[2] ? replyDocx(buildDeepTutorDocx(session), 'deeptutor-notes.docx') : reply({ ok: true, session });
     }
     const body = isAsk ? await readAskBody(request, readJsonBody)
       : await readJsonBody(request, isVision ? MAX_PHOTO_JSON : 64 * 1024);
     if (!body || typeof body !== 'object' || Array.isArray(body)) fail(400, 'invalid_request', '答疑请求格式不正确。');
-    if (isVision) return reply(await recognizeQaPhoto(env, identity, body, request.signal));
-    if (!isAsk) return reply(await gradePractice(env.DB, identity, body));
-    const prepared = await prepareAsk(env, identity, body, request.signal);
+    if (isVision) return reply(await recognizeQaPhoto(env, identity, body, request.signal, checkScope));
+    if (!isAsk) return reply(await gradePractice(env.DB, identity, body, checkScope));
+    const prepared = await prepareAsk(env, identity, body, request.signal, checkScope);
     if ((request.headers.get('Accept') || '').includes('text/event-stream')) {
       return streamAnswer(request, env, identity, prepared);
     }

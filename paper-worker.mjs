@@ -209,9 +209,9 @@ import {
 import { assignSceneRecitation, syncScenePracticeWrongs } from './scene-recitation.mjs';
 import { matchesJuniorMathAnswer } from './frontend/services/junior-math-answer.js';
 import { normalizeJuniorRelatedKnowledge } from './junior-math-catalog.mjs';
-import { exportQbankPaper, getQbankPaper, getQbankQuestion, listQbankCatalog, QBANK_USABLE_SQL,
+import { buildQbankPitfallHandbook, exportQbankPaper, getQbankPaper, getQbankQuestion, listQbankCatalog, QBANK_USABLE_SQL,
   listQbankQuestions } from './qbank-library.mjs';
-import { getQbankStats, gradeQbankExactAnswer, isQbankObjective,
+import { ART_FOUNDATION_QUESTION_SQL, getQbankStats, gradeQbankExactAnswer, isArtFoundationQuestion, isQbankObjective,
   submitQbankPractice } from './qbank-practice.mjs';
 import { signQbankProof, verifyQbankProof } from './qbank-proof.mjs';
 import { buildClozeForRecitationItem, enrichAndOrderRecitationEntry } from './art-recitation-pack.mjs';
@@ -243,7 +243,7 @@ import { serveEnrollmentPage } from './src/enrollment-page.mjs';
 import { GLOBAL_SEARCH_PATHS, handleGlobalSearch } from './src/global-search.mjs';
 import * as enrollmentApi from './src/enrollment-api.mjs';
 import { getMembershipAccess, handleMembershipRequest, isMembershipProtectedRoute, isRegisteredStudentToken,
-  membershipRequired, resolveRegisteredStudent } from './src/membership-api.mjs';
+  membershipAllows, membershipRequired, resolveRegisteredStudent } from './src/membership-api.mjs';
 import {
   syncProfileLightTable,
   getProfileLightSummary,
@@ -649,7 +649,16 @@ function replyDocx({ bytes, fileName }, fallbackName = 'handout.docx') {
   });
 }
 
-async function archiveSceneDocx(env, { studentId, studentAlias, docx, fileType = 'scene_handout' }) {
+function insertDownload(db, { fileId, userId, profileName, fileType, fileName, fileSize, r2Key, membershipScope }) {
+  const columns = membershipScope ? ', membership_band, membership_subject' : '';
+  const slots = membershipScope ? ', ?, ?' : '';
+  return db.prepare(`INSERT INTO user_download_files
+    (file_id, user_id, profile_name, file_type, file_name, file_size, r2_key${columns})
+    VALUES (?, ?, ?, ?, ?, ?, ?${slots})`).bind(fileId, userId, profileName, fileType, fileName,
+    fileSize, r2Key, ...(membershipScope ? [membershipScope.band, membershipScope.subject] : []));
+}
+
+async function archiveSceneDocx(env, { studentId, studentAlias, docx, fileType = 'scene_handout', membershipScope }) {
   if (!env.DOWNLOADS_BUCKET) return;
   const fileId = `dl_${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`;
   const r2Key = `downloads/${studentId}/${fileId}.docx`;
@@ -657,10 +666,8 @@ async function archiveSceneDocx(env, { studentId, studentAlias, docx, fileType =
     httpMetadata: { contentType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }
   });
   try {
-    await env.DB.prepare(
-      `INSERT INTO user_download_files (file_id, user_id, profile_name, file_type, file_name, file_size, r2_key)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`
-    ).bind(fileId, studentId, studentAlias || '', fileType, docx.fileName, docx.bytes.byteLength, r2Key).run();
+    await insertDownload(env.DB, { fileId, userId: studentId, profileName: studentAlias || '', fileType,
+      fileName: docx.fileName, fileSize: docx.bytes.byteLength, r2Key, membershipScope }).run();
   } catch (err) {
     await env.DOWNLOADS_BUCKET.delete(r2Key).catch(() => {});
     throw err;
@@ -729,9 +736,65 @@ async function constantTimeEqual(aStr, bStr) {
 }
 
 const requestRbacIdentities = new WeakMap();
+const requestSessionIdentities = new WeakMap();
+
+async function withStudentMembership(db, identity) {
+  if (!identity?.sessionAccount || identity.role !== 'student') return identity;
+  const membershipAccess = await getMembershipAccess(db, identity);
+  return { ...identity, membershipAccess,
+    legacyMembershipStatus: identity.membershipStatus, legacyMembershipExpiresAt: identity.membershipExpiresAt,
+    membershipStatus: membershipAccess.premium ? 'active' : identity.membershipStatus,
+    membershipExpiresAt: membershipAccess.subscription?.expiresAt || identity.membershipExpiresAt };
+}
+
+function memberAccess(db, identity) {
+  return identity?.membershipAccess ?? getMembershipAccess(db, identity);
+}
+
+function isScopedMembership(access) {
+  return access.premium && access.unrestricted === false;
+}
+
+function artFoundationMembership(access, stage) {
+  return isScopedMembership(access) && stage === 'art_culture' && !membershipAllows(access, stage, 'all');
+}
+
+function memberStage(identity, stage) {
+  if (stage === 'art' || (identity?.gradeBand === 'art' && stage === 'senior')) return 'art_culture';
+  return stage;
+}
+
+function membershipScene(account, access) {
+  return isScopedMembership(access) && account?.sceneMode === 'weekend_burst'
+    ? { ...account, sceneMode: 'online_member' } : account;
+}
+
+async function membershipNode(db, id) {
+  return findManualNodeById(id) || (id ? await db.prepare(
+    'SELECT stage, subject_key AS subjectKey FROM manual_nodes WHERE node_id=?'
+  ).bind(id).first() : null);
+}
+
+function checkMembershipScope(access, stage, subject, options) {
+  if (!isScopedMembership(access) || membershipAllows(access, stage, subject, options)) return;
+  const label = access.subscriptions?.map(subscription => {
+    if (subscription.scopeType !== 'single_subject') return subscription.title;
+    const band = { senior: '高中', junior: '中考', art: '艺考' }[subscription.allowedBand] || '';
+    const name = SUBJECT_LABELS[subscription.allowedSubject];
+    return name ? `${band}${name}单科爆破卡` : subscription.title;
+  }).filter(Boolean).join('、');
+  throw Object.assign(new Error(label ? `当前为【${label}】权益，如需学习本学科请增购单科爆破卡或升级全科卡。`
+    : '如需学习本学科请增购单科爆破卡或升级全科卡。'), { status: 403, code: 'membership_subject_required' });
+}
+
 async function resolveAccessIdentity(request, env, url) {
   const session = cookieSession(request, env.DB);
-  if (session !== undefined) return session;
+  if (session !== undefined) {
+    if (!requestSessionIdentities.has(request)) {
+      requestSessionIdentities.set(request, Promise.resolve(session).then(identity => withStudentMembership(env.DB, identity)));
+    }
+    return requestSessionIdentities.get(request);
+  }
   const supplied = request.headers.get('X-Paper-Access-Code') || '';
   if (!supplied) return null;
   if (isRegisteredStudentToken(supplied)) {
@@ -786,6 +849,7 @@ async function resolveAccessRole(request, env, url) {
 
 async function getSessionAccount(env, identity) {
   if (!identity) return { verified: false };
+  if (!identity.membershipAccess) identity = await withStudentMembership(env.DB, identity);
   const { role, accountId, loginName, displayName, studentId } = identity;
   const session = { verified: true, role, accessRole: role, accountId: accountId || studentId,
     canSwitchAdmin: role === 'admin', loginName: loginName || '', displayName: displayName || '',
@@ -796,8 +860,8 @@ async function getSessionAccount(env, identity) {
   if (role === 'teacher' || role === 'parent') return { ...session, studentId };
   if (env.DB && !identity.sessionAccount) await ensureD1Tables(env.DB);
   const account = await loadSceneAccount(env.DB, studentId);
-  const membership = await getMembershipAccess(env.DB, identity);
-  return { ...account, ...session, ...membership };
+  const membership = await memberAccess(env.DB, identity);
+  return { ...account, ...session, ...membership, scopedMembership: isScopedMembership(membership) };
 }
 
 const KNOWLEDGE_READ_ROUTES = new Map([
@@ -1277,6 +1341,7 @@ async function handleHandwritingVerification(request, env, url) {
   if (!rateLimit.success) return reply({ error: 'rate_limited' }, 429, { 'Retry-After': '60' });
 
   const qId = itemId.trim();
+  const handwritingAccess = await memberAccess(env.DB, identity);
   let qbankQuestion = null;
   if (qbank) {
     const actor = await getQbankActor(env.DB, identity);
@@ -1284,7 +1349,8 @@ async function handleHandwritingVerification(request, env, url) {
       manual_node_id, question_type, subject_key FROM question_bank WHERE q_id = ?
       AND COALESCE(review_status,'unreviewed') NOT IN ('discarded','invalid_incomplete','invalid_listening','rejected')
       AND trim(COALESCE(answer_text,'')) <> ''`).bind(qId).first();
-    if (!qbankQuestion || !matchesLearnerScope(actor.account,qbankQuestion.stage,qbankQuestion.subject_key,{bridge:true,nodeId:qbankQuestion.manual_node_id})) {
+    if (qbankQuestion) checkMembershipScope(handwritingAccess, memberStage(identity, qbankQuestion.stage), qbankQuestion.subject_key);
+    if (!qbankQuestion || !matchesLearnerScope(membershipScene(actor.account, handwritingAccess),qbankQuestion.stage,qbankQuestion.subject_key,{bridge:true,nodeId:qbankQuestion.manual_node_id})) {
       return reply({ error: 'verification_item_not_found' }, 404);
     }
   }
@@ -1296,11 +1362,13 @@ async function handleHandwritingVerification(request, env, url) {
     return reply({ error: 'verification_item_not_found' }, 404);
   }
   if (curatedJunior) {
+    checkMembershipScope(handwritingAccess, 'junior', 'math');
     const actor = await getQbankActor(env.DB,identity);
     if (!matchesLearnerScope(actor.account,'junior','math',{bridge:true,nodeId:curatedJunior.manual_node_id})) {
       return reply({ error: 'verification_item_not_found' },404);
     }
   }
+  if (!qbank && !curatedJunior && isScopedMembership(handwritingAccess)) checkMembershipScope(handwritingAccess, '', '');
   const target = isGeneralPractice
     ? { stem: qbankQuestion?.stem_text || curatedJunior?.stem_text || String(body?.stem || '').trim() || '通用练习题' }
     : await resolveHandwritingTarget(env.DB, { taskType, itemId: qId, profileId: profileId.trim(), sourceTaskId: sourceTaskId.trim() });
@@ -1439,6 +1507,8 @@ async function handleHandwritingImage(request, env, url) {
 
 async function handleApiV1(request, env, url) {
   const path = url.pathname;
+  let access;
+  let memberIdentity;
 
   if (path === '/api/v1/membership' || path.startsWith('/api/v1/membership/') ||
       ['/api/v1/auth/register', '/api/v1/auth/login', '/api/v1/auth/logout'].includes(path)) {
@@ -1452,7 +1522,8 @@ async function handleApiV1(request, env, url) {
     }
   }
   if (isMembershipProtectedRoute(path, request.method) || path === '/api/v1/combat/member/status') {
-    const access = await getMembershipAccess(env.DB, await resolveAccessIdentity(request, env, url));
+    memberIdentity = await resolveAccessIdentity(request, env, url);
+    access = await memberAccess(env.DB, memberIdentity);
     if (access.selfRegistered) {
       if (path === '/api/v1/combat/member/status' && request.method === 'GET') {
         return reply({ isMember: access.premium, memberLevel: access.premium ? 'member' : 'guest',
@@ -1461,9 +1532,21 @@ async function handleApiV1(request, env, url) {
       if (!access.premium) return membershipRequired(reply);
     }
   }
+  const scopedPlan = access && isScopedMembership(access);
+  const checkScope = (stage, subject) => {
+    if (scopedPlan) checkMembershipScope(access, memberStage(memberIdentity, stage), subject);
+  };
 
   if (path.startsWith('/api/v1/deeptutor/') || path === '/api/v1/vision/ocr') {
-    return handleDeepTutorQa(request, env, url, { resolveAccessIdentity, readJsonBody, reply, replyDocx, sameOrigin });
+    const allowedTopics = scopedPlan ? ['junior', 'senior'].flatMap(stage => SUBJECT_ORDER[stage]
+      .filter(subject => membershipAllows(access, memberStage(memberIdentity, stage), subject.key))
+      .map(subject => `${stage}/${subject.key}`)) : undefined;
+    return handleDeepTutorQa(request, env, url, { resolveAccessIdentity, readJsonBody, reply, replyDocx, sameOrigin,
+      checkScope: scopedPlan ? checkScope : undefined, allowedTopics });
+  }
+  if (scopedPlan && (path.endsWith('/enrich-question') ||
+      /^\/api\/v1\/art-sprint\/(?:recitation\/verify-item|yesterday-hub\/verify-question)/.test(path))) {
+    checkScope('', '');
   }
 
   if (KNOWLEDGE_READ_ROUTES.has(path) || path === KNOWLEDGE_STATE_PATH) {
@@ -1490,10 +1573,15 @@ async function handleApiV1(request, env, url) {
     const account = identity.role === 'student' ? await loadSceneAccount(env.DB, identity.studentId) : null;
     if (path === '/api/v1/art-foundation/today') {
       if (!account || identity.shared) return reply({ active: false });
-      const subject = url.searchParams.get('subjectKey') || '';
-      const scope = enforceSceneScope(account, url.searchParams.get('stage') || 'senior', subject,
+      const access = await memberAccess(env.DB, identity);
+      const stage = memberStage(identity, url.searchParams.get('stage') || 'senior');
+      const subject = url.searchParams.get('subjectKey') || (artFoundationMembership(access, stage)
+        ? access.subscriptions.find(grant => grant.allowedBand === 'art')?.allowedSubject : '') || '';
+      checkMembershipScope(access, stage, subject);
+      const scope = enforceSceneScope(membershipScene(account, access), stage, subject,
         { oneSubject: account.learnerCategory === 'senior_burst' });
-      return reply(await listStudentFoundation(env.DB, account, { subjectKey: scope.subjectKey }));
+      const foundationAccount = artFoundationMembership(access, stage) ? { ...account, learnerCategory: 'art_full' } : account;
+      return reply(await listStudentFoundation(env.DB, foundationAccount, { subjectKey: scope.subjectKey }));
     }
     const byNode = path.endsWith('/by-node');
     const nodeId = byNode ? (url.searchParams.get('nodeId') || '').trim() : '';
@@ -1618,6 +1706,18 @@ async function handleApiV1(request, env, url) {
     }
     const artIdentity = await resolveAccessIdentity(request, env, url);
     const optRole = artIdentity?.role;
+    const artMembership = await memberAccess(env.DB, artIdentity);
+    const scopedArt = isScopedMembership(artMembership);
+    const artBand = memberStage(artIdentity, 'senior');
+    const artRoute = path.slice('/api/v1/art-sprint/'.length);
+    const artPreview = ['catalog-stats', 'presets', 'catalog-tree', 'question-graph', 'strategy/preview'];
+    const artSubjectRoutes = ['question-study', 'question-study/save-note', 'node-study', 'question-search',
+      'mother-bank', 'targeted-handout/generate', 'wrong-book'];
+    if (scopedArt && !artPreview.includes(artRoute) && !artSubjectRoutes.includes(artRoute)) {
+      checkMembershipScope(artMembership, 'art_culture', 'all', {
+        fullSprint: /^(?:mocks|lessons|teacher-prep)\//.test(artRoute) || artRoute === 'teacher-prep'
+      });
+    }
     const ownStudentId = optRole === 'student' && !artIdentity.shared ? artIdentity.studentId : '';
     const assignedScene = ownStudentId && env.DB ? await loadSceneAccount(env.DB,ownStudentId) : null;
     if (env.RBAC_STRICT_ACCOUNTS === 'true' && !optRole && ![
@@ -2742,9 +2842,11 @@ async function handleApiV1(request, env, url) {
       if (!profileId) return reply({ error: 'missing_profile_id' }, 400);
       const profRow = await env.DB.prepare(`SELECT * FROM art_student_profiles WHERE profile_id = ?`).bind(profileId).first();
       if (!profRow) return reply({ error: 'profile_not_found' }, 404);
+      const subjectKey = (url.searchParams.get('subjectKey') || 'all').trim();
+      checkMembershipScope(artMembership, 'art_culture', subjectKey);
       const wb = await getWrongBookAndStubbornZone(env.DB, {
         profileRow: profRow,
-        subjectKey: String(url.searchParams.get('subjectKey') || 'all').trim(),
+        subjectKey,
         status: String(url.searchParams.get('status') || 'all').trim()
       });
       return reply({ ok: true, ...wb });
@@ -3031,12 +3133,13 @@ async function handleApiV1(request, env, url) {
       await ensureD1Tables(env.DB);
       const subjectKey = String(url.searchParams.get('subjectKey') || '').trim();
       const nodeId = String(url.searchParams.get('nodeId') || '').trim();
+      checkScope('senior', subjectKey);
       const query = String(url.searchParams.get('q') || '').trim();
       const rawEx = String(url.searchParams.get('excludeIds') || '').trim();
       const excludeIds = rawEx ? rawEx.split(',').map(s => s.trim()).filter(Boolean) : [];
       const limit = Number(url.searchParams.get('limit') || 15);
       const items = await searchQuestionsForTaskEdit(env.DB, { subjectKey, nodeId, query, excludeIds, limit });
-      return reply({ ok: true, items });
+      return reply({ ok: true, items: artFoundationMembership(artMembership, artBand) ? items.filter(isArtFoundationQuestion) : items });
     }
 
     if (path === '/api/v1/art-sprint/task/update-day-schedule' && request.method === 'POST') {
@@ -3096,14 +3199,17 @@ async function handleApiV1(request, env, url) {
       const taskId = String(url.searchParams.get('taskId') || '').trim();
       const profileId = String(url.searchParams.get('profileId') || '').trim();
       if (!qId) return reply({ error: 'missing_q_id' }, 400);
+      if (scopedPlan && qId.startsWith('custom_')) checkScope('', '');
       if (artIdentity?.sessionAccount && ownStudentId && !qId.startsWith('custom_')) {
         const row = qId.startsWith('recit:')
           ? await env.DB.prepare(`SELECT subject_key, manual_node_id, 'senior' AS stage FROM art_recitation_bank
               WHERE item_id=? AND (subject_key<>'en' OR (title NOT LIKE '%听力%' AND category NOT LIKE '%听力%'
                 AND lower(prompt_text) NOT LIKE '%listening%'))`).bind(qId.slice(6)).first()
           : await env.DB.prepare(`SELECT subject_key, manual_node_id, stage FROM question_bank q
-              WHERE q.q_id=? AND ${QBANK_USABLE_SQL} AND q.review_status IN ('approved', 'verified')`).bind(qId).first();
-        if (!row || !matchesLearnerScope(assignedScene, row.stage, row.subject_key, {
+              WHERE q.q_id=? AND ${QBANK_USABLE_SQL} AND q.review_status IN ('approved', 'verified')
+              ${artFoundationMembership(artMembership, artBand) ? `AND ${ART_FOUNDATION_QUESTION_SQL}` : ''}`).bind(qId).first();
+        if (row) checkScope(row.stage, row.subject_key);
+        if (!row || !matchesLearnerScope(membershipScene(assignedScene, access ?? {}), row.stage, row.subject_key, {
           bridge: true, oneSubject: true, nodeId: row.manual_node_id || undefined
         })) return reply({ error: 'question_study_not_found' }, 404);
       }
@@ -3142,6 +3248,7 @@ async function handleApiV1(request, env, url) {
       const allowedSubjs = ['cn', 'math', 'en', 'politics', 'hist', 'geo'];
       const rawSubj = String(url.searchParams.get('subjectKey') || 'math').trim();
       const subjectKey = allowedSubjs.includes(rawSubj) ? rawSubj : 'math';
+      checkMembershipScope(artMembership, artBand, subjectKey);
       const chapterId = String(url.searchParams.get('chapterId') || 'all').trim();
       const difficulty = String(url.searchParams.get('difficulty') || 'all').trim();
       const qtype = String(url.searchParams.get('qtype') || 'all').trim();
@@ -3169,6 +3276,7 @@ async function handleApiV1(request, env, url) {
         `COALESCE(review_status, 'unreviewed') NOT IN ('discarded', 'invalid_incomplete', 'invalid_listening')`
       ];
       const binds = [subjectKey];
+      if (artFoundationMembership(artMembership, artBand)) whereClauses.push(ART_FOUNDATION_QUESTION_SQL.replaceAll('q.', ''));
 
       if (subjectKey === 'en') {
         whereClauses.push(`question_type NOT LIKE '%听力%'`);
@@ -3508,9 +3616,14 @@ async function handleApiV1(request, env, url) {
       await ensureD1Tables(env.DB);
       const nodeId = String(url.searchParams.get('nodeId') || '').trim();
       if (!nodeId) return reply({ error: 'missing_node_id', message: '缺少考点 nodeId。' }, 400);
+      if (scopedPlan) {
+        const node = await membershipNode(env.DB, nodeId);
+        checkScope(node?.stage, node?.subjectKey);
+      }
       if (nodeId.startsWith('junior_math_pep_') && !optRole) return reply({ error: 'login_required' }, 401);
       try {
-        const data = await getNodeStudyPreview(env.DB, nodeId);
+        const questionFilter = artFoundationMembership(artMembership, artBand) ? isArtFoundationQuestion : undefined;
+        const data = await getNodeStudyPreview(env.DB, nodeId, { questionFilter });
         return reply({ ok: true, ...data });
       } catch (err) {
         return reply({ error: 'node_study_failed', message: err.message }, 404);
@@ -3525,6 +3638,16 @@ async function handleApiV1(request, env, url) {
       if (!profileId) return reply({ error: 'missing_profile_id', message: '缺少 profileId。' }, 400);
       const profRow = await env.DB.prepare(`SELECT * FROM art_student_profiles WHERE profile_id = ?`).bind(profileId).first();
       if (!profRow) return reply({ error: 'profile_not_found', message: '未找到对应的冲刺档案。' }, 404);
+      if (scopedPlan) {
+        if (profRow.student_id !== memberIdentity.studentId) return reply({ error: 'profile_not_found' }, 404);
+        checkScope('art_culture', body.subjectKey);
+        for (const id of Array.isArray(body.nodeIds) ? body.nodeIds : []) {
+          const node = await membershipNode(env.DB, id);
+          checkScope('art_culture', node?.subjectKey);
+          if (node?.subjectKey !== body.subjectKey) checkScope('', '');
+        }
+        if (body.taskId && !body.nodeIds?.length) checkScope('', '');
+      }
 
       const taskId = String(body.taskId || '').trim();
       const taskRow = taskId
@@ -3612,6 +3735,26 @@ async function handleApiV1(request, env, url) {
       if (isKickoff && !['admin', 'teacher'].includes(optRole)) return reply({ error: 'kickoff_access_denied' }, 403);
       if (isKnowledge && (!identity?.studentId || identity.shared || identity.trial || !['student', 'teacher', 'admin'].includes(optRole))) {
         return reply({ error: 'knowledge_login_required', message: '请登录个人账号后导出知识手册。' }, 403);
+      }
+      let membershipScope;
+      if (scopedPlan) {
+        let band = body.stage || 'art_culture';
+        let subject = body.subjectKey || body.subject || body.options?.subjectKey;
+        if (docType === 'node_study_handout') {
+          const nodeId = body.nodeId || body.options?.nodeId;
+          const node = await membershipNode(env.DB, nodeId);
+          band = node?.stage || body.question?.stage || body.stage;
+          subject = node?.subjectKey || body.question?.subjectKey;
+          if (nodeId && !node) checkScope('', '');
+        } else if (!isKnowledge && !['targeted_handout_student', 'targeted_handout_teacher',
+          'wrong_book_blank', 'wrong_book_full', 'light_category_list'].includes(docType)) {
+          band = 'art_culture';
+          subject = 'all';
+        }
+        const fullSprint = ['mock_report', 'mock_exam', 'proposal'].includes(docType);
+        band = memberStage(memberIdentity, band);
+        checkMembershipScope(access, band, subject, { fullSprint });
+        membershipScope = { band, subject };
       }
       if (!env.DOWNLOADS_BUCKET) {
         return reply({ error: 'r2_not_configured', message: '站点 R2 下载存储桶尚未配置。' }, 503);
@@ -3731,6 +3874,9 @@ async function handleApiV1(request, env, url) {
               customTitle: String(body.title || '').trim()
             });
           }
+          if (scopedPlan) {
+            for (const node of handout.nodes || []) checkScope('art_culture', node.subjectKey);
+          }
           built = buildTargetedHandoutDocx({
             profile: formatArtProfileRow(profRow),
             handout,
@@ -3779,7 +3925,8 @@ async function handleApiV1(request, env, url) {
             : { displayName: String(body.displayName || '艺考冲刺学员').trim() || '艺考冲刺学员' };
           let studyData = null;
           if (nodeId) {
-            studyData = await getNodeStudyPreview(env.DB, nodeId);
+            const questionFilter = artFoundationMembership(access ?? {}, membershipScope?.band) ? isArtFoundationQuestion : undefined;
+            studyData = await getNodeStudyPreview(env.DB, nodeId, { questionFilter });
           } else if (body.question && typeof body.question === 'object') {
             const qObj = body.question;
             studyData = {
@@ -3850,7 +3997,7 @@ async function handleApiV1(request, env, url) {
           return reply({ error: 'unsupported_doc_type', message: `不支持的导出文档类型：${docType}` }, 400);
         }
       } catch (err) {
-        if ((isKickoff || isKnowledge) && err.status) {
+        if ((isKickoff || isKnowledge || err.code === 'membership_subject_required') && err.status) {
           return reply({ error: err.code || (isKickoff ? 'kickoff_unavailable' : 'docx_build_failed'), message: err.message }, err.status);
         }
         return reply({ error: 'docx_build_failed', message: `生成 Word 文档失败：${err?.message || ''}` }, 500);
@@ -3873,19 +4020,9 @@ async function handleApiV1(request, env, url) {
         }
       });
 
-      await env.DB.prepare(
-        `INSERT INTO user_download_files (
-          file_id, user_id, profile_name, file_type, file_name, file_size, r2_key, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now'))`
-      ).bind(
-        fileId,
-        userId,
-        String(built.profileName || '').slice(0, 64),
-        String(built.fileType || docType).slice(0, 40),
-        String(built.fileName).slice(0, 160),
-        Number(built.bytes.byteLength || 0),
-        r2Key
-      ).run().catch(async err => {
+      await insertDownload(env.DB, { fileId, userId, profileName: String(built.profileName || '').slice(0, 64),
+        fileType: String(built.fileType || docType).slice(0, 40), fileName: String(built.fileName).slice(0, 160),
+        fileSize: built.bytes.byteLength, r2Key, membershipScope }).run().catch(async err => {
         await env.DOWNLOADS_BUCKET.delete(r2Key).catch(() => {});
         throw err;
       });
@@ -3916,7 +4053,7 @@ async function handleApiV1(request, env, url) {
       const res = await env.DB.prepare(
         `SELECT * FROM user_download_files WHERE user_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 60`
       ).bind(userId).all();
-      const rows = res?.results || [];
+      const rows = (res?.results || []).filter(row => !scopedPlan || membershipAllows(access, row.membership_band, row.membership_subject));
       return reply({
         ok: true,
         userId,
@@ -3941,6 +4078,7 @@ async function handleApiV1(request, env, url) {
       if (!row) return reply({ error: 'download_file_not_found', message: '未找到该文件或无权访问。' }, 404);
 
       if (request.method === 'GET') {
+        checkScope(row.membership_band, row.membership_subject);
         if (!env.DOWNLOADS_BUCKET) return reply({ error: 'r2_not_configured' }, 503);
         const obj = await env.DOWNLOADS_BUCKET.get(row.r2_key);
         if (!obj) return reply({ error: 'r2_object_missing', message: '云端文件实体已不存在。' }, 404);
@@ -3977,6 +4115,10 @@ async function handleApiV1(request, env, url) {
 
   // ==================== 高考英语四项强制过关包 & 主题辐射词汇反刍 & 四阶段面授讲义导出 ====================
   if (['/api/v1/english/daily-pass','/api/v1/english/radiation-review','/api/v1/english/lesson-handout-docx'].includes(path)) {
+    const englishIdentity = await resolveAccessIdentity(request, env, url);
+    if (englishIdentity?.role === 'student') {
+      checkMembershipScope(await memberAccess(env.DB, englishIdentity), memberStage(englishIdentity, 'senior'), 'en');
+    }
     if (!sameOrigin(request, url) && request.method !== 'GET') {
       return reply({ error: 'origin_not_allowed' }, 403);
     }
@@ -4090,7 +4232,11 @@ async function handleApiV1(request, env, url) {
       ).trim().slice(0, 64);
       return raw || 'stu_v2_local';
     };
-    const scoped = (stage, subjectKey, options) => enforceSceneScope(!isAdmin && identity ? account : null, stage, subjectKey, options);
+    const scoped = (stage, subjectKey, options) => {
+      const scope = enforceSceneScope(!isAdmin && identity ? membershipScene(account, access ?? {}) : null, stage, subjectKey, options);
+      checkScope(scope.stage, scope.subjectKey);
+      return scope;
+    };
     const adminScene = (body) => normalizeUserScene(body.learnerCategory || body.userScene || body.scene);
     const reportAccount = (body) => isAdmin && adminScene(body) ? sceneAccount({ user_scene:adminScene(body) }) : account;
 
@@ -4174,7 +4320,8 @@ async function handleApiV1(request, env, url) {
           return reply({ error: 'trial_handout_used', message: '免费试用讲义已导出，激活会员后可继续导出。' }, 403);
         }
       }
-      await archiveSceneDocx(env, { studentId: isAdmin ? 'admin' : studentId, studentAlias: account.studentAlias, docx })
+      await archiveSceneDocx(env, { studentId: isAdmin ? 'admin' : studentId, studentAlias: account.studentAlias, docx,
+        membershipScope: scopedPlan ? { band: memberStage(memberIdentity, stage), subject: subjectKey } : null })
         .catch(err => console.warn('Scene handout archive failed', err.message));
       return replyDocx(docx);
     }
@@ -4706,9 +4853,12 @@ async function handleApiV1(request, env, url) {
       message: '权限不足：学员/家长访问码严禁调用管理员总控台接口。'
     }, 403);
   }
-  const accessScope = async (stage,subject,options) => enforceSceneScope(
-    accessRole === 'admin' ? null : await loadSceneAccount(env.DB,accessIdentity.studentId), stage,subject,options
-  );
+  const accessScope = async (stage,subject,options) => {
+    const assigned = accessRole === 'admin' ? null : await loadSceneAccount(env.DB,accessIdentity.studentId);
+    const scope = enforceSceneScope(membershipScene(assigned, access ?? {}), stage, subject, options);
+    checkScope(scope.stage, scope.subjectKey);
+    return scope;
+  };
   const boundStudent = accessRole === 'student' && !accessIdentity.shared ? accessIdentity.studentId : '';
   const studentOwner = (requested, fallback = 'stu_default') => {
     const studentId = String(requested || '').trim().slice(0,64);
@@ -5046,6 +5196,7 @@ async function loadManualNodeQuestionCounts(db, stageFilter = '', subjectFilter 
     const body = await readJsonBody(request);
     const node = findManualNodeById(body.nodeId);
     if (!node) return reply({ error: 'node_not_found' }, 404);
+    checkScope(node.stage, node.subjectKey);
     const pack = buildLightClearPack({
       node,
       progress: body.progress || {},
@@ -6254,6 +6405,7 @@ async function loadManualNodeQuestionCounts(db, stageFilter = '', subjectFilter 
       requestId,
       d1Questions
     });
+    checkScope(result.exam.stage, result.exam.subjectKey);
     await saveGeneratedExamToD1(env.DB, result.exam, result.insufficientWarnings, examOwner);
     return reply(result);
   }
@@ -6307,7 +6459,8 @@ async function loadManualNodeQuestionCounts(db, stageFilter = '', subjectFilter 
       `SELECT exam_id, student_id, title, mode, stage, subject_key, grade_label, total_score, duration_minutes, created_at
         FROM generated_exams WHERE (?='' OR student_id=?) ORDER BY created_at DESC LIMIT 30`
     ).bind(boundStudent,boundStudent).all();
-    return reply({ exams: rows?.results || [] });
+    return reply({ exams: (rows?.results || []).filter(row => !scopedPlan ||
+      membershipAllows(access, memberStage(memberIdentity, row.stage), row.subject_key)) });
   }
 
   if (path === '/api/v1/exams/detail' && request.method === 'GET') {
@@ -6315,9 +6468,10 @@ async function loadManualNodeQuestionCounts(db, stageFilter = '', subjectFilter 
     const examId = String(url.searchParams.get('examId') || '').trim();
     if (!examId) return reply({ error: 'missing_exam_id' }, 400);
     await ensureD1Tables(env.DB);
-    const row = await env.DB.prepare(`SELECT exam_payload_json, insufficient_warnings_json FROM generated_exams
+    const row = await env.DB.prepare(`SELECT stage, subject_key, exam_payload_json, insufficient_warnings_json FROM generated_exams
       WHERE exam_id=? AND (?='' OR student_id=?)`).bind(examId,boundStudent,boundStudent).first();
     if (!row) return reply({ error: 'exam_not_found' }, 404);
+    checkScope(row.stage, row.subject_key);
     return reply({
       exam: JSON.parse(row.exam_payload_json || '{}'),
       insufficientWarnings: JSON.parse(row.insufficient_warnings_json || '[]')
@@ -9648,16 +9802,26 @@ async function handleDynamicStudyPlan(request, env, url) {
   if (request.method !== 'GET' && !sameOrigin(request, url)) return reply({ error: 'origin_not_allowed' }, 403);
   const identity = await resolveAccessIdentity(request, env, url);
   if (!identity?.studentId) return reply({ error: 'login_required', message: '登录后可生成和查看个人定量计划。' }, 401);
+  const access = await memberAccess(env.DB, identity);
   if (isMembershipProtectedRoute(url.pathname, request.method)) {
-    const access = await getMembershipAccess(env.DB, identity);
     if (access.selfRegistered && !access.premium) return membershipRequired(reply);
   }
   const actor = await getQbankActor(env.DB, identity);
+  const scopedPlan = isScopedMembership(access);
+  const learner = membershipScene(actor.account, access);
+  const bandFor = stage => memberStage(identity, stage || learner?.lockedStage || identity.gradeBand || 'senior');
+  const scopedSubjects = stage => SUBJECT_ORDER[stage === 'junior' ? 'junior' : 'senior'].map(item => item.key)
+    .filter(subject => membershipAllows(access, stage, subject));
   switch (request.method + ' ' + url.pathname) {
     case 'GET /api/plan/progress': {
-      const { stage,subjectKey } = enforceSceneScope(actor.account,url.searchParams.get('stage'),url.searchParams.get('subject'));
+      const selectedStage = scopedPlan ? bandFor(url.searchParams.get('stage')) : url.searchParams.get('stage');
+      const { stage,subjectKey } = enforceSceneScope(learner,selectedStage,url.searchParams.get('subject'));
+      const allowedSubjects = scopedPlan ? scopedSubjects(stage) : actor.allowedSubjects;
+      if (scopedPlan && (!allowedSubjects.length || (subjectKey && !['total','all'].includes(subjectKey)))) {
+        checkMembershipScope(access, stage, subjectKey);
+      }
       return reply(await getDynamicStudyPlan(env.DB, {
-        ...actor, stage, subject:subjectKey || undefined,
+        ...actor, stage, subject:subjectKey || undefined, allowedSubjects,
         ...(identity.sessionAccount && identity.membershipStatus !== 'active' ? { reconcile: false } : {})
       }));
     }
@@ -9677,11 +9841,19 @@ async function handleDynamicStudyPlan(request, env, url) {
         return reply({error:'target_locked',message:'请由家长确认方案并交教务审核。'},403);
       }
       const burstPlan = url.pathname === '/api/plan/generate' && actor.account.sceneMode === 'weekend_burst';
-      const scope = enforceSceneScope(actor.account,body.stage,body.subject || body.subjectKey,{oneSubject:burstPlan});
+      const selectedStage = scopedPlan ? bandFor(body.stage) : body.stage;
+      const allowedSubjects = scopedPlan ? scopedSubjects(selectedStage) : actor.allowedSubjects;
+      const requestedSubject = body.subject || body.subjectKey;
+      const selectedSubject = scopedPlan && !requestedSubject && allowedSubjects.length === 1 ? allowedSubjects[0] : requestedSubject;
+      const scope = enforceSceneScope(learner,selectedStage,selectedSubject,{oneSubject:burstPlan && !scopedPlan});
+      if (scopedPlan && (!allowedSubjects.length || !['/api/plan/generate', '/api/plan/resolve-lag'].includes(url.pathname) ||
+          (selectedSubject && !['total','all'].includes(selectedSubject)))) {
+        checkMembershipScope(access, scope.stage, scope.subjectKey);
+      }
       body.stage = scope.stage;
-      if (burstPlan) body.subject = scope.subjectKey;
+      if (burstPlan || (scopedPlan && selectedSubject)) body.subject = scope.subjectKey;
       const lessonRequest = { ...body,userId:actor.userId,studentAlias:actor.studentAlias,
-        subject:scope.subjectKey,allowedSubjects:actor.allowedSubjects,admin:false };
+        subject:scope.subjectKey,allowedSubjects,admin:false };
       if (url.pathname.startsWith('/api/plan/lesson-')) return serveScoreLesson(env,url.pathname,lessonRequest);
       if (url.pathname === '/api/plan/recitation') {
         const rows = await withExplicitRecitationFields(env.DB,await getAssignedPlanRecitations(env.DB,lessonRequest));
@@ -9697,7 +9869,7 @@ async function handleDynamicStudyPlan(request, env, url) {
         '/api/plan/resolve-lag': adjustDynamicStudyPlan,
         '/api/plan/complete-activity': completeDynamicPlanActivity
       }[url.pathname];
-      return reply(await handler(env.DB, { ...actor, body, lockSavedCalendar:identity.role === 'student' }));
+      return reply(await handler(env.DB, { ...actor, body, allowedSubjects, lockSavedCalendar:identity.role === 'student' }));
     }
     default:
       return reply({ error: 'not_found' }, 404);
@@ -9708,8 +9880,8 @@ async function handleQbank(request, env, url) {
   if (!env.DB) return reply({ error: 'd1_not_configured' }, 503);
   if (request.method !== 'GET' && !sameOrigin(request, url)) return reply({ error: 'origin_not_allowed' }, 403);
   const identity = await resolveAccessIdentity(request, env, url);
-  const access = await getMembershipAccess(env.DB, identity);
-  const actor = await getQbankActor(env.DB, access.premium ? identity : null);
+  const access = await memberAccess(env.DB, identity);
+  let actor = await getQbankActor(env.DB, access.premium ? identity : null);
   const input = Object.fromEntries(url.searchParams);
   if (url.pathname === '/api/v1/questions' && (!input.stage || !(input.subjectKey || input.subject))) {
     const selectedId = input.nodeId || input.chapterId || input.volumeId;
@@ -9730,45 +9902,86 @@ async function handleQbank(request, env, url) {
       ...learner.options, stage: learner.bankStage, subject: learner.params.subjectKey, summaryOnly: true
     }));
   }
-  const scope = qbankScope(actor, input);
+  const scopedPlan = isScopedMembership(access);
+  const stageFor = input => memberStage(identity, input?.stage || actor.account?.lockedStage || identity?.gradeBand || 'senior');
+  const subjectFor = input => input?.subjectKey || input?.subject || 'math';
+  const assertScope = input => checkMembershipScope(access, stageFor(input), subjectFor(input));
+  const previewRoute = request.method === 'GET' && ['/api/v1/questions', '/api/qbank/catalog', '/api/qbank/questions', '/api/qbank/question'].includes(url.pathname);
+  let membershipMessage = '';
+  if (scopedPlan) actor = { ...actor, account: membershipScene(actor.account, access), allowedSubjects: null };
+  if (scopedPlan && previewRoute && !membershipAllows(access, stageFor(input), subjectFor(input))) {
+    if (input.analysis === '1' && url.pathname === '/api/qbank/question') assertScope(input);
+    try { assertScope(input); } catch (error) { membershipMessage = error.message; }
+    actor = await getQbankActor(env.DB, null);
+  }
+  const preview = data => membershipMessage ? { ...data, membershipLocked: true, membershipMessage } : data;
+  const scope = qbankScope(actor, scopedPlan && previewRoute ? { ...input, stage: stageFor(input) } : input);
   const { params,options } = scope;
+  const practiceOptions = selected => ({ ...selected.options,
+    artFoundationOnly: artFoundationMembership(access, selected.params.stage) });
   switch (request.method + ' ' + url.pathname) {
     case 'GET /api/qbank/catalog':
-      return reply(await listQbankCatalog(env.DB, params, options));
+      return reply(preview(await listQbankCatalog(env.DB, params, options)));
     case 'GET /api/v1/questions':
     case 'GET /api/qbank/questions':
-      return reply(await listQbankQuestions(env.DB, params, options));
+      return reply(preview(await listQbankQuestions(env.DB, params, practiceOptions(scope))));
     case 'GET /api/qbank/question':
       if (!actor.userId && input.analysis === '1') return qbankAccessRequired(identity);
-      return reply(await getQbankQuestion(env.DB, params, options));
+      return reply(preview(await getQbankQuestion(env.DB, params, practiceOptions(scope))));
     case 'GET /api/qbank/stats':
+      assertScope(input);
       return reply(await getQbankStats(env.DB, {
         ...options, stage:scope.bankStage, subject:params.subjectKey
       }));
+    case 'GET /api/qbank/pitfall-handbook': {
+      if (!actor.userId) return qbankAccessRequired(identity);
+      assertScope(input);
+      const stage = stageFor(input);
+      const subjectKey = subjectFor(input);
+      const { wrongQuestions } = await getQbankStats(env.DB, { ...options, stage: scope.bankStage || 'senior', subject: subjectKey });
+      const questions = wrongQuestions.filter(question => subjectKey !== 'en' ||
+        (!/听力|听说考试|\blistening\b/i.test(question.questionType) && !String(question.nodeId).startsWith('senior_en_c26'))).slice(0, 120);
+      return replyDocx(buildQbankPitfallHandbook({ questions, stage, subjectKey, studentAlias: actor.studentAlias }));
+    }
     case 'GET /api/qbank/paper':
       if (!actor.userId) return qbankAccessRequired(identity);
+      if (scopedPlan && typeof input.paperId === 'string') {
+        const paper = await env.DB.prepare('SELECT stage,subject FROM user_qbank_papers WHERE paper_id=? AND user_id=?')
+          .bind(input.paperId, actor.userId).first();
+        if (paper) assertScope(paper);
+      }
       return reply(await getQbankPaper(env.DB, params, { ...options,allowedSubjects:null,
         checkScope:(stage,subject,nodeId) => matchesLearnerScope(actor.account,stage,subject,{bridge:true,nodeId}) }));
     case 'POST /api/qbank/export': {
       if (!actor.userId) return qbankAccessRequired(identity);
-      const selected = qbankScope(actor,await readJsonBody(request, MAX_SMALL_JSON));
-      return reply(await exportQbankPaper(env,selected.params,{...selected.options,origin:url.origin}));
+      const body = await readJsonBody(request, MAX_SMALL_JSON);
+      assertScope(body);
+      const selected = qbankScope(actor, scopedPlan ? { ...body, stage: stageFor(body) } : body);
+      return reply(await exportQbankPaper(env, selected.params, { ...practiceOptions(selected),
+        membershipScope: scopedPlan ? { band: selected.params.stage, subject: selected.params.subjectKey } : null, origin:url.origin }));
     }
     case 'POST /api/qbank/submit': {
       if (!actor.userId) return qbankAccessRequired(identity);
       const body = await readJsonBody(request, MAX_BODY);
       let requestScope = body;
-      if (actor.account?.lockedStage && body.mode === 'offline_fill' && !body.stage && typeof body.paperId === 'string') {
+      if ((scopedPlan || actor.account?.lockedStage) && body.mode === 'offline_fill' && typeof body.paperId === 'string') {
         const paper = await env.DB.prepare(`SELECT stage,subject FROM user_qbank_papers WHERE paper_id=? AND user_id=?`)
           .bind(body.paperId,actor.userId).first();
         if (paper) requestScope = { ...body,stage:paper.stage,subjectKey:paper.subject };
       }
-      const selected = qbankScope(actor,requestScope);
+      assertScope(requestScope);
+      const selected = qbankScope(actor, scopedPlan ? { ...requestScope, stage: stageFor(requestScope) } : requestScope);
       const result = await submitQbankPractice(env.DB, {
         statsByBankStage: Boolean(actor.account?.lockedStage),
-        ...selected.options, body,
-        checkScope:(stage,subject,nodeId) => matchesLearnerScope(actor.account,stage,subject,{bridge:true,nodeId})
-          && (!actor.account?.lockedStage || selected.bankStage === stage),
+        ...practiceOptions(selected), body,
+        checkScope:(stage,subject,nodeId) => {
+          if (scopedPlan) {
+            checkMembershipScope(access, selected.bankStage === stage ? selected.params.stage : stage, subject);
+            if (selected.bankStage !== stage) return false;
+          }
+          return matchesLearnerScope(actor.account,stage,subject,{bridge:true,nodeId})
+            && (!actor.account?.lockedStage || selected.bankStage === stage);
+        },
         verifyHandwritingProof: (proof, target) => verifyQbankProof(env.QBANK_PROOF_SECRET, proof, target)
       });
       if (result.questionResults.some(answer => answer.isCorrect)) {
@@ -9930,7 +10143,7 @@ export default {
       const session = cookieSession(request, env.DB);
       if (session !== undefined) {
         let identity;
-        try { identity = await session; }
+        try { identity = await resolveAccessIdentity(request, env, url); }
         catch (_) { return reply({ error: 'account_access_unavailable', message: '账号暂时无法验证，请稍后重试。' }, 503); }
         if (identity) {
           const denied = guardUnifiedApi(identity, url.pathname, request.method, reply);
@@ -9963,11 +10176,14 @@ export default {
         if (expectedAccount && expectedAccount !== (actor.accountId || actor.studentId)) {
           return reply({ error: 'account_session_changed' }, 403);
         }
-        const access = actor.sessionAccount ? { premium: actor.membershipStatus === 'active' } : await getMembershipAccess(env.DB, actor);
+        const access = await memberAccess(env.DB, actor);
         if (!access.premium) return membershipRequired(reply);
         if (action === 'pack') await ensureStudentRowForWallet(env.DB, actor.studentId);
         const account = await loadSceneAccount(env.DB, actor.studentId);
-        const offlineAccount = actor.gradeBand && !account.lockedStage ? { ...account, stage: actor.gradeBand } : account;
+        const offlineBand = memberStage(actor, account.lockedStage || actor.gradeBand || account.stage || 'senior');
+        const offlineAccount = { ...membershipScene(account, access), stage: offlineBand,
+          ...(isScopedMembership(access) ? { membershipSubjects: SUBJECT_ORDER[offlineBand === 'junior' ? 'junior' : 'senior']
+            .map(item => item.key).filter(subject => membershipAllows(access, offlineBand, subject)) } : {}) };
         if (action === 'pack') return reply(await loadOfflineRecitationPack(env.DB, actor.studentId, offlineAccount));
         const body = await readJsonBody(request, MAX_SMALL_JSON);
         const result = await syncOfflineRecitation(env.DB, actor.studentId, offlineAccount, body,
@@ -10071,7 +10287,8 @@ export default {
           ? await handleHandwritingVerification(request, env, url)
           : await handleHandwritingImage(request, env, url);
       } catch (err) {
-        return reply({ error: err.status ? err.message : 'handwriting_request_failed' }, err.status || 500);
+        return reply({ error: err.code || (err.status ? err.message : 'handwriting_request_failed'),
+          ...(err.code ? { message: err.message } : {}) }, err.status || 500);
       }
     }
 

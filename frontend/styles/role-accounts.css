@@ -31,6 +31,7 @@
 .account-dismiss { border: 1px solid #cbd9dc; border-radius: 999px; width: 38px; height: 38px; flex: none; background: #f4f8f8; color: #142a2f; font: 24px/1 system-ui; cursor: pointer; }
 .account-form, .account-receipt { display: grid; gap: 12px; }
 .account-form label, .account-receipt label { display: grid; gap: 5px; font-weight: 650; }
+[data-admin-form-conditional][hidden], [data-enrollment-parent][hidden] { display: none; }
 .account-form :is(input, select), .account-receipt textarea { box-sizing: border-box; width: 100%; min-width: 0; color: #142a2f; }
 .account-form > button[type="submit"] { min-height: 44px; margin-top: 4px; background: #173d44; border-color: #173d44; color: #fff; }
 .account-form > button[type="submit"]:hover { background: #245862; }

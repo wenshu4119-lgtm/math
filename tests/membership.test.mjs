@@ -52,7 +52,8 @@ function setup() {
         ...(code ? { 'X-Paper-Access-Code': code } : {}), ...headers },
       ...(body !== undefined ? { body: typeof body === 'string' ? body : JSON.stringify(body) } : {})
     }), env);
-    return { status: response.status, data: await response.json() };
+    return { status: response.status, data: await response.json(),
+      cookie: response.headers.get('set-cookie')?.split(';')[0] };
   }
   async function signup(name) {
     const result = await request('/api/v1/auth/register', { body: {
@@ -111,6 +112,77 @@ test('注册学员只能预览题干，兑换激活码后同步解锁，不能�
   await request('/api/v1/auth/logout', { code, body: {} });
   assert.equal((await request('/api/v1/auth/status', { code })).data.verified, false);
   assert.equal((await request('/api/v1/auth/status', { code: login.data.accessCode })).data.verified, true);
+});
+
+test('六级套餐与单科激活在学员、绑定家长和管理员之间同步，且支持叠加与调整', async () => {
+  const { db, request } = setup();
+  const all = await request(membership);
+  assert.equal(all.status, 200, JSON.stringify(all.data));
+  assert.deepEqual(all.data.plans.map(plan => plan.planCode),
+    ['free', 'senior_single', 'junior_single', 'art_single', 'all_subject_term', 'sprint_vip']);
+  const admin = (path, body, code = adminCode) => request(membership + '/admin' + path, { code, body });
+  const registration = await request('/api/auth/register', { body: {
+    role: 'parent', username: 'scope-parent', password: 'member-fixture-password',
+    displayName: '会员家长', childDisplayName: '高中学员', gradeBand: 'senior'
+  } });
+  assert.equal(registration.status, 201, JSON.stringify(registration.data));
+  const children = registration.data.childCredentials;
+  const parent = { Cookie: registration.cookie };
+  const learner = await request('/api/auth/login', { body: { username: children.username, password: children.password } });
+  assert.equal(learner.status, 200, JSON.stringify(learner.data));
+  const student = { Cookie: learner.cookie };
+  assert.equal((await request(membership + '/admin', { headers: student })).status, 403);
+
+  const creating = await admin('/plan', { planCode: 'target_senior', title: '高中专项提分',
+    description: '复习重点', trackBand: 'senior', scopeType: 'single_subject', defaultDays: 45, features: ['靶向练习'] });
+  assert.equal(creating.status, 200, JSON.stringify(creating.data));
+  assert.equal(creating.data.plan.defaultDays, 45);
+  const edited = await admin('/plan', { planCode: 'target_senior', title: '高中阶段提分', defaultDays: 60 });
+  assert.equal(edited.status, 200, JSON.stringify(edited.data));
+  assert.equal(edited.data.plan.defaultDays, 60);
+  const mint = await admin('/codes', { planCode: 'senior_single', allowedSubject: 'selectable' });
+  assert.equal(mint.status, 201, JSON.stringify(mint.data));
+  const [code] = mint.data.codes;
+  const unaffiliated = await request(membership + '/redeem', { headers: parent, body: { code, studentId: 'wrong-student' } });
+  assert.equal(unaffiliated.status, 403);
+  const choice = await request(membership + '/redeem', { headers: parent, body: { code, studentId: children.studentId } });
+  assert.equal(choice.status, 409, JSON.stringify(choice.data));
+  assert.equal(choice.data.error, 'activation_subject_required');
+  assert.ok(choice.data.subjects.some(item => item.value === 'math' && item.label === '高中 · 数学'));
+  assert.equal(db.prepare('SELECT count(*) AS total FROM user_subscriptions').get().total, 0);
+  const redeem = await request(membership + '/redeem', {
+    headers: parent, body: { code, studentId: children.studentId, allowedSubject: 'math' }
+  });
+  assert.equal(redeem.status, 200, JSON.stringify(redeem.data));
+  assert.equal(redeem.data.subscription.allowedSubject, 'math');
+  const fixed = await admin('/codes', { planCode: 'senior_single', allowedSubject: 'physics', studentId: children.studentId });
+  assert.equal(fixed.status, 201, JSON.stringify(fixed.data));
+  assert.equal((await request(membership + '/redeem', { headers: student,
+    body: { code: fixed.data.codes[0], allowedSubject: 'en' } })).data.error, 'activation_subject_fixed');
+  const stacked = await request(membership + '/redeem', { headers: student, body: { code: fixed.data.codes[0] } });
+  assert.equal(stacked.status, 200, JSON.stringify(stacked.data));
+  assert.equal(stacked.data.unrestricted, false);
+  const freeCode = await admin('/codes', { planCode: 'free' });
+  assert.equal(freeCode.status, 201, JSON.stringify(freeCode.data));
+  const freeRedeemed = await request(membership + '/redeem', { headers: student, body: { code: freeCode.data.codes[0] } });
+  assert.equal(freeRedeemed.status, 200, JSON.stringify(freeRedeemed.data));
+  assert.equal(freeRedeemed.data.subscriptions.length, 2);
+  const free = db.prepare("SELECT granted_at,expires_at FROM user_subscriptions WHERE plan_code='free'").get();
+  assert.equal(Date.parse(free.expires_at) - Date.parse(free.granted_at), 86_400_000);
+  assert.deepEqual(stacked.data.subscriptions.map(grant => grant.allowedSubject).sort(), ['math','phys']);
+  const parentView = await request(membership + '?studentId=' + children.studentId, { headers: parent });
+  assert.deepEqual(parentView.data.subscriptions.map(grant => grant.allowedSubject).sort(), ['math','phys']);
+  assert.equal(parentView.data.unrestricted, false);
+  assert.equal(db.prepare("SELECT membership_status FROM users WHERE student_id=?").get(children.studentId).membership_status, 'free');
+
+  const replacement = await admin('/grant', { studentId: children.studentId, planCode: 'target_senior',
+    allowedSubject: 'english', replacesSubscriptionId: stacked.data.subscriptions.find(item => item.allowedSubject === 'phys').subscriptionId });
+  assert.equal(replacement.status, 200, JSON.stringify(replacement.data));
+  assert.deepEqual(replacement.data.subscriptions.map(item => item.allowedSubject).sort(), ['en','math']);
+  const dropped = await admin('/grant', { studentId: children.studentId, planCode: 'free',
+    replacesSubscriptionId: replacement.data.subscriptions.find(item => item.allowedSubject === 'en').subscriptionId });
+  assert.equal(dropped.status, 200, JSON.stringify(dropped.data));
+  assert.deepEqual(dropped.data.subscriptions.map(item => item.allowedSubject), ['math']);
 });
 
 test('线下办理经教务确认，在线回调须匹配金额、签名和订单且只发放一次', async () => {

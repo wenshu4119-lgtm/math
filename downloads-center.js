@@ -132,7 +132,9 @@
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      throw new Error(data.message || data.error || `请求失败 (${res.status})`);
+      const membershipLocked = res.status === 403 && opts.upgradeOnLocked &&
+        window.MingshiV2Api?.openMembershipForError(data, { includeFree: true, feature: '下载 Word 讲义' });
+      throw Object.assign(new Error(data.message || data.error || `请求失败 (${res.status})`), { membershipLocked });
     }
     return data;
   }
@@ -180,7 +182,9 @@
       const response = await fetch(url.href, { headers: getAuthHeaders() });
       if (!response.ok) {
         const failure = await response.json().catch(() => ({}));
-        throw new Error(failure.message || `下载失败 (${response.status})`);
+        const membershipLocked = response.status === 403 &&
+          window.MingshiV2Api?.openMembershipForError(failure, { includeFree: true, feature: '下载 Word 讲义' });
+        throw Object.assign(new Error(failure.message || `下载失败 (${response.status})`), { membershipLocked });
       }
       objectUrl = URL.createObjectURL(await response.blob());
     }
@@ -389,6 +393,7 @@
     try {
       const data = await apiJson('/api/v1/downloads/generate', {
         method: 'POST',
+        upgradeOnLocked: true,
         body: {
           userId: uid,
           ...payload
@@ -409,7 +414,7 @@
       }
       return data;
     } catch (err) {
-      alert(`生成 Word (.docx) 失败：${err.message}`);
+      if (!err.membershipLocked) alert(`生成 Word (.docx) 失败：${err.message}`);
       throw err;
     } finally {
       if (triggerBtn) {

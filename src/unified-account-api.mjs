@@ -6,6 +6,7 @@ import {
 import { getEnrollmentClaimProof } from './enrollment-api.mjs';
 import { isDeepTutorStaffRead } from './deeptutor-qa-api.mjs';
 import { isContentFeedbackPath } from './content-feedback.mjs';
+import { enrollUnifiedStudent } from '../unified-account-store.mjs';
 
 const SESSION_COOKIE = 'mrxu_session';
 const ACCOUNT_SITE = /^(?:(?:junior|senior|art)\.)?mrxu\.uk$/i;
@@ -84,8 +85,7 @@ const STUDENT_RESTRICTED = new Set([
   '/api/v1/art-sprint/task-packet/save', '/api/v1/art-sprint/teacher-prep/mark-lectured',
   '/api/v1/art-sprint/teacher-prep/grade-reclear', '/api/v1/art-sprint/recitation/assign',
   '/api/v1/combat/family-report/acknowledge', '/api/v1/combat/family-report/phase-mocks/grade',
-  '/api/v1/cloud/student/save', '/api/v1/combat/member/redeem', '/api/v1/membership/redeem',
-  '/api/v1/membership/opening'
+  '/api/v1/cloud/student/save', '/api/v1/combat/member/redeem'
 ]);
 
 export function accountRoleDenied(reply) {
@@ -109,6 +109,9 @@ export function guardUnifiedApi(identity, path, method, reply) {
   const read = method === 'GET';
   const sharedRead = read && (SHARED_KNOWLEDGE.has(path) || path === '/api/v1/auth/status');
   const contentFeedback = method === 'POST' && path === '/api/v1/content/errata';
+  const membershipService = (read && path === '/api/v1/membership') ||
+    (method === 'POST' && ['/api/v1/membership/redeem', '/api/v1/membership/opening'].includes(path));
+  if (membershipService && ['student', 'parent'].includes(identity.role)) return null;
   if (identity.role === 'parent') {
     return routeRole === 'parent' || sharedRead || (read && (QBANK_PREVIEW.has(path) || path === '/api/v1/enrollment/diagnoses')) ||
       contentFeedback ? null : accountRoleDenied(reply);
@@ -165,6 +168,7 @@ const ADMIN_READ = new Map([
 ]);
 const ADMIN_WRITE = new Map([
   ['/api/admin/accounts', writeUnifiedAccount], ['/api/admin/assignments', writeTeacherAssignment],
+  ['/api/admin/accounts/enroll', enrollUnifiedStudent],
   ['/api/admin/activation-codes', createActivationCodes], ['/api/admin/activation-codes/revoke', revokeActivationCode]
 ]);
 

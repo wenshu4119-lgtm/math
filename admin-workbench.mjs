@@ -9,8 +9,10 @@ export async function loadAdminWorkbench(db, now = Date.now()) {
     WHERE a.student_id=s.student_id AND a.role='student' AND a.active=0)`;
   const identity = `s.student_id AS studentId,s.display_alias AS studentAlias,s.stage`;
   const queries = [
-    db.prepare(`SELECT ${identity} FROM student_profiles s WHERE ${active}
-      AND EXISTS (SELECT 1 FROM rbac_accounts a WHERE a.student_id=s.student_id AND a.role='student' AND a.active=1)
+    db.prepare(`SELECT ${identity} FROM student_profiles s WHERE (
+      EXISTS (SELECT 1 FROM users u WHERE u.student_id=s.student_id AND u.role='student' AND u.status='active' AND u.id IS NOT NULL)
+      OR (${active} AND NOT EXISTS (SELECT 1 FROM users u WHERE u.student_id=s.student_id AND u.id IS NOT NULL)
+        AND EXISTS (SELECT 1 FROM rbac_accounts a WHERE a.student_id=s.student_id AND a.role='student' AND a.active=1)))
       AND NOT EXISTS (SELECT 1 FROM user_subject_plans p WHERE p.user_id=s.student_id)
       ORDER BY s.updated_at DESC`),
     db.prepare(`SELECT ${identity},l.lesson_id AS lessonId,l.subject AS subjectKey,l.lesson_number AS lessonNumber,

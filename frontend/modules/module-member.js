@@ -3,41 +3,196 @@
 
   const api = () => window.MingshiV2Api;
   const app = () => window.MingshiV2App;
+  const esc = value => api().escapeHtml(value);
+  const bands = { all: '全部套餐', senior: '高中冲刺', junior: '中考冲刺', art: '艺考文化课' };
+  const bandNames = { senior: '高中', junior: '初中', art: '艺考文化课' };
+  const subjectNames = { cn: '语文', math: '数学', en: '英语', phys: '物理', chem: '化学', bio: '生物', politics: '道德与法治 / 思想政治', hist: '历史', geo: '地理' };
+  const scopeNames = { free: '全科题干预览', single_subject: '锁定 1 科，可叠加开通', all_subjects: '对应学段全科', full_sprint: '对应学段全科与面授' };
 
-  function renderForm(root, { feature, studentId, onActivated } = {}) {
+  function planCard(plan, current) {
+    const price = Number(plan.priceCents);
+    return `<article class="membership-plan${current ? ' membership-plan-active' : ''}${plan.planCode === 'senior_single' ? ' membership-plan-featured' : ''}">
+      <div class="membership-plan-top"><h3>${esc(plan.title)}</h3>${plan.badgeText ? `<span class="membership-badge">${esc(plan.badgeText)}</span>` : ''}</div>
+      <p class="membership-scope">${esc(scopeNames[plan.scopeType] || '')}${current ? ' · 当前权益' : ''}</p>
+      ${plan.scopeType === 'free' ? '<p class="membership-price">免费</p>' : `<p class="membership-price">${price > 0 ? `¥${(price / 100).toFixed(2)} <small> / </small>` : ''}<small>${Number(plan.defaultDays || plan.durationDays)} 天</small></p>`}
+      ${plan.description ? `<p>${esc(plan.description)}</p>` : ''}
+      ${Array.isArray(plan.features) && plan.features.length ? `<ul>${plan.features.map(item => `<li>${esc(item)}</li>`).join('')}</ul>` : ''}
+    </article>`;
+  }
+
+  function comparison(plans) {
+    const learning = plan => plan.scopeType === 'free' ? '—' : plan.scopeType === 'single_subject' ? '所选 1 科' : '对应学段全科';
+    const rows = [
+      ['目录与题干预览', () => '全科'],
+      ['解析与靶向消灯', learning],
+      ['Word 讲义与避坑手册', learning],
+      ['DeepTutor 拍照答疑', learning],
+      ['1 对 1 面授、模考与家长周报', plan => plan.scopeType === 'full_sprint' ? '含面授派单' : '—']
+    ];
+    return `<h3>权益对比</h3><div class="membership-comparison" tabindex="0" role="region" aria-label="套餐权益对比">
+      <table><thead><tr><th scope="col">权益</th>${plans.map(plan => `<th scope="col">${esc(plan.title)}</th>`).join('')}</tr></thead>
+      <tbody>${rows.map(([label, value]) => `<tr><th scope="row">${label}</th>${plans.map(plan => `<td>${value(plan)}</td>`).join('')}</tr>`).join('')}</tbody></table>
+    </div>`;
+  }
+
+  function renderForm(root, { feature, message, trackBand, studentId, onActivated, onLogin } = {}) {
     const account = api().getSessionAuth();
-    const status = account?.membershipStatus;
-    const expiry = account?.membershipExpiresAt?.slice(0, 10) || '';
-    const esc = api().escapeHtml;
+    const canRedeem = ['student', 'parent'].includes(account?.role);
+    let filter = Object.hasOwn(bands, trackBand) ? trackBand : 'all';
+    let activeStudentId = studentId || '';
+    let data;
+    let sequence = 0;
+    let selectionCode = '';
     root.innerHTML = `
-      <p class="account-membership-note">${feature ? `「${esc(feature)}」需要激活学习权益。<br>` : ''}
-        <strong>${status === 'active' ? '会员已激活' : status === 'archived' ? '会员已归档' : '免费账号'}</strong>
-        ${status === 'active' && expiry ? ` · 有效期至 ${esc(expiry)}` : ''}
-        ${status === 'archived' ? '<br>历史灯盘与提分轨迹已保留，输入新激活码可续期。' : ''}
-      </p>
-      <form class="account-form" data-membership-form>
-        <label>会员激活码<input class="v2-input" name="code" required maxlength="64" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
-        <button type="submit" class="v2-btn v2-btn-primary">${status === 'active' || status === 'archived' ? '续期会员' : '激活会员'}</button>
-      </form>
-      <p class="account-feedback" data-membership-status role="status"></p>
-      <button type="button" class="account-text-button" data-membership-contact>联系线下报名 / 咨询</button>`;
+      ${message || feature ? `<p class="membership-lock-note" role="status">${esc(message || `「${feature}」需要开通相应学习权益。`)}</p>` : ''}
+      <section class="membership-redemption" aria-label="兑换激活码">
+        <div data-current-benefits></div>
+        ${canRedeem ? `<form class="membership-form" data-membership-form>
+          ${account.role === 'parent' ? '<label>开通学员<select class="v2-select" name="studentId" required disabled><option value="">正在读取绑定学员…</option></select></label>' : ''}
+          <label>会员激活码<input class="v2-input" name="code" required maxlength="64" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+          <label data-subject-choice hidden>请选择要爆破的目标学科<select class="v2-select" name="allowedSubject" disabled></select></label>
+          <button type="submit" class="v2-btn v2-btn-primary"${account.role === 'parent' ? ' disabled' : ''}>兑换激活码</button>
+        </form><p class="account-feedback" data-membership-status role="status"></p>` : !account ? '<button type="button" class="v2-btn v2-btn-primary" data-membership-login>登录后兑换激活码</button>' : ''}
+        <button type="button" class="account-text-button" data-membership-contact>联系线下报名 / 咨询</button>
+      </section>
+      <div class="membership-filters" role="group" aria-label="按学段筛选套餐">${Object.entries(bands).map(([value, label]) =>
+        `<button type="button" class="v2-btn v2-btn-sm" data-plan-filter="${value}" aria-pressed="${value === filter}">${label}</button>`).join('')}</div>
+      <div data-membership-catalog><p role="status">正在读取会员套餐…</p></div>`;
     root.querySelector('[data-membership-contact]').onclick = () => window.openOfflineEnrollmentModal?.();
+    const login = root.querySelector('[data-membership-login]');
+    if (login) login.onclick = () => { onLogin?.(); app()?.openLogin(); };
     const form = root.querySelector('[data-membership-form]');
+    const status = root.querySelector('[data-membership-status]');
+    const catalog = root.querySelector('[data-membership-catalog]');
+    const picker = form?.elements.studentId;
+    const subject = form?.elements.allowedSubject;
+    const subjectChoice = form?.querySelector('[data-subject-choice]');
+    const submit = form?.querySelector('button[type=submit]');
+    const currentBenefits = root.querySelector('[data-current-benefits]');
+
+    function renderCatalog() {
+      if (!data) return;
+      const activePlans = new Set(data.subscriptions?.map(item => item.planCode) || []);
+      if (data.subscription?.planCode) activePlans.add(data.subscription.planCode);
+      const plans = (data.plans || []).filter(plan => filter === 'all' || [filter, 'all'].includes(plan.trackBand));
+      catalog.innerHTML = plans.length ? `<div class="membership-plans">${plans.map(plan => planCard(plan, activePlans.has(plan.planCode))).join('')}</div>${comparison(plans)}`
+        : '<p role="status">暂无此学段套餐。</p>';
+    }
+
+    function renderBenefits() {
+      const subscriptions = data.subscriptions || (data.subscription ? [data.subscription] : []);
+      const current = subscriptions.filter(item => item.title);
+      const expiry = account?.membershipExpiresAt?.slice(0, 10);
+      if (current.length) {
+        currentBenefits.innerHTML = `<strong>当前权益</strong><ul class="membership-current-list">${current.map(item => {
+          const subjectLabel = subjectNames[item.allowedSubject];
+          const scope = subjectLabel ? ` · ${bandNames[item.allowedBand] || ''}${subjectLabel}` : '';
+          return `<li>${esc(item.title + scope)}${item.expiresAt ? ` · 有效期至 ${esc(item.expiresAt.slice(0, 10))}` : ''}</li>`;
+        }).join('')}</ul>`;
+        return;
+      }
+      if (!canRedeem) return;
+      if (account.role === 'parent' && !activeStudentId) {
+        currentBenefits.textContent = '绑定学员后即可兑换激活码。';
+      } else if (data.premium || (account.role === 'student' && account.membershipStatus === 'active')) {
+        currentBenefits.textContent = `会员已激活${expiry ? ` · 有效期至 ${expiry}` : ''}`;
+      } else {
+        currentBenefits.textContent = account.role === 'student' && account.membershipStatus === 'archived'
+          ? '会员已到期，可兑换新激活码。' : '免费体验版';
+      }
+    }
+
+    async function load() {
+      const version = ++sequence;
+      if (picker) picker.disabled = submit.disabled = true;
+      try {
+        const params = activeStudentId ? '?' + new URLSearchParams({ studentId: activeStudentId }) : '';
+        const result = await api().requestJson('/api/v1/membership' + params);
+        if (version !== sequence || !root.isConnected) return;
+        if (picker) {
+          const students = result.students || [];
+          const selected = students.find(student => student.studentId === activeStudentId) || students[0];
+          picker.replaceChildren(...(students.length ? students.map(student => new Option(student.displayName, student.studentId)) : [new Option('尚未绑定学员', '')]));
+          picker.disabled = submit.disabled = !selected;
+          if (selected) {
+            picker.value = selected.studentId;
+            if (activeStudentId !== selected.studentId) {
+              activeStudentId = selected.studentId;
+              void load();
+              return;
+            }
+          } else activeStudentId = '';
+        }
+        data = result;
+        renderBenefits();
+        renderCatalog();
+      } catch (error) {
+        if (version !== sequence || !root.isConnected) return;
+        catalog.innerHTML = '<p role="status">暂时无法读取会员套餐。</p><button type="button" class="v2-btn">重新读取</button>';
+        catalog.querySelector('button').onclick = () => { void load(); };
+        if (status && picker) status.textContent = error.message || '暂时无法读取绑定学员。';
+      }
+    }
+
+    root.querySelector('[role=group]').onclick = event => {
+      const button = event.target.closest('[data-plan-filter]');
+      if (!button) return;
+      filter = button.dataset.planFilter;
+      root.querySelectorAll('[data-plan-filter]').forEach(item => item.setAttribute('aria-pressed', String(item === button)));
+      renderCatalog();
+    };
+    void load();
+    if (!form) return;
+
+    function resetSubject() {
+      selectionCode = '';
+      subject.disabled = subjectChoice.hidden = true;
+      subject.required = false;
+      subject.replaceChildren();
+      submit.textContent = '兑换激活码';
+    }
+    form.elements.code.oninput = resetSubject;
+    if (picker) picker.onchange = () => {
+      activeStudentId = picker.value;
+      form.elements.code.value = '';
+      status.textContent = '';
+      resetSubject();
+      void load();
+    };
     form.onsubmit = async event => {
       event.preventDefault();
-      const button = form.querySelector('button');
-      if (button.disabled) return;
-      const message = root.querySelector('[data-membership-status]');
-      button.disabled = true;
-      message.textContent = '正在验证激活码…';
+      if (submit.disabled) return;
+      const code = form.elements.code.value.trim().toUpperCase();
+      const allowedSubject = selectionCode === code ? subject.value : '';
+      submit.disabled = true;
+      form.elements.code.disabled = true;
+      if (picker) picker.disabled = true;
+      status.textContent = '正在验证激活码…';
       try {
-        await api().redeemMemberCode({ code: form.elements.code.value.trim().toUpperCase(), studentId });
+        await api().redeemMemberCode({ code, studentId: activeStudentId, allowedSubject });
+        form.reset();
+        resetSubject();
+        status.textContent = '会员权益已更新。';
         onActivated?.();
         await app().refreshSession();
         app().toast('会员权益已更新。', 'success');
+        if (root.isConnected && !onActivated) await load();
       } catch (error) {
-        message.textContent = error.message || '激活失败，请重试。';
-      } finally { button.disabled = false; }
+        if (error.code === 'activation_subject_required' && error.data?.subjects?.length) {
+          const band = bandNames[error.data.allowedBand];
+          const choices = error.data.subjects.map(item => new Option(band ? `${band} · ${item.label}` : item.label, item.value));
+          subject.replaceChildren(new Option('选择目标学科', ''), ...choices);
+          subjectChoice.hidden = subject.disabled = false;
+          subject.required = true;
+          selectionCode = code;
+          submit.textContent = '确认并激活';
+          subject.focus();
+        }
+        status.textContent = error.message || '激活失败，请重试。';
+      } finally {
+        submit.disabled = form.elements.code.disabled = false;
+        if (picker) picker.disabled = false;
+      }
     };
   }
 
@@ -45,23 +200,22 @@
     const existing = document.querySelector('dialog[data-membership-dialog]');
     if (existing?.open) return;
     const dialog = document.createElement('dialog');
-    dialog.className = 'account-dialog no-print';
+    dialog.className = 'account-dialog membership-catalog-dialog no-print';
     dialog.dataset.membershipDialog = '';
     dialog.setAttribute('aria-labelledby', 'membershipDialogTitle');
     dialog.innerHTML = `<header class="account-dialog-head">
-      <h2 id="membershipDialogTitle">会员激活与续期</h2>
+      <h2 id="membershipDialogTitle">会员套餐与开通</h2>
       <button type="button" class="account-dismiss" data-membership-close aria-label="关闭会员窗口">×</button>
-    </header><div data-membership-body></div>`;
-    renderForm(dialog.querySelector('[data-membership-body]'), { ...options, onActivated: () => dialog.close() });
+    </header><div class="membership-catalog-body" data-membership-body></div>`;
     dialog.querySelector('[data-membership-close]').onclick = () => dialog.close();
     dialog.addEventListener('close', () => dialog.remove(), { once: true });
     document.body.append(dialog);
+    renderForm(dialog.querySelector('[data-membership-body]'), { ...options, onActivated: () => dialog.close(), onLogin: () => dialog.close() });
     dialog.showModal();
-    dialog.querySelector('[name=code]').focus();
   }
 
   function render(root) {
-    root.innerHTML = '<section class="v2-card"><h2>会员激活与续期</h2><div data-membership-body></div></section>';
+    root.innerHTML = '<section class="v2-card"><h2>会员套餐与开通</h2><div class="membership-catalog-body" data-membership-body></div></section>';
     renderForm(root.querySelector('[data-membership-body]'));
   }
 

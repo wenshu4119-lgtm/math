@@ -5,8 +5,15 @@ import { loadArtFoundationProcessFigures } from './art-foundation.mjs';
 
 const MODES = new Set(['online', 'offline_fill']);
 const MAX_QUESTIONS = 80;
-const QUESTION_COLUMNS = `q_id, manual_node_id, stage, subject_key, question_type,
+const QUESTION_COLUMNS = `q_id, manual_node_id, stage, subject_key, question_type, difficulty,
   stem_text, options_json, answer_text, analysis_text, diagram_svg`;
+const ADVANCED_MARKERS = ['压轴', '困难', '较难', '难题', '挑战', 'hard', 'advanced', 'challenge'];
+export const ART_FOUNDATION_QUESTION_SQL = ADVANCED_MARKERS.map(marker =>
+  `instr(lower(COALESCE(q.difficulty,'') || ' ' || COALESCE(q.question_type,'')), '${marker}') = 0`).join(' AND ');
+export function isArtFoundationQuestion(question) {
+  const tags = `${question.difficulty || ''} ${question.question_type || question.questionType || ''}`.toLowerCase();
+  return ADVANCED_MARKERS.every(marker => !tags.includes(marker));
+}
 const REVIEWABLE = "COALESCE(review_status, 'unreviewed') NOT IN ('discarded','invalid_incomplete','invalid_listening','rejected')";
 const dayShanghai = (timestamp = Date.now()) => new Date(timestamp + 8 * 3600000).toISOString().slice(0, 10);
 
@@ -189,7 +196,7 @@ function validatePracticeScope(questions,allowedSubjects,allowedNodeIds,checkSco
   }
 }
 
-async function selectedQuestions(db, ids, allowedSubjects, { includeStudy = false,allowedNodeIds,checkScope } = {}) {
+async function selectedQuestions(db, ids, allowedSubjects, { includeStudy = false,allowedNodeIds,checkScope,artFoundationOnly } = {}) {
   const results = await db.prepare(
     `SELECT ${QUESTION_COLUMNS}${includeStudy ? ', math_study_json, cn_study_json, junior_study_json' : ''} FROM question_bank WHERE q_id IN (SELECT value FROM json_each(?))
       AND ${REVIEWABLE} AND length(trim(COALESCE(stem_text,''))) > 0
@@ -199,6 +206,9 @@ async function selectedQuestions(db, ids, allowedSubjects, { includeStudy = fals
   if (map.size !== ids.length) fail(404, 'question_not_found', '部分题目暂不可用，请重新打开题库或试卷。');
   const questions = ids.map(questionId => map.get(questionId));
   validatePracticeScope(questions,allowedSubjects,allowedNodeIds,checkScope);
+  if (artFoundationOnly && questions.some(question => !isArtFoundationQuestion(question))) {
+    fail(403, 'art_foundation_scope', '艺考单科爆破卡开放基础和高频专项训练。');
+  }
   return questions;
 }
 
@@ -395,7 +405,7 @@ async function persistResults(db, userId, input, payloadDigest, grades) {
   return Number(done?.[0]?.meta?.changes || 0) === 1;
 }
 
-export async function submitQbankPractice(db, { userId, body, verifyHandwritingProof, allowedSubjects,allowedNodeIds,checkScope,statsByBankStage } = {}) {
+export async function submitQbankPractice(db, { userId, body, verifyHandwritingProof, allowedSubjects,allowedNodeIds,checkScope,statsByBankStage,artFoundationOnly } = {}) {
   if (!userId) fail(401, 'login_required', '请登录后保存刷题记录。');
   const input = normalizeBody(body);
   const digest = await payloadHash(input);
@@ -408,7 +418,7 @@ export async function submitQbankPractice(db, { userId, body, verifyHandwritingP
     if (reused.payload_hash !== digest) fail(409, 'submission_conflict', '此记录编号已保存了其他作答，请刷新后再试。');
   } else {
     const ids = input.mode === 'online' ? input.answers.map(answer => answer.questionId) : await resolvePaper(db, userId, input);
-    const questions = await selectedQuestions(db, ids, allowedSubjects, {allowedNodeIds,checkScope});
+    const questions = await selectedQuestions(db, ids, allowedSubjects, {allowedNodeIds,checkScope,artFoundationOnly});
     const wrongIds = new Set(input.wrongQuestionIds || []);
     const grades = input.mode === 'online'
       ? await gradeOnline(questions, input.answers, { userId, verifyHandwritingProof })
@@ -421,6 +431,9 @@ export async function submitQbankPractice(db, { userId, body, verifyHandwritingP
   }
   const results = await storedResults(db, userId, input.submissionId, input.answers?.map(answer => answer.questionId));
   validatePracticeScope(results,allowedSubjects,allowedNodeIds,checkScope);
+  if (artFoundationOnly && reused && results.length) {
+    await selectedQuestions(db, results.map(result => result.question_id), allowedSubjects, {allowedNodeIds,checkScope,artFoundationOnly});
+  }
   const processFigures = await loadArtFoundationProcessFigures(db, results.map(answer => answer.question_id));
   return {
     ...await getQbankStats(db, { userId,allowedSubjects,allowedNodeIds,stage:statsByBankStage ? results[0]?.stage : undefined }),

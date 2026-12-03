@@ -273,10 +273,9 @@
     }
   }
 
-  function openMembership({ feature, studentId } = {}) {
-    if (!session) return openRegistration();
-    if (!['parent', 'student'].includes(session.role)) return;
-    window.MingshiV2Modules.ModuleMember.open({ feature, studentId });
+  function openMembership(options = {}) {
+    if (session && !['parent', 'student'].includes(session.role)) return;
+    window.MingshiV2Modules.ModuleMember.open(options);
   }
 
   function openAdmin() {
@@ -778,8 +777,9 @@
     if (session?.role === 'student' && entryPath === '/deeptutor' && !api.hasPremiumAccess()) {
       openMembership({ feature: 'DeepTutor 深度答疑' });
     }
-    if (!session && (entryMode === 'register' || upgrade)) openRegistration();
+    if (!session && entryMode === 'register') openRegistration();
     else if (!session && (entryMode === 'login' || workspaceRoles.has(entryPath.slice(1)))) openLogin();
+    else if (upgrade && session?.role !== 'student') openMembership();
     await loadAccountData();
   }
 

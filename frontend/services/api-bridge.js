@@ -62,6 +62,8 @@
       redirectTo: roleRoutes[account.role],
       membershipStatus: account.membershipStatus || 'free',
       membershipExpiresAt: account.membershipExpiresAt || '',
+      subscriptions: Array.isArray(account.subscriptions) ? account.subscriptions : [],
+      scopedMembership: account.scopedMembership === true || account.premium === true && account.unrestricted === false,
       premium: account.membershipStatus === 'active' || ['admin', 'teacher'].includes(account.role),
       accountId: account.accountId || account.id || '',
       loginName: account.loginName || account.username || '',
@@ -88,6 +90,13 @@
     return headers;
   }
 
+  function openMembershipForError(data, { includeFree = false, feature } = {}) {
+    const locked = ['membership_subject_required', 'membership_subject_locked', 'membership_scope_required'].includes(data?.error);
+    if (!locked && !(includeFree && data?.error === 'membership_required')) return false;
+    window.MingshiV2App?.openMembership({ message: data.message, feature, trackBand: data.trackBand || data.allowedBand || data.band });
+    return true;
+  }
+
   async function requestJson(url, opts = {}) {
     const timeoutMs = Number(opts.timeoutMs || 15000);
     const controller = typeof AbortController === 'function' ? new AbortController() : null;
@@ -109,6 +118,10 @@
         const err = new Error(data.message || data.error || `请求失败 (${res.status})`);
         err.status = res.status;
         err.code = data.error || '';
+        err.data = data;
+        if (res.status === 403 && opts.upgradeOnLocked !== false) {
+          openMembershipForError(data, { includeFree: opts.upgradeOnLocked === true });
+        }
         throw err;
       }
       return data;
@@ -372,7 +385,7 @@
     return { ok: true, mode: 'client_word' };
   }
 
-  async function exportPrintableWord({ title, subtitle = '', sections = [], fileName = '靶向练习讲义' }) {
+  async function exportPrintableWord({ title, subtitle = '', sections = [], fileName = '靶向练习讲义', stage, subjectKey }) {
     if (isLoggedIn() && !hasPremiumAccess()) {
       window.MingshiV2App?.openMembership({ feature: '下载 Word 讲义' });
       return { ok: false, membershipRequired: true };
@@ -381,6 +394,8 @@
       try {
         return await window.MingshiDownloads.exportDocx({
           docType: 'generic_doc',
+          stage,
+          subjectKey,
           genericPayload: {
             title,
             subtitle,
@@ -394,10 +409,12 @@
             }))
           }
         });
-      } catch (_) {
-        return downloadClientWordHtml({ title, subtitle, sections, fileName: `${fileName}.doc` });
+      } catch (error) {
+        if (error.membershipLocked) return { ok: false, membershipRequired: true };
+        if (accountSession?.scopedMembership) return { ok: false };
       }
     }
+    if (accountSession?.scopedMembership) return { ok: false };
     return downloadClientWordHtml({ title, subtitle, sections, fileName: `${fileName}.doc` });
   }
 
@@ -495,7 +512,7 @@
     });
     if (!res.ok) {
       const errData = await res.json().catch(() => ({}));
-      if (errData.error === 'membership_required') window.MingshiV2App?.openMembership({ feature: '下载 Word 讲义' });
+      if (res.status === 403) openMembershipForError(errData, { includeFree: true, feature: '下载 Word 讲义' });
       throw new Error(errData.message || errData.error || `导出失败 (${res.status})`);
     }
     const blob = await res.blob();
@@ -547,11 +564,12 @@
     return await requestJson(`/api/v1/combat/member/status?studentId=${encodeURIComponent(studentId)}`, { timeoutMs: 8000 });
   }
 
-  async function redeemMemberCode({ code, studentId = '' }) {
-    const data = await requestJson('/api/membership/activate', {
+  async function redeemMemberCode({ code, studentId = '', allowedSubject = '' }) {
+    const path = code.startsWith('KDXD-') ? '/api/v1/membership/redeem' : '/api/membership/activate';
+    const data = await requestJson(path, {
       method: 'POST',
       timeoutMs: 10000,
-      body: { code, ...(studentId ? { studentId } : {}) }
+      body: { code, ...(studentId ? { studentId } : {}), ...(allowedSubject ? { allowedSubject } : {}) }
     });
     await restoreSessionAuth();
     return data;
@@ -719,6 +737,7 @@
     restoreSessionAuth,
     logout,
     requestJson,
+    openMembershipForError,
     downloadBinaryDocx,
     loadBootstrapCatalog,
     fetchNodeQuestions,

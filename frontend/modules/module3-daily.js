@@ -885,6 +885,8 @@
         }
         await window.MingshiV2Api.exportPrintableWord({
           title: `靶向练习讲义 · ${task.nodeTitle}`,
+          stage: state.stage,
+          subjectKey: task.subjectKey,
           subtitle: `学科：${task.subjectLabel} ｜ 推荐理由：${task.reason}`,
           fileName: `靶向讲义_${task.nodeTitle}`,
           sections: [

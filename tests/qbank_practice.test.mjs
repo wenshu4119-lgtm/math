@@ -6,6 +6,7 @@ import { getQbankStats, gradeQbankPreview, submitQbankPractice } from '../qbank-
 import { exportQbankPaper, getQbankPaper, getQbankQuestion, listQbankCatalog, listQbankQuestions } from '../qbank-library.mjs';
 import { signQbankProof, verifyQbankProof } from '../qbank-proof.mjs';
 import worker from '../paper-worker.mjs';
+import { bootstrapAdminAccount } from '../unified-account-store.mjs';
 import { EQUATION_SAMPLE } from '../scripts/junior-math-equation-sample.mjs';
 
 const SCHEMA = readFileSync(new URL('../schema.sql', import.meta.url), 'utf8');
@@ -13,13 +14,86 @@ const MIGRATION = readFileSync(new URL('../migrations/20261202_qbank_practice.sq
 const OWNER = 'fixture-qbank-student';
 const NODE = 'junior_math_pep_c3_s3';
 
-function fixture() {
+test('高中数学单科激活只允许本学段本科解析、刷题、答疑与 Word 导出', async t => {
+  const { db, sqlite } = fixture({ unified: true });
+  t.after(() => sqlite.close());
+  const password = 'Scoped-local-test-2026!';
+  await bootstrapAdminAccount(db, { username: 'scope-admin', password });
+  const add = sqlite.prepare(`INSERT INTO question_bank (q_id,stage,subject_key,manual_node_id,difficulty,question_type,
+    stem_text,options_json,answer_text,analysis_text,text_hash,semantic_sig,review_status)
+    VALUES (?,'senior',?,?,'基础','单项选择题','测试题干','["A. 甲","B. 乙"]','A','仅限本科解析',?,?,'approved')`);
+  add.run('scoped-math', 'math', 'senior_math_c1_i1', 'scoped-math', 'scoped-math');
+  add.run('scoped-physics', 'phys', 'senior_phys_c1_i1', 'scoped-physics', 'scoped-physics');
+  const bucket = new Map();
+  const env = { DB: db, RBAC_STRICT_ACCOUNTS: 'true', DOWNLOADS_BUCKET: {
+    put: async (key, body, options) => bucket.set(key, { body, httpMetadata: options?.httpMetadata }),
+    get: async key => bucket.get(key), delete: async key => bucket.delete(key)
+  } };
+  const call = (route, cookie, body) => worker.fetch(new Request(`https://mrxu.uk/api/${route}`, {
+    method: body === undefined ? 'GET' : 'POST',
+    headers: { ...(cookie ? { Cookie: cookie } : {}), 'Content-Type': 'application/json' },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) })
+  }), env);
+  const auth = async (route, body) => {
+    const response = await call(route, '', body);
+    assert.ok(response.ok, await response.clone().text());
+    return response.headers.getSetCookie()[0].split(';')[0];
+  };
+  const admin = await auth('auth/login', { account: 'scope-admin', password });
+  const student = await auth('auth/register', { role: 'student', username: 'scope-student', password, gradeBand: 'senior' });
+  const code = await call('v1/membership/admin/codes', admin, { planCode: 'senior_single', allowedSubject: 'math' });
+  assert.equal(code.status, 201, await code.clone().text());
+  const activated = await call('v1/membership/redeem', student, { code: (await code.json()).codes[0] });
+  assert.equal(activated.status, 200, await activated.clone().text());
+  const locked = async (path, body) => {
+    const response = await call(path, student, body);
+    assert.equal(response.status, 403, await response.clone().text());
+    const json = await response.json();
+    assert.equal(json.error, 'membership_subject_required');
+    assert.match(json.message, /高中数学单科爆破卡.*增购单科爆破卡或升级全科卡/);
+  };
+  const session = await (await call('auth/session', student)).json();
+  assert.equal(session.membershipStatus, 'active');
+  assert.equal(session.scopedMembership, true);
+  const math = 'stage=senior&subjectKey=math&qId=scoped-math';
+  const physics = 'stage=senior&subjectKey=phys&qId=scoped-physics';
+  const unlocked = await call(`qbank/question?${math}&analysis=1`, student);
+  assert.equal(unlocked.status, 200, await unlocked.clone().text());
+  assert.equal((await unlocked.json()).question.analysis, '仅限本科解析');
+  const preview = await call(`qbank/question?${physics}`, student);
+  assert.equal(preview.status, 200, await preview.clone().text());
+  const previewBody = await preview.json();
+  assert.equal(previewBody.membershipLocked, true);
+  assert.equal(previewBody.question.analysis, undefined);
+  await locked(`qbank/question?${physics}&analysis=1`);
+  await locked('qbank/submit', { submissionId: 'scope-forged-question', mode: 'online', stage: 'senior', subjectKey: 'math',
+    answers: [{ questionId: 'scoped-physics', answer: 'A' }] });
+  const submitted = await call('qbank/submit', student, { submissionId: 'scope-wrong-math', mode: 'online', stage: 'senior', subjectKey: 'math',
+    answers: [{ questionId: 'scoped-math', answer: 'B' }] });
+  assert.equal(submitted.status, 200, await submitted.clone().text());
+  const exported = await call('qbank/export', student, { stage: 'senior', subjectKey: 'math', questionIds: ['scoped-math'] });
+  assert.equal(exported.status, 200, await exported.clone().text());
+  const file = (await exported.json()).file;
+  assert.equal((await call(file.downloadUrl.replace(/^\/api\//, ''), student)).status, 200);
+  const pitfall = await call('qbank/pitfall-handbook?stage=senior&subjectKey=math', student);
+  assert.equal(pitfall.status, 200, await pitfall.clone().text());
+  assert.match(pitfall.headers.get('Content-Disposition'), /%E9%81%BF%E5%9D%91%E6%89%8B%E5%86%8C/);
+  await locked('qbank/export', { stage: 'senior', subjectKey: 'phys', questionIds: ['scoped-physics'] });
+  await locked('qbank/pitfall-handbook?stage=senior&subjectKey=phys');
+  await locked('v1/deeptutor/ask', { stage: 'senior', subjectKey: 'phys', questionText: '为什么这样计算？' });
+  sqlite.prepare("UPDATE user_subscriptions SET expires_at='2000-01-01T00:00:00Z'").run();
+  const expired = await call(`qbank/question?${math}&analysis=1`, student);
+  assert.equal(expired.status, 403);
+  assert.equal((await expired.json()).error, 'membership_required');
+});
+
+function fixture({ unified = false } = {}) {
   const sqlite = new DatabaseSync(':memory:');
   sqlite.exec(SCHEMA);
-  sqlite.exec(MIGRATION);
+  if (!unified) sqlite.exec(MIGRATION);
   // Reapplying the migration must keep learner rows and allow the same API shape.
   sqlite.prepare('INSERT INTO users (student_id,user_scene) VALUES (?,?)').run(OWNER, 'qbank_practice');
-  sqlite.exec(MIGRATION);
+  if (!unified) sqlite.exec(MIGRATION);
   assert.equal(sqlite.prepare('SELECT user_scene FROM users WHERE student_id=?').get(OWNER).user_scene, 'qbank_practice');
   const addQuestion = sqlite.prepare(`INSERT INTO question_bank (q_id,stage,subject_key,manual_node_id,difficulty,
     question_type,stem_text,options_json,answer_text,analysis_text,text_hash,semantic_sig,review_status)

@@ -60,6 +60,122 @@
   border-color: #769cda;
 }
 
+.account-dialog.membership-catalog-dialog {
+  width: min(68rem, calc(100% - 2rem));
+  max-width: none;
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+}
+
+.membership-catalog-body {
+  min-width: 0;
+}
+
+.membership-lock-note {
+  margin: .65rem 0 1rem;
+  padding: .8rem 1rem;
+  color: #623a12;
+  border: 1px solid #eacb9a;
+  border-radius: 12px;
+  background: #fff7e9;
+}
+
+.membership-redemption {
+  padding: .85rem 1rem;
+  border: 1px solid #dce7f3;
+  border-radius: 12px;
+  background: #f6f9fd;
+}
+
+.membership-redemption .membership-form {
+  margin: .6rem 0;
+}
+
+.membership-form > label[hidden] {
+  display: none;
+}
+
+.membership-current-list {
+  margin: .35rem 0 .65rem;
+  padding-inline-start: 1.2rem;
+}
+
+.membership-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  margin: 1rem 0;
+}
+
+.membership-filters button[aria-pressed='true'] {
+  background: #1b4c83;
+  color: white;
+  border-color: #1b4c83;
+}
+
+.membership-plan-featured {
+  border-color: #4885c5;
+  background: #f4f9ff;
+  box-shadow: inset 0 3px #4885c5, 0 8px 32px rgba(35, 58, 92, .08);
+}
+
+.membership-plan-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .45rem;
+}
+
+.membership-badge {
+  padding: .15rem .5rem;
+  color: #194d82;
+  background: #dcecff;
+  font-size: .8rem;
+  border-radius: .5rem;
+}
+
+.membership-plan .membership-scope {
+  color: #335f8d;
+  font-weight: 650;
+}
+
+.membership-comparison {
+  overflow-x: auto;
+  margin-bottom: .8rem;
+  border: 1px solid #dce7f3;
+  border-radius: 12px;
+}
+
+.membership-comparison table {
+  min-width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: .88rem;
+}
+
+.membership-comparison th,
+.membership-comparison td {
+  padding: .6rem .65rem;
+  min-width: 7.5rem;
+  border-bottom: 1px solid #e4ecf5;
+}
+
+.membership-comparison thead th {
+  background: #eef4fb;
+  color: #243b55;
+}
+
+.membership-comparison tr > :first-child {
+  position: sticky;
+  left: 0;
+  background: #f4f8fd;
+}
+
+.membership-comparison tr:last-child > td,
+.membership-comparison tbody tr:last-child > th {
+  border-bottom: 0;
+}
+
 .membership-plan:hover {
   transform: translateY(-2px);
   border-color: #769cda;

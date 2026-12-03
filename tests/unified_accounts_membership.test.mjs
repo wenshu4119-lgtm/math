@@ -35,7 +35,8 @@ function fixture(t) {
       const bind = (...args) => ({
         first: async () => sql.prepare(source).get(...args) ?? null,
         all: async () => ({ results: sql.prepare(source).all(...args) }),
-        run: async () => ({ meta: { changes: Number(sql.prepare(source).run(...args).changes) } })
+        run: async () => /^\s*SELECT\b/i.test(source) ? { results: sql.prepare(source).all(...args) } :
+          { meta: { changes: Number(sql.prepare(source).run(...args).changes) } }
       });
       return { ...bind(), bind };
     },
@@ -148,6 +149,57 @@ test('统一登录由 D1 决定四类工作台，跨子域识别会话并拒绝�
   } }));
   assert.match((await call('/api/teacher/roster', { cookie: sessions.teacher })).text, new RegExp(student.student_id));
   assert.equal((await call('/api/parent/bind', { cookie: sessions.parent, body: {}, requestOrigin: 'https://other.example' })).res.status, 403);
+});
+
+test('教务快速建档原子创建学员、可选家长和待定级档案，严格限制角色', async t => {
+  const { call, login, register, sql } = fixture(t);
+  const admin = await login('suite-admin', adminPassword);
+  const outsider = await register('student', 'enrollment-outsider');
+  const path = '/api/admin/accounts/enroll';
+  const body = { gradeBand: 'senior', userScene: 'senior_burst', subjectKeys: ['math'],
+    student: { username: 'enrolled-child', displayName: '建档学员', password },
+    parent: { username: 'enrolled-parent', displayName: '建档家长', password } };
+  assert.equal((await call(path, { cookie: outsider.cookie, body })).res.status, 403);
+  assert.equal((await call(path, { cookie: admin.cookie, body: { ...body, gradeBand: 'junior' } })).res.status, 400);
+  assert.equal((await call(path, { cookie: admin.cookie, body: { ...body,
+    parent: { ...body.parent, username: 'enrollment-outsider' } } })).res.status, 409);
+  assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM student_profiles WHERE display_alias='建档学员'").get().n, 0);
+
+  const result = successful(await call(path, { cookie: admin.cookie, body }));
+  assert.equal(result.student.username, body.student.username);
+  assert.equal(result.student.role, 'student');
+  assert.equal(result.parentUsername, body.parent.username);
+  assert.doesNotMatch(JSON.stringify(result), /password/i);
+  const enrolled = sql.prepare('SELECT user_scene,subject_keys_json FROM users WHERE id=?').get(result.student.accountId);
+  assert.equal(enrolled.user_scene, 'senior_burst');
+  assert.deepEqual(JSON.parse(enrolled.subject_keys_json), ['math']);
+  assert.equal(successful(await login(body.student.username)).redirectTo, '/student');
+  const parent = await login(body.parent.username);
+  assert.equal(successful(parent).redirectTo, '/parent');
+  const family = successful(await call('/api/parent/students', { cookie: parent.cookie }));
+  assert.ok(family.students.some(student => student.studentId === result.student.studentId));
+  const workbench = await call('/api/v1/combat/admin/workbench', { cookie: admin.cookie });
+  assert.equal(workbench.res.status, 200, workbench.text);
+  assert.ok(workbench.json.placement.some(student => student.studentId === result.student.studentId));
+  const membershipAdmin = '/api/v1/membership/admin';
+  const overview = successful(await call(membershipAdmin, { cookie: admin.cookie }));
+  assert.deepEqual(overview.plans.map(plan => plan.planCode), ['free', 'senior_single', 'junior_single', 'art_single', 'all_subject_term', 'sprint_vip']);
+  const custom = successful(await call(`${membershipAdmin}/plan`, { cookie: admin.cookie, body: {
+    planCode: 'junior_math_45', title: '初中数学 45 天', description: '分科定级专项套餐', trackBand: 'junior',
+    scopeType: 'single_subject', defaultDays: 45, sortOrder: 80, features: ['数学专项讲义']
+  } }));
+  assert.equal(custom.plan.planCode, 'junior_math_45');
+  const assignment = successful(await call(`${membershipAdmin}/grant`, { cookie: admin.cookie, body: {
+    studentId: result.student.studentId, planCode: 'senior_single', allowedSubject: 'math'
+  } }));
+  assert.equal(assignment.subscriptions[0].allowedSubject, 'math');
+  const member = successful(await call('/api/admin/accounts?query=enrolled-child&role=student', { cookie: admin.cookie }));
+  assert.equal(member.accounts[0].membershipStatus, 'active');
+  const currentFamily = successful(await call('/api/parent/students', { cookie: parent.cookie }));
+  assert.equal(currentFamily.students[0].membershipStatus, 'active');
+  assert.equal(sql.prepare('SELECT membership_status FROM users WHERE id=?').get(result.student.accountId).membership_status, 'free');
+  assert.equal((await call(path, { cookie: admin.cookie, body })).res.status, 409);
+  assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM student_profiles WHERE display_alias='建档学员'").get().n, 1);
 });
 
 test('报名诊断归入孩子档案，多个绑定孩子同时激活，到期后恢复只读并可续期', async t => {

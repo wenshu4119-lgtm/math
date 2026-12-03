@@ -161,6 +161,7 @@
                     data-adm-target aria-label="${esc(user.displayAlias || '学员')}的目标分" style="width:88px"></td>
                   <td><div class="v2-filter-row">
                     <button type="button" class="v2-btn v2-btn-sm" data-adm-user-hotspots>查看卡壳提问</button>
+                    <button type="button" class="v2-btn v2-btn-sm" data-adm-user-membership>会员权益</button>
                     <button type="button" class="v2-btn v2-btn-primary v2-btn-sm" data-adm-save-user>保存</button>
                   </div></td>
                 </tr>
@@ -573,7 +574,7 @@
 
   const adminTabs = [
     ['today', '今日待办'], ['dispatch', '按科聚合派单'], ['lessons', '教务总控与排课台'],
-    ['accounts', '学员与账号管理'], ['users', '学员档案'], ['codes', '会员激活码管理'], ['inventory', '题库与知识库']
+    ['accounts', '学员与账号管理'], ['users', '学员档案'], ['codes', '会员等级与激活码管理'], ['inventory', '题库与知识库']
   ];
 
   const promotionSites = [['junior', '初中诊断'], ['senior', '高中诊断'], ['art', '艺考诊断']];
@@ -670,9 +671,35 @@
           : key === 'unsigned' ? row.parentName : key === 'redLag' ? '红灯滞后' : '尚未保存分科学习计划')}</td>
         <td><button type="button" class="v2-btn v2-btn-sm" data-admin-row="${esc(row.studentId)}" data-admin-lesson="${esc(row.lessonId || '')}">${key === 'unsigned' ? '复制催签提醒' : '打开处理'}</button></td></tr>`).join('')}
       </tbody></table></div>` : `<p>${rows ? '当前没有待办。' : esc(localUi.workbenchError || '正在读取待办。')}</p>`}
-      <button type="button" class="v2-btn" data-admin-manage>${key === 'placement' || key === 'unsigned' ? '打开账号管理' : '打开排课与派单'}</button>`;
-    root.append(dialog);
-    dialog.addEventListener('close', () => dialog.remove(), { once: true });
+      <div class="scene-actions"><button type="button" class="v2-btn" data-admin-manage>${key === 'placement' || key === 'unsigned' ? '打开账号管理' : '打开排课与派单'}</button>
+      ${key === 'placement' ? '<button type="button" class="v2-btn v2-btn-primary" data-admin-add-student>+ 新增学员</button>' : ''}</div>
+      ${key === 'placement' ? '<div data-admin-placement-editor></div>' : ''}`;
+    const placementPanel = dialog.querySelector('[data-admin-placement-editor]');
+    const adminAccounts = window.MingshiV2Modules.ModuleAdminAccounts;
+    let createdStudent = false;
+    (placementPanel ? document.body : root).append(dialog);
+    dialog.addEventListener('close', () => {
+      dialog.remove();
+      if (createdStudent && root.isConnected) void loadWorkbench(root);
+    }, { once: true });
+    function showPlacement(student, parentUsername) {
+      placementPanel.innerHTML = `<div data-admin-placement-membership></div><button type="button" class="v2-btn" data-admin-open-profile>打开学员档案</button>`;
+      void adminAccounts.renderStudentMembership(placementPanel.querySelector('[data-admin-placement-membership]'), student,
+        parentUsername ? `学员账号已创建并绑定家长账号 ${parentUsername}。` : '');
+      placementPanel.querySelector('[data-admin-open-profile]').onclick = () => {
+        window.WYJMotion.closeDrawer(dialog);
+        localUi.activeTab = 'users';
+        localUi.usersQuery = student.studentId;
+        void loadUsers(root);
+      };
+    }
+    dialog.querySelector('[data-admin-add-student]')?.addEventListener('click', () => {
+      adminAccounts.renderEnrollment(placementPanel, (student, parentUsername) => {
+        createdStudent = true;
+        showPlacement(student, parentUsername);
+      });
+      placementPanel.querySelector('input')?.focus();
+    });
     dialog.querySelector('[data-admin-manage]').onclick = () => {
       window.WYJMotion.closeDrawer(dialog);
       root.querySelector(`[data-adm-tab="${key === 'placement' || key === 'unsigned' ? 'accounts' : 'lessons'}"]`)?.click();
@@ -686,13 +713,12 @@
         } catch (_) { button.textContent = '复制失败，请重试'; }
         return;
       }
-      window.WYJMotion.closeDrawer(dialog);
       if (key === 'placement') {
-        localUi.activeTab = 'users';
-        localUi.usersQuery = button.dataset.adminRow;
-        void loadUsers(root);
+        const student = rows.find(item => item.studentId === button.dataset.adminRow);
+        if (student) showPlacement({ ...student, displayName: student.studentAlias });
         return;
       }
+      window.WYJMotion.closeDrawer(dialog);
       localUi.activeTab = 'lessons';
       localUi.lessonSubject = 'all';
       localUi.lessonStudentId = button.dataset.adminRow;
@@ -747,6 +773,7 @@
     } else if (localUi.activeTab === 'codes') {
       tabHtml = `
         <div data-adm-membership-host></div>
+        <details class="workbench-card" data-adm-legacy-membership><summary>旧版统一账号激活码台账</summary><div data-adm-legacy-membership-host></div></details>
         <details class="workbench-card"><summary>旧版学员访问码台账</summary>
         ${renderEnrollmentCodes()}
 
@@ -972,7 +999,16 @@
     });
     if (localUi.activeTab === 'accounts') window.MingshiV2Modules.ModuleAdminAccounts.render(rootEl.querySelector('[data-adm-rbac-host]'));
     if (localUi.activeTab === 'today') void loadEnrollment(rootEl);
-    if (localUi.activeTab === 'codes') void window.MingshiV2Modules.ModuleMember?.renderAdmin(rootEl.querySelector('[data-adm-membership-host]'));
+    if (localUi.activeTab === 'codes') {
+      void window.MingshiV2Modules.ModuleAdminAccounts.renderMembership(rootEl.querySelector('[data-adm-membership-host]'));
+      const legacy = rootEl.querySelector('[data-adm-legacy-membership]');
+      legacy.addEventListener('toggle', () => {
+        if (legacy.open && !legacy.dataset.loaded) {
+          legacy.dataset.loaded = 'true';
+          void window.MingshiV2Modules.ModuleMember?.renderAdmin(legacy.querySelector('[data-adm-legacy-membership-host]'));
+        }
+      });
+    }
     if (localUi.activeTab === 'lessons') {
       bindLessonBoard(rootEl);
       const hotspots = rootEl.querySelector('[data-adm-deeptutor-hotspots]');
@@ -992,6 +1028,10 @@
       const scene = row.querySelector('[data-adm-user-scene]');
       const bindings = row.querySelector('[data-adm-user-binding]');
       row.querySelector('[data-adm-user-hotspots]').addEventListener('click', event => openUserHotspots(rootEl, row.dataset.admUser, event.currentTarget));
+      row.querySelector('[data-adm-user-membership]').addEventListener('click', event => {
+        const student = localUi.users.find(user => user.studentId === row.dataset.admUser);
+        if (student) window.MingshiV2Modules.ModuleAdminAccounts.openStudentMembership(student, event.currentTarget);
+      });
       scene.addEventListener('change', () => {
         const selected = [...bindings.querySelectorAll('input:checked')].map(input => input.value);
         bindings.innerHTML = subjectBindings('data-adm-user-subjects', scene.value, selected);

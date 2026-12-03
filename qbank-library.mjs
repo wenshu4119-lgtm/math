@@ -2,7 +2,7 @@ import { getPublicCatalogPayload, SUBJECT_ORDER, findManualNodeById } from './ma
 import { JUNIOR_CATALOG_RAW } from './catalog-junior.mjs';
 import { hydrateBankQuestionFull } from './art-light-table.mjs';
 import { DocxDocument, sanitizeDocxFileName } from './docx-builder.mjs';
-import { isQbankObjective } from './qbank-practice.mjs';
+import { ART_FOUNDATION_QUESTION_SQL, isQbankObjective } from './qbank-practice.mjs';
 import {
   appendJuniorMathPracticalToDocx,
   buildJuniorMathPractical,
@@ -258,6 +258,7 @@ async function prepareScope(db, input, options) {
     `q.manual_node_id IN (SELECT value FROM json_each(?))`];
   const values = [scope.bankStage, scope.subjectKey, JSON.stringify(nodeIds)];
   if (fallbackUsed) where.push(MOTHER);
+  if (options.artFoundationOnly) where.push(ART_FOUNDATION_QUESTION_SQL);
   if (requestedQuestions) {
     const ids = [...new Set(requestedQuestions.split(','))];
     if (ids.length > 120 || ids.some(value => !SAFE_ID.test(value))) {
@@ -483,6 +484,25 @@ export async function buildPaperDocument(env, { questions, stage, subjectLabel, 
   };
 }
 
+export function buildQbankPitfallHandbook({ questions, stage, subjectKey, studentAlias }) {
+  const doc = new DocxDocument();
+  const label = SUBJECT_ORDER[stage === 'art_culture' ? 'senior' : stage]?.find(item => item.key === subjectKey)?.short || subjectKey;
+  const title = `${STAGE_LABELS[stage]}${label} · 避坑手册`;
+  doc.addCoverBanner({ kicker: '考点消灯｜错题复盘', title,
+    metaLine: `${studentAlias || '学员'} ｜ ${questions.length} 道待复盘错题` });
+  if (!questions.length) doc.addParagraph('该学科暂无待复盘错题。完成练习后，错题会自动汇入本手册。');
+  questions.forEach((question, index) => {
+    doc.addHeading(2, `${index + 1} · ${question.nodeTitle}`);
+    doc.addParagraph(question.stem);
+    for (const option of displayOptions(question.options)) doc.addParagraph(option, { indentLeft: 220 });
+    doc.addParagraph(`参考答案 ${question.answer || '见解析'}`);
+    doc.addParagraph(question.analysis || '按对应考点复盘。');
+    doc.addParagraph(`累计错 ${question.wrongCount} 次。我的易错点与下次检查步骤`, { bold: true });
+    doc.addAnswerSpace(3);
+  });
+  return { fileName: sanitizeDocxFileName(`${title}.docx`), bytes: doc.toUint8Array() };
+}
+
 export async function exportQbankPaper(env, body, options = {}) {
   const { userId, studentAlias, origin } = options;
   if (!userId) failure(401, 'login_required', '请登录后导出练习卷。');
@@ -495,6 +515,7 @@ export async function exportQbankPaper(env, body, options = {}) {
     SELECT q.* FROM question_bank q WHERE q.stage = ? AND q.subject_key = ? AND ${USABLE}
       AND q.manual_node_id IN (SELECT value FROM json_each(?))
       AND q.q_id IN (SELECT value FROM json_each(?)) ${fallbackUsed ? `AND ${MOTHER}` : ''}
+      ${options.artFoundationOnly ? `AND ${ART_FOUNDATION_QUESTION_SQL}` : ''}
   `).bind(scope.bankStage, scope.subjectKey, JSON.stringify(nodeIds), JSON.stringify(questionIds)).all();
   const index = new Map((results || []).map(row => [row.q_id, row]));
   if (index.size !== questionIds.length) failure(400, 'questions_outside_paper_scope', '部分题目已下架或不属于所选范围，请刷新题库后重选。');
@@ -509,11 +530,17 @@ export async function exportQbankPaper(env, body, options = {}) {
   const r2Key = `downloads/${encodeURIComponent(userId)}/${fileId}.docx`;
   await env.DOWNLOADS_BUCKET.put(r2Key, bytes, { httpMetadata: { contentType: DOCX_MIME },
     customMetadata: { userId, fileType, fileName, paperId } });
+  const fileStatement = options.membershipScope
+    ? env.DB.prepare(`INSERT INTO user_download_files
+        (file_id,user_id,profile_name,file_type,file_name,file_size,r2_key,membership_band,membership_subject)
+        VALUES (?,?,?,?,?,?,?,?,?)`).bind(fileId, userId, profileName, fileType, fileName, bytes.byteLength, r2Key,
+        options.membershipScope.band, options.membershipScope.subject)
+    : env.DB.prepare(`INSERT INTO user_download_files
+        (file_id,user_id,profile_name,file_type,file_name,file_size,r2_key)
+        VALUES (?,?,?,?,?,?,?)`).bind(fileId, userId, profileName, fileType, fileName, bytes.byteLength, r2Key);
   try {
     await env.DB.batch([
-      env.DB.prepare(`INSERT INTO user_download_files
-        (file_id,user_id,profile_name,file_type,file_name,file_size,r2_key)
-        VALUES (?,?,?,?,?,?,?)`).bind(fileId, userId, profileName, fileType, fileName, bytes.byteLength, r2Key),
+      fileStatement,
       env.DB.prepare(`INSERT INTO user_qbank_papers (paper_id,user_id,stage,subject,question_ids_json,created_at)
         VALUES (?,?,?,?,?,?)`).bind(paperId, userId, scope.stage, scope.subjectKey, JSON.stringify(questionIds), createdAt)
     ]);

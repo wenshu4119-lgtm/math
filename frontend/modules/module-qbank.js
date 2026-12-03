@@ -36,9 +36,10 @@
     const member = Boolean(session?.studentId && api().hasPremiumAccess(session) && ['student','admin'].includes(session.role)
       && api().isLoggedIn() && (!state.scenePreview || session.role === 'admin'));
     const bridge = state.scenePreset?.allowJuniorMathBridge && state.stage === 'junior' && store().getJuniorMathBridge?.();
-    const lockedStage = bridge ? 'junior' : state.lockedStage || '';
-    const allowed = bridge ? ['math'] : state.activeScene === 'weekend_burst' ? state.sceneSubjects || [] : null;
-    return { key: member ? session.studentId : 'preview', member, allowed, lockedStage };
+    const lockedStage = bridge ? 'junior' : session?.scopedMembership ? '' : state.lockedStage || '';
+    const allowed = bridge ? ['math'] : state.activeScene === 'weekend_burst' && !session?.scopedMembership ? state.sceneSubjects || [] : null;
+    const entitlement = session?.subscriptions?.map(item => `${item.planCode}:${item.allowedBand}:${item.allowedSubject}:${item.expiresAt}`).join(',') || '';
+    return { key: member ? session.studentId : 'preview', member, allowed, lockedStage, entitlement, scopedMembership: session?.scopedMembership };
   }
 
   function getView(state) {
@@ -52,10 +53,10 @@
     const incomingSubject = linked?.sub || params.get('subject');
     const requestedSubject = store().getSubjectsForStage(stage).some(subject => subject.key === incomingSubject)
       && (!account.allowed || account.allowed.includes(incomingSubject)) ? incomingSubject : '';
-    const key = [account.key, state.sceneCategory || state.activeScene, account.lockedStage, ...(account.allowed || [])].join(':');
+    const key = [account.key, state.sceneCategory || state.activeScene, account.lockedStage, account.entitlement, ...(account.allowed || [])].join(':');
     if (!views.has(key)) {
       views.set(key, {
-        key, owner: account.key, member: account.member, allowed: account.allowed, lockedStage: account.lockedStage,
+        key, owner: account.key, member: account.member, allowed: account.allowed, lockedStage: account.lockedStage, scopedMembership: account.scopedMembership,
         publicPreview, stage,
         subjectKey: requestedSubject || (account.allowed?.length ? account.allowed[0] : state.selectedSubject || 'math'),
         volumeId: '', chapterId: '', nodeId: requestedStage && requestedStage !== stage ? '' : linked?.node || '', filter: 'all', limit: pageSize, offset: 0, rows: [],
@@ -123,7 +124,15 @@
     return Boolean(question.isMother || question.isCoreMother || question.mother || question.status?.mother || question.status?.isMother);
   }
 
-  function openLocked(feature) {
+  function canPractice(view) {
+    return view.member && !view.membershipLocked;
+  }
+
+  function openLocked(feature, view, question) {
+    const message = question?.membershipMessage || view?.membershipMessage;
+    if (message || question?.membershipLocked || view?.membershipLocked) {
+      return app()?.openMembership?.({ feature, message, trackBand: view.stage === 'art_culture' ? 'art' : view.stage });
+    }
     if (!window.guardPaidFeature) return app()?.openLogin?.();
     if (window.guardPaidFeature(feature)) {
       const workspace = new URL(window.location.href);
@@ -157,14 +166,14 @@
             ${name ? `<span class="qb-tag qb-tag-${tone}">${name}</span>` : ''}
             <span>${esc([question.questionType, question.difficulty].filter(Boolean).join(' · '))}</span>
           </div>
-          ${view.member ? `<label><input type="checkbox" data-qb-select="${index}" aria-label="选中第 ${view.offset + index + 1} 题"
+          ${canPractice(view) ? `<label><input type="checkbox" data-qb-select="${index}" aria-label="选中第 ${view.offset + index + 1} 题"
             ${view.selected.has(question.qId) ? 'checked' : ''}> 选题</label>` : ''}
         </div>
         <button type="button" class="qb-question-stem" data-qb-detail="${index}">${esc(question.stem || question.stemText)}</button>
         <div class="qb-card-foot">
           <span>${esc([question.manualNodeTitle || question.nodeTitle, source].filter(Boolean).join(' · '))}</span>
           <button type="button" data-qb-detail="${index}" class="v2-btn v2-btn-sm">详情</button>
-          ${view.member ? `<button type="button" data-qb-practice="${index}" class="v2-btn v2-btn-sm">在线练习</button>` : ''}
+          ${view.member || view.membershipLocked ? `<button type="button" data-qb-practice="${index}" class="v2-btn v2-btn-sm">在线练习</button>` : ''}
         </div>
       </li>`;
     }).join('')}</ul>`;
@@ -186,13 +195,13 @@
     const page = Math.floor(view.offset / view.limit) + 1;
     root.innerHTML = `<section class="qb-panel" aria-label="题库实战中心">
       <div class="qb-head"><h2>题库实战中心</h2><div class="qb-actions">
-        ${view.member ? button('生成今日刷题战报', 'report', { disabled: !view.stats }) : button('登录记录练习', 'login')}
+        ${canPractice(view) ? button('生成今日刷题战报', 'report', { disabled: !view.stats }) : !view.member ? button('登录记录练习', 'login') : ''}
       </div></div>
-      ${view.member ? statCards(view) : ''}
+      ${canPractice(view) ? statCards(view) : ''}
       ${view.statsError ? `<div class="qb-message" role="status">${esc(view.statsError)} ${button('刷新统计', 'stats')}</div>` : ''}
       ${view.planQuestionIds?.length || view.scopeLabel ? `<div class="qb-actions qb-message"><strong>${esc(view.scopeLabel || '定量计划题组')}${view.pending ? '' : ` · ${view.total} 道`}</strong>
         ${button(view.knowledgeBridge ? '返回本学段题库' : '查看完整题库', 'clear-plan')}</div>` : ''}
-      ${!view.member ? '<p class="qb-hint">可浏览目录和题干。查看解析、作答与导出需解锁学习权益。</p>' : ''}
+      ${view.membershipMessage ? `<p class="qb-hint" role="status">${esc(view.membershipMessage)}</p>` : !view.member ? '<p class="qb-hint">可浏览目录和题干。查看解析、作答与导出需解锁学习权益。</p>' : ''}
       <div class="qb-browser wyj-card">
         <div class="qb-facets">
           ${select('学段', 'stage', stageLock ? stages.filter(([stage]) => stage === stageLock) : stages, view.stage, Boolean(stageLock))}
@@ -202,18 +211,19 @@
           ${select('考点', 'nodeId', [['', '全部考点'], ...nodes.map(node => [node.id, `${node.label}（${Number(node.questionCount || 0)}题）`])], view.nodeId, !nodes.length)}
         </div>
         <div class="qb-filter-strip"><div class="qb-filter-tabs" role="group" aria-label="题目状态" data-wyj-pill>
-          ${filters.filter(([key]) => view.member || !['new','wrong'].includes(key)).map(([key, caption]) => `<button type="button" data-qb-filter="${key}" aria-pressed="${key === view.filter}">${caption}</button>`).join('')}
+          ${filters.filter(([key]) => canPractice(view) || !['new','wrong'].includes(key)).map(([key, caption]) => `<button type="button" data-qb-filter="${key}" aria-pressed="${key === view.filter}">${caption}</button>`).join('')}
         </div><span>${view.pending ? '' : `共 ${Number(view.total || 0)} 题`}</span></div>
         ${!view.pending && view.fallbackUsed && view.rows.length ? '<p class="qb-hint" role="status">当前考点使用同章节的关联母题练习。</p>' : ''}
       </div>
-      ${view.member ? `<div class="qb-actions qb-selection">
+      ${canPractice(view) ? `<div class="qb-actions qb-selection">
         <span>已选 <strong>${count}</strong> 题</span>
         ${button('选本页', 'select-page', { disabled: view.pending || !view.rows.length })}
         ${count ? button('清空', 'clear-selection') : ''}
         ${button('在线题组', 'group', { disabled: !count })}
         ${button(count ? '导出所选试卷' : '导出本页试卷', 'export', { primary: true, disabled: view.pending || view.exporting || (!count && !view.rows.length) })}
+        ${button('导出避坑手册', 'pitfall-handbook', { disabled: view.pending || view.exportingHandbook })}
         ${button('录入纸质作答', 'offline')}
-      </div>` : `<div class="qb-actions qb-selection">${button('导出练习卷', 'locked-export')}</div>`}
+      </div>` : `<div class="qb-actions qb-selection">${button('导出练习卷', 'locked-export')}${button('导出避坑手册', 'pitfall-handbook', { disabled: view.pending })}</div>`}
       ${view.exporting ? '<p class="qb-hint" role="status">正在生成并归档试卷…</p>' : ''}
       ${cards(view)}
       ${!view.error && (page > 1 || view.hasMore) ? `<div class="qb-pager" aria-label="题库分页">
@@ -277,13 +287,14 @@
       draw(view);
     });
     bind(root, 'login', () => app()?.openLogin?.());
-    bind(root, 'locked-export', () => openLocked('导出练习卷'));
+    bind(root, 'locked-export', () => openLocked('导出练习卷', view));
     bind(root, 'lights', () => openGreenLamps(view));
     bind(root, 'report', async () => {
       await loadStats(view);
       if (view.root?.isConnected) openReport(view);
     });
     bind(root, 'export', () => exportPaper(view));
+    bind(root, 'pitfall-handbook', () => exportPitfallHandbook(view));
     bind(root, 'offline', () => view.paper ? openOffline(view, view.paper) : openPaperLookup(view));
     bind(root, 'reload', () => view.catalog ? loadQuestions(view) : loadScope(view));
     bind(root, 'stats', () => loadStats(view));
@@ -330,6 +341,13 @@
     view.total = 0;
     view.hasMore = false;
     view.catalog = null;
+    view.membershipLocked = false;
+    view.membershipMessage = '';
+    if (view.scopedMembership) {
+      view.stats = null;
+      view.statsError = '';
+      view.statsSequence = (view.statsSequence || 0) + 1;
+    }
     view.pending = true;
     view.error = '';
     if (!view.knowledgeBridge && view.allowed && !view.allowed.length) {
@@ -344,6 +362,9 @@
       const result = await request(query('catalog', { stage: view.stage, subjectKey: view.subjectKey }), { publicPreview: view.publicPreview });
       if (view.scopeSequence !== sequence) return;
       view.catalog = result;
+      view.membershipLocked = Boolean(result.membershipLocked);
+      view.membershipMessage = result.membershipMessage || '';
+      if (view.membershipLocked && ['new', 'wrong'].includes(view.filter)) view.filter = 'all';
       view.subjectKey = result.subjectKey || view.subjectKey;
       if (!visibleSubjects(view).some(subject => subject.key === view.subjectKey)) {
         view.subjectKey = visibleSubjects(view)[0]?.key || '';
@@ -360,6 +381,7 @@
       }
       syncScope(view);
       view.paper = readPaper(view);
+      if (view.scopedMembership) void loadStats(view);
       await loadQuestions(view);
     } catch (error) {
       if (view.scopeSequence !== sequence) return;
@@ -383,6 +405,10 @@
       const data = await request(query('questions', params), { publicPreview: view.publicPreview });
       if (view.questionSequence !== sequence) return;
       view.rows = data.items || [];
+      if (typeof data.membershipLocked === 'boolean') {
+        view.membershipLocked = data.membershipLocked;
+        view.membershipMessage = data.membershipMessage || '';
+      }
       view.total = Number(data.total || 0);
       view.offset = Number(data.offset ?? view.offset);
       view.limit = Number(data.limit || pageSize);
@@ -401,11 +427,13 @@
   }
 
   async function loadStats(view) {
-    if (!view.member) return;
+    if (!canPractice(view)) return;
     const sequence = (view.statsSequence || 0) + 1;
     view.statsSequence = sequence;
     try {
-      const data = await request(view.lockedStage ? query('stats', { stage: view.lockedStage }) : 'stats');
+      const path = view.scopedMembership ? query('stats', { stage: view.stage, subjectKey: view.subjectKey })
+        : view.lockedStage ? query('stats', { stage: view.lockedStage }) : 'stats';
+      const data = await request(path, { upgradeOnLocked: false });
       if (view.statsSequence !== sequence) return;
       view.stats = data;
       view.statsError = '';
@@ -460,12 +488,14 @@
     return { dialog, body: dialog.querySelector('.qb-dialog-body'), cleanups };
   }
 
-  async function loadDetail(view, row) {
-    const cacheKey = [view.stage, view.subjectKey, row.qId].join(':');
+  async function loadDetail(view, row, { analysis = false } = {}) {
+    const cacheKey = [view.stage, view.subjectKey, row.qId, analysis].join(':');
     if (view.details.has(cacheKey)) return view.details.get(cacheKey);
-    const data = await request(query('question', { stage: view.stage, subjectKey: view.subjectKey, qId: row.qId }), { publicPreview: view.publicPreview });
+    const data = await request(query('question', { stage: view.stage, subjectKey: view.subjectKey, qId: row.qId, analysis: analysis ? '1' : '' }),
+      { publicPreview: view.publicPreview, upgradeOnLocked: analysis });
     if (!data.question?.qId) throw new Error('该题的详情暂时不可用。');
-    const detail = { ...row, ...data.question, answer: data.question.answer ?? '' };
+    const detail = { ...row, ...data.question, membershipLocked: data.membershipLocked ?? data.question.membershipLocked,
+      membershipMessage: data.membershipMessage || data.question.membershipMessage };
     view.details.set(cacheKey, detail);
     return detail;
   }
@@ -481,7 +511,7 @@
       pending = true;
       status.textContent = '正在读取详情…';
       try {
-        const rich = await loadDetail(view, question);
+        const rich = await loadDetail(view, question, { analysis: true });
         if (!details.isConnected) return;
         status.innerHTML = analysisMarkup(rich);
         app()?.renderMath?.(status);
@@ -564,14 +594,15 @@
       const rich = await loadDetail(view, question);
       if (!dialog.isConnected) return;
       const list = choiceList(rich);
+      const allowed = canPractice(view) && !rich.membershipLocked;
       body.innerHTML = `${stemMarkup(rich)}
         ${list.length ? `<ul class="qb-option-list">${list.map(option => `<li>${esc(option.label)}</li>`).join('')}</ul>` : ''}
-        ${view.member ? analysisMarkup(rich) : ''}
-        <div class="qb-actions">${view.member ? button('在线练习', 'start', { primary: true })
+        ${allowed ? analysisMarkup(rich) : ''}
+        <div class="qb-actions">${allowed ? button('在线练习', 'start', { primary: true })
           : `${button('查看解析', 'locked-analysis')}${button('在线作答', 'locked-practice', { primary: true })}${button('导出练习卷', 'locked-export')}`}</div>`;
-      bind(body, 'locked-analysis', () => openLocked('查看题目解析'));
-      bind(body, 'locked-practice', () => openLocked('在线作答'));
-      bind(body, 'locked-export', () => openLocked('导出练习卷'));
+      bind(body, 'locked-analysis', () => openLocked('查看题目解析', view, rich));
+      bind(body, 'locked-practice', () => openLocked('在线作答', view, rich));
+      bind(body, 'locked-export', () => openLocked('导出练习卷', view, rich));
       bind(body, 'start', () => openPractice(view, [rich]));
       const target = targetFor(rich);
       links?.bindDetail(dialog, target, heading, { sync });
@@ -732,12 +763,12 @@
 
   async function openPractice(view, questions, journey = { seen: new Set(), loading: false }) {
     if (!questions.length) return;
-    if (!view.member) return openLocked('在线作答');
+    if (!canPractice(view) || questions.some(question => question.membershipLocked)) return openLocked('在线作答', view, questions.find(question => question.membershipLocked));
     if (questions.length === 1 && questions[0].answer === undefined) {
       const { dialog, body } = openDialog(view, '单题练习', '<p role="status">正在准备题目…</p>');
       try {
-        const question = await loadDetail(view, questions[0]);
-        if (dialog.open) openPractice(view, [question], journey);
+        const question = await loadDetail(view, questions[0], { analysis: true });
+        if (dialog.open) openPractice(view, [{ ...question, answer: question.answer ?? '' }], journey);
       } catch (error) {
         body.textContent = error.message || '暂时无法开始练习。';
       }
@@ -907,7 +938,11 @@
 
   async function downloadArchive(href, name) {
     const response = await fetch(href, { headers: { 'X-Paper-Access-Code': api().getAccessCode() } });
-    if (!response.ok) throw new Error('试卷已归档，但下载暂时失败。请从「我的下载」重试。');
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({}));
+      if (response.status === 403) api().openMembershipForError(error, { includeFree: true });
+      throw new Error(error.message || '试卷已归档，但下载暂时失败。请从「我的下载」重试。');
+    }
     const url = URL.createObjectURL(await response.blob());
     browserDownload(url, name);
     setTimeout(() => URL.revokeObjectURL(url), 1200);
@@ -915,6 +950,7 @@
 
   async function exportPaper(view) {
     if (!view.member || view.exporting) return;
+    if (view.membershipLocked) return openLocked('导出练习卷', view);
     const selected = view.selected.size ? [...view.selected.values()] : view.rows;
     const { stage, subjectKey, scopeSequence } = view;
     if (!selected.length) return;
@@ -942,6 +978,24 @@
       toast(error.message || '导出试卷失败。');
     } finally {
       view.exporting = false;
+      draw(view);
+    }
+  }
+
+  async function exportPitfallHandbook(view) {
+    if (!canPractice(view)) return openLocked('导出避坑手册', view);
+    if (view.exportingHandbook) return;
+    view.exportingHandbook = true;
+    draw(view);
+    try {
+      const subject = visibleSubjects(view).find(item => item.key === view.subjectKey);
+      await api().downloadBinaryDocx(`/api/qbank/${query('pitfall-handbook', { stage: view.stage, subjectKey: view.subjectKey })}`, {
+        fileName: `${subject?.short || subject?.label || view.subjectKey}避坑手册.docx`
+      });
+    } catch (error) {
+      toast(error.message || '避坑手册导出失败。');
+    } finally {
+      view.exportingHandbook = false;
       draw(view);
     }
   }

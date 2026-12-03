@@ -401,7 +401,11 @@ async function askQuestion(api, body, lifetime, onDelta) {
     signal: AbortSignal.any([lifetime, AbortSignal.timeout(90000)]),
     body: JSON.stringify(body)
   });
-  if (!response.ok) throw requestError(await response.json().catch(() => ({})), response.status);
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({}));
+    if (response.status === 403) api.openMembershipForError?.(error, { includeFree: true, feature: 'DeepTutor 深度答疑' });
+    throw requestError(error, response.status);
+  }
   if (!response.headers.get('content-type')?.includes('text/event-stream')) return response.json();
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = '';

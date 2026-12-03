@@ -14,6 +14,268 @@
   const options = values => Object.entries(values).map(([key, label]) => `<option value="${key}">${label}</option>`).join('');
   const password = (name = 'password', label = '初始密码') =>
     `<label>${label}<input name="${name}" class="v2-input" type="password" minlength="10" maxlength="128" autocomplete="new-password" required></label>`;
+  const bands = { junior: '中考冲刺', senior: '高中冲刺', art: '艺考文化课', all: '全部学段' };
+  const scopes = { free: '免费体验', single_subject: '单科学习', all_subjects: '学段全科', full_sprint: '全脱产 / 冲刺' };
+  const juniorSubjects = ['cn', 'math', 'en', 'phys', 'chem'];
+  const artSubjects = ['cn', 'math', 'en', 'hist', 'geo', 'politics'];
+  const membership = (path = '', body) => api().requestJson('/api/v1/membership/admin' + path,
+    body ? { method: 'POST', body } : {});
+  const planCode = plan => plan.planCode || plan.planId;
+  const paidPlans = plans => plans.filter(plan => plan.scopeType !== 'free' && plan.active);
+  const planOptions = plans => plans.map(plan => `<option value="${esc(planCode(plan))}">${esc(plan.title)}</option>`).join('');
+  const subjectOption = (key, label) => `<option value="${esc(key)}">${esc(label)}</option>`;
+  const formatDate = value => String(value || '').slice(0, 10);
+
+  function bindPlanSelector(form, plans, { selectable = false, band = '' } = {}) {
+    const select = form.elements.planCode;
+    const days = form.elements.durationDays;
+    const subject = form.elements.allowedSubject;
+    function update() {
+      const selected = plans.find(plan => planCode(plan) === select.value);
+      if (days) {
+        days.placeholder = selected?.defaultDays || '';
+        days.closest('label').hidden = days.disabled = selected?.scopeType === 'free';
+      }
+      const single = selected?.scopeType === 'single_subject';
+      subject.closest('label').hidden = !single;
+      subject.disabled = !single;
+      subject.required = single;
+      if (!single) return;
+      const selectedBand = selected.trackBand === 'all' ? band : selected.trackBand;
+      const keys = selectedBand === 'junior' ? juniorSubjects : selectedBand === 'art' ? artSubjects : Object.keys(subjects);
+      subject.innerHTML = (selectable ? subjectOption('selectable', '由学员核销时自选 1 科') : '<option value="">请选择学科</option>') +
+        keys.map(key => subjectOption(key, subjects[key])).join('');
+    }
+    select.addEventListener('change', update);
+    update();
+  }
+
+  function membershipPlanFields(plan) {
+    const existing = Boolean(plan);
+    const free = plan?.scopeType === 'free';
+    return `${existing ? `<input type="hidden" name="planCode" value="${esc(planCode(plan))}">`
+      : `<label>套餐编码<input class="v2-input" name="planCode" pattern="[a-z][a-z0-9_]{1,47}" maxlength="48" required></label>
+        <label>适用学段<select class="v2-select" name="trackBand">${options(bands)}</select></label>
+        <label>权益范围<select class="v2-select" name="scopeType">${Object.entries(scopes).map(([scope, label]) =>
+          `<option value="${scope}"${scope === 'single_subject' ? ' selected' : ''}>${label}</option>`).join('')}</select></label>`}
+      <label>套餐名称<input class="v2-input" name="title" maxlength="80" value="${esc(plan?.title)}" required></label>
+      <label>权益说明<textarea class="v2-input" name="description" rows="2" maxlength="500">${esc(plan?.description)}</textarea></label>
+      <label>权益明细（每行一项）<textarea class="v2-input" name="features" rows="4" maxlength="1200">${esc((plan?.features || []).join('\n'))}</textarea></label>
+      <label>卡片标语（选填）<input class="v2-input" name="badgeText" maxlength="40" value="${esc(plan?.badgeText)}"></label>
+      ${free ? '' : `<label data-admin-form-conditional>默认有效天数<input class="v2-input" name="defaultDays" type="number" min="1" max="1095" value="${Number(plan?.defaultDays || 90)}" required></label>
+        <label data-admin-form-conditional>线上价格（元，选填）<input class="v2-input" name="price" type="number" min="0.01" max="1000000" step="0.01" value="${plan?.priceCents ? esc((plan.priceCents / 100).toFixed(2)) : ''}"></label>`}
+      <label>展示顺序<input class="v2-input" name="sortOrder" type="number" min="0" max="10000" value="${Number(plan?.sortOrder ?? 100)}" required></label>
+      <label><input type="checkbox" name="active"${plan?.active !== false ? ' checked' : ''}> 上架</label>`;
+  }
+
+  async function renderMembership(root, { notice = '', codes = [] } = {}) {
+    if (!root || api().getSessionAuth()?.role !== 'admin') return;
+    root.textContent = '正在读取会员等级…';
+    let data;
+    try { data = await membership(); }
+    catch (error) { root.textContent = error.message || '暂时无法读取会员等级。'; return; }
+    if (!root.isConnected) return;
+    const plans = data.plans || [];
+    const available = plans.filter(plan => plan.active);
+    const labels = new Map(plans.flatMap(plan => [[plan.planId, plan.title], [planCode(plan), plan.title]]));
+    const codeStatus = code => code.redeemed_at ? '已兑换' : code.revoked_at ? '已作废'
+      : Date.parse(code.expires_at) <= Date.now() ? '已过期' : '待兑换';
+    const openingStatus = { pending: '待办理', approved: '已开通', cancelled: '已关闭' };
+    root.innerHTML = `<section class="workbench-card account-admin-tools">
+      <div class="workbench-page-head"><h2>会员等级</h2><button type="button" class="v2-btn v2-btn-primary" data-add-membership-plan>+ 新增会员等级</button></div>
+      <div class="workbench-table-wrap"><table class="workbench-table"><thead><tr><th>名称</th><th>学段</th><th>范围</th><th>有效天数</th><th>状态</th><th>操作</th></tr></thead>
+        <tbody>${plans.map(plan => `<tr><th scope="row">${esc(plan.title)}<br><code>${esc(planCode(plan))}</code></th><td>${esc(bands[plan.trackBand] || plan.trackBand)}</td>
+        <td>${esc(scopes[plan.scopeType] || plan.scopeType)}</td><td>${plan.defaultDays || '—'}</td><td>${plan.active ? '已上架' : '已下架'}</td>
+        <td><button type="button" class="v2-btn v2-btn-sm" data-edit-membership-plan="${esc(planCode(plan))}">编辑</button></td></tr>`).join('')}</tbody></table></div>
+      <h2>会员激活码</h2>${available.length ? `<form class="v2-filter-row" data-create-membership-code>
+        <label>等级<select class="v2-select" name="planCode">${planOptions(available)}</select></label>
+        <label data-admin-form-conditional hidden>目标学科<select class="v2-select" name="allowedSubject"></select></label>
+        <label data-admin-form-conditional>有效天数<input class="v2-input" type="number" name="durationDays" min="1" max="1095" aria-label="有效天数，留空使用套餐默认值"></label>
+        <label>数量<input class="v2-input" type="number" name="count" min="1" max="10" value="1" required></label>
+        <label>指定学员账号（选填）<input class="v2-input" name="loginName" maxlength="48"></label>
+        <button type="submit" class="v2-btn v2-btn-primary">生成激活码</button></form>` : '<p>暂无可生成激活码的会员等级。</p>'}
+      <p role="status" class="membership-feedback" data-membership-notice>${esc(notice)}</p>
+      ${codes.length ? `<label>本次生成的激活码<textarea readonly class="v2-input" rows="${Math.min(codes.length, 5)}">${esc(codes.join('\n'))}</textarea></label>` : ''}
+      <ul class="membership-admin-list">${(data.codes || []).map(code => `<li><div><strong>尾号 ${esc(code.code_suffix)}</strong><small>
+        ${[labels.get(code.plan_code || code.plan_id), code.allowed_subject === 'selectable' ? '核销时自选' : subjects[code.allowed_subject], codeStatus(code), code.redeemed_login || code.assigned_login].filter(Boolean).map(esc).join(' · ')}</small></div>
+        ${codeStatus(code) === '待兑换' ? `<button class="v2-btn v2-btn-sm" type="button" data-revoke-membership-code="${esc(code.code_id)}">作废</button>` : ''}</li>`).join('') || '<li>暂无激活码。</li>'}</ul>
+      <h2>待办理提醒与订单</h2><ul class="membership-admin-list">${(data.requests || []).map(order => `<li><div><strong>${esc(order.display_name)} · ${esc(order.login_name)}</strong><small>
+        ${[labels.get(order.plan_code || order.plan_id), order.channel === 'online' ? '扫码支付' : '线下办理', openingStatus[order.status], formatDate(order.created_at)].filter(Boolean).map(esc).join(' · ')}</small></div>
+        ${order.channel === 'offline' && order.status === 'pending' ? `<div><button class="v2-btn v2-btn-primary" type="button" data-opening="approved" data-order="${esc(order.request_id)}">确认开通</button>
+        <button class="v2-btn" type="button" data-opening="cancelled" data-order="${esc(order.request_id)}">关闭申请</button></div>` : ''}</li>`).join('') || '<li>暂无办理申请。</li>'}</ul>
+    </section>`;
+    const feedback = root.querySelector('[data-membership-notice]');
+    async function perform(button, path, payload, message) {
+      button.disabled = true;
+      try {
+        const result = await membership(path, payload);
+        if (root.isConnected) await renderMembership(root, { notice: message, codes: result.codes || codes });
+      } catch (error) { feedback.textContent = error.message; }
+      finally { button.disabled = false; }
+    }
+    function edit(plan) {
+      const editor = dialog(plan ? '编辑会员等级' : '新增会员等级', membershipPlanFields(plan), '保存等级', async fields => {
+        await membership('/plan', { planCode: fields.planCode, title: fields.title, description: fields.description,
+          trackBand: fields.trackBand, scopeType: fields.scopeType, badgeText: fields.badgeText,
+          defaultDays: Number(fields.defaultDays || 0), sortOrder: Number(fields.sortOrder), active: fields.active === 'on',
+          priceCents: fields.price ? Math.round(Number(fields.price) * 100) : null,
+          features: fields.features.split('\n').map(value => value.trim()).filter(Boolean) });
+        if (root.isConnected) await renderMembership(root, { notice: '会员等级已保存。', codes });
+      });
+      const { scopeType, defaultDays, price } = editor.querySelector('form').elements;
+      scopeType?.addEventListener('change', () => {
+        for (const field of [defaultDays, price]) field.closest('label').hidden = field.disabled = scopeType.value === 'free';
+      });
+    }
+    root.querySelector('[data-add-membership-plan]').onclick = () => edit();
+    for (const button of root.querySelectorAll('[data-edit-membership-plan]')) {
+      button.onclick = () => edit(plans.find(plan => planCode(plan) === button.dataset.editMembershipPlan));
+    }
+    const form = root.querySelector('[data-create-membership-code]');
+    if (form) {
+      bindPlanSelector(form, available, { selectable: true });
+      form.onsubmit = event => {
+        event.preventDefault();
+        const fields = Object.fromEntries(new FormData(form));
+        void perform(form.querySelector('button'), '/codes', { ...fields, count: Number(fields.count),
+          durationDays: fields.durationDays ? Number(fields.durationDays) : undefined }, '激活码已生成。');
+      };
+    }
+    for (const button of root.querySelectorAll('[data-revoke-membership-code]')) {
+      button.onclick = () => void perform(button, '/revoke', { codeId: button.dataset.revokeMembershipCode }, '激活码已作废。');
+    }
+    for (const button of root.querySelectorAll('[data-opening]')) {
+      button.onclick = () => {
+        const action = button.dataset.opening;
+        if (action === 'approved' && !window.confirm('已核验该学员的线下办理凭证，确认开通套餐？')) return;
+        void perform(button, '/opening', { requestId: button.dataset.order, action }, action === 'approved' ? '学员权益已开通。' : '申请已关闭。');
+      };
+    }
+  }
+
+  async function renderStudentMembership(root, student, notice = '') {
+    if (!root || !student?.studentId || api().getSessionAuth()?.role !== 'admin') return;
+    root.textContent = '正在读取学员权益…';
+    let plans, subscriptions;
+    try {
+      [{ plans }, { subscriptions }] = await Promise.all([membership(), membership('/subscriptions?' +
+        new URLSearchParams({ studentId: student.studentId }))]);
+    } catch (error) { root.textContent = error.message || '暂时无法读取学员权益。'; return; }
+    if (!root.isConnected) return;
+    const available = paidPlans(plans).filter(plan => !student.gradeBand || plan.trackBand === 'all' || plan.trackBand === student.gradeBand);
+    root.innerHTML = `<section class="workbench-card"><h3>${esc(student.displayName || student.displayAlias || student.studentId)}的会员权益</h3>
+      <ul class="membership-admin-list">${subscriptions.map(subscription => `<li><div><strong>${esc(subscription.title)}</strong>
+        <small>${[bands[subscription.allowedBand], subjects[subscription.allowedSubject], `有效至 ${formatDate(subscription.expiresAt)}`].filter(Boolean).map(esc).join(' · ')}</small></div>
+        <button type="button" class="v2-btn v2-btn-sm" data-revoke-subscription="${esc(subscription.subscriptionId)}">撤销</button></li>`).join('') || '<li>当前为免费体验。</li>'}</ul>
+      ${available.length ? `<form class="v2-filter-row" data-grant-membership>
+        <label>会员等级<select class="v2-select" name="planCode">${planOptions(available)}</select></label>
+        <label data-admin-form-conditional hidden>目标学科<select class="v2-select" name="allowedSubject"></select></label>
+        <label data-admin-form-conditional>有效天数<input class="v2-input" name="durationDays" type="number" min="1" max="1095" aria-label="有效天数，留空使用套餐默认值"></label>
+        ${subscriptions.length ? `<label>办理方式<select class="v2-select" name="replacesSubscriptionId"><option value="">叠加开通</option>${subscriptions.map(subscription =>
+          `<option value="${esc(subscription.subscriptionId)}">调整 ${esc(subscription.title)}${subscription.allowedSubject ? ' · ' + esc(subjects[subscription.allowedSubject] || subscription.allowedSubject) : ''}</option>`).join('')}</select></label>` : ''}
+        <button type="submit" class="v2-btn v2-btn-primary">保存会员权益</button></form>` : '<p>当前暂无该学段可授予的套餐。</p>'}
+      <p role="status" data-subscription-notice>${esc(notice)}</p></section>`;
+    const feedback = root.querySelector('[data-subscription-notice]');
+    async function save(button, fields, message) {
+      button.disabled = true;
+      try {
+        await membership('/grant', { studentId: student.studentId, ...fields });
+        if (root.isConnected) await renderStudentMembership(root, student, message);
+      } catch (error) { feedback.textContent = error.message; }
+      finally { button.disabled = false; }
+    }
+    const form = root.querySelector('[data-grant-membership]');
+    if (form) {
+      bindPlanSelector(form, available, { band: student.gradeBand });
+      form.onsubmit = event => {
+        event.preventDefault();
+        const fields = Object.fromEntries(new FormData(form));
+        void save(form.querySelector('button'), { ...fields, durationDays: fields.durationDays ? Number(fields.durationDays) : undefined }, '会员权益已保存。');
+      };
+    }
+    for (const button of root.querySelectorAll('[data-revoke-subscription]')) {
+      button.onclick = () => {
+        if (window.confirm('确认撤销这一项会员权益？')) {
+          void save(button, { planCode: 'free', replacesSubscriptionId: button.dataset.revokeSubscription }, '这项会员权益已撤销。');
+        }
+      };
+    }
+  }
+
+  function openStudentMembership(student, opener) {
+    const node = document.createElement('dialog');
+    node.className = 'workbench-drawer';
+    node.dataset.wyjDrawer = '';
+    node.setAttribute('aria-label', '学员会员权益');
+    node.innerHTML = `<header class="workbench-page-head"><h2>学员会员权益</h2>
+      <button type="button" class="v2-btn" data-wyj-drawer-close autofocus>关闭</button></header><div data-student-membership></div>`;
+    document.body.append(node);
+    node.addEventListener('close', () => node.remove(), { once: true });
+    window.WYJMotion.openDrawer(node, opener);
+    void renderStudentMembership(node.querySelector('[data-student-membership]'), student);
+  }
+
+  function enrollmentAccountFields(prefix, label) {
+    return `<label>${label}姓名<input name="${prefix}DisplayName" class="v2-input" maxlength="50" required></label>
+      <label>${label}登录账号<input name="${prefix}Username" class="v2-input" minlength="3" maxlength="48" autocomplete="off" required></label>
+      <label>${label}手机号（选填）<input name="${prefix}Phone" type="tel" class="v2-input" maxlength="20"></label>
+      <label>${label}初始密码<input name="${prefix}Password" type="password" class="v2-input" minlength="8" maxlength="128" autocomplete="new-password" required></label>`;
+  }
+
+  function renderEnrollment(root, onCreated) {
+    if (!root || api().getSessionAuth()?.role !== 'admin') return;
+    const placement = {
+      junior: { junior_burst: '初中单科爆破', zhongkao_full: '中考冲刺全脱产' },
+      senior: { senior_burst: '高中单科爆破', senior_full: '高中全脱产' },
+      art: { art_full: '艺考文化课' }
+    };
+    root.innerHTML = `<section class="workbench-card"><h3>新增学员</h3><form class="account-form">
+      ${enrollmentAccountFields('student', '学员')}
+      <label>学段<select class="v2-select" name="gradeBand"><option value="senior">高中</option><option value="junior">初中</option><option value="art">艺考文化课</option></select></label>
+      <label>教学类别<select class="v2-select" name="userScene"></select></label>
+      <label data-admin-form-conditional hidden>初始学科<select class="v2-select" name="subjectKey"></select></label>
+      <label><input type="checkbox" name="withParent"> 同时新增并绑定家长账号</label>
+      <fieldset class="account-form" data-enrollment-parent hidden disabled><legend>家长资料</legend>${enrollmentAccountFields('parent', '家长')}</fieldset>
+      <button type="submit" class="v2-btn v2-btn-primary">创建并进入定级</button><p role="status" data-enrollment-result></p>
+    </form></section>`;
+    const form = root.querySelector('form');
+    const { gradeBand, userScene, subjectKey, withParent } = form.elements;
+    const parentFields = root.querySelector('[data-enrollment-parent]');
+    const button = form.querySelector('button');
+    const status = form.querySelector('[data-enrollment-result]');
+    function updateSubject() {
+      const visible = userScene.value.endsWith('_burst');
+      subjectKey.closest('label').hidden = !visible;
+      subjectKey.disabled = !visible;
+      if (visible) subjectKey.innerHTML = (gradeBand.value === 'junior' ? juniorSubjects : Object.keys(subjects))
+        .map(key => `<option value="${key}"${key === 'math' ? ' selected' : ''}>${esc(subjects[key])}</option>`).join('');
+    }
+    function updatePlacement() {
+      userScene.innerHTML = options({ online_member: '自主提分检测', ...placement[gradeBand.value] });
+      updateSubject();
+    }
+    withParent.onchange = () => { parentFields.disabled = parentFields.hidden = !withParent.checked; };
+    gradeBand.onchange = updatePlacement;
+    userScene.onchange = updateSubject;
+    updatePlacement();
+    form.onsubmit = async event => {
+      event.preventDefault();
+      if (button.disabled) return;
+      const fields = Object.fromEntries(new FormData(form));
+      const account = prefix => ({ displayName: fields[prefix + 'DisplayName'], username: fields[prefix + 'Username'],
+        phone: fields[prefix + 'Phone'], password: fields[prefix + 'Password'] });
+      button.disabled = true;
+      try {
+        const result = await post('accounts/enroll', { gradeBand: fields.gradeBand, userScene: fields.userScene,
+          subjectKeys: fields.subjectKey ? [fields.subjectKey] : [], student: account('student'),
+          ...(fields.withParent ? { parent: account('parent') } : {}) });
+        if (!root.isConnected) return;
+        root.textContent = '';
+        onCreated(result.student, result.parentUsername);
+      } catch (error) { status.textContent = error.message; }
+      finally { button.disabled = false; }
+    };
+  }
 
   function dialog(title, fields, action, onSave) {
     const node = document.createElement('dialog');
@@ -39,6 +301,7 @@
     };
     document.body.append(node);
     node.showModal();
+    return node;
   }
 
   function render(root) {
@@ -95,6 +358,7 @@
             <td>${esc(row.username || row.loginName)}${row.phone ? `<br>${esc(row.phone)}` : ''}</td><td>${esc(roles[row.role] || row.role)}</td>
             <td>${esc(memberships[row.membershipStatus] || '—')}</td><td>${describeLinks(row)}</td>
             <td>${row.role === 'admin' ? '主账号' : `<button type="button" class="v2-btn v2-btn-sm" data-account-status="${esc(id(row))}">${enabled(row) ? '停用' : '启用'}</button>
+              ${row.role === 'student' ? `<button type="button" class="v2-btn v2-btn-sm" data-account-membership="${esc(id(row))}">会员权益</button>` : ''}
               <button type="button" class="v2-btn v2-btn-sm" data-account-reset="${esc(id(row))}">重置密码</button>`}</td></tr>`).join('')}</tbody></table>` : '<p>未找到账号。</p>';
       } catch (error) {
         if (request === sequence) message.textContent = error.message;
@@ -144,10 +408,11 @@
         window.MingshiV2App.openLogin();
       });
     table.onclick = async event => {
-      const button = event.target.closest('[data-account-reset], [data-account-status]');
+      const button = event.target.closest('[data-account-reset], [data-account-status], [data-account-membership]');
       if (!button) return;
-      const row = accounts.find(item => id(item) === (button.dataset.accountReset || button.dataset.accountStatus));
+      const row = accounts.find(item => id(item) === (button.dataset.accountReset || button.dataset.accountStatus || button.dataset.accountMembership));
       if (!row) return;
+      if (button.hasAttribute('data-account-membership')) return openStudentMembership(row, button);
       if (button.hasAttribute('data-account-reset')) {
         return dialog('重置密码 · ' + row.displayName, password('newPassword', '新密码'), '重置密码', async fields => {
           await post('accounts/reset-password', { accountId: id(row), ...fields });
@@ -180,6 +445,8 @@
   }
 
   window.MingshiV2Modules = window.MingshiV2Modules || {};
-  window.MingshiV2Modules.ModuleAdminAccounts = { render };
+  window.MingshiV2Modules.ModuleAdminAccounts = {
+    render, renderMembership, renderStudentMembership, openStudentMembership, renderEnrollment
+  };
 })();
 

@@ -1975,7 +1975,7 @@ export async function generateTargetedHandoutData(db, {
 /**
  * 消灯总表点击任意考点名：零额度调起母题与零基础解析预览
  */
-export async function getNodeStudyPreview(db, nodeId) {
+export async function getNodeStudyPreview(db, nodeId, { questionFilter } = {}) {
   const cleanId = String(nodeId || '').trim();
   const node = cleanId ? findManualNodeById(cleanId) : null;
   if (!node) throw new Error('未找到对应的考点目录节点。');
@@ -1992,7 +1992,7 @@ export async function getNodeStudyPreview(db, nodeId) {
     subjectKey: node.subjectKey,
     chapterId: node.chapterId
   });
-  const questions = pool.slice(0, 3);
+  const questions = (questionFilter ? pool.filter(questionFilter) : pool).slice(0, 3);
   const nodeInfo = {
     subjectKey: node.subjectKey,
     subjectLabel: isJuniorTextbook ? node.subjectLabel : SUBJECT_LABELS[node.subjectKey] || node.subjectLabel || node.subjectKey,

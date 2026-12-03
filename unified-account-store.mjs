@@ -1,4 +1,4 @@
-import { sceneAccount } from './scene-routing.mjs';
+import { configureLearnerCategory, sceneAccount, sceneCategory } from './scene-routing.mjs';
 
 const ROLES = ['admin', 'teacher', 'student', 'parent'];
 const GRADES = ['junior', 'senior', 'art'];
@@ -98,6 +98,27 @@ function currentMembership(row, time = now()) {
   return row.membership_status || 'free';
 }
 
+async function subscriptionExpiries(db, accountIds) {
+  if (!accountIds.length) return new Map();
+  try {
+    const { results = [] } = await db.prepare(`SELECT s.account_id,MAX(s.expires_at) AS expires_at
+      FROM user_subscriptions s JOIN membership_plans p ON p.plan_id=s.plan_id
+      WHERE s.account_id IN (SELECT value FROM json_each(?)) AND s.expires_at>? AND s.revoked_at IS NULL
+        AND COALESCE(s.scope_type,p.scope_type,'all_subjects')<>'free' GROUP BY s.account_id`)
+      .bind(JSON.stringify(accountIds), now()).all();
+    return new Map(results.map(row => [row.account_id, row.expires_at]));
+  } catch (error) {
+    if (/no such (?:table|column).*\b(?:user_subscriptions|revoked_at|scope_type)\b/i.test(error.message)) return new Map();
+    throw error;
+  }
+}
+
+function withSubscriptionExpiry(row, expiries) {
+  const expiry = expiries.get(row.id);
+  if (!expiry || (row.membership_status === 'active' && (!row.membership_expires_at || row.membership_expires_at >= expiry))) return row;
+  return { ...row, membership_status: 'active', membership_expires_at: expiry };
+}
+
 export function unifiedIdentity(row) {
   const membershipStatus = currentMembership(row);
   return { sessionAccount: true, accountId: row.id, studentId: row.role === 'admin' ? 'admin' : row.student_id,
@@ -134,7 +155,9 @@ export async function readUnifiedRoleStudents(db, actor, role, studentId = '', s
     JOIN student_profiles p ON p.student_id=u.student_id
     WHERE (?3='' OR p.student_id=?3) ORDER BY p.display_alias,p.student_id`)
     .bind(actor.accountId, role, studentId, ...(teacher ? [subjectKey] : [])).all();
-  return results.map(row => {
+  const expiries = await subscriptionExpiries(db, results.map(row => row.id));
+  return results.map(item => {
+    const row = withSubscriptionExpiry(item, expiries);
     const assignedSubjectKeys = JSON.parse(row.assigned_subjects);
     const account = sceneAccount(row);
     return { ...account, accountId: row.id, displayAlias: row.display_alias, gradeBand: row.grade_band,
@@ -393,7 +416,9 @@ export async function listUnifiedAccounts(db, actor, filters = {}) {
     AND (?2='' OR instr(lower(username),lower(?2))>0 OR instr(COALESCE(phone,''),?2)>0
       OR instr(display_name,?2)>0 OR instr(student_id,?2)>0)
     ORDER BY status,role,username LIMIT 31 OFFSET ?3`).bind(role, term, offset).all();
-  const accounts = results.slice(0, 30).map(publicAccount);
+  const page = results.slice(0, 30);
+  const expiries = await subscriptionExpiries(db, page.filter(row => row.role === 'student').map(row => row.id));
+  const accounts = page.map(row => publicAccount(withSubscriptionExpiry(row, expiries)));
   const accountIds = JSON.stringify(accounts.map(account => account.accountId));
   const { results: links = [] } = await db.prepare(`SELECT l.parent_id,l.student_id,l.relation_label,p.display_name AS parent_name,
     s.display_name AS student_name,s.student_id AS profile_id FROM parent_student_links l
@@ -403,6 +428,62 @@ export async function listUnifiedAccounts(db, actor, filters = {}) {
   return { ok: true, accounts, links: links.map(row => ({ parentId: row.parent_id, studentAccountId: row.student_id,
     studentId: row.profile_id, relationLabel: row.relation_label, parentName: row.parent_name, studentName: row.student_name })),
     hasMore: results.length > 30 };
+}
+
+export async function enrollUnifiedStudent(db, actor, input = {}) {
+  requireActor(actor, ['admin']);
+  const gradeBand = text(input.gradeBand);
+  if (!GRADES.includes(gradeBand)) fail(400, 'invalid_grade_band', '请选择初中、高中或艺考文化课。');
+  const placement = configureLearnerCategory(text(input.userScene) || 'online_member', input.subjectKeys);
+  const stage = sceneCategory(placement.userScene).stage;
+  if (stage && stage !== (gradeBand === 'art' ? 'art_culture' : gradeBand)) {
+    fail(400, 'invalid_grade_band', '教学类别必须与所选学段一致。');
+  }
+  if (!input.student || typeof input.student !== 'object' || Array.isArray(input.student) ||
+    (input.parent != null && (typeof input.parent !== 'object' || Array.isArray(input.parent)))) {
+    fail(400, 'invalid_enrollment_accounts', '请填写学员账号与所需的家长账号资料。');
+  }
+  const student = { ...normalizeAccount(input.student), role: 'student', id: newId('acct_'),
+    studentId: newId('stu_'), gradeBand, createdBy: actor.accountId };
+  const parent = input.parent ? { ...normalizeAccount(input.parent), role: 'parent', id: newId('acct_'),
+    createdBy: actor.accountId } : null;
+  if (parent) {
+    parent.studentId = parent.id;
+    if ([student.username, student.phone].filter(Boolean).some(value => value === parent.username || value === parent.phone)) {
+      fail(409, 'account_already_exists', '学员与家长须使用不同的账号和手机号。');
+    }
+  }
+  const accounts = [student, ...(parent ? [parent] : [])];
+  const logins = JSON.stringify(accounts.flatMap(account => [account.username, account.phone]).filter(Boolean));
+  const alreadyRegistered = () => db.prepare(`SELECT 1 FROM users WHERE username IN (SELECT value FROM json_each(?1))
+    OR phone IN (SELECT value FROM json_each(?1)) LIMIT 1`).bind(logins).first();
+  if (await alreadyRegistered()) fail(409, 'account_already_exists', '账号或手机号已注册。');
+  const [studentHash, parentHash] = await Promise.all([
+    newPassword(input.student.password), ...(parent ? [newPassword(input.parent.password)] : [])
+  ]);
+  student.passwordHash = studentHash;
+  if (parent) parent.passwordHash = parentHash;
+  const time = now();
+  for (let attempt = 0; attempt < 5; attempt++) {
+    student.bindCode = bindingCode();
+    const statements = [profileStatement(db, student, time), createAccountStatement(db, student, time),
+      db.prepare('UPDATE users SET user_scene=?,subject_keys_json=? WHERE id=?')
+        .bind(placement.userScene, JSON.stringify(placement.subjectKeys), student.id),
+      audit(db, actor.accountId, 'student_created', student.id, time)];
+    if (parent) statements.push(createAccountStatement(db, parent, time), db.prepare(`INSERT INTO parent_student_links
+      (id,parent_id,student_id,bind_code,relation_label,created_at) VALUES (?,?,?,?,'家长',?)`)
+      .bind(newId('link_'), parent.id, student.id, student.bindCode, time),
+      audit(db, actor.accountId, 'parent_created', parent.id, time));
+    try {
+      await db.batch(statements);
+      const saved = await db.prepare(`${accountSql} WHERE id=?`).bind(student.id).first();
+      return { ok: true, student: publicAccount(saved), ...(parent ? { parentUsername: parent.username } : {}) };
+    } catch (error) {
+      if (!uniqueViolation(error)) throw error;
+      if (await alreadyRegistered()) fail(409, 'account_already_exists', '账号或手机号已注册。');
+    }
+  }
+  fail(503, 'account_creation_retry', '暂时无法生成账号，请稍后重试。');
 }
 
 export async function writeUnifiedAccount(db, actor, input = {}) {

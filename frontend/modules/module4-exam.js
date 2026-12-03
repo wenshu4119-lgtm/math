@@ -428,6 +428,8 @@
     containerEl.querySelector('#m4ExportReportWordBtn')?.addEventListener('click', () => {
       window.MingshiV2Api.exportPrintableWord({
         title: report.title,
+        stage: report.stage || state.stage,
+        subjectKey: report.subjectKey,
         subtitle: `学科：${report.subjectLabel} ｜ 得分率：${report.scoreRate}%`,
         fileName: `阶段学情诊断报告_${report.subjectLabel}`,
         sections: [
@@ -809,6 +811,8 @@
       if (!localUi.activePaper) return;
       window.MingshiV2Api.exportPrintableWord({
         title: localUi.activePaper.title,
+        stage: localUi.activePaper.stage || state.stage,
+        subjectKey: localUi.activePaper.subjectKey || localUi.targetedSubject,
         subtitle: `学段：${state.stage === 'junior' ? '初中' : (state.stage === 'art_culture' ? '艺考生文化课' : '高中')}`,
         fileName: localUi.activePaper.title,
         sections: [{

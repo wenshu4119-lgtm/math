@@ -207,7 +207,9 @@ CREATE TABLE IF NOT EXISTS user_download_files (
   file_name TEXT NOT NULL,
   file_size INTEGER NOT NULL DEFAULT 0,
   r2_key TEXT NOT NULL,
-  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  membership_band TEXT,
+  membership_subject TEXT
 );
 
 -- 1. 系统全局配置表（红黄绿灯阈值、积分计费规则、版权防伪配置）
@@ -1085,14 +1087,40 @@ CREATE TABLE IF NOT EXISTS membership_plans (
   duration_days INTEGER NOT NULL CHECK(duration_days BETWEEN 0 AND 1095),
   price_cents INTEGER CHECK(price_cents IS NULL OR price_cents > 0),
   display_order INTEGER NOT NULL,
-  active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0, 1))
+  active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0, 1)),
+  plan_code TEXT,
+  track_band TEXT NOT NULL DEFAULT 'all' CHECK(track_band IN ('all','junior','senior','art')),
+  scope_type TEXT CHECK(scope_type IN ('free','single_subject','all_subjects','full_sprint')),
+  default_days INTEGER CHECK(default_days BETWEEN 0 AND 1095),
+  sort_order INTEGER,
+  badge_text TEXT NOT NULL DEFAULT '',
+  features_json TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(features_json) AND json_type(features_json)='array'),
+  is_active INTEGER CHECK(is_active IN (0,1))
 );
-INSERT OR IGNORE INTO membership_plans
-  (plan_id, title, description, duration_days, price_cents, display_order)
+CREATE UNIQUE INDEX IF NOT EXISTS membership_plans_code ON membership_plans(plan_code);
+
+INSERT INTO membership_plans
+  (plan_id, title, description, duration_days, price_cents, display_order, plan_code, track_band,
+   scope_type, default_days, sort_order, badge_text, features_json, is_active)
 VALUES
-  ('free', '免费体验版', '浏览全科题库目录与题干，保存拍卷诊断报告。', 0, NULL, 0),
-  ('term', '学期靶向消灯卡', '按考点学解析、练母题、做复测，持续记录一学期进步。', 180, NULL, 1),
-  ('exam', '中高考冲刺全包卡', '冲刺周期内使用全科练习、DeepTutor 答疑和 Word 讲义。', 120, NULL, 2);
+  ('free','免费体验版','浏览全科目录与题干预览，认领拍卷诊断。',0,NULL,0,'free','all','free',0,0,'',
+    '["全科目录和题干预览","认领拍卷诊断"]',1),
+  ('senior_single','高中单科爆破卡','锁定一门高中学科，集中攻克高频母题。',90,NULL,10,'senior_single','senior','single_subject',90,10,'高频单科提分',
+    '["该科全量母题 4+2 解析","靶向消红灯","DeepTutor 拍照答疑","Word 讲义与《避坑手册》导出"]',1),
+  ('junior_single','中考单科爆破卡','锁定一门初中学科，使用该科全套消灯训练。',90,NULL,20,'junior_single','junior','single_subject',90,20,'',
+    '["360 道压轴母题","原图 SVG 讲义","该科全套消灯与讲义下载"]',1),
+  ('art_single','艺考单科爆破卡','锁定一门艺考文化课短板，屏蔽偏难压轴题。',90,NULL,30,'art_single','art','single_subject',90,30,'艺考文化课专用',
+    '["低起点专项训练包","高频红灯靶向清零"]',1),
+  ('term','全科靶向消灯卡','解锁对应学段全科题库、四色灯盘和讲义。',180,NULL,40,'all_subject_term','all','all_subjects',180,40,'',
+    '["对应学段全科题库解析","全科四色灯盘消灯","全科讲义导出"]',1),
+  ('exam','全脱产 / 冲刺全包卡','对应学段全科无限消灯，衔接面授与家长督学。',120,NULL,50,'sprint_vip','all','full_sprint',120,50,'含1对1面授派单',
+    '["全科无限消灯","1对1 面授派单与 2h 面授攻坚讲义","阶段模考精准计分","家长周报督学"]',1)
+ON CONFLICT(plan_id) DO UPDATE SET
+  title=excluded.title, description=excluded.description, display_order=excluded.display_order,
+  plan_code=excluded.plan_code, track_band=excluded.track_band, scope_type=excluded.scope_type,
+  default_days=membership_plans.duration_days, sort_order=excluded.sort_order,
+  badge_text=excluded.badge_text, features_json=excluded.features_json, is_active=membership_plans.active
+WHERE membership_plans.plan_code IS NULL;
 
 CREATE TABLE IF NOT EXISTS activation_codes (
   code_id TEXT PRIMARY KEY,
@@ -1114,6 +1142,10 @@ CREATE TABLE IF NOT EXISTS activation_codes (
   used_by_student_id TEXT REFERENCES users(id),
   used_at TEXT,
   redemption_id TEXT UNIQUE,
+  plan_code TEXT,
+  scope_type TEXT CHECK(scope_type IN ('free','single_subject','all_subjects','full_sprint')),
+  allowed_band TEXT CHECK(allowed_band IN ('all','junior','senior','art')),
+  allowed_subject TEXT,
   CHECK ((redeemed_by_account_id IS NULL) = (redeemed_at IS NULL))
 );
 CREATE INDEX IF NOT EXISTS activation_codes_created ON activation_codes(created_at DESC);
@@ -1130,6 +1162,10 @@ CREATE TABLE IF NOT EXISTS membership_opening_requests (
   completed_at TEXT,
   completed_by TEXT,
   provider_event_id TEXT UNIQUE,
+  plan_code TEXT,
+  scope_type TEXT CHECK(scope_type IN ('free','single_subject','all_subjects','full_sprint')),
+  allowed_band TEXT CHECK(allowed_band IN ('all','junior','senior','art')),
+  allowed_subject TEXT,
   CHECK(channel <> 'online' OR amount_cents > 0)
 );
 CREATE UNIQUE INDEX IF NOT EXISTS membership_opening_pending
@@ -1142,7 +1178,12 @@ CREATE TABLE IF NOT EXISTS user_subscriptions (
   source TEXT NOT NULL CHECK(source IN ('activation', 'offline', 'online')),
   source_id TEXT NOT NULL UNIQUE,
   granted_at TEXT NOT NULL,
-  expires_at TEXT NOT NULL
+  expires_at TEXT NOT NULL,
+  plan_code TEXT,
+  scope_type TEXT CHECK(scope_type IN ('free','single_subject','all_subjects','full_sprint')),
+  allowed_band TEXT CHECK(allowed_band IN ('all','junior','senior','art')),
+  allowed_subject TEXT,
+  revoked_at TEXT
 );
 CREATE INDEX IF NOT EXISTS user_subscriptions_account_expiry
   ON user_subscriptions(account_id, expires_at DESC);
@@ -1151,26 +1192,42 @@ CREATE TRIGGER IF NOT EXISTS membership_activate_redemption
 AFTER UPDATE OF redeemed_at ON activation_codes
 WHEN OLD.redeemed_at IS NULL AND NEW.redeemed_at IS NOT NULL
 BEGIN
-  INSERT INTO user_subscriptions (subscription_id,account_id,plan_id,source,source_id,granted_at,expires_at)
-  VALUES ('sub_' || NEW.code_id, NEW.redeemed_by_account_id, NEW.plan_id, 'activation',
-    NEW.code_id, NEW.redeemed_at,
+  INSERT INTO user_subscriptions
+    (subscription_id,account_id,plan_id,source,source_id,granted_at,expires_at,plan_code,scope_type,allowed_band,allowed_subject)
+  SELECT 'sub_' || NEW.code_id, NEW.redeemed_by_account_id, NEW.plan_id, 'activation', NEW.code_id, NEW.redeemed_at,
     strftime('%Y-%m-%dT%H:%M:%fZ',
       max(NEW.redeemed_at, COALESCE((SELECT max(s.expires_at) FROM user_subscriptions s
-        WHERE s.account_id=NEW.redeemed_by_account_id), NEW.redeemed_at)),
-      '+' || NEW.duration_days || ' days'));
+        WHERE s.account_id=NEW.redeemed_by_account_id AND s.revoked_at IS NULL
+          AND ((COALESCE(NEW.scope_type,p.scope_type) IN ('all_subjects','full_sprint')
+            AND s.scope_type IN ('all_subjects','full_sprint')
+            AND s.allowed_band IN ('all',COALESCE(NEW.allowed_band,p.track_band)))
+            OR (s.scope_type='single_subject' AND s.allowed_band=NEW.allowed_band AND s.allowed_subject=NEW.allowed_subject))),
+        NEW.redeemed_at)), '+' || NEW.duration_days || ' days'),
+    COALESCE(NEW.plan_code,p.plan_code), COALESCE(NEW.scope_type,p.scope_type),
+    COALESCE(NEW.allowed_band,p.track_band), NEW.allowed_subject
+  FROM membership_plans p WHERE p.plan_id=NEW.plan_id;
 END;
 
 CREATE TRIGGER IF NOT EXISTS membership_activate_approved_order
 AFTER UPDATE OF status ON membership_opening_requests
 WHEN OLD.status='pending' AND NEW.status='approved'
 BEGIN
-  INSERT INTO user_subscriptions (subscription_id,account_id,plan_id,source,source_id,granted_at,expires_at)
-  VALUES ('sub_' || NEW.request_id, NEW.account_id, NEW.plan_id, NEW.channel, NEW.request_id, NEW.completed_at,
+  INSERT INTO user_subscriptions
+    (subscription_id,account_id,plan_id,source,source_id,granted_at,expires_at,plan_code,scope_type,allowed_band,allowed_subject)
+  SELECT 'sub_' || NEW.request_id, NEW.account_id, NEW.plan_id, NEW.channel, NEW.request_id, NEW.completed_at,
     strftime('%Y-%m-%dT%H:%M:%fZ',
       max(NEW.completed_at, COALESCE((SELECT max(s.expires_at) FROM user_subscriptions s
-        WHERE s.account_id=NEW.account_id), NEW.completed_at)),
-      '+' || NEW.duration_days || ' days'));
+        WHERE s.account_id=NEW.account_id AND s.revoked_at IS NULL
+          AND ((COALESCE(NEW.scope_type,p.scope_type) IN ('all_subjects','full_sprint')
+            AND s.scope_type IN ('all_subjects','full_sprint')
+            AND s.allowed_band IN ('all',COALESCE(NEW.allowed_band,p.track_band)))
+            OR (s.scope_type='single_subject' AND s.allowed_band=NEW.allowed_band AND s.allowed_subject=NEW.allowed_subject))),
+        NEW.completed_at)), '+' || NEW.duration_days || ' days'),
+    COALESCE(NEW.plan_code,p.plan_code), COALESCE(NEW.scope_type,p.scope_type),
+    COALESCE(NEW.allowed_band,p.track_band), NEW.allowed_subject
+  FROM membership_plans p WHERE p.plan_id=NEW.plan_id;
 END;
+
 
 CREATE TABLE IF NOT EXISTS account_audit_log (
   id TEXT PRIMARY KEY NOT NULL,

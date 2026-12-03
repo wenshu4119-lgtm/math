@@ -16,6 +16,7 @@ function stageFor(account) {
 
 function availableSubjects(account) {
   return subjects.filter(subject => {
+    if (Array.isArray(account.membershipSubjects) && !account.membershipSubjects.includes(subject)) return false;
     if (account.sceneMode === 'weekend_burst' && account.subjectKeys?.length && !account.subjectKeys.includes(subject)) return false;
     try { return enforceSceneScope(account, stageFor(account), subject, { oneSubject: true }).subjectKey === subject; }
     catch (error) { if (error.status === 403) return false; throw error; }
