@@ -1,4 +1,6 @@
 import { isStudentFileArchivePath } from './student-file-archive.mjs';
+import { inspectSystemHealth } from './admin-system-health.mjs';
+import { enrollmentFunnelSummary, QUICK_FUNNEL_PATH, recordFunnelRegistration, recordQuickFunnelTouch } from './enrollment-funnel.mjs';
 import {
   activateMembership, bindFamilyStudent, createActivationCodes, getStudentBindCode, listAccountAudit,
   listActivationCodes, listTeacherAssignments, listUnifiedAccounts, loginAccount, registerAccount,
@@ -187,6 +189,7 @@ async function handleAdmin(request, env, url, services) {
   if (denied) return denied;
   if (request.method === 'GET') {
     if (path === '/api/admin/enrollment') return reply(await enrollmentSummary(env.DB));
+    if (path === '/api/admin/enrollment-funnel') return reply(await enrollmentFunnelSummary(env.DB), 200, { 'Cache-Control': 'private, no-store' });
     if (path === '/api/admin/enrollment/quick-bookings') {
       return reply({ ok: true, bookings: await listQuickEnrollmentBookings(env.DB) }, 200, { 'Cache-Control': 'private, no-store' });
     }
@@ -195,6 +198,10 @@ async function handleAdmin(request, env, url, services) {
   }
   if (request.method === 'POST') {
     if (!sameOrigin(request, url)) return reply({ error: 'origin_not_allowed' }, 403);
+    if (path === '/api/admin/system-health') {
+      const limited = await rateLimitAccount(request, env, 'system-health', reply, identity.accountId);
+      return limited || reply(await inspectSystemHealth(env), 200, { 'Cache-Control': 'private, no-store' });
+    }
     const input = await readJsonBody(request, 16 * 1024);
     if (!input || typeof input !== 'object' || Array.isArray(input)) return reply({ error: 'invalid_account_input' }, 400);
     if (append) return reply(await appendDirectStudentGrant(env.DB, identity, append[1], input));
@@ -261,6 +268,9 @@ async function handleAuth(request, env, url, method, services) {
     ...input, account: input.account ?? input.identifier
   });
   const { identity, token, childCredentials, bindCode, diagnosisClaimed, studentId } = result;
+  if (register) await recordFunnelRegistration(env, request, studentId).catch(error => {
+    console.warn('Enrollment attribution registration failed', error?.name);
+  });
   const session = await getSessionAccount(env, identity);
   return reply({ ok: true, ...session, redirectTo: `/${identity.role}`, ...(register ? {
     ...(childCredentials ? { childCredentials } : {}), ...(bindCode ? { bindCode } : {}),
@@ -274,11 +284,13 @@ export async function handleUnifiedAccountApi(request, env, url, services) {
   const method = AUTH_ROUTES.get(path);
   const admin = path.startsWith('/api/admin/') && !isContentFeedbackPath(path);
   const student = path.startsWith('/api/student/');
-  if (!method && !admin && !student) return null;
+  const quickTouch = path === QUICK_FUNNEL_PATH;
+  if (!method && !admin && !student && !quickTouch) return null;
   if (!env.DB) return reply({ error: 'd1_not_configured' }, 503);
   try {
     if (method) return await handleAuth(request, env, url, method, services);
     if (admin) return await handleAdmin(request, env, url, services);
+    if (quickTouch) return await recordQuickFunnelTouch(request, env, url, services);
     return await handleStudent(request, env, url, services);
   } catch (error) {
     if (error.status) return reply({ error: error.code || 'account_request_failed', message: error.message }, error.status);

@@ -401,6 +401,9 @@
       });
       destroyQuizPads();
       localUi.showQuickQuiz = false;
+      if (results.some(result => localUi.quizAnswers[result.qId]?.picked || localUi.quizAnswers[result.qId]?.selfMark)) {
+        void window.MingshiEnrollmentAttribution?.recordQuickCompletion();
+      }
       store.applyQuickQuizResult({
         stage: state.stage,
         subjectKey: localUi.quizSubject,

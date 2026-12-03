@@ -165,8 +165,11 @@ export async function archiveStudentFile(env, file) {
   return archive.id;
 }
 
-export async function listStudentFileArchives(db, actor, studentId, { category, categories = [], subject, offset = 0, fileId, limit = 20 } = {}) {
-  const scope = await archiveScope(db, actor, studentId);
+export async function listStudentFileArchives(db, actor, studentId, filters) {
+  return listScopedArchives(db, await archiveScope(db, actor, studentId), filters);
+}
+
+async function listScopedArchives(db, scope, { category, categories = [], subject, offset = 0, fileId, limit = 20 } = {}) {
   if ((category && !CATEGORIES.has(category)) || categories.some(item => !CATEGORIES.has(item)) ||
       (subject && subject !== 'all' && !SUBJECTS.includes(subject)) ||
       (fileId && !ID.test(fileId)) || !Number.isSafeInteger(offset) || offset < 0 || offset > 1_000_000) {
@@ -188,9 +191,18 @@ async function downloadStudentArchive(env, actor, id) {
   const row = await env.DB.prepare('SELECT * FROM student_file_archives WHERE id=?').bind(id).first();
   if (!row) fail(404, 'archive_not_found', '未找到该档案。');
   const scope = await archiveScope(env.DB, actor, row.student_id);
-  if (JSON.parse(row.scopes_json).some(entry => !scope.allowed(...entry.split(':')))) {
+  if (!withinScope(scope, row)) {
     fail(403, 'archive_subject_forbidden', '当前账号没有该档案的科目权限。');
   }
+  return downloadArchiveFile(env, row);
+}
+
+function withinScope(scope, row) {
+  const scopes = JSON.parse(row.scopes_json);
+  return scopes.length > 0 && scopes.every(entry => scope.allowed(...entry.split(':')));
+}
+
+async function downloadArchiveFile(env, row) {
   if (!env.DOWNLOADS_BUCKET?.get) fail(503, 'archive_storage_unavailable', '档案下载暂不可用。');
   let bytes;
   if (isPrivateStudentFileKey(row.r2_key)) {
@@ -205,6 +217,21 @@ async function downloadStudentArchive(env, actor, id) {
   return new Response(bytes, { headers: { 'Content-Type': MIME_TYPES[ext], 'Content-Length': String(bytes.byteLength),
     'Content-Disposition': 'attachment; filename="student-file.' + ext + '"; filename*=UTF-8\'\'' + encodeURIComponent(fileName).replace(/['()*]/gu, char => '%' + char.charCodeAt(0).toString(16).toUpperCase()),
     'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' } });
+}
+
+export async function listSharedParentHandouts(db, scope, offset = 0) {
+  const result = await listScopedArchives(db, scope, { category: 'lesson_handout', offset });
+  return { files: result.files.map(({ id, subject, title, fileExt, createdAt }) =>
+    ({ id, subject, title, fileExt, createdAt })), nextOffset: result.nextOffset };
+}
+
+export async function downloadSharedParentHandout(env, scope, id) {
+  const row = await env.DB.prepare(`SELECT * FROM student_file_archives
+    WHERE id=? AND student_id=? AND category='lesson_handout'`).bind(id, scope.studentId).first();
+  if (!row || !isPrivateStudentFileKey(row.r2_key) || !withinScope(scope, row)) {
+    fail(404, 'archive_not_found', '未找到该讲义。');
+  }
+  return downloadArchiveFile(env, row);
 }
 
 export async function handleStudentFileArchive(request, env, url, { resolveAccessIdentity, reply }) {

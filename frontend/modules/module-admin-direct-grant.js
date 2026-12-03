@@ -7,6 +7,7 @@
   const bands = { senior: '高中', art: '艺考文化课', junior: '初中' };
   const names = { cn: '语文', math: '数学', en: '英语', phys: '物理', chem: '化学', bio: '生物', hist: '历史', geo: '地理', politics: '政治' };
   const picker = () => window.MingshiEnrolledSubjects;
+  const accounts = () => window.MingshiV2Modules?.ModuleAdminAccounts;
   const modes = {
     senior: [['senior_burst', '高中单科爆破'], ['senior_full', '高中全脱产']],
     art: [['art_full', '艺考文化课全脱产']],
@@ -48,11 +49,12 @@
       <dt>已开通权限与学科</dt><dd>${escape(permissions)}</dd><dt>有效期至</dt><dd>${escape(expiry)}</dd></dl>
       <button type="button" class="v2-btn v2-btn-primary" data-copy-direct>📋 一键复制发给学员/家长</button>
       <button type="button" class="v2-btn" data-dismiss-direct>关闭凭证</button>
-      <p class="direct-grant-status" role="status"></p></section>`;
+      <p class="direct-grant-status" role="status" data-direct-copy-status></p>
+      ${accounts()?.parentLinkMarkup?.() || ''}</section>`;
     host.querySelector('[data-copy-direct]').addEventListener('click', async () => {
       try {
         await navigator.clipboard.writeText(wx);
-        message(host.querySelector('[role=status]'), '微信发号通知已复制。');
+        message(host.querySelector('[data-direct-copy-status]'), '微信发号通知已复制。');
       } catch {
         const field = document.createElement('textarea');
         field.readOnly = true;
@@ -62,6 +64,7 @@
         field.select();
       }
     });
+    accounts()?.bindParentLink?.(host, student.studentId);
     host.querySelector('[data-dismiss-direct]').addEventListener('click', () => host.replaceChildren());
     host.scrollIntoView({ block: 'nearest' });
   }

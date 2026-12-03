@@ -1,4 +1,5 @@
 import { ART_FOUNDATION_SUBJECTS, shanghaiDate } from '../art-foundation.mjs';
+import { funnelDevice, photoFunnelStatement } from './enrollment-funnel.mjs';
 import { DocxDocument, formatMathToDocxText } from '../docx-builder.mjs';
 import { JUNIOR_MATH_TEXTBOOK } from '../junior-math-textbook.mjs';
 import { DEFAULT_TRAFFIC_THRESHOLDS, findManualNodeById, getPublicCatalogPayload, SUBJECT_ORDER } from '../manual-catalog.mjs';
@@ -626,7 +627,7 @@ async function unzipHandout(value) {
 
 async function saveDiagnosis(env, row) {
   const { diagId, claimTokenHash, deviceHash, imageKeys, subdomain, subjectKey, gradeLevel, createdAt,
-    recognizedItems, fourColorSummary, ownerStudentId, ownerRole, ownerAccountId, expiresAt, archives } = row;
+    recognizedItems, fourColorSummary, ownerStudentId, ownerRole, ownerAccountId, expiresAt, archives, attribution } = row;
   const recognizedJson = JSON.stringify(recognizedItems);
   const summaryJson = JSON.stringify(fourColorSummary);
   const ownerScope = ownerRole === 'parent' ? `AND EXISTS (SELECT 1 FROM parent_student_links l
@@ -648,7 +649,7 @@ async function saveDiagnosis(env, row) {
     .bind(diagId, expiresAt, diagId);
   const prune = db.prepare(`DELETE FROM enrollment_photo_attempts WHERE quota_day < date(?, '-2 days')`)
     .bind(shanghaiDate(Date.parse(createdAt)));
-  const [saved] = await db.batch([save, charge, prune, ...archives]);
+  const [saved] = await db.batch([save, charge, prune, ...archives, ...(attribution ? [attribution] : [])]);
   if (!saved.meta?.changes) {
     if (ownerStudentId) fail(403, 'student_not_assigned', '当前账号无权为该学员上传试卷。');
     fail(504, 'recognition_timeout', '网络波动或识图超时，请再试一次。');
@@ -760,8 +761,10 @@ async function diagnose(request, env, url, { ownerStudentId, ownerRole, ownerAcc
       }
     }
     signal.throwIfAborted();
+    const attribution = ownerRole !== 'parent' && funnelDevice(request) === fingerprint
+      ? photoFunnelStatement(env.DB, request, url, diagnosis) : null;
     await saveDiagnosis(env, { ...diagnosis, imageKeys, claimTokenHash, deviceHash: quota.deviceHash,
-      ownerStudentId, ownerRole, ownerAccountId, expiresAt, archives });
+      ownerStudentId, ownerRole, ownerAccountId, expiresAt, archives, attribution });
     const remainingToday = await remainingAttempts(env.DB, quota).catch(() => null);
     return diagnosisResponse(diagnosis, { ...responseInfo, remainingToday });
   } catch (caught) {

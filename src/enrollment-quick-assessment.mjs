@@ -1,5 +1,6 @@
 import { ENGLISH_WRITTEN_QUESTION_SQL } from './english-written-scope.mjs';
 import { QBANK_USABLE_SQL } from '../qbank-library.mjs';
+import { prepareAssessmentFunnelTouch } from './enrollment-funnel.mjs';
 import { ART_FOUNDATION_QUESTION_SQL, gradeQbankExactAnswer } from '../qbank-practice.mjs';
 
 const QUESTION_COUNT = 5;
@@ -183,7 +184,7 @@ function reportFor(scope, questions, answers) {
     groups, counts, estimatedLessons: Math.ceil(counts.red / 2 + counts.yellow / 3) };
 }
 
-async function submit(env, url, body, services) {
+async function submit(env, url, body, services, request) {
   const key = await services.key(env);
   const attempt = await unseal(value(body.proof), key, 'questions', url.hostname);
   const answers = parseAnswers(body.answers, attempt.ids);
@@ -199,8 +200,11 @@ async function submit(env, url, body, services) {
     const ordered = attempt.ids.map(id => byId.get(id));
     if (ordered.some(item => !item)) failure(409, 'quick_questions_changed', '题库已更新，请重新开始摸底。');
     const report = reportFor(scope, ordered, answers);
-    await env.DB.prepare('INSERT INTO enrollment_quick_assessments (assessment_id, track, subject_key, origin_host, answer_hash, report_json) VALUES (?,?,?,?,?,?) ON CONFLICT(assessment_id) DO NOTHING')
-      .bind(attempt.id, attempt.track, attempt.subjectKey, url.hostname, answerHash, JSON.stringify(report)).run();
+    const save = env.DB.prepare('INSERT INTO enrollment_quick_assessments (assessment_id, track, subject_key, origin_host, answer_hash, report_json) VALUES (?,?,?,?,?,?) ON CONFLICT(assessment_id) DO NOTHING')
+      .bind(attempt.id, attempt.track, attempt.subjectKey, url.hostname, answerHash, JSON.stringify(report));
+    const attribution = await prepareAssessmentFunnelTouch(env, request, url, attempt.id, answerHash);
+    if (attribution) await env.DB.batch([save, attribution]);
+    else await save.run();
     saved = await find();
   }
   if (saved?.answer_hash !== answerHash) failure(409, 'quick_already_submitted', '本轮作答已提交，可重新开始下一轮摸底。');
@@ -239,7 +243,7 @@ export async function handleQuickEnrollment(action, request, env, url, services)
     if (!success) failure(429, 'enrollment_busy', '操作过于频繁，请稍等一分钟后再试。');
   }
   const body = await services.readBody(request, 12_288);
-  return QUICK_ENROLLMENT_ACTIONS[action](env, url, body, services);
+  return QUICK_ENROLLMENT_ACTIONS[action](env, url, body, services, request);
 }
 
 export async function listQuickEnrollmentBookings(db) {

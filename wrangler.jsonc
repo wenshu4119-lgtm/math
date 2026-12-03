@@ -26,7 +26,7 @@
     ]
   },
   "ai": { "binding": "AI" },
-  "triggers": { "crons": ["5 * * * *"] },
+  "triggers": { "crons": ["5 * * * *", "0 19 * * 0"] },
   "d1_databases": [
     {
       "binding": "DB",
@@ -42,6 +42,7 @@
   ],
   "vars": {
     "RBAC_STRICT_ACCOUNTS": "true",
+    "PARENT_REPORT_LINK_TTL_HOURS": "168",
     "PAPER_AI_ENABLED": "true",
     "VISION_ARCHIVE_PHOTOS": "false",
     "AI_ROUTING_MODE": "openai_first",

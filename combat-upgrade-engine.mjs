@@ -1359,7 +1359,7 @@ export async function saveBattleReport(db, {
   return { ok: true, report: payload };
 }
 
-function workspaceNodeLight(record, thresholds) {
+export function workspaceNodeLight(record, thresholds) {
   const greenMin = Number(thresholds.greenMin || 90);
   const yellowMin = Number(thresholds.yellowMin || 80);
   if (record.examOverride === 'red') {

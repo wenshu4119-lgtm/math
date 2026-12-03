@@ -376,6 +376,9 @@
         return;
       }
       quiz.deadline = 0;
+      if (results.some(question => quiz.answers[question.qId])) {
+        void window.MingshiEnrollmentAttribution?.recordQuickCompletion();
+      }
       const assessment = store.applyQuickQuizResult({ stage: quiz.stage, subjectKey: quiz.subjectKey, questionResults: results });
       if (!embedded && quiz.showProtection) store.setTargetScoreTier(quiz.targetScore);
       quiz.report = {
