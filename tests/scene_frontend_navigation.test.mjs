@@ -147,18 +147,20 @@ test('管理员顶栏常驻七个入口，访客演示可切换五类，学员�
   assert.equal(links(root.innerHTML).length, 5);
 });
 
-test('四个角色共用可折叠侧栏，答疑主入口只对学员显示', () => {
+test('答疑入口向访客和学员开放，其他工作台保持角色导航', () => {
   const { nodes, element, window, setAccount } = bootNav();
   const sidebar = element();
   nodes.set('v2StudentProductNav', sidebar);
   const root = element();
   const state = { sceneCategory: 'senior_full', activeModule: 'deeptutor' };
   setAccount({ role: 'student', studentId: 'qa-account' });
-  window.MingshiV2Components.TopNav.render(root, state);
+  window.MingshiV2Components.TopNav.render(root, { ...state, activeModule: 'dashboard' });
   assert.equal(sidebar.hidden, false);
-  assert.match(sidebar.innerHTML, /href="\/deeptutor" data-v2-product="deeptutor" aria-current="page"[^>]*>.*<span>深度学习\|疑问解答<\/span>/);
+  assert.match(sidebar.innerHTML, /href="\/deeptutor" data-v2-product="deeptutor"/);
   assert.match(sidebar.innerHTML, /aria-controls="v2RoleNavigation" data-sidebar-toggle/);
-  assert.doesNotMatch(root.innerHTML, /data-v2-product="deeptutor"/);
+  window.MingshiV2Components.TopNav.render(root, state);
+  assert.equal(sidebar.hidden, true);
+  assert.match(root.innerHTML, /href="\/deeptutor" data-v2-product="deeptutor" aria-current="page"[^>]*>.*<span>DeepTutor 答疑<\/span>/);
   for (const role of ['teacher', 'parent', 'admin']) {
     setAccount({ role, accountId: 'qa-' + role });
     window.MingshiV2Components.TopNav.render(root, { ...state, activeModule: role });
@@ -170,6 +172,9 @@ test('四个角色共用可折叠侧栏，答疑主入口只对学员显示', ()
   window.MingshiV2Components.TopNav.render(root, { ...state, activeModule: 'home' });
   assert.equal(sidebar.hidden, true);
   assert.equal(sidebar.innerHTML, '');
+  assert.match(root.innerHTML, /href="\/deeptutor">DeepTutor 答疑/);
+  window.MingshiV2Components.TopNav.render(root, state);
+  assert.match(root.innerHTML, /data-v2-product="deeptutor" aria-current="page"/);
 });
 
 test('各工作台共用唯一四步导航，四色数量、课次和总提分取实时状态', () => {

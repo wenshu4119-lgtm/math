@@ -105,7 +105,7 @@ test('全科知识库独立路由允许原账号浏览，同时保留家长和�
   }
 });
 
-test('DeepTutor 独立路由只对学员开放，其他账号回到各自工作台', () => {
+test('DeepTutor 独立路由支持访客试用和学员答疑，其他角色回到各自工作台', () => {
   const student = browser('/deeptutor', { role: 'student', studentId: 'qa-account', user_scene: 'senior_full', membershipStatus: 'active' });
   assert.equal(student.window.location.pathname, '/deeptutor');
   assert.deepEqual(student.rendered.at(-1), ['deeptutor']);
@@ -119,9 +119,12 @@ test('DeepTutor 独立路由只对学员开放，其他账号回到各自工作�
     assert.equal(staff.window.location.pathname, '/' + role);
     assert.equal(staff.rendered.at(-1)[0], role);
   }
-  const trial = browser('/deeptutor', { role: 'student', studentId: 'qa-trial', trial: true });
-  assert.equal(trial.window.location.pathname, '/student');
-  assert.notDeepEqual(trial.rendered.at(-1), ['deeptutor']);
+  for (const account of [null, { role: 'student', studentId: 'qa-trial', trial: true }]) {
+    const trial = browser('/deeptutor', account);
+    assert.equal(trial.window.location.pathname, '/deeptutor');
+    assert.deepEqual(trial.rendered.at(-1), ['deeptutor']);
+    assert.equal(trial.route.getSession(), account);
+  }
 });
 
 test('管理员切换演示视图保留真实账号角色，真实访问仍回到教务入口', () => {

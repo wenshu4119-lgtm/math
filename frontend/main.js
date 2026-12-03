@@ -75,7 +75,7 @@
     if (mod === 'knowledge') return mod;
     if (mod === 'deeptutor') {
       if (session?.role === 'admin') return 'admin';
-      return session?.role === 'student' && window.MingshiV2Api.hasPremiumAccess() ? mod : defaultModule();
+      return !session || session.role === 'student' ? mod : defaultModule();
     }
     if (mod === 'dashboard' && (session?.role === 'student' || demoView === 'student')) return mod;
     if (!session && activeScene === 'qbank_practice') return 'qbank';
@@ -290,9 +290,7 @@
   function navigateModule(module, options) {
     if (module === 'member') return openMembership();
     if (module === 'deeptutor') {
-      if (!session) return openLogin();
-      if (session.role !== 'student') return;
-      if (!window.MingshiV2Api.hasPremiumAccess()) return openMembership({ feature: 'DeepTutor 深度答疑' });
+      if (session && session.role !== 'student') return;
       applyRoute({ module }, { push: true });
       window.scrollTo(0, 0);
       if (!options?.focusQuestion) $('v2ModuleRoot')?.focus({ preventScroll: true });
@@ -776,9 +774,6 @@
       if (location.pathname !== nativePath) void window.CommandPalette.openDetail(entryTarget, { native: false, sync: false });
     }
     window.MingshiDownloads?.refreshList?.({ silent: true });
-    if (session?.role === 'student' && entryPath === '/deeptutor' && !api.hasPremiumAccess()) {
-      openMembership({ feature: 'DeepTutor 深度答疑' });
-    }
     if (!session && entryMode === 'register') openRegistration();
     else if (!session && (entryMode === 'login' || workspaceRoles.has(entryPath.slice(1)))) openLogin();
     else if (upgrade && session?.role !== 'student') openMembership();

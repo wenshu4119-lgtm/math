@@ -1559,7 +1559,9 @@ async function handleApiV1(request, env, url) {
         return reply({ isMember: access.premium, memberLevel: access.premium ? 'member' : 'guest',
           expireAt: access.subscription?.expiresAt || '', stuckRedAlerts: [] });
       }
-      if (!access.premium) return membershipRequired(reply);
+      const tutorTrialRoute = (request.method === 'GET' && path === '/api/v1/deeptutor/access') ||
+        (request.method === 'POST' && ['/api/v1/deeptutor/ask', '/api/v1/deeptutor/attachments'].includes(path));
+      if (!access.premium && !tutorTrialRoute) return membershipRequired(reply);
     }
   }
   const scopedPlan = access && isScopedMembership(access);
@@ -1571,8 +1573,15 @@ async function handleApiV1(request, env, url) {
     const allowedTopics = scopedPlan ? ['junior', 'senior'].flatMap(stage => SUBJECT_ORDER[stage]
       .filter(subject => membershipAllows(access, memberStage(memberIdentity, stage), subject.key))
       .map(subject => `${stage}/${subject.key}`)) : undefined;
+    const membershipLabel = access?.subscriptions?.map(subscription => {
+      if (subscription.scopeType !== 'single_subject') return subscription.title;
+      const band = { senior: '高中', junior: '中考', art: '艺考' }[subscription.allowedBand] || '';
+      const subject = SUBJECT_LABELS[subscription.allowedSubject];
+      return subject ? `${band}${subject}单科爆破卡` : subscription.title;
+    }).filter(Boolean).join('、');
     return handleDeepTutorQa(request, env, url, { resolveAccessIdentity, readJsonBody, reply, replyDocx, sameOrigin,
-      checkScope: scopedPlan ? checkScope : undefined, allowedTopics });
+      checkScope: scopedPlan ? checkScope : undefined, allowedTopics, membershipLabel,
+      trialOnly: Boolean(access?.selfRegistered && !access.premium) });
   }
   if (scopedPlan && (path.endsWith('/enrich-question') ||
       /^\/api\/v1\/art-sprint\/(?:recitation\/verify-item|yesterday-hub\/verify-question)/.test(path))) {

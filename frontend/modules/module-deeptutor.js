@@ -4,19 +4,17 @@
   const app = () => window.MingshiV2App;
   const api = () => window.MingshiV2Api;
   const account = () => app()?.getSession();
-  const assets = '/public/modules/deeptutor-qa.js?v=20261203_enrolled_subjects';
+  const assets = '/public/modules/deeptutor-qa.js?v=20261203_chat_workbench';
   const staffMounts = new WeakMap();
   let workspace = null;
   let nextContext;
 
   function isStudent() {
-    return account()?.role === 'student' && api().hasPremiumAccess(account());
+    return account()?.role === 'student';
   }
 
   function open(context) {
-    if (!account()) return app()?.openLogin();
-    if (account().role !== 'student') return app()?.toast('深度答疑由学员发起。', 'warn');
-    if (!isStudent()) return app()?.openMembership({ feature: 'DeepTutor 深度答疑' });
+    if (account() && !isStudent()) return app()?.toast('深度答疑由学员发起。', 'warn');
     if (context) {
       const { stage, questionText, questionOptions, ...location } = context;
       const options = (Array.isArray(questionOptions) ? questionOptions : []).flatMap((option, index) => {
@@ -54,7 +52,8 @@
     const context = nextContext;
     nextContext = undefined;
     const owner = account()?.studentId;
-    if (workspace?.root === root && workspace.owner === owner) {
+    const access = account()?.membershipStatus;
+    if (workspace?.root === root && workspace.owner === owner && workspace.access === access) {
       if (context) {
         workspace.context = context;
         workspace.focusQuestion = true;
@@ -67,7 +66,7 @@
     root.replaceChildren(host);
     host.textContent = '正在打开深度答疑…';
     const current = {
-      root, host, owner, focusQuestion: Boolean(context), context: context || {
+      root, host, owner, access, focusQuestion: Boolean(context), context: context || {
         stage: state.stage === 'junior' ? 'junior' : 'senior',
         subjectKey: state.selectedSubject,
         ...(state.stage === 'art_culture' ? { paperTrack: 'art' } : {})
@@ -75,9 +74,12 @@
     };
     workspace = current;
     import(assets).then(({ mountDeepTutorQA }) => {
-      if (workspace !== current || !host.isConnected || !isStudent()) return;
+      if (workspace !== current || !host.isConnected || (account() && !isStudent())) return;
       current.view = mountDeepTutorQA(host, { context: current.context, api: api(),
-        onProgress: ({ session, turn, practiceResult }) => syncProgress(current, session, turn, practiceResult) });
+        onLogin: () => app()?.openLogin(),
+        onUpgrade: data => app()?.openMembership({ feature: 'DeepTutor 深度答疑', message: data.message,
+          trackBand: data.upgrade?.trackBand }),
+        onProgress: ({ session, turn, result }) => syncProgress(current, session, turn, result) });
       if (current.focusQuestion) host.querySelector('textarea')?.focus({ preventScroll: true });
     }).catch(() => {
       if (workspace === current) host.textContent = '深度答疑暂时无法打开，请刷新后重试。';

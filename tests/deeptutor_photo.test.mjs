@@ -15,7 +15,7 @@ class Element extends EventTarget {
     this.dataset = {};
     this.attributes = new Map();
     this.className = '';
-    this.classList = { add() {}, remove() {} };
+    this.classList = { add() {}, remove() {}, toggle() {} };
     this.value = '';
   }
   append(...items) { this.children.push(...items); }
@@ -27,6 +27,8 @@ class Element extends EventTarget {
     return this.children.map(item => typeof item === 'string' ? item : item.textContent).join('');
   }
   setAttribute(name, value) { this.attributes.set(name, value); }
+  getAttribute(name) { return this.attributes.get(name); }
+  focus() {}
   remove() {}
   scrollIntoView() {}
   querySelectorAll(selector) {
@@ -41,9 +43,11 @@ function mount(t, requestJson) {
   const root = new Element('main');
   const drawing = { fillRect() {}, drawImage() {} };
   const globals = {
+    matchMedia: () => ({ matches: false, addEventListener() {} }),
     document: {
       createElement: tag => tag === 'canvas' ? {
         getContext: () => drawing,
+        toDataURL: () => JPEG,
         toBlob: callback => callback(new Blob(['single-question'], { type: 'image/jpeg' }))
       } : new Element(tag)
     },
@@ -62,7 +66,14 @@ function mount(t, requestJson) {
   }
   const view = mountDeepTutorQA(root, {
     context: { stage: 'senior', subjectKey: 'math' },
-    api: { requestJson: (path, options) => path.endsWith('/sessions') ? Promise.resolve({ sessions: [] }) : requestJson(path, options) }
+    api: {
+      getSessionAuth: () => ({ role: 'student', stage: 'senior', membershipStatus: 'active' }),
+      requestJson: (path, options) => {
+        if (path.endsWith('/access')) return Promise.resolve({ trial: false, topics: [] });
+        if (path.includes('/sessions?')) return Promise.resolve({ sessions: [] });
+        return requestJson(path, options);
+      }
+    }
   });
   const [upload] = root.querySelectorAll('input');
   const [question] = root.querySelectorAll('textarea');
@@ -90,7 +101,7 @@ test('DeepTutor 待复核识图等待编辑确认，再生成四段讲解和同�
       session: {
         sessionId: 'photo_session', stage: 'senior', subjectKey: 'math',
         messages: [{
-          questionText: options.body.questionText, sections: headings.map(title => ({ title, markdown: '示例讲解' })),
+          questionText: options.body.get('questionText'), sections: headings.map(title => ({ title, markdown: '示例讲解' })),
           practice: { stemText: '另求下列两集合的交集。' }
         }]
       }
@@ -114,10 +125,13 @@ test('DeepTutor 待复核识图等待编辑确认，再生成四段讲解和同�
   root.querySelectorAll('form')[0].dispatchEvent(new Event('submit', { cancelable: true }));
   await settle();
   assert.deepEqual(calls.map(([path]) => path), [OCR, ASK]);
-  assert.deepEqual(calls[1][1].body, {
+  const sent = calls[1][1].body;
+  assert.equal(sent.get('attachments').name, 'question.jpg');
+  assert.equal(sent.get('thumbnails'), JPEG);
+  assert.deepEqual(Object.fromEntries(['stage', 'subjectKey', 'questionText'].map(key => [key, sent.get(key)])), {
     stage: 'senior', subjectKey: 'math', questionText: `${STEM.replace('交集。', '交集 A ∩ B。')}\n\n补充疑问：为什么交叠部分就是答案？`
   });
-  assert.deepEqual(root.querySelectorAll('.dtqa-answer-section').map(section => section.firstChild.textContent), headings);
+  assert.deepEqual(root.querySelectorAll('.dtqa-chat-section').map(section => section.firstChild.textContent), headings);
   assert.match(root.textContent, /另求下列两集合的交集/);
   assert.equal(question.value, '');
   assert.equal(upload.disabled, false);
@@ -129,7 +143,10 @@ for (const needsReview of [false, undefined]) {
   test(`DeepTutor ${description}时也允许核对并确认后提交`, async t => {
     const calls = [];
     const { root, view, question, upload, choosePhoto } = mount(t, async (path, options) => {
-      calls.push([path, options.body]);
+      const sent = options.body;
+      calls.push([path, sent instanceof FormData
+        ? Object.fromEntries(['questionText', 'stage', 'subjectKey'].map(key => [key, sent.get(key)]))
+        : sent]);
       if (path === OCR) {
         return { questionText: STEM, ...(needsReview === false ? { needsReview } : {}) };
       }

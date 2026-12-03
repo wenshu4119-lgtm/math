@@ -9,7 +9,7 @@
     { key: 'exam', num: '④', title: '错题模考与家长战报' }
   ];
   const stepForModule = { 'quick-test': 'lights', qbank: 'daily', 'battle-report': 'exam', acceptance: 'exam' };
-  const extraTitles = { dashboard: '学生工作台', qbank: '题库实战中心', knowledge: '全科知识库中心', deeptutor: '深度学习|疑问解答', admin: '教务控制台', teacher: '授课老师工作台', parent: '家长监督端', member: '会员与激活码', 'quick-test': '自主快测' };
+  const extraTitles = { dashboard: '学生工作台', qbank: '题库实战中心', knowledge: '全科知识库中心', deeptutor: 'DeepTutor 答疑', admin: '教务控制台', teacher: '授课老师工作台', parent: '家长监督端', member: '会员与激活码', 'quick-test': '自主快测' };
   const roleNames = { admin: '教务管理员', teacher: '授课老师', student: '学员', parent: '家长' };
   const sidebarIcons = {
     home: '<path d="m3 10 9-7 9 7v10H3z"/><path d="M9 20v-6h6v6"/>',
@@ -107,7 +107,7 @@
       <nav class="wyj-public-nav" id="wyjPublicNav" data-wyj-pill aria-label="产品导航">
         <a href="/#learning-logic" data-home-anchor="learning-logic"${active('home', 'location')}>核心学习逻辑</a>
         <a href="${module === 'qbank' ? '/qbank' : '/#catalog-preview'}" data-home-anchor="catalog-preview"${active('qbank')}>题库预览</a>
-        <a href="/knowledge"${active('knowledge')}>知识库体系</a><a href="/#enrollment" data-home-anchor="enrollment">招生诊断端</a>
+        <a href="/knowledge"${active('knowledge')}>知识库体系</a>${!account || account.role === 'student' ? '<a href="/deeptutor">DeepTutor 答疑</a>' : ''}<a href="/#enrollment" data-home-anchor="enrollment">招生诊断端</a>
       </nav>
       <div class="wyj-public-actions">
         <span data-command-palette></span>
@@ -165,7 +165,7 @@
       ${link('home', homeHref, homeLabel, portal ? role : role === 'student' ? 'dashboard' : role === 'admin' ? 'admin' : 'home')}
       ${role === 'teacher' ? '' : link('qbank', '/qbank', '题库实战中心')}
       ${link('knowledge', '/knowledge', '全科知识库')}
-      ${account?.role === 'student' && !account.trial ? link('deeptutor', '/deeptutor', extraTitles.deeptutor) : ''}
+      ${!role || account?.role === 'student' ? link('deeptutor', '/deeptutor', extraTitles.deeptutor) : ''}
     </nav>`;
   }
 
@@ -179,7 +179,7 @@
     const switchable = isAdmin || (!account && category !== 'guest_landing' && ['planner', 'lights', 'daily', 'exam'].includes(state.activeModule));
     const sidebar = document.getElementById('v2StudentProductNav');
     const publicNav = state.activeModule === 'home' || (!account && ['qbank', 'knowledge', 'quick-test'].includes(state.activeModule));
-    const useSidebar = Boolean(!publicNav && sidebar && Object.hasOwn(roleNames, account?.role) && !account.trial);
+    const useSidebar = Boolean(!publicNav && state.activeModule !== 'deeptutor' && sidebar && Object.hasOwn(roleNames, account?.role) && !account.trial);
     const signature = JSON.stringify([account?.accountId, account?.studentId, account?.role, account?.trial, account?.displayName, account?.studentAlias,
       category, state.activeModule, demo, useSidebar, isAdmin && window.location?.hash === '#direct-grant']);
     if (root.dataset.signature === signature) return;

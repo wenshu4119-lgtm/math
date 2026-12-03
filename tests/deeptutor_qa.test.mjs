@@ -4,6 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { handleDeepTutorQa } from '../src/deeptutor-qa-api.mjs';
 import worker from '../paper-worker.mjs';
+import { buildZipStore } from '../docx-builder.mjs';
 import { resolveRbacAccount, writeRbacAccount } from '../rbac-account-store.mjs';
 
 const URL_ROOT = 'https://mrxu.uk';
@@ -25,7 +26,8 @@ function fixture(t) {
   const sqlite = new DatabaseSync(':memory:');
   t.after(() => sqlite.close());
   for (const path of ['schema.sql', 'migrations/20261204_four_role_accounts.sql',
-    'migrations/20261213_deeptutor_sessions.sql', 'migrations/20261213_deeptutor_sessions.sql']) {
+    'migrations/20261213_deeptutor_sessions.sql', 'migrations/20261213_deeptutor_sessions.sql',
+    'migrations/20261214_deeptutor_messages.sql', 'migrations/20261214_deeptutor_messages.sql']) {
     sqlite.exec(readFileSync(new URL('../' + path, import.meta.url), 'utf8'));
   }
 
@@ -97,14 +99,16 @@ function fixture(t) {
       headers: { 'Content-Type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }
     })
   };
-  function call(path, { actor, body, stream, origin = URL_ROOT, mounted = false } = {}) {
+  function call(path, { actor, body, stream, origin = URL_ROOT, mounted = false, method = body ? 'POST' : 'GET', headers = {} } = {}) {
+    const multipart = body instanceof FormData;
     const url = new URL(API + path, URL_ROOT);
     const request = new Request(url, {
-      method: body ? 'POST' : 'GET',
-      headers: { ...(actor ? { 'X-Paper-Access-Code': actor.accessCode ?? actor } : {}),
-        ...(body ? { 'Content-Type': 'application/json', Origin: origin } : {}),
+      method,
+      headers: { ...headers, ...(actor ? { 'X-Paper-Access-Code': actor.accessCode ?? actor } : {}),
+        ...(method !== 'GET' ? { Origin: origin } : {}),
+        ...(body && !multipart ? { 'Content-Type': 'application/json' } : {}),
         ...(stream ? { Accept: 'text/event-stream' } : {}) },
-      body: body ? JSON.stringify(body) : undefined
+      body: body && !multipart ? JSON.stringify(body) : body
     });
     return mounted ? worker.fetch(request, env) : handleDeepTutorQa(request, env, url, deps);
   }
@@ -361,3 +365,211 @@ test('Worker 入口只向授课老师开放所辖卡壳记录的 GET 请求', as
   assert.equal((await request('/practice', { actor: teacher, body: {} })).status, 403);
 });
 
+
+function pdfWithText(text, secondPageText = '') {
+  const contents = [text, secondPageText].filter(Boolean).map(value => `BT /F1 12 Tf 50 720 Td (${value}) Tj ET`);
+  const pageIds = contents.map((_, index) => 4 + index * 2);
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    `<< /Type /Pages /Count ${pageIds.length} /Kids [${pageIds.map(id => `${id} 0 R`).join(' ')}] >>`,
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'
+  ];
+  for (const [index, content] of contents.entries()) {
+    objects.push(
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents ${pageIds[index] + 1} 0 R >>`,
+      `<< /Length ${content.length} >>\nstream\n${content}\nendstream`
+    );
+  }
+  let result = '%PDF-1.4\n';
+  const offsets = objects.map((object, index) => {
+    const offset = result.length;
+    result += `${index + 1} 0 obj\n${object}\nendobj\n`;
+    return offset;
+  });
+  return result + `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n` +
+    offsets.map(offset => `${String(offset).padStart(10, '0')} 00000 n \n`).join('') +
+    `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${result.length}\n%%EOF\n`;
+}
+
+const WORD_XML = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+const DRAWING_XML = 'http://schemas.openxmlformats.org/drawingml/2006/main';
+const SLIDE_XML = 'http://schemas.openxmlformats.org/presentationml/2006/main';
+
+function asUpload(fields, files) {
+  const body = new FormData();
+  for (const [key, value] of Object.entries(fields)) body.set(key, String(value));
+  for (const file of files) body.append('attachments', new Blob([file.bytes], { type: file.mime }), file.name);
+  return body;
+}
+
+test('DeepTutor 工作台解析四种附件并将文字、识图结果与附件摘要用于四步讲解', async t => {
+  const { create, json, calls, env } = fixture(t);
+  const actor = await create('student', 'qa_multimodal', { userScene: 'senior_full' });
+  const teach = env.AI.run;
+  env.AI.run = async (model, input) => {
+    if (model === MODEL) return teach(model, input);
+    calls.push({ model, input });
+    return { response: { stem: '照片识别题干：求两个椭圆围成区域的交集。', formulas: ['A \\cap B'], needsReview: false } };
+  };
+  const xml = `<w:document xmlns:w="${WORD_XML}"><w:body>
+    <w:p><w:r><w:t>Word段落题干：已知集合A与B。</w:t></w:r></w:p>
+    <w:tbl><w:tr><w:tc><w:p><w:r><w:t>表格条件：求集合交集。</w:t></w:r></w:p></w:tc></w:tr></w:tbl>
+    </w:body></w:document>`;
+  const slide = (root, content) => `<p:${root} xmlns:p="${SLIDE_XML}" xmlns:a="${DRAWING_XML}"><p:cSld><p:spTree>
+    <p:sp><p:txBody><a:p><a:r><a:t>${content}</a:t></a:r></a:p></p:txBody></p:sp>
+    </p:spTree></p:cSld></p:${root}>`;
+  const files = [
+    { name: '习题.docx', mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      bytes: buildZipStore([{ name: 'word/document.xml', data: xml }]) },
+    { name: '课件.pptx', mime: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+      bytes: buildZipStore([
+        { name: 'ppt/slides/slide2.xml', data: slide('sld', '第二张课件：画集合图。') },
+        { name: 'ppt/slides/slide1.xml', data: slide('sld', '第一张课件：标记共同元素。') },
+        { name: 'ppt/notesSlides/notesSlide1.xml', data: slide('notes', '课件备注：先找共有元素。') }
+      ]) },
+    { name: '试卷.pdf', mime: 'application/pdf',
+      bytes: pdfWithText('First PDF page: find the common elements of sets A and B.', 'Second PDF page: show your calculation.') },
+    { name: '照片.png', mime: 'image/png', bytes: Buffer.from(PHOTO.split(',')[1], 'base64') }
+  ];
+  const fields = { stage: ASK.stage, subjectKey: ASK.subjectKey };
+  const upload = await json('/attachments', { actor, body: asUpload(fields, files), mounted: true });
+  assert.equal(upload.status, 200, JSON.stringify(upload.body));
+  assert.deepEqual(upload.body.attachments.map(({ kind, name }) => [kind, name]), [
+    ['docx', '习题.docx'], ['pptx', '课件.pptx'], ['pdf', '试卷.pdf'], ['image', '照片.png']
+  ]);
+  assert.equal(upload.body.attachments[1].pageCount, 2);
+  assert.equal(upload.body.attachments[2].pageCount, 2);
+  const reply = await json('/ask', {
+    actor, mounted: true, body: asUpload({ ...ASK, workbench: true, deepThink: true }, files)
+  });
+  assert.equal(reply.status, 200, JSON.stringify(reply.body));
+  const [turn] = reply.body.session.messages;
+  assert.equal(turn.attachments.length, 4);
+  assert.deepEqual(turn.sections.map(section => section.title), [
+    '【一、题目考点定位】', '【二、破题关键与公式/辅助线】', '【三、分步规范解答】', '【四、易错避坑与举一反三】'
+  ]);
+  assert.ok(turn.sections.every(section => section.markdown));
+  const prompt = JSON.stringify(calls.findLast(call => call.model === MODEL).input.messages);
+  assert.match(prompt, /Word段落题干/);
+  assert.match(prompt, /表格条件/);
+  assert.match(prompt, /第一张课件.*第二张课件/);
+  assert.match(prompt, /课件备注/);
+  assert.match(prompt, /First PDF page.*Second PDF page/);
+  assert.match(prompt, /照片识别题干/);
+  assert.doesNotMatch(JSON.stringify(turn.attachments), /data:image|word\/document\.xml/);
+});
+
+test('DeepTutor 工作台自动跳过英语听力，旧版附件获得转换提示', async t => {
+  const { create, json, calls } = fixture(t);
+  const actor = await create('student', 'qa_english_document', { userScene: 'senior_full' });
+  const fields = { stage: 'senior', subjectKey: 'en' };
+  const docx = { name: '英语试卷.docx', mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    bytes: buildZipStore([{ name: 'word/document.xml', data: `<w:document xmlns:w="${WORD_XML}"><w:body>${
+      ['第一部分 听力', '1. Audio-only material to omit.', '第二部分 阅读理解', '2. Written passage on school gardens.']
+        .map(text => `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`).join('')
+    }</w:body></w:document>` }]) };
+  const preview = await json('/attachments', { actor, body: asUpload(fields, [docx]), mounted: true });
+  assert.equal(preview.status, 200, JSON.stringify(preview.body));
+  assert.equal(preview.body.attachments[0].listeningSkipped, true);
+  assert.match(JSON.stringify(preview.body), /自动跳过听力部分/);
+  const reply = await json('/ask', {
+    actor, mounted: true, body: asUpload({ ...fields, questionText: '请讲解阅读题目。', workbench: true }, [docx])
+  });
+  assert.equal(reply.status, 200, JSON.stringify(reply.body));
+  const prompt = JSON.stringify(calls.findLast(call => call.model === MODEL).input.messages);
+  assert.doesNotMatch(prompt, /Audio-only material to omit/);
+  assert.match(prompt, /Written passage on school gardens/);
+  const legacy = await json('/attachments', {
+    actor, body: asUpload(fields, [{ name: '旧试卷.doc', mime: 'application/msword', bytes: 'legacy' }]), mounted: true
+  });
+  assert.ok(legacy.status >= 400 && legacy.status < 500, JSON.stringify(legacy.body));
+  assert.match(JSON.stringify(legacy.body), /\.docx|截图/);
+});
+
+test('单科会员工作台保留多轮上下文，可操作自己的会话并同步灯盘红灯', async t => {
+  const { create, json, calls, sqlite } = fixture(t);
+  const actor = await create('student', 'qa_single_workbench', { userScene: 'senior_full' });
+  const outsider = await create('student', 'qa_workbench_outsider', { userScene: 'senior_full' });
+  const { accountId, studentId } = actor.account;
+  sqlite.prepare(`INSERT INTO student_registration_credentials (account_id,password_salt,password_hash)
+    VALUES (?, 'test-salt', 'test-hash')`).run(accountId);
+  sqlite.prepare(`INSERT INTO user_subscriptions
+    (subscription_id,account_id,plan_id,source,source_id,granted_at,expires_at,plan_code,scope_type,allowed_band,allowed_subject)
+    VALUES ('qa-math-grant',?,'senior_single','offline','qa-math-grant','2025-01-01T00:00:00Z','2099-01-01T00:00:00Z',
+            'senior_single','single_subject','senior','math')`).run(accountId);
+  const mounted = (path, options = {}) => json(path, { actor, mounted: true, ...options });
+
+  const access = await mounted('/access');
+  assert.equal(access.status, 200, JSON.stringify(access.body));
+  assert.equal(access.body.trial, false);
+  assert.ok(access.body.topics.some(topic => topic.stage === 'senior' && topic.subjectKey === 'math'));
+  assert.ok(access.body.topics.every(topic => topic.subjectKey === 'math'));
+  const denied = await mounted('/ask', { body: {
+    stage: 'senior', subjectKey: 'phys', questionText: '自由落体运动的位移如何求？', workbench: true
+  } });
+  assert.equal(denied.status, 403, JSON.stringify(denied.body));
+  assert.equal(denied.body.error, 'deeptutor_scope_upgrade');
+  assert.ok(denied.body.upgrade);
+  const detected = await mounted('/ask', { body: {
+    stage: 'senior', subjectKey: 'math', questionText: '牛顿第二定律怎样计算加速度？', workbench: true
+  } });
+  assert.equal(detected.status, 403, JSON.stringify(detected.body));
+  assert.equal(detected.body.error, 'deeptutor_scope_upgrade');
+  assert.ok(detected.body.insight?.chapter);
+  assert.equal(calls.length, 0);
+
+  const original = '若 A 与 B 共有元素 17，应把 17 写进交集吗？';
+  const first = await mounted('/ask', { body: { ...ASK, questionText: original, workbench: true } });
+  assert.equal(first.status, 200, JSON.stringify(first.body));
+  const { sessionId, messages: [{ turnId }] } = first.body.session;
+  const path = '/session/' + sessionId;
+
+  const next = await mounted('/ask', { body: {
+    stage: 'senior', subjectKey: 'math', sessionId, questionText: '为什么这样？请讲简单一点。', simplify: true, workbench: true
+  } });
+  assert.equal(next.status, 200, JSON.stringify(next.body));
+  assert.equal(next.body.session.messages.length, 2);
+  assert.ok(calls.findLast(call => call.model === MODEL).input.messages.some(item =>
+    item.role === 'user' && item.content.includes(original)));
+  assert.equal(sqlite.prepare('SELECT count(*) AS n FROM deeptutor_messages WHERE session_id = ?').get(sessionId).n, 2);
+
+  const request = { method: 'PATCH', body: { title: '集合交集易错点' } };
+  assert.equal((await mounted(path, { ...request, actor: outsider })).status, 403);
+  assert.equal((await mounted(path, request)).status, 200);
+  const history = await mounted('/sessions');
+  assert.equal(history.body.sessions[0].title, request.body.title);
+  assert.equal((await mounted(path)).body.session.messages.length, 2);
+
+  const redLight = { body: { sessionId, turnId } };
+  assert.equal((await mounted('/red-light', { ...redLight, actor: outsider })).status, 403);
+  const marked = await mounted('/red-light', redLight);
+  assert.equal(marked.status, 200, JSON.stringify(marked.body));
+  assert.equal(marked.body.practice.questionId, 'qa_mother_1');
+  assert.equal((await mounted('/red-light', redLight)).status, 200);
+  assert.equal(sqlite.prepare('SELECT light FROM user_qbank_node_progress WHERE user_id = ? AND node_id = ?').get(studentId, NODE)?.light, 'red');
+  assert.equal(sqlite.prepare('SELECT count(*) AS n FROM user_qbank_submissions').get().n, 0);
+
+  assert.equal((await mounted(path, { method: 'DELETE', actor: outsider })).status, 403);
+  assert.equal((await mounted(path, { method: 'DELETE' })).status, 200);
+  assert.equal((await mounted(path)).status, 404);
+  assert.equal(sqlite.prepare('SELECT count(*) AS n FROM deeptutor_messages WHERE session_id = ?').get(sessionId).n, 0);
+});
+
+test('游客工作台可使用三次基础答疑且历史与红灯保持登录保护', async t => {
+  const { json, calls, sqlite } = fixture(t);
+  const headers = { 'CF-Connecting-IP': '192.0.2.10' };
+  const scope = await json('/access', { mounted: true, headers });
+  assert.equal(scope.status, 200, JSON.stringify(scope.body));
+  assert.equal(scope.body.trial, true);
+  for (let turn = 0; turn < 3; turn += 1) {
+    const reply = await json('/ask', { mounted: true, headers, body: { ...ASK, workbench: true } });
+    assert.equal(reply.status, 200, JSON.stringify(reply.body));
+  }
+  const capped = await json('/ask', { mounted: true, headers, body: { ...ASK, workbench: true } });
+  assert.equal(capped.status, 429, JSON.stringify(capped.body));
+  assert.equal(capped.body.error, 'deeptutor_trial_quota');
+  assert.equal(calls.filter(call => call.model === MODEL).length, 3);
+  assert.ok((await json('/sessions', { mounted: true, headers })).status >= 400);
+  assert.ok((await json('/red-light', { mounted: true, headers, body: {} })).status >= 400);
+  assert.equal(sqlite.prepare('SELECT count(*) AS n FROM deeptutor_sessions').get().n, 0);
+});
