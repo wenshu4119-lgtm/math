@@ -624,6 +624,7 @@
 
   async function loadEnrollmentFunnel(root) {
     const feedback = root.querySelector('[data-enrollment-summary]');
+    if (!feedback) return;
     const select = root.querySelector('[data-enrollment-window]');
     const table = root.querySelector('[data-enrollment-table]');
     try {
