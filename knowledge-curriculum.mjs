@@ -1,6 +1,20 @@
 const numeral = { 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 七: 7, 八: 8, 九: 9 };
 const upperTerms = { 上: 'a', 中: 'b', 下: 'c' };
 const orderOfTerm = { 上: 1, 中: 2, 下: 3 };
+const grade8PhysicsChapters = [
+  '第一章 机械运动', '第二章 声现象', '第三章 物态变化',
+  '第四章 光现象', '第五章 透镜及其应用', '第六章 质量与密度'
+];
+
+export function knowledgeTitle(value) {
+  return value.replace(/(?:\s*【\s*[0-9０-９零〇一二三四五六七八九十百千万两]+\s*大\s*题型\s*】)+\s*$/u, '').trimEnd();
+}
+
+export function knowledgeChapterGroup(bookId, sectionTitle) {
+  if (bookId !== 'junior_phys_grade8a') return '';
+  const number = /^([1-6])[.．]\d+(?=\s|[~～]|$)/u.exec(sectionTitle)?.[1];
+  return number ? grade8PhysicsChapters[Number(number) - 1] : '';
+}
 
 function parseBook(stage, subjectKey, text) {
   if (stage === 'junior') {

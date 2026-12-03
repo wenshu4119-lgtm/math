@@ -4057,8 +4057,9 @@ async function handleApiV1(request, env, url) {
       }
 
       const fileId = `dl_${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`;
-      const r2Key = isKickoff ? privateStudentFileKey(fileId) : `downloads/${userId}/${fileId}.docx`;
-      if (isKickoff) await putPrivateStudentFile(env, r2Key, built.bytes);
+      const protectedFile = isKickoff || built.privateFile === true;
+      const r2Key = protectedFile ? privateStudentFileKey(fileId) : `downloads/${userId}/${fileId}.docx`;
+      if (protectedFile) await putPrivateStudentFile(env, r2Key, built.bytes);
       else await env.DOWNLOADS_BUCKET.put(r2Key, built.bytes, {
         httpMetadata: {
           contentType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
@@ -4090,7 +4091,7 @@ async function handleApiV1(request, env, url) {
           fileType: built.fileType || docType,
           fileName: built.fileName,
           fileSize: built.bytes.byteLength,
-          ...(!isKickoff ? { r2Key } : {}),
+          ...(!protectedFile ? { r2Key } : {}),
           createdAt: new Date().toISOString(),
           downloadUrl: `/api/v1/downloads/file/${encodeURIComponent(fileId)}?userId=${encodeURIComponent(userId)}`
         }

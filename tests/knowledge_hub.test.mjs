@@ -101,7 +101,7 @@ const list = query => hub + '/list?' + new URLSearchParams(query);
 test('目录统计包含高中九科和初中五科，级联查询可沿章节和考点子树查找', async t => {
   const { json } = fixture(t);
   const catalog = (await json(hub + '/catalog?stage=senior&subject=math')).data;
-  assert.equal(catalog.version, '2026.12.03-kb.3');
+  assert.equal(catalog.version, '2026.12.03-kb.4');
   assert.equal(catalog.totalCards, 3);
   assert.deepEqual(catalog.stages[0].subjects.map(row => row.key).sort(),
     ['bio', 'chem', 'cn', 'en', 'geo', 'hist', 'math', 'phys', 'politics']);
@@ -360,4 +360,38 @@ test('章节 Word 精讲手册经现有下载中心归档，内含分条采分�
   assert.match(archive, /人教 A 版 必修第一册 P12/);
   assert.doesNotMatch(archive, /私有备课笔记|onload=/);
   assert.equal((await json('/api/v1/downloads/list', { code: teacher })).data.files[0].fileId, file.fileId);
+});
+
+
+test('知识库教材标题去掉末尾题型标签，保留教材分册、章节编号和题库原标签', async t => {
+  const { sqlite, json } = fixture(t);
+  sqlite.prepare(`INSERT INTO knowledge_base
+    (kb_id, subject_key, node_id, category, title, plain_definition, textbook_ref, formula_or_template, trap_comparison, svg_diagram, source_url)
+    VALUES (?, 'phys', 'junior_phys_c13_i6', '核心概念', ?, '测试定义', ?, '测试公式', '[]', '', '')`).run(
+      'clean-physics-card', '小孔成像【实验】与几何光路 【１２ 大题型】',
+      '人教版《物理》八年级上册（2024年修订版）第88页'
+    );
+  const catalog = await json(hub + '/catalog?stage=junior&subject=phys');
+  assert.equal(catalog.status, 200);
+  const junior = catalog.data.stages.find(stage => stage.key === 'junior');
+  const phys = junior.subjects.find(subject => subject.key === 'phys');
+  const book = phys.books.find(item => item.id === 'junior_phys_grade8a');
+  const section = book.chapters.find(item => item.id === 'junior_phys_c13');
+  assert.equal(book.title, '八年级上册');
+  assert.equal(section.chapterGroup, '第四章 光现象');
+  assert.equal(section.title, '4.1 光的直线传播');
+  assert.equal(section.cardCount, 1);
+  const titles = catalog.data.stages.flatMap(stage => stage.subjects.flatMap(subject =>
+    subject.books.flatMap(volume => volume.chapters.map(chapter => chapter.title))));
+  assert.ok(titles.every(title => !/大题型\s*】\s*$/u.test(title)));
+  const rows = await json(list({ stage: 'junior', subject: 'phys', bookId: book.id, chapterId: section.id }));
+  assert.equal(rows.status, 200);
+  assert.deepEqual(rows.data.cards.map(card => [card.kbId, card.chapterTitle, card.title]), [
+    ['clean-physics-card', '4.1 光的直线传播', '小孔成像【实验】与几何光路']
+  ]);
+  assert.equal((await json(detail('clean-physics-card'))).data.card.title, '小孔成像【实验】与几何光路');
+  const qbank = await json('/api/qbank/catalog?stage=junior&subject=phys');
+  assert.equal(qbank.status, 200);
+  assert.match(JSON.stringify(qbank.data), /4\.1 光的直线传播【九大题型】/u);
+  assert.match(sqlite.prepare('SELECT title FROM knowledge_base WHERE kb_id=?').get('clean-physics-card').title, /【１２ 大题型】$/u);
 });

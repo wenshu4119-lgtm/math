@@ -2,10 +2,11 @@ import { DocxDocument, sanitizeDocxFileName } from './docx-builder.mjs';
 import { findManualNodeById, getPublicCatalogPayload, SUBJECT_ORDER } from './manual-catalog.mjs';
 import { QBANK_MOTHER_SQL, QBANK_USABLE_SQL } from './qbank-library.mjs';
 import { enforceSceneScope, loadSceneAccount } from './scene-routing.mjs';
-import { resolveKnowledgeBook } from './knowledge-curriculum.mjs';
+import { knowledgeChapterGroup, knowledgeTitle, resolveKnowledgeBook } from './knowledge-curriculum.mjs';
+import { appendPinholeStudyGuide, PINHOLE_CARD_ID, pinholeCardDetails } from './knowledge-pinhole-card.mjs';
 
 export const KNOWLEDGE_MANUAL_TYPE = 'kb_chapter_manual';
-const RELEASE = '2026.12.03-kb.3';
+const RELEASE = '2026.12.03-kb.4';
 const STAGES = [
   { key: 'senior', title: '高中' },
   { key: 'junior', title: '初中' }
@@ -81,7 +82,7 @@ function seedCatalog(directory) {
       const rawChapters = CATALOG[stage.key]?.[subject.key]?.chapters || [];
       for (const chapter of rawChapters) {
         const resolved = {
-          id: chapter.chapterId, title: chapter.title, group: chapter.group, index: directory.chapters.size,
+          id: chapter.chapterId, title: knowledgeTitle(chapter.title), group: knowledgeTitle(chapter.group || ''), index: directory.chapters.size,
           stage: stage.key, subjectKey: subject.key
         };
         directory.chapters.set(resolved.id, resolved);
@@ -162,7 +163,7 @@ async function loadDirectory(db, { refresh = false } = {}) {
       sortOrder: row.sort_order,
       stage: row.stage,
       subjectKey: row.subject_key,
-      title: row.title
+      title: knowledgeTitle(row.title || '')
     });
   }
   addQbankNodes(directory);
@@ -210,7 +211,7 @@ function withMetadata(directory, row) {
   if (!chapter || chapter.subjectKey !== row.subject_key) return null;
   const node = directory.nodes.get(row.node_id) || directory.liveNodes.get(row.node_id);
   return {
-    ...row, label: cardCategory(row), chapter, book: resolveKnowledgeBook(chapter, row.textbook_ref),
+    ...row, title: knowledgeTitle(row.title), label: cardCategory(row), chapter, book: resolveKnowledgeBook(chapter, row.textbook_ref),
     sortOrder: node?.sortOrder || 0
   };
 }
@@ -281,10 +282,13 @@ function parseComparison(raw) {
 }
 
 function deepFields(row) {
+  const enhanced = pinholeCardDetails(row);
   return {
     textbookRef: row.textbook_ref, formulaOrTemplate: row.formula_or_template,
-    trapComparison: parseComparison(row.trap_comparison), svgDiagram: safeSvg(row.svg_diagram),
-    sourceUrl: /^https:\/\//i.test(row.source_url || '') ? row.source_url : ''
+    trapComparison: parseComparison(row.trap_comparison),
+    sourceUrl: /^https:\/\//i.test(row.source_url || '') ? row.source_url : '',
+    ...enhanced,
+    svgDiagram: safeSvg(enhanced?.svgDiagram ?? row.svg_diagram)
   };
 }
 
@@ -425,8 +429,9 @@ export async function getKnowledgeCatalog(db, viewer, input) {
   }
   const chapterStats = (chapter, bookId = '') => {
     const key = bookId ? `${chapter.id}/${bookId}` : chapter.id;
+    const chapterGroup = knowledgeChapterGroup(bookId, chapter.title);
     return {
-      id: chapter.id, title: chapter.title, cardCount: cardCounts.get(key) || 0,
+      id: chapter.id, title: chapter.title, ...(chapterGroup ? { chapterGroup } : {}), cardCount: cardCounts.get(key) || 0,
       relatedQuestionCount: linkedCounts.get(key) || 0
     };
   };
@@ -576,10 +581,18 @@ export async function buildKnowledgeChapterManual(db, viewer, input) {
     stage: input.stage, subjectKey: input.subjectKey || input.subject, bookId: input.bookId, chapterId: input.chapterId
   });
   if (!filters.stage || !filters.subjectKey) fail(400, 'knowledge_export_scope_required', '请选择学段和学科。');
-  const [cachedDirectory, rows] = await Promise.all([loadDirectory(db), loadRows(db, filters, { full: true })]);
-  const directory = await refreshUnknownNodes(db, cachedDirectory, rows);
-  const selected = rows.map(row => withMetadata(directory, row))
-    .filter(row => row && filterMetadata(row, filters, directory));
+  const cardId = param(input, 'kbId');
+  if (cardId && cardId !== PINHOLE_CARD_ID) fail(400, 'invalid_knowledge_card_export', '请选择支持单卡导出的知识卡。');
+  let selected;
+  if (cardId) {
+    const { directory, row } = await getCard(db, cardId);
+    selected = pinholeCardDetails(row) && filterMetadata(row, filters, directory) ? [row] : [];
+  } else {
+    const [cachedDirectory, rows] = await Promise.all([loadDirectory(db), loadRows(db, filters, { full: true })]);
+    const directory = await refreshUnknownNodes(db, cachedDirectory, rows);
+    selected = rows.map(row => withMetadata(directory, row))
+      .filter(row => row && filterMetadata(row, filters, directory));
+  }
   if (!selected.length) fail(404, 'knowledge_export_empty', '当前目录暂无可导出的知识卡。');
   const accessible = selected.filter(row => cardAccess(viewer, row)).sort(compareCards);
   if (!accessible.length) fail(403, 'knowledge_card_outside_scope', '当前账号可浏览该目录。');
@@ -588,16 +601,22 @@ export async function buildKnowledgeChapterManual(db, viewer, input) {
   const scopeLabel = filters.chapterId ? accessible[0].chapter.title : filters.bookId ? accessible[0].book.title : '';
   const label = [stage + subject, scopeLabel].filter(Boolean).join(' · ');
   const manual = new DocxDocument({ pageHeaderText: '考点消灯 · 全科知识库' });
-  manual.addHeading(1, '全科知识库精讲与答题模板手册');
-  manual.addParagraph(`${label} · ${accessible.length} 张知识卡`, { sizeHalfPt: 28 });
+  manual.addHeading(1, cardId ? accessible[0].title : '全科知识库精讲与答题模板手册');
+  manual.addParagraph(cardId ? label : `${label} · ${accessible.length} 张知识卡`, { sizeHalfPt: 28 });
   let previousChapter;
+  let privateFile = false;
   for (const row of accessible) {
-    if (row.chapter.id !== previousChapter) {
+    if (!cardId && row.chapter.id !== previousChapter) {
       manual.addHeading(2, row.chapter.title);
       previousChapter = row.chapter.id;
     }
     const details = deepFields(row);
-    manual.addHeading(3, `${row.title} · ${row.label}`);
+    if (!cardId) manual.addHeading(3, `${row.title} · ${row.label}`);
+    if (details.studyGuide) {
+      privateFile = true;
+      appendPinholeStudyGuide(manual, details);
+      continue;
+    }
     manual.addParagraph(row.plain_definition, { sizeHalfPt: 30, spaceAfter: 120 });
     manual.addParagraph(details.textbookRef, { sizeHalfPt: 24, spaceAfter: 120 });
     manual.addParagraph(details.formulaOrTemplate, { sizeHalfPt: 28, spaceAfter: 160 });
@@ -610,8 +629,8 @@ export async function buildKnowledgeChapterManual(db, viewer, input) {
     manual.addParagraph('', { spaceAfter: 120 });
   }
   return {
-    bytes: manual.toUint8Array(), fileType: KNOWLEDGE_MANUAL_TYPE,
-    fileName: sanitizeDocxFileName(`${label} · 知识库精讲与答题模板手册.docx`),
+    bytes: manual.toUint8Array(), fileType: KNOWLEDGE_MANUAL_TYPE, privateFile,
+    fileName: sanitizeDocxFileName(cardId ? `${accessible[0].title} · 教材帮.docx` : `${label} · 知识库精讲与答题模板手册.docx`),
     profileName: label
   };
 }
