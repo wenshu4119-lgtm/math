@@ -2,7 +2,7 @@ const PREFIX = 'backups/';
 const BACKUP_NAME = /^d1-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}\.\d{3}Z\.json$/;
 const CONTENT_TYPE = 'application/json; charset=utf-8';
 
-export const WEEKLY_BACKUP_CRON = '0 19 * * 0';
+export const WEEKLY_BACKUP_CRON = '0 19 * * 1';
 
 // Deliberate allowlist. Live sessions, AI logs, and the teaching asset banks stay outside this snapshot.
 export const SNAPSHOT_TABLES = Object.freeze([

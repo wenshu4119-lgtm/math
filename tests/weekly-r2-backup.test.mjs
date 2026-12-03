@@ -1,4 +1,6 @@
 import test from 'node:test';
+import { readFile } from 'node:fs/promises';
+import worker from '../paper-worker.mjs';
 import assert from 'node:assert/strict';
 import { handleR2BackupApi, SNAPSHOT_TABLES, WEEKLY_BACKUP_CRON, writeWeeklyD1Backup } from '../src/weekly-r2-backup.mjs';
 
@@ -59,7 +61,7 @@ function route(path, identity, env, method = 'GET') {
 
 test('每周快照包含真实表名、行数和 UTF-8 内容，重复事件不再写入', async () => {
   const { env, files, reads } = fixtures();
-  assert.equal(WEEKLY_BACKUP_CRON, '0 19 * * 0');
+  assert.equal(WEEKLY_BACKUP_CRON, '0 19 * * 1');
   const result = await writeWeeklyD1Backup(env, TIME);
   assert.equal(result.fileName, NAME);
   assert.equal(result.tableCounts.users, 1);
@@ -104,4 +106,12 @@ test('备份列表与附件仅向管理员开放并校验对象类型', async ()
   assert.equal(response.headers.get('Cache-Control'), 'private, no-store');
   assert.equal(response.headers.get('Content-Disposition'), 'attachment; filename="' + NAME + '"');
   assert.equal((await response.json()).tables.users[0].id, 'one');
+});
+
+test('Cloudflare 周日 Cron 触发周备份，保留整点会员到期归档计划', async () => {
+  const config = await readFile(new URL('../wrangler.jsonc', import.meta.url), 'utf8');
+  assert.ok(config.includes('"crons": ["5 * * * *", "' + WEEKLY_BACKUP_CRON + '"]'));
+  const { env, files } = fixtures();
+  await worker.scheduled({ cron: WEEKLY_BACKUP_CRON, scheduledTime: TIME }, env);
+  assert.ok(files.has(KEY));
 });
