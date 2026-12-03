@@ -459,6 +459,58 @@ test('DeepTutor 工作台解析四种附件并将文字、识图结果与附件�
   assert.doesNotMatch(JSON.stringify(turn.attachments), /data:image|word\/document\.xml/);
 });
 
+test('工作台恢复生产模型集中输出标题的讲解，纯标题与缺正文输出仍被拦截', async t => {
+  const { create, json, call, env } = fixture(t);
+  const actor = await create('student', 'qa_stacked_sections', { userScene: 'senior_full' });
+  const titles = [
+    '【一、题目考点定位】', '【二、破题关键与公式/辅助线】', '【三、分步规范解答】', '【四、易错避坑与举一反三】'
+  ];
+  const summary = [
+    '教材章节：人教版高中数学（A版）必修第一册 §1.1',
+    '核心模型：元素归属与集合相等',
+    '条件转化：集合相等比较元素',
+    '失分陷阱：把列举顺序或重复次数当成集合差异'
+  ].join('\n');
+  const solution = '集合 A={1,2,3}，集合 B={2,3,4}。求 A 与 B 的交集，并说明理由。首先，我们需要了解集合的交集是指两个集合中共同拥有的元素。根据题目给出的集合 A 和集合 B，我们可以看到它们共同拥有的元素是 2 和 3。因此，A 与 B 的交集是 {2,3}。这个结论是基于集合相等比较元素的原理，忽略了元素的顺序和重复次数。';
+  const stacked = titles.map(title => '## ' + title).join('\n');
+  let response = [stacked, summary, solution].join('\n\n');
+  env.AI.run = async (model, input) => input.stream
+    ? new Response('data: ' + JSON.stringify({ response }) + '\n\ndata: [DONE]\n\n').body
+    : { response };
+
+  const body = { ...ASK, workbench: true };
+  const received = await json('/ask', { actor, body, mounted: true });
+  assert.equal(received.status, 200, JSON.stringify(received.body));
+  const [turn] = received.body.session.messages;
+  assert.deepEqual(turn.sections.map(section => section.title), titles);
+  assert.deepEqual(turn.sections.map(section => section.markdown), [
+    '元素归属与集合相等', '集合相等比较元素', solution, '把列举顺序或重复次数当成集合差异'
+  ]);
+  assert.deepEqual(turn.insight, {
+    chapter: '人教版高中数学（A版）必修第一册 §1.1',
+    model: '元素归属与集合相等',
+    conversion: '集合相等比较元素',
+    pitfall: '把列举顺序或重复次数当成集合差异'
+  });
+
+  const stream = await call('/ask', { actor, body, stream: true, mounted: true });
+  const events = await stream.text();
+  assert.match(events, /event: done/);
+  assert.doesNotMatch(events, /event: error/);
+
+  for (const bad of [stacked, stacked + '\n\n' + summary]) {
+    response = bad;
+    const rejected = await json('/ask', { actor, body, mounted: true });
+    assert.equal(rejected.status, 502);
+    assert.equal(rejected.body.error, 'ai_incomplete_output');
+  }
+
+  response = ANSWER.split('\n').filter(line => line.startsWith('## ')).join('\n') + '\n\n' + summary + '\n\n' + solution;
+  const legacy = await json('/ask', { actor, body: ASK, mounted: true });
+  assert.equal(legacy.status, 502);
+  assert.equal(legacy.body.error, 'ai_incomplete_output');
+});
+
 test('DeepTutor 工作台自动跳过英语听力，旧版附件获得转换提示', async t => {
   const { create, json, calls } = fixture(t);
   const actor = await create('student', 'qa_english_document', { userScene: 'senior_full' });
