@@ -1116,12 +1116,6 @@
   sampleAction.addEventListener('click', () => { void loadSample(sampleStatus, activeSubject); });
   failureSample.addEventListener('click', () => { void loadSample(failureSampleStatus, uploadSubject.value || activeSubject); });
 
-  downloadHandout.addEventListener('click', event => {
-    if (!/MicroMessenger/i.test(navigator.userAgent)) return;
-    event.preventDefault();
-    byId('download-handout-status').textContent = '点击右上角菜单选择默认浏览器打开下载。';
-  });
-
   window.addEventListener('beforeprint', () => {
     for (const details of byId('trial-handout').querySelectorAll('details:not([open])')) {
       printDetails.push(details);

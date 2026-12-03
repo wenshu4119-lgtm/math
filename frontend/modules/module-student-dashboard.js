@@ -19,16 +19,6 @@
     return new Date(value).toLocaleDateString('sv-SE', { timeZone: 'Asia/Shanghai' });
   }
 
-  function emergencyPlan(state, account, today) {
-    if (state.scenePreview || account?.role !== 'student' || !api().hasPremiumAccess(account)) return null;
-    const eligible = Array.isArray(account.enrolledSubjects) ? new Set(account.enrolledSubjects) : null;
-    const dates = (store().getDynamicPlanSummaries?.(state.stage) || []).flatMap(plan => {
-      const days = (Date.parse(plan.examDate) - Date.parse(today)) / 86400000;
-      return (!eligible || eligible.has(plan.subject)) && days >= 0 && days <= 7 ? [{ subject: plan.subject, days }] : [];
-    });
-    return dates.length ? { subjects: new Set(dates.map(item => item.subject)), days: Math.min(...dates.map(item => item.days)) } : null;
-  }
-
   function subjects(stage) {
     return store().getSubjectsForStage(stage).filter(subject => stage !== 'junior' || juniorSubjects.has(subject.key));
   }
@@ -84,7 +74,7 @@
         const node = nodes.get(item.nodeId);
         if (!node) return false;
         const progress = store().getNodeLightInfo(node.nodeId, node);
-        if (progress.lockedGray) return false;
+        if (progress.lockedGray || (store().isExamEmergencyMode?.() && !['red', 'yellow'].includes(progress.light))) return false;
         const record = current.nodeStats?.[item.nodeId];
         const latest = Math.max(Date.parse(record?.lastDailyAt) || 0, Date.parse(record?.lastExamAt) || 0,
           Date.parse(current.qbankNodeProgress?.[item.nodeId]?.lastAttemptAt) || 0);
@@ -123,9 +113,61 @@
     draw();
   }
 
+  function practiceNodes(state) {
+    const subject = state.activeScene === 'weekend_burst' ? state.selectedSubject : 'all';
+    return store().getAllNodesForStage(state.stage, subject).map(node =>
+      ({ node, light: store().getNodeLightInfo(node.nodeId, node).light })
+    ).filter(({ light }) => light === 'red' || light === 'yellow')
+      .sort((left, right) => lightPriority[left.light] - lightPriority[right.light]);
+  }
+
+  function launchRescue(opener, seen = new Set()) {
+    const state = store().getState();
+    const entry = practiceNodes(state).find(({ node }) => !seen.has(node.nodeId));
+    if (!entry) return app().toast('本轮红黄灯考点已练完。', 'success');
+    seen.add(entry.node.nodeId);
+    window.StudentBlindPractice.launch(entry.node, opener, {
+      restart: entry.light === 'red', onPassed: () => launchRescue(opener, seen)
+    });
+  }
+
+  function mountTeacherQueue(ui, state) {
+    const panel = ui.root.querySelector('[data-student-consolidation]');
+    if (!panel || !window.StudentBlindPractice?.canUse(state)) return;
+    const draw = () => {
+      const target = ui.root.querySelector('[data-student-consolidation]');
+      if (!target || view !== ui) return;
+      const stage = state.stage === 'junior' ? 'junior' : 'senior';
+      const isEmergency = store().isExamEmergencyMode();
+      const eligible = new Map(store().getAllNodesForStage(state.stage, state.activeScene === 'weekend_burst' ? state.selectedSubject : 'all')
+        .map(node => [node.nodeId, node]));
+      const queue = (ui.consolidation || []).filter(row => row.stage === stage && eligible.has(row.nodeId)
+        && (!isEmergency || ['red', 'yellow'].includes(store().getNodeLightInfo(row.nodeId).light)));
+      target.hidden = !queue.length;
+      target.innerHTML = queue.length ? `<h2>面授次日巩固</h2><div class="workbench-actions">${queue.map(row =>
+        `<button type="button" class="v2-btn" data-student-queue-node="${esc(row.nodeId)}">${esc(eligible.get(row.nodeId).title)}</button>`
+      ).join('')}</div>` : '';
+      target.querySelectorAll('[data-student-queue-node]').forEach(button => {
+        const node = eligible.get(button.dataset.studentQueueNode);
+        button.onclick = () => window.StudentBlindPractice.launch(node, button, {
+          onPassed: () => { ui.blindRefresh = null; mountTeacherQueue(ui, store().getState()); }
+        });
+      });
+    };
+    draw();
+    const date = store().todayShanghaiIso();
+    if (ui.blindRefresh === date) return;
+    ui.blindRefresh = date;
+    window.StudentBlindPractice.refresh().then(queue => {
+      ui.consolidation = queue;
+      draw();
+    }).catch(() => { ui.blindRefresh = null; });
+  }
+
   function openNode(ui, state, node, opener) {
     if (nodeDrawer?.open) return;
     const progress = store().getNodeLightInfo(node.nodeId, node);
+    const canBlind = window.StudentBlindPractice?.canUse(state) && ['red', 'yellow'].includes(progress.light);
     const dialog = document.createElement('dialog');
     dialog.className = 'workbench-drawer workbench-node-drawer';
     dialog.dataset.wyjDrawer = '';
@@ -137,7 +179,7 @@
       <p><span class="workbench-node-badge" data-student-drawer-light><i class="v2-dot ${progress.light === 'locked_gray' ? 'gray' : esc(progress.light)}"></i>${esc(lightLabels[progress.light])}</span>
       ${progress.accuracy == null ? '尚无正确率记录' : `累计正确率 ${Number(progress.accuracy)}%`}</p>
       <div class="workbench-actions"><a class="v2-btn" href="/knowledge?${esc(query.toString())}">查看关联知识卡</a>
-      ${progress.lockedGray || state.scenePreview ? '' : '<button type="button" class="v2-btn v2-btn-primary" data-student-start-node>开始考点练习</button><button type="button" class="v2-btn" data-student-variant-check>做变式锁绿灯</button>'}</div>
+      ${progress.lockedGray || state.scenePreview ? '' : `<button type="button" class="v2-btn v2-btn-primary" data-student-start-node>${canBlind ? '查看原题与变式盲测' : '开始考点练习'}</button>`}</div>
       <p role="status" data-student-drawer-status></p><div data-student-practice-body></div>`;
     nodeDrawer = dialog;
     document.body.append(dialog);
@@ -165,6 +207,7 @@
       if (store().isRuminationRequiredNow()) {
         return afterClose(() => window.MingshiV2Components.RuminationGate.checkAndPromptIfNeeded());
       }
+      if (canBlind) return afterClose(() => window.StudentBlindPractice.launch(node, opener, { restart: progress.light === 'red' }));
       const button = event.currentTarget;
       const feedback = dialog.querySelector('[data-student-drawer-status]');
       button.disabled = true;
@@ -188,22 +231,6 @@
         feedback.textContent = error.message || '练习暂时无法打开。';
         button.disabled = false;
       }
-    });
-    dialog.querySelector('[data-student-variant-check]')?.addEventListener('click', async event => {
-      if (!api().hasPremiumAccess(app().getSession())) return window.guardPaidFeature('在线作答');
-      if (store().isRuminationRequiredNow()) {
-        window.WYJMotion.closeDrawer(dialog);
-        return window.MingshiV2Components.RuminationGate.checkAndPromptIfNeeded();
-      }
-      const button = event.currentTarget;
-      const status = dialog.querySelector('[data-student-drawer-status]');
-      button.disabled = true;
-      try {
-        await window.MingshiV2Modules.ModuleQbank.openVariantCheck({ stage: state.stage, subjectKey: node.subjectKey, nodeId: node.nodeId },
-          () => window.WYJMotion.closeDrawer(dialog));
-      } catch (error) {
-        status.textContent = error.message || '变式验收暂时无法打开。';
-      } finally { button.disabled = false; }
     });
     window.WYJMotion.openDrawer(dialog, opener);
   }
@@ -287,23 +314,18 @@
 
   function mountMatrix(root, ui, state) {
     const subject = state.activeScene === 'weekend_burst' ? state.selectedSubject : 'all';
+    const emergency = store().isExamEmergencyMode?.() === true;
     const nodes = store().getAllNodesForStage(state.stage, subject).map((data, sortOrder) => {
       const node = { ...data, sortOrder };
       return { node, light: store().getNodeLightInfo(node.nodeId, node).light };
-    }).sort((left, right) => lightPriority[left.light] - lightPriority[right.light]);
+    }).filter(({ light }) => !emergency || light === 'red' || light === 'yellow')
+      .sort((left, right) => lightPriority[left.light] - lightPriority[right.light]);
     const byId = new Map(nodes.map(({ node }) => [node.nodeId, node]));
     const matrix = root.querySelector('[data-student-matrix]');
     const options = root.querySelectorAll('[data-student-light]');
-    const emergencyButton = root.querySelector('[data-student-emergency]');
     function draw() {
-      for (const button of options) {
-        button.setAttribute('aria-pressed', String(button.dataset.studentLight === ui.light));
-        button.disabled = ui.emergency && !['all', 'red', 'yellow'].includes(button.dataset.studentLight);
-      }
-      emergencyButton?.setAttribute('aria-pressed', String(Boolean(ui.emergency)));
-      const filtered = nodes.filter(({ node, light }) => (!ui.emergency || (['red', 'yellow'].includes(light) &&
-        ui.emergencyPlan.subjects.has(node.subjectKey))) &&
-        (ui.light === 'all' || light === ui.light || (light === 'locked_gray' && ui.light === 'gray')));
+      for (const button of options) button.setAttribute('aria-pressed', String(button.dataset.studentLight === ui.light));
+      const filtered = nodes.filter(({ light }) => ui.light === 'all' || light === ui.light || (light === 'locked_gray' && ui.light === 'gray'));
       const pages = Math.max(1, Math.ceil(filtered.length / 12));
       ui.page = Math.min(ui.page, pages - 1);
       matrix.innerHTML = filtered.length ? `<div class="workbench-node-grid" data-wyj-reveal>
@@ -321,12 +343,6 @@
         (matrix.querySelector(`[data-student-page="${button.dataset.studentPage}"]:enabled`) || matrix.querySelector('[data-student-node]'))?.focus({ preventScroll: true });
       }));
     }
-    emergencyButton?.addEventListener('click', () => {
-      ui.emergency = !ui.emergency;
-      ui.light = 'all';
-      ui.page = 0;
-      draw();
-    });
     for (const button of options) button.addEventListener('click', () => {
       ui.light = button.dataset.studentLight;
       ui.page = 0;
@@ -343,14 +359,15 @@
       subject: state.selectedSubject || 'math', light: 'all', page: 0, sequence: 0, practiceLabel: '正在读取刷题进度…', recitationLabel: '正在读取背诵进度…' };
     const ui = view;
     const today = store().todayShanghaiIso();
-    ui.emergencyPlan = emergencyPlan(state, account, today);
-    if (!ui.emergencyPlan) ui.emergency = false;
     const yesterday = day(Date.now() - 86400000);
     const stats = store().getStageOverviewStats(state.stage, state.activeScene === 'weekend_burst' ? state.selectedSubject : 'all');
     const wrong = (state.wrongBank || []).filter(item => !item.resolved && day(item.updatedAt || item.addedAt) === yesterday).length;
     const locked = store().isRuminationRequiredNow();
     const review = locked ? '待完成核验' : state.lastRuminationDate === today ? '今日核验已通过' : `昨日待复习 ${wrong} 题`;
-    const colors = [['gray', '灰灯', stats.gray + stats.lockedGray], ['red', '红灯', stats.red], ['yellow', '黄灯', stats.yellow], ['green', '绿灯', stats.green]];
+    const emergencyDate = store().getExamEmergencyDate?.();
+    const emergency = store().isExamEmergencyMode?.() === true;
+    const colors = [['gray', '灰灯', stats.gray + stats.lockedGray], ['red', '红灯', stats.red], ['yellow', '黄灯', stats.yellow], ['green', '绿灯', stats.green]]
+      .filter(([light]) => !emergency || light === 'red' || light === 'yellow');
     const actions = [
       ['recitation', '① 今日挖空背诵过关', state.scenePreview ? '演示背诵入口' : ui.recitationLabel, '开始挖空背诵'],
       ['practice', '② 今日靶向刷题消红灯', state.scenePreview ? '演示练习入口' : ui.practiceLabel, '进入靶向刷题'],
@@ -368,6 +385,12 @@
           <button type="button" class="v2-btn" data-student-open="planner">目标分与排课</button>
           ${state.scenePreview ? '' : '<button type="button" class="v2-btn" data-student-bind-code>查看家庭绑定码</button>'}</div>
       </header>
+      ${state.scenePreview || !emergencyDate ? '' : `<section class="workbench-card workbench-emergency" aria-label="考前急救">
+        <div class="workbench-actions">
+          <button type="button" class="v2-btn v2-btn-primary" role="switch" aria-checked="${emergency}" data-student-emergency>🔥 考前 7 天急救模式：仅看红/黄灯</button>
+          ${emergency ? `<strong role="status">🔴 剩余 ${stats.red} 个红灯 · 🟡 剩余 ${stats.yellow} 个黄灯</strong>
+          <button type="button" class="v2-btn" data-student-rescue${stats.red + stats.yellow ? '' : ' disabled'}>一键连刷红黄灯</button>` : ''}
+        </div></section>`}
       <div class="workbench-grid workbench-grid-three" data-wyj-reveal>${actions.map(([action, title, status, label]) => `
         <article class="workbench-card workbench-task wyj-card"><h2>${title}</h2><p data-student-${action}-count role="status">${esc(status)}</p>
         <button type="button" class="v2-btn ${action === (locked ? 'review' : 'recitation') ? 'v2-btn-primary' : ''}" data-student-open="${action}">${label}</button>
@@ -375,18 +398,23 @@
       ${showArchives ? '<section class="workbench-card" data-student-review-queue></section>' : ''}
       <section class="workbench-card workbench-subjects" aria-label="四色消灯状态与学科资源">
         <h2>四色考点灯盘</h2>
-        ${ui.emergencyPlan ? `<div class="workbench-actions"><button type="button" class="v2-btn" data-student-emergency aria-pressed="false">考前 7 天急救</button>
-          <span>${ui.emergencyPlan.days ? `距最近考试 ${ui.emergencyPlan.days} 天` : '今天考试'} · 聚焦近期考试学科的红灯和黄灯</span></div>` : ''}
         <div class="workbench-status-row workbench-node-filters" data-wyj-pill role="group" aria-label="筛选考点灯色">
-          <button type="button" class="shell-light-stat" data-student-light="all">全部考点</button>${colors.map(([color, label, count]) =>
+          <button type="button" class="shell-light-stat" data-student-light="all">${emergency ? '全部红黄灯' : '全部考点'}</button>${colors.map(([color, label, count]) =>
           `<button type="button" class="shell-light-stat" data-student-light="${color}"><i class="v2-dot ${color}" aria-hidden="true"></i>${label} <strong>${count}</strong></button>`).join('')}</div>
         <div data-student-matrix></div>
         <div class="workbench-subject-row" data-student-subjects></div>
       </section>
       ${showArchives ? '<div data-workbench-archive></div>' : ''}
-      ${state.scenePreview ? '' : '<section class="workbench-card workbench-diagnoses" data-student-diagnoses></section>'}
+      ${state.scenePreview ? '' : '<section class="workbench-card" data-student-consolidation hidden></section><section class="workbench-card workbench-diagnoses" data-student-diagnoses></section>'}
       <div data-student-task tabindex="-1"></div>
     </section>`;
+    root.querySelector('[data-student-emergency]')?.addEventListener('click', () => {
+      ui.light = 'all';
+      ui.page = 0;
+      store().setExamEmergencyMode(!emergency);
+      root.querySelector('[data-student-emergency]')?.focus();
+    });
+    root.querySelector('[data-student-rescue]')?.addEventListener('click', event => launchRescue(event.currentTarget));
     const task = root.querySelector('[data-student-task]');
     const foundation = root.querySelector('[data-student-foundation]');
     if (foundation) artFoundation?.mountPack(foundation, state);
@@ -440,6 +468,7 @@
       if (action === 'recitation') return openTask(action, true);
       if (locked) return window.MingshiV2Components.RuminationGate.checkAndPromptIfNeeded();
       if (action === 'review') return openTask(action, true);
+      if (emergency) return launchRescue(button);
       const foundationExercise = foundation?.querySelector('[data-foundation-subject]');
       if (foundationExercise) return foundationExercise.focus();
       app().navigateModule('exam', { examSubTab: 'targeted' });
@@ -448,6 +477,7 @@
     mountReviewQueue(ui, state);
     if (showArchives) ui.fileArchive = window.MingshiV2Components.FileArchive?.mount(root.querySelector('[data-workbench-archive]'), { previous: ui.fileArchive });
     mountDiagnosisArchive(ui);
+    mountTeacherQueue(ui, state);
     const filter = root.querySelector('[data-student-subjects]');
     function drawFilters() {
       const choices = subjects(ui.stage);

@@ -5,6 +5,7 @@ import { buildSceneHandoutDocx, buildScoreLessonHandoutDocx } from './art-docx-e
 import { buildSceneHandoutData, buildScoreLessonHandout, getStudentHelpAndDispatches, isNodeStrategicLockedGray, loadReportProgress } from './combat-upgrade-engine.mjs';
 import { findManualNodeById, FULL_MANUAL_CATALOG } from './manual-catalog.mjs';
 import { readArtFirstLesson, withKickoffAcceptance } from './art-lesson1-kickoff.mjs';
+import { loadLessonClosure, readLessonEvidenceVersions, writeLessonClosure } from './teacher-lesson-closure.mjs';
 
 const teacherLink = (actor, student, subject) => actor.sessionAccount ? teacherAssignmentExistsSql(student, subject) : `EXISTS(SELECT 1 FROM rbac_student_links link
   JOIN rbac_accounts teacher ON teacher.account_id=link.teacher_account_id AND teacher.role='teacher' AND teacher.active=1
@@ -130,7 +131,21 @@ export async function loadTeacherStudent(db, actor, studentId) {
       });
       return { key, label: subject.label, counts, redNodes: reds.slice(0, 40), burstOptions };
     });
-  return { student: { studentId, studentAlias: account.displayAlias || account.studentAlias, categoryLabel: account.categoryLabel,
+  const date = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Shanghai' });
+  const latestLesson = await db.prepare("SELECT l.*,p.revision AS plan_revision FROM user_lesson_plans l JOIN user_subject_plans p ON "
+    + "p.plan_id=l.plan_id AND p.user_id=l.user_id AND p.subject=l.subject WHERE l.user_id=? AND l.minutes=120 "
+    + "AND l.status<>'cancelled' AND " + teacherLink(actor, 'l.user_id', 'l.subject')
+    + " ORDER BY CASE WHEN l.lesson_date<=? THEN 0 ELSE 1 END, CASE WHEN l.lesson_date<=? THEN l.lesson_date END DESC,"
+    + " CASE WHEN l.lesson_date>? THEN l.lesson_date END ASC, l.lesson_number DESC,l.lesson_id LIMIT 1")
+    .bind(studentId, actor.accountId, date, date, date).first();
+  let closeLights = null;
+  if (latestLesson) {
+    const lesson = parsed(latestLesson.lesson_json) || {};
+    const versions = await readLessonEvidenceVersions(db, latestLesson, coveredNodes(lesson));
+    closeLights = await loadLessonClosure(db, studentId, latestLesson, lesson, lessonLightEvidence(progress, versions),
+      bySubject.get(latestLesson.subject) || new Set(), versions, latestLesson.plan_revision);
+  }
+  return { closeLights, student: { studentId, studentAlias: account.displayAlias || account.studentAlias, categoryLabel: account.categoryLabel,
     sceneMode: account.sceneMode, stage }, subjects, lessons, requests: help.requests.filter(row => row.needTeacher
       && findManualNodeById(row.nodeId)?.stage === bankStage(stage) && (!allowedSubjects || allowedSubjects.includes(row.subjectKey))) };
 }
@@ -149,6 +164,39 @@ async function teacherLessonScope(db, actor, studentId, lessonId) {
     planId: result.plan_id, lessonId
   });
   return { student, lesson, row, stage: scope.stage };
+}
+
+const coveredNodes = lesson => lesson.nodeIds || (lesson.topics || []).map(item => item.nodeId);
+
+function lessonLightEvidence(progress, versions) {
+  const evidence = new Map(progress.map(item => [item.nodeId, item]));
+  const millis = time => Date.parse(String(time || '').replace(' ', 'T') + (String(time || '').includes(' ') ? 'Z' : '')) || 0;
+  for (const item of versions.values()) {
+    if (!['red','yellow','green'].includes(item.manual_light)) continue;
+    const previous = evidence.get(item.node_id);
+    if (previous && (previous.strategicLocked || millis(previous.transitionAt) >= millis(item.manual_updated))) continue;
+    evidence.set(item.node_id, { nodeId: item.node_id, after: item.manual_light, transitionAt: item.manual_updated });
+  }
+  return [...evidence.values()];
+}
+
+export async function readTeacherLessonClosure(db, scoped) {
+  const { row, lesson, student, stage } = scoped;
+  const studentId = row.user_id;
+  const plan = await getDynamicStudyPlan(db, { userId: studentId, stage, subject: row.subject,
+    allowedSubjects: student.assignedSubjectKeys || enforceSceneScope(student, stage).allowedSubjects, reconcile: false });
+  const lane = plan.plans.find(item => item.subject === row.subject);
+  const versions = await readLessonEvidenceVersions(db, row, coveredNodes(lesson));
+  const { progress } = await loadReportProgress(db, studentId, stage, student.sceneMode, null, lane ? [row.subject] : []);
+  return loadLessonClosure(db, studentId, row, lesson, lessonLightEvidence(progress, versions),
+    new Set(lane?.strategicSkipNodeIds || []), versions, lane?.revision ?? 0);
+}
+
+export async function closeTeacherLessonLights(db, actor, input) {
+  const scoped = await teacherLessonScope(db, actor, input.studentId, input.lessonId);
+  const panel = await readTeacherLessonClosure(db, scoped);
+  await requireRoleStudent(db, actor, input.studentId, 'teacher', scoped.row.subject);
+  return writeLessonClosure(db, { row: scoped.row, actor, panel, input, guard: teacherLink(actor, 'l.user_id', 'l.subject') });
 }
 
 export async function buildTeacherLesson(db, actor, studentId, lessonId) {

@@ -68,6 +68,10 @@
         <h1 id="v2LandingTeachingTitle">用四色消灯替代盲目刷题<span>——每一分钟只攻克真正丢分的考点</span></h1>
         <p class="wyj-home-description">先定位失分考点，再练同源母题，最后闭卷复测。摸底、训练和验收的结果都记录在一张灯盘上。</p>
         <div class="wyj-home-actions">${registrationControl(account)}<a href="/qbank" class="wyj-home-button" id="v2PublicQbankBtn">浏览全科题库</a></div>
+        <div class="wyj-home-actions" aria-label="入学诊断">
+          <a class="wyj-home-button" href="/exam-photo-diagnosis">📷 完整拍卷诊断</a>
+          <a class="wyj-home-button primary" href="/exam-photo-diagnosis?quick=1">⚡ 3 分钟免找卷极速摸底</a>
+        </div>
         <div class="wyj-home-enrollment" id="enrollment" aria-label="分学段招生诊断">${enrollmentLinks()}</div>
       </div>
       <section class="wyj-card wyj-home-card wyj-home-demo" aria-labelledby="v2LandingLightDemo">

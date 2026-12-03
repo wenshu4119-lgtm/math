@@ -230,10 +230,12 @@ import {
   listRoleStudents as listParentStudents, requireRoleStudent as requireParentStudent
 } from './rbac-account-store.mjs';
 import { buildTeacherLesson, confirmTeacherLesson, loadTeacherRoster, loadTeacherStudent, recordTeacherAcceptance,
-  recordTeacherFeedback, teacherBurstWord, teacherLessonWord, markTeacherLessonViewed } from './teacher-portal.mjs';
+  recordTeacherFeedback, teacherBurstWord, teacherLessonWord, markTeacherLessonViewed,
+  readTeacherLessonClosure, closeTeacherLessonLights } from './teacher-portal.mjs';
 import { accountRoleDenied, bindParentAccount, cookieSession, guardUnifiedApi, guardWorkspace,
   handleUnifiedAccountApi, unifiedMembershipRequired } from './src/unified-account-api.mjs';
 import { getTeacherClassroomLights, getTeacherLessonOutcomes } from './teacher-classroom-store.mjs';
+import { getStudentBlindOverview, guardActiveBlindQuestions, runStudentBlindPractice } from './student-blind-practice.mjs';
 import { ART_FOUNDATION_SUBJECTS, findKnowledgeCards, listStudentFoundation, resolveKnowledgeNode } from './art-foundation.mjs';
 import { ART_LESSON1_KICKOFF_TYPE, buildArtLesson1Kickoff, buildArtLesson1KickoffDocx, listArtLesson1KickoffOptions } from './art-lesson1-kickoff.mjs';
 import {
@@ -6224,6 +6226,9 @@ async function loadManualNodeQuestionCounts(db, stageFilter = '', subjectFilter 
       return reply({ saved: true, studentId, savedAt: new Date().toISOString() });
     }
 
+    if (env.RBAC_STRICT_ACCOUNTS === 'true' && accessRole === 'student' && !accessIdentity.shared) {
+      return reply({ error: 'role_not_allowed', message: '当前账号的考点进度由学习记录与独立验收更新。' }, 403);
+    }
     const cleanWsSnapshot = {
       ...ws,
       studentId,
@@ -9982,6 +9987,40 @@ async function handleDynamicStudyPlan(request, env, url) {
   }
 }
 
+async function handleStudentBlindPractice(request, env, url) {
+  if (!env.DB) return reply({ error: 'd1_not_configured' }, 503);
+  if (!['GET', 'POST'].includes(request.method)) return reply({ error: 'method_not_allowed' }, 405);
+  if (request.method === 'POST' && !sameOrigin(request, url)) return reply({ error: 'origin_not_allowed' }, 403);
+  const identity = await resolveAccessIdentity(request, env, url);
+  if (!identity) return reply({ error: 'login_required' }, 401);
+  if (!identity.sessionAccount || identity.role !== 'student' || !identity.studentId || identity.trial || identity.shared) {
+    return reply({ error: 'student_account_required' }, 403);
+  }
+  const access = await memberAccess(env.DB, identity);
+  if (!access.premium) return qbankAccessRequired(identity);
+  const account = membershipScene(await loadSceneAccount(env.DB, identity.studentId), access);
+  const permits = (stage, subject, nodeId) =>
+    (!isScopedMembership(access) || membershipAllows(access, memberStage(identity, stage), subject)) &&
+    matchesLearnerScope(account, stage, subject, { bridge: true, nodeId });
+  const studentId = identity.studentId;
+  if (request.method === 'GET') return reply(await getStudentBlindOverview(env.DB, { studentId, permits }));
+  const body = await readJsonBody(request, MAX_SMALL_JSON);
+  if (!['start', 'review', 'retry', 'submit'].includes(body?.action) ||
+      typeof body.nodeId !== 'string' || !/^[A-Za-z0-9_:-]{1,128}$/.test(body.nodeId)) {
+    return reply({ error: 'blind_input_invalid', message: '请选择有效的考点与练习步骤。' }, 400);
+  }
+  const node = await membershipNode(env.DB, body.nodeId);
+  if (!node) return reply({ error: 'node_not_found' }, 404);
+  const stage = node.stage === 'junior' ? 'junior' : 'senior';
+  const band = memberStage(identity, stage);
+  checkMembershipScope(access, band, node.subjectKey);
+  enforceSceneScope(account, stage, node.subjectKey, { bridge: true, nodeId: body.nodeId });
+  return reply(await runStudentBlindPractice(env.DB, {
+    studentId, node: { nodeId: body.nodeId, stage, subjectKey: node.subjectKey }, body,
+    artFoundationOnly: artFoundationMembership(access, band, node.subjectKey)
+  }));
+}
+
 async function handleQbank(request, env, url) {
   if (!env.DB) return reply({ error: 'd1_not_configured' }, 503);
   if (request.method !== 'GET' && !sameOrigin(request, url)) return reply({ error: 'origin_not_allowed' }, 403);
@@ -10033,6 +10072,9 @@ async function handleQbank(request, env, url) {
       return reply(preview(await listQbankQuestions(env.DB, params, practiceOptions(scope))));
     case 'GET /api/qbank/question':
       if (!actor.userId && input.analysis === '1') return qbankAccessRequired(identity);
+      if (identity?.role === 'student' && actor.userId) {
+        await guardActiveBlindQuestions(env.DB, actor.userId, [input.qId || input.questionId]);
+      }
       return reply(preview(await getQbankQuestion(env.DB, params, practiceOptions(scope))));
     case 'GET /api/qbank/stats':
       assertScope(input);
@@ -10078,6 +10120,9 @@ async function handleQbank(request, env, url) {
     case 'POST /api/qbank/submit': {
       if (!actor.userId) return qbankAccessRequired(identity);
       const body = await readJsonBody(request, MAX_BODY);
+      if (identity?.role === 'student' && Array.isArray(body.answers)) {
+        await guardActiveBlindQuestions(env.DB, actor.userId, body.answers.slice(0, 80).map(answer => answer?.questionId));
+      }
       let requestScope = body;
       if ((scopedPlan || actor.account?.lockedStage) && body.mode === 'offline_fill' && typeof body.paperId === 'string') {
         const paper = await env.DB.prepare(`SELECT stage,subject FROM user_qbank_papers WHERE paper_id=? AND user_id=?`)
@@ -10088,6 +10133,7 @@ async function handleQbank(request, env, url) {
       const selected = qbankScope(actor, scopedPlan ? { ...requestScope, stage: stageFor(requestScope) } : requestScope);
       const result = await submitQbankPractice(env.DB, {
         statsByBankStage: Boolean(actor.account?.lockedStage),
+        requireBlindRetest: identity?.role === 'student' && !identity.shared,
         ...practiceOptions(selected), body,
         checkScope:(stage,subject,nodeId) => {
           if (scopedPlan) {
@@ -10186,11 +10232,13 @@ async function handleTeacherPortal(request, env, url) {
       }
       case 'GET /api/teacher/lesson/preview': {
         const lessonId = url.searchParams.get('lessonId');
-        const { handout, lesson, row, artKickoff } = await buildTeacherLesson(env.DB, actor, studentId, lessonId);
+        const scoped = await buildTeacherLesson(env.DB, actor, studentId, lessonId);
+        const { handout, lesson, row, artKickoff } = scoped;
         await markTeacherLessonViewed(env.DB, actor, row);
+        const [closeLights, latestOutcomes] = await Promise.all([readTeacherLessonClosure(env.DB, scoped),
+          getTeacherLessonOutcomes(env.DB, studentId, lessonId)]);
         return reply({ ok: true, handout, lesson: { lessonId, status: lesson.status, completedAt: lesson.completedAt },
-          artKickoff,
-          latestOutcomes: await getTeacherLessonOutcomes(env.DB, studentId, lessonId) });
+          artKickoff, closeLights, latestOutcomes });
       }
       default: return reply({ error: 'teacher_route_not_found' }, 404);
     }
@@ -10203,6 +10251,7 @@ async function handleTeacherPortal(request, env, url) {
     case 'POST /api/teacher/acceptance': return reply({ ok: true, ...(await recordTeacherAcceptance(env.DB, actor, input)) });
     case 'POST /api/teacher/feedback': return reply(await recordTeacherFeedback(env.DB, actor, input));
     case 'POST /api/teacher/lesson/complete': return reply({ ok: true, ...(await confirmTeacherLesson(env.DB, actor, studentId, lessonId)) });
+    case 'POST /api/teacher/lesson/close-lights': return reply({ ok: true, closeLights: await closeTeacherLessonLights(env.DB, actor, input) });
     case 'POST /api/teacher/lesson/kickoff/docx': {
       const handout = await buildArtLesson1Kickoff(env.DB, actor, { studentId, subjectKey, lessonId });
       const docx = buildArtLesson1KickoffDocx({ handout });
@@ -10231,7 +10280,8 @@ const ENROLLMENT_PUBLIC_PATHS = new Set([
   '/api/public/enrollment/trial-handout',
   '/api/public/enrollment/sample',
   '/api/public/enrollment/handout',
-  '/api/public/enrollment/share'
+  '/api/public/enrollment/share',
+  ...enrollmentApi.QUICK_ENROLLMENT_PUBLIC_PATHS
 ]);
 const ENROLLMENT_ACCOUNT_PATHS = new Map([
   ['/api/v1/enrollment/claim-diagnosis', 'POST'],
@@ -10294,6 +10344,15 @@ const worker = {
       return handleStudentReviewQueue(request, env, url, { resolveAccessIdentity, reply });
     }
 
+    if (url.pathname === '/api/student/blind-practice') {
+      try {
+        return await handleStudentBlindPractice(request, env, url);
+      } catch (error) {
+        if (error.status) return reply({ error: error.code, message: error.message }, error.status);
+        console.error('Student blind practice unavailable', error?.message || '');
+        return reply({ error: 'blind_practice_unavailable', message: '变式盲测暂时无法打开，请稍后再试。' }, 503);
+      }
+    }
     const unified = await handleUnifiedAccountApi(request, env, url, { resolveAccessIdentity, getSessionAccount, readJsonBody, reply, sameOrigin });
     if (unified) return unified;
     if (url.pathname.startsWith('/api/') && !ENROLLMENT_PUBLIC_PATHS.has(url.pathname) && !GLOBAL_SEARCH_PATHS.has(url.pathname)) {

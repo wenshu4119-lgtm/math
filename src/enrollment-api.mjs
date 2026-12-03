@@ -4,6 +4,7 @@ import { DocxDocument, formatMathToDocxText } from '../docx-builder.mjs';
 import { JUNIOR_MATH_TEXTBOOK } from '../junior-math-textbook.mjs';
 import { DEFAULT_TRAFFIC_THRESHOLDS, findManualNodeById, getPublicCatalogPayload, SUBJECT_ORDER } from '../manual-catalog.mjs';
 import { QBANK_MOTHER_SQL, QBANK_USABLE_SQL } from '../qbank-library.mjs';
+import { handleQuickEnrollment, QUICK_ENROLLMENT_ACTIONS } from './enrollment-quick-assessment.mjs';
 import { deleteExamPhotos, readVisionFormData, recognizeExamPhotos, validateVisionImages } from './vision-ocr-api.mjs';
 import { archiveIndexStatement, canArchiveForStudent, prepareStudentFileArchive } from './student-file-archive.mjs';
 import { ENGLISH_WRITTEN_QUESTION_SQL } from './english-written-scope.mjs';
@@ -16,8 +17,11 @@ const TRIAL_HANDOUT = '/api/public/enrollment/trial-handout';
 const SHARE = '/api/public/enrollment/share';
 const CLAIM = '/api/v1/enrollment/claim-diagnosis';
 const ARCHIVE = '/api/v1/enrollment/diagnoses';
+const QUICK_PATHS = new Map(Object.keys(QUICK_ENROLLMENT_ACTIONS).map(action => ['/api/public/enrollment/' + action, action]));
+export const QUICK_ENROLLMENT_PUBLIC_PATHS = [...QUICK_PATHS.keys()];
 const METHODS = new Map([[DIAGNOSE, 'POST'], [CATALOG, 'GET'], [SAMPLE, 'GET'], [HANDOUT, 'GET'],
-  [TRIAL_HANDOUT, 'POST'], [SHARE, 'GET, POST'], [CLAIM, 'POST'], [ARCHIVE, 'GET']]);
+  [TRIAL_HANDOUT, 'POST'], [SHARE, 'GET, POST'], [CLAIM, 'POST'], [ARCHIVE, 'GET'],
+  ...QUICK_ENROLLMENT_PUBLIC_PATHS.map(path => [path, 'POST'])]);
 const STAGES = { junior: 'junior', senior: 'senior', art: 'senior' };
 const SHIPPED_CATALOG = getPublicCatalogPayload();
 const JUNIOR_MATH_VOLUMES = new Map(JUNIOR_MATH_TEXTBOOK.map(volume => [volume.volumeKey, volume.label]));
@@ -1069,6 +1073,9 @@ export async function handleEnrollmentRequest(request, env, { identity = null, p
     const origin = request.headers.get('Origin');
     if (request.method === 'POST' && origin && origin !== url.origin) fail(403, 'origin_not_allowed', '请从当前站点发起请求。');
     if (!env.DB) fail(503, 'd1_not_configured', '诊断数据暂不可用，请稍后再试。');
+    if (QUICK_PATHS.has(path)) return reply(await handleQuickEnrollment(QUICK_PATHS.get(path), request, env, url, {
+      scope: resolveScope, key: reportShareKey, readBody, sanitizeSvg: workbookSvg
+    }));
     if (path === CATALOG) return await serveCatalog(env.DB, url);
     if (path === SAMPLE) return reply(await sampleDiagnosis(env.DB, url), 200, { 'Cache-Control': 'public, max-age=60' });
     if (path === DIAGNOSE) {

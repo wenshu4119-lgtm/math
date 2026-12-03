@@ -180,6 +180,7 @@
 
   function showWechatDownloadGuide() {
     if (!isWechatBrowser()) return false;
+    if (window.MingshiWechatDownload?.block()) return true;
     if ($('wechatDownloadGuide')?.open) return true;
     const dialog = document.createElement('dialog');
     dialog.id = 'wechatDownloadGuide';
@@ -196,8 +197,7 @@
   }
 
   async function triggerBrowserDownload(downloadUrl, fileName = 'document.docx') {
-    if (!downloadUrl) return;
-    if (showWechatDownloadGuide()) return false;
+    if (!downloadUrl || showWechatDownloadGuide()) return false;
     const url = new URL(downloadUrl, window.location.origin);
     let objectUrl;
     if (url.origin === window.location.origin && url.pathname.startsWith('/api/v1/downloads/file/')) {
@@ -407,6 +407,7 @@
     if (guardGuestExport()) {
       return { ok: false, blocked: true, message: GUEST_EXPORT_LOCK_MSG };
     }
+    if (showWechatDownloadGuide()) return { ok: false, blocked: true };
     const uid = resolveCurrentUserId();
     const origText = triggerBtn ? triggerBtn.textContent : '';
     if (triggerBtn) {

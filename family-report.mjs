@@ -2,6 +2,7 @@ import { isNodeStrategicLockedGray, loadReportProgress } from './combat-upgrade-
 import { DocxDocument, sanitizeDocxFileName } from './docx-builder.mjs';
 import { getDynamicStudyPlan } from './dynamic-plan-store.mjs';
 import { getPublicCatalogPayload, SUBJECT_ORDER } from './manual-catalog.mjs';
+import { buildParentWeeklyGains } from './parent-weekly-gains.mjs';
 
 const DAY = 86400000;
 const REPORT_TITLE = '家长学情周报';
@@ -226,7 +227,10 @@ export async function loadFamilyReport(db, scope, now = Date.now()) {
     if (acknowledgement[kind]) recentConfirmations.unshift({ kind, ...acknowledgement[kind] });
     acknowledgement[kind] = signed;
   }
+  const weeklyGains = scope.parentAccountId ? await buildParentWeeklyGains(db, { userId, stage, progress: lights.progress,
+    subjects: overview.subjects, lanes, now, today: week.today }) : undefined;
   return { ...overview, adjustments, pendingReplan, completedLessons, acknowledgement, recentConfirmations, parentSignatureHistory, hasLearningData,
+    ...(weeklyGains ? { weeklyGains } : {}),
     weeklyClearedRedCount, targetProgress,
     tokens: { ...(hasLearningData ? { weekly: snapshots.weekly.id } : {}), ...(snapshots.replan ? { replan: snapshots.replan.id } : {}) },
     snapshots };

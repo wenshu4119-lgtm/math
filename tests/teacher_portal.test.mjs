@@ -17,6 +17,7 @@ function fixture() {
   sqlite.exec(load('../schema.sql'));
   sqlite.exec(load('../migrations/20261204_four_role_accounts.sql'));
   sqlite.exec(load('../migrations/20261208_teacher_classroom.sql'));
+  sqlite.exec(load('../migrations/20261221_teacher_lesson_closure.sql'));
   sqlite.exec(load('../migrations/20261208_teacher_classroom.sql'));
   sqlite.exec(load('../migrations/20261220_student_file_archives.sql'));
   sqlite.exec(load('../migrations/20261220_teacher_lesson_notice_reads.sql'));
@@ -168,6 +169,84 @@ test('Teacher confirmations grade exact two approved lesson IDs, are replay-safe
   sqlite.prepare('UPDATE rbac_student_links SET teacher_account_id=? WHERE student_id=?').run(otherTeacher.account.accountId,studentId);
   assert.equal((await call(route,{code:t.accessCode,body:{...body,submissionId:'submission-safe-3'}})).status,403);
   assert.equal((await call('/api/teacher/lesson/preview?studentId='+studentId+'&lessonId=lesson_1',{code:otherTeacher.accessCode})).status,200);
+});
+
+
+test('批量结课同步家长战报，并仅把黄灯放入次日巩固题队列', async () => {
+  const { sqlite, DB, create, call } = fixture();
+  const teacher = await create('teacher', 'closure_teacher');
+  const unrelatedTeacher = await create('teacher', 'closure_other');
+  const parent = await create('parent', 'closure_parent');
+  const unrelatedParent = await create('parent', 'closure_stranger');
+  const learner = await create('student', 'closure_learner', { userScene: 'senior_full', teacherAccountId: teacher.account.accountId,
+    parentAccountId: parent.account.accountId });
+  const studentId = learner.account.studentId;
+  const lessonId = 'lesson_closure';
+  const nodeIds = FULL_MANUAL_CATALOG.senior.math.flatNodes.slice(0, 3).map(node => node.nodeId);
+  seedLesson(sqlite, studentId, lessonId, []);
+  const data = { nodeIds, topics: nodeIds.map((nodeId, index) => ({ nodeId, scoreGain: 3 - index })) };
+  sqlite.prepare('UPDATE user_lesson_plans SET lesson_json=? WHERE lesson_id=?').run(JSON.stringify(data), lessonId);
+  const seedLight = sqlite.prepare("INSERT INTO student_manual_progress(progress_id,student_id,node_id,light_status) VALUES (?,?,?,'red')");
+  for (const nodeId of nodeIds) seedLight.run('red_' + nodeId, studentId, nodeId);
+  const contact = 'https://example.com/consultation';
+  sqlite.prepare('INSERT INTO student_advisor_contacts(student_id,attribution_tag,consultation_url) VALUES (?,?,?)')
+    .run(studentId, 'assignment-1', contact);
+  const query = new URLSearchParams({ studentId, lessonId });
+  const preview = await call('/api/teacher/lesson/preview?' + query, { code: teacher.accessCode });
+  assert.equal(preview.status, 200, await preview.clone().text());
+  const { closeLights: panel } = await preview.json();
+  assert.deepEqual(panel.nodes.map(node => node.nodeId), nodeIds);
+  const detail = await call('/api/teacher/student?' + new URLSearchParams({ studentId }), { code: teacher.accessCode });
+  assert.equal((await detail.json()).closeLights.lessonId, lessonId);
+
+  const comment = '核心模型已通，需强化独立演算';
+  const route = '/api/teacher/lesson/close-lights';
+  const body = { studentId, lessonId, sourceToken: panel.sourceToken, comment,
+    outcomes: nodeIds.map((nodeId, index) => ({ nodeId, nextLight: ['green', 'yellow', 'red'][index] })) };
+  assert.equal((await call(route, { code: unrelatedTeacher.accessCode, body })).status, 403);
+  assert.equal((await call(route, { code: learner.accessCode, body })).status, 403);
+  assert.equal((await call(route, { code: teacher.accessCode, body: { ...body, sourceToken: 'old' } })).status, 409);
+  const batch = DB.batch;
+  DB.batch = statements => {
+    sqlite.prepare("UPDATE student_manual_progress SET updated_at='2025-01-01T00:00:00.000Z' WHERE student_id=? AND node_id=?")
+      .run(studentId, nodeIds[0]);
+    return batch(statements);
+  };
+  assert.equal((await call(route, { code: teacher.accessCode, body })).status, 409);
+  DB.batch = batch;
+  assert.equal(sqlite.prepare('SELECT status FROM user_lesson_plans WHERE lesson_id=?').get(lessonId).status, 'pending');
+  assert.equal(sqlite.prepare('SELECT count(*) AS total FROM teacher_lesson_practice_queue').get().total, 0);
+  assert.equal(sqlite.prepare('SELECT count(*) AS total FROM teacher_lesson_closures').get().total, 0);
+  const updated = await (await call('/api/teacher/lesson/preview?' + query, { code: teacher.accessCode })).json();
+  body.sourceToken = updated.closeLights.sourceToken;
+  const response = await call(route, { code: teacher.accessCode, body });
+  assert.equal(response.status, 200, await response.clone().text());
+  const saved = (await response.json()).closeLights;
+  assert.equal((await (await call(route, { code: teacher.accessCode, body })).json()).closeLights.closureId, saved.closureId);
+  assert.equal(sqlite.prepare('SELECT count(*) AS total FROM teacher_lesson_closures').get().total, 1);
+  assert.equal(sqlite.prepare('SELECT status FROM user_lesson_plans WHERE lesson_id=?').get(lessonId).status, 'done');
+  const stored = sqlite.prepare('SELECT node_id,light_status FROM student_manual_progress WHERE student_id=?').all(studentId);
+  assert.deepEqual(Object.fromEntries(stored.map(item => [item.node_id, item.light_status])),
+    Object.fromEntries(body.outcomes.map(item => [item.nodeId, item.nextLight])));
+  const queue = sqlite.prepare('SELECT node_id,due_date,completed_at FROM teacher_lesson_practice_queue WHERE student_id=?').all(studentId);
+  assert.equal(queue.length, 1);
+  assert.equal(queue[0].node_id, nodeIds[1]);
+  assert.equal(queue[0].completed_at, null);
+  assert.equal(queue[0].due_date, new Date(Date.parse(saved.recordedAt) + 86400000).toLocaleDateString('sv-SE', { timeZone: 'Asia/Shanghai' }));
+
+  const reportUrl = '/api/parent/report?' + new URLSearchParams({ studentId });
+  assert.equal((await call(reportUrl, { code: unrelatedParent.accessCode })).status, 403);
+  const parentResult = await call(reportUrl, { code: parent.accessCode });
+  assert.equal(parentResult.status, 200, await parentResult.clone().text());
+  const { report } = await parentResult.json();
+  assert.equal(report.weeklyGains.latestComment.text, comment);
+  assert.equal(report.weeklyGains.greenCount, 1);
+  assert.equal(report.weeklyGains.yellowCount, 1);
+  assert.equal(report.weeklyGains.remainingRedCount, 1);
+  assert.equal(report.weeklyGains.clearedRedCount, 2);
+  assert.equal(report.weeklyGains.estimatedPoints, 4);
+  assert.match(report.weeklyGains.summary, /\+4 分/);
+  assert.equal(report.weeklyGains.advisor.url, contact);
 });
 
 test('Teacher demo grades locally without accessing role APIs', () => {

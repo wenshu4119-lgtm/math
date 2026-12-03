@@ -96,7 +96,10 @@
     }
     const scoped = rows.filter(item => item.subjectKey === ui.subject);
     const chapters = new Map(scoped.map(item => [item.chapterId, item.chapterTitle]));
-    const visible = scoped.filter(item => !ui.chapter || item.chapterId === ui.chapter);
+    const emergency = store().isExamEmergencyMode?.() === true;
+    const needsReview = row => ['red', 'yellow'].includes(store().getNodeLightInfo(row.nodeId).light);
+    const visible = scoped.filter(item => (!ui.chapter || item.chapterId === ui.chapter) && (!emergency || needsReview(item)));
+    const canBlind = window.StudentBlindPractice?.canUse(state);
     const knowledge = window.MingshiV2Components?.ArtFoundation;
     const deepTutor = window.MingshiV2Modules?.ModuleDeepTutor;
     const canAskDeepTutor = !state.scenePreview && deepTutor?.isStudent();
@@ -117,6 +120,7 @@
         </label><div class="scene-actions">${row.qbankTracked && !state.scenePreview ? `<button type="button" class="v2-btn v2-btn-sm" data-assessment-redo="${esc(row.qId)}">重做原题</button>` : ''}${knowledge?.canRead(state, row) ?
           `<button type="button" class="v2-btn v2-btn-sm" data-assessment-knowledge="${esc(row.qId)}">${knowledge.knowledgeLabel}</button>` : ''}${['full_time','weekend_burst'].includes(scene) && store().getNodeLightInfo(row.nodeId).light === 'red' ? `
           <button type="button" class="v2-btn v2-btn-sm" data-assessment-help="${esc(row.qId)}">呼叫老师讲解</button>` : ''}
+          ${canBlind && needsReview(row) ? `<button type="button" class="v2-btn v2-btn-sm" data-assessment-blind="${esc(row.qId)}">查看原题解析 / 变式盲测</button>` : ''}
           ${canAskDeepTutor ? `<button type="button" class="v2-btn v2-btn-sm" data-assessment-deeptutor="${esc(row.qId)}">🤖 问 DeepTutor 深度解答</button>` : ''}
         </div>
       </li>`).join('')}</ul>` : `<p>${ui.loading ? '正在读取已有错题记录…' : '该范围暂无待巩固错题。完成一次练习或试卷诊断后，错题将出现在这里。'}</p>
@@ -135,6 +139,13 @@
       } else if (input.checked) ui.selection.add(input.dataset.assessmentQ);
       else ui.selection.delete(input.dataset.assessmentQ);
       body.querySelector('[data-assemble-variants]').disabled = !ui.selection.size || ui.busy;
+    });
+    body.querySelectorAll('[data-assessment-blind]').forEach(button => button.onclick = () => {
+      const question = visible.find(item => item.qId === button.dataset.assessmentBlind);
+      if (!question) return;
+      window.StudentBlindPractice.launch({ nodeId: question.nodeId, title: question.nodeTitle }, button, {
+        sourceQuestionId: question.qId, restart: store().getNodeLightInfo(question.nodeId).light === 'red'
+      });
     });
     body.querySelectorAll('[data-assessment-help]').forEach(button => button.onclick = () => {
       const question = scoped.find(item => item.qId === button.dataset.assessmentHelp);

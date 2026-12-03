@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createHmac } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
@@ -10,7 +10,9 @@ const ROOT = 'https://mrxu.uk';
 const ISSUE = '/api/admin/parent-report-link';
 const SHARE = '/api/parent/shared-report';
 const ADMIN_CODE = 'test-admin-access-code-not-a-production-secret';
-const STUDENT_CODE = 'test-student-access-code-not-a-production-secret';
+const ADMIN_ACCOUNT = 'acct_' + 'd'.repeat(32);
+const ADMIN_COOKIE = 'mrxu_session=' + 'd'.repeat(64);
+const STUDENT_COOKIE = 'mrxu_session=' + 'a'.repeat(64);
 const SECRET = 'test-hmac-value-not-used-in-production-45451';
 const CHILD = 'stu_' + 'a'.repeat(32);
 const OTHER = 'stu_' + 'b'.repeat(32);
@@ -23,9 +25,13 @@ const bytes = new TextEncoder().encode('private lesson handout');
 function fixture(t) {
   const sql = new DatabaseSync(':memory:');
   t.after(() => sql.close());
-  for (const name of ['schema.sql', 'migrations/20261204_four_role_accounts.sql', 'migrations/20261220_student_file_archives.sql']) {
+  for (const name of ['schema.sql', 'migrations/20261204_four_role_accounts.sql', 'migrations/20261208_teacher_classroom.sql',
+    'migrations/20261220_student_file_archives.sql', 'migrations/20261221_teacher_lesson_closure.sql',
+    'migrations/20261222_student_blind_practice.sql']) {
     sql.exec(readFileSync(new URL('../' + name, import.meta.url), 'utf8'));
   }
+  // The legacy arts-light table is initialized by the Worker rather than schema.sql.
+  sql.exec('CREATE TABLE art_node_light_table (profile_id TEXT NOT NULL)');
   const DB = {
     prepare(statement) {
       const query = sql.prepare(statement);
@@ -47,7 +53,7 @@ function fixture(t) {
     async delete(key) { objects.delete(key); }
   };
   const env = { DB, DOWNLOADS_BUCKET, RBAC_STRICT_ACCOUNTS: 'true', ADMIN_ACCESS_CODE: ADMIN_CODE,
-    STUDENT_ACCESS_CODE: STUDENT_CODE, QBANK_PROOF_SECRET: SECRET, PARENT_REPORT_LINK_TTL_HOURS: '2' };
+    QBANK_PROOF_SECRET: SECRET, PARENT_REPORT_LINK_TTL_HOURS: '2' };
   const createProfile = sql.prepare("INSERT INTO student_profiles(student_id,display_alias,stage,grade_label,enrollment_category,province) VALUES (?,?,'junior','初中','graduation_sprint','湖北省')");
   const createUser = sql.prepare("INSERT INTO users(student_id,id,role,membership_status,grade_band) VALUES (?,?,'student','active','junior')");
   for (const [student, account, alias] of [[CHILD, CHILD_ACCOUNT, '本方孩子'], [OTHER, OTHER_ACCOUNT, '另一名孩子']]) {
@@ -55,6 +61,12 @@ function fixture(t) {
     createUser.run(student, account);
   }
   sql.prepare("INSERT INTO users(student_id,id,role) VALUES (?,?,'teacher')").run(TEACHER, TEACHER);
+  sql.prepare("INSERT INTO users(student_id,id,role) VALUES (?,?,'admin')").run(ADMIN_ACCOUNT, ADMIN_ACCOUNT);
+  const session = sql.prepare('INSERT INTO account_sessions(token_hash,account_id,expires_at) VALUES (?,?,?)');
+  for (const [cookie, account] of [[ADMIN_COOKIE, ADMIN_ACCOUNT], [STUDENT_COOKIE, CHILD_ACCOUNT]]) {
+    const digest = createHash('sha256').update('account-session:' + cookie.split('=')[1]).digest('hex');
+    session.run(digest, account, new Date(Date.now() + 3600000).toISOString());
+  }
   const addFeedback = sql.prepare("INSERT INTO teacher_lesson_feedback VALUES (?,?,?,'math',?,?)");
   addFeedback.run('feedback-one', TEACHER, CHILD_ACCOUNT, note, new Date().toISOString());
   addFeedback.run('feedback-two', TEACHER, OTHER_ACCOUNT, '另一名学员的私有课评', new Date().toISOString());
@@ -66,8 +78,8 @@ function fixture(t) {
         ...(cookie ? { Cookie: cookie } : {}) },
       ...(body ? { body: JSON.stringify(body) } : {}) }), env);
   }
-  const issue = (credential, studentId = CHILD, origin = ROOT) => call(ISSUE, {
-    method: 'POST', credential, body: { studentId }, origin
+  const issue = (cookie, studentId = CHILD, origin = ROOT) => call(ISSUE, {
+    method: 'POST', cookie, body: { studentId }, origin
   });
   return { env, sql, call, issue };
 }
@@ -82,11 +94,12 @@ test('管理员签发家长链接，免登查看报表课评和本人的讲义�
   const practice = await archive(CHILD, 'practice_paper', '自己的练习卷');
 
   assert.equal((await issue()).status, 401);
-  assert.equal((await issue(STUDENT_CODE)).status, 403);
-  assert.equal((await issue(ADMIN_CODE, 'missing')).status, 404);
-  assert.equal((await issue(ADMIN_CODE, CHILD, 'https://other.invalid')).status, 403);
+  assert.equal((await call(ISSUE, { method: 'POST', credential: ADMIN_CODE, body: { studentId: CHILD } })).status, 403);
+  assert.equal((await issue(STUDENT_COOKIE)).status, 403);
+  assert.equal((await issue(ADMIN_COOKIE, 'missing')).status, 404);
+  assert.equal((await issue(ADMIN_COOKIE, CHILD, 'https://other.invalid')).status, 403);
   const now = Date.now();
-  const issued = await issue(ADMIN_CODE);
+  const issued = await issue(ADMIN_COOKIE);
   assert.equal(issued.status, 200);
   assert.match(issued.headers.get('Cache-Control'), /\bno-store\b/);
   const { url, expiresAt } = await issued.json();
@@ -134,7 +147,7 @@ test('管理员签发家长链接，免登查看报表课评和本人的讲义�
 
 test('家长免密签名防篡改、过期和跨账号传参，不能签字或获得会话', async t => {
   const { sql, call, issue } = fixture(t);
-  const { url } = await (await issue(ADMIN_CODE)).json();
+  const { url } = await (await issue(ADMIN_COOKIE)).json();
   const token = new URL(url).searchParams.get('token');
   const [version, account, expiration, signature] = token.split('.');
   const modifiedTime = [version, account, Number(expiration) + 10, signature].join('.');
@@ -157,6 +170,6 @@ test('家长免密签名防篡改、过期和跨账号传参，不能签字或�
 
   sql.prepare("UPDATE users SET status='disabled' WHERE id=?").run(CHILD_ACCOUNT);
   assert.equal((await call(SHARE, { token })).status, 401);
-  assert.equal((await issue(ADMIN_CODE)).status, 404);
+  assert.equal((await issue(ADMIN_COOKIE)).status, 404);
 });
 

@@ -685,7 +685,7 @@
     return question.isObjective ?? (choiceList(question).length > 0 || /填空|判断|单选|多选|客观/.test(question.questionType || ''));
   }
 
-  function answerMarkup(view, question, index, variantCheck = false) {
+  function answerMarkup(view, question, index) {
     const choices = choiceList(question);
     const multi = /多选|多项|不定项/.test(question.questionType || '') || choiceKey(question.answer).length > 1;
     return `<fieldset class="qb-attempt" data-qb-attempt="${index}" tabindex="-1"><legend>第 ${index + 1} 题</legend>
@@ -701,7 +701,7 @@
         <div class="qb-actions">${button('撤销', 'undo')}${button('清空', 'erase')}${button('核验手写', 'verify', { primary: true })}</div>
         <p role="status" data-qb-writing-status></p>
       </details>` : ''}
-      ${variantCheck ? '' : !objective(question) && view.member ? `<details class="qb-self-check drill-solution" data-drill-explanation><summary>对照答案自评</summary>
+      ${!objective(question) && view.member ? `<details class="qb-self-check drill-solution" data-drill-explanation><summary>对照答案自评</summary>
         ${question.answer !== undefined ? analysisMarkup(question) : '<div data-qb-deep-body></div>'}
         <label><input type="radio" name="self${index}" value="right"> 做对</label>
         <label><input type="radio" name="self${index}" value="wrong"> 做错</label>
@@ -837,11 +837,9 @@
     }
     questions.forEach(question => journey.seen.add(question.qId));
     let submissionId = crypto.randomUUID();
-    const variantCheck = journey.variantCheck === true;
-    const { body, dialog, cleanups } = openDialog(view, variantCheck ? '变式锁绿灯' : questions.length === 1 ? '单题练习' : `在线题组 · ${questions.length} 题`, `
+    const { body, dialog, cleanups } = openDialog(view, questions.length === 1 ? '单题练习' : `在线题组 · ${questions.length} 题`, `
       <form data-qb-submission>
-        ${variantCheck ? '<p>同一考点两道变式都通过，灯盘转为绿灯。</p>' : ''}
-        ${questions.map((question, index) => answerMarkup(view, question, index, variantCheck)).join('')}
+        ${questions.map((question, index) => answerMarkup(view, question, index)).join('')}
         <p class="qb-message" role="status" data-qb-feedback></p>
         <button type="submit" class="v2-btn v2-btn-primary">提交并查看解析</button>
       </form>`);
@@ -863,9 +861,8 @@
     const answerFor = (values, question, index) => ({ questionId: question.qId,
       answer: values.getAll(`q${index}`).join('').trim(), handwritingProof: proofs.get(question.qId),
       selfCheck: values.get(`self${index}`) || undefined });
-    const ready = (answer, question) => Boolean(answer.handwritingProof || (objective(question) ? answer.answer : !variantCheck && answer.selfCheck));
-    const submitBody = (id, answers) => ({ submissionId: id, mode: 'online', answers, stage: view.stage, subjectKey: view.subjectKey,
-      ...(variantCheck ? { variantCheck: true } : {}) });
+    const ready = (answer, question) => Boolean(answer.handwritingProof || (objective(question) ? answer.answer : answer.selfCheck));
+    const submitBody = (id, answers) => ({ submissionId: id, mode: 'online', answers, stage: view.stage, subjectKey: view.subjectKey });
     const record = (payload, previousLights) => {
       for (const result of payload.questionResults || []) {
         const nodeId = result.nodeId;
@@ -878,21 +875,20 @@
       const id = question.manualNodeId || question.nodeId;
       return [id, view.stats?.nodeStats?.[id]?.light || store().getNodeLightInfo?.(id)?.light];
     }));
-    const showResults = (variantPassed = false) => {
+    const showResults = () => {
       if (!dialog.open) return;
       cleanups.splice(0).forEach(cleanup => cleanup());
-      const nextAction = variantCheck ? `<p role="status">${variantPassed ? '两道变式已通过，绿灯已更新。' : '变式尚未全部通过，请巩固后再验收。'}</p>`
-        : '<div class="qb-actions"><button type="button" class="v2-btn" data-qb-next-related>下一道同源母题</button></div><p role="status" data-qb-next-status></p>';
-      body.innerHTML = `${nextAction}${resultsMarkup(questions, [...graded.values()], true)}`;
+      body.innerHTML = `${resultsMarkup(questions, [...graded.values()], true)}
+        <div class="qb-actions"><button type="button" class="v2-btn" data-qb-next-related>下一道同源母题</button></div><p role="status" data-qb-next-status></p>`;
       const status = body.querySelector('[data-qb-next-status]');
       const next = card => {
         void nextRelatedPractice(view, questions[Number(card.dataset.qbResult)], journey, dialog, status);
         return true;
       };
       const resultCards = [...body.querySelectorAll('[data-qb-result]')];
-      body.querySelector('[data-qb-next-related]')?.addEventListener('click', () => next(resultCards.at(-1)));
+      body.querySelector('[data-qb-next-related]').addEventListener('click', () => next(resultCards.at(-1)));
       body.querySelectorAll('[data-qb-result]').forEach(card => mountDeepDetails(view, card, questions[Number(card.dataset.qbResult)]));
-      shortcuts?.mount(body, { cards: '[data-qb-result]', explain: togglePracticeExplanation, ...(variantCheck ? {} : { next }) });
+      shortcuts?.mount(body, { cards: '[data-qb-result]', explain: togglePracticeExplanation, next });
       body.querySelector('[data-qb-result]')?.focus();
       app()?.renderMath?.(body);
     };
@@ -937,7 +933,7 @@
     }
 
     shortcuts?.mount(body, { cards: '[data-qb-attempt]', explain: togglePracticeExplanation,
-      submit(card) { if (variantCheck) form.requestSubmit(); else void gradeCard(card); return true; } });
+      submit(card) { void gradeCard(card); return true; } });
     cards[0]?.focus({ preventScroll: true });
 
     form.addEventListener('submit', async event => {
@@ -946,7 +942,7 @@
       const values = new FormData(form);
       const answers = questions.flatMap((question, index) => graded.has(question.qId) ? [] : [{ question, answer: answerFor(values, question, index) }]);
       if (!pendingSubmission && answers.some(({ answer, question }) => !ready(answer, question))) {
-        feedback.textContent = variantCheck ? '请完成两道变式的作答或手写核验。' : '请完成每道题的作答或手写核验。主观题也可对照答案自评。';
+        feedback.textContent = '请完成每道题的作答或手写核验。主观题也可对照答案自评。';
         return;
       }
       const submit = form.querySelector('button[type=submit]');
@@ -959,7 +955,7 @@
         const previousLights = lightsBefore();
         const payload = await post('submit', pendingSubmission);
         record(payload, previousLights);
-        showResults(payload.variantCheckPassed);
+        showResults();
       } catch (error) {
         if (error.status >= 400 && error.status < 500 && error.status !== 409) {
           pendingSubmission = null;
@@ -1316,21 +1312,6 @@
     if (view.root?.isConnected) applyLinkedScope(view, event.detail);
   });
 
-  async function openVariantCheck({ stage, subjectKey, nodeId }, onReady) {
-    const view = getView(store().getState());
-    if (!view.member || !nodeId || !subjectKey) throw new Error('请登录学员账号后进行变式验收。');
-    const scope = { stage, subjectKey, nodeId, filter: 'variant', limit: 30 };
-    const data = await request(query('questions', scope));
-    if (app()?.getSession?.()?.studentId !== view.owner) return;
-    if (data.membershipLocked || data.previewOnly) throw new Error(data.membershipMessage || '请在已授权的学科内进行变式验收。');
-    const pair = (data.items || []).filter(row => (row.manualNodeId || row.nodeId) === nodeId &&
-      (row.isVariant || row.variantOfId)).slice(0, 2);
-    if (pair.length !== 2) throw new Error('该考点暂未收录两道可用变式题。');
-    onReady?.();
-    await openPractice({ ...view, stage, subjectKey, membershipLocked: false, root: null }, pair,
-      { seen: new Set(), loading: false, variantCheck: true });
-  }
-
   function openScope({ stage, subjectKey, questionIds, chapterId = '', nodeId = '', preferVariants = false, motherOnly = false, scopeLabel = '' } = {}) {
     const state = store().getState();
     const view = getView(state);
@@ -1387,6 +1368,6 @@
   }
 
   window.MingshiV2Modules = window.MingshiV2Modules || {};
-  window.MingshiV2Modules.ModuleQbank = { render, openScope, openVariantCheck, jumpToNode, openLinkedDetail, restoreLocation,
+  window.MingshiV2Modules.ModuleQbank = { render, openScope, jumpToNode, openLinkedDetail, restoreLocation,
     renderSharedAnalysis(root, question) { root.innerHTML = analysisMarkup(question); app()?.renderMath?.(root); } };
 })();

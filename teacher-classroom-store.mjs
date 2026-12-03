@@ -25,8 +25,25 @@ async function classroomRows(db, studentId, lessonId) {
 }
 
 export async function getTeacherClassroomLights(db, studentId) {
-  return (await classroomRows(db, studentId)).map(({ nodeId, nextLight, accuracy, stage, subjectKey, recordedAt }) =>
-    ({ nodeId, nextLight, accuracy, stage, subjectKey, recordedAt }));
+  const [graded, closures] = await Promise.all([
+    classroomRows(db, studentId),
+    db.prepare(`SELECT c.stage,c.subject_key,c.recorded_at,j.value AS result
+      FROM teacher_lesson_closures c,json_each(c.outcomes_json) j
+      WHERE c.student_id=? ORDER BY c.recorded_at DESC,c.rowid DESC`).bind(studentId).all().catch(error => {
+      if (String(error.message).includes('no such table: teacher_lesson_closures')) return { results: [] };
+      throw error;
+    })
+  ]);
+  const latest = new Map(graded.map(row => [row.nodeId, row]));
+  for (const row of closures.results || []) {
+    const outcome = parseResult(row.result);
+    const previous = latest.get(outcome?.nodeId);
+    if (outcome?.nodeId && (!previous || row.recorded_at > previous.recordedAt)) {
+      latest.set(outcome.nodeId, { ...outcome, stage: row.stage, subjectKey: row.subject_key, recordedAt: row.recorded_at });
+    }
+  }
+  return [...latest.values()].map(({ nodeId, nextLight, accuracy, beforeLight, stage, subjectKey, recordedAt }) =>
+    ({ nodeId, nextLight, accuracy, beforeLight, stage, subjectKey, recordedAt }));
 }
 
 export async function getTeacherLessonOutcomes(db, studentId, lessonId) {

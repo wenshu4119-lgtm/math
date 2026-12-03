@@ -49,7 +49,6 @@ export async function serveEnrollmentPage(request, env, url = new URL(request.ur
   const body = (await template.text())
     .replace('data-enrollment-track="junior"', `data-enrollment-track="${track}"${view}`)
     .replace(/<title>[^<]*<\/title>/, `<title>${attribute(title)}</title>`)
-    .replace('track=junior#/guest_landing/quick-test', `track=${track}#/guest_landing/quick-test`)
     .replace(/(<meta name="description" content=")[^"]*(">)/, `$1${attribute(profile.description)}$2`)
     .replace('<!-- enrollment-share -->', `${shareTags}\n  <link rel="canonical" href="${canonical}">`)
     .replace(/(data-track-label>)[^<]*/, `$1当前：${attribute(profile.label)}`)

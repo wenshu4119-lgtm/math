@@ -402,6 +402,36 @@ details > summary { cursor: pointer; }
   .enrollment-steps, .hero-preview, .track-scope, .track-note, .art-score, #hero-title, .hero-actions > a, #catalog, #question-bank) { display: none; }
 [data-enrollment-view="diagnosis"] .hero { display: block; margin-top: 1rem; padding-block: 0; }
 [data-enrollment-view="diagnosis"] .paper-diagnosis-heading { display: block; font-size: clamp(1.35rem, 4vw, 1.85rem); }
+.quick-assessment-dialog { width: min(41rem, calc(100% - 1.5rem)); }
+.quick-assessment-header { display: flex; align-items: start; justify-content: space-between; gap: .65rem; margin-bottom: 1rem; }
+.quick-assessment-header h2 { font-size: clamp(1.15rem, 4vw, 1.45rem); line-height: 1.35; }
+.quick-assessment-selects { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .7rem; margin: .85rem 0; }
+.quick-assessment-selects label { display: grid; gap: .25rem; font-weight: 700; }
+.quick-assessment-dialog input:not([type="checkbox"], [type="radio"]), .quick-assessment-dialog select {
+  width: 100%; min-height: 2.75rem; padding: .45rem .65rem; border: 1px solid #8ba3be; border-radius: .55rem; color: var(--ink); background: #fff;
+}
+.quick-assessment-progress { color: #174b88; font-weight: 750; }
+.quick-assessment-stem { margin: .55rem 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.quick-assessment-field, .quick-assessment-book fieldset { border: 0; margin: 0; padding: 0; min-inline-size: 0; }
+.quick-assessment-field legend, .quick-assessment-book legend { font-weight: 750; margin-bottom: .3rem; }
+.quick-assessment-option {
+  display: flex; align-items: baseline; gap: .65rem; margin: .35rem 0; padding: .5rem .7rem;
+  border: 1px solid #b9cce0; border-radius: .55rem; cursor: pointer; overflow-wrap: anywhere;
+}
+.quick-assessment-option:has(input:checked) { border-color: #1d58a7; background: #e9f4ff; }
+.quick-assessment-dialog input:is([type="checkbox"], [type="radio"]) { accent-color: #1c58ac; flex-shrink: 0; }
+.quick-assessment-unsure, .quick-assessment-consent { display: flex; align-items: baseline; gap: .45rem; margin: .7rem 0; }
+.quick-assessment-actions { margin: .9rem 0; }
+.quick-assessment-estimate { margin: .3rem 0 .65rem; font-weight: 750; }
+.quick-assessment-lights { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .55rem; }
+.quick-assessment-light { background: #edf1f5; color: #344559; border-radius: .65rem; padding: .55rem .65rem; overflow-wrap: anywhere; }
+.quick-assessment-light ul { padding-inline-start: 1.1rem; margin-top: .25rem; }
+.quick-assessment-light[data-quick-light="green"] { color: #135f3b; background: #e1f4e8; }
+.quick-assessment-light[data-quick-light="yellow"] { color: #734600; background: #fff1cc; }
+.quick-assessment-light[data-quick-light="red"] { color: #8b2525; background: #fce5e5; }
+.quick-assessment-preview, .quick-assessment-book { margin-top: .85rem; padding: .8rem; border-radius: .65rem; background: #f2f7fb; }
+.quick-assessment-preview img, .quick-assessment-diagram { display: block; max-width: 100%; max-height: 65vh; object-fit: contain; margin: .55rem auto; }
+
 @media (prefers-reduced-motion: reduce) {
   .upload-progress-track > span { transition: none; }
 }

@@ -353,6 +353,7 @@
   }
 
   function downloadClientWordHtml({ title, subtitle = '', sections = [], fileName = '学习讲义.doc' }) {
+    if (window.MingshiWechatDownload?.block()) return { ok: false, blocked: true, downloadGuided: true };
     const secHtml = sections.map(sec => {
       const items = Array.isArray(sec.items) ? sec.items : [];
       const bodyText = sec.body ? `<p>${escapeHtml(sec.body)}</p>` : '';
@@ -505,6 +506,7 @@
   }
 
   async function downloadBinaryFile(url, { method = 'GET', body = null, fileName = '学习讲义.docx', feature = '下载 Word 讲义' } = {}) {
+    if (/\.(?:docx?|pdf)$/i.test(fileName) && window.MingshiWechatDownload?.block()) return { ok: false, blocked: true, downloadGuided: true };
     const res = await fetch(url, {
       method,
       headers: buildHeaders(),

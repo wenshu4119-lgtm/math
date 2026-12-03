@@ -7,6 +7,7 @@ import {
   resolveAccountSession, revokeAccountSession, revokeActivationCode, SESSION_AGE_SECONDS, writeTeacherAssignment, writeUnifiedAccount
 } from '../rbac-account-store.mjs';
 import { getEnrollmentClaimProof } from './enrollment-api.mjs';
+import { listQuickEnrollmentBookings } from './enrollment-quick-assessment.mjs';
 import { isDeepTutorStaffRead } from './deeptutor-qa-api.mjs';
 import { isContentFeedbackPath } from './content-feedback.mjs';
 import { appendDirectStudentGrant, directGrantStudent, enrollUnifiedStudent, listDirectStudents } from '../unified-account-store.mjs';
@@ -189,6 +190,9 @@ async function handleAdmin(request, env, url, services) {
   if (request.method === 'GET') {
     if (path === '/api/admin/enrollment') return reply(await enrollmentSummary(env.DB));
     if (path === '/api/admin/enrollment-funnel') return reply(await enrollmentFunnelSummary(env.DB), 200, { 'Cache-Control': 'private, no-store' });
+    if (path === '/api/admin/enrollment/quick-bookings') {
+      return reply({ ok: true, bookings: await listQuickEnrollmentBookings(env.DB) }, 200, { 'Cache-Control': 'private, no-store' });
+    }
     const query = ADMIN_READ.get(path);
     if (query) return reply(await query(env.DB, identity, Object.fromEntries(url.searchParams)));
   }

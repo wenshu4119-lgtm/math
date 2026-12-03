@@ -147,7 +147,7 @@ export async function handleParentShare(request, env, url, { resolveAccessIdenti
       if (!sameOrigin(request, url)) return respond({ error: 'origin_not_allowed' }, 403);
       const admin = await resolveAccessIdentity(request, env, url);
       if (!admin) return respond({ error: 'login_required' }, 401);
-      if (admin.role !== 'admin') return respond({ error: 'admin_required' }, 403);
+      if (!admin.sessionAccount || admin.role !== 'admin') return respond({ error: 'admin_required' }, 403);
       const body = await readJsonBody(request, 4096);
       return respond(await issueLink(env, url, body?.studentId, now));
     }

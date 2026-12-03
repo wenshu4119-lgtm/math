@@ -157,9 +157,9 @@
       const rows = await api().fetchNodeQuestions(state.stage, node.subjectKey, node.nodeId, node.title, 8);
       const usable = rows.filter(q => q.stem && q.answer && q.answer !== '略'
         && (!q.options.length || choiceAnswer(q)) && (state.scenePreview || !q.isFallback));
+      if (usable.length < 2) return taskFeedback('题库暂未收录该考点的两道完整变式题。');
       const variants = usable.filter(q => q.isVariant || q.variantOfId);
-      const pool = state.scenePreview && variants.length < 2 ? usable : variants;
-      if (pool.length < 2) return taskFeedback('题库暂未收录该考点的两道完整变式题。');
+      const pool = variants.length >= 2 ? variants : usable;
       const cursor = ui.variantCursor.get(node.nodeId) || 0;
       const questions = [pool[cursor % pool.length], pool[(cursor + 1) % pool.length]];
       ui.variantCursor.set(node.nodeId, cursor + 2);
