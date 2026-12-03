@@ -9,7 +9,6 @@ import { deleteExamPhotos, readVisionFormData, recognizeExamPhotos, validateVisi
 import { archiveIndexStatement, canArchiveForStudent, prepareStudentFileArchive } from './student-file-archive.mjs';
 import { ENGLISH_WRITTEN_QUESTION_SQL } from './english-written-scope.mjs';
 
-import { ENGLISH_WRITTEN_QUESTION_SQL } from './english-written-scope.mjs';
 
 const DIAGNOSE = '/api/public/enrollment/diagnose';
 const CATALOG = '/api/public/enrollment/catalog';
