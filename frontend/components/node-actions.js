@@ -7,7 +7,7 @@
   const hoverPointer = window.matchMedia('(any-hover: hover) and (any-pointer: fine)');
   const labels = {
     details: '查看详情', practice: '立即练习', add: '加入今日任务',
-    'view-handout': '查看九维讲义', handout: '下载讲义', teacher: '呼叫老师讲解',
+    'view-handout': '查看学习讲义', handout: '下载讲义', teacher: '呼叫老师讲解',
     'update-teacher': '更新求助标签'
   };
   let active;

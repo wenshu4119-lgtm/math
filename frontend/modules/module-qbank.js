@@ -78,7 +78,7 @@
     if (subject && (!store().getSubjectsForStage(stage).some(item => item.key === subject) || view.allowed && !view.allowed.includes(subject))) return false;
     if (stage !== view.stage || subject && subject !== view.subjectKey || (node || '') !== (view.nodeId || view.chapterId)) {
       Object.assign(view, { stage, subjectKey: subject || view.subjectKey, volumeId: '', chapterId: '', nodeId: node || '',
-        offset: 0, planQuestionIds: [], scopeLabel: '', filter: 'all' });
+        offset: 0, planQuestionIds: [], scopeLabel: '', lessonHref: '', filter: 'all' });
       view.selected.clear();
       void loadScope(view);
     }
@@ -259,6 +259,7 @@
       </div></div>
       <div data-qb-stats></div>
       ${view.planQuestionIds?.length || view.scopeLabel ? `<div class="qb-actions qb-message"><strong>${esc(view.scopeLabel || '定量计划题组')}${view.pending ? '' : ` · ${view.total} 道`}</strong>
+        ${view.lessonHref && view.planQuestionIds?.length ? `<a class="v2-btn v2-btn-sm" href="${esc(view.lessonHref)}">返回本节教材帮</a>` : ''}
         ${button(view.knowledgeBridge ? '返回本学段题库' : '查看完整题库', 'clear-plan')}</div>` : ''}
       ${view.membershipMessage ? `<p class="qb-hint" role="status">${esc(view.membershipMessage)}</p>` : !view.member ? '<p class="qb-hint">可浏览目录和题干。查看解析、作答与导出需解锁学习权益。</p>' : ''}
       <div class="qb-browser wyj-card">
@@ -640,6 +641,68 @@
     </div>`;
   }
 
+  function knowledgeSourceHref(source, modelId) {
+    const { stage, subjectKey, bookId, chapterId, sectionId } = source;
+    const query = new URLSearchParams({
+      band: stage === 'art_culture' ? 'art' : stage, sub: subjectKey, bookId, chapterId, sectionId
+    });
+    if (modelId) query.set('modelId', modelId);
+    return '/knowledge?' + query;
+  }
+
+  function knowledgeSourceDiagram(source) {
+    return source.svgDiagram ? `<figure class="qb-knowledge-diagram"><img alt="${esc(source.diagramAlt || source.title)}"
+      src="data:image/svg+xml,${encodeURIComponent(source.svgDiagram)}"></figure>` : '';
+  }
+
+  function knowledgeModelMarkup(source, model) {
+    return `<section class="qb-knowledge-model"><h5>${esc(model.title)}</h5>${knowledgeSourceDiagram(model)}
+      ${model.triggers?.length ? `<p><strong>识别特征</strong> ${model.triggers.map(esc).join(' · ')}</p>` : ''}
+      <p><strong>核心结论</strong> ${esc(model.conclusion)}</p>
+      ${model.method?.length ? `<p><strong>破题方法</strong></p><ol>${model.method.map(step =>
+        `<li><strong>${esc(step.title)}</strong> ${esc(step.body)}</li>`).join('')}</ol>` : ''}
+      ${window.MingshiV2Modules.ModuleKnowledge?.authoredPracticeMarkup?.(model.authoredPractice) || ''}
+      <a class="v2-btn v2-btn-sm" href="${esc(knowledgeSourceHref(source, model.id))}">查看本节应用模型</a></section>`;
+  }
+
+  function mountKnowledgeSource(body, view, question) {
+    const details = body.querySelector('[data-qb-knowledge-source]');
+    if (!details) return;
+    const output = details.querySelector('[data-qb-knowledge-output]');
+    let state = '';
+    details.addEventListener('toggle', async () => {
+      if (!details.open || state) return;
+      state = 'loading';
+      output.textContent = '正在查找教材帮讲解…';
+      try {
+        const params = new URLSearchParams({ qId: question.qId, stage: view.stage, subject: question.subjectKey || view.subjectKey });
+        const data = await api().requestJson('/api/v1/knowledge/question-source?' + params, { upgradeOnLocked: false });
+        if (!details.isConnected) return;
+        const sources = (data.sources || []).filter(source => source?.sectionId && source.bookId && source.chapterId && source.stage && source.subjectKey);
+        if (!sources.length) {
+          output.textContent = '这道题暂无已核对的教材帮定位。';
+        } else {
+          output.innerHTML = sources.map(source => `<article class="qb-knowledge-match">
+            <h4>${esc(source.title)}</h4>
+            <p class="qb-knowledge-location">${[source.edition, source.bookTitle, source.chapterTitle, source.sectionTitle].filter(Boolean).map(esc).join(' / ')}</p>
+            <p>${esc(source.excerpt)}</p>${source.formula ? `<p class="qb-knowledge-formula">${esc(source.formula)}</p>` : ''}
+            ${knowledgeSourceDiagram(source)}
+            ${source.pitfalls?.length ? `<table class="qb-knowledge-traps"><caption>易错对比</caption><thead><tr>
+              <th scope="col">常见误解</th><th scope="col">正确判断</th></tr></thead><tbody>${source.pitfalls.map(row =>
+                `<tr><td>${esc(row.trap)}</td><td>${esc(row.correct)}</td></tr>`).join('')}</tbody></table>` : ''}
+            ${(source.models || []).filter(model => model?.id).map(model => knowledgeModelMarkup(source, model)).join('')}
+            <a class="v2-btn v2-btn-sm" href="${esc(knowledgeSourceHref(source))}">查看本节完整讲解</a>
+          </article>`).join('');
+          app()?.renderMath?.(output);
+        }
+        state = 'loaded';
+      } catch (error) {
+        if (details.isConnected) output.textContent = error.message || '教材帮定位暂时无法读取。';
+        state = '';
+      }
+    });
+  }
+
   async function openDetails(view, question, linked) {
     const title = question.manualNodeTitle || question.nodeTitle || '题目详情';
     const { body, dialog } = openDialog(view, title, '<p role="status">正在读取题目详情…</p>', { drawer: true });
@@ -658,13 +721,15 @@
       const allowed = canPractice(view) && !rich.membershipLocked;
       body.innerHTML = `${stemMarkup(rich)}
         ${list.length ? `<ul class="qb-option-list">${list.map(option => `<li>${esc(option.label)}</li>`).join('')}</ul>` : ''}
-        ${allowed ? analysisMarkup(rich) : ''}
+        ${allowed ? `${analysisMarkup(rich)}<details class="qb-knowledge-source" data-qb-knowledge-source>
+          <summary>调用教材帮知识溯源</summary><div data-qb-knowledge-output aria-live="polite"></div></details>` : ''}
         <div class="qb-actions">${allowed ? button('在线练习', 'start', { primary: true })
           : `${button('查看解析', 'locked-analysis')}${button('在线作答', 'locked-practice', { primary: true })}${button('导出练习卷', 'locked-export')}`}</div>`;
       bind(body, 'locked-analysis', () => openLocked('查看题目解析', view, rich));
       bind(body, 'locked-practice', () => openLocked('在线作答', view, rich));
       bind(body, 'locked-export', () => openLocked('导出练习卷', view, rich));
       bind(body, 'start', () => openPractice(view, [rich]));
+      if (allowed) mountKnowledgeSource(body, view, rich);
       const target = targetFor(rich);
       links?.bindDetail(dialog, target, heading, { sync });
       const feedback = document.createElement('div');
@@ -1312,7 +1377,7 @@
     if (view.root?.isConnected) applyLinkedScope(view, event.detail);
   });
 
-  function openScope({ stage, subjectKey, questionIds, chapterId = '', nodeId = '', preferVariants = false, motherOnly = false, scopeLabel = '' } = {}) {
+  function openScope({ stage, subjectKey, questionIds, chapterId = '', nodeId = '', preferVariants = false, motherOnly = false, scopeLabel = '', lessonHref = '' } = {}) {
     const state = store().getState();
     const view = getView(state);
     if (!view.member || !subjectKey) return false;
@@ -1328,6 +1393,7 @@
     view.nodeId = nodeId;
     view.planQuestionIds = Array.isArray(questionIds) ? [...new Set(questionIds.filter(Boolean))].slice(0, 120) : [];
     view.scopeLabel = scopeLabel;
+    view.lessonHref = typeof lessonHref === 'string' && lessonHref.startsWith('/knowledge?') ? lessonHref : '';
     view.filter = motherOnly ? 'mother' : preferVariants ? 'variant' : 'all';
     view.offset = 0;
     view.limit = pageSize;

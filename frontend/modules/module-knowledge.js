@@ -10,11 +10,13 @@
   const categories = ['核心概念', '二级结论', '答题模板', '易错雷区', '图解模型'];
   const handbookCategories = ['二级结论', '答题模板'];
   const stageNames = { senior: '高中', junior: '初中' };
+  const pendingPublication = '2027春季新版待出版（同步跟进中）';
+  const reviewNotice = '《教材帮》五维精讲正在按学科分批编审上线';
   const svgNamespace = 'http://www.w3.org/2000/svg';
   const svgTags = new Set('svg title desc g defs marker clipPath linearGradient radialGradient stop path line polyline polygon rect circle ellipse text tspan'.split(' '));
   const svgAttributes = new Set('viewBox preserveAspectRatio role aria-label aria-hidden x y x1 x2 y1 y2 cx cy r rx ry d points width height class id transform fill fill-opacity fill-rule stroke stroke-width stroke-linecap stroke-linejoin stroke-dasharray stroke-opacity font-family font-size font-weight dominant-baseline text-anchor dx dy opacity marker-start marker-mid marker-end markerWidth markerHeight markerUnits refX refY orient clip-path clip-rule offset stop-color stop-opacity gradientUnits gradientTransform'.split(' '));
 
-  const filters = { stage: 'senior', subject: '', bookId: '', chapterId: '', nodeId: '', category: '', q: '', state: '', mode: 'chapter' };
+  const filters = { stage: 'senior', subject: '', bookId: '', chapterId: '', sectionId: '', modelId: '', nodeId: '', category: '', q: '', state: '', mode: 'chapter' };
   let mounted;
   let resumeCard = '';
 
@@ -28,8 +30,8 @@
   }
 
   function button(label, action, options = {}) {
-    const { primary, disabled, pressed, value } = options;
-    return `<button type="button" class="kb-button${primary ? ' kb-primary' : ''}" data-kb-action="${action}"${value != null ? ` data-kb-value="${escape(value)}"` : ''}${disabled ? ' disabled' : ''}${pressed != null ? ` aria-pressed="${pressed}"` : ''}>${escape(label)}</button>`;
+    const { primary, disabled, pressed, value, modelId } = options;
+    return `<button type="button" class="kb-button${primary ? ' kb-primary' : ''}" data-kb-action="${action}"${value != null ? ` data-kb-value="${escape(value)}"` : ''}${modelId ? ` data-kb-model="${escape(modelId)}"` : ''}${disabled ? ' disabled' : ''}${pressed != null ? ` aria-pressed="${pressed}"` : ''}>${escape(label)}</button>`;
   }
 
   function select(label, name, options, disabled = false) {
@@ -42,22 +44,50 @@
     const stage = stages.find(row => row.key === filters.stage);
     const subjects = stage?.subjects || [];
     const subject = subjects.find(row => row.key === filters.subject);
-    const books = subject?.books || [];
-    const book = books.find(row => row.id === filters.bookId);
+    const legacyBooks = subject?.books || [];
+    const shelf = subject?.textbookBooks || legacyBooks;
+    const book = shelf.find(row => row.id === filters.bookId) || legacyBooks.find(row => row.id === filters.bookId);
+    const books = book && !shelf.includes(book) ? [...shelf, book] : shelf;
     const chapters = book?.chapters || [...new Map(books.flatMap(row => row.chapters || []).map(row => [row.id, row])).values()];
-    return { stages, subjects, subject, books, book, chapters };
+    const chapter = chapters.find(row => row.id === filters.chapterId);
+    const sections = chapter?.sections || [];
+    const section = sections.find(row => row.id === filters.sectionId);
+    return { stages, subjects, subject, books, book, chapters, chapter, sections, section };
+  }
+
+  function pendingSpringBook(book) {
+    return book?.publicationStatus === 'pending_2027_spring';
+  }
+
+  function publicationBadge() {
+    return '<span class="kb-publication-badge">' + pendingPublication + '</span>';
+  }
+
+  function textbookTitle(book) {
+    return [book.edition, book.title].filter(Boolean).join(' · ');
+  }
+
+  function textbookScopeFromLocation() {
+    const params = new URLSearchParams(location.search);
+    const id = key => {
+      const value = params.get(key) || '';
+      return /^[A-Za-z0-9_:-]{1,128}$/.test(value) ? value : '';
+    };
+    return { bookId: id('bookId'), chapterId: id('chapterId'), sectionId: id('sectionId'), modelId: id('modelId') };
   }
 
   function syncFilters() {
     if (location.pathname !== '/knowledge') return;
     const links = window.CommandPalette;
     const band = filters.stage === 'senior' && links?.readState().band === 'art' ? 'art' : filters.stage;
-    links?.writeState({ band, sub: filters.subject, node: filters.nodeId || filters.chapterId });
+    const { bookId, chapterId, sectionId, modelId } = filters;
+    links?.writeState({ band, sub: filters.subject, node: filters.nodeId || chapterId, bookId, chapterId, sectionId, modelId });
   }
 
-  function applyLinkedScope(view, { band, subject, node }) {
+  function applyLinkedScope(view, { band, subject, node, bookId = '', chapterId = '', sectionId = '', modelId = '' }) {
+    view.focusedModel = '';
     Object.assign(filters, { stage: band === 'art' ? 'senior' : band || filters.stage, subject: subject || filters.subject,
-      bookId: '', chapterId: '', nodeId: node || '', q: '', category: '', state: '', mode: 'chapter' });
+      bookId, chapterId, sectionId, modelId, nodeId: chapterId ? '' : node || '', q: '', category: '', state: '', mode: 'chapter' });
     view.search.value = '';
     syncFilters();
     renderFilters(view);
@@ -73,28 +103,35 @@
 
   function renderMetrics(view) {
     const catalog = view.catalog;
-    const { subject } = scope(view);
-    const covered = subject || (filters.stage ? catalog?.stages?.find(stage => stage.key === filters.stage) : catalog);
+    const { stages, subject, book, section } = scope(view);
+    const stage = stages.find(stage => stage.key === filters.stage);
+    const covered = book || subject || stage || catalog;
+    const scoped = section || covered;
+    const scopeLabel = escape(section?.title || book?.title || subject?.title || stage?.title || stageNames[filters.stage] || '全部学段');
+    const libraryCount = catalog ? count(catalog.totalCards) : '—';
+    const hasScopeCount = scoped?.cardCount != null;
     const chapterTotal = covered?.totalChapters;
     const chapters = chapterTotal == null ? '—' : `${count(covered.coveredChapters)} <span>/ ${count(chapterTotal)}</span>`;
     view.metrics.innerHTML = [
-      metric(catalog ? count(catalog.totalCards) : '—', '全库知识卡', '高中九科 · 初中五科'),
-      metric(chapters, '已覆盖章节', subject ? escape(subject.title) : escape(stageNames[filters.stage] || '全部学段')),
+      metric(hasScopeCount ? count(scoped.cardCount) : libraryCount, hasScopeCount ? '当前范围知识卡' : '全库知识卡',
+        hasScopeCount ? `${scopeLabel} · 全库 ${libraryCount} 张` : '高中九科 · 初中五科'),
+      metric(chapters, '有知识卡的章节', book ? escape(book.title) : scopeLabel),
       metric(view.canSaveState && catalog ? count(catalog.masteredCount) : '—', '已掌握知识卡', view.canSaveState ? '我的学习进度' : '个人账号可同步进度'),
-      metric(covered?.relatedQuestionCount == null ? '—' : count(covered.relatedQuestionCount), '关联母题', subject ? escape(subject.title) : escape(stageNames[filters.stage] || '全部学段'))
+      metric(scoped?.relatedQuestionCount == null ? '—' : count(scoped.relatedQuestionCount), '关联母题', scopeLabel)
     ].join('');
   }
 
   function renderFilters(view) {
-    const { stages, subjects, books, chapters } = scope(view);
+    const { stages, subjects, books, chapters, sections } = scope(view);
     const selected = view.facetControls.querySelector('select:focus')?.dataset.kbFilter;
     const makeOptions = (rows, id, all) => [['', all], ...rows.map(row => [row[id], row.title])];
     const categoryOptions = filters.mode === 'handbook' ? handbookCategories : categories;
     view.facetControls.innerHTML = [
       select('学段', 'stage', makeOptions(stages.length ? stages : Object.entries(stageNames).map(([key, title]) => ({ key, title })), 'key', '全部学段')),
       select('学科', 'subject', makeOptions(subjects, 'key', '全部学科'), !subjects.length),
-      select('教材分册', 'bookId', makeOptions(books, 'id', '全部分册'), !books.length),
-      select('章节专题', 'chapterId', makeOptions(chapters, 'id', '全部章节'), !chapters.length)
+      select('版本与分册', 'bookId', [['', '全部分册'], ...books.map(book => [book.id, textbookTitle(book)])], !books.length),
+      select('单元 / 章', 'chapterId', makeOptions(chapters, 'id', '全部章节'), !chapters.length),
+      ...(sections.length ? [select('节 / 课', 'sectionId', makeOptions(sections, 'id', '全部节课'))] : [])
     ].join('');
     if (selected) view.facetControls.querySelector(`[data-kb-filter="${CSS.escape(selected)}"]`)?.focus({ preventScroll: true });
 
@@ -112,26 +149,46 @@
     else if (mode) view.viewControls.querySelector(`[data-kb-value="${CSS.escape(mode)}"]`)?.focus({ preventScroll: true });
   }
 
-  function treeRow(name, amount, action, value, current, bookId = '') {
-    return `<li><button type="button" class="kb-tree-row" data-kb-action="${action}" data-kb-value="${escape(value)}" data-kb-book="${escape(bookId)}"${current ? ' aria-current="true"' : ''}>
-      <span>${escape(name)}</span><small>${count(amount)}</small></button></li>`;
+  function treeRow(name, amount, action, value, current, bookId = '', chapterId = '') {
+    const badge = typeof amount === 'string' ? escape(amount) : count(amount);
+    return `<li><button type="button" class="kb-tree-row" data-kb-action="${action}" data-kb-value="${escape(value)}" data-kb-book="${escape(bookId)}" data-kb-chapter="${escape(chapterId)}"${current ? ' aria-current="true"' : ''}>
+      <span>${escape(name)}</span><small>${badge}</small></button></li>`;
+  }
+
+  function chapterRows(book, chapter, selected, opened) {
+    const current = selected && (!filters.bookId || filters.bookId === book.id);
+    const sections = chapter.sections || [];
+    if (!sections.length) return treeRow(chapter.title, chapter.cardCount, 'tree-chapter', chapter.id, current, book.id);
+    const open = current || sections.some(section => section.id === filters.sectionId) || opened.has(chapter.id);
+    const ready = sections.filter(section => section.lessonGuideAvailable).length;
+    const amount = ready ? ready + ' 节讲义' : chapter.cardCount;
+    return `<li><details class="kb-tree-chapter" data-kb-branch="${escape(chapter.id)}"${open ? ' open' : ''}>
+      <summary><span>${escape(chapter.title)}</span><small>${typeof amount === 'string' ? escape(amount) : count(amount)}</small></summary><ul>
+      ${treeRow(ready ? '浏览本章课次' : '本章全部知识卡',
+        amount, 'tree-chapter', chapter.id, current && !filters.sectionId, book.id)}
+      ${sections.map(section => treeRow(section.title, section.lessonGuideAvailable ? '讲义' : section.cardCount, 'tree-section', section.id,
+        section.id === filters.sectionId, book.id, chapter.id)).join('')}</ul></details></li>`;
   }
 
   function renderTree(view) {
     const { subject, subjects, books, stages } = scope(view);
     const focused = view.tree.contains(document.activeElement) ? document.activeElement : null;
+    const opened = new Set([...view.tree.querySelectorAll('details[open][data-kb-branch]')].map(branch => branch.dataset.kbBranch));
     let rows = '';
     if (subject) {
       rows = `<ul>${treeRow('全部章节', subject.cardCount, 'tree-all', '', !filters.chapterId && !filters.bookId)}</ul>` + books.map(book => {
         const chapters = book.chapters || [];
         const selected = chapter => chapter.id === filters.chapterId || (filters.nodeId && (filters.nodeId === chapter.id || filters.nodeId.startsWith(`${chapter.id}_`)));
-        const open = filters.bookId === book.id || chapters.some(selected) || books.length === 1;
-        return `<details${open ? ' open' : ''}><summary><span>${escape(book.title)}</span><small>${count(book.cardCount)}</small></summary><ul>
-          ${treeRow('全册', book.cardCount, 'tree-book', book.id, filters.bookId === book.id && !filters.chapterId)}
+        const open = filters.bookId === book.id || chapters.some(selected) || books.length === 1 || opened.has(book.id);
+        const bookAmount = book.lessonGuideCount ? book.lessonGuideCount + ' 节讲义' : book.cardCount;
+        return `<details data-kb-branch="${escape(book.id)}"${open ? ' open' : ''}><summary><span>${escape(textbookTitle(book))}</span>${pendingSpringBook(book) ? publicationBadge() : ''}<small>${typeof bookAmount === 'string' ? escape(bookAmount) : count(bookAmount)}</small></summary><ul>
+          ${treeRow('全册', bookAmount, 'tree-book', book.id, filters.bookId === book.id && !filters.chapterId)}
+          ${pendingSpringBook(book) ? '' : book.chapterVerification === 'unverified' ? '<li class="kb-tree-group">章节目录待核验</li>'
+            : book.chapterVerification === 'partial' ? '<li class="kb-tree-group">已核验部分章节目次</li>' : ''}
           ${chapters.map((chapter, index) => {
             const group = chapter.chapterGroup;
             const heading = group && group !== chapters[index - 1]?.chapterGroup ? `<li class="kb-tree-group">${escape(group)}</li>` : '';
-            return heading + treeRow(chapter.title, chapter.cardCount, 'tree-chapter', chapter.id, selected(chapter) && (!filters.bookId || filters.bookId === book.id), book.id);
+            return heading + chapterRows(book, chapter, selected(chapter), opened);
           }).join('')}
         </ul></details>`;
       }).join('');
@@ -148,10 +205,21 @@
   }
 
   function renderExport(view) {
-    const { subject, book, chapters } = scope(view);
-    const chapter = chapters.find(row => row.id === filters.chapterId);
-    const label = chapter ? '导出本章讲义 (.docx)' : book ? '导出分册讲义 (.docx)' : '导出学科讲义 (.docx)';
-    view.exportHost.innerHTML = subject ? button(label, 'export') : '';
+    const { subject, book, chapter, section } = scope(view);
+    if (view.lesson?.section.id === filters.sectionId || textbookOverview(view)?.section) {
+      view.exportHost.innerHTML = '';
+      return;
+    }
+    if (readingMode() && chapter?.sections?.some(row => row.lessonGuideAvailable) && !filters.sectionId) {
+      view.exportHost.innerHTML = button('导出本章 Word (.docx)', 'export-lesson');
+      return;
+    }
+    if (textbookOverview(view)) {
+      view.exportHost.innerHTML = '';
+      return;
+    }
+    const label = section ? '导出本节讲义 (.docx)' : chapter ? '导出本章讲义 (.docx)' : book ? '导出分册讲义 (.docx)' : '导出学科讲义 (.docx)';
+    view.exportHost.innerHTML = subject && book?.chapterVerification !== 'unverified' ? button(label, 'export') : '';
   }
 
   function cardBadge(category, state) {
@@ -161,7 +229,7 @@
   }
 
   function askButton(card) {
-    return deepTutor()?.isStudent() && (card.nodeId || card.chapterId)
+    return deepTutor()?.isStudent() && (card.nodeId || !card.sectionId && card.chapterId)
       ? button('🤖 问 DeepTutor 深度解答', 'ask-deeptutor', { value: card.kbId }) : '';
   }
 
@@ -170,10 +238,10 @@
     const role = app().getSession()?.role;
     const actions = ['details'];
     if (['student', 'admin'].includes(role)) {
-      actions.push('practice');
+      if (!card.sectionId) actions.push('practice');
       if (card.nodeId) actions.push('add', 'view-handout');
     }
-    if (['student', 'admin', 'teacher'].includes(role)) actions.push('handout');
+    if (!card.sectionId && ['student', 'admin', 'teacher'].includes(role)) actions.push('handout');
     return `<li class="${ask ? 'kb-card-with-actions' : ''}" data-kb-card>${content}
       ${ask ? `<div class="kb-card-actions">${ask}</div>` : ''}${nodeActions()?.markup(actions) || ''}</li>`;
   }
@@ -216,7 +284,7 @@
 
   function askAboutCard(card, dialog) {
     const tutor = deepTutor();
-    const nodeId = card?.nodeId || card?.chapterId;
+    const nodeId = card?.nodeId || (!card?.sectionId && card?.chapterId);
     if (!nodeId || !tutor?.isStudent()) return;
     const questionText = [
       `请讲解「${card.title}」的考查重点与解题方法。`,
@@ -231,14 +299,14 @@
   function chapterCards(cards) {
     const groups = new Map();
     for (const card of cards) {
-      const key = [card.stage, card.subjectKey, card.bookId, card.chapterId].join('|');
+      const key = [card.stage, card.subjectKey, card.bookId, card.chapterId, card.sectionId].join('|');
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(card);
     }
     return [...groups.values()].map(rows => {
-      const { chapterTitle, bookTitle } = rows[0];
-      return `<section class="kb-chapter"><header><h3>${escape(chapterTitle)}</h3><p>${escape(bookTitle)}</p></header>
-        <ul class="kb-card-grid" data-wyj-reveal>${rows.map(card => cardItem(card, `<button type="button" class="kb-card" ${cardTrigger(card)}>
+      const { chapterTitle, sectionTitle, bookTitle } = rows[0];
+      return `<section class="kb-chapter"><header><h3>${escape(sectionTitle || chapterTitle)}</h3><p>${[bookTitle, sectionTitle && chapterTitle].filter(Boolean).map(escape).join(' / ')}</p></header>
+        <ul class="kb-lookup-results" data-wyj-reveal>${rows.map(card => cardItem(card, `<button type="button" class="kb-card" ${cardTrigger(card)}>
           <span class="kb-card-tags">${cardBadge(card.category, card.state)}</span><strong>${escape(card.title)}</strong>${sourceBadge(card.textbookRef)}
           <span class="kb-card-definition">${escape(card.plainDefinition)}</span></button>`)).join('')}</ul></section>`;
     }).join('');
@@ -250,16 +318,77 @@
       <span class="kb-handbook-text">${escape(card.formulaOrTemplate || card.plainDefinition)}</span></button>`)).join('')}</ul>`;
   }
 
+  function readingMode() {
+    return filters.mode === 'chapter' && !filters.q.trim() && !filters.category && !filters.state && !filters.nodeId;
+  }
+
+  function textbookOverview(view) {
+    if (!readingMode() || !view.catalog) return null;
+    const { subjects, subject, book, chapter, section, stages } = scope(view);
+    if (!subject) {
+      const hasShelf = (subjects.length ? subjects : stages.flatMap(stage => stage.subjects || []))
+        .some(item => Array.isArray(item.textbookBooks));
+      return hasShelf ? { subjects, stages } : null;
+    }
+    if (!Array.isArray(subject.textbookBooks) || (book && !subject.textbookBooks.includes(book))) return null;
+    return { subject, books: subject.textbookBooks, book, chapter, section };
+  }
+
+  function textbookRow(label, action, value, note = '', bookId = '', chapterId = '') {
+    return `<li><button type="button" class="kb-lesson-row" data-kb-action="${action}" data-kb-value="${escape(value)}"
+      data-kb-book="${escape(bookId)}" data-kb-chapter="${escape(chapterId)}"><span>${escape(label)}</span>
+      ${note === pendingPublication ? publicationBadge() : note ? `<small>${escape(note)}</small>` : ''}</button></li>`;
+  }
+
+  function renderTextbookOverview(view, { subjects, stages, subject, books, book, chapter, section }) {
+    view.resultTitle.textContent = section ? '本节教材帮' : book ? '教材章节' : '教材目录';
+    view.countHost.textContent = '';
+    view.pager.replaceChildren();
+    let markup;
+    if (section) {
+      markup = `<article class="kb-lesson-heading"><h3>${escape(section.title)}</h3>
+        <p>本节讲义尚未发布。</p>${button('返回本章', 'lesson-back')}</article>`;
+    } else if (chapter) {
+      markup = `<section><h3>${escape(chapter.title)}</h3>${chapter.sections?.length ? `<ul>${chapter.sections.map(row =>
+        textbookRow(row.title, 'tree-section', row.id, row.lessonGuideAvailable ? '整节讲解' : '内容待整理', book.id, chapter.id)).join('')}</ul>`
+        : '<p>本章的节课目录待核验。</p>'}</section>`;
+    } else if (pendingSpringBook(book)) {
+      markup = `<section class="kb-lesson-heading"><h3>${escape(textbookTitle(book))}</h3>${publicationBadge()}</section>`;
+    } else if (book) {
+      markup = book.chapters?.length ? `<section><h3>${escape(textbookTitle(book))}</h3>
+        ${book.chapterVerification === 'partial' ? '<p class="kb-muted">以下为已核验章目。</p>' : ''}<ul>${book.chapters.map(row =>
+          textbookRow(row.title, 'tree-chapter', row.id, row.lessonGuideAvailable ? '查看节课' : '内容待整理', book.id)).join('')}</ul></section>`
+        : '<p class="kb-empty">该分册的章节目录待核验。</p>';
+    } else if (subject) {
+      markup = books.length ? `<ul>${books.map(row => textbookRow(textbookTitle(row), 'tree-book', row.id,
+        pendingSpringBook(row) ? pendingPublication : row.chapterVerification === 'unverified' ? '章目待核验'
+          : row.chapterVerification === 'partial' ? '部分章目已核验' : '')).join('')}</ul>`
+        : '<p class="kb-empty">该学科的教材分册待核验。</p>';
+    } else {
+      markup = subjects.length ? `<ul>${subjects.map(row => textbookRow(row.title, 'tree-subject', row.key)).join('')}</ul>`
+        : `<ul>${stages.map(row => textbookRow(row.title, 'tree-stage', row.key)).join('')}</ul>`;
+    }
+    view.results.innerHTML = `<div class="kb-chapter-lessons">${markup}</div>`;
+  }
+
   function renderResults(view, { append = false } = {}) {
     const { countHost, results, pager } = view;
+    view.lessonLayout?.disconnect();
+    view.lessonLayout = null;
     if (!view.pending || !append) nodeActions()?.closeWithin(results);
     results.setAttribute('aria-busy', String(view.pending));
+    view.resultTitle.textContent = '知识卡';
     if (view.error) {
       countHost.textContent = '';
       results.innerHTML = `<div class="kb-empty" role="alert"><p>${escape(view.error)}</p>${button('重新加载', 'reload')}</div>`;
       pager.replaceChildren();
       return;
     }
+    if (!view.pending && view.lesson) {
+      return view.lesson.fallback ? renderPendingLesson(view, view.lesson) : renderLesson(view, view.lesson);
+    }
+    const textbook = textbookOverview(view);
+    if (textbook && (!view.pending || !filters.sectionId)) return renderTextbookOverview(view, textbook);
     countHost.textContent = view.pending ? '正在检索…' : `共 ${count(view.total)} 张知识卡`;
     if (view.pending && !append) {
       results.innerHTML = '<div class="kb-empty">正在查找知识卡…</div>';
@@ -283,18 +412,36 @@
   async function loadList(view, append = false) {
     clearTimeout(view.searchTimer);
     const next = ++view.listSequence;
-    const params = { stage: filters.stage, subject: filters.subject, bookId: filters.bookId, chapterId: filters.chapterId, nodeId: filters.nodeId,
+    const params = { stage: filters.stage, subject: filters.subject, bookId: filters.bookId, chapterId: filters.chapterId, sectionId: filters.sectionId, nodeId: filters.nodeId,
       category: filters.category || (filters.mode === 'handbook' ? handbookCategories.join(',') : ''), q: filters.q.trim(), state: filters.state,
       offset: append ? view.cards.length : 0, limit: filters.mode === 'handbook' ? 100 : 24 };
-    const key = JSON.stringify(params);
+    const loadLesson = Boolean(!append && params.sectionId && readingMode() &&
+      (!view.catalog || textbookOverview(view)?.section || scope(view).section?.lessonGuideAvailable));
+    const key = JSON.stringify([loadLesson, params]);
     const cached = view.cache.get(key);
+    view.lesson = null;
     view.error = '';
+    if (!append && !loadLesson && textbookOverview(view)) {
+      view.pending = false;
+      renderExport(view);
+      renderResults(view);
+      return;
+    }
     view.pending = !cached;
     if (!cached) renderResults(view, { append });
     try {
-      const data = cached || await request('list', params);
+      let data = cached;
+      if (!data && loadLesson) {
+        const { stage, subject, bookId, chapterId, sectionId } = params;
+        try { data = await request('section', { stage, subject, bookId, chapterId, sectionId }); }
+        catch (error) { if (error.status !== 404) throw error; }
+      }
+      data ||= await request('list', params);
       if (!active(view) || next !== view.listSequence) return;
-      view.cards = append ? [...view.cards, ...(data.cards || [])] : data.cards || [];
+      if (data.section?.id === params.sectionId &&
+          (data.section.lessonGuideAvailable !== false || data.fallback?.guideStatus === 'pending_review')) view.lesson = data;
+      const cards = data.fallback?.cards || data.cards || [];
+      view.cards = append ? [...view.cards, ...cards] : cards;
       view.total = Number(data.total || 0);
       if (!cached) {
         if (view.cache.size >= 32) view.cache.delete(view.cache.keys().next().value);
@@ -306,6 +453,7 @@
     } finally {
       if (active(view) && next === view.listSequence) {
         view.pending = false;
+        renderExport(view);
         renderResults(view);
       }
     }
@@ -326,6 +474,7 @@
       renderTree(view);
       renderExport(view);
       renderMetrics(view);
+      if (textbookOverview(view) && !filters.sectionId) renderResults(view);
     } catch (err) {
       if (active(view) && next === view.catalogSequence && !view.catalog) {
         view.tree.innerHTML = `<h2>教材目录</h2><p class="kb-muted" role="alert">${escape(err.message || '目录暂时无法读取。')}</p>${button('重新加载目录', 'reload-catalog')}`;
@@ -335,10 +484,19 @@
 
   function setFilter(view, name, value) {
     filters[name] = value;
+    if (name === 'sectionId' && value) {
+      Object.assign(filters, { q: '', state: '', category: '', mode: 'chapter' });
+      view.search.value = '';
+    }
     if (name === 'stage') filters.subject = '';
     if (name === 'stage' || name === 'subject') filters.bookId = '';
     if (['stage', 'subject', 'bookId'].includes(name)) filters.chapterId = '';
-    if (['stage', 'subject', 'bookId', 'chapterId'].includes(name)) filters.nodeId = '';
+    if (['stage', 'subject', 'bookId', 'chapterId'].includes(name)) filters.sectionId = '';
+    if (['stage', 'subject', 'bookId', 'chapterId', 'sectionId'].includes(name)) {
+      filters.modelId = '';
+      view.focusedModel = '';
+    }
+    if (['stage', 'subject', 'bookId', 'chapterId', 'sectionId'].includes(name)) filters.nodeId = '';
     syncFilters();
     renderFilters(view);
     renderTree(view);
@@ -400,23 +558,51 @@
     ['pitfalls', '易错帮', '易错易混警示（易错帮）']
   ];
 
-  function studyGuideMarkup(card, reference) {
+  const authoredGuideHeadings = {
+    foundation: '大白话秒懂（基础帮）',
+    methods: '原理图解与方法口诀（方法帮）',
+    example: '左讲右例·教材经典例题精析（例题帮）',
+    pitfalls: '常见挖坑对比（易错帮）'
+  };
+
+  function emphasizeKeywords(keywords) {
+    const terms = [...new Set((keywords || []).filter(term => typeof term === 'string' && term.trim()))]
+      .sort((a, b) => b.length - a.length);
+    if (!terms.length) return escape;
+    const escaped = terms.map(term => term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    const pieces = new RegExp('(' + escaped.join('|') + ')', 'g');
+    return value => String(value ?? '').split(pieces).map((part, index) => index % 2
+      ? `<strong>${escape(part)}</strong>` : escape(part)).join('');
+  }
+
+  function studyGuideParts(card, reference) {
     const { foundation, methods, example, pitfalls, pitfallAnalysis = [], pitfallMnemonic } = card.studyGuide;
-    const emphasizeFoundation = value => escape(value).replace(/同种均匀|足够小|物体形状|倒立的实像/g, '<strong>$&</strong>');
+    const authoredExample = example.origin === 'authored';
+    const explanation = methods.explanation || methods.similarity;
+    const variables = methods.variables || [];
+    const legacyKeywords = methods.similarity && !methods.explanation ? ['同种均匀', '足够小', '物体形状', '倒立的实像'] : [];
+    const renderFoundation = emphasizeKeywords(foundation.keywords || legacyKeywords);
     const texts = {
-      foundation: `<p class="kb-body-text kb-guide-principle">${emphasizeFoundation(foundation.principle)}</p>
+      foundation: `<p class="kb-body-text kb-guide-principle">${renderFoundation(foundation.principle)}</p>
         <dl class="kb-guide-rules">${foundation.rules.map(({ title, body }) =>
-          `<div><dt>${escape(title)}</dt><dd class="kb-body-text">${emphasizeFoundation(body)}</dd></div>`).join('')}</dl>
+          `<div><dt>${escape(title)}</dt><dd class="kb-body-text">${renderFoundation(body)}</dd></div>`).join('')}</dl>
         ${reference ? `<p class="kb-guide-source"><strong>教材定位</strong> ${reference}
           ${foundation.referenceNote ? `<span>${escape(foundation.referenceNote)}</span>` : ''}</p>` : ''}`,
       methods: `${card.svgDiagram ? '<figure class="kb-guide-diagram" data-kb-guide-diagram hidden></figure>' : ''}
-        <p class="kb-body-text">${escape(methods.similarity)}</p>
-        <div class="kb-guide-formula"><p class="kb-body-text">${escape(methods.formula)}</p>
-          <dl class="kb-guide-variables">${methods.variables.map(({ label, description }) =>
-            `<div><dt>${escape(label)}</dt><dd>${escape(description)}</dd></div>`).join('')}</dl></div>
-        <p class="kb-body-text"><strong>适用条件</strong> ${escape(methods.conditions)}</p>
-        <p class="kb-guide-recall kb-body-text"><strong>记法</strong> ${escape(methods.mnemonic)}</p>`,
-      example: `<p class="kb-body-text kb-guide-stem">${escape(example.stem)}</p>
+        ${explanation ? `<p class="kb-body-text">${escape(explanation)}</p>` : ''}
+        ${methods.formula || variables.length ? `<div class="kb-guide-formula">
+          ${methods.formula ? `<p class="kb-body-text">${escape(methods.formula)}</p>` : ''}
+          ${variables.length ? `<dl class="kb-guide-variables">${variables.map(({ label, description }) =>
+            `<div><dt>${escape(label)}</dt><dd>${escape(description)}</dd></div>`).join('')}</dl>` : ''}</div>` : ''}
+        ${methods.conditions ? `<p class="kb-body-text"><strong>适用条件</strong> ${escape(methods.conditions)}</p>` : ''}
+        ${methods.applicationSteps?.length ? `<h4>三步解题通法</h4><ol>${methods.applicationSteps.map(step =>
+          `<li class="kb-body-text"><strong>${escape(step.title)}</strong> ${escape(step.body)}</li>`).join('')}</ol>` : ''}
+        ${methods.answerTemplate ? `<h4>答题模板</h4><p class="kb-body-text">${escape(methods.answerTemplate)}</p>` : ''}
+        ${methods.mnemonic ? `<p class="kb-guide-recall kb-body-text"><strong>记法</strong> ${escape(methods.mnemonic)}</p>` : ''}`,
+      example: `${authoredExample ? '<p class="kb-guide-example-origin">原创例题</p>'
+        : card.motherSourceRef ? `<p class="kb-guide-source"><strong>母题出处</strong> ${escape(card.motherSourceRef)}</p>` : ''}
+        <p class="kb-body-text kb-guide-stem">${escape(example.stem)}</p>
+        ${example.options?.length ? `<ul>${example.options.map(option => `<li class="kb-body-text">${escape(option)}</li>`).join('')}</ul>` : ''}
         <div class="kb-guide-pair kb-guide-column-head" aria-hidden="true"><span>规范解答</span><span>老师批注</span></div>
         <ol class="kb-guide-steps">${example.steps.map(({ title, body, comment }) =>
           `<li class="kb-guide-pair"><div class="kb-guide-solution"><h4>${escape(title)}</h4>
@@ -431,19 +617,23 @@
             `<div><dt>${escape(title)}</dt><dd class="kb-body-text">${escape(body)}</dd></div>`).join('')}</dl></div>` : ''}
         ${pitfallMnemonic ? `<div class="kb-guide-recall"><h4>一句话避坑口诀</h4><p class="kb-body-text">${escape(pitfallMnemonic)}</p></div>` : ''}`
     };
+    return texts;
+  }
+
+  function studyGuideMarkup(card, reference) {
+    const texts = studyGuideParts(card, reference);
+    const authoredExample = card.studyGuide.example.origin === 'authored';
     return `<div class="kb-study-guide" data-kb-study-guide>
       <nav class="kb-guide-nav" aria-label="教材帮栏目">${guideSections.map(([id, label]) =>
         `<button type="button" data-kb-guide-jump="${id}" aria-controls="kb-guide-${id}">${label}</button>`).join('')}</nav>
       ${guideSections.map(([id, , title]) => `<section class="kb-guide-section" id="kb-guide-${id}" data-guide-unit="${id}" aria-labelledby="kb-guide-title-${id}">
-        <h3 id="kb-guide-title-${id}" tabindex="-1">${title}</h3>${texts[id]}</section>`).join('')}</div>`;
+        <h3 id="kb-guide-title-${id}" tabindex="-1">${authoredExample ? authoredGuideHeadings[id] : title}</h3>${texts[id]}</section>`).join('')}</div>`;
   }
 
-  function bindStudyGuide(body, card) {
-    const guide = body.querySelector('[data-kb-study-guide]');
-    const diagram = guide.querySelector('[data-kb-guide-diagram]');
-    if (diagram) inlineDiagram(card.svgDiagram, diagram, card.title, card.studyGuide.methods.diagramAlt);
+  function bindGuideNavigation(guide) {
     for (const button of guide.querySelectorAll('[data-kb-guide-jump]')) {
-      const heading = guide.querySelector('#kb-guide-title-' + button.dataset.kbGuideJump);
+      const section = guide.querySelector('#' + button.getAttribute('aria-controls'));
+      const heading = section.querySelector('h3');
       button.addEventListener('click', () => {
         heading.focus({ preventScroll: true });
         heading.scrollIntoView({ block: 'start' });
@@ -451,12 +641,222 @@
     }
   }
 
+  function bindStudyGuide(body, card) {
+    const guide = body.querySelector('[data-kb-study-guide]');
+    const diagram = guide.querySelector('[data-kb-guide-diagram]');
+    if (diagram) inlineDiagram(card.svgDiagram, diagram, card.title, card.studyGuide.methods.diagramAlt);
+    bindGuideNavigation(guide);
+  }
+
+  const lessonModules = [
+    ['foundation', '知识梳理', '一、知识梳理'],
+    ['methods', '重难点突破', '二、重难点突破'],
+    ['example', '典型例题精讲', '三、典型例题精讲'],
+    ['pitfalls', '易错易混点拨', '四、易错易混点拨']
+  ];
+
+  const modelLessonModules = [
+    ...lessonModules.slice(0, 2),
+    ['models', '应用模型', '三、知识应用 · 高频常考模型'],
+    ['example', '典型例题精讲', '四、典型例题精讲'],
+    ['pitfalls', '易错易混点拨', '五、易错易混点拨']
+  ];
+
+  function lessonHref(section, modelId) {
+    const { stage, subjectKey, bookId, chapterId, sectionId, id } = section;
+    const query = new URLSearchParams({ band: stage === 'art_culture' ? 'art' : stage, sub: subjectKey,
+      bookId, chapterId, sectionId: sectionId || id });
+    if (modelId) query.set('modelId', modelId);
+    return '/knowledge?' + query;
+  }
+
+  function practiceButtons(rows, modelId, chapter = false) {
+    const hasExams = rows.some(row => row.sourceKind === 'past_exam');
+    const hasPractice = rows.some(row => row.sourceKind !== 'past_exam');
+    const exam = modelId ? '直刷本模型真题' : chapter ? '刷本章关联真题' : '刷本节关联真题';
+    const practice = modelId ? '刷本模型关联练习' : chapter ? '刷本章关联题目' : '刷本节关联题目';
+    return [
+      hasExams ? button(exam, 'practice-lesson', { primary: true, value: 'past_exam', modelId }) : '',
+      hasPractice ? button(practice, 'practice-lesson', { primary: !hasExams, value: 'practice', modelId }) : ''
+    ].join('');
+  }
+
+  function practiceList(rows) {
+    return rows.length ? `<ul class="kb-lesson-question-list">${rows.slice(0, 5).map(row => {
+      const label = row.sourceKind === 'past_exam' ? [row.paperYear, row.paperRegion, '真题'].filter(Boolean).join(' ')
+        : row.sourceKind === 'original_practice' ? '原创模拟练习' : '题库练习';
+      return `<li><span class="kb-tag">${escape(label)}</span> ${escape(row.stemPreview)}</li>`;
+    }).join('')}</ul>${rows.length > 5 ? `<p class="kb-lesson-practice-count">已列出 5 道，共 ${count(rows.length)} 道</p>` : ''}` : '';
+  }
+
+  function authoredPracticeMarkup(items) {
+    const exercises = Array.isArray(items) ? items.filter(item => item?.origin === 'authored') : [];
+    if (!exercises.length) return '';
+    return `<section class="kb-authored-practice" aria-label="站内原创练习"><strong>站内原创练习</strong>
+      ${exercises.map(item => `<article class="kb-authored-exercise" data-kb-authored-exercise="${escape(item.id)}">
+        <p class="kb-authored-title"><strong>${escape(item.title)}</strong></p>
+        <p class="kb-body-text">${escape(item.stem)}</p>
+        <details class="kb-authored-solution"><summary aria-label="查看解答 ${escape(item.title)}">查看解答</summary>
+          <ol class="kb-authored-steps">${(item.steps || []).map(step => `<li>
+            <p class="kb-body-text"><strong>${escape(step.title)}</strong> ${escape(step.body)}</p>
+            ${step.comment ? `<p class="kb-authored-comment kb-body-text">${escape(step.comment)}</p>` : ''}</li>`).join('')}</ol>
+          <p class="kb-body-text"><strong>参考答案</strong> ${escape(item.answer)}</p>
+          <p class="kb-body-text"><strong>采分点</strong> ${escape(item.scoring)}</p>
+        </details></article>`).join('')}</section>`;
+  }
+
+  function pendingPractice(data) {
+    return data.practiceAllowed && ['curated', 'chapter'].includes(data.practice?.match)
+      ? (data.relatedQuestions || []).filter(row => typeof row.questionId === 'string' && row.questionId) : [];
+  }
+
+  function renderPendingLesson(view, data) {
+    const { section } = data;
+    const path = section.textbookPath || {};
+    const locator = section.textbookRef || [path.edition || section.edition, path.volume || section.bookTitle,
+      path.chapter || section.chapterTitle, path.section || section.title].filter(Boolean).join(' / ');
+    const questions = pendingPractice(data);
+    const chapterPractice = data.practice?.match === 'chapter';
+    const canBrowse = data.practiceAllowed && Boolean(app().getSession());
+    const subjectPath = '/qbank?' + new URLSearchParams({
+      band: section.stage === 'art_culture' ? 'art' : section.stage, sub: section.subjectKey
+    });
+    view.resultTitle.textContent = '本节教材帮';
+    view.countHost.textContent = '';
+    view.pager.replaceChildren();
+    view.results.innerHTML = `<article class="kb-pending-lesson" data-kb-pending-lesson aria-labelledby="kbPendingLessonTitle">
+      <header class="kb-lesson-heading"><h3 id="kbPendingLessonTitle">${escape(section.title)}</h3>
+        ${button('返回本章', 'lesson-back')}</header>
+      <p class="kb-pending-notice" role="status">${reviewNotice}</p>
+      <section class="kb-pending-block"><h4>教材定位</h4><p>${escape(locator)}</p>
+        ${section.sourceUrl?.startsWith('https://') ? `<a href="${escape(section.sourceUrl)}" target="_blank" rel="noopener noreferrer">查看教材来源</a>` : ''}</section>
+      ${view.cards.length ? `<section class="kb-pending-block"><h4>本节已有知识卡</h4><ul>
+        ${view.cards.map(card => `<li class="kb-pending-card">${button(card.title, 'detail', { value: card.kbId })}
+          ${card.plainDefinition ? `<p class="kb-body-text">${escape(card.plainDefinition)}</p>` : ''}</li>`).join('')}</ul></section>` : ''}
+      ${questions.length ? `<section class="kb-pending-block"><h4>${chapterPractice ? '本章关联题目' : '本节关联题目'}</h4>
+        <div class="kb-lesson-controls">${practiceButtons(questions, undefined, chapterPractice)}</div></section>`
+        : canBrowse ? `<section class="kb-pending-block"><p>本节和本章暂未核验到关联题目。</p>
+          <a class="kb-button" href="${escape(subjectPath)}">前往本学科题库</a></section>` : ''}</article>`;
+    app().renderMath?.(view.results);
+  }
+
+  function modelMarkup(model, data) {
+    const questions = data.practiceAllowed ? (model.questions || []) : [];
+    return `<article class="kb-application-model" data-kb-application-model="${escape(model.id)}">
+      <h4 class="kb-application-title" tabindex="-1">${escape(model.title)}</h4>
+      ${model.svgDiagram ? '<figure class="kb-guide-diagram" data-kb-model-diagram hidden></figure>' : ''}
+      <h5>识别特征</h5><ul class="kb-model-triggers">${model.triggers.map(point => `<li>${escape(point)}</li>`).join('')}</ul>
+      <h5>核心结论</h5><p class="kb-guide-recall kb-body-text">${escape(model.conclusion)}</p>
+      <h5>破题方法</h5><ol class="kb-model-method">${model.method.map(step =>
+        `<li class="kb-body-text"><strong>${escape(step.title)}</strong> ${escape(step.body)}</li>`).join('')}</ol>
+      ${questions.length ? `<div class="kb-model-practice">${practiceList(questions)}
+        <div class="kb-lesson-controls">${practiceButtons(questions, model.id)}</div></div>` : ''}
+      ${authoredPracticeMarkup(model.authoredPractice)}</article>`;
+  }
+
+  function pinLessonActions(view, reader) {
+    const actions = reader.querySelector('.kb-lesson-actionbar-top');
+    const chrome = document.querySelector('.shell-chrome');
+    const position = () => {
+      const top = chrome?.offsetHeight || 0;
+      reader.style.setProperty('--kb-lesson-sticky-top', top + 'px');
+      reader.style.setProperty('--kb-lesson-anchor-top', (top + actions.offsetHeight + 12) + 'px');
+    };
+    position();
+    if (typeof ResizeObserver !== 'function') return;
+    const observer = view.lessonLayout = new ResizeObserver(position);
+    observer.observe(actions);
+    if (chrome) observer.observe(chrome);
+  }
+
+  function renderLesson(view, data) {
+    const { section, deepAccess } = data;
+    const lesson = section.lessonGuide;
+    const topics = deepAccess ? (lesson?.topics || []) : [];
+    const models = deepAccess && Array.isArray(lesson?.models) ? lesson.models : null;
+    const modules = models ? modelLessonModules : lessonModules;
+    const path = section.textbookPath || {};
+    const reference = [path.edition || section.edition, path.volume || section.bookTitle, path.chapter || section.chapterTitle]
+      .filter(Boolean).map(escape).join(' / ');
+    const parts = topics.map(topic => studyGuideParts(topic, ''));
+    const questions = data.practiceAllowed ? (data.relatedQuestions || []) : [];
+    const modelQuestionIds = new Set((models || []).flatMap(model => (model.questions || []).map(row => row.questionId)));
+    const extraQuestions = questions.filter(row => !modelQuestionIds.has(row.questionId));
+    const actions = `<nav class="kb-lesson-actionbar kb-lesson-controls${models ? ' kb-lesson-actionbar-top' : ''}" aria-label="本节导出与练习">
+      ${button(models ? '导出本节讲义 (.docx)' : '导出本节 Word (.docx)', 'export-lesson')}
+      ${button(models ? '导出整章讲义 (.docx)' : '导出本章 Word (.docx)', 'export-lesson-chapter')}
+      ${practiceButtons(questions)}</nav>`;
+    view.resultTitle.textContent = '本节教材帮';
+    view.countHost.textContent = '';
+    view.pager.replaceChildren();
+    view.results.innerHTML = `<article class="kb-lesson" data-kb-lesson${models ? ' data-kb-model-lesson' : ''} aria-labelledby="kbLessonTitle">
+      <header class="kb-lesson-heading"><p class="kb-breadcrumb">${reference}</p><h3 id="kbLessonTitle">${escape(section.title)}</h3>
+        <div class="kb-lesson-controls">${button('返回本章', 'lesson-back')}</div></header>
+      ${topics.length ? `${models ? actions : ''}${lesson.overview ? `<p class="kb-lesson-overview kb-body-text">${escape(lesson.overview)}</p>` : ''}
+        ${section.textbookRef ? `<p class="kb-guide-source"><strong>教材定位</strong> ${escape(section.textbookRef)}</p>` : ''}
+        <div class="kb-study-guide" data-kb-study-guide${models ? ' data-kb-model-guide' : ''}>
+          <nav class="kb-guide-nav" aria-label="本节讲解导航">${modules.map(([key, label]) =>
+            `<button type="button" data-kb-guide-jump="${key}" aria-controls="kb-lesson-${key}">${label}</button>`).join('')}</nav>
+          ${modules.map(([key, , label]) => `<section class="kb-guide-section" id="kb-lesson-${key}"
+            data-guide-unit="${key}" aria-labelledby="kb-lesson-title-${key}"><h3 id="kb-lesson-title-${key}" tabindex="-1">${label}</h3>
+            ${key === 'models' ? models.map(model => modelMarkup(model, data)).join('')
+              : topics.map((topic, index) => `<div class="kb-lesson-topic" data-kb-lesson-topic="${index}">
+                <h4 class="kb-lesson-topic-title">${escape(topic.title)}</h4>${parts[index][key]}</div>`).join('')}</section>`).join('')}
+        </div>
+        ${extraQuestions.length ? `<section class="kb-lesson-practice" aria-label="本节关联题目">${practiceList(extraQuestions)}</section>` : ''}
+        ${models ? '' : actions}` : `<p class="kb-muted">${app().getSession() ? '当前账号可浏览教材目录。' : '登录后查看本节完整讲解。'}</p>
+        ${app().getSession() ? '' : button('登录查看本节讲解', 'lesson-login', { primary: true })}`}</article>`;
+    if (!topics.length) return;
+    if (models) pinLessonActions(view, view.results.querySelector('[data-kb-lesson]'));
+    const guide = view.results.querySelector('[data-kb-study-guide]');
+    for (const block of guide.querySelectorAll('#kb-lesson-methods [data-kb-lesson-topic]')) {
+      const topic = topics[Number(block.dataset.kbLessonTopic)];
+      const diagram = block.querySelector('[data-kb-guide-diagram]');
+      if (diagram) inlineDiagram(topic.svgDiagram, diagram, topic.title, topic.studyGuide.methods.diagramAlt);
+    }
+    for (const model of models || []) {
+      const card = guide.querySelector(`[data-kb-application-model="${CSS.escape(model.id)}"]`);
+      const diagram = card?.querySelector('[data-kb-model-diagram]');
+      if (diagram) inlineDiagram(model.svgDiagram, diagram, model.title, model.diagramAlt);
+      if (filters.modelId === model.id && view.focusedModel !== model.id && card) {
+        view.focusedModel = model.id;
+        requestAnimationFrame(() => {
+          if (!card.isConnected) return;
+          card.querySelector('h4').focus({ preventScroll: true });
+          card.scrollIntoView({ block: 'start' });
+        });
+      }
+    }
+    bindGuideNavigation(guide);
+    app().renderMath?.(view.results);
+  }
+
+  function startLessonPractice(view, source, modelId) {
+    const data = view.lesson;
+    if (!data?.practiceAllowed) return;
+    const { section } = data;
+    const model = section.lessonGuide?.models?.find(row => row.id === modelId);
+    if (modelId && !model) return;
+    const rows = data.fallback ? pendingPractice(data) : (model ? model.questions : data.relatedQuestions) || [];
+    const questions = rows.filter(row => (row.sourceKind === 'past_exam') === (source === 'past_exam'));
+    const ids = questions.map(row => row.questionId).filter(Boolean);
+    if (!ids.length) return;
+    const opened = window.MingshiV2Modules.ModuleQbank?.openScope({
+      stage: data.practice?.stage || section.stage, subjectKey: section.subjectKey, questionIds: ids,
+      scopeLabel: (data.fallback && data.practice?.match === 'chapter' ? section.chapterTitle : model?.title || section.title) + ' · 关联练习',
+      lessonHref: lessonHref(section, modelId)
+    });
+    if (!opened) app().toast('当前账号无法进入关联练习。', 'warn');
+  }
+
   function sourceBadge(reference) {
     return reference ? `<span class="textbook-source-badge">${escape(reference)}</span>` : '';
   }
 
   function detailHeader(card, showGuide) {
-    return `<p class="kb-breadcrumb">${[stageNames[card.stage], card.bookTitle, card.chapterTitle].filter(Boolean).map(escape).join(' / ')}</p>
+    const path = card.textbookPath;
+    const levels = path ? [path.edition, path.volume, path.chapter, path.section] : [card.bookTitle, card.chapterTitle, card.sectionTitle];
+    return `<p class="kb-breadcrumb">${[stageNames[card.stage], ...levels].filter(Boolean).map(escape).join(' / ')}</p>
       <h2 id="kbDrawerTitle">${escape(card.title)}</h2><div class="kb-card-tags">${cardBadge(card.category, card.state)}${showGuide ? '' : sourceBadge(card.textbookRef)}</div>`;
   }
 
@@ -465,8 +865,15 @@
     const deep = data.deepAccess;
     const canSaveState = data.canSaveState;
     const showGuide = Boolean(deep && card.studyGuide);
+    const authoredExample = showGuide && card.studyGuide.example.origin === 'authored';
+    const independentCard = Boolean(card.sectionId) || authoredExample;
+    const canExportGuide = showGuide && card.canExportStudyGuide === true;
+    const motherQuestionId = showGuide && !authoredExample && data.practiceAllowed ? card.motherQuestionId : '';
     const questions = data.relatedQuestions || [];
+    const linkedQuestionIds = questions.map(row => row.questionId).filter(Boolean);
+    const curatedPractice = data.practice?.match === 'curated';
     const chapterPractice = data.practice?.match === 'chapter';
+    const canPractice = Boolean(data.practiceAllowed && (linkedQuestionIds.length || motherQuestionId));
     const reference = /^https:\/\//iu.test(card.sourceUrl || '')
       ? `<a href="${escape(card.sourceUrl)}" target="_blank" rel="noopener noreferrer">${escape(card.textbookRef)}</a>` : escape(card.textbookRef);
     dialog.classList.toggle('kb-drawer-study-guide', showGuide);
@@ -478,8 +885,8 @@
         ${showGuide ? '' : `${card.formulaOrTemplate ? `<section><h3>${card.category === '答题模板' ? '答题步骤与采分点' : '公式推导与二级结论'}</h3><p class="kb-body-text">${escape(card.formulaOrTemplate)}</p></section>` : ''}
         ${card.svgDiagram ? '<section class="kb-diagram" hidden><h3>原理图解</h3><figure></figure></section>' : ''}
         ${comparisons(card.trapComparison)}`}
-        ${questions.length ? `<section><h3>${chapterPractice ? '同章关联母题' : '本考点关联母题'} · ${count(data.relatedQuestionCount)} 道</h3>
-          ${chapterPractice ? '<p>本考点暂无母题，已定位到同章的关联母题。</p>' : ''}<ol class="kb-practice-list">${questions.slice(0, 4).map(row => `<li>${escape(row.stemPreview)}</li>`).join('')}</ol></section>` : ''}
+        ${questions.length && (!independentCard || canPractice) ? `<section><h3>${independentCard ? '关联拓展练习' : chapterPractice ? '同章关联母题' : '本考点关联母题'} · ${count(data.relatedQuestionCount)} 道</h3>
+          ${chapterPractice && !independentCard ? '<p>本考点暂无母题，已定位到同章的关联母题。</p>' : ''}<ol class="kb-practice-list">${questions.slice(0, 4).map(row => `<li>${escape(row.stemPreview)}</li>`).join('')}</ol></section>` : ''}
         ${canSaveState ? `<section><form class="kb-note"><label for="kbPersonalNote">我的笔记</label><textarea id="kbPersonalNote" name="note" maxlength="3000" rows="3" placeholder="记下解题思路或易错提醒">${escape(card.state?.note || '')}</textarea>
           <button type="submit" class="kb-button">保存笔记</button><span role="status" data-kb-note-status></span></form></section>` : ''}`
       : `<section class="kb-lock"><p>${app().getSession() ? '当前账号可浏览课程骨架。' : '登录后可查看完整模板、图解和易错点，并同步学习标记与笔记。'}</p>
@@ -494,14 +901,15 @@
 
     const controls = dialog.querySelector('.kb-drawer-actions');
     function drawControls() {
-      const canPractice = data.practiceAllowed && questions.length;
+      const practiceLabel = independentCard ? '关联拓展刷题' : motherQuestionId ? '🎯 练习本卡母题'
+        : chapterPractice ? '🎯 刷本章关联母题' : '🎯 立即刷本考点母题';
       controls.innerHTML = `
-        ${button(chapterPractice ? '🎯 刷本章关联母题' : '🎯 立即刷本考点母题', 'practice', { primary: true, disabled: !canPractice })}
+        ${!independentCard || canPractice ? button(practiceLabel, 'practice', { primary: true, disabled: !canPractice }) : ''}
         ${askButton(card)}
         ${canSaveState ? button(card.state?.mastered ? '已掌握' : '⭐ 标记已掌握', 'mastered', { pressed: Boolean(card.state?.mastered) }) : ''}
         ${canSaveState ? button(card.state?.review ? '已加入重点复习' : '加入重点复习', 'review', { pressed: Boolean(card.state?.review) }) : ''}
-        ${deep ? button(showGuide ? '📄 导出本卡 Word (.docx)' : '📄 导出本章讲义 (.docx)', 'export') : ''}`;
-      if (!canPractice && deep) {
+        ${deep ? button(canExportGuide ? '📄 导出本卡 Word (.docx)' : '📄 导出本章讲义 (.docx)', 'export') : ''}`;
+      if (!canPractice && deep && !independentCard) {
         controls.insertAdjacentHTML('beforeend', `<p>${data.practiceAllowed ? '本考点暂无可直接练习的关联母题。' : '当前账号可查看知识卡与讲义。'}</p>`);
       }
     }
@@ -553,15 +961,17 @@
         app().openLogin();
       }
       if (action === 'export') void exportManual(trigger, { stage: card.stage, subject: card.subjectKey, chapterId: card.chapterId,
-        ...(showGuide ? { kbId: card.kbId, bookId: card.bookId } : {}) });
-      if (action === 'practice') {
+        sectionId: card.sectionId, ...(canExportGuide || card.sectionId ? { bookId: card.bookId } : {}),
+        ...(canExportGuide ? { kbId: card.kbId } : {}) });
+      if (action === 'practice' && canPractice) {
         const allQuestions = Number(data.relatedQuestionCount) > questions.length && data.practice?.nodeId;
-        const practiceScope = allQuestions
-          ? (chapterPractice ? { chapterId: data.practice.nodeId } : { nodeId: data.practice.nodeId })
-          : { questionIds: questions.map(row => row.questionId) };
-        const opened = window.MingshiV2Modules.ModuleQbank.openScope({ stage: data.practiceStage || card.stage,
-          subjectKey: card.subjectKey, motherOnly: true, ...practiceScope,
-          scopeLabel: chapterPractice ? `${card.chapterTitle} · 同章母题` : `${card.title} · 关联母题` });
+        const practiceScope = curatedPractice ? { questionIds: linkedQuestionIds } : motherQuestionId ? { questionIds: [motherQuestionId] }
+          : allQuestions ? (chapterPractice ? { chapterId: data.practice.nodeId } : { nodeId: data.practice.nodeId })
+            : { questionIds: linkedQuestionIds };
+        const opened = window.MingshiV2Modules.ModuleQbank.openScope({ stage: data.practiceStage || data.practice?.stage || card.stage,
+          subjectKey: card.subjectKey, motherOnly: !curatedPractice, ...practiceScope,
+          scopeLabel: independentCard ? `${card.title} · 关联拓展练习`
+            : chapterPractice && !motherQuestionId ? `${card.chapterTitle} · 同章母题` : `${card.title} · 关联母题` });
         if (opened) closeDrawer(dialog);
         else app().toast('当前账号无法进入该考点的题库练习。', 'warn');
       }
@@ -602,7 +1012,8 @@
     document.body.append(dialog);
     view.dialog = dialog;
     const linkTarget = card => ({ type: 'card', id: kbId, band: window.CommandPalette?.readState().band === 'art' && card.stage === 'senior' ? 'art' : card.stage,
-      subject: card.subjectKey, node: filters.nodeId || (filters.chapterId ? card.chapterId : card.nodeId || card.chapterId) });
+      subject: card.subjectKey, node: card.sectionId ? card.nodeId || ''
+        : filters.nodeId || (filters.chapterId ? card.chapterId : card.nodeId || card.chapterId) });
     if (row || linked) window.CommandPalette?.bindDetail(dialog, row ? linkTarget(row) : linked);
     if (window.WYJMotion) window.WYJMotion.openDrawer(dialog, opener);
     else dialog.showModal();
@@ -625,12 +1036,12 @@
     }
   }
 
-  async function exportManual(trigger, { stage, subject, bookId, chapterId, kbId }) {
+  async function exportManual(trigger, { stage, subject, bookId, chapterId, sectionId, kbId, lessonGuide }) {
     if (!app().getSession()) return app().openLogin();
     if (app().getSession().role === 'parent') return app().toast('知识库讲义可由学员、授课老师和教务管理员导出。', 'warn');
     try {
       await window.MingshiDownloads.exportDocx({ docType: 'kb_chapter_manual', stage, subject,
-        ...(bookId ? { bookId } : {}), ...(chapterId ? { chapterId } : {}), ...(kbId ? { kbId } : {})
+        ...(bookId ? { bookId } : {}), ...(chapterId ? { chapterId } : {}), ...(sectionId ? { sectionId } : {}), ...(kbId ? { kbId } : {}), ...(lessonGuide ? { lessonGuide: true } : {})
       }, { triggerBtn: trigger, loadingText: '正在生成 Word…' });
     } catch (_) {
       // The shared downloads center presents generation and download errors.
@@ -654,6 +1065,11 @@
         filters.bookId = trigger.dataset.kbBook;
         return setFilter(view, 'chapterId', value);
       }
+      case 'tree-section': {
+        filters.bookId = trigger.dataset.kbBook;
+        filters.chapterId = trigger.dataset.kbChapter;
+        return setFilter(view, 'sectionId', value);
+      }
       case 'mode': {
         if (filters.mode === value) return;
         filters.mode = value;
@@ -670,6 +1086,24 @@
       case 'reload': return void loadList(view);
       case 'reload-catalog': return void loadCatalog(view);
       case 'export': return void exportManual(trigger, filters);
+      case 'export-lesson':
+      case 'export-lesson-chapter': {
+        const section = view.lesson?.section;
+        const lessonScope = section ? { stage: section.stage, subject: section.subjectKey,
+          bookId: section.bookId, chapterId: section.chapterId, sectionId: section.id } : filters;
+        return void exportManual(trigger, { ...lessonScope,
+          ...(action === 'export-lesson-chapter' ? { sectionId: '' } : {}), lessonGuide: true });
+      }
+      case 'lesson-back': {
+        const section = view.lesson?.section;
+        if (section) {
+          filters.bookId = section.bookId;
+          filters.chapterId = section.chapterId;
+        }
+        return setFilter(view, 'sectionId', '');
+      }
+      case 'lesson-login': return app().openLogin();
+      case 'practice-lesson': return startLessonPractice(view, value, trigger.dataset.kbModel);
       default: break;
     }
   }
@@ -685,20 +1119,21 @@
     if (!deepAccess) filters.state = '';
     const entry = window.CommandPalette?.readState();
     if (entry?.band) {
+      const textbook = textbookScopeFromLocation();
       Object.assign(filters, { stage: entry.band === 'art' ? 'senior' : entry.band, subject: entry.sub,
-        bookId: '', chapterId: '', nodeId: entry.node, q: '', category: '', state: '', mode: 'chapter' });
+        ...textbook, nodeId: textbook.chapterId ? '' : entry.node, q: '', category: '', state: '', mode: 'chapter' });
     }
     root.innerHTML = `<section class="kb-hub" aria-labelledby="kbHubTitle">
       <header class="kb-hero"><div><h1 id="kbHubTitle" tabindex="-1">全科知识库中心</h1>
-        <p>按教材查概念、找模板，从知识卡直刷关联母题。</p></div><label class="kb-query"><span>全文检索</span>
+        <p>沿教材目录查看概念、方法和完整例题。</p></div><label class="kb-query"><span>全文检索</span>
         <input type="search" maxlength="80" placeholder="试搜 导数、缘木求鱼、原因类" aria-label="检索知识卡" spellcheck="false"></label></header>
       <dl class="kb-metrics" aria-label="知识库统计"></dl>
       <div class="kb-library">
         <details class="kb-directory"><summary>展开教材目录</summary><nav class="kb-tree" aria-label="教材目录"></nav></details>
-        <section class="kb-browser" aria-label="知识卡浏览">
+        <section class="kb-browser" aria-label="教材知识浏览">
           <div class="kb-facets" aria-label="按教材范围筛选"></div>
           <div class="kb-view-controls"></div>
-          <div class="kb-results-bar"><h2>知识卡</h2><span class="kb-result-count" role="status" aria-live="polite"></span><div class="kb-export"></div></div>
+          <div class="kb-results-bar"><h2 data-kb-result-title>知识卡</h2><span class="kb-result-count" role="status" aria-live="polite"></span><div class="kb-export"></div></div>
           <div class="kb-results"></div><div class="kb-pager"></div>
         </section>
       </div></section>`;
@@ -707,7 +1142,8 @@
     const find = name => host.querySelector(`.kb-${name}`);
     const view = mounted = { actor, canSaveState: false, host, search: find('query').querySelector('input'), metrics: find('metrics'),
       tree: find('tree'), facetControls: find('facets'), viewControls: find('view-controls'), exportHost: find('export'),
-      countHost: find('result-count'), results: find('results'), pager: find('pager'), catalogSequence: 0, listSequence: 0,
+      countHost: find('result-count'), resultTitle: host.querySelector('[data-kb-result-title]'), results: find('results'),
+      pager: find('pager'), catalogSequence: 0, listSequence: 0,
       cache: new Map(), cards: [], total: 0 };
     view.search.value = filters.q;
     host.addEventListener('click', event => handleAction(view, event));
@@ -730,8 +1166,11 @@
     renderTree(view);
     renderMetrics(view);
     syncFilters();
-    void loadCatalog(view);
-    void loadList(view);
+    void loadCatalog(view).then(() => {
+      if (active(view) && !view.listSequence) void loadList(view);
+    });
+    if (filters.sectionId || filters.nodeId) void loadList(view);
+    else view.results.innerHTML = '<p class="kb-muted" role="status">正在读取教材目录…</p>';
     if (entry?.card) void openDetail(view, entry.card, null, window.CommandPalette?.currentTarget());
     else if (refocus && session) void openDetail(view, refocus);
   }
@@ -747,7 +1186,7 @@
     if (!mounted || !active(mounted)) return;
     const state = window.CommandPalette?.readState();
     if (!state) return;
-    applyLinkedScope(mounted, { band: state.band, subject: state.sub, node: state.node });
+    applyLinkedScope(mounted, { band: state.band, subject: state.sub, node: state.node, ...textbookScopeFromLocation() });
     if (state.card) void openDetail(mounted, state.card, null, window.CommandPalette.currentTarget());
     else closeDrawer(mounted.dialog);
   }
@@ -762,10 +1201,11 @@
     nodeActions()?.closeWithin(view.host);
     mounted = null;
     clearTimeout(view.searchTimer);
+    view.lessonLayout?.disconnect();
     view.dialog?.close();
     view.dialog?.remove();
   }
 
   window.MingshiV2Modules = window.MingshiV2Modules || {};
-  window.MingshiV2Modules.ModuleKnowledge = { render, unmount, openLinkedDetail, restoreLocation, renderSharedCard };
+  window.MingshiV2Modules.ModuleKnowledge = { render, unmount, openLinkedDetail, restoreLocation, renderSharedCard, authoredPracticeMarkup };
 })();

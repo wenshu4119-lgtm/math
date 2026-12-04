@@ -240,6 +240,7 @@ import { ART_FOUNDATION_SUBJECTS, findKnowledgeCards, listStudentFoundation, res
 import { ART_LESSON1_KICKOFF_TYPE, buildArtLesson1Kickoff, buildArtLesson1KickoffDocx, listArtLesson1KickoffOptions } from './art-lesson1-kickoff.mjs';
 import {
   KNOWLEDGE_MANUAL_TYPE, buildKnowledgeChapterManual, getKnowledgeCatalog, getKnowledgeDetail,
+  getKnowledgeQuestionReferences, getKnowledgeSectionDetail,
   getKnowledgeViewer, listKnowledgeCards, writeKnowledgeState
 } from './knowledge-hub.mjs';
 import { loadAdminWorkbench } from './admin-workbench.mjs';
@@ -902,7 +903,9 @@ async function getSessionAccount(env, identity) {
 const KNOWLEDGE_READ_ROUTES = new Map([
   ['/api/v1/knowledge/catalog', getKnowledgeCatalog],
   ['/api/v1/knowledge/list', listKnowledgeCards],
-  ['/api/v1/knowledge/detail', getKnowledgeDetail]
+  ['/api/v1/knowledge/detail', getKnowledgeDetail],
+  ['/api/v1/knowledge/section', getKnowledgeSectionDetail],
+  ['/api/v1/knowledge/question-source', getKnowledgeQuestionReferences]
 ]);
 const KNOWLEDGE_STATE_PATH = '/api/v1/knowledge/state';
 
@@ -1603,7 +1606,7 @@ async function handleApiV1(request, env, url) {
     const identity = await resolveAccessIdentity(request, env, url);
     const access = await getMembershipAccess(env.DB, identity);
     if (isWrite && access.selfRegistered && !access.premium) return membershipRequired(reply);
-    const viewer = await getKnowledgeViewer(env.DB, access.selfRegistered && !access.premium ? null : identity);
+    const viewer = await getKnowledgeViewer(env.DB, access.selfRegistered && !access.premium ? null : identity, access);
     return reply(isWrite
       ? await writeKnowledgeState(env.DB, viewer, await readJsonBody(request, MAX_SMALL_JSON))
       : await KNOWLEDGE_READ_ROUTES.get(path)(env.DB, viewer, url.searchParams));
@@ -3820,7 +3823,7 @@ async function handleApiV1(request, env, url) {
 
       try {
         if (isKnowledge) {
-          built = await buildKnowledgeChapterManual(env.DB, await getKnowledgeViewer(env.DB, identity), body);
+          built = await buildKnowledgeChapterManual(env.DB, await getKnowledgeViewer(env.DB, identity, access), body);
         } else if (isKickoff) {
           const handout = await buildArtLesson1Kickoff(env.DB, identity, {
             studentId: body.studentId, subjectKey: body.subjectKey, lessonId: body.lessonId

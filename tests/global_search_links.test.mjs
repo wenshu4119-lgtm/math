@@ -116,6 +116,8 @@ test('direct links round-trip state and open the matching native slide-over with
   assert.equal(commands.currentTarget().id, 'question-3');
   assert.deepEqual({ ...commands.readState('/qbank?stage=senior&subject=math&nodeId=108&card=%3Csvg%3E') },
     { band: 'senior', sub: 'math', node: '108', card: '', qid: '' });
+  assert.deepEqual({ ...commands.readState('/knowledge?band=junior&sub=phys&bookId=kbbook_1&chapterId=kbchapter_1&sectionId=kbsection_1') },
+    { band: 'junior', sub: 'phys', node: '', card: '', qid: '', bookId: 'kbbook_1', chapterId: 'kbchapter_1', sectionId: 'kbsection_1' });
 });
 
 test('diagnosis share proof only yields a signed, read-only summary for the correct track', async () => {

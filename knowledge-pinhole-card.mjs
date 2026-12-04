@@ -1,13 +1,6 @@
 export const PINHOLE_CARD_ID = 'art_hubei_jun_v1_stem_complete_v1_phys_k_13';
 const PINHOLE_NODE_ID = 'junior_phys_c13_i6';
 
-const headings = {
-  foundation: '教材知识全解（基础帮）',
-  methods: '原理图解与二级结论（方法帮）',
-  example: '左讲右例·典型母题精析（例题帮）',
-  pitfalls: '易错易混警示（易错帮）'
-};
-
 const studyGuide = {
   foundation: {
     principle: '光在同种均匀介质中沿直线传播。小孔足够小时，物体各点发出的光沿直线穿过小孔，分别到达光屏的对应位置，形成倒立的实像。',
@@ -94,50 +87,4 @@ export function pinholeCardDetails(row) {
     svgDiagram: diagram,
     studyGuide
   };
-}
-
-export function appendPinholeStudyGuide(manual, { studyGuide: guide, textbookRef, svgDiagram }) {
-  const moduleHeading = title => manual.addParagraph(title, {
-    bold: true, sizeHalfPt: 30, color: '1B365D', spaceBefore: 180, spaceAfter: 70, keepNext: true
-  });
-  moduleHeading(headings.foundation);
-  const condition = '同种均匀';
-  const [before, after] = guide.foundation.principle.split(condition);
-  manual.addRichParagraph([{ text: before }, { text: condition, bold: true }, { text: after }]);
-  manual.addParagraph(textbookRef + '。' + guide.foundation.referenceNote);
-  for (const rule of guide.foundation.rules) {
-    manual.addParagraph(rule.title, { bold: true, keepNext: true });
-    manual.addParagraph(rule.body);
-  }
-
-  moduleHeading(headings.methods);
-  manual.addQuestionImage({ svg: svgDiagram, description: guide.methods.diagramAlt, keepNext: true });
-  manual.addParagraph(guide.methods.similarity);
-  manual.addParagraph(guide.methods.formula, { bold: true });
-  for (const field of guide.methods.variables) manual.addParagraph(field.label + '为' + field.description + '。');
-  manual.addParagraph(guide.methods.conditions);
-  manual.addParagraph(guide.methods.mnemonic, { bold: true });
-
-  moduleHeading(headings.example);
-  manual.addParagraph(guide.example.stem + '。', { keepNext: true });
-  manual.addTable({
-    headers: ['规范作答', '边批与采分'],
-    rows: guide.example.steps.map(step => [step.title + '。' + step.body, step.comment]),
-    colWidthsPct: [63, 37], cellSizeHalfPt: 24
-  });
-  manual.addParagraph(guide.example.answer, { bold: true, keepNext: true });
-  manual.addParagraph(guide.example.scoring);
-
-  moduleHeading(headings.pitfalls);
-  manual.addTable({
-    headers: ['易错说法', '正确理解'],
-    rows: guide.pitfalls.map(item => [item.trap, item.correct]), cellSizeHalfPt: 24
-  });
-  manual.addParagraph('错因深度剖析', { bold: true, keepNext: true });
-  for (const analysis of guide.pitfallAnalysis) {
-    manual.addParagraph(analysis.title, { bold: true, keepNext: true });
-    manual.addParagraph(analysis.body);
-  }
-  manual.addParagraph('一句话避坑口诀', { bold: true, keepNext: true });
-  manual.addParagraph(guide.pitfallMnemonic, { bold: true });
 }

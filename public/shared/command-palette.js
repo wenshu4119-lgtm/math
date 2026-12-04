@@ -21,8 +21,10 @@
 
   function readState(href = location.href) {
     const { searchParams: params } = new URL(href, location.origin);
+    const textbook = Object.fromEntries(['bookId', 'chapterId', 'sectionId']
+      .map(key => [key, id(params.get(key))]).filter(([, value]) => value));
     return { band: bandKey(params.get('band') || params.get('stage')), sub: params.get('sub') || params.get('subject') || '',
-      node: id(params.get('node') || params.get('nodeId')), card: id(params.get('card')), qid: id(params.get('qid')) };
+      node: id(params.get('node') || params.get('nodeId')), card: id(params.get('card')), qid: id(params.get('qid')), ...textbook };
   }
 
   function urlWith(patch, href = location.href) {

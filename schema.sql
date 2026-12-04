@@ -453,6 +453,131 @@ CREATE INDEX IF NOT EXISTS idx_knowledge_base_subject_node
 CREATE INDEX IF NOT EXISTS idx_knowledge_base_subject_category
   ON knowledge_base(subject_key, category, kb_id);
 
+CREATE TABLE IF NOT EXISTS knowledge_card_supplements (
+  kb_id TEXT PRIMARY KEY NOT NULL REFERENCES knowledge_base(kb_id) ON DELETE CASCADE,
+  textbook_ref TEXT NOT NULL DEFAULT '' CHECK (length(textbook_ref) <= 500),
+  source_url TEXT NOT NULL DEFAULT '' CHECK (source_url = '' OR source_url LIKE 'https://%'),
+  mother_q_id TEXT,
+  mother_fingerprint TEXT NOT NULL DEFAULT '' CHECK (mother_fingerprint = '' OR
+    (length(mother_fingerprint) = 64 AND mother_fingerprint NOT GLOB '*[^a-f0-9]*')),
+  mother_source_ref TEXT NOT NULL DEFAULT '' CHECK (length(mother_source_ref) <= 500),
+  mother_source_url TEXT NOT NULL DEFAULT '' CHECK (mother_source_url = '' OR mother_source_url LIKE 'https://%'),
+  svg_diagram TEXT NOT NULL DEFAULT '' CHECK (length(svg_diagram) <= 40000),
+  study_guide_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(study_guide_json) AND json_type(study_guide_json) = 'object'),
+  review_status TEXT NOT NULL DEFAULT 'draft' CHECK (review_status IN ('draft', 'approved', 'rejected')),
+  reviewed_by TEXT,
+  reviewed_at TEXT,
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  CHECK (review_status <> 'approved' OR (
+    length(trim(COALESCE(reviewed_by, ''))) > 0 AND datetime(reviewed_at) IS NOT NULL
+    AND length(trim(textbook_ref)) > 0 AND length(trim(svg_diagram)) > 0
+    AND (
+      (mother_q_id IS NULL AND mother_fingerprint = '' AND mother_source_ref = '' AND mother_source_url = ''
+        AND COALESCE(json_extract(study_guide_json, '$.example.origin'), '') = 'authored')
+      OR (length(trim(COALESCE(mother_q_id, ''))) > 0 AND length(mother_fingerprint) = 64
+        AND length(trim(source_url)) > 0 AND length(trim(mother_source_ref)) > 0 AND length(trim(mother_source_url)) > 0)
+    )
+  ))
+);
+
+CREATE INDEX IF NOT EXISTS idx_knowledge_supplement_status
+  ON knowledge_card_supplements(review_status, kb_id);
+
+CREATE TABLE IF NOT EXISTS knowledge_textbook_books (
+  book_id TEXT PRIMARY KEY NOT NULL,
+  stage TEXT NOT NULL,
+  subject_key TEXT NOT NULL,
+  title TEXT NOT NULL CHECK (length(trim(title)) > 0),
+  edition TEXT NOT NULL CHECK (length(trim(edition)) > 0),
+  source_url TEXT NOT NULL DEFAULT '' CHECK (source_url = '' OR source_url LIKE 'https://%'),
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  CHECK (
+    (stage = 'junior' AND subject_key IN ('cn','math','en','phys','chem'))
+    OR (stage = 'senior' AND subject_key IN ('cn','math','en','phys','chem','bio','hist','geo','politics'))
+  )
+);
+
+CREATE INDEX IF NOT EXISTS idx_knowledge_textbook_books_scope ON knowledge_textbook_books(stage, subject_key, sort_order, book_id);
+
+CREATE TABLE IF NOT EXISTS knowledge_textbook_chapters (
+  chapter_id TEXT PRIMARY KEY NOT NULL,
+  book_id TEXT NOT NULL REFERENCES knowledge_textbook_books(book_id) ON DELETE CASCADE,
+  title TEXT NOT NULL CHECK (length(trim(title)) > 0),
+  sort_order INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX IF NOT EXISTS idx_knowledge_textbook_chapters_book ON knowledge_textbook_chapters(book_id, sort_order, chapter_id);
+
+CREATE TABLE IF NOT EXISTS knowledge_textbook_sections (
+  section_id TEXT PRIMARY KEY NOT NULL,
+  chapter_id TEXT NOT NULL REFERENCES knowledge_textbook_chapters(chapter_id) ON DELETE CASCADE,
+  title TEXT NOT NULL CHECK (length(trim(title)) > 0),
+  source_url TEXT NOT NULL DEFAULT '' CHECK (source_url = '' OR source_url LIKE 'https://%'),
+  sort_order INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX IF NOT EXISTS idx_knowledge_textbook_sections_chapter ON knowledge_textbook_sections(chapter_id, sort_order, section_id);
+
+CREATE TABLE IF NOT EXISTS knowledge_card_placements (
+  kb_id TEXT PRIMARY KEY NOT NULL REFERENCES knowledge_base(kb_id) ON DELETE CASCADE,
+  section_id TEXT NOT NULL REFERENCES knowledge_textbook_sections(section_id) ON DELETE CASCADE,
+  sort_order INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX IF NOT EXISTS idx_knowledge_card_placements_section ON knowledge_card_placements(section_id, sort_order, kb_id);
+
+CREATE TABLE IF NOT EXISTS knowledge_card_practice_links (
+  kb_id TEXT NOT NULL REFERENCES knowledge_base(kb_id) ON DELETE CASCADE,
+  q_id TEXT NOT NULL,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (kb_id, q_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_knowledge_card_practice_order ON knowledge_card_practice_links(kb_id, sort_order, q_id);
+
+CREATE TABLE IF NOT EXISTS knowledge_textbook_lesson_guides (
+  section_id TEXT PRIMARY KEY NOT NULL REFERENCES knowledge_textbook_sections(section_id) ON DELETE CASCADE,
+  textbook_ref TEXT NOT NULL DEFAULT '' CHECK (length(textbook_ref) <= 500),
+  source_url TEXT NOT NULL DEFAULT '' CHECK (source_url = '' OR source_url LIKE 'https://%'),
+  lesson_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(lesson_json) AND json_type(lesson_json) = 'object'),
+  review_status TEXT NOT NULL DEFAULT 'draft' CHECK (review_status IN ('draft','approved','rejected')),
+  reviewed_by TEXT,
+  reviewed_at TEXT,
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  CHECK (length(section_id) BETWEEN 1 AND 128 AND section_id NOT GLOB '*[^A-Za-z0-9_:-]*'),
+  CHECK (review_status <> 'approved' OR (
+    length(trim(COALESCE(reviewed_by,''))) > 0 AND datetime(reviewed_at) IS NOT NULL
+    AND length(trim(textbook_ref)) > 0
+    AND COALESCE(json_type(lesson_json,'$.topics'),'')='array'
+    AND json_array_length(lesson_json,'$.topics') BETWEEN 1 AND 16
+    AND length(trim(COALESCE(json_extract(lesson_json,'$.overview'),''))) > 0
+  ))
+);
+
+CREATE TABLE IF NOT EXISTS knowledge_lesson_node_links (
+  section_id TEXT NOT NULL REFERENCES knowledge_textbook_lesson_guides(section_id) ON DELETE CASCADE,
+  node_id TEXT NOT NULL,
+  topic_id TEXT NOT NULL,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (section_id,node_id,topic_id),
+  CHECK (length(node_id) BETWEEN 1 AND 128 AND node_id NOT GLOB '*[^A-Za-z0-9_:-]*'),
+  CHECK (length(topic_id) BETWEEN 1 AND 128 AND topic_id NOT GLOB '*[^A-Za-z0-9_:-]*')
+);
+
+CREATE INDEX IF NOT EXISTS idx_knowledge_lesson_nodes_reverse ON knowledge_lesson_node_links(node_id,section_id,topic_id);
+
+CREATE TABLE IF NOT EXISTS knowledge_lesson_model_links (
+  section_id TEXT NOT NULL REFERENCES knowledge_textbook_lesson_guides(section_id) ON DELETE CASCADE,
+  model_id TEXT NOT NULL,
+  q_id TEXT NOT NULL,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (section_id,model_id,q_id),
+  CHECK (length(model_id) BETWEEN 1 AND 128 AND model_id NOT GLOB '*[^A-Za-z0-9_:-]*'),
+  CHECK (length(q_id) BETWEEN 1 AND 128 AND q_id NOT GLOB '*[^A-Za-z0-9_:-]*')
+);
+
+CREATE INDEX IF NOT EXISTS idx_knowledge_lesson_model_question ON knowledge_lesson_model_links(q_id,section_id,model_id);
+
 CREATE TABLE IF NOT EXISTS knowledge_card_state (
   owner_id TEXT NOT NULL,
   kb_id TEXT NOT NULL REFERENCES knowledge_base(kb_id) ON DELETE CASCADE,

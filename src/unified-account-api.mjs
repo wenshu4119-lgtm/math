@@ -76,7 +76,8 @@ export async function guardWorkspace(request, env, url) {
   return new Response(asset.body, { status: asset.status, headers });
 }
 
-const SHARED_KNOWLEDGE = new Set(['/api/v1/knowledge/catalog', '/api/v1/knowledge/list', '/api/v1/knowledge/detail']);
+const SHARED_KNOWLEDGE = new Set(['/api/v1/knowledge/catalog', '/api/v1/knowledge/list', '/api/v1/knowledge/detail',
+  '/api/v1/knowledge/section', '/api/v1/knowledge/question-source']);
 const QBANK_PREVIEW = new Set(['/api/qbank/catalog', '/api/qbank/questions', '/api/qbank/question', '/api/qbank/stats', '/api/v1/questions']);
 const STUDENT_PREVIEW = new Set([
   '/api/v1/bootstrap', '/api/v1/manual/node-counts', '/api/v1/auth/status', '/api/paper/status',

@@ -45,6 +45,8 @@ const REAL = `(COALESCE(q.is_variant, 0) = 0
       AND (q.source_file_name LIKE '%高考真题%' OR q.source_file_name LIKE '%中考真题%'))
   ))`;
 
+export { REAL as QBANK_REAL_SQL };
+
 function failure(status, code, message) {
   throw Object.assign(new Error(message), { status, code });
 }
@@ -292,7 +294,7 @@ function presentation(row, stage) {
   };
 }
 
-function displayOptions(options) {
+export function displayOptions(options) {
   return (options || []).map(option => {
     if (typeof option === 'string') return option;
     const text = String(option?.text ?? option?.content ?? option?.value ?? option?.label ?? '');
