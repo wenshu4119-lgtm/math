@@ -1,0 +1,36 @@
+#v2ArtCycleRoot:not([hidden]) {
+  grid-column: 1 / -1;
+  display: grid;
+  width: min(100%, var(--shell-width, 1320px));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(.6rem, 1.4vw, 1rem);
+  margin-inline: auto;
+  padding: .9rem var(--shell-gutter, 16px) 0;
+}
+#v2ArtCycleRoot > #v2Art100dRoot, #v2ArtCycleRoot > #v2Art120dRoot {
+  grid-column: auto;
+  margin: 0;
+  padding: 0;
+}
+#v2ArtCycleRoot > div { min-width: 0; }
+#v2ArtCycleRoot .art100d-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-height: 100%;
+  box-sizing: border-box;
+  border-inline-start-width: 1px;
+  border-block-start: 3px solid #1b5da5;
+}
+#v2ArtCycleRoot .art120d-card { border-block-start-color: #246756; }
+#v2ArtCycleRoot .art-cycle-review { border-block-start-color: #536593; }
+#v2ArtCycleRoot[data-cycle-phase="round2"] .art-cycle-review {
+  background: #ebf4ff;
+  border-color: #7da9d8;
+  border-block-start-color: #1b5da5;
+}
+#v2ArtCycleRoot .art100d-card h2 { font-size: clamp(1rem, 1.25vw, 1.14rem); }
+#v2ArtCycleRoot .art100d-card .art100d-actions { margin-top: .2rem; }
+@media (max-width: 880px) {
+  #v2ArtCycleRoot:not([hidden]) { grid-template-columns: 1fr; }
+}

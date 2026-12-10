@@ -1,0 +1,827 @@
+// 考点消灯学习平台 (mrxu.uk) · 后端接口桥接与离线优雅降级层
+(() => {
+  'use strict';
+
+  const SESSION_CODE_KEY = 'mxu_session_access_code';
+  const SESSION_ROLE_KEY = 'mxu_session_role';
+  const SESSION_ACCOUNT_KEY = 'mxu_session_account';
+
+  function getAccessCode() {
+    try {
+      return String(sessionStorage.getItem(SESSION_CODE_KEY) || '').trim();
+    } catch (_) {
+      return '';
+    }
+  }
+
+  function getAdminAccessCode() {
+    try {
+      return sessionStorage.getItem(SESSION_ROLE_KEY) === 'admin' ? getAccessCode() : '';
+    } catch (_) {
+      return '';
+    }
+  }
+
+  const roleRoutes = Object.freeze({ admin: '/admin', teacher: '/teacher', student: '/student', parent: '/parent' });
+  const artSubjectOrder = ['cn', 'math', 'en', 'hist', 'geo', 'politics', 'phys', 'chem', 'bio'];
+  const subjectAliases = Object.freeze({ physics: 'phys', chemistry: 'chem', biology: 'bio' });
+  let accountSession = null;
+
+  function getRole() {
+    return accountSession?.role || 'student';
+  }
+
+  function getSessionAuth() {
+    return accountSession;
+  }
+
+  function setSessionAuth(code, role = 'student', account = null) {
+    accountSession = code && account?.verified ? acceptSession({ ...account, role }) : null;
+    try {
+      if (code) sessionStorage.setItem(SESSION_CODE_KEY, code);
+      else sessionStorage.removeItem(SESSION_CODE_KEY);
+      sessionStorage.removeItem(SESSION_ACCOUNT_KEY);
+      if (code && role === 'admin' && accountSession) sessionStorage.setItem(SESSION_ROLE_KEY, role);
+      else sessionStorage.removeItem(SESSION_ROLE_KEY);
+    } catch (_) {}
+  }
+
+  function isLoggedIn() {
+    return Boolean(accountSession?.verified);
+  }
+
+  function hasPremiumAccess(account = accountSession) {
+    return Boolean(account && (['admin', 'teacher'].includes(account.role) || account.membershipStatus === 'active'));
+  }
+
+  function subjectKey(value) {
+    const key = String(value ?? '').trim().toLowerCase();
+    return Object.hasOwn(subjectAliases, key) ? subjectAliases[key] : key;
+  }
+
+  function getArtLearningScope(account = accountSession) {
+    if (account?.role !== 'student' || account.trial) return null;
+    const scenes = [account.user_scene, account.userScene, account.learnerCategory];
+    const artBand = ['art', 'art_culture'].includes(account.gradeBand) || ['art', 'art_culture'].includes(account.stage);
+    const fullTimeScene = scenes.includes('art_full') || (artBand && scenes.includes('full_time'));
+    const isArt = artBand || fullTimeScene;
+    const now = Date.now();
+    const grants = (Array.isArray(account.subscriptions) ? account.subscriptions : []).filter(grant => {
+      if (!grant || grant.active === false || !['single_subject', 'all_subjects', 'full_sprint'].includes(grant.scopeType)) return false;
+      const band = grant.allowedBand;
+      if (!['art', 'art_culture'].includes(band) && !(band === 'all' && isArt)) return false;
+      return grant.expiresAt ? Date.parse(grant.expiresAt) > now : grant.active === true;
+    });
+    if (!fullTimeScene && !grants.length) return null;
+
+    const preferences = [account.enrolledSubjects, account.subjectKeys, account.allowedSubjectKeys];
+    const preferred = preferences.find(keys => Array.isArray(keys) && keys.some(key => artSubjectOrder.includes(subjectKey(key)))) || [];
+    const preferredKeys = preferred.map(subjectKey).filter(key => artSubjectOrder.includes(key));
+    const unrestricted = grants.some(grant => grant.scopeType !== 'single_subject' && grant.allowedSubject == null);
+    const granted = new Set(grants.map(grant => subjectKey(grant.allowedSubject)).filter(key => artSubjectOrder.includes(key)));
+    const keys = grants.length && !unrestricted
+      ? [...preferredKeys.filter(key => granted.has(key)), ...artSubjectOrder.filter(key => granted.has(key))]
+      : preferredKeys;
+    return { subjectKeys: Array.from(new Set(keys)), internal: fullTimeScene || grants.some(grant => grant.scopeType === 'full_sprint') };
+  }
+
+  function acceptSession(result) {
+    const account = { ...result, ...result?.account, ...result?.session };
+    if (!Object.hasOwn(roleRoutes, account.role)) return null;
+    accountSession = {
+      verified: true,
+      role: account.role,
+      accessRole: account.role,
+      redirectTo: roleRoutes[account.role],
+      membershipStatus: account.membershipStatus || 'free',
+      membershipExpiresAt: account.membershipExpiresAt || '',
+      subscriptions: Array.isArray(account.subscriptions) ? account.subscriptions : [],
+      scopedMembership: account.scopedMembership === true || account.premium === true && account.unrestricted === false,
+      premium: account.membershipStatus === 'active' || ['admin', 'teacher'].includes(account.role),
+      accountId: account.accountId || account.id || '',
+      loginName: account.loginName || account.username || '',
+      displayName: account.displayName || '',
+      studentId: account.studentId || (account.role === 'student' ? account.id : '') || '',
+      studentAlias: account.studentAlias || account.displayName || '',
+      gradeBand: account.gradeBand || '',
+      stage: account.stage || (account.gradeBand === 'art' ? 'art_culture' : account.gradeBand) || '',
+      user_scene: account.user_scene || account.userScene || 'online_member',
+      learnerCategory: account.learnerCategory || '',
+      lockedTargetScore: Number(account.lockedTargetScore) || null,
+      subjectKeys: Array.isArray(account.subjectKeys) ? account.subjectKeys : [],
+      enrolledSubjects: Array.isArray(account.enrolledSubjects) ? account.enrolledSubjects : null,
+      allowedSubjectKeys: Array.isArray(account.allowedSubjectKeys) ? account.allowedSubjectKeys : [],
+      trial: Boolean(account.trial)
+    };
+    window.MingshiOfflineRecitation?.remember(account);
+    return accountSession;
+  }
+
+  function buildHeaders(extra = {}) {
+    const headers = { 'Content-Type': 'application/json', ...extra };
+    const code = getAccessCode();
+    if (code) headers['X-Paper-Access-Code'] = code;
+    return headers;
+  }
+
+  function openMembershipForError(data, { includeFree = false, feature } = {}) {
+    if (getArtLearningScope()) return false;
+    const locked = ['membership_subject_required', 'membership_subject_locked', 'membership_scope_required'].includes(data?.error);
+    if (!locked && !(includeFree && data?.error === 'membership_required')) return false;
+    window.MingshiV2App?.openMembership({ message: data.message, feature, trackBand: data.trackBand || data.allowedBand || data.band });
+    return true;
+  }
+
+  async function requestJson(url, opts = {}) {
+    const timeoutMs = Number(opts.timeoutMs || 15000);
+    const controller = typeof AbortController === 'function' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+    const signal = opts.signal && controller ? AbortSignal.any([opts.signal, controller.signal]) : opts.signal || controller?.signal;
+    try {
+      const formBody = typeof FormData === 'function' && opts.body instanceof FormData;
+      const headers = opts.publicPreview ? { 'Content-Type': 'application/json', ...opts.headers } : buildHeaders(opts.headers || {});
+      if (formBody) delete headers['Content-Type'];
+      const res = await fetch(url, {
+        method: opts.method || 'GET',
+        credentials: opts.credentials || (!opts.publicPreview && getAdminAccessCode() ? 'omit' : 'same-origin'),
+        headers,
+        ...(opts.body ? { body: formBody ? opts.body : JSON.stringify(opts.body) } : {}),
+        ...(signal ? { signal } : {})
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const err = new Error(data.message || data.error || `请求失败 (${res.status})`);
+        err.status = res.status;
+        err.code = data.error || '';
+        err.data = data;
+        if (res.status === 403 && opts.upgradeOnLocked !== false) {
+          openMembershipForError(data, { includeFree: opts.upgradeOnLocked === true });
+        }
+        throw err;
+      }
+      return data;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
+  async function authenticate(route, body) {
+    const result = await requestJson('/api/auth/' + route, { method: 'POST', body, publicPreview: true });
+    setSessionAuth('');
+    if (!result.ok || !acceptSession(result)) throw new Error('账号认证未完成，请重试。');
+    if (!accountSession.accountId) await restoreSessionAuth();
+    return result;
+  }
+
+  async function verifyAdminAccessCode(value) {
+    const code = String(value || '').trim();
+    const result = await requestJson('/api/v1/auth/verify', {
+      method: 'POST', body: { accessCode: code, role: 'admin' }, publicPreview: true, credentials: 'omit'
+    });
+    if (result.verified !== true || result.role !== 'admin') throw new Error('请核对管理员访问码后重试。');
+    await requestJson('/api/auth/logout', { method: 'POST', publicPreview: true });
+    window.MingshiOfflineRecitation?.forget();
+    setSessionAuth(code, 'admin', result);
+    return getSessionAuth();
+  }
+
+  async function restoreSessionAuth() {
+    const code = getAdminAccessCode();
+    if (code) {
+      const result = await requestJson('/api/v1/auth/status', { credentials: 'omit', timeoutMs: 8000 });
+      if (code !== getAdminAccessCode()) return getSessionAuth();
+      if (result.verified === true && result.role === 'admin') return acceptSession(result);
+      setSessionAuth('');
+    }
+    try {
+      const result = await requestJson('/api/auth/session', { publicPreview: true, timeoutMs: 8000 });
+      if (result.ok && result.authenticated !== false) return acceptSession(result);
+    } catch (error) {
+      if (error.status !== 401) throw error;
+    }
+    window.MingshiOfflineRecitation?.forget();
+    return accountSession = null;
+  }
+
+  async function logout() {
+    if (!getAdminAccessCode()) await requestJson('/api/auth/logout', { method: 'POST', publicPreview: true });
+    window.MingshiOfflineRecitation?.forget();
+    setSessionAuth('');
+  }
+
+  function cloneFallbackCatalog() {
+    const fb = window.MingshiV2Data?.FALLBACK_CATALOG || { junior: {}, senior: {} };
+    return JSON.parse(JSON.stringify(fb));
+  }
+
+  async function loadBootstrapCatalog() {
+    const fallback = cloneFallbackCatalog();
+    const subjectOrder = JSON.parse(JSON.stringify(window.MingshiV2Data?.SUBJECT_ORDER || { junior: [], senior: [] }));
+
+    if (isLoggedIn()) {
+      try {
+        const boot = await requestJson('/api/v1/bootstrap', { timeoutMs: 8000 });
+        if (boot?.catalog && (boot.catalog.junior || boot.catalog.senior)) {
+          const courseOrder = { ...subjectOrder };
+          for (const [stage, rows] of Object.entries(boot.subjectOrder || {})) {
+            if (!Array.isArray(rows)) continue;
+            const scoring = new Map((subjectOrder[stage] || []).map(row => [row.key, row.maxScore]));
+            courseOrder[stage] = rows.map(row => ({ ...row, maxScore: row.maxScore ?? scoring.get(row.key) }));
+          }
+          return {
+            source: 'd1_bootstrap',
+            catalog: boot.catalog,
+            subjectOrder: courseOrder,
+            nodeQuestionCounts: boot.nodeQuestionCounts || {}
+          };
+        }
+      } catch (_) {}
+    }
+
+    const [treeRes, juniorMath] = await Promise.all([
+      requestJson('/api/v1/art-sprint/catalog-tree', { timeoutMs: 5000 }).catch(() => null),
+      requestJson('/api/v1/combat/guest/junior-math-catalog', { timeoutMs: 5000 }).catch(() => null)
+    ]);
+    if (treeRes?.ok && Array.isArray(treeRes.subjects) && treeRes.subjects.length) {
+      for (const s of treeRes.subjects) {
+        if (s?.subjectKey && Array.isArray(s.chapters) && s.chapters.length) {
+          fallback.senior[s.subjectKey] = {
+            stage: 'senior',
+            subjectKey: s.subjectKey,
+            label: s.label || fallback.senior[s.subjectKey]?.label || s.subjectKey,
+            totalNodes: s.chapters.reduce((sum, ch) => sum + (ch.items?.length || 0), 0),
+            chapters: s.chapters
+          };
+        }
+      }
+    }
+    if (juniorMath?.catalog?.chapters?.length) fallback.junior.math = juniorMath.catalog;
+
+    return {
+      source: 'fallback_local',
+      catalog: fallback,
+      subjectOrder,
+      nodeQuestionCounts: juniorMath?.nodeQuestionCounts || {}
+    };
+  }
+
+  async function fetchNodeQuestions(stage, subjectKey, nodeId, nodeTitle, limit = 3) {
+    const textbookNode = stage === 'junior' && subjectKey === 'math' && /^junior_math_pep_/.test(nodeId);
+    if (isLoggedIn()) {
+      try {
+        const data = await requestJson(
+          `/api/v1/manual/node-questions?nodeId=${encodeURIComponent(nodeId)}&page=1&pageSize=${Math.max(3, limit)}`,
+          { timeoutMs: 7000 }
+        );
+        const rows = Array.isArray(data?.questions) ? data.questions : (Array.isArray(data?.items) ? data.items : []);
+        if (rows.length > 0) {
+          return rows.slice(0, limit).map((q, idx) => ({
+            qId: q.qId || q.q_id || `${nodeId}_d1_${idx + 1}`,
+            stage,
+            subjectKey,
+            manualNodeId: q.manualNodeId || q.manual_node_id || nodeId,
+            manualNodeTitle: nodeTitle || q.manualNodeTitle || nodeId,
+            questionType: q.questionType || q.question_type || '综合',
+            difficulty: q.difficulty || '中等',
+            stem: q.stem || q.stem_text || '',
+            options: Array.isArray(q.options) ? q.options : [],
+            diagramSvg: q.diagramSvg || q.diagram_svg || '',
+            imageUrl: q.imageUrl || q.image_url || '',
+            sourceRef: q.sourceRef || q.source_ref || '',
+            deepStudy: q.deepStudy,
+            isVariant: Boolean(q.isVariant || q.is_variant),
+            variantOfId: q.variantOfId || q.variant_of_id || '',
+            answer: q.answer || q.answer_text || '略',
+            analysis: q.analysis || q.analysis_text || '结合核心考点步骤作答。',
+            isFallback: false
+          }));
+        }
+      } catch (_) {}
+    }
+
+    if (textbookNode) return [];
+    if (window.MingshiV2Data?.getQuestionsForNode) {
+      return window.MingshiV2Data.getQuestionsForNode(stage, subjectKey, nodeId, nodeTitle, limit);
+    }
+    return [];
+  }
+
+  async function verifyHandwriting({ taskType = 'practice_general', itemId, stem = '', expectedAnswer = '', imageBase64, gradingMode = 'subjective', profileId, sourceTaskId, context }) {
+    if (!isLoggedIn()) {
+      return {
+        fallbackRequired: true,
+        reason: '当前处于本地/访客体验模式，未连接手写 AI 批改服务，请对照标准答案自行核验对错。'
+      };
+    }
+    try {
+      const res = await requestJson('/api/verify-handwriting', {
+        method: 'POST',
+        timeoutMs: 30000,
+        body: {
+          taskType,
+          itemId: String(itemId || 'q_hw'),
+          stem: String(stem || ''),
+          expectedAnswer: String(expectedAnswer || '参考标准解析'),
+          imageBase64,
+          gradingMode,
+          ...(profileId ? { profileId } : {}),
+          ...(sourceTaskId ? { sourceTaskId } : {}),
+          ...(context ? { context } : {})
+        }
+      });
+      return { fallbackRequired: false, ...res };
+    } catch (err) {
+      return {
+        fallbackRequired: true,
+        reason: err.message || '手写 AI 核验服务暂不可用，请对照标准答案手动核对。'
+      };
+    }
+  }
+
+  function toBackendStage(stage) {
+    return stage === 'junior' ? 'junior' : 'senior';
+  }
+
+  async function analyzeSchoolPaper({ imageDataUrl, stage = 'senior', subjectHint = 'auto', consent = true }) {
+    if (!isLoggedIn()) {
+      const err = new Error('校内试卷 AI 识图需要登录正式学员账号后使用；您可点击“载入校内试卷样例”直接体验完整流程。');
+      err.code = 'guest_ai_blocked';
+      throw err;
+    }
+    return await requestJson('/api/paper/analyze', {
+      method: 'POST',
+      timeoutMs: 90000,
+      body: {
+        image: imageDataUrl,
+        stage: toBackendStage(stage),
+        subjectHint,
+        consent: Boolean(consent)
+      }
+    });
+  }
+
+  async function assembleTargetedExam({ stage = 'senior', subjectKey = 'math', nodeIds = [], count = 8, examTitle = '' }) {
+    if (isLoggedIn()) {
+      try {
+        const res = await requestJson('/api/v1/exams/assemble-manual', {
+          method: 'POST',
+          timeoutMs: 12000,
+          body: {
+            stage: toBackendStage(stage),
+            subjectKey,
+            selectedNodeIds: nodeIds,
+            counts: {
+              basic: Math.max(2, Math.round(count * 0.4)),
+              medium: Math.max(2, Math.round(count * 0.4)),
+              hard: Math.max(1, count - Math.round(count * 0.4) * 2)
+            },
+            examTitle
+          }
+        });
+        if (res?.exam?.questions?.length) {
+          return res.exam;
+        }
+      } catch (_) {}
+    }
+    return null;
+  }
+
+  function downloadClientWordHtml({ title, subtitle = '', sections = [], fileName = '学习讲义.doc' }) {
+    if (window.MingshiWechatDownload?.block()) return { ok: false, blocked: true, downloadGuided: true };
+    const secHtml = sections.map(sec => {
+      const items = Array.isArray(sec.items) ? sec.items : [];
+      const bodyText = sec.body ? `<p>${escapeHtml(sec.body)}</p>` : '';
+      const listHtml = items.length
+        ? `<ol>${items.map(it => `<li style="margin-bottom:10px;">${escapeHtml(it).replace(/\n/g, '<br>')}</li>`).join('')}</ol>`
+        : '';
+      return `<h2 style="font-size:15pt;color:#1D4ED8;border-bottom:1px solid #CBD5E1;padding-bottom:4px;">${escapeHtml(sec.heading || '')}</h2>${bodyText}${listHtml}`;
+    }).join('');
+
+    const html = `<!DOCTYPE html>
+<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" lang="zh-CN">
+<head><meta charset="UTF-8"><title>${escapeHtml(title)}</title></head>
+<body style="font-family:'Microsoft YaHei',SimSun,sans-serif;line-height:1.7;color:#0F172A;">
+  <h1 style="font-size:18pt;text-align:center;margin-bottom:4px;">${escapeHtml(title)}</h1>
+  ${subtitle ? `<p style="text-align:center;color:#475569;font-size:10.5pt;margin-top:0;">${escapeHtml(subtitle)}</p>` : ''}
+  ${secHtml}
+</body>
+</html>`;
+
+    const blob = new Blob(['\ufeff' + html], { type: 'application/msword;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName.endsWith('.doc') || fileName.endsWith('.docx') ? fileName : `${fileName}.doc`;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => {
+      URL.revokeObjectURL(url);
+      a.remove();
+    }, 1000);
+    return { ok: true, mode: 'client_word' };
+  }
+
+  async function exportPrintableWord({ title, subtitle = '', sections = [], fileName = '靶向练习讲义', stage, subjectKey }) {
+    if (isLoggedIn() && !hasPremiumAccess()) {
+      window.MingshiV2App?.openMembership({ feature: '下载 Word 讲义' });
+      return { ok: false, membershipRequired: true };
+    }
+    if (isLoggedIn() && window.MingshiDownloads && typeof window.MingshiDownloads.exportDocx === 'function') {
+      try {
+        return await window.MingshiDownloads.exportDocx({
+          docType: 'generic_doc',
+          stage,
+          subjectKey,
+          genericPayload: {
+            title,
+            subtitle,
+            fileName: fileName.endsWith('.docx') ? fileName : `${fileName}.docx`,
+            sections: sections.map(s => ({
+              heading: s.heading,
+              paragraphs: [
+                ...(s.body ? [s.body] : []),
+                ...((s.items || []).map((x, idx) => `${idx + 1}. ${x}`))
+              ]
+            }))
+          }
+        });
+      } catch (error) {
+        if (error.membershipLocked) return { ok: false, membershipRequired: true };
+        if (accountSession?.scopedMembership) return { ok: false };
+      }
+    }
+    if (accountSession?.scopedMembership) return { ok: false };
+    return downloadClientWordHtml({ title, subtitle, sections, fileName: `${fileName}.doc` });
+  }
+
+  function printHtmlDocument({ title, subtitle = '', htmlBody = '' }) {
+    const sheet = document.getElementById('v2PrintSheet');
+    if (!sheet) {
+      window.print();
+      return;
+    }
+    sheet.innerHTML = `
+      <div style="border-bottom:2px solid #0F172A;padding-bottom:8px;margin-bottom:16px;">
+        <h1 style="margin:0 0 4px;font-size:20px;">${escapeHtml(title)}</h1>
+        ${subtitle ? `<div style="font-size:13px;color:#475569;">${escapeHtml(subtitle)}</div>` : ''}
+      </div>
+      <div>${htmlBody}</div>
+    `;
+    if (typeof window.renderMathInElement === 'function') {
+      try {
+        window.renderMathInElement(sheet, {
+          delimiters: [
+            { left: '$$', right: '$$', display: true },
+            { left: '$', right: '$', display: false }
+          ],
+          throwOnError: false
+        });
+      } catch (_) {}
+    }
+    setTimeout(() => window.print(), 120);
+  }
+
+  async function syncToCloudD1(snapshot) {
+    if (!isLoggedIn()) return { skipped: true };
+    snapshot = window.MingshiV2Store?.durableLearningState?.(snapshot) || snapshot;
+    try {
+      const studentId = snapshot.studentId || 'stu_v2_default';
+      return await requestJson('/api/v1/cloud/student/save', {
+        method: 'POST',
+        timeoutMs: 8000,
+        body: {
+          studentId,
+          workspace: {
+            studentId,
+            role: getRole(),
+            manualStage: toBackendStage(snapshot.stage),
+            manualSubject: snapshot.selectedSubject,
+            thresholds: {
+              redErrorRate: (100 - snapshot.thresholds.yellowMin) / 100,
+              yellowErrorRate: (100 - snapshot.thresholds.greenMin) / 100,
+              redConsecutiveWrong: 2
+            },
+            profile: {
+              studentName: snapshot.studentAlias || '学员01',
+              stage: toBackendStage(snapshot.stage),
+              grade: snapshot.stage === 'junior' ? '九年级（初三冲刺）' : (snapshot.stage === 'art_culture' ? '高三艺考文化课冲刺' : '高三文化课冲刺'),
+              enrollmentCategory: 'graduation_sprint',
+              sprintSubType: snapshot.stage === 'art_culture' ? 'gaokao_art' : (snapshot.stage === 'junior' ? 'zhongkao' : 'gaokao_culture'),
+              province: '湖北省',
+              studyRhythm: snapshot.studyMode || 'part_time'
+            },
+            v2State: {
+              stage: snapshot.stage,
+              targetScoreTier: snapshot.targetScoreTier || 400,
+              goalPlanning: snapshot.goalPlanning || null,
+              studyMode: snapshot.studyMode || 'full_time',
+              lastRuminationDate: snapshot.lastRuminationDate || '',
+              thresholds: snapshot.thresholds,
+              nodeStats: snapshot.nodeStats,
+              teacherHelpMap: snapshot.teacherHelpMap || {},
+              dailyTasks: snapshot.dailyTasks,
+              wrongBank: snapshot.wrongBank,
+              examReports: (snapshot.examReports || []).slice(0, 10),
+              externalMockScores: (snapshot.externalMockScores || []).slice(0, 24),
+              subjectBaselines: snapshot.subjectBaselines || {},
+              coldStartSubjectAssessments: snapshot.coldStartSubjectAssessments || {},
+              battleReports: (snapshot.battleReports || []).slice(0, 10)
+            }
+          }
+        }
+      });
+    } catch (_) {
+      return { error: true };
+    }
+  }
+
+  async function loadCloudSceneProfile(studentId) {
+    return requestJson(`/api/v1/cloud/student?studentId=${encodeURIComponent(studentId)}`, { timeoutMs: 8000 });
+  }
+
+  async function downloadBinaryFile(url, { method = 'GET', body = null, fileName = '学习讲义.docx', feature = '下载 Word 讲义' } = {}) {
+    if (/\.(?:docx?|pdf)$/i.test(fileName) && window.MingshiWechatDownload?.block()) return { ok: false, blocked: true, downloadGuided: true };
+    const res = await fetch(url, {
+      method,
+      headers: buildHeaders(),
+      credentials: getAdminAccessCode() ? 'omit' : 'same-origin',
+      ...(body ? { body: JSON.stringify(body) } : {})
+    });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      if (res.status === 403) openMembershipForError(errData, { includeFree: true, feature });
+      throw new Error(errData.message || errData.error || `导出失败 (${res.status})`);
+    }
+    if (window.MingshiDownloads?.showWechatDownloadGuide?.()) {
+      void res.body?.cancel().catch(() => {});
+      return { ok: true, downloadGuided: true };
+    }
+    const blob = await res.blob();
+    const objUrl = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = objUrl;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => {
+      URL.revokeObjectURL(objUrl);
+      a.remove();
+    }, 1500);
+    return { ok: true };
+  }
+
+  // ==================== 实战四大场景增量 API ====================
+
+  async function fetchGuestQuickTest(subjectKey = 'math', count = 6, stage = 'senior', targetScore = 400) {
+    const params = new URLSearchParams({ subjectKey, count, stage, targetScore });
+    return requestJson(`/api/v1/combat/guest/quick-test?${params}`, { timeoutMs: 12000 });
+  }
+
+  async function fetchGuestSampleHandout(subjectKey = 'math', stage = 'senior', targetScoreTier = 400) {
+    return await requestJson('/api/v1/combat/guest/sample-handout', {
+      method: 'POST',
+      timeoutMs: 12000,
+      body: { subjectKey, stage, targetScoreTier }
+    });
+  }
+
+  async function downloadGuestSampleDocx(subjectKey = 'math', stage = 'senior', targetScoreTier = 400) {
+    return await downloadBinaryFile('/api/v1/combat/guest/sample-handout-docx', {
+      method: 'POST',
+      body: { subjectKey, stage, targetScoreTier },
+      fileName: `示例九维母题讲义_${subjectKey}.docx`
+    });
+  }
+
+  async function bindGuestProfile(payload) {
+    return requestJson('/api/v1/combat/guest/bind', { method: 'POST', body: payload, timeoutMs: 12000 });
+  }
+
+  async function fetchRecitationPack(subjectKey = 'all', studentId = '', limit = 15) {
+    return await requestJson(`/api/v1/combat/recitation/pack?subjectKey=${encodeURIComponent(subjectKey)}&studentId=${encodeURIComponent(studentId)}&limit=${encodeURIComponent(limit)}`, { timeoutMs: 10000 });
+  }
+
+  async function fetchMemberStatus(studentId = '') {
+    return await requestJson(`/api/v1/combat/member/status?studentId=${encodeURIComponent(studentId)}`, { timeoutMs: 8000 });
+  }
+
+  async function redeemMemberCode({ code, studentId = '', allowedSubject = '', allowedSubjects = [] }) {
+    const path = code.startsWith('KDXD-') ? '/api/v1/membership/redeem' : '/api/membership/activate';
+    const data = await requestJson(path, {
+      method: 'POST',
+      timeoutMs: 10000,
+      body: { code, ...(studentId ? { studentId } : {}), ...(allowedSubjects.length ? { allowed_subjects: allowedSubjects }
+        : allowedSubject ? { allowedSubject } : {}) }
+    });
+    await restoreSessionAuth();
+    return data;
+  }
+
+  async function submitHelpRequest(payload) {
+    return await requestJson('/api/v1/combat/help-request', {
+      method: 'POST',
+      timeoutMs: 10000,
+      body: payload
+    });
+  }
+
+  async function fetchMyHelpAndDispatches(studentId = '') {
+    return await requestJson(`/api/v1/combat/help-requests/my?studentId=${encodeURIComponent(studentId)}`, { timeoutMs: 10000 });
+  }
+
+  async function fetchDispatchHandout(dispatchId) {
+    return await requestJson(`/api/v1/combat/dispatch-handout/${encodeURIComponent(dispatchId)}`, { timeoutMs: 10000 });
+  }
+
+  async function downloadDispatchDocx(dispatchId, fileName = '面授攻坚讲义.docx') {
+    return await downloadBinaryFile(`/api/v1/combat/dispatch-handout/${encodeURIComponent(dispatchId)}/docx`, {
+      method: 'GET',
+      fileName
+    });
+  }
+
+  async function submitDispatchAcceptance(payload) {
+    return await requestJson('/api/v1/combat/dispatch-acceptance/submit', {
+      method: 'POST',
+      timeoutMs: 12000,
+      body: payload
+    });
+  }
+
+  async function syncTargetScoreTier({ studentId = '', profileId = '', targetScoreTier = 400, targetScore, goalPlanning }) {
+    return await requestJson('/api/v1/combat/target-tier', {
+      method: 'POST',
+      timeoutMs: 10000,
+      body: { studentId, profileId, targetScoreTier, targetScore, goalPlanning }
+    });
+  }
+
+  async function fetchRuminationStatus(studentId = '', studyMode = 'full_time') {
+    return await requestJson(`/api/v1/combat/rumination/status?studentId=${encodeURIComponent(studentId)}&studyMode=${encodeURIComponent(studyMode)}`, { timeoutMs: 10000 });
+  }
+
+  async function completeRumination(payload) {
+    return await requestJson('/api/v1/combat/rumination/complete', {
+      method: 'POST',
+      timeoutMs: 10000,
+      body: payload
+    });
+  }
+
+  async function generateBattleReport(payload) {
+    return await requestJson('/api/v1/combat/battle-report/generate', {
+      method: 'POST',
+      timeoutMs: 10000,
+      body: payload
+    });
+  }
+
+  async function fetchAdminDispatchBoard(subjectKey = 'all', status = 'all', category = 'all') {
+    const params = new URLSearchParams({ subjectKey, status, category });
+    return requestJson(`/api/v1/combat/admin/dispatch-board?${params}`, { timeoutMs: 12000 });
+  }
+
+  async function createAdminDispatchHandout(payload) {
+    return await requestJson('/api/v1/combat/admin/dispatch-handout', {
+      method: 'POST',
+      timeoutMs: 20000,
+      body: payload
+    });
+  }
+
+  async function generateAdminMemberCodes(payload) {
+    return await requestJson('/api/v1/combat/admin/codes/generate', {
+      method: 'POST',
+      timeoutMs: 10000,
+      body: payload
+    });
+  }
+
+  async function listAdminMemberCodes(status = 'all') {
+    return await requestJson(`/api/v1/combat/admin/codes/list?status=${encodeURIComponent(status)}`, { timeoutMs: 10000 });
+  }
+
+  async function revokeAdminMemberCode(code) {
+    return await requestJson('/api/v1/combat/admin/codes/revoke', {
+      method: 'POST',
+      timeoutMs: 8000,
+      body: { code }
+    });
+  }
+
+  function fetchAdminUsers(q = '', offset = 0) {
+    const params = new URLSearchParams({ q, offset: String(offset) });
+    return requestJson(`/api/v1/combat/admin/users?${params}`);
+  }
+
+  function updateAdminUser(payload) {
+    return requestJson('/api/v1/combat/admin/users/update', { method: 'POST', body: payload });
+  }
+
+  function fetchAdminLessonBoard(studentId) {
+    return requestJson(`/api/v1/combat/admin/lesson-board?${new URLSearchParams({ studentId })}`, { timeoutMs: 15000 });
+  }
+
+  function previewAdminLessonHandout(payload) {
+    return requestJson('/api/v1/combat/admin/lesson-handout/preview', { method: 'POST', body: payload, timeoutMs: 20000 });
+  }
+
+  function completeAdminLesson(payload) {
+    return requestJson('/api/v1/combat/admin/lesson-complete', { method: 'POST', body: payload, timeoutMs: 15000 });
+  }
+
+  async function downloadLessonDocument(path, payload, fileName) {
+    const result = await downloadBinaryFile(path, { method: 'POST', body: payload, fileName });
+    window.MingshiDownloads?.refreshList?.({ silent: true });
+    return result;
+  }
+
+  function downloadAdminLessonDocx(payload, fileName = '面授讲义.docx') {
+    return downloadLessonDocument('/api/v1/combat/admin/lesson-handout/docx', payload, fileName);
+  }
+
+  function downloadPlanLessonDocx(payload, fileName = '面授讲义.docx') {
+    return downloadLessonDocument('/api/plan/lesson-handout/docx', payload, fileName);
+  }
+
+  function downloadFamilyReport(payload, fileName = '家长学情周报.docx') {
+    return downloadLessonDocument('/api/v1/combat/family-report/docx', payload, fileName);
+  }
+
+  async function downloadSceneHandout(payload, fileName) {
+    const result = await downloadBinaryFile('/api/v1/combat/scene-handout/docx', {
+      method: 'POST',
+      body: payload,
+      fileName
+    });
+    window.MingshiDownloads?.refreshList?.({ silent: true });
+    return result;
+  }
+
+  function escapeHtml(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  window.MingshiV2Api = {
+    getAccessCode,
+    getRole,
+    getSessionAuth,
+    setSessionAuth,
+    isLoggedIn,
+    hasPremiumAccess,
+    getArtLearningScope,
+    login: credentials => authenticate('login', credentials),
+    register: details => authenticate('register', details),
+    verifyAdminAccessCode,
+    restoreSessionAuth,
+    logout,
+    requestJson,
+    openMembershipForError,
+    downloadBinaryDocx: downloadBinaryFile,
+    downloadBinaryFile,
+    loadBootstrapCatalog,
+    fetchNodeQuestions,
+    verifyHandwriting,
+    analyzeSchoolPaper,
+    assembleTargetedExam,
+    exportPrintableWord,
+    printHtmlDocument,
+    syncToCloudD1,
+    loadCloudSceneProfile,
+    fetchGuestQuickTest,
+    fetchGuestSampleHandout,
+    downloadGuestSampleDocx,
+    bindGuestProfile,
+    fetchRecitationPack,
+    fetchMemberStatus,
+    redeemMemberCode,
+    submitHelpRequest,
+    fetchMyHelpAndDispatches,
+    fetchDispatchHandout,
+    downloadDispatchDocx,
+    submitDispatchAcceptance,
+    syncTargetScoreTier,
+    fetchRuminationStatus,
+    completeRumination,
+    generateBattleReport,
+    fetchAdminDispatchBoard,
+    createAdminDispatchHandout,
+    generateAdminMemberCodes,
+    listAdminMemberCodes,
+    revokeAdminMemberCode,
+    downloadSceneHandout,
+    fetchAdminUsers,
+    updateAdminUser,
+    fetchAdminLessonBoard,
+    previewAdminLessonHandout,
+    completeAdminLesson,
+    downloadAdminLessonDocx,
+    downloadPlanLessonDocx,
+    downloadFamilyReport,
+    escapeHtml
+  };
+})();

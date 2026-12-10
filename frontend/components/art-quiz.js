@@ -1,0 +1,409 @@
+(() => {
+  'use strict';
+
+  const esc = value => window.MingshiV2Api.escapeHtml(value);
+  const lights = { green: '绿灯 · 已过关', yellow: '黄灯 · 待复测', red: '红灯 · 需重测', pending: '灰灯 · 待评' };
+  const actions = { wrong: '只看错题', all: '全部明细', correct: '只看答对' };
+  const skeleton = '<div class="student-task-skeleton" role="status" aria-label="读取答卷"><span></span><span></span></div>';
+  let current = null;
+
+  function button(label, action, { primary = false, pressed, disabled = false } = {}) {
+    return `<button type="button" class="v2-btn v2-btn-sm${primary ? ' v2-btn-primary' : ''}" data-quiz-action="${action}"
+      ${pressed === undefined ? '' : `aria-pressed="${pressed}"`} ${disabled ? 'disabled' : ''}>${label}</button>`;
+  }
+
+  function preventUnload(event) {
+    if (!current?.attempt) return;
+    event.preventDefault();
+    event.returnValue = '';
+  }
+
+  function storageKey(config, attempt) {
+    return `art-quiz/${config.course}/${config.owner}/${attempt.attemptId}`;
+  }
+
+  function rememberMode(state) {
+    try { sessionStorage.setItem(storageKey(state.config, state.attempt), state.config.inputMode); } catch {}
+  }
+
+  function clearRememberedMode(state, attempt) {
+    if (!attempt) return;
+    try { sessionStorage.removeItem(storageKey(state.config, attempt)); } catch {}
+  }
+
+  function open(config, { mode = 'initial', result = false, attemptId, activeQuiz } = {}) {
+    if (current?.dialog.open) return false;
+    const dialog = document.createElement('dialog');
+    const opener = config.opener || document.activeElement;
+    const state = { config, dialog, attempt: activeQuiz?.submitted ? null : activeQuiz || null, result: null, filter: 'wrong', busy: false, pads: [], selfWrong: new Set(),
+      mode: activeQuiz?.mode || mode };
+    if (activeQuiz?.submitted) clearRememberedMode(state, activeQuiz);
+    else if (activeQuiz) {
+      try {
+        const stored = sessionStorage.getItem(storageKey(config, activeQuiz));
+        if (['pen', 'type', 'online'].includes(stored)) config.inputMode = stored;
+      } catch {}
+    }
+    current = state;
+    dialog.className = 'art-quiz-dialog no-print';
+    dialog.setAttribute('aria-labelledby', 'art-quiz-title');
+    dialog.innerHTML = `<header class="art-quiz-header"><div><h2 id="art-quiz-title">${esc(config.title)}</h2>
+      <p class="art-quiz-meta">${esc(config.periodLabel || `Day ${config.dayIndex}`)} · ${esc(config.subjectLabel)}</p>
+      <p class="art-quiz-status" data-quiz-status role="status"></p></div><div data-quiz-exit></div></header>
+      <div class="art-quiz-body" data-quiz-body></div>`;
+    dialog.onclose = () => {
+      destroyPads(state);
+      clearMedia(state);
+      window.removeEventListener('beforeunload', preventUnload);
+      dialog.remove();
+      if (current === state) current = null;
+      if (opener?.isConnected) opener.focus({ preventScroll: true });
+    };
+    dialog.oncancel = event => {
+      event.preventDefault();
+      if (state.busy) return;
+      if (state.attempt) void abandon(state);
+      else returnToTask(state);
+    };
+    dialog.onclick = event => void onClick(state, event);
+    document.body.append(dialog);
+    dialog.showModal();
+    window.addEventListener('beforeunload', preventUnload);
+    if (activeQuiz?.submitted) void viewResult(state, activeQuiz.attemptId);
+    else if (activeQuiz) renderAttempt(state);
+    else if (result) void viewResult(state, attemptId);
+    else void start(state, mode);
+    return true;
+  }
+
+  const query = state => new URLSearchParams({ day: state.config.dayIndex, subject: state.config.subjectKey });
+  const targetBody = state => state.dialog.querySelector('[data-quiz-body]');
+
+  function requestResult(state, attemptId) {
+    const params = query(state);
+    if (attemptId) params.set('attemptId', attemptId);
+    return state.config.request(`result?${params}`);
+  }
+
+  function status(state, message = '', error = false) {
+    const target = state.dialog.querySelector('[data-quiz-status]');
+    target.textContent = message;
+    target.toggleAttribute('data-error', error);
+  }
+
+  function exitButton(state) {
+    state.dialog.querySelector('[data-quiz-exit]').innerHTML = state.attempt ?
+      button('放弃作答', 'abandon', { disabled: state.busy }) : button('关闭', 'close', { disabled: state.busy });
+  }
+
+  function destroyPads(state) {
+    state.pads.forEach(controller => controller.destroy());
+    state.pads = [];
+  }
+
+  function clearMedia(state) {
+    state.media?.forEach(url => URL.revokeObjectURL(url));
+    state.media = null;
+  }
+
+  function renderContent(state) {
+    const body = targetBody(state);
+    state.config.renderMath(body);
+    if (!state.config.loadImages) return;
+    clearMedia(state);
+    const urls = [];
+    state.media = urls;
+    void state.config.loadImages(body, urls).catch(error => {
+      if (state.dialog.open && state.media === urls) status(state, error.message || '附图暂不可用。', true);
+    }).finally(() => {
+      if (state.media !== urls) urls.forEach(url => URL.revokeObjectURL(url));
+    });
+  }
+
+  function padMarkup(item, index, unit) {
+    const height = Math.min(1120, Math.max(170, Number(item.blankCount || 0) * 27 + 44));
+    return `<div class="art-quiz-pad" data-hw-wrap style="--art-quiz-pad-height:${height}px">
+      <canvas data-hw-canvas aria-label="第 ${esc(index)} ${unit}手写区"></canvas>
+      <div class="art-quiz-actions">${button('撤销笔画', 'undo')}${button('清空手写', 'clear')}</div>
+    </div>`;
+  }
+
+  function renderAttempt(state) {
+    const { attempt, config } = state;
+    const usePen = config.inputMode === 'pen';
+    const sendInk = usePen && config.submitInk;
+    const guide = sendInk ? config.penGuide || '逐题手写作答，提交整份答卷后查看对错。' :
+      '按题目顺序作答，提交整份答卷后查看对错。';
+    destroyPads(state);
+    targetBody(state).innerHTML = `<p class="art-quiz-meta">${guide}</p>
+      <fieldset class="art-quiz-fieldset" data-quiz-fields>
+        <ol class="art-quiz-list">${attempt.items.map((item, index) => `
+          <li class="art-quiz-item" data-quiz-question="${index}"><h3>第 ${esc(item.sequence ?? index + 1)} ${config.unit}
+            <small>${esc(item.chapter || item.module || '')}</small></h3>
+          ${config.renderQuestion(item, index, !sendInk, sendInk)}${usePen ? padMarkup(item, item.sequence ?? index + 1, config.unit) : ''}</li>`).join('')}</ol>
+      </fieldset><footer class="art-quiz-actions art-quiz-footer">
+        ${button('提交答卷并查看对错', 'submit', { primary: true })}</footer>`;
+    if (usePen) {
+      for (const canvas of state.dialog.querySelectorAll('[data-hw-canvas]')) {
+        const pad = window.MingshiHandwritingPad?.mount(canvas);
+        if (pad) state.pads.push(pad);
+      }
+      if (sendInk && state.pads.length !== attempt.items.length) {
+        status(state, '手写板没有载入，请放弃本次作答后重新打开。', true);
+      }
+    }
+    renderContent(state);
+    exitButton(state);
+    state.dialog.querySelector('[data-quiz-question]')?.scrollIntoView({ block: 'nearest' });
+  }
+
+  async function start(state, mode) {
+    if (state.busy) return;
+    const wasResult = Boolean(state.result);
+    const previousAttempt = state.result?.attemptId || null;
+    state.busy = true;
+    state.mode = mode;
+    exitButton(state);
+    if (!wasResult) targetBody(state).innerHTML = skeleton;
+    status(state);
+    try {
+      const params = query(state);
+      params.set('mode', mode);
+      if (mode === 'wrong_only' && previousAttempt) params.set('attemptId', previousAttempt);
+      const data = await (state.config.startAttempt ? state.config.startAttempt(mode, previousAttempt) :
+        state.config.request(`quiz?${params}`));
+      if (!state.dialog.open) return;
+      if (data?.report) return showResult(state, data.report);
+      if (data?.submitted && data.attemptId) {
+        const result = await requestResult(state, data.attemptId);
+        if (state.dialog.open) showResult(state, result);
+        return;
+      }
+      if (!data?.attemptId || !Array.isArray(data.items) || !data.items.length) throw new Error('当前没有可作答的题目。');
+      state.attempt = data;
+      state.result = null;
+      rememberMode(state);
+      status(state);
+      renderAttempt(state);
+    } catch (error) {
+      if (state.dialog.open) {
+        status(state, error.message || '打开答卷失败，请重试。', true);
+        if (!wasResult) targetBody(state).innerHTML = `<div class="art-quiz-actions">
+          ${button('重新打开答卷', 'restart', { primary: true })}${button('查看过关结果', 'view-result')}</div>`;
+      }
+    } finally {
+      state.busy = false;
+      if (state.dialog.open) exitButton(state);
+    }
+  }
+
+  async function viewResult(state, attemptId) {
+    if (state.busy) return;
+    state.busy = true;
+    exitButton(state);
+    status(state, '正在读取过关结果…');
+    try {
+      const result = await requestResult(state, attemptId);
+      if (state.dialog.open) showResult(state, result);
+    } catch (error) {
+      if (state.dialog.open) {
+        status(state, error.status === 404 ? '该科还没有已提交的在线答卷。' : error.message || '读取结果失败。', true);
+        targetBody(state).innerHTML = `<div class="art-quiz-actions">${button('返回今日任务', 'return', { primary: true })}</div>`;
+      }
+    } finally {
+      state.busy = false;
+      if (state.dialog.open) exitButton(state);
+    }
+  }
+
+  function collectAnswers(state) {
+    const { attempt, config } = state;
+    const answers = Object.create(null);
+    const handwritingImages = Object.create(null);
+    const sendInk = config.inputMode === 'pen' && config.submitInk;
+    let unanswered = 0;
+    for (const element of state.dialog.querySelectorAll('[data-quiz-question]')) {
+      const item = attempt.items[Number(element.dataset.quizQuestion)];
+      if (sendInk) {
+        const pad = element.querySelector('canvas')?.__hwController;
+        if (!pad) throw new Error('手写板没有载入，请重新打开本次答卷。');
+        if (pad.isEmpty()) unanswered++;
+        else handwritingImages[item.id] = pad.toDataURL({ mimeType: 'image/png', maxWidth: 1000 });
+      } else {
+        const value = config.readAnswer(element, item);
+        const complete = Array.isArray(value) ? value.length > 0 && value.every(part => part.trim()) : value.trim();
+        if (!complete) unanswered++;
+        answers[item.id] = value;
+      }
+    }
+    return {
+      unanswered, body: { attemptId: attempt.attemptId, answers, ...(sendInk ? { handwritingImages } : {}) }
+    };
+  }
+
+  async function submit(state, control) {
+    if (!state.attempt) return;
+    let collected;
+    try {
+      collected = collectAnswers(state);
+    } catch (error) {
+      status(state, error.message, true);
+      return;
+    }
+    if (collected.unanswered && !window.confirm(`还有 ${collected.unanswered} ${state.config.unit}未完成。未作答部分计错，仍要提交答卷吗？`)) return;
+    state.busy = true;
+    exitButton(state);
+    control.disabled = true;
+    const fields = state.dialog.querySelector('[data-quiz-fields]');
+    fields.disabled = true;
+    status(state, '正在提交整份答卷…');
+    try {
+      const result = await state.config.request('submit', collected.body);
+      if (state.dialog.open) {
+        state.submittedInk = collected.body.handwritingImages &&
+          { attemptId: collected.body.attemptId, images: collected.body.handwritingImages };
+        showResult(state, result);
+      }
+    } catch (error) {
+      if (state.dialog.open) status(state, error.message || '提交失败，作答已保留。', true);
+    } finally {
+      state.busy = false;
+      fields.disabled = false;
+      control.disabled = false;
+      if (state.dialog.open) exitButton(state);
+    }
+  }
+
+  async function abandon(state) {
+    if (!state.attempt || state.busy || !window.confirm('确定放弃本次作答？本次未提交的答案将清除。')) return;
+    state.busy = true;
+    exitButton(state);
+    status(state, '正在退出闭卷答卷…');
+    try {
+      await state.config.request('quiz/abandon', { attemptId: state.attempt.attemptId });
+      clearRememberedMode(state, state.attempt);
+      state.attempt = null;
+      if (state.dialog.open) returnToTask(state);
+    } catch (error) {
+      if (state.dialog.open) status(state, error.message || '退出失败，请重试。', true);
+    } finally {
+      state.busy = false;
+      if (state.dialog.open) exitButton(state);
+    }
+  }
+
+  function showResult(state, result) {
+    if (!result || !Array.isArray(result.items)) throw new Error('答卷结果暂不可用，请重试。');
+    clearRememberedMode(state, state.attempt);
+    state.attempt = null;
+    state.result = result;
+    state.selfWrong.clear();
+    state.filter = !state.config.showAllResults && result.wrong > 0 && !result.items.some(item => item.graded === false) ? 'wrong' : 'all';
+    destroyPads(state);
+    status(state);
+    renderResult(state);
+    exitButton(state);
+    state.dialog.querySelector('[data-quiz-action="filter-' + state.filter + '"]')?.focus();
+  }
+
+  function answerMarkup(item, handwritingImage) {
+    const parts = item.parts || [];
+    if (!parts.length) return '';
+    return `<dl class="art-quiz-answer-list">${parts.map((part, index) => `
+      <div class="art-quiz-answer-row" ${part.correct === false ? 'data-wrong-answer' : part.correct === true ? 'data-correct-answer' : ''}>
+      <dt>${parts.length > 1 ? `第 ${index + 1} 空` : '作答'}</dt><dd><div><strong>你的作答</strong>
+        ${handwritingImage && index === 0 ? `<img src="${esc(handwritingImage)}" alt="你的手写作答">` : ''}
+        <span>${esc(part.submitted || (item.carriedForward && part.correct === null ? '沿用纸笔判定' : '未作答'))}</span></div>
+        <div><strong>标准答案</strong><span>${esc(part.expected || '见下方原文与解析')}</span></div></dd></div>`).join('')}</dl>`;
+  }
+
+  function renderResult(state) {
+    const { result, config, filter } = state;
+    const ink = state.submittedInk?.attemptId === result.attemptId ? state.submittedInk.images : null;
+    const counts = { wrong: Number(result.wrong), all: Number(result.total), correct: Number(result.correct) };
+    const pending = result.items.filter(item => item.graded === false);
+    const canSelfScore = pending.length > 0 && result.canSelfScore !== false && typeof config.selfScore === 'function';
+    const entries = result.items.filter(item => filter === 'all' || (filter === 'correct' ? item.correct : item.correct === false && item.graded !== false));
+    const accuracy = Number.isFinite(result.accuracy) ? result.accuracy : counts.all ? 100 * counts.correct / counts.all : 0;
+    const rate = accuracy.toFixed(1).replace(/\.0$/, '');
+    const blank = result.blankStats;
+    const blankSummary = blank ? `<p class="art-quiz-meta">填空 ${esc(blank.correct)} 对 · ${esc(blank.wrong)} 错${blank.unknown ?
+      ` · ${esc(blank.unknown)} 空沿用纸笔判定` : ''}</p>` : '';
+    const light = pending.length ? 'pending' : Object.hasOwn(lights, result.light) ? result.light : 'pending';
+    targetBody(state).innerHTML = `<section class="art-quiz-summary" aria-label="本科过关结果">
+      <span class="art-quiz-light is-${light}">${lights[light]}</span>
+      <p>${pending.length ? canSelfScore ? `${esc(pending.length)} ${config.unit}待核对` : '已交卷，待教师确认主观题' : `正确率 ${esc(rate)}%`}
+      · ${esc(counts.correct)} 正确 · ${esc(counts.wrong)} 错误 · 共 ${esc(counts.all)} ${config.unit}
+      ${result.attemptCount ? ` · 第 ${esc(result.attemptCount)} 次尝试` : ''}</p>${blankSummary}
+      </section><div class="art-quiz-actions art-quiz-filters" aria-label="筛选逐题结果">
+      ${Object.keys(actions).map(key => button(`${actions[key]}（${counts[key]}）`, 'filter-' + key, { pressed: filter === key })).join('')}</div>
+      ${entries.length ? `<ol class="art-quiz-list">${entries.map((item, index) => `
+        <li class="art-quiz-item"><h3>第 ${esc(item.sequence ?? index + 1)} ${config.unit}
+          <span class="art-quiz-result-flag ${item.graded === false ? '' : item.correct ? 'is-correct' : 'is-wrong'}">${item.graded === false ? '待核对' : item.correct ? '正确' : '错误'}</span>
+          <small>${esc(item.chapter || item.module || '')}</small></h3>
+          ${config.renderQuestion(item, index, false)}${answerMarkup(item, ink?.[item.id])}${config.renderReference(item)}
+          ${canSelfScore && item.graded === false ? `<label><input type="checkbox" data-quiz-self-wrong="${esc(item.id)}"
+            ${state.selfWrong.has(item.id) ? 'checked' : ''}> 本题有错</label>` : ''}</li>`).join('')}</ol>` : '<p>此筛选下没有题目。</p>'}
+      <footer class="art-quiz-actions art-quiz-footer">
+        ${canSelfScore ? button('完成主观题核对并出分', 'self-score', { primary: true }) : pending.length ? '' :
+          `${counts.wrong ? button(`仅重测本次错题（${counts.wrong} 题）`, 'wrong-retry', { primary: true }) : ''}
+          ${button('全科重新过关', 'full-retry', { primary: !counts.wrong })}`}
+        ${button('返回今日任务', 'return')}
+      </footer>`;
+    targetBody(state).querySelectorAll('[data-quiz-self-wrong]').forEach(control => control.onchange = () => {
+      if (control.checked) state.selfWrong.add(control.dataset.quizSelfWrong);
+      else state.selfWrong.delete(control.dataset.quizSelfWrong);
+    });
+    renderContent(state);
+  }
+
+  async function selfScore(state, control) {
+    if (!window.confirm('请确认已逐题对照标准答案，未勾选的待核对题会计为正确。')) return;
+    state.busy = true;
+    exitButton(state);
+    control.disabled = true;
+    status(state, '正在提交核对结果…');
+    try {
+      const result = await state.config.selfScore(state.result.attemptId, [...state.selfWrong]);
+      if (state.dialog.open) showResult(state, result);
+    } catch (error) {
+      if (state.dialog.open) status(state, error.message || '核对结果暂时无法保存。', true);
+    } finally {
+      state.busy = false;
+      control.disabled = false;
+      if (state.dialog.open) exitButton(state);
+    }
+  }
+
+  function returnToTask(state) {
+    state.dialog.close();
+    void state.config.onReturn?.();
+  }
+
+  async function onClick(state, event) {
+    const control = event.target.closest('button');
+    if (!control || state.busy) return;
+    const action = control.dataset.quizAction;
+    if (action === 'close') returnToTask(state);
+    else if (action === 'abandon') await abandon(state);
+    else if (action === 'submit') await submit(state, control);
+    else if (action === 'restart') await start(state, state.mode);
+    else if (action === 'view-result') await viewResult(state);
+    else if (action === 'wrong-retry') await start(state, 'wrong_only');
+    else if (action === 'full-retry') await start(state, 'full_retry');
+    else if (action === 'self-score') await selfScore(state, control);
+    else if (action === 'return') returnToTask(state);
+    else if (action?.startsWith('filter-')) {
+      state.filter = action.slice(7);
+      renderResult(state);
+      state.dialog.querySelector(`[data-quiz-action="${action}"]`)?.focus();
+    } else if (action === 'undo' || action === 'clear') {
+      control.closest('[data-hw-wrap]').querySelector('canvas').__hwController?.[action]();
+    } else state.config.handleQuestionAction?.(control);
+  }
+
+  window.MingshiV2Components ||= {};
+  window.MingshiV2Components.ArtQuiz = { open, syncOwner(owner) {
+    if (current && current.config.owner !== owner) current.dialog.close();
+  } };
+})();

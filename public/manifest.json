@@ -1,0 +1,16 @@
+{
+  "id": "/",
+  "name": "考点消灯",
+  "short_name": "考点消灯",
+  "description": "按考点安排复习，随时完成挖空背诵。",
+  "lang": "zh-CN",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#0F172A",
+  "background_color": "#F8FAFC",
+  "icons": [
+    { "src": "/public/assets/pwa/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/public/assets/pwa/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

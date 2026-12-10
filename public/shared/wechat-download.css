@@ -1,0 +1,44 @@
+.wechat-doc-download {
+  box-sizing: border-box;
+  position: fixed;
+  inset: 0;
+  width: min(28rem, calc(100% - 2rem));
+  max-height: calc(100% - 2rem);
+  margin: auto;
+  padding: 1.5rem;
+  border: 2px solid #1b374f;
+  border-radius: 1rem;
+  background: #fff;
+  color: #14273b;
+  font: 1rem/1.65 system-ui, "Microsoft YaHei", sans-serif;
+  box-shadow: 0 1.5rem 4rem #071c3266;
+}
+.wechat-doc-download::backdrop { background: #071626db; }
+.wechat-doc-download h2 { color: #14273b; font-size: 1.25rem; margin: .75rem 0 .4rem; }
+.wechat-doc-download p { margin: 0; }
+.wechat-doc-illustration, .wechat-doc-download ol { background: #e6f0fc; color: #0b345c; border-radius: .7rem; }
+.wechat-doc-illustration { display: flex; justify-content: flex-end; align-items: center; gap: .85rem; padding: .4rem 1rem; }
+.wechat-doc-illustration span, .wechat-doc-download li span {
+  background: #0d416d;
+  color: #fff;
+  border-radius: .45rem;
+  padding: .15rem .55rem;
+  font-weight: 800;
+}
+.wechat-doc-illustration span { font-size: 1.45rem; letter-spacing: .15em; }
+.wechat-doc-illustration b { font-size: 1.7rem; }
+.wechat-doc-download ol { margin: 1rem 0; padding: .7rem .8rem .7rem 2.25rem; }
+.wechat-doc-download li + li { margin-top: .5rem; }
+.wechat-doc-download button {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: .55rem .9rem;
+  color: #fff;
+  background: #0d416d;
+  border: 0;
+  border-radius: .55rem;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.wechat-doc-download button:focus-visible { outline: 3px solid #1478b5; outline-offset: 3px; }

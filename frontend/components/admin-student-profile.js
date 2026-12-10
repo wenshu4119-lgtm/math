@@ -1,0 +1,226 @@
+(() => {
+  'use strict';
+
+  const api = () => window.MingshiV2Api;
+  const esc = value => api().escapeHtml(value ?? '');
+  const requiredSubjects = ['cn', 'math', 'en'];
+  const firstSubjects = { hist: '历史', phys: '物理' };
+  const otherSubjects = { geo: '地理', politics: '政治', chem: '化学', bio: '生物' };
+  const labels = { cn: '语文', math: '数学', en: '英语', ...firstSubjects, ...otherSubjects };
+
+  function actions(studentId) {
+    if (!studentId) return '';
+    return `<button type="button" class="v2-btn v2-btn-sm" data-edit-student-profile="${esc(studentId)}" data-staff-icon="pencil" data-staff-tool>编辑资料</button>
+      <button type="button" class="v2-btn v2-btn-sm v2-btn-danger" data-delete-student-profile="${esc(studentId)}" data-staff-icon="trash-2" data-staff-tool data-staff-tone="danger">删除</button>`;
+  }
+
+  function cycleLabel(cycle) {
+    if (!cycle) return '';
+    if (cycle.phase === 'upcoming') return '尚未开班';
+    return `Week ${cycle.week} · Day ${cycle.currentLearningDay}`;
+  }
+
+  function subjectInputs(student) {
+    const selected = student.subject_keys || [];
+    if (!student.is_art) {
+      const summary = selected.map(key => labels[key] || key).join('、');
+      return summary ? `<p>报名科目 · ${esc(summary)}</p>` : '';
+    }
+    const choices = (set, type) => Object.entries(set).map(([key, label]) =>
+      `<label><input type="${type}" name="elective_subjects" value="${key}"${selected.includes(key) ? ' checked' : ''}> ${label}</label>`).join('');
+    return `<fieldset class="admin-enrolled-subjects">
+      <legend>艺考文化课选科组合</legend>
+      <p>必修 · 语文、数学、英语</p>
+      <p>首选一科</p><div class="admin-enrolled-options">${choices(firstSubjects, 'radio')}</div>
+      <p>再选两科</p><div class="admin-enrolled-options">${choices(otherSubjects, 'checkbox')}</div>
+    </fieldset>`;
+  }
+
+  function editForm(student) {
+    const inputs = (name, title, type, attributes = '') =>
+      `<label>${title}<input type="${type}" class="v2-input" name="${name}" value="${esc(student[name])}" ${attributes}></label>`;
+    const scoreMax = student.is_art ? 750 : 1000;
+    const effectiveStart = student.cycle?.startDate;
+    const codeNote = student.access_code ? '' : student.has_access_code
+      ? '已有访问码。可输入新码或点击重新生成。' : '可手动设置或重新生成访问码。';
+    return `<form class="admin-student-profile-form">
+      <p class="admin-student-profile-meta">${esc(student.student_id)}${student.cycle ? ' · ' + esc(cycleLabel(student.cycle)) : ''}</p>
+      ${effectiveStart && effectiveStart !== student.start_date ? `<p class="admin-student-profile-meta">教学周期从 ${esc(effectiveStart)}（周二）起算。</p>` : ''}
+      <div class="role-account-fields">
+        ${inputs('name', '学员姓名', 'text', 'maxlength="50" required autocomplete="off" autofocus')}
+        ${inputs('note', '备注标识', 'text', 'maxlength="300" autocomplete="off"')}
+        ${inputs('start_date', '开班起始日期', 'date')}
+        ${student.art_full_card ? inputs('expires_at', '艺考全包卡有效期至', 'date') : ''}
+        ${inputs('baseline_score', '冷启动摸底分数', 'number', `min="0" max="${scoreMax}" step="any"`)}
+        ${inputs('target_score', '目标分数', 'number', `min="0" max="${scoreMax}" step="any"`)}
+      </div>
+      ${subjectInputs(student)}
+      <fieldset class="admin-enrolled-subjects">
+        <legend>学员访问码</legend>
+        <div class="v2-filter-row">
+          <input type="text" class="v2-input" name="access_code" value="${esc(student.access_code)}" aria-label="学员访问码" aria-describedby="adminStudentCodeStatus adminStudentCodeHint" autocomplete="off" spellcheck="false" maxlength="64">
+          <button type="button" class="v2-btn v2-btn-sm" data-regenerate-student-code data-staff-icon="refresh-cw">重新生成</button>
+        </div>
+        <p id="adminStudentCodeHint">有登录账号的学员可把访问码填在密码栏。</p>
+        <p id="adminStudentCodeStatus" role="status">${esc(codeNote)}</p>
+      </fieldset>
+      <p role="alert" class="admin-student-profile-error"></p>
+      <div class="scene-actions"><button type="button" class="v2-btn" data-close-student-profile>取消</button>
+        <button type="submit" class="v2-btn v2-btn-primary" data-staff-icon="check">保存资料</button></div>
+    </form>`;
+  }
+
+  function deleteForm(student) {
+    return `<form class="admin-student-profile-form">
+      <div class="admin-student-delete-warning">
+        <strong>${esc(student.name)}</strong>
+        <p>累计打卡 ${Number(student.checkin_days || 0)} 天</p>
+        <p>此操作会永久删除该学员、全部学习记录及家长绑定。删除后无法恢复。</p>
+      </div>
+      <label>输入学员姓名确认
+        <input type="text" class="v2-input" name="confirm_name" required autocomplete="off" autofocus>
+      </label>
+      <p role="alert" class="admin-student-profile-error"></p>
+      <div class="scene-actions"><button type="button" class="v2-btn" data-close-student-profile>取消</button>
+        <button type="submit" class="v2-btn v2-btn-danger" data-staff-icon="trash-2" disabled>确认彻底删除</button></div>
+    </form>`;
+  }
+
+  function editChanges(form, initial, regenerate) {
+    const after = new FormData(form);
+    const changes = {};
+    for (const [field, value] of after) {
+      if (field === 'elective_subjects' || value === initial.get(field)) continue;
+      if (field === 'name' && !value.trim()) throw new Error('请输入学员姓名。');
+      if (field === 'access_code') {
+        if (!value.trim() || regenerate) continue;
+        if (!/^[A-Za-z0-9_-]{12,64}$/.test(value.trim())) throw new Error('访问码须为 12 到 64 位字母、数字、下划线或短横线。');
+      }
+      if (['start_date', 'expires_at', 'baseline_score', 'target_score'].includes(field) && !value) {
+        throw new Error('请填写已修改的日期和分数。');
+      }
+      changes[field] = field.endsWith('_score') ? Number(value) : value.trim();
+    }
+    const electives = after.getAll('elective_subjects');
+    if (electives.join(',') !== initial.getAll('elective_subjects').join(',')) {
+      if (electives.filter(key => key in firstSubjects).length !== 1 || electives.filter(key => key in otherSubjects).length !== 2) {
+        throw new Error('请选择历史或物理中的一科，再从地理、政治、化学、生物中选择两科。');
+      }
+      changes.subject_keys = [...requiredSubjects, ...electives];
+    }
+    if (regenerate) changes.regenerate_access_code = true;
+    return changes;
+  }
+
+  async function open(button, onSaved) {
+    const remove = Boolean(button.dataset.deleteStudentProfile);
+    const studentId = button.dataset.deleteStudentProfile || button.dataset.editStudentProfile;
+    const owner = () => api().getSessionAuth()?.accountId || api().getSessionAuth()?.studentId;
+    const adminId = owner();
+    const isCurrent = () => api().getSessionAuth()?.role === 'admin' && owner() === adminId;
+    if (!studentId || !isCurrent()) return;
+    const endpoint = '/api/admin/students/' + encodeURIComponent(studentId);
+    const dialog = document.createElement('dialog');
+    dialog.className = 'account-dialog admin-student-profile no-print';
+    dialog.setAttribute('aria-labelledby', 'adminStudentProfileTitle');
+    dialog.innerHTML = `<header class="account-dialog-head">
+      <h2 id="adminStudentProfileTitle">${remove ? '删除学员' : '编辑学员资料'}</h2>
+      <button type="button" class="account-dismiss" aria-label="关闭" data-close-student-profile>×</button>
+      </header><div data-student-profile-content><p role="status">正在读取学员资料…</p></div>`;
+    const content = dialog.querySelector('[data-student-profile-content]');
+    const closeButton = dialog.querySelector('.account-dismiss');
+    let saving = false;
+    dialog.addEventListener('cancel', event => { if (saving) event.preventDefault(); });
+    dialog.addEventListener('click', event => {
+      if (!saving && event.target.closest('[data-close-student-profile]')) dialog.close();
+    });
+    dialog.addEventListener('close', () => {
+      dialog.remove();
+      if (button.isConnected) button.focus();
+    }, { once: true });
+    document.body.append(dialog);
+    dialog.showModal();
+
+    let student;
+    try {
+      ({ student } = await api().requestJson(endpoint));
+      if (!dialog.open) return;
+      if (!isCurrent()) return dialog.close();
+      if (!student?.student_id || !student?.name) throw new Error('学员资料不完整，请刷新学员列表。');
+      content.innerHTML = remove ? deleteForm(student) : editForm(student);
+    } catch (error) {
+      if (dialog.open) {
+        const status = content.querySelector('[role=status]');
+        status.setAttribute('role', 'alert');
+        status.textContent = error.message || '暂时无法读取学员资料。';
+      }
+      return;
+    }
+
+    const form = content.querySelector('form');
+    const submit = form.querySelector('[type=submit]');
+    const errorMessage = form.querySelector('[role=alert]');
+    const initial = new FormData(form);
+    let regenerate = false;
+    const code = form.elements.access_code;
+    const confirm = form.elements.confirm_name;
+    const updateConfirm = () => { submit.disabled = saving || confirm.value.trim() !== student.name; };
+    if (confirm) confirm.addEventListener('input', updateConfirm);
+    else {
+      const codeStatus = form.querySelector('#adminStudentCodeStatus');
+      form.querySelector('[data-regenerate-student-code]').addEventListener('click', () => {
+        regenerate = true;
+        code.value = '';
+        codeStatus.textContent = '保存时生成新访问码，保存后可复制。';
+      });
+      code.addEventListener('input', () => { regenerate = false; codeStatus.textContent = ''; });
+    }
+    form.querySelector('[autofocus]')?.focus();
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (saving || (remove && confirm.value.trim() !== student.name)) return;
+      if (!isCurrent()) return dialog.close();
+      errorMessage.textContent = '';
+      try {
+        const body = remove ? { confirm_name: confirm.value.trim() } : editChanges(form, initial, regenerate);
+        if (!Object.keys(body).length) {
+          dialog.close();
+          return;
+        }
+        saving = true;
+        closeButton.disabled = submit.disabled = true;
+        const result = await api().requestJson(endpoint, { method: remove ? 'DELETE' : 'PUT', body });
+        if (!isCurrent()) return dialog.close();
+
+        const updated = result.student;
+        const updatedCycle = body.start_date ? cycleLabel(updated?.cycle) : '';
+        window.MingshiV2App?.toast?.(remove ? '学员及学习记录已删除。'
+          : `学员资料已保存${updatedCycle ? ' · ' + updatedCycle : ''}。`, 'success');
+        const newCode = updated?.access_code;
+        if (regenerate && newCode) {
+          content.innerHTML = `<div class="admin-student-profile-form">
+            <label>已生成新访问码<input class="v2-input" readonly value="${esc(newCode)}"></label>
+            <button type="button" class="v2-btn" data-close-student-profile>完成</button></div>`;
+          const output = content.querySelector('input');
+          output.focus();
+          output.select();
+        } else dialog.close();
+        onSaved({ studentId: result.student_id || updated?.student_id || studentId, requestedId: studentId, removed: remove });
+      } catch (error) {
+        errorMessage.textContent = error.message || '操作暂未成功，请重试。';
+      } finally {
+        saving = false;
+        closeButton.disabled = submit.disabled = false;
+        if (confirm) updateConfirm();
+      }
+    });
+  }
+
+  function bind(root, onSaved) {
+    root.querySelectorAll('[data-edit-student-profile], [data-delete-student-profile]').forEach(button =>
+      button.addEventListener('click', () => void open(button, onSaved)));
+  }
+
+  window.MingshiV2Components = window.MingshiV2Components || {};
+  window.MingshiV2Components.AdminStudentProfile = { actions, bind };
+})();

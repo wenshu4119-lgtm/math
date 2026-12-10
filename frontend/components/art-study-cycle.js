@@ -1,0 +1,290 @@
+(() => {
+  'use strict';
+
+  const components = window.MingshiV2Components;
+  const mock = components.ArtMock;
+  const views = new WeakMap();
+  const todayViews = new WeakMap();
+  const dateShanghai = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai' }).format(new Date());
+  const button = (label, action, primary = false) => mock.button(label, `data-cycle-action="${action}"`, primary);
+  const calendarRoutes = {
+    recitation: { prefix: '/api/v1/art-100d/', review: 'review?stage=test', day: value => `day?day=${value}&stage=test` },
+    practice: { prefix: '/api/v1/art-120d/', review: 'review', day: value => `day?day=${value}` }
+  };
+
+  function reviewSize(packet) {
+    return packet?.groups?.reduce((count, group) => count + group.items.length, 0);
+  }
+
+  function progress(calendar, packet, error) {
+    if (error) return '—';
+    if (packet?.subjects) {
+      const assigned = packet.subjects.filter(group => group.items?.length);
+      return `${assigned.filter(group => group.progress?.light === 'green').length}/${assigned.length}`;
+    }
+    if (!calendar?.current?.dayIndex && calendar?.calendar) {
+      const days = calendar.calendar.filter(slot => slot.dayIndex);
+      return `${days.filter(slot => slot.sealed).length}/${days.length}`;
+    }
+    return undefined;
+  }
+
+  function drawToday(view) {
+    const root = view.root;
+    if (!root?.querySelector('[data-student-today]') || todayViews.get(view.host) !== view) return;
+    const { setMetric, toolButton } = components.StudentToday;
+    setMetric(root, 'recitation', progress(view.recitationCalendar, view.recitationDay, view.recitationError));
+    setMetric(root, 'practice', progress(view.practiceCalendar, view.practiceDay, view.practiceError));
+    const reviews = [reviewSize(view.recitationReview), reviewSize(view.practiceReview)];
+    const wrongCount = reviews.every(Number.isFinite) ? reviews[0] + reviews[1] : undefined;
+    const reviewUnavailable = view.recitationReviewError || view.practiceReviewError ||
+      (!view.recitationCalendar && view.recitationError) || (!view.practiceCalendar && view.practiceError);
+    setMetric(root, 'review', wrongCount ?? (reviewUnavailable ? '—' : undefined));
+    const updateTools = (step, markup) => {
+      const tools = root.querySelector(`[data-today-tools="${step}"]`);
+      if (tools.dataset.markup === markup) return;
+      tools.dataset.markup = markup;
+      tools.innerHTML = markup;
+      tools.hidden = !markup;
+    };
+    updateTools('recitation', view.recitationCalendar?.current?.dayIndex ? toolButton('read', '背诵', 'book-open') : '');
+    updateTools('practice', view.practiceCalendar?.current?.week && !view.practiceCalendar.current.finished ? toolButton('weekly', '周考', 'trophy') : '');
+    const phase = view.cycle?.phase;
+    const secondRound = phase === 'round2' || phase === 'complete';
+    const showTrainingReview = reviews[0] > 0 && !reviews[1];
+    updateTools('review', toolButton(showTrainingReview ? 'practice-review' : 'recitation-review',
+      showTrainingReview ? '错题' : '错卡', showTrainingReview ? 'pencil' : 'book-open') +
+      (phase ? toolButton('exam', secondRound ? '真题' : '摸底', 'shield-check') : ''));
+  }
+
+  function warmCourse(view, key, calendar) {
+    if (!calendar) return;
+    const cache = components.StudentTaskCache;
+    const routes = calendarRoutes[key];
+    const day = calendar.current?.dayIndex;
+    const generation = ++view.warmGeneration[key];
+    const current = () => todayViews.get(view.host) === view && view.warmGeneration[key] === generation;
+    const warm = (route, kind, activeGroup) => {
+      if (!route) return;
+      void cache.read(routes.prefix + route).then(packet => {
+        if (!current()) return;
+        view[key + kind] = packet;
+        view[key + kind + 'Error'] = false;
+        const group = activeGroup(packet.subjects || packet.groups || []);
+        cache.warmImages(...(group?.items?.slice(0, 3) || []));
+        drawToday(view);
+      }).catch(() => {
+        if (!current()) return;
+        view[key + kind + 'Error'] = true;
+        if (kind === 'Day') view[key + 'Error'] = true;
+        drawToday(view);
+      });
+    };
+    cache.idle(() => {
+      if (!current()) return;
+      warm(day && routes.day(day), 'Day', groups => key === 'recitation' ? groups[0] :
+        groups.find(group => group.items.length && group.progress?.light === 'pending') || groups.find(group => group.items.length));
+      warm(routes.review, 'Review', groups => groups[0]);
+      if (key === 'practice' && calendar.current?.week && !calendar.current.finished) {
+        void components.ArtGaokaoWeekly?.readStatus(calendar.current.week).catch(() => {});
+      }
+    });
+  }
+
+  function openCourse(view, kind, action, opener) {
+    const [component, host] = kind === 'recitation' ? [components.Art100d, view.recitation] : [components.Art120d, view.training];
+    if (component?.open(host, action, opener)) return;
+    const ui = mock.dialog(kind === 'recitation' ? '背诵过关' : '基础训练', opener);
+    if (!ui) return;
+    const waiting = () => { ui.body.innerHTML = '<div class="student-task-skeleton" role="status" aria-label="读取任务"><span></span><span></span></div>'; };
+    async function retry() {
+      waiting();
+      await component?.ready(host);
+      if (!ui.element.open || todayViews.get(view.host) !== view) return;
+      if (component?.open(host, action, opener)) {
+        ui.element.close();
+        return;
+      }
+      ui.body.innerHTML = button('重试', 'retry');
+      ui.status('任务暂时无法读取。', true);
+      ui.body.querySelector('button').onclick = () => void retry();
+    }
+    void retry();
+  }
+
+  function openToday(view, action, opener) {
+    switch (action) {
+      case 'recitation': return openCourse(view, 'recitation', 'test', opener);
+      case 'read': return openCourse(view, 'recitation', 'recite', opener);
+      case 'practice': return openCourse(view, 'practice', 'day', opener);
+      case 'recitation-review': return openCourse(view, 'recitation', 'review', opener);
+      case 'practice-review': return openCourse(view, 'practice', 'review', opener);
+      case 'review':
+        return reviewSize(view.recitationReview) && !reviewSize(view.practiceReview)
+          ? openCourse(view, 'recitation', 'review', opener) : openCourse(view, 'practice', 'review', opener);
+      case 'weekly': {
+        const week = view.practiceCalendar?.current?.week;
+        if (components.ArtGaokaoWeekly && week) return components.ArtGaokaoWeekly.open(opener, week, undefined, { prefetched: true });
+        return components.ArtWeekly?.open(opener);
+      }
+      case 'exam':
+        if (view.cycle?.phase === 'round2') return mock.openStudent(opener, 'stage');
+        if (view.cycle?.phase === 'complete') return mock.openStudent(opener, 'stage', 'history');
+        return mock.openStudent(opener, 'placement');
+    }
+  }
+
+  function mountToday(host, state, account) {
+    const allowed = mock.artStudent(state, account);
+    const cache = components.StudentTaskCache;
+    cache.sync(account);
+    if (!host) return null;
+    host.hidden = true;
+    const recitation = host.querySelector('#v2Art100dRoot');
+    const training = host.querySelector('#v2Art120dRoot');
+    const owner = allowed ? account.studentId : '';
+    const date = dateShanghai();
+    const previous = todayViews.get(host);
+    if (previous?.owner === owner && previous.date === date) return previous.public;
+    if (previous || !allowed) {
+      todayViews.delete(host);
+      components.Art100d?.mount(recitation, state, null);
+      components.Art120d?.mount(training, state, null);
+    }
+    components.ArtQuiz?.syncOwner(owner);
+    components.ArtWeekly?.syncOwner(owner);
+    if (!allowed) return null;
+    const view = { host, owner, date, recitation, training, warmGeneration: { recitation: 0, practice: 0 } };
+    view.public = {
+      draw(root) {
+        view.root = root;
+        drawToday(view);
+        const task = new URLSearchParams(location.search).get('task');
+        if (!view.openedFromLink && task === 'art-120d' && view.practiceCalendar) {
+          view.openedFromLink = true;
+          const opener = root.querySelector('[data-today-step="practice"]');
+          openCourse(view, 'practice', 'day', opener);
+        }
+      },
+      open: (action, opener) => openToday(view, action, opener)
+    };
+    todayViews.set(host, view);
+    for (const [key, component, target] of [['recitation', components.Art100d, recitation], ['practice', components.Art120d, training]]) {
+      component?.mount(target, state, account, {
+        compact: true,
+        getOpener: () => view.root?.querySelector(`[data-today-step="${key}"]`),
+        onCalendar(calendar, error) {
+          if (todayViews.get(host) !== view) return;
+          view[key + 'Error'] = error;
+          if (calendar && view[key + 'Calendar'] !== calendar) {
+            view[key + 'Calendar'] = calendar;
+            warmCourse(view, key, calendar);
+          }
+          if (view.root) view.public.draw(view.root);
+        }
+      });
+    }
+    void mock.api().requestJson('/api/v1/art-study-cycle/status', { upgradeOnLocked: false }).then(data => {
+      if (todayViews.get(host) !== view) return;
+      view.cycle = data.cycle;
+      drawToday(view);
+    }).catch(() => {});
+    return view.public;
+  }
+
+  function statusText(cycle) {
+    if (cycle.phase === 'upcoming') return `一轮 ${cycle.startDate} 开始`;
+    if (cycle.phase === 'complete') return '两轮学习周期已结束';
+    const phase = cycle.phase === 'round2' ? '二轮套卷冲刺' : '一轮跟学';
+    return `第 ${cycle.week} 教学周 · ${cycle.rest ? '周一错题复盘' : `Day ${cycle.dayIndex}`} · ${phase}`;
+  }
+
+  function render(view) {
+    if (views.get(view.host) !== view) return;
+    const target = view.host.querySelector('[data-cycle-review]');
+    const { data } = view;
+    const second = data?.phase === 'round2';
+    const completed = data?.phase === 'complete';
+    view.host.dataset.cyclePhase = data?.phase || '';
+    const phase = data ? statusText(data) : view.error || '正在读取学习周期…';
+    const notice = second || completed ? '' : '二轮 Day 121 解锁，可做冷启动摸底';
+    const openMock = second ? button('进入《21–25金考卷》真题考场', 'mock', true) :
+      completed ? button('查看真题模考战报', 'history', true) : data ? button('开始冷启动摸底', 'placement') : '';
+    const focus = target.contains(document.activeElement) ? document.activeElement.dataset.cycleAction : '';
+    target.innerHTML = `<section class="art100d-card art-cycle-review" aria-labelledby="art-cycle-review-title">
+      <div><h2 id="art-cycle-review-title">③ 错题反刍与二轮真题考场</h2><p role="status">${mock.esc(phase)}</p>
+      ${notice ? `<p>${mock.esc(notice)}</p>` : ''}</div>
+      <div class="art100d-actions">
+        ${button('红黄灯错卡验收', 'recite-review')}${button('昨日／本周错题反刍', 'training-review')}
+        ${components.ArtGaokaoWeekly && data && data.phase !== 'upcoming' ? button('全科周考错题', 'gaokao-wrong') : ''}
+        ${openMock}${second || completed ? button('真题错题本', 'wrong-book') : ''}
+        ${view.error ? button('重新读取周期', 'retry') : ''}
+      </div></section>`;
+    if (focus) target.querySelector(`[data-cycle-action="${focus}"]`)?.focus({ preventScroll: true });
+  }
+
+  async function load(view) {
+    if (view.loading) return;
+    view.loading = true;
+    view.error = '';
+    render(view);
+    try {
+      const result = await mock.api().requestJson('/api/v1/art-study-cycle/status', { upgradeOnLocked: false });
+      if (!result.cycle?.phase) throw new Error('学习周期暂无法读取。');
+      view.data = result.cycle;
+    } catch (error) {
+      view.error = error.message || '学习周期暂无法读取。';
+    } finally {
+      view.loading = false;
+      render(view);
+    }
+  }
+
+  function mount(host, state, account, visible = true) {
+    if (!host) return;
+    const eligible = mock.artStudent(state, account);
+    const owner = eligible ? account.studentId : '';
+    const prior = views.get(host);
+    const recitation = host.querySelector('#v2Art100dRoot');
+    const training = host.querySelector('#v2Art120dRoot');
+    const review = host.querySelector('[data-cycle-review]');
+    host.hidden = !eligible || !visible;
+    components.ArtQuiz?.syncOwner(owner);
+    components.ArtWeekly?.syncOwner(owner);
+    components.Art100d?.mount(recitation, state, eligible && (visible || prior?.owner === owner) ? account : null);
+    components.Art120d?.mount(training, state, eligible && (visible || prior?.owner === owner) ? account : null);
+    if (!eligible) {
+      views.delete(host);
+      if (prior) {
+        review.replaceChildren();
+        delete host.dataset.cyclePhase;
+      }
+      return;
+    }
+    if (!visible) return;
+    if (prior?.owner === owner) {
+      if (prior.data?.today && prior.data.today !== dateShanghai()) void load(prior);
+      return;
+    }
+    const view = { host, owner, data: null };
+    views.set(host, view);
+    review.onclick = event => {
+      const opener = event.target.closest('[data-cycle-action]');
+      const action = opener?.dataset.cycleAction;
+      if (views.get(host) !== view || !action) return;
+      if (action === 'retry') void load(view);
+      else if (action === 'recite-review' || action === 'training-review') {
+        const opened = action === 'recite-review' ? components.Art100d?.openReview(recitation, opener) :
+          components.Art120d?.openReview(training, opener);
+        if (!opened) window.MingshiV2App?.toast?.('正在读取任务排期，请稍后重试。', 'warn');
+      } else if (action === 'placement') mock.openStudent(opener, 'placement');
+      else if (action === 'mock') mock.openStudent(opener, 'stage');
+      else if (action === 'history') mock.openStudent(opener, 'stage', 'history');
+      else if (action === 'wrong-book') mock.openStudent(opener, 'stage', 'wrong');
+      else if (action === 'gaokao-wrong') components.ArtGaokaoWeekly?.showWrongBook(opener);
+    };
+    void load(view);
+  }
+
+  components.ArtStudyCycle = { mount, mountToday, eligible: mock.artStudent };
+})();

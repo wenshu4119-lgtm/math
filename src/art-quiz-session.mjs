@@ -1,0 +1,179 @@
+const COURSES = Object.freeze({
+  '100d': { attempts: 'art_quiz_attempts', progress: 'art_100d_progress', catalog: 'art_100d_items', itemId: 'item_id' },
+  '120d': { attempts: 'art_quiz_attempts', progress: 'art_120d_progress', catalog: 'art_120d_questions', itemId: 'question_id' },
+  '100d-review': { attempts: 'art_100d_review_attempts', progress: 'art_100d_review_progress',
+    catalog: 'art_100d_review_items', itemId: 'item_id', personal: true }
+});
+
+export const ART_QUIZ_MODES = new Set(['initial', 'wrong_only', 'full_retry']);
+
+function courseTables(course) {
+  if (!Object.hasOwn(COURSES, course)) throw new Error('Unknown Art curriculum');
+  return COURSES[course];
+}
+
+function failure(code, message, status = 409, fields = {}) {
+  return Object.assign(new Error(message), { code, status }, fields);
+}
+
+function rowToAttempt(row) {
+  if (!row) return null;
+  return {
+    attemptId: row.attempt_id, course: row.course, studentId: row.student_id,
+    dayIndex: row.day_index, subjectKey: row.subject_key, mode: row.mode, state: row.state,
+    itemIds: JSON.parse(row.item_ids_json), progressVersion: row.progress_version,
+    result: row.result_json ? JSON.parse(row.result_json) : null
+  };
+}
+
+export function publicQuiz(attempt) {
+  if (!attempt) return null;
+  const { attemptId, dayIndex, subjectKey, mode } = attempt;
+  return { attemptId, dayIndex, subjectKey, mode };
+}
+
+export async function getActiveQuiz(db, course, studentId) {
+  if (!studentId) return null;
+  const table = courseTables(course).attempts;
+  return rowToAttempt(await db.prepare(
+    `SELECT * FROM ${table} WHERE course = ? AND student_id = ? AND state = 'active'`
+  ).bind(course, studentId).first());
+}
+
+export async function rejectWhileQuizActive(db, course, studentId) {
+  const activeQuiz = publicQuiz(await getActiveQuiz(db, course, studentId));
+  if (activeQuiz) {
+    throw failure('quiz_in_progress', '当前正在闭卷过关，请先提交或退出本次答卷。', 409, { activeQuiz });
+  }
+}
+
+export async function getQuizAttempt(db, course, studentId, attemptId) {
+  if (typeof attemptId !== 'string' || !/^[a-f0-9-]{36}$/.test(attemptId)) return null;
+  return rowToAttempt(await db.prepare(
+    `SELECT * FROM ${courseTables(course).attempts} WHERE course = ? AND student_id = ? AND attempt_id = ?`
+  ).bind(course, studentId, attemptId).first());
+}
+
+export async function getSubmittedQuiz(db, course, studentId, { dayIndex, subjectKey, attemptId }) {
+  const sql = `SELECT * FROM ${courseTables(course).attempts} WHERE course = ? AND student_id = ? AND day_index = ? AND subject_key = ? AND state = 'submitted'`;
+  const query = attemptId
+    ? db.prepare(sql + ' AND attempt_id = ?').bind(course, studentId, dayIndex, subjectKey, attemptId)
+    : db.prepare(sql + ' ORDER BY submitted_at DESC, progress_version DESC LIMIT 1').bind(course, studentId, dayIndex, subjectKey);
+  return rowToAttempt(await query.first());
+}
+
+function sameScope(attempt, selection) {
+  return attempt.dayIndex === selection.dayIndex && attempt.subjectKey === selection.subjectKey && attempt.mode === selection.mode;
+}
+
+function checkResume(attempt, selection) {
+  if (sameScope(attempt, selection)) return attempt;
+  throw failure('quiz_in_progress', '另一份答卷还未提交。请先继续或退出那份答卷。', 409,
+    { activeQuiz: publicQuiz(attempt) });
+}
+
+export async function openQuiz(db, selection) {
+  const { course, studentId, dayIndex, subjectKey, mode, itemIds, progressVersion } = selection;
+  const tables = courseTables(course);
+  if (!ART_QUIZ_MODES.has(mode) || !Array.isArray(itemIds) || !itemIds.length || !Number.isInteger(progressVersion)) {
+    throw failure('invalid_quiz', '本次过关题目或方式无效。', 400);
+  }
+  const current = await getActiveQuiz(db, course, studentId);
+  if (current) return checkResume(current, selection);
+  const id = crypto.randomUUID();
+  await db.prepare(`INSERT OR IGNORE INTO ${tables.attempts}
+    (attempt_id, course, student_id, day_index, subject_key, mode, item_ids_json, progress_version)
+    SELECT ?, ?, ?, ?, ?, ?, ?, ?
+    WHERE COALESCE((SELECT version FROM ${tables.progress}
+      WHERE student_id = ? AND day_index = ? AND subject_key = ?), 0) = ?`)
+    .bind(id, course, studentId, dayIndex, subjectKey, mode, JSON.stringify(itemIds), progressVersion,
+      studentId, dayIndex, subjectKey, progressVersion).run();
+  const opened = await getActiveQuiz(db, course, studentId);
+  if (!opened) throw failure('stale_progress', '过关成绩已更新，请刷新当天任务。');
+  return checkResume(opened, selection);
+}
+
+export async function abandonQuiz(db, course, studentId, attemptId) {
+  const attempt = await getQuizAttempt(db, course, studentId, attemptId);
+  if (!attempt) throw failure('quiz_not_found', '找不到这份答卷。', 404);
+  if (attempt.state === 'submitted') throw failure('quiz_already_submitted', '本次答卷已经提交。');
+  const result = await db.prepare(`UPDATE ${courseTables(course).attempts} SET state = 'abandoned' WHERE attempt_id = ? AND state = 'active'`)
+    .bind(attemptId).run();
+  if (!result.meta.changes && (await getQuizAttempt(db, course, studentId, attemptId))?.state === 'submitted') {
+    throw failure('quiz_already_submitted', '本次答卷已经提交。');
+  }
+  return { ok: true };
+}
+
+function lightFor(correct, total) {
+  if (correct * 10 >= total * 9) return 'green';
+  if (correct * 10 >= total * 8) return 'yellow';
+  return 'red';
+}
+
+async function digest(value) {
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
+export async function commitQuiz(db, { attempt, allItemIds, day, reviewOpenOn, items }) {
+  const { attemptId, course, studentId, dayIndex, subjectKey, mode, progressVersion } = attempt;
+  if (attempt.state === 'submitted') return attempt.result;
+  if (attempt.state !== 'active') throw failure('quiz_closed', '这份答卷已经退出，请重新开始。');
+  if (!allItemIds.length || items.length !== allItemIds.length || items.some((item, index) =>
+    item.id !== allItemIds[index] || typeof item.correct !== 'boolean')) {
+    throw failure('quiz_changed', '题目已更新，请退出并重新打开过关。');
+  }
+
+  const tables = courseTables(course);
+  const total = items.length;
+  const wrongIds = items.filter(item => !item.correct).map(item => item.id);
+  const correct = total - wrongIds.length;
+  const attemptCount = progressVersion + 1;
+  const light = lightFor(correct, total);
+  const snapshot = {
+    attemptId, dayIndex, subjectKey, mode, attemptCount, correct, wrong: wrongIds.length, total, light, wrongIds, items
+  };
+  const resultJson = JSON.stringify(snapshot);
+  const lastSubmission = JSON.stringify({
+    attemptId, mode, items: items.map(({ id, correct, parts }) => ({
+      id, correct, parts: parts?.map(({ submitted, correct }) => ({ submitted, correct })) || []
+    }))
+  });
+  const wrongJson = JSON.stringify(wrongIds);
+  const optionalColumns = course === '120d' ? ', review_open_on, submission_hash' : '';
+  const optionalValues = course === '120d' ? [reviewOpenOn || day, await digest(resultJson)] : [];
+  const optionalUpdate = course === '120d' ? ', review_open_on = excluded.review_open_on, submission_hash = excluded.submission_hash' : '';
+  const catalogOwner = tables.personal ? 'AND student_id = ?' : '';
+  const catalogParams = tables.personal ? [studentId] : [];
+
+  const writeProgress = db.prepare(`INSERT INTO ${tables.progress}
+    (student_id, day_index, subject_key, total, wrong_ids, light, version, graded_on, last_attempt_on,
+     attempt_count, last_submission_json, wrong_item_ids_json${optionalColumns})
+    SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?${optionalValues.map(() => ', ?').join('')}
+    WHERE EXISTS (SELECT 1 FROM ${tables.attempts} WHERE attempt_id = ? AND course = ? AND student_id = ? AND state = 'active')
+      AND COALESCE((SELECT version FROM ${tables.progress} WHERE student_id = ? AND day_index = ? AND subject_key = ?), 0) = ?
+      AND (SELECT json_group_array(card_id) FROM (
+        SELECT ${tables.itemId} AS card_id FROM ${tables.catalog}
+        WHERE day_index = ? AND subject_key = ? ${catalogOwner} ORDER BY sequence
+      )) = ?
+    ON CONFLICT(student_id, day_index, subject_key) DO UPDATE SET
+      total = excluded.total, wrong_ids = excluded.wrong_ids, light = excluded.light, version = excluded.version,
+      graded_on = excluded.graded_on, last_attempt_on = excluded.last_attempt_on, attempt_count = excluded.attempt_count,
+      last_submission_json = excluded.last_submission_json, wrong_item_ids_json = excluded.wrong_item_ids_json${optionalUpdate}`)
+    .bind(studentId, dayIndex, subjectKey, total, wrongJson, light, attemptCount, day, day, attemptCount,
+      lastSubmission, wrongJson, ...optionalValues, attemptId, course, studentId, studentId, dayIndex, subjectKey,
+      progressVersion, dayIndex, subjectKey, ...catalogParams, JSON.stringify(allItemIds));
+  const finish = db.prepare(`UPDATE ${tables.attempts} SET state = 'submitted', result_json = ?, submitted_at = datetime('now')
+    WHERE attempt_id = ? AND state = 'active'
+      AND EXISTS (SELECT 1 FROM ${tables.progress} WHERE student_id = ? AND day_index = ? AND subject_key = ?
+        AND version = ? AND json_extract(last_submission_json, '$.attemptId') = ?)`)
+    .bind(resultJson, attemptId, studentId, dayIndex, subjectKey, attemptCount, attemptId);
+
+  const [, saved] = await db.batch([writeProgress, finish]);
+  if (saved.meta.changes) return snapshot;
+  const latest = await getQuizAttempt(db, course, studentId, attemptId);
+  if (latest?.state === 'submitted') return latest.result;
+  if (latest?.state === 'abandoned') throw failure('quiz_closed', '这份答卷已经退出，请重新开始。');
+  throw failure('quiz_changed', '题目或成绩已更新，请退出并重新开始过关。');
+}

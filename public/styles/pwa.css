@@ -1,0 +1,41 @@
+.pwa-install {
+  position: fixed;
+  inset: auto .75rem calc(.75rem + env(safe-area-inset-bottom, 0px)) .75rem;
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+  padding: .75rem;
+  border: 1px solid #cbd5e1;
+  border-radius: .75rem;
+  background: #fff;
+  color: #0f172a;
+  font-size: .875rem;
+  box-shadow: 0 4px 24px #0f172a1a;
+}
+.pwa-install p { flex: 1 1 9rem; margin: 0; }
+.pwa-install button,
+.offline-recitation button {
+  padding: .42rem .65rem;
+  border: 1px solid #94a3b8;
+  border-radius: .45rem;
+  background: #fff;
+  color: #0f172a;
+  font: inherit;
+  cursor: pointer;
+}
+.pwa-install [data-pwa-close] { border-color: transparent; }
+.offline-recitation-page { margin: 0; background: #f8fafc; color: #0f172a; font: 1rem/1.65 system-ui, sans-serif; }
+.offline-recitation-shell { width: min(100% - 2rem, 45rem); margin: 1rem auto; }
+.offline-recitation-shell header { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
+.offline-recitation h2 { margin: 0 0 .4rem; font-size: 1.15rem; }
+.offline-recitation-card { margin: .6rem 0; padding: .65rem .8rem; border: 1px solid #cbd5e1; border-radius: .65rem; background: #fff; }
+.offline-recitation-card summary { cursor: pointer; font-weight: 600; }
+.offline-recitation-card p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.offline-recitation-card[data-passed] { border-color: #86efac; }
+.offline-recitation-card[data-passed] summary { color: #166534; }
+.offline-recitation-card fieldset { display: grid; gap: .5rem; margin: .65rem 0; padding: .5rem; border: 1px solid #cbd5e1; border-radius: .45rem; }
+.offline-recitation-card label { display: flex; gap: .4rem; align-items: baseline; overflow-wrap: anywhere; }
+.offline-recitation-card input:not([type=radio]) { max-width: 100%; padding: .4rem; font: inherit; }
+.offline-recitation-card form { margin: .5rem 0; }

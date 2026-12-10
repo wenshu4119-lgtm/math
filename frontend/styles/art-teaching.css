@@ -1,0 +1,48 @@
+.art-teaching-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: .65rem;
+  margin: .55rem 0 .9rem;
+}
+.art-teaching-actions label {
+  display: grid;
+  gap: .3rem;
+  font-size: .875rem;
+}
+.art-teaching-card {
+  border: 1px solid var(--v2-border, #d8e1ed);
+  border-radius: .55rem;
+  padding: .8rem 1rem;
+  margin: .65rem 0;
+}
+.art-teaching-card li + li { margin-top: .6rem; }
+.art-teaching-card summary { cursor: pointer; font-weight: 600; }
+.art-teaching-ref { color: var(--v2-text-muted, #475569); font-size: .875rem; }
+.art-teaching-source { white-space: pre-wrap; overflow-wrap: anywhere; margin-block: .35rem; }
+.art-teaching-media { margin: .4rem 0; }
+.art-teaching-media img { display: block; max-width: 100%; max-height: 25rem; object-fit: contain; }
+.art-teaching-solution { border-inline-start: 3px solid #87ad91; padding-inline-start: .8rem; }
+.art-teaching-wrong-names { margin: .6rem 0; }
+.art-teaching-matrix { overflow-x: auto; }
+.art-teaching-matrix table { border-collapse: collapse; min-width: 100%; }
+.art-teaching-matrix th,.art-teaching-matrix td {
+  text-align: start;
+  padding: .6rem .55rem;
+  border-bottom: 1px solid var(--v2-border, #d8e1ed);
+  white-space: nowrap;
+}
+.art-teaching-light[data-light="green"] { background: #dcf4e5; color: #174a2b; border-color: #96cfa8; }
+.art-teaching-light[data-light="yellow"] { background: #fff1ce; color: #704a00; border-color: #e8c66d; }
+.art-teaching-light[data-light="red"] { background: #ffe5e3; color: #7f201c; border-color: #eaaca6; }
+.art-teaching-light[data-light="gray"] { background: #f1f5f9; color: #334155; }
+.art-teaching-light small { padding-inline-start: .25rem; }
+.art-teaching-roster {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(8.5rem,100%),1fr));
+  gap: .5rem;
+  margin-block: .7rem;
+}
+.art-teaching-paper-form { display: grid; gap: .8rem; justify-items: start; }
+.art-teaching-paper-form fieldset { width: 100%; }
+.art-teaching-paper-form legend { font-weight: 600; }

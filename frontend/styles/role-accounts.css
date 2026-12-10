@@ -1,0 +1,101 @@
+.role-accounts, .role-admin-review { min-width: 0; }
+.role-accounts .role-overflow { overflow: auto; margin-block: 14px; }
+.role-account-editor { margin-block: 16px; padding: 14px; border: 1px solid var(--border-main); border-radius: 12px; }
+.role-account-editor h3 { margin-top: 0; }
+.role-account-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: 12px; margin-bottom: 12px; }
+.role-account-fields label { display: grid; gap: 5px; min-width: 0; }
+.role-account-fields :is(input,select) { width: 100%; min-width: 0; }
+.role-accounts [data-rbac-issued] code { overflow-wrap: anywhere; }
+.role-admin-review { margin-top: 12px; }
+.role-plan-reviews { display: grid; gap: 10px; padding-left: 18px; }
+.role-plan-reviews span { display: block; margin-block: 5px 8px; }
+.role-batch { margin-top: 12px; }
+.role-batch > summary { cursor: pointer; font-weight: 650; }
+.role-lesson-checks { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: 8px; max-height: 14rem; overflow: auto; margin-bottom: 12px; }
+
+.account-dialog {
+  width: min(calc(100% - 30px), 440px);
+  box-sizing: border-box;
+  max-height: calc(100dvh - 30px);
+  padding: clamp(20px, 5vw, 30px);
+  border: 1px solid #cbd9dc;
+  border-radius: 16px;
+  background: #fff;
+  color: #142a2f;
+  box-shadow: 0 20px 80px #102c3940;
+}
+.account-dialog::backdrop { background: #10252c9e; backdrop-filter: blur(4px); }
+.account-dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
+.account-dialog-head h2 { margin: 0; font-size: clamp(20px, 5vw, 27px); color: #142a2f; }
+.account-dialog [hidden] { display: none; }
+.account-dismiss { border: 1px solid #cbd9dc; border-radius: 999px; width: 38px; height: 38px; flex: none; background: #f4f8f8; color: #142a2f; font: 24px/1 system-ui; cursor: pointer; }
+.account-form, .account-receipt { display: grid; gap: 12px; }
+.account-form label, .account-receipt label { display: grid; gap: 5px; font-weight: 650; }
+[data-admin-form-conditional][hidden], [data-enrollment-parent][hidden] { display: none; }
+.account-form :is(input, select), .account-receipt textarea { box-sizing: border-box; width: 100%; min-width: 0; color: #142a2f; }
+.account-form > button[type="submit"] { min-height: 44px; margin-top: 4px; background: #173d44; border-color: #173d44; color: #fff; }
+.account-form > button[type="submit"]:hover { background: #245862; }
+.account-text-button { padding: 6px 0; margin-top: 8px; border: 0; background: transparent; color: #174b54; text-decoration: underline; font: inherit; cursor: pointer; }
+.account-feedback { margin: 14px 0 0; }
+.account-receipt h3 { margin: 0; }
+.account-receipt textarea { height: auto; resize: vertical; }
+.account-membership-note { padding: 12px 14px; border: 1px solid #cbd9dc; border-radius: 10px; background: #f4f8f8; }
+.account-admin-tools { display: grid; gap: 14px; }
+.account-admin-tools summary { cursor: pointer; font-weight: 700; }
+.account-admin-tools form { margin-block: 10px; }
+
+.direct-grant { margin-block: 14px; }
+.direct-grant h2 { margin-block: 0 14px; }
+.direct-grant fieldset { border: 1px solid var(--border-main); border-radius: 10px; margin: 12px 0; min-width: 0; padding: 12px; }
+.direct-grant legend { padding-inline: 6px; font-weight: 700; }
+.direct-grant-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 12px; }
+.direct-grant-grid label, .direct-grant-dialog label, .direct-grant-search label { display: grid; gap: 5px; font-weight: 600; }
+.direct-grant-grid input, .direct-grant-grid select, .direct-grant-dialog input, .direct-grant-dialog select { min-width: 0; width: 100%; }
+.direct-grant [name="valid_days"] { max-width: 12rem; border-radius: 20px; }
+.direct-grant-subjects > div { display: flex; flex-wrap: wrap; gap: 10px 18px; }
+.direct-grant-subjects label { padding-block: 4px; }
+.direct-grant-submit { width: 100%; min-height: 44px; }
+.direct-grant-status { min-height: 1.25em; margin: 8px 0; }
+.direct-grant-status[data-failed="true"] { color: var(--danger, #a52831); }
+.direct-grant-note { color: var(--text-sub); font-size: .9rem; }
+.direct-grant-search { display: flex; align-items: end; gap: 8px; flex-wrap: wrap; }
+.direct-grant-search label { min-width: min(100%, 16rem); }
+.direct-grant-credential { margin-top: 16px; padding: 15px; border: 1px solid #83b69a; background: #eef8f1; color: #133524; border-radius: 12px; }
+.direct-grant-credential h3 { margin-top: 0; }
+.direct-grant-credential dl { display: grid; grid-template-columns: auto 1fr; gap: 7px 14px; overflow-wrap: anywhere; }
+.direct-grant-credential dd { margin: 0; }
+.direct-grant-password { font-family: ui-monospace, monospace; font-weight: 700; white-space: pre-wrap; }
+.direct-grant-credential textarea { display: block; width: 100%; min-height: 8em; }
+.direct-grant-dialog { width: min(100% - 24px, 460px); padding: 18px; }
+.direct-grant-dialog form { display: grid; gap: 9px; }
+.direct-grant-dialog h3, .direct-grant-dialog p { margin: 0; }
+.direct-grant-account-link { justify-content: flex-start; margin-block: 12px; }
+.admin-enrolled-subjects { min-width: 0; border: 1px solid var(--border-main); border-radius: 9px; margin: 8px 0; padding: 10px; }
+.admin-enrolled-subjects legend { padding-inline: 4px; font-weight: 650; }
+.admin-enrolled-options { display: flex; flex-wrap: wrap; gap: 7px 14px; }
+.admin-enrolled-options label { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.admin-enrolled-subjects[hidden] { display: none; }
+.account-diagnosis-list { display: grid; gap: 12px; margin-block: 10px; }
+.account-diagnosis-list details { padding: 10px 12px; border: 1px solid var(--border-main); border-radius: 8px; }
+.account-trend-svg { display: block; width: 100%; height: auto; max-width: 180px; margin-top: 8px; color: #155e75; }
+
+.account-receipt[hidden] { display: none; }
+
+.account-dialog.admin-student-profile { width: min(calc(100% - 30px), 600px); }
+.admin-student-profile-form { display: grid; gap: 12px; }
+.admin-student-profile-form > label { display: grid; gap: 5px; font-weight: 650; }
+.admin-student-profile-form .role-account-fields { margin: 0; }
+.admin-student-profile-form fieldset, .admin-student-profile-form p { margin: 0; }
+.admin-student-profile-form fieldset p { margin-block: 6px; }
+.admin-student-profile-meta { color: #52636a; overflow-wrap: anywhere; }
+.admin-student-profile-error { color: #9b2534; }
+.admin-student-profile-error:empty { display: none; }
+.admin-student-delete-warning {
+  padding: 12px 14px;
+  border: 1px solid #dba6ae;
+  border-radius: 10px;
+  background: #fff2f3;
+  color: #812b37;
+  overflow-wrap: anywhere;
+}
+.admin-student-delete-warning p { margin-top: 6px; }

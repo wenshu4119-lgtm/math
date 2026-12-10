@@ -1,0 +1,663 @@
+(() => {
+  'use strict';
+
+  const views = new WeakMap();
+  const base = '/api/parent/';
+  const rememberedBinding = 'mrxu:parent-report-bound';
+  const validCode = /^[A-Z0-9]{6}$/;
+  const icons = {
+    mark: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H19v17H6.5A2.5 2.5 0 0 1 4 17.5Zm0 11H19M8 7h7m-7 4h5"/>',
+    left: '<path d="m14 6-6 6 6 6"/>', right: '<path d="m10 6 6 6-6 6"/>',
+    check: '<path d="m5 12 4 4 10-10"/>',
+    daily: '<rect x="4" y="6" width="16" height="14" rx="3"/><path d="M4 11h16M8 3v5m8-5v5m-7 7 2 2 4-4"/>',
+    weekly: '<path d="M4 19h16M7 15V9m5 6V5m5 10v-4"/>',
+    copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
+    image: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="m4 16 4-4 4 4 3-3 5 5"/><circle cx="15.5" cy="8.5" r="1"/>',
+    lock: '<rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v2"/>',
+    logout: '<path d="M10 5H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h4m-1-7h11m-4-4 4 4-4 4"/>',
+    sprout: '<path d="M12 21v-7m0 2C6 16 4 12 4 8c5 0 8 3 8 7m0-1c0-5 3-8 8-8 0 5-3 8-8 8"/>',
+    close: '<path d="m6 6 12 12M18 6 6 18"/>'
+  };
+  const lightNames = { green: '绿灯', yellow: '黄灯', red: '红灯', gray: '未提交' };
+  const examStatuses = {
+    pending: '待开考', ready: '待开考', available: '待开考', unopened: '待开考', not_started: '待开考',
+    active: '作答中', in_progress: '作答中', draft: '作答中', submitted: '已交卷',
+    self_review: '待自评', pending_review: '待复核', awaiting_review: '待复核', awaiting_grade: '待复核',
+    graded: '已出分', completed: '已完成', expired: '已截止', insufficient: '题量待补', unavailable: '题量待补',
+    not_ready: '待出卷', blocked: '待出卷', locked: '待开放'
+  };
+  const subjectNames = { cn:'语文', math:'数学', en:'英语', hist:'历史', geo:'地理', politics:'政治', phys:'物理', chem:'化学', bio:'生物' };
+  const number = value => typeof value === 'number' && Number.isFinite(value);
+  const num = value => number(value) ? String(Math.round(value * 10) / 10) : '—';
+  const list = value => Array.isArray(value) ? value : [];
+  const icon = name => `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name]}</svg>`;
+  const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[ch]);
+  const iso = value => /^\d{4}-\d\d-\d\d$/.test(value || '') ? value : '';
+  const todayText = () => new Intl.DateTimeFormat('sv-SE', { timeZone:'Asia/Shanghai' }).format(new Date());
+  const formatDay = value => iso(value) ? `${Number(value.slice(5,7))}月${Number(value.slice(8))}日` : '—';
+  const dayText = value => iso(value) ? `${formatDay(value)} · 周${'日一二三四五六'[new Date(value + 'T00:00:00Z').getUTCDay()]}` : '—';
+  const range = (start,end) => iso(start) && iso(end) ? `${formatDay(start)} — ${formatDay(end)}` : '—';
+  const nameOf = row => row.label || subjectNames[row.subject] || row.subject || '学科';
+  const moveDate = (date, days) => new Date(Date.parse((iso(date) || todayText()) + 'T00:00:00Z') + days * 86400000).toISOString().slice(0,10);
+  const lightOf = row => Object.hasOwn(lightNames, row?.light) ? row.light : 'gray';
+  const lamp = (light, text = lightNames[light]) => `<span class="study-parent-lamp is-${light}"><i aria-hidden="true"></i>${esc(text)}</span>`;
+  const delta = value => number(value) ? `${value > 0 ? '+' : ''}${num(value)}` : '—';
+
+  function header(data, options) {
+    return `<header class="study-parent-header">
+      <div class="study-parent-brand"><span aria-hidden="true">${icon('mark')}</span><div><strong>学情报告</strong><small>家长工作台</small></div></div>
+      <div class="study-parent-header-actions">${options.onClassic ? '<button type="button" data-study-action="classic" class="study-parent-link">档案与签字</button>' : ''}
+      ${options.onBind ? '<button type="button" data-study-action="bind-account" class="study-parent-link">绑定孩子</button>' : ''}
+      ${data?.mode === 'bound' ? `<button type="button" title="切换绑定" aria-label="切换绑定" class="study-parent-square" data-study-action="unbind">${icon('logout')}</button>` : ''}</div>
+    </header>`;
+  }
+
+  function draw(ui) {
+    if (views.get(ui.host) !== ui || !ui.host.isConnected) return;
+    if (ui.options.compact) { drawCompact(ui); return; }
+    const { data, waiting, error, tab } = ui;
+    ui.host.innerHTML = `<section class="study-parent" data-study-parent-root>${data ? `${header(data,ui.options)}${picker(ui)}
+      <nav class="study-parent-tabs" role="tablist" aria-label="报告类型"><button id="study-parent-tab-daily" role="tab" type="button" data-study-action="daily" tabindex="${tab==='daily' ? 0 : -1}" aria-selected="${tab==='daily'}" aria-controls="study-parent-tab-panel">${icon('daily')}每日执行日报</button><button id="study-parent-tab-weekly" role="tab" type="button" data-study-action="weekly" tabindex="${tab==='weekly' ? 0 : -1}" aria-selected="${tab==='weekly'}" aria-controls="study-parent-tab-panel">${icon('weekly')}每周考情周报</button></nav>
+      ${error ? `<p class="study-parent-error" role="alert">${esc(error)} <button class="study-parent-link" type="button" data-study-action="retry">重试</button></p>` : ''}
+      <div id="study-parent-tab-panel" role="tabpanel" aria-labelledby="study-parent-tab-${tab}"${waiting ? ' aria-busy="true"' : ''}>${tab==='daily' ? dailyMarkup(data) : weeklyMarkup(data)}</div>
+      <footer class="study-parent-actions"><button type="button" class="study-parent-button primary" data-study-action="image">${icon('image')}生成战报卡片</button><button type="button" class="study-parent-button" data-study-action="copy">${icon('copy')}复制摘要</button><span class="study-parent-sr" role="status" data-study-status></span></footer>`
+    : waiting ? `${header(null,ui.options)}<div class="study-parent-card study-parent-empty" role="status">正在读取学情报告…</div>`
+    : error ? `${header(null,ui.options)}<div class="study-parent-card study-parent-empty"><p role="alert">${esc(error)}</p><button type="button" class="study-parent-button" data-study-action="retry">重新读取</button></div>` : binding(ui)}</section>`;
+  }
+
+  async function request(path, options) {
+    const response = await fetch(path.startsWith('/') ? path : base + path, {
+      credentials: 'same-origin', cache: 'no-store', referrerPolicy: 'no-referrer', ...options
+    });
+    const json = await response.json().catch(() => ({}));
+    if (!response.ok || json.ok === false) {
+      throw Object.assign(new Error(json.message || '报告暂时无法读取。'), { status: response.status, code: json.error });
+    }
+    return json;
+  }
+
+  function bindingWasRemembered() {
+    try { return window.localStorage.getItem(rememberedBinding) === '1'; } catch (_) { return false; }
+  }
+
+  function rememberBinding(active) {
+    try {
+      if (active) window.localStorage.setItem(rememberedBinding, '1');
+      else window.localStorage.removeItem(rememberedBinding);
+    } catch (_) { /* The HttpOnly session also works when local storage is unavailable. */ }
+  }
+
+  async function load(ui, changes = {}) {
+    const pending = { ...ui.filter, ...changes };
+    ui.controller?.abort();
+    const controller = new AbortController();
+    ui.controller = controller;
+    ui.waiting = true;
+    ui.error = '';
+    if (ui.options.compact && pending.studentId && pending.studentId !== ui.data?.student?.id) ui.data = null;
+    draw(ui);
+    const query = new URLSearchParams();
+    if (iso(pending.date)) query.set('date',pending.date);
+    if (Number.isInteger(pending.week) && pending.week >= 1 && pending.week <= 30) query.set('week',pending.week);
+    if (pending.studentId) query.set('studentId',pending.studentId);
+    try {
+      const data = await request('art-report' + (query.size ? '?' + query : ''), { signal:controller.signal });
+      if (controller.signal.aborted) return;
+      ui.account = data.mode === 'account';
+      if (!data.student) {
+        ui.data = null;
+        ui.filter = {};
+        return;
+      }
+      ui.data = data;
+      ui.bindOpen = false;
+      if (data.mode === 'bound') rememberBinding(true);
+      ui.date = data.daily?.date || data.today;
+      ui.week = data.weekly?.week ?? data.currentWeek ?? 1;
+      ui.filter = ui.options.compact ? { studentId: ui.account ? data.student.id : undefined } :
+        { date:ui.date, week:ui.week, studentId:ui.account ? data.student.id : undefined };
+      if (data.mode==='account') ui.options.onChooseStudent?.(data.student?.id);
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      if ((error.status===401 || error.status===404) && !pending.studentId) {
+        ui.data = null;
+        ui.filter = {};
+        ui.account = false;
+        if (!ui.options.signedIn && bindingWasRemembered()) {
+          rememberBinding(false);
+          ui.bindError = '绑定已失效，请输入当前家庭绑定码或打开新的家长链接。';
+        }
+      } else {
+        ui.lastAttempt = pending;
+        ui.error = error.message;
+      }
+    } finally {
+      if (!controller.signal.aborted) {
+        ui.waiting = false;
+        draw(ui);
+      }
+    }
+  }
+
+  function write(path, data = {}) {
+    return request(path, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data) });
+  }
+
+  async function useBindingLink(ui, code) {
+    if (!validCode.test(code)) {
+      ui.bindError = '此家长链接无效，请输入六位家庭绑定码。';
+      draw(ui);
+      return;
+    }
+    ui.waiting = true;
+    draw(ui);
+    try {
+      await write('art-bind', { code });
+    } catch (error) {
+      if (ui.options.compact && error.code === 'parent_binding_account_present') {
+        await load(ui);
+        return;
+      }
+      ui.waiting = false;
+      ui.bindError = error.status === 401 ? '此家长链接已失效，请输入当前家庭绑定码。' : error.message;
+      draw(ui);
+      return;
+    }
+    await load(ui);
+  }
+
+  async function bind(ui, form) {
+    const code = new FormData(form).get('code')?.trim().toUpperCase();
+    if (!validCode.test(code || '')) return;
+    const submit = form.querySelector('button[type="submit"]');
+    const feedback = form.querySelector('[data-study-bind-feedback]');
+    if (submit.disabled) return;
+    submit.disabled = true;
+    ui.bindError = '';
+    feedback.textContent = '';
+    try {
+      const signedIn = ui.options.compact && ui.account;
+      const bound = await write(signedIn ? 'bind' : 'art-bind', signedIn ? { bindCode: code } : { code });
+      ui.bindOpen = false;
+      await load(ui, signedIn ? { studentId: bound.student?.studentId } : {});
+      if (ui.options.compact) ui.host.querySelector('[role="tab"][aria-selected="true"]')?.focus();
+    } catch (error) {
+      feedback.textContent = error.message;
+      submit.disabled = false;
+    }
+  }
+
+  async function unbind(ui, button) {
+    if (button.disabled || !window.confirm('切换绑定后，需要输入家庭绑定码才能再次查看。继续吗？')) return;
+    button.disabled = true;
+    try {
+      await write('art-unbind');
+      rememberBinding(false);
+      ui.data = null;
+      ui.filter = {};
+      ui.error = '';
+      ui.bindError = '';
+      ui.tab = 'daily';
+      draw(ui);
+    } catch (error) {
+      ui.error = error.message;
+      draw(ui);
+    }
+  }
+
+  function summaryText({ tab, data }) {
+    const alias = data.student?.alias || '学员';
+    if (tab==='weekly') {
+      const week = data.weekly || {};
+      const exam = week.exam;
+      const results = list(exam?.subjects).map(item => `${nameOf(item)} ${num(item.score)} / ${num(item.max)}${number(item.delta) ? `（较上周 ${delta(item.delta)}）` : ''}`);
+      return [`${alias} · 第 ${week.week || data.currentWeek} 周考情周报`, range(week.startDate,week.endDate),
+        ...(exam ? [`周考出分 ${num(exam.completed || 0)} / ${num(exam.total ?? results.length)} 科`, ...results,
+          `累计得分 ${num(exam.score)} / ${num(exam.max)}`] : []),
+        `出勤过关 ${num(week.daysCompleted)} / ${num(week.daysPlanned)} 天 · 新增绿灯 ${num(week.newGreen)} 个 · 攻克错题 ${num(week.wrongCorrected)} 题`,
+        ...(list(week.weak).length ? ['下周关注：' + week.weak.slice(0,3).map(node => `${nameOf(node)} ${node.title}`).join('、')] : [])].join('\n');
+    }
+    const day = data.daily || {};
+    const tasks = list(day.subjects).flatMap(row => [['知识卡',row.recitation],['基础题',row.foundation]].filter(([,item]) => item)
+      .map(([course,item]) => `${nameOf(row)} ${course} ${num(item.completed)} / ${num(item.planned)}，${number(item.accuracy) ? `正确率 ${num(item.accuracy)}%` : '未评分'}${item.reviewed ? '，错题已订正' : item.wrong > 0 ? '，错题待订正' : ''}`));
+    return [`${alias} · ${day.date || data.today} 每日执行日报`, day.planned ? `完成 ${num(day.completed)} / ${num(day.planned)} 项（${num(day.percent)}%）· 印章${day.sealed ? '已点亮' : '待点亮'}` : '当天暂无新任务', ...tasks].join('\n');
+  }
+
+  function feedback(ui, text) {
+    const region = ui.host.querySelector('[data-study-status]');
+    if (region) region.textContent = text;
+  }
+
+  async function copySummary(ui, button) {
+    if (button.disabled) return;
+    button.disabled = true;
+    const text = summaryText(ui);
+    let copied = false;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        copied = true;
+      }
+    } catch { /* Try the selected-text clipboard fallback. */ }
+    if (!copied) {
+      const field = document.createElement('textarea');
+      field.value = text;
+      field.className = 'study-parent-sr';
+      field.readOnly = true;
+      ui.host.append(field);
+      field.select();
+      try { copied = Boolean(document.execCommand?.('copy')); } catch { /* Clipboard access is unavailable. */ }
+      field.remove();
+    }
+    button.disabled = false;
+    if (!button.isConnected) return;
+    button.focus();
+    feedback(ui, copied ? '摘要已复制。' : '暂时无法复制摘要。');
+    if (copied) {
+      button.innerHTML = icon('check') + '已复制';
+      setTimeout(() => { if (button.isConnected) button.innerHTML = icon('copy') + '复制摘要'; },1300);
+    }
+  }
+
+  function makePoster(ui) {
+    const lines = summaryText(ui).split('\n');
+    const meta = lines.shift();
+    const title = ui.tab==='weekly' ? '每周考情周报' : '每日执行日报';
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    const font = 'system-ui, "Microsoft YaHei", "PingFang SC", sans-serif';
+    ctx.font = `26px ${font}`;
+    const blocks = lines.map(value => {
+      const wrapped = [''];
+      for (const letter of Array.from(value)) {
+        const i = wrapped.length-1;
+        if (wrapped[i] && ctx.measureText(wrapped[i] + letter).width > 696) wrapped.push(letter);
+        else wrapped[i] += letter;
+      }
+      return wrapped;
+    });
+    canvas.width = 880;
+    canvas.height = 330 + blocks.reduce((n, block) => n + block.length * 38 + 24, 0);
+    const card = (x,y,w,h,r,fill) => { ctx.beginPath(); ctx.roundRect(x,y,w,h,r); ctx.fillStyle=fill; ctx.fill(); };
+    ctx.fillStyle = '#f8fafc'; ctx.fillRect(0,0,canvas.width,canvas.height);
+    const gradient = ctx.createLinearGradient(36,40,840,245);
+    gradient.addColorStop(0,'#143831'); gradient.addColorStop(1,'#216954');
+    card(36,36,808,218,26,gradient);
+    ctx.fillStyle='#b8e8d7'; ctx.font=`500 22px ${font}`; ctx.fillText('学情报告',76,88);
+    ctx.fillStyle='#fff'; ctx.font=`700 62px ${font}`; ctx.fillText(title,76,162);
+    ctx.fillStyle='#deeee8'; ctx.font=`500 24px ${font}`; ctx.fillText(meta,76,213,720);
+    let y=278;
+    for (const block of blocks) {
+      const height=block.length*38+14;
+      card(36,y,808,height,16,'#fff');
+      ctx.fillStyle='#23785e'; ctx.beginPath(); ctx.arc(68,y+27,4,0,2*Math.PI); ctx.fill();
+      ctx.fillStyle='#1c3032'; ctx.font=`26px ${font}`;
+      block.forEach((line,i)=>ctx.fillText(line,88,y+34+i*38));
+      y+=height+10;
+    }
+    return canvas;
+  }
+
+  async function openPoster(ui, opener) {
+    if (opener.disabled) return;
+    opener.disabled=true;
+    try {
+      const blob = await new Promise(resolve=>makePoster(ui).toBlob(resolve,'image/png'));
+      if (!blob || !opener.isConnected) return;
+      const file=URL.createObjectURL(blob);
+      const popup=document.createElement('dialog');
+      popup.className='study-parent-poster';
+      popup.setAttribute('aria-label','战报卡片预览');
+      const title=ui.tab==='weekly' ? '考情周报' : '执行日报';
+      popup.innerHTML=`<header><h2>战报卡片</h2><button class="study-parent-square" type="button" data-close-poster aria-label="关闭预览">${icon('close')}</button></header><img alt="${title}战报卡片" src="${file}"><footer><p>手机可长按图片保存或分享。</p><a class="study-parent-button primary" href="${file}" download="${title}.png">保存图片</a></footer>`;
+      popup.querySelector('[data-close-poster]').onclick=()=>popup.close();
+      popup.addEventListener('close',()=>{
+        URL.revokeObjectURL(file);
+        popup.remove();
+        if (opener.isConnected) opener.focus();
+      },{ once:true });
+      document.body.append(popup);
+      popup.showModal();
+    } catch {
+      feedback(ui,'暂时无法生成战报卡片。');
+    } finally {
+      opener.disabled=false;
+    }
+  }
+
+  function selectTab(ui, tab) {
+    ui.tab=tab;
+    if (ui.options.compact) updateCompactTab(ui);
+    else draw(ui);
+    ui.host.querySelector(`[data-study-action="${tab}"]`)?.focus();
+  }
+
+  function click(ui, event) {
+    const button=event.target.closest('[data-study-action]');
+    const action=button?.dataset.studyAction;
+    if (!action) return;
+    if (action==='daily' || action==='weekly') selectTab(ui,action);
+    else if (action==='copy') void copySummary(ui,button);
+    else if (action==='image') void openPoster(ui,button);
+    else if (action==='classic') ui.options.onClassic?.(ui.data?.student?.id);
+    else if (action==='bind-account') ui.options.onBind?.();
+    else if (action==='add-pupil') { ui.bindOpen = true; draw(ui); ui.host.querySelector('[name="code"]')?.focus(); }
+    else if (action==='cancel-binding') { ui.bindOpen = false; draw(ui); ui.host.querySelector('[data-study-action="add-pupil"]')?.focus(); }
+    else if (action==='logout') void signOut(ui, button);
+    else if (action==='unbind') void unbind(ui,button);
+    else if (action==='retry') void load(ui,ui.lastAttempt);
+    else if (action==='previous' || action==='next') {
+      const shift=action==='next' ? 1 : -1;
+      if (ui.tab==='daily') void load(ui,{ date:moveDate(ui.date,shift) });
+      else void load(ui,{ week:ui.week+shift });
+    }
+  }
+
+  function unmount(host) {
+    const view=views.get(host);
+    if (!view) return;
+    view.controller?.abort();
+    view.lifecycle.abort();
+    views.delete(host);
+  }
+
+  function mount(host, options={}) {
+    if (!host) return;
+    const previous=views.get(host);
+    if (previous) {
+      previous.options=options;
+      return;
+    }
+    const lifecycle=new AbortController();
+    const { linkCode, ...viewOptions } = options;
+    const ui={ host, options:viewOptions, lifecycle, tab:'daily', data:null, waiting:false,
+      account: Boolean(options.signedIn), filter:{ studentId:options.studentId } };
+    views.set(host,ui);
+    const signals={ signal:lifecycle.signal };
+    host.addEventListener('click',event=>click(ui,event),signals);
+    host.addEventListener('submit',event=>{
+      if (!event.target.matches('[data-study-bind]')) return;
+      event.preventDefault();
+      void bind(ui,event.target);
+    },signals);
+    host.addEventListener('change',event=>{
+      const target=event.target;
+      if (target.matches('[data-study-date]') && iso(target.value)) void load(ui,{ date:target.value });
+      if (target.matches('[data-study-week]')) void load(ui,{ week:Number(target.value) });
+      if (target.matches('[data-study-pupil]')) void load(ui,{ studentId:target.value });
+    },signals);
+    host.addEventListener('keydown',event=>{
+      if (!event.target.matches('[role="tab"]') || !['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return;
+      event.preventDefault();
+      selectTab(ui,event.key==='Home' ? 'daily' : event.key==='End' ? 'weekly' : ui.tab==='daily' ? 'weekly' : 'daily');
+    },signals);
+    if (!options.signedIn && linkCode !== undefined) void useBindingLink(ui, linkCode);
+    else void load(ui);
+  }
+
+  function refresh(host, studentId) {
+    const ui=views.get(host);
+    if (ui) void load(ui,{ studentId });
+  }
+
+  function binding(ui) {
+    const { options } = ui;
+    return `${header(null, options)}<section class="study-parent-bind study-parent-card" aria-labelledby="study-parent-bind-title">
+      <span class="study-parent-bind-symbol" aria-hidden="true">${icon('lock')}</span><h1 id="study-parent-bind-title">查看孩子的学习记录</h1>
+      <p>输入孩子的家庭绑定码，即可查看每日任务和每周考试。</p>
+      ${options.signedIn && options.onBind ? '<button type="button" class="study-parent-button primary" data-study-action="bind-account">绑定孩子</button>' : `<form data-study-bind>
+        <label for="study-parent-code">六位家庭绑定码</label><input id="study-parent-code" name="code" type="text" maxlength="6" minlength="6" pattern="[A-Za-z0-9]{6}" inputmode="text" autocapitalize="characters" autocomplete="off" spellcheck="false" required placeholder="ABC123">
+        <button type="submit" class="study-parent-button primary">查看报告</button><p class="study-parent-bind-feedback" role="alert" data-study-bind-feedback>${esc(ui.bindError)}</p>
+      </form><p class="study-parent-muted study-parent-bind-note">绑定后，本浏览器会记住孩子的报告入口。</p>`}
+    </section>`;
+  }
+
+  function picker(ui) {
+    const { data, tab } = ui;
+    const weekly = tab === 'weekly';
+    const date = iso(ui.date) || iso(data.today) || todayText();
+    const week = Number(ui.week ?? data.currentWeek ?? data.weekly?.week ?? 1) || 1;
+    const minDate = iso(data.startDate) && data.startDate <= data.today ? data.startDate : '';
+    const label = weekly ? '教学周' : '日期';
+    const previous = weekly ? '上一周' : '前一天';
+    const next = weekly ? '下一周' : '后一天';
+    const children = list(data.students);
+    return `<div class="study-parent-controls"><div class="study-parent-period" aria-label="选择报告时间">
+      <button type="button" class="study-parent-square" data-study-action="previous" title="${previous}" aria-label="${previous}"${ui.waiting || (weekly ? week <= 1 : minDate && date <= minDate) ? ' disabled' : ''}>${icon('left')}</button>
+      <label class="study-parent-field"><span>${label}</span>${weekly ? `<select data-study-week>${Array.from({length:30}, (_,i) => `<option value="${i+1}"${week === i+1 ? ' selected' : ''}>第 ${i+1} 周</option>`).join('')}</select>` : `<input data-study-date type="date" value="${date}" max="${iso(data.today) || todayText()}"${minDate ? ` min="${minDate}"` : ''}>`}</label>
+      <button type="button" class="study-parent-square" data-study-action="next" title="${next}" aria-label="${next}"${ui.waiting || (weekly ? week >= 30 : date >= (iso(data.today) || todayText())) ? ' disabled' : ''}>${icon('right')}</button>
+      </div>${children.length > 1 ? `<label class="study-parent-field pupil"><span>学员</span><select data-study-pupil>${children.map(item => `<option value="${esc(item.id)}"${item.id === data.student?.id ? ' selected' : ''}>${esc(item.alias)}</option>`).join('')}</select></label>` : ''}</div>`;
+  }
+
+  function dailyRows(rows) {
+    return rows.length ? `<div class="study-parent-subjects">${rows.map(row => {
+      const skills = [[row.recitation,'知识卡背诵'],[row.foundation,'高考基础题']].filter(([item]) => item);
+      return `<article class="study-parent-subject study-parent-card"><h3>${esc(nameOf(row))}</h3>${skills.length ? skills.map(([item,title]) => {
+        const review = item.reviewed ? '错题已订正' : item.wrong > 0 ? '错题待订正' : '';
+        return `<div class="study-parent-task"><div class="study-parent-task-name"><strong>${title}</strong>${review ? `<small class="${item.reviewed ? 'reviewed' : ''}">${review}</small>` : ''}</div><div class="study-parent-task-measure" aria-label="已完成 ${num(item.completed)}，应完成 ${num(item.planned)}"><b>${num(item.completed)}</b><span>/ ${num(item.planned)}</span></div><div class="study-parent-task-state">${lamp(lightOf(item))}<small>${number(item.accuracy) ? `${num(item.accuracy)}% 正确` : '—'}</small></div></div>`;
+      }).join('') : '<p class="study-parent-muted">当日无排期</p>'}</article>`;
+    }).join('')}</div>` : '<p class="study-parent-card study-parent-empty">当日没有已排期的基础训练。</p>';
+  }
+
+  function dailyMarkup(data) {
+    const day = data.daily || {};
+    const planned = day.planned || 0;
+    const percent = number(day.percent) ? Math.min(100, Math.max(0, day.percent)) : 0;
+    const stamp = day.sealed ? '已点亮' : day.rest ? '休息复盘日' : planned ? '待点亮' : '无排期';
+    return `<div class="study-parent-panel" data-study-content>
+      <section class="study-parent-overview study-parent-card" aria-label="今日总览"><div><p class="study-parent-kicker">${dayText(day.date || data.today)}${day.dayIndex ? ` · Day ${esc(day.dayIndex)}` : ''}</p><h1>每日执行日报</h1><p>${esc(data.student?.alias || '学员')}<span class="study-parent-dot">·</span>${planned ? `已完成 ${num(day.completed)} / ${num(planned)} 项` : '当日暂无新任务'}</p><span class="study-parent-stamp${day.sealed ? ' sealed' : ''}">${icon('check')}印章 ${stamp}</span></div>
+      <div class="study-parent-ring" style="--ratio:${percent}%" aria-label="总完成度 ${planned ? num(percent) + '%' : '暂无计划'}"><b>${planned ? num(percent) + '%' : '—'}</b><small>总完成度</small></div></section>
+      <div class="study-parent-section-heading"><h2>应执行任务与结果</h2><span>已完成 / 应完成</span></div>${dailyRows(list(day.subjects))}</div>`;
+  }
+
+  function weeklyScores(exam) {
+    if (!list(exam?.subjects).length) return '<p class="study-parent-card study-parent-empty">本周没有全科周考记录。</p>';
+    return `<section class="study-parent-card study-parent-scores" aria-labelledby="study-parent-scores-title">
+      <div class="study-parent-scores-title"><h2 id="study-parent-scores-title">本周全科周考</h2><span>${num(exam.completed || 0)} / ${num(exam.total ?? exam.subjects.length)} 科已出分</span></div>
+      <div class="study-parent-score-grid"><div class="study-parent-score-labels"><span>科目</span><span>得分 / 满分</span><span>较上周</span><span>状态</span></div>
+      ${exam.subjects.map(item => {
+        const status = examStatuses[item.status] || (number(item.score) ? '已出分' : '待开考');
+        const ratio = number(item.score) && item.max > 0 ? item.score / item.max : null;
+        const light = ratio === null ? 'gray' : ratio >= 0.9 ? 'green' : ratio >= 0.8 ? 'yellow' : 'red';
+        return `<div class="study-parent-score-row"><strong>${esc(nameOf(item))}</strong><span><b>${num(item.score)}</b><small> / ${num(item.max)}</small></span><span class="${item.delta > 0 ? 'rising' : item.delta < 0 ? 'falling' : ''}" title="${number(item.previousScore) ? `上周 ${num(item.previousScore)} 分` : '暂无可比成绩'}">${delta(item.delta)}</span>${lamp(light,status)}</div>`;
+      }).join('')}</div></section>`;
+  }
+
+  function weeklyMarkup(data) {
+    const week = data.weekly || {};
+    const exam = week.exam;
+    const weak = list(week.weak).slice(0,3);
+    return `<div class="study-parent-panel" data-study-content>
+      <section class="study-parent-overview study-parent-card" aria-label="本周概况"><div><p class="study-parent-kicker">第 ${esc(week.week || data.currentWeek || 1)} 教学周 · ${range(week.startDate,week.endDate)}</p><h1>每周考情周报</h1><p>${esc(data.student?.alias || '学员')}<span class="study-parent-dot">·</span>${exam ? `${num(exam.completed || 0)} / ${num(exam.total ?? list(exam.subjects).length)} 科已出分` : '本周学习记录'}</p></div>
+      <div class="study-parent-total"><small>周考累计得分</small><b>${exam?.completed ? num(exam.score) : '—'}${exam?.max ? `<em> / ${num(exam.max)}</em>` : ''}</b><span class="${exam?.delta > 0 ? 'rising' : exam?.delta < 0 ? 'falling' : ''}">较上周 ${delta(exam?.delta)}</span></div></section>
+      ${weeklyScores(exam)}
+      <section aria-labelledby="study-parent-gains-title"><div class="study-parent-section-heading"><h2 id="study-parent-gains-title">本周学习与消灯</h2></div><div class="study-parent-metrics">
+      <article class="study-parent-card"><span>出勤过关</span><b>${num(week.daysCompleted)}<em> / ${num(week.daysPlanned)} 天</em></b></article>
+      <article class="study-parent-card"><span>新增绿灯考点</span><b>${num(week.newGreen)}<em> 个</em></b></article>
+      <article class="study-parent-card"><span>已攻克错题</span><b>${num(week.wrongCorrected)}<em> 题</em></b></article></div></section>
+      <section class="study-parent-card study-parent-focus"><div><span class="study-parent-focus-icon" aria-hidden="true">${icon('sprout')}</span><h2>下周重点关注</h2></div>${weak.length ? `<ul>${weak.map(node => `<li>${lamp('red',nameOf(node))}<strong>${esc(node.title)}</strong></li>`).join('')}</ul>` : '<p>暂无待关注的红灯考点。</p>'}</section></div>`;
+  }
+
+  const compactTabs = [
+    ['daily', '日报', '今日执行日报', 'calendar-check'],
+    ['weekly', '周报', '每周考情周报', 'chart-no-axes-column-increasing']
+  ];
+  const reportLights = { green:'已过关', yellow:'待巩固', red:'待消灯', gray:'未开始' };
+  const reportIcon = (name, size = 24) => window.MrxuIcons?.icon(name, size) || '';
+  const count = value => number(value) ? Math.max(0, value) : 0;
+
+  function reportButton(action, label, name, disabled = false) {
+    return `<button type="button" class="report-icon-button" data-study-action="${action}" title="${label}" aria-label="${label}"${disabled ? ' disabled' : ''}>${reportIcon(name, 22)}</button>`;
+  }
+
+  function compactHeader(ui) {
+    const { data, account, waiting } = ui;
+    const children = list(data?.students);
+    return `<header class="report-masthead">
+      <strong><span class="report-brand-icon">${reportIcon('book-open', 22)}</span>家长战报</strong>
+      <div class="report-account">${children.length > 1 ? `<select aria-label="查看学员" data-study-pupil${waiting ? ' disabled' : ''}>${children.map(child =>
+        `<option value="${esc(child.id)}"${child.id === data.student?.id ? ' selected' : ''}>${esc(child.alias)}</option>`).join('')}</select>`
+        : data?.student ? `<span class="report-pupil">${esc(data.student.alias || '学员')}</span>` : ''}
+      ${account && data ? reportButton('add-pupil', '绑定孩子', 'plus', waiting) : ''}
+      ${account ? reportButton('logout', '退出登录', 'log-out', waiting) :
+        data?.mode === 'bound' ? reportButton('unbind', '切换绑定', 'log-out', waiting) : ''}</div>
+    </header>`;
+  }
+
+  function compactBinding(ui) {
+    return `<section class="study-parent-card report-binding" aria-labelledby="report-bind-title">
+      <span class="report-step-icon is-green">${reportIcon('lock-keyhole', 28)}</span>
+      <h1 id="report-bind-title">查看孩子的学习记录</h1>
+      <form data-study-bind>
+        <label for="report-bind-code">六位家庭绑定码</label>
+        <input id="report-bind-code" type="text" name="code" maxlength="6" minlength="6" pattern="[A-Za-z0-9]{6}"
+          autocapitalize="characters" autocomplete="off" spellcheck="false" required>
+        <p data-study-bind-feedback role="alert">${esc(ui.bindError)}</p>
+        <button type="submit" class="report-submit">${reportIcon('arrow-right')}${ui.account ? '绑定孩子' : '查看报告'}</button>
+        ${ui.bindOpen && ui.data ? '<button type="button" class="report-plain" data-study-action="cancel-binding">取消</button>' :
+          ui.account ? '' : '<a class="report-plain" href="/login">账号登录</a>'}
+      </form>
+    </section>`;
+  }
+
+  function compactLoading() {
+    return `<div aria-busy="true"><div class="report-loading" aria-hidden="true">
+      <div class="report-loading-tabs"></div><div class="report-loading-hero"></div>
+      <div class="report-loading-steps"><i></i><i></i><i></i></div>
+    </div><p class="study-parent-sr" role="status">正在读取家长战报</p></div>`;
+  }
+
+  function compactError(error) {
+    return `<div class="study-parent-card report-error">
+      <p role="alert">${esc(error)}</p><button type="button" class="report-plain" data-study-action="retry">重新读取</button>
+    </div>`;
+  }
+
+  function drawCompact(ui) {
+    const report = ui.waiting ? compactLoading() :
+      ui.bindOpen || (!ui.data && !ui.error) ? compactBinding(ui) : ui.data ? `
+      <div class="report-tabs" role="tablist" aria-label="战报类型">${compactTabs.map(([tab, label, title, name]) => `<button type="button"
+        id="report-tab-${tab}" role="tab" aria-label="${title}" aria-controls="report-panel-${tab}"
+        data-study-action="${tab}">${reportIcon(name, 28)}${label}</button>`).join('')}</div>
+      ${ui.error ? compactError(ui.error) : ''}
+      ${compactTabs.map(([tab]) => `<section id="report-panel-${tab}" role="tabpanel" aria-labelledby="report-tab-${tab}" tabindex="0" hidden></section>`).join('')}`
+      : compactError(ui.error);
+    ui.host.innerHTML = `<section class="study-parent report-compact" data-study-parent-root>${compactHeader(ui)}${report}</section>`;
+    updateCompactTab(ui);
+  }
+
+  function updateCompactTab(ui) {
+    for (const [tab] of compactTabs) {
+      const button = ui.host.querySelector('#report-tab-' + tab);
+      const panel = ui.host.querySelector('#report-panel-' + tab);
+      if (!button || !panel) continue;
+      const selected = tab === ui.tab;
+      button.tabIndex = selected ? 0 : -1;
+      button.setAttribute('aria-selected', String(selected));
+      if (selected && !panel.firstElementChild) {
+        panel.innerHTML = tab === 'daily' ? compactDaily(ui.data) : compactWeekly(ui.data);
+      }
+      panel.hidden = !selected;
+    }
+  }
+
+  function taskTotal(rows, key) {
+    const tasks = rows.map(row => row[key]).filter(item => count(item?.planned));
+    const planned = tasks.reduce((total, task) => total + task.planned, 0);
+    const completed = tasks.reduce((total, task) => total + Math.min(task.planned, count(task.completed)), 0);
+    const light = tasks.some(task => lightOf(task) === 'red') ? 'red' :
+      !completed ? 'gray' : completed === planned && tasks.every(task => lightOf(task) === 'green') ? 'green' : 'yellow';
+    return { planned, completed, light };
+  }
+
+  function reportStep(name, label, light, value, measurement, fullMeasurement) {
+    return `<li class="study-parent-card report-step">
+      <span class="report-step-icon is-${light}">${reportIcon(name, 28)}</span>
+      <div class="report-step-title"><h2>${label}</h2>${lamp(light, reportLights[light])}</div>
+      <span class="study-parent-sr">${fullMeasurement}</span>
+      <span class="report-step-count" aria-hidden="true"><b>${value}</b><span>${measurement}</span></span>
+    </li>`;
+  }
+
+  function compactDaily(data) {
+    const day = data.daily || {};
+    const rows = list(day.subjects);
+    const recitation = taskTotal(rows, 'recitation');
+    const practice = taskTotal(rows, 'foundation');
+    const corrections = rows.flatMap(row => [row.recitation, row.foundation]).filter(Boolean);
+    const reviewed = list(day.reviewed);
+    const remaining = corrections.reduce((total, item) => total + count(item.wrong), 0);
+    const correctionsPresent = Boolean(remaining || reviewed.length || corrections.some(item => item.reviewed));
+    const reviewLight = remaining ? 'red' : reviewed.some(item => !item.complete) ? 'yellow' : correctionsPresent ? 'green' : 'gray';
+    const completed = task => task.planned ? '已完成 ' + num(task.completed) + ' 项，共 ' + num(task.planned) + ' 项' : '暂无任务';
+    return `<div class="report-panel">
+      <section class="report-hero study-parent-card" aria-label="今日进度">
+        <div><p class="report-date">${dayText(day.date || data.today)}</p><h1>今日执行日报</h1></div>
+        <strong class="report-hero-number"><span class="study-parent-sr">总完成度 </span><span>${day.planned ? num(day.percent) + '%' : '—'}</span></strong>
+      </section>
+      <ol class="report-steps" aria-label="今日三步">
+        ${reportStep('book-open', '知识背诵', recitation.light, recitation.planned ? num(recitation.completed) : '—',
+          recitation.planned ? '/ ' + num(recitation.planned) : '', completed(recitation))}
+        ${reportStep('pencil', '基础训练', practice.light, practice.planned ? num(practice.completed) : '—',
+          practice.planned ? '/ ' + num(practice.planned) : '', completed(practice))}
+        ${reportStep('rotate-ccw', '错题反刍', reviewLight, correctionsPresent ? num(remaining) : '—',
+          correctionsPresent ? '题待消' : '', correctionsPresent ? '今日任务待消 ' + num(remaining) + ' 题' : '暂无订正记录')}
+      </ol>
+    </div>`;
+  }
+
+  function compactScores(exam) {
+    if (!list(exam?.subjects).length) return '<p class="study-parent-card report-empty">暂无周考成绩</p>';
+    return `<section class="study-parent-card report-scores" aria-labelledby="report-scores-title">
+      <h2 id="report-scores-title">周考成绩</h2>
+      <table aria-labelledby="report-scores-title">
+        <thead><tr><th scope="col">科目</th><th scope="col">得分</th><th scope="col">较上周</th><th scope="col">状态</th></tr></thead>
+        <tbody>${exam.subjects.map(item => {
+          const status = examStatuses[item.status] || (number(item.score) ? '已出分' : '待开考');
+          const ratio = number(item.score) && item.max > 0 ? item.score / item.max : null;
+          const light = ratio === null ? 'gray' : ratio >= .9 ? 'green' : ratio >= .8 ? 'yellow' : 'red';
+          return `<tr><th scope="row">${esc(nameOf(item))}</th><td><strong>${num(item.score)}</strong> <span>/ ${num(item.max)}</span></td>
+            <td class="${item.delta > 0 ? 'rising' : item.delta < 0 ? 'falling' : ''}">${delta(item.delta)}</td><td>${lamp(light, status)}</td></tr>`;
+        }).join('')}</tbody>
+      </table>
+    </section>`;
+  }
+
+  function compactWeekly(data) {
+    const week = data.weekly || {};
+    const { exam } = week;
+    const complete = exam?.completed && exam.completed === exam.total;
+    const possible = complete ? exam.max : list(exam?.subjects)
+      .filter(subject => number(subject.score)).reduce((sum, subject) => sum + count(subject.max), 0);
+    return `<div class="report-panel">
+      <section class="report-hero study-parent-card" aria-label="本周进度">
+        <div><p class="report-date">第 ${num(week.week || data.currentWeek || 1)} 周${week.startDate && week.endDate ? ' · ' + range(week.startDate, week.endDate) : ''}</p>
+        <h1>每周考情周报</h1></div>
+        <div class="report-score-total"><span class="study-parent-sr">${complete ? '周考总分' : '已出分科目合计'} </span>
+          <strong class="report-hero-number">${num(exam?.score)}</strong>${possible ? `<span> / ${num(possible)}</span>` : ''}</div>
+      </section>
+      ${compactScores(exam)}
+      <section class="study-parent-card report-weekly-lights" aria-labelledby="report-lights-title">
+        <h2 id="report-lights-title">消灯变化</h2>
+        <dl><div class="is-green"><dt>新增绿灯</dt><dd>${number(week.newGreen) && week.newGreen > 0 ? '+' : ''}${num(week.newGreen)}</dd></div>
+          <div class="is-yellow"><dt>攻克错题</dt><dd>${num(week.wrongCorrected)}</dd></div></dl>
+      </section>
+    </div>`;
+  }
+
+  async function signOut(ui, button) {
+    button.disabled = true;
+    try {
+      await write('/api/auth/logout');
+      if (window.MingshiOfflineRecitation) window.MingshiOfflineRecitation.forget();
+      window.location.assign('/login');
+    } catch (error) {
+      ui.error = error.message;
+      ui.bindOpen = false;
+      draw(ui);
+    }
+  }
+
+  window.MingshiV2Components ||= {};
+  window.MingshiV2Components.ParentStudyReport = { mount, unmount, refresh };
+})();

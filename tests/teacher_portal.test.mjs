@@ -1,0 +1,309 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {DatabaseSync} from 'node:sqlite';
+import test from 'node:test';
+import vm from 'node:vm';
+import worker from '../paper-worker.mjs';
+import {writeRbacAccount} from '../rbac-account-store.mjs';
+import {loadReportProgress} from '../combat-upgrade-engine.mjs';
+import {FULL_MANUAL_CATALOG} from '../manual-catalog.mjs';
+
+const load = path => readFileSync(new URL(path, import.meta.url),'utf8');
+const senior = FULL_MANUAL_CATALOG.senior.math.flatNodes[0];
+const junior = FULL_MANUAL_CATALOG.junior.math.flatNodes.find(node => node.nodeId.startsWith('junior_math_pep_'));
+
+function fixture() {
+  const sqlite = new DatabaseSync(':memory:');
+  sqlite.exec(load('../schema.sql'));
+  sqlite.exec(load('../migrations/20261204_four_role_accounts.sql'));
+  sqlite.exec(load('../migrations/20261208_teacher_classroom.sql'));
+  sqlite.exec(load('../migrations/20261221_teacher_lesson_closure.sql'));
+  sqlite.exec(load('../migrations/20261208_teacher_classroom.sql'));
+  sqlite.exec(load('../migrations/20261220_student_file_archives.sql'));
+  sqlite.exec(load('../migrations/20261220_teacher_lesson_notice_reads.sql'));
+  const DB = {
+    prepare(sql) {
+      const bind = (...args) => ({
+        first: async () => sqlite.prepare(sql).get(...args),
+        all: async () => ({results:sqlite.prepare(sql).all(...args)}),
+        run: async () => ({meta:{changes:Number(sqlite.prepare(sql).run(...args).changes)}})
+      });
+      return {...bind(),bind};
+    },
+    async batch(statements) {
+      sqlite.exec('BEGIN');
+      try {
+        const values = [];
+        for (const stmt of statements) values.push(await stmt.run());
+        sqlite.exec('COMMIT');
+        return values;
+      } catch (error) {
+        sqlite.exec('ROLLBACK');
+        throw error;
+      }
+    }
+  };
+  const archives = new Map();
+  const env = {DB,ADMIN_ACCESS_CODE:'legacy-test-admin',VISION_PHOTO_SECRET:'fixture-archive-key',RBAC_STRICT_ACCOUNTS:'true',DOWNLOADS_BUCKET:{
+    put:async (key,bytes) => archives.set(key,bytes),delete:async key => archives.delete(key),
+    get:async key => archives.has(key) ? {arrayBuffer:async () => new Response(archives.get(key)).arrayBuffer()} : null
+  }};
+  const create = (role,loginName,extra={}) => writeRbacAccount(DB,{role:'admin'}, {role,loginName,displayName:loginName,...extra});
+  const call = (path,opts={}) => worker.fetch(new Request('https://mrxu.uk'+path,{
+    method:opts.body?'POST':'GET',
+    headers:{...(opts.code?{'X-Paper-Access-Code':opts.code}:{}),...(opts.cookie?{Cookie:opts.cookie}:{}),
+      ...(opts.body?{'Content-Type':'application/json',Origin:opts.origin||'https://mrxu.uk'}:{})},
+    ...(opts.body?{body:JSON.stringify(opts.body)}:{})
+  }),env);
+  return { sqlite,DB,env,archives,create,call };
+}
+
+function seedQuestions(sqlite, stage, node, ids) {
+  const add = sqlite.prepare("INSERT INTO question_bank(q_id,stage,subject_key,manual_node_id,difficulty,question_type,stem_text,answer_text,analysis_text,text_hash,semantic_sig,review_status,is_variant) VALUES (?,?,'math',?,'基础','填空','已审核的课堂试题文字','1','本题使用基础公式。',?,?,'approved',?)");
+  ids.forEach((id,index) => add.run(id,stage,node.nodeId,id,id,Number(index>0)));
+}
+
+function seedLesson(sqlite, studentId, lessonId, ids, extra = []) {
+  const planId = 'plan_'+lessonId;
+  const items = [[senior, ids], ...extra];
+  const topics = items.map(([node, questions]) => ({nodeId:node.nodeId,nodeTitle:node.title,acceptanceQuestionIds:questions.slice(1)}));
+  const data = {nodeIds:topics.map(topic => topic.nodeId), topics,
+    phaseBindings:{mother:{questionIds:items.map(([, questions]) => questions[0])},acceptance:{questionIds:topics.flatMap(topic => topic.acceptanceQuestionIds)}}};
+  sqlite.prepare("INSERT INTO user_subject_plans(plan_id,user_id,subject,stage,start_score,target_score,exam_date,daily_minutes,plan_json,started_at,created_at,updated_at) VALUES (?,?,'math','senior',20,90,'2027-06-07',120,?,'2026-12-01','2026-12-01','2026-12-01')").run(planId,studentId,JSON.stringify({startDate:'2026-12-01',studyMode:'full_time',maxScore:150,
+    subjectPlan:{label:'数学'},delivery:{effectiveDays:180,course:{subjectKey:'math'}}}));
+  sqlite.prepare("INSERT INTO user_lesson_plans(lesson_id,user_id,plan_id,group_id,stage,subject,lesson_number,lesson_date,lesson_json) VALUES (?,?,?,?,'senior','math',1,'2026-12-03',?)").run(lessonId,studentId,planId,planId,JSON.stringify(data));
+}
+
+test('Teacher exports archive both Word types with scoped access for the learner and bound parent', async () => {
+  const {sqlite,archives,create,call} = fixture();
+  const t = await create('teacher','teacher_alpha');
+  const otherTeacher = await create('teacher','teacher_beta');
+  const z = t.account.accountId;
+  const parent = await create('parent','parent_alpha');
+  const mine = await create('student','student_alpha',{userScene:'senior_full',teacherAccountId:z,parentAccountId:parent.account.accountId});
+  const burst = await create('student','student_burst',{userScene:'junior_burst',subjectKeys:['math'],teacherAccountId:z});
+  const unrelated = await create('student','student_beta',{userScene:'senior_full',teacherAccountId:otherTeacher.account.accountId});
+  seedQuestions(sqlite,'senior',senior,['lesson_m','lesson_a','lesson_b']);
+  seedQuestions(sqlite,'junior',junior,['burst_m','burst_a','burst_b']);
+  seedLesson(sqlite,mine.account.studentId,'lesson_public',['lesson_m','lesson_a','lesson_b']);
+  seedLesson(sqlite,unrelated.account.studentId,'lesson_other',['lesson_m','lesson_a','lesson_b']);
+  const roster = await call('/api/teacher/roster',{code:t.accessCode});
+  assert.equal(roster.status,200);
+  const dto = await roster.json();
+  assert.deepEqual(dto.students.map(row=>row.studentAlias),['student_alpha','student_burst']);
+  assert.deepEqual(dto.lessons.map(row=>row.lessonId),['lesson_public']);
+  assert.equal((await call('/api/teacher/student?studentId='+unrelated.account.studentId,{code:t.accessCode})).status,403);
+  assert.equal((await call('/api/teacher/lesson/preview?studentId='+mine.account.studentId+'&lessonId=lesson_other',{code:t.accessCode})).status,404);
+  assert.equal((await call('/api/teacher/roster',{code:mine.accessCode})).status,403);
+  assert.equal((await call('/api/qbank/stats',{code:t.accessCode})).status,403);
+  const lesson = await call('/api/teacher/lesson/docx',{code:t.accessCode,body:{studentId:mine.account.studentId,lessonId:'lesson_public'}});
+  assert.equal(lesson.status,200);
+  const lessonBytes = Buffer.from(await lesson.arrayBuffer());
+  assert.equal(lessonBytes.subarray(0,2).toString(),'PK');
+  const burstWord = await call('/api/teacher/burst/docx',{code:t.accessCode,body:{studentId:burst.account.studentId,subjectKey:'math',nodeIds:[junior.nodeId]}});
+  assert.equal(burstWord.status,200);
+  assert.equal(Buffer.from(await burstWord.arrayBuffer()).subarray(0,2).toString(),'PK');
+  assert.equal((await call('/api/teacher/burst/docx',{code:t.accessCode,body:{studentId:burst.account.studentId,subjectKey:'math',nodeIds:[senior.nodeId]}})).status,422);
+  assert.equal(archives.size,2);
+  assert.equal(sqlite.prepare('SELECT count(*) AS n FROM student_file_archives').get().n,2);
+  for (const encrypted of archives.values()) assert.equal(encrypted[0],1);
+  const route = '/api/v1/student-file-archives';
+  const target = route + '?studentId=' + mine.account.studentId + '&category=lesson_handout&subject=math';
+  const own = await call(target,{code:mine.accessCode});
+  assert.equal(own.status,200,await own.clone().text());
+  const [{downloadUrl, source, ...metadata}] = (await own.json()).files;
+  assert.equal(source,'授课老师派发');
+  assert.equal(Object.hasOwn(metadata,'r2Key'),false);
+  for (const code of [mine.accessCode,parent.accessCode,t.accessCode,'legacy-test-admin']) {
+    const list = await call(target,{code});
+    assert.equal(list.status,200,await list.clone().text());
+    assert.equal((await list.json()).files.length,1);
+    const download = await call(downloadUrl,{code});
+    assert.equal(download.status,200,await download.clone().text().catch(() => ''));
+    assert.equal(download.headers.get('Cache-Control'),'private, no-store');
+    assert.deepEqual(Buffer.from(await download.arrayBuffer()),lessonBytes);
+  }
+  assert.equal((await call(downloadUrl,{code:unrelated.accessCode})).status,403);
+  assert.equal((await call(downloadUrl,{code:otherTeacher.accessCode})).status,403);
+  assert.equal((await call(target,{code:unrelated.accessCode})).status,403);
+  assert.equal((await call(downloadUrl)).status,401);
+  assert.equal(lesson.headers.get('Cache-Control'),'private, no-store');
+  assert.equal(sqlite.prepare('SELECT count(*) AS n FROM user_download_files WHERE user_id=?').get(mine.account.studentId).n,0);
+});
+
+test('Teacher confirmations grade exact two approved lesson IDs, are replay-safe, and respect later reassignment', async () => {
+  const {sqlite,create,call,DB} = fixture();
+  const t = await create('teacher','teacher_alpha');
+  const otherTeacher = await create('teacher','teacher_beta');
+  const mine = await create('student','student_alpha',{userScene:'senior_full',teacherAccountId:t.account.accountId});
+  const studentId = mine.account.studentId;
+  seedQuestions(sqlite,'senior',senior,['lesson_m','lesson_a','lesson_b','unbound_c']);
+  seedLesson(sqlite,studentId,'lesson_1',['lesson_m','lesson_a','lesson_b']);
+  const body = {studentId,lessonId:'lesson_1',submissionId:'submission-safe-1',outcomes:[{nodeId:senior.nodeId,questions:[
+    {qId:'lesson_a',score:83},{qId:'lesson_b',score:87}
+  ]}]};
+  const route = '/api/teacher/acceptance';
+  assert.equal((await call(route,{code:mine.accessCode,body})).status,403);
+  assert.equal((await call(route,{code:t.accessCode,body,origin:'https://example.org'})).status,403);
+  const changed = {...body,outcomes:[{...body.outcomes[0],questions:[{qId:'lesson_a',score:100},{qId:'unbound_c',score:100}]}]};
+  assert.equal((await call(route,{code:t.accessCode,body:changed})).status,422);
+  const accepted = await call(route,{code:t.accessCode,body});
+  assert.equal(accepted.status,200,await accepted.clone().text());
+  const fresh = await accepted.json();
+  assert.equal(fresh.outcomes[0].nextLight,'yellow');
+  assert.equal((await (await call(route,{code:t.accessCode,body})).json()).assessmentId,fresh.assessmentId);
+  assert.equal(sqlite.prepare('SELECT count(*) AS n FROM teacher_classroom_assessments').get().n,1);
+  assert.equal(sqlite.prepare('SELECT count(*) AS n FROM user_question_logs').get().n,2);
+  const newScore = {...body,submissionId:'submission-safe-2',outcomes:[{...body.outcomes[0],questions:[
+    {qId:'lesson_a',score:100},{qId:'lesson_b',score:100}
+  ]}]};
+  assert.equal((await call(route,{code:t.accessCode,body:newScore})).status,200);
+  assert.equal(sqlite.prepare('SELECT light_status FROM student_manual_progress WHERE student_id=?').get(studentId).light_status,'green');
+  const report = await loadReportProgress(DB,studentId,'senior','full_time');
+  assert.equal(report.progress.find(row=>row.nodeId===senior.nodeId).after,'green');
+  const help = await call('/api/v1/combat/help-requests/my',{code:mine.accessCode});
+  assert.equal(help.status,200);
+  assert.equal((await help.json()).classroomLights[0].nextLight,'green');
+  const completed = await call('/api/teacher/lesson/complete',{code:t.accessCode,body:{studentId,lessonId:'lesson_1'}});
+  assert.equal((await completed.json()).status,'done');
+  sqlite.prepare('UPDATE rbac_student_links SET teacher_account_id=? WHERE student_id=?').run(otherTeacher.account.accountId,studentId);
+  assert.equal((await call(route,{code:t.accessCode,body:{...body,submissionId:'submission-safe-3'}})).status,403);
+  assert.equal((await call('/api/teacher/lesson/preview?studentId='+studentId+'&lessonId=lesson_1',{code:otherTeacher.accessCode})).status,200);
+});
+
+
+test('批量结课同步家长战报，并仅把黄灯放入次日巩固题队列', async () => {
+  const { sqlite, DB, create, call } = fixture();
+  const teacher = await create('teacher', 'closure_teacher');
+  const unrelatedTeacher = await create('teacher', 'closure_other');
+  const parent = await create('parent', 'closure_parent');
+  const unrelatedParent = await create('parent', 'closure_stranger');
+  const learner = await create('student', 'closure_learner', { userScene: 'senior_full', teacherAccountId: teacher.account.accountId,
+    parentAccountId: parent.account.accountId });
+  const studentId = learner.account.studentId;
+  const lessonId = 'lesson_closure';
+  const nodeIds = FULL_MANUAL_CATALOG.senior.math.flatNodes.slice(0, 3).map(node => node.nodeId);
+  seedLesson(sqlite, studentId, lessonId, []);
+  const data = { nodeIds, topics: nodeIds.map((nodeId, index) => ({ nodeId, scoreGain: 3 - index })) };
+  sqlite.prepare('UPDATE user_lesson_plans SET lesson_json=? WHERE lesson_id=?').run(JSON.stringify(data), lessonId);
+  const seedLight = sqlite.prepare("INSERT INTO student_manual_progress(progress_id,student_id,node_id,light_status) VALUES (?,?,?,'red')");
+  for (const nodeId of nodeIds) seedLight.run('red_' + nodeId, studentId, nodeId);
+  const contact = 'https://example.com/consultation';
+  sqlite.prepare('INSERT INTO student_advisor_contacts(student_id,attribution_tag,consultation_url) VALUES (?,?,?)')
+    .run(studentId, 'assignment-1', contact);
+  const query = new URLSearchParams({ studentId, lessonId });
+  const preview = await call('/api/teacher/lesson/preview?' + query, { code: teacher.accessCode });
+  assert.equal(preview.status, 200, await preview.clone().text());
+  const { closeLights: panel } = await preview.json();
+  assert.deepEqual(panel.nodes.map(node => node.nodeId), nodeIds);
+  const detail = await call('/api/teacher/student?' + new URLSearchParams({ studentId }), { code: teacher.accessCode });
+  assert.equal((await detail.json()).closeLights.lessonId, lessonId);
+
+  const comment = '核心模型已通，需强化独立演算';
+  const route = '/api/teacher/lesson/close-lights';
+  const body = { studentId, lessonId, sourceToken: panel.sourceToken, comment,
+    outcomes: nodeIds.map((nodeId, index) => ({ nodeId, nextLight: ['green', 'yellow', 'red'][index] })) };
+  assert.equal((await call(route, { code: unrelatedTeacher.accessCode, body })).status, 403);
+  assert.equal((await call(route, { code: learner.accessCode, body })).status, 403);
+  assert.equal((await call(route, { code: teacher.accessCode, body: { ...body, sourceToken: 'old' } })).status, 409);
+  const batch = DB.batch;
+  DB.batch = statements => {
+    sqlite.prepare("UPDATE student_manual_progress SET updated_at='2025-01-01T00:00:00.000Z' WHERE student_id=? AND node_id=?")
+      .run(studentId, nodeIds[0]);
+    return batch(statements);
+  };
+  assert.equal((await call(route, { code: teacher.accessCode, body })).status, 409);
+  DB.batch = batch;
+  assert.equal(sqlite.prepare('SELECT status FROM user_lesson_plans WHERE lesson_id=?').get(lessonId).status, 'pending');
+  assert.equal(sqlite.prepare('SELECT count(*) AS total FROM teacher_lesson_practice_queue').get().total, 0);
+  assert.equal(sqlite.prepare('SELECT count(*) AS total FROM teacher_lesson_closures').get().total, 0);
+  const updated = await (await call('/api/teacher/lesson/preview?' + query, { code: teacher.accessCode })).json();
+  body.sourceToken = updated.closeLights.sourceToken;
+  const response = await call(route, { code: teacher.accessCode, body });
+  assert.equal(response.status, 200, await response.clone().text());
+  const saved = (await response.json()).closeLights;
+  assert.equal((await (await call(route, { code: teacher.accessCode, body })).json()).closeLights.closureId, saved.closureId);
+  assert.equal(sqlite.prepare('SELECT count(*) AS total FROM teacher_lesson_closures').get().total, 1);
+  assert.equal(sqlite.prepare('SELECT status FROM user_lesson_plans WHERE lesson_id=?').get(lessonId).status, 'done');
+  const stored = sqlite.prepare('SELECT node_id,light_status FROM student_manual_progress WHERE student_id=?').all(studentId);
+  assert.deepEqual(Object.fromEntries(stored.map(item => [item.node_id, item.light_status])),
+    Object.fromEntries(body.outcomes.map(item => [item.nodeId, item.nextLight])));
+  const queue = sqlite.prepare('SELECT node_id,due_date,completed_at FROM teacher_lesson_practice_queue WHERE student_id=?').all(studentId);
+  assert.equal(queue.length, 1);
+  assert.equal(queue[0].node_id, nodeIds[1]);
+  assert.equal(queue[0].completed_at, null);
+  assert.equal(queue[0].due_date, new Date(Date.parse(saved.recordedAt) + 86400000).toLocaleDateString('sv-SE', { timeZone: 'Asia/Shanghai' }));
+
+  const reportUrl = '/api/parent/report?' + new URLSearchParams({ studentId });
+  assert.equal((await call(reportUrl, { code: unrelatedParent.accessCode })).status, 403);
+  const parentResult = await call(reportUrl, { code: parent.accessCode });
+  assert.equal(parentResult.status, 200, await parentResult.clone().text());
+  const { report } = await parentResult.json();
+  assert.equal(report.weeklyGains.latestComment.text, comment);
+  assert.equal(report.weeklyGains.greenCount, 1);
+  assert.equal(report.weeklyGains.yellowCount, 1);
+  assert.equal(report.weeklyGains.remainingRedCount, 1);
+  assert.equal(report.weeklyGains.clearedRedCount, 2);
+  assert.equal(report.weeklyGains.estimatedPoints, 4);
+  assert.match(report.weeklyGains.summary, /\+4 分/);
+  assert.equal(report.weeklyGains.advisor.url, contact);
+});
+
+test('Teacher demo grades locally without accessing role APIs', () => {
+  const outcome = {};
+  const form = {reportValidity:()=>true,elements:{first:{valueAsNumber:90},second:{valueAsNumber:80}},querySelector:()=>outcome};
+  const root = {querySelector:()=>form};
+  const window = {MingshiV2Api:{requestJson(){throw Error('demo should not contact API');}}};
+  vm.runInNewContext(load('../frontend/modules/module-teacher-portal.js'),{window});
+  window.MingshiV2Modules.ModuleTeacherPortal.render(root,{demo:true});
+  assert.match(root.innerHTML,/data-teacher-demo/);
+  assert.match(root.innerHTML,/课堂验收/);
+  form.onsubmit({preventDefault(){}});
+  assert.match(outcome.textContent,/85% · 黄灯/);
+});
+
+test('授课老师批量结课原子写入全部已验收考点，并且重试不会重复记录', async () => {
+  const {sqlite,create,call} = fixture();
+  const teacher = await create('teacher','batch_teacher');
+  const other = await create('teacher','other_batch_teacher');
+  const student = await create('student','batch_learner',{userScene:'senior_full',teacherAccountId:teacher.account.accountId});
+  sqlite.exec(load('../migrations/20261216_unified_accounts_backfill.sql'));
+  async function login(account, password) {
+    const response = await call('/api/auth/login',{body:{account,password}});
+    assert.equal(response.status,200,await response.clone().text());
+    return response.headers.get('Set-Cookie').split(';')[0];
+  }
+  const cookie = await login('batch_teacher',teacher.accessCode);
+  const otherCookie = await login('other_batch_teacher',other.accessCode);
+  const studentId = student.account.studentId;
+  const second = FULL_MANUAL_CATALOG.senior.math.flatNodes.find(node => node.nodeId !== senior.nodeId);
+  const firstIds = ['batch_math_one_m','batch_math_one_a','batch_math_one_b'];
+  const secondIds = ['batch_math_two_m','batch_math_two_a','batch_math_two_b'];
+  seedQuestions(sqlite,'senior',senior,firstIds);
+  seedQuestions(sqlite,'senior',second,secondIds);
+  seedLesson(sqlite,studentId,'lesson_batch',firstIds,[[second,secondIds]]);
+  const body = {studentId,lessonId:'lesson_batch',submissionId:'batch-completion-fixture',completeLesson:true,outcomes:[
+    {nodeId:senior.nodeId,questions:[{qId:firstIds[1],score:90},{qId:firstIds[2],score:94}]},
+    {nodeId:second.nodeId,questions:[{qId:secondIds[1],score:60},{qId:secondIds[2],score:70}]}
+  ]};
+  const path = '/api/teacher/acceptance';
+  assert.equal((await call(path,{cookie:otherCookie,body})).status,403);
+  assert.equal((await call(path,{cookie,body:{...body,outcomes:[body.outcomes[0],
+    {...body.outcomes[1],questions:body.outcomes[1].questions.slice(0,1)}]}})).status,422);
+  const lesson = () => sqlite.prepare('SELECT status,completed_by FROM user_lesson_plans WHERE lesson_id=?').get(body.lessonId);
+  const logs = () => sqlite.prepare('SELECT count(*) AS n FROM user_question_logs').get().n;
+  assert.equal(lesson().status,'pending');
+  assert.equal(logs(),0);
+  const accepted = await call(path,{cookie,body});
+  assert.equal(accepted.status,200,await accepted.clone().text());
+  const result = await accepted.json();
+  assert.equal(result.lesson.status,'done');
+  assert.equal(lesson().completed_by,'teacher');
+  assert.deepEqual(result.outcomes.map(row => row.nextLight),['green','red']);
+  assert.equal(logs(),4);
+  const replayed = await call(path,{cookie,body});
+  assert.equal(replayed.status,200,await replayed.clone().text());
+  assert.deepEqual(await replayed.json(),result);
+  assert.equal(logs(),4);
+  assert.equal(sqlite.prepare('SELECT revision FROM user_subject_plans WHERE user_id=?').get(studentId).revision,2);
+});

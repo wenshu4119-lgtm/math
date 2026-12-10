@@ -1,0 +1,238 @@
+(() => {
+  'use strict';
+
+  const components = window.MingshiV2Components;
+  const api = () => window.MingshiV2Api;
+  const store = () => window.MingshiV2Store;
+  const icon = (name, size) => window.MrxuIcons?.icon(name, size) || '';
+  const expiry = 60000;
+  const imageLimit = 12;
+  const imageSize = 1024 * 1024;
+  const packets = new Map();
+  const images = new Map();
+  let cacheOwner = '';
+  let home;
+
+  function owner(account) {
+    return account?.role === 'student' && account.studentId ? `${account.accountId || ''}:${account.studentId}` : '';
+  }
+
+  function clearImages() {
+    for (const entry of images.values()) {
+      entry.controller.abort();
+      if (entry.url) URL.revokeObjectURL(entry.url);
+    }
+    images.clear();
+  }
+
+  function sync(account) {
+    const next = owner(account);
+    if (cacheOwner === next) return;
+    cacheOwner = next;
+    for (const entry of packets.values()) entry.controller.abort();
+    packets.clear();
+    clearImages();
+  }
+
+  function entryFor(path) {
+    const entry = packets.get(path);
+    return entry && (!entry.completed || performance.now() - entry.completed < expiry) ? entry : null;
+  }
+
+  function read(path, { fresh = false } = {}) {
+    const options = { upgradeOnLocked: false };
+    if (!cacheOwner || cacheOwner !== owner(api().getSessionAuth())) return api().requestJson(path, options);
+    const previous = entryFor(path);
+    if (previous && (!fresh || !previous.completed)) return previous.promise;
+    if (packets.size >= 16) packets.delete(packets.keys().next().value);
+    const entry = { controller: new AbortController(), data: undefined, completed: 0 };
+    entry.promise = api().requestJson(path, { ...options, signal: entry.controller.signal }).then(data => {
+      entry.data = data;
+      entry.completed = performance.now();
+      return data;
+    }).catch(error => {
+      if (packets.get(path) === entry) packets.delete(path);
+      throw error;
+    });
+    packets.set(path, entry);
+    return entry.promise;
+  }
+
+  function peek(path) {
+    return cacheOwner && cacheOwner === owner(api().getSessionAuth()) ? entryFor(path)?.data : undefined;
+  }
+
+  function idle(action) {
+    const currentOwner = cacheOwner;
+    const run = () => {
+      if (currentOwner && cacheOwner === currentOwner) action();
+    };
+    if (window.requestIdleCallback) window.requestIdleCallback(run, { timeout: 900 });
+    else setTimeout(run, 50);
+  }
+
+  function warmImages(...items) {
+    if (navigator.connection?.saveData) return;
+    const links = [...new Set(items.slice(0, 3).flatMap(item => item?.images || []))].slice(0, 4);
+    for (const path of links) {
+      if (typeof path !== 'string' || !/^\/api\/v1\/art-(?:100d|120d)\/images\/[a-f\d]{64}\.webp$/.test(path) ||
+          !cacheOwner || cacheOwner !== owner(api().getSessionAuth()) || images.has(path)) continue;
+      if (images.size >= imageLimit) break;
+      const entry = { controller: new AbortController(), url: '' };
+      images.set(path, entry);
+      void fetch(path, { credentials: 'same-origin', priority: 'low', signal: entry.controller.signal }).then(async response => {
+        if (!response.ok || !response.headers.get('Content-Type')?.startsWith('image/') ||
+            Number(response.headers.get('Content-Length')) > imageSize) {
+          await response.body?.cancel();
+          throw new Error('image unavailable');
+        }
+        const image = await response.blob();
+        if (images.get(path) !== entry || image.size > imageSize) throw new Error('image unavailable');
+        entry.url = URL.createObjectURL(image);
+      }).catch(() => {
+        if (images.get(path) === entry) images.delete(path);
+      });
+    }
+  }
+
+  function image(url) {
+    return cacheOwner && cacheOwner === owner(api().getSessionAuth()) ? images.get(url)?.url : undefined;
+  }
+
+  function invalidate(prefix) {
+    for (const [path, entry] of packets) {
+      if (path.startsWith(prefix)) {
+        entry.controller.abort();
+        packets.delete(path);
+      }
+    }
+  }
+
+  const lights = [['green', '已过关'], ['yellow', '待巩固'], ['red', '待消灯'], ['gray', '未开始']];
+  const cards = [
+    ['recitation', '背诵过关', 'book-open', 'green', '已过关'],
+    ['practice', '基础训练', 'pencil', 'yellow', '进度'],
+    ['review', '错题复盘', 'rotate-ccw', 'red', '待消']
+  ];
+
+  function card([key, title, glyph, color, metric], index) {
+    return `<article class="student-today-card" data-tone="${color}" aria-labelledby="student-${key}-title">
+      <div class="student-today-card-main">
+        <span class="student-today-card-icon">${icon(glyph, 32)}</span><span class="student-today-step" aria-hidden="true">${index + 1}</span>
+        <h2 id="student-${key}-title">${title}</h2><span class="student-today-metric" id="student-${key}-metric" data-today-metric="${key}" data-pending title="${metric}"></span>
+        <button type="button" class="student-today-action" data-today-step="${key}" aria-labelledby="student-${key}-title student-${key}-action"
+          aria-describedby="student-${key}-metric" aria-haspopup="dialog">${icon('play', 24)}<span id="student-${key}-action">开始</span></button>
+      </div><div class="student-today-card-tools" data-today-tools="${key}" hidden></div>
+    </article>`;
+  }
+
+  function setMetric(root, key, value) {
+    const element = root.querySelector(`[data-today-metric="${key}"]`);
+    if (!element) return;
+    const next = value == null ? '' : String(value);
+    if (element.textContent !== next) element.textContent = next;
+    element.toggleAttribute('data-pending', value == null);
+  }
+
+  function toolButton(key, label, glyph) {
+    return `<button type="button" data-today-tool="${key}" class="student-today-tool" aria-haspopup="dialog">${icon(glyph, 24)}${label}</button>`;
+  }
+
+  const recitationQueue = date => `/api/v1/art-sprint/recitation/today?${new URLSearchParams({ date })}`;
+
+  function openOrdinary(ui, key, opener) {
+    const modules = window.MingshiV2Modules;
+    const { state } = ui;
+    const dialog = document.createElement('dialog');
+    const title = cards.find(card => card[0] === key)[1];
+    dialog.className = 'student-today-dialog';
+    dialog.setAttribute('aria-labelledby', 'student-task-title');
+    dialog.innerHTML = `<header><h2 id="student-task-title">${title}</h2><button type="button" data-task-close>${icon('chevron-left', 24)}返回</button></header><div data-task-content></div>`;
+    const target = dialog.querySelector('[data-task-content]');
+    dialog.querySelector('[data-task-close]').onclick = () => dialog.close();
+    dialog.onclose = () => { dialog.remove(); opener.focus({ preventScroll: true }); };
+    document.body.append(dialog);
+    ui.dialog = dialog;
+    dialog.showModal();
+    if (key === 'recitation') {
+      modules.ModuleSceneStudy.renderTodayRecitation(target, state, {
+        subjectKey: state.activeScene === 'weekend_burst' ? state.selectedSubject : undefined,
+        compact: true,
+        onVerified: () => refreshOrdinary(ui, true)
+      });
+    } else if (key === 'practice') modules.Module4Exam.render(target, state, { view: 'targeted' });
+    else modules.ModuleSceneStudy.renderTodayReview(target, state, { compact: true });
+  }
+
+  function refreshOrdinary(ui, fresh = false) {
+    const { state, root } = ui;
+    const date = store().todayShanghaiIso();
+    if (ui.metricsDate === date && !fresh) return;
+    ui.metricsDate = date;
+    idle(() => {
+      if (home !== ui) return;
+      const request = (path, apply) => void read(path, { fresh }).then(data => {
+        if (home === ui) apply(data);
+      }).catch(() => { if (home === ui) apply(null); });
+      request(recitationQueue(date), data => {
+        const rows = data?.todayQueue || [];
+        setMetric(root, 'recitation', data ? `${rows.filter(item => item.verify_status === 'passed').length}/${rows.length}` : '—');
+      });
+      request(`/api/qbank/stats?${new URLSearchParams({ stage: state.stage })}`, data => {
+        setMetric(root, 'practice', data ? Number(data.stats?.today) || 0 : '—');
+      });
+      if (!navigator.connection?.saveData) {
+        void window.MingshiV2Modules.ModuleSceneStudy?.prefetchTodayRecitation(ui.state, {
+          subjectKey: state.activeScene === 'weekend_burst' ? state.selectedSubject : undefined
+        });
+      }
+    });
+  }
+
+  function render(root, state, account, art) {
+    sync(account);
+    if (!root) return;
+    const key = `${cacheOwner}/${state.stage}/${Boolean(art)}`;
+    if (home?.key !== key || home.root !== root || !root.querySelector('[data-student-today]')) {
+      close();
+      root.innerHTML = `<section class="student-today" data-student-today aria-labelledby="v2WorkspaceTitle">
+        <ul class="student-today-lights" aria-label="四色消灯">${lights.map(([color, text]) => `
+          <li data-tone="${color}"><i aria-hidden="true"></i><span>${text}</span><strong data-light-count="${color}">—</strong></li>`).join('')}</ul>
+        <div class="student-today-head"><h1 id="v2WorkspaceTitle" tabindex="-1">今日任务</h1>
+          <button type="button" class="student-today-signout" data-today-signout aria-label="退出登录" title="退出登录">${icon('log-out', 24)}</button></div>
+        <div class="student-today-grid">${cards.map(card).join('')}</div></section>`;
+      home = { root, key, state, art };
+      root.querySelector('[data-student-today]').onclick = event => {
+        const control = event.target.closest('button');
+        if (!control) return;
+        if (control.hasAttribute('data-today-signout')) return window.MingshiV2App.signOut();
+        const task = control.dataset.todayStep || control.dataset.todayTool;
+        if (!task) return;
+        if (home.art) home.art.open(task, control);
+        else openOrdinary(home, task, control);
+      };
+    }
+    home.state = state;
+    home.art = art;
+    const stats = store().getStageOverviewStats(state.stage, state.activeScene === 'weekend_burst' ? state.selectedSubject : 'all');
+    for (const [color] of lights) {
+      const control = root.querySelector(`[data-light-count="${color}"]`);
+      const count = (Number(stats[color]) || 0) + (color === 'gray' ? Number(stats.lockedGray) || 0 : 0);
+      if (control.textContent !== String(count)) control.textContent = count;
+    }
+    if (art) art.draw(root);
+    else {
+      const wrong = (state.wrongBank || []).filter(row => !row.resolved && (!row.stage || row.stage === state.stage));
+      setMetric(root, 'review', wrong.length);
+      refreshOrdinary(home);
+    }
+  }
+
+  function close() {
+    if (home?.dialog?.open) home.dialog.close();
+    home = null;
+  }
+
+  components.StudentToday = { render, close, setMetric, toolButton };
+  components.StudentTaskCache = { sync, read, peek, idle, warmImages, image, invalidate };
+})();

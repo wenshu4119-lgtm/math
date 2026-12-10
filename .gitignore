@@ -1,0 +1,56 @@
+# 系统/编辑器生成物
+Thumbs.db
+.DS_Store
+*.log
+
+# 本地部署工具缓存
+node_modules/
+.wrangler/
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+/tmp/
+__pycache__/
+.ruff_cache/
+.pytest_cache/
+*.py[cod]
+*.mp4
+*.mov
+*.mkv
+*.webm
+
+# Cloudflare 凭据，禁止入库
+*.pem
+*.key
+*.p12
+*.pfx
+.env
+.env.*
+
+# 本地云碟批处理入库断点状态与临时识图目录
+.ingest_state/
+ingest_progress*.json
+tmp_ocr/
+
+# GPT 精切题库本地目录与输出 JSON
+GPT精切题库/
+已入库/
+output/
+/parsed_output/
+
+
+# Backup isolation: credentials, databases and generated snapshots are local only
+.backup.env
+*secret*
+*token*
+*credential*
+*.sql
+*.db
+*.sqlite
+*.sqlite3
+/outputs/
+/scratch/
+/wrangler.json
+/wrangler.jsonc
+/wrangler.toml
+/.backup/

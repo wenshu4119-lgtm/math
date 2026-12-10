@@ -1,0 +1,137 @@
+// Run from the project root with Node, Playwright and Chromium available.
+const assert = require('node:assert/strict');
+const { chromium } = require(process.env.ENROLLMENT_PLAYWRIGHT_MODULE || 'playwright');
+
+async function main() {
+  const browser = await chromium.launch({ executablePath: process.env.ENROLLMENT_CHROMIUM_PATH });
+  try {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.setContent('<div id="admin" data-active-module="admin"></div>');
+    await page.addStyleTag({ path: 'frontend/styles/role-accounts.css' });
+    await page.evaluate(() => {
+      const profiles = {
+        'art-learner': {
+          student_id: 'art-learner', name: '艺考测试学员', note: '演示备注', is_art: true, art_full_card: true,
+          subject_keys: ['cn', 'math', 'en', 'hist', 'geo', 'politics'], start_date: '2026-10-21',
+          baseline_score: 240, target_score: 450, access_code: null, has_access_code: true,
+          expires_at: '2027-05-01', checkin_days: 13,
+          cycle: { phase: 'round1', startDate: '2026-10-20', week: 8, currentLearningDay: 44 }
+        },
+        peer: { student_id: 'peer', name: '另一位学员', subject_keys: ['math'] }
+      };
+      function row(student) {
+        return { studentId: student.student_id, displayAlias: student.name, subjectKeys: student.subject_keys,
+          targetScore: student.target_score, userScene: student.is_art ? 'art_full' : 'senior_burst' };
+      }
+      window.profileWrites = [];
+      window.MingshiV2Api = {
+        isLoggedIn: () => true, getRole: () => 'admin', getSessionAuth: () => ({ role: 'admin', accountId: 'admin-test' }),
+        escapeHtml: value => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;'),
+        async fetchAdminUsers() { return { users: Object.values(profiles).map(row) }; },
+        async fetchAdminLessonBoard(id) { return { student: row(profiles[id]), plans: [], lessons: [] }; },
+        async requestJson(path, { method = 'GET', body } = {}) {
+          if (path === '/api/v1/combat/admin/workbench') return { placement: [], lessons: [], redLag: [], unsigned: [] };
+          if (path === '/api/admin/enrollment') return { tracks: [] };
+          if (path !== '/api/admin/students/art-learner') throw new Error('Unexpected route: ' + path);
+          const student = profiles['art-learner'];
+          if (!student) throw new Error('学员不存在。');
+          if (method === 'GET') return { student };
+          window.profileWrites.push({ method, body });
+          if (method === 'PUT') {
+            const { regenerate_access_code, ...fields } = body;
+            Object.assign(student, fields);
+            if (regenerate_access_code) student.access_code = 'generated-Test_Access01';
+            if (fields.start_date) student.cycle = { phase: 'round1', startDate: fields.start_date, week: 2, currentLearningDay: 8 };
+            return { ok: true, student };
+          }
+          if (method === 'DELETE' && body.confirm_name === student.name) {
+            delete profiles['art-learner'];
+            return { ok: true, student_id: 'art-learner' };
+          }
+          throw new Error('确认姓名不一致。');
+        }
+      };
+      window.MingshiV2Store = { getState: () => ({}) };
+      window.MingshiV2Modules = { ModuleAdminReview: { render() {} } };
+    });
+    await page.addScriptTag({ path: 'frontend/components/enrolled-subject-picker.js' });
+    await page.addScriptTag({ path: 'frontend/components/admin-student-profile.js' });
+    await page.addScriptTag({ path: 'frontend/modules/module-admin.js' });
+    await page.evaluate(() => MingshiV2Modules.ModuleAdmin.render(document.querySelector('#admin'), {}));
+
+    await page.locator('[data-adm-tab="users"]').click();
+    const row = page.locator('[data-adm-user="art-learner"]');
+    await row.getByRole('button', { name: '编辑资料' }).click();
+    const edit = page.getByRole('dialog', { name: '编辑学员资料' });
+    assert.equal(await edit.getByLabel('学员姓名').inputValue(), '艺考测试学员');
+    assert.equal(await edit.getByLabel('备注标识').inputValue(), '演示备注');
+    assert.equal(await edit.getByLabel('开班起始日期').inputValue(), '2026-10-21');
+    assert.equal(await edit.getByLabel('艺考全包卡有效期至').inputValue(), '2027-05-01');
+    assert.equal(await edit.getByLabel('冷启动摸底分数').inputValue(), '240');
+    assert.equal(await edit.getByLabel('目标分数').inputValue(), '450');
+    assert.equal(await edit.getByLabel('历史', { exact: true }).isChecked(), true);
+    assert.equal(await edit.getByLabel('地理', { exact: true }).isChecked(), true);
+    await edit.getByText('教学周期从 2026-10-20（周二）起算。').waitFor();
+
+    await edit.getByLabel('物理', { exact: true }).check();
+    await edit.getByLabel('化学', { exact: true }).check();
+    await edit.getByRole('button', { name: '保存资料' }).click();
+    await edit.getByRole('alert').getByText(/选择两科/).waitFor();
+    assert.deepEqual(await page.evaluate(() => window.profileWrites), []);
+
+    await edit.getByLabel('政治', { exact: true }).uncheck();
+    await edit.getByLabel('学员姓名').fill('已更名艺考学员');
+    await edit.getByLabel('开班起始日期').fill('2026-12-01');
+    await edit.getByLabel('冷启动摸底分数').fill('245.5');
+    await edit.getByRole('button', { name: '重新生成' }).click();
+    await edit.getByRole('button', { name: '保存资料' }).click();
+    assert.equal(await edit.getByLabel('已生成新访问码').inputValue(), 'generated-Test_Access01');
+    assert.deepEqual(await page.evaluate(() => window.profileWrites), [{ method: 'PUT', body: {
+      name: '已更名艺考学员', start_date: '2026-12-01', baseline_score: 245.5,
+      subject_keys: ['cn', 'math', 'en', 'phys', 'geo', 'chem'], regenerate_access_code: true
+    } }]);
+    await edit.getByRole('button', { name: '完成' }).click();
+    await row.getByText('已更名艺考学员').waitFor();
+
+    await page.locator('[data-adm-tab="lessons"]').click();
+    const studentSelector = page.locator('[data-adm-lesson-student]');
+    await studentSelector.locator('option[value="art-learner"]').waitFor({ state: 'attached' });
+    await studentSelector.selectOption('art-learner');
+    await page.getByRole('button', { name: '编辑资料' }).click();
+    await edit.getByText('Week 2 · Day 8', { exact: false }).waitFor();
+    assert.equal(await edit.getByLabel('物理', { exact: true }).isChecked(), true);
+    assert.equal(await edit.getByLabel('化学', { exact: true }).isChecked(), true);
+    await page.keyboard.press('Escape');
+
+    await page.getByRole('button', { name: '删除', exact: true }).click();
+    const remove = page.getByRole('dialog', { name: '删除学员' });
+    await remove.getByText('累计打卡 13 天').waitFor();
+    await remove.getByText('已更名艺考学员', { exact: true }).waitFor();
+    const confirm = remove.getByRole('button', { name: '确认彻底删除' });
+    assert.equal(await confirm.isDisabled(), true);
+    await remove.getByLabel('输入学员姓名确认').fill('艺考测试学员');
+    assert.equal(await confirm.isDisabled(), true);
+    await remove.locator('form').dispatchEvent('submit');
+    assert.equal(await page.evaluate(() => window.profileWrites.length), 1);
+    await remove.getByLabel('输入学员姓名确认').fill('已更名艺考学员');
+    assert.equal(await confirm.isEnabled(), true);
+    await confirm.click();
+    await remove.waitFor({ state: 'hidden' });
+    await studentSelector.locator('option[value="art-learner"]').waitFor({ state: 'detached' });
+    assert.equal(await studentSelector.inputValue(), '');
+    await page.locator('[data-adm-tab="users"]').click();
+    await page.locator('[data-adm-user="peer"]').waitFor();
+    assert.equal(await row.count(), 0);
+    assert.deepEqual(await page.evaluate(() => window.profileWrites.at(-1)), {
+      method: 'DELETE', body: { confirm_name: '已更名艺考学员' }
+    });
+    assert.deepEqual(errors, []);
+    console.log('Admin student profile browser checks passed.');
+  } finally {
+    await browser.close();
+  }
+}
+
+main().catch(error => { console.error(error); process.exitCode = 1; });

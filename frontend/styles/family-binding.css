@@ -1,0 +1,33 @@
+.family-bind-receipt {
+  margin-block: 16px;
+  padding: clamp(12px, 2vw, 20px);
+  border: 1px solid #bbd9cc;
+  border-radius: 14px;
+  background: #f2faf6;
+  color: #15352b;
+}
+
+.family-bind-receipt h3 { margin: 0 0 12px; font-size: 1.05rem; }
+.family-bind-receipt-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); }
+.family-bind-receipt-panel { min-width: 0; padding: 14px; border: 1px solid #d5e7de; border-radius: 10px; background: #fff; }
+.family-bind-receipt-panel h4 { margin: 0 0 11px; font-size: 1rem; }
+.family-bind-receipt-panel dl { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 12px; row-gap: 7px; margin: 0 0 13px; }
+.family-bind-receipt-panel dd { margin: 0; overflow-wrap: anywhere; }
+.family-bind-receipt-panel dt { color: #42574f; }
+.family-bind-receipt > button { margin-top: 12px; }
+.family-bind-row { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 8px; min-width: 12.5rem; }
+.family-bind-row > div { flex-basis: 100%; }
+.family-bind-row .family-bind-status { flex-basis: 100%; }
+.family-bind-code { margin-block: 0 8px; }
+.family-bind-code code, .family-bind-row code { color: #185742; background: #eaf7ef; border-radius: 7px; padding: .16em .45em; font-weight: 750; letter-spacing: .08em; }
+.family-bind-code code { font-size: 1.22rem; }
+.family-bind-url { display: inline-block; margin-bottom: 10px; overflow-wrap: anywhere; color: #1c594a; }
+.family-bind-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.family-bind-status { margin-block: 8px 0; color: #315a4d; font-size: .85rem; }
+.family-bind-status:empty { margin: 0; }
+.family-bind-manual { box-sizing: border-box; width: 100%; min-height: 5rem; margin-top: 8px; }
+.family-bind-dialog { text-align: center; }
+.family-bind-dialog .family-bind-guidance { margin: 0 0 9px; color: #425750; }
+.family-bind-dialog .family-bind-actions { justify-content: center; }
+.family-bind-qr { display: grid; min-height: 185px; place-items: center; margin-bottom: 9px; color: #425750; }
+.family-bind-qr svg { display: block; width: min(100%, 185px); height: auto; }

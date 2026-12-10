@@ -1,0 +1,5 @@
+# Install into the Python environment used to run parse_art_100d.py.
+lxml>=5,<7
+Pillow>=10,<13
+PyMuPDF>=1.24,<2
+mathtypejx @ git+https://github.com/swupysical/mathtypejx1.git@7d90e7274c85cf56ac28d4d15e593044693d7e70

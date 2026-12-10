@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="zh-CN" data-enrollment-track="art">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#FAF9F6">
+  <title>艺考文化课 · 考点消灯</title>
+  <meta name="description" content="艺考文化课全脱产训练。了解武汉招生、全脱产作息和四色消灯过关规则。">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="艺考文化课 · 考点消灯">
+  <meta property="og:url" content="https://art.mrxu.uk/">
+  <link rel="canonical" href="https://art.mrxu.uk/">
+  <link rel="icon" href="/favicon.svg?v=sha256-bda22e94b8e5e7049c74">
+  <style>
+:root {
+  color-scheme: light;
+  --site-canvas: #FAF9F6;
+  --site-canvas-alt: #F5F5F7;
+  --site-surface: #FFFFFF;
+  --site-text: #1D1D1F;
+  --site-muted: #6E6E73;
+  --site-border: rgba(29, 29, 31, 0.07);
+  --site-shadow: 0 4px 20px rgba(0, 0, 0, 0.03);
+  --site-radius: 22px;
+  --site-green: #1E6F50;
+  --site-green-bg: #ECF7F2;
+  --site-yellow: #B4690E;
+  --site-yellow-bg: #FEF6EA;
+  --site-red: #B9382C;
+  --site-red-bg: #FDF0EE;
+  --site-gray: #8E8E93;
+  --site-gray-bg: #F2F2F7;
+  --site-focus: #1E6F50;
+  --site-font: system-ui, -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--site-canvas); color: var(--site-text); font: 16px/1.6 var(--site-font); }
+h1, h2, h3, p, ol, ul, figure { margin: 0; }
+a { color: inherit; text-underline-offset: .24em; }
+a:focus-visible { outline: 3px solid var(--site-focus); outline-offset: 4px; }
+svg { flex: none; vertical-align: middle; }
+.wrap { width: min(1160px, 100% - 64px); margin-inline: auto; }
+.site-head { border-bottom: 1px solid var(--site-border); }
+.head-row, .foot-row { min-height: 76px; display:flex; align-items: center; justify-content: space-between; gap: 20px; }
+.brand { display:inline-flex; gap:11px; align-items:center; font-weight:800; font-size:1.08rem; text-decoration:none; white-space:nowrap; }
+.brand-mark { display:grid; grid-template-columns:repeat(2, 7px); gap:4px; padding:8px; background:#fff; border:1px solid var(--site-border); border-radius:9px; }
+.brand-mark i, .dot { display:block; border-radius:50%; }
+.brand-mark i { width:7px; height:7px; }
+.brand-mark i:nth-child(1) { background:var(--site-green); }
+.brand-mark i:nth-child(2) { background:var(--site-yellow); }
+.brand-mark i:nth-child(3) { background:var(--site-red); }
+.brand-mark i:nth-child(4) { background:var(--site-gray); }
+.nav, .actions { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+.nav a, .button { display:inline-flex; gap:10px; align-items:center; justify-content:center; min-height:48px; padding:9px 15px; border-radius:14px; text-decoration:none; font-weight:680; white-space:nowrap; }
+.nav a:hover, .button.secondary:hover { background:var(--site-canvas-alt); }
+.nav a.primary, .button.primary { background:var(--site-text); color:#fff; }
+.nav a.primary:hover, .button.primary:hover { background:#343438; }
+a:active { scale:.98; }
+.button.secondary { background:var(--site-surface); border:1px solid var(--site-border); }
+.hero { display:grid; grid-template-columns:minmax(0, 1.14fr) minmax(0, 1fr); align-items:center; gap:clamp(24px, 6vw, 78px); padding-block:clamp(56px, 9vw, 115px); }
+.hero h1 { font-size:clamp(2.55rem, 5.7vw, 5.35rem); line-height:1.13; letter-spacing:-.052em; font-weight:820; }
+.hero h1 span { color:var(--site-green); }
+.hero p { max-width:31em; color:var(--site-muted); font-size:clamp(1rem, 1.5vw, 1.15rem); margin-top:20px; }
+.actions { margin-top:26px; }
+.surface { background:var(--site-surface); border:1px solid var(--site-border); box-shadow:var(--site-shadow); border-radius:var(--site-radius); }
+.section { padding-block:clamp(32px, 5vw, 65px); border-top:1px solid var(--site-border); scroll-margin-top:18px; }
+.section h2 { font-size:clamp(1.65rem, 3.4vw, 2.7rem); letter-spacing:-.04em; line-height:1.2; margin-bottom:22px; }
+.green { --lamp:var(--site-green); --lamp-bg:var(--site-green-bg); --lamp-ink:var(--site-green); }
+.yellow { --lamp:var(--site-yellow); --lamp-bg:var(--site-yellow-bg); --lamp-ink:#875004; }
+.red { --lamp:var(--site-red); --lamp-bg:var(--site-red-bg); --lamp-ink:var(--site-red); }
+.gray { --lamp:var(--site-gray); --lamp-bg:var(--site-gray-bg); --lamp-ink:#535359; }
+.dot { background:var(--lamp); width:11px; height:11px; flex:none; }
+.site-foot { border-top:1px solid var(--site-border); color:var(--site-muted); }
+.foot-row { flex-wrap:wrap; padding-block:14px; }
+.skip { position:absolute; z-index:3; left:16px; top:12px; padding:10px 16px; background:#fff; border-radius:9px; translate:0 -160%; }
+.skip:focus { translate:0 0; }
+@media (max-width:760px) {
+  .wrap { width:calc(100% - 36px); }
+  .head-row { min-height:65px; gap:10px; flex-wrap:wrap; padding-block:7px; }
+  .nav { gap:5px; }
+  .nav a { padding-inline:9px; }
+  .hero { grid-template-columns:1fr; padding-block:46px; gap:30px; }
+}
+@media (max-width:380px) {
+  .wrap { width:calc(100% - 28px); }
+  .brand-mark { display:none; }
+  .nav a, .button { gap:6px; }
+}
+  .score { padding:clamp(22px, 4vw, 42px); }
+  .score h2 { font-size:1.3rem; }
+  .scoreline { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-top:10px; font-size:clamp(2.35rem, 5vw, 4.6rem); font-weight:800; line-height:1.15; letter-spacing:-.06em; font-variant-numeric:tabular-nums; }
+  .scoreline strong { color:var(--site-green); }
+  .scoreline small { font-size:.4em; letter-spacing:0; align-self:end; margin-bottom:.4em; }
+  .score p { margin-top:13px; }
+  .cards { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:13px; list-style:none; padding:0; }
+  .cards li { padding:20px; }
+  .cards h3 { margin-top:8px; font-size:1.12rem; }
+  .cards p { margin-top:6px; color:var(--site-muted); }
+  .card-icon { display:inline-grid; place-items:center; width:50px; height:50px; border-radius:15px; background:var(--lamp-bg); color:var(--lamp-ink); }
+  .lights li { background:var(--lamp-bg); }
+  .lights h3 { color:var(--lamp-ink); display:flex; align-items:center; gap:8px; margin:0; }
+  .schedule-list { list-style:none; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 30px; padding:6px 22px; }
+  .schedule-list li { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px 15px; min-height:58px; padding-block:12px; border-bottom:1px solid var(--site-border); }
+  .schedule-list li:nth-last-child(-n+2) { border:0; }
+  .schedule-list time { font-weight:700; font-variant-numeric:tabular-nums; }
+  .schedule-list span { color:var(--site-muted); }
+  .contact { display:flex; align-items:center; flex-wrap:wrap; justify-content:space-between; gap:22px; }
+  .contact p { color:var(--site-muted); }
+  .contact figure { text-align:center; }
+  .contact img { display:block; margin-bottom:6px; padding:7px; }
+  @media (max-width:760px) {
+    .wide-only { display:none!important; }
+    .cards { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+    .cards li { padding:14px; }
+  }
+  @media (max-width:500px) {
+    .schedule-list { grid-template-columns:1fr; padding-inline:13px; }
+    .schedule-list li:nth-last-child(2) { border-bottom:1px solid var(--site-border); }
+  }
+  </style>
+</head>
+<body>
+  <a class="skip" href="#main">跳到主要内容</a>
+  <header class="site-head">
+    <div class="wrap head-row">
+      <a class="brand" href="/" aria-label="考点消灯艺考招生首页"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>考点消灯</a>
+      <nav class="nav" aria-label="招生导航">
+        <a class="wide-only" href="#schedule"><svg aria-hidden="true" focusable="false" class="site-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v3" /><path d="M16 2v3" /><rect x="3" y="3" width="18" height="18" rx="2" /><path d="M3 9h18" /><path d="M8 13h.01" /><path d="M12 13h.01" /><path d="M16 13h.01" /><path d="M8 17h.01" /><path d="M12 17h.01" /><path d="M16 17h.01" /></svg>作息</a>
+        <a href="#contact"><svg aria-hidden="true" focusable="false" class="site-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.832 16.568a1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 6.392 6.384" /></svg>咨询</a>
+        <a class="primary" href="https://mrxu.uk/login?track=art"><svg aria-hidden="true" focusable="false" class="site-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m10 17 5-5-5-5" /><path d="M15 12H3" /><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" /></svg>登录</a>
+      </nav>
+    </div>
+  </header>
+  <main id="main" class="wrap">
+    <section class="hero" aria-labelledby="hero-title">
+      <div>
+        <h1 id="hero-title">艺考文化课<br><span>全脱产冲刺</span></h1>
+        <p>从摸底卷找失分点，用背诵、训练、错题复测和模考夯实文化课。</p>
+        <div class="actions">
+          <a class="button primary" href="#contact"><svg aria-hidden="true" focusable="false" class="site-icon" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.832 16.568a1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 6.392 6.384" /></svg>招生咨询</a>
+          <a class="button secondary" href="#path"><svg aria-hidden="true" focusable="false" class="site-icon" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10" /><circle cx="12" cy="12" r="6" /><circle cx="12" cy="12" r="2" /></svg>查看课程</a>
+        </div>
+      </div>
+      <section class="surface score" aria-labelledby="score-title">
+        <h2 id="score-title">目标分规划示例</h2>
+        <div class="scoreline"><b>350</b><svg aria-hidden="true" focusable="false" class="site-icon" width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14" /><path d="m12 5 7 7-7 7" /></svg><strong>520</strong><small>分</small></div>
+        <p>示例起点 350 分，示例目标 520 分。阶段模考用于检验进度。</p>
+      </section>
+    </section>
+    <section class="section" id="path" aria-labelledby="path-title">
+      <h2 id="path-title">训练路径</h2>
+      <ol class="cards">
+        <li class="surface"><span class="card-icon gray"><svg aria-hidden="true" focusable="false" class="site-icon" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2" /><path d="M17 3h2a2 2 0 0 1 2 2v2" /><path d="M21 17v2a2 2 0 0 1-2 2h-2" /><path d="M7 21H5a2 2 0 0 1-2-2v-2" /><path d="M7 12h10" /></svg></span><h3>摸底定级</h3><p>用试卷定位失分考点。</p></li>
+        <li class="surface"><span class="card-icon green"><svg aria-hidden="true" focusable="false" class="site-icon" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v16" /><path d="M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z" /></svg></span><h3>背诵过关</h3><p>闭卷检查知识掌握。</p></li>
+        <li class="surface"><span class="card-icon yellow"><svg aria-hidden="true" focusable="false" class="site-icon" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" /><path d="m15 5 4 4" /></svg></span><h3>基础训练</h3><p>练基础题和周测。</p></li>
+        <li class="surface"><span class="card-icon red"><svg aria-hidden="true" focusable="false" class="site-icon" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14.66V17a1 1 0 0 1-1 1 2 2 0 0 0-2 2v2" /><path d="M14 14.66V17a1 1 0 0 0 1 1 2 2 0 0 1 2 2v2" /><path d="M17.916 10H19.5A2.5 2.5 0 0 0 22 7.5V5a1 1 0 0 0-1-1h-3" /><path d="M4 22h16" /><path d="M6 9a6 6 0 0 0 12 0V3a1 1 0 0 0-1-1H7a1 1 0 0 0-1 1z" /><path d="M6.084 10H4.5A2.5 2.5 0 0 1 2 7.5V5a1 1 0 0 1 1-1h3" /></svg></span><h3>模考验收</h3><p>复测错题，练历年真题。</p></li>
+      </ol>
+    </section>
+    <section class="section" id="schedule" aria-labelledby="schedule-title">
+      <h2 id="schedule-title">全脱产作息</h2>
+      <p style="margin-bottom:16px">周二至周日训练，周一复盘。120 个训练日对应 20 周。</p>
+      <ul class="surface schedule-list" aria-label="训练日作息示例">
+        <li><time>08:30–12:00</time><span>背诵、基础题或面授</span></li>
+        <li><time>12:00–13:30</time><span>午餐与午休</span></li>
+        <li><time>13:30–17:30</time><span>分科练习、讲评与订正</span></li>
+        <li><time>17:30–18:30</time><span>晚餐与休息</span></li>
+        <li><time>18:30–21:30</time><span>限时练习与错题复测</span></li>
+      </ul>
+    </section>
+    <section class="section" id="lights" aria-labelledby="lights-title">
+      <h2 id="lights-title">四色消灯</h2>
+      <ul class="cards lights">
+        <li class="surface green"><h3><span class="dot" aria-hidden="true"></span>已过关</h3><p>正确率 ≥ 90%</p></li>
+        <li class="surface yellow"><h3><span class="dot" aria-hidden="true"></span>待巩固</h3><p>80% ≤ 正确率 &lt; 90%</p></li>
+        <li class="surface red"><h3><span class="dot" aria-hidden="true"></span>薄弱待消</h3><p>正确率 &lt; 80%</p></li>
+        <li class="surface gray"><h3><span class="dot" aria-hidden="true"></span>未开始</h3><p>当日尚未提交。</p></li>
+      </ul>
+    </section>
+    <section class="section contact" id="contact" aria-labelledby="contact-title">
+      <div>
+        <h2 id="contact-title">招生咨询</h2>
+        <p>武汉市 · 百步亭现代城一区商铺</p>
+        <div class="actions"><a class="button primary" href="tel:18986280310"><svg aria-hidden="true" focusable="false" class="site-icon" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.832 16.568a1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 6.392 6.384" /></svg>联系老师</a></div>
+      </div>
+      <figure>
+        <img class="surface" src="/public/shared/assets/wechat-contact-qr.png?v=sha256-9ee76344e5cc89a67286" width="148" height="148" alt="授课老师微信咨询二维码" loading="lazy" decoding="async">
+        <figcaption>微信扫码咨询</figcaption>
+      </figure>
+    </section>
+  </main>
+  <footer class="site-foot"><div class="wrap foot-row"><strong>考点消灯 · 艺考文化课</strong><a href="https://mrxu.uk/">访问主站</a></div></footer>
+</body>
+</html>

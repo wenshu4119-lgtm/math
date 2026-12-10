@@ -1,0 +1,609 @@
+(() => {
+  'use strict';
+
+  const api = () => window.MingshiV2Api;
+  const esc = value => api().escapeHtml(value ?? '');
+  const subjects = {cn:'语文',math:'数学',en:'英语',phys:'物理',chem:'化学',bio:'生物',hist:'历史',geo:'地理',politics:'政治'};
+  const colours = { green:'过关', yellow:'待巩固', red:'薄弱', gray:'灰灯' };
+  const base = '/api/teacher/';
+  const actionIcons = {
+    refresh: 'refresh-cw', lesson: 'folder-open', burst: 'file-down', close: 'x', word: 'file-down',
+    complete: 'check', 'art-kickoff': 'file-down', 'today-word': 'file-down', 'today-grade': 'file-pen-line',
+    'today-hotspots': 'circle-help', 'follow-up': 'users', 'art-teaching': 'graduation-cap', 'art-mock': 'clipboard-list'
+  };
+  const prominent = new Set(['follow-up', 'art-teaching', 'art-mock']);
+  const skeleton = (label, rows) => window.MrxuStaffConsole?.skeleton(label, rows) || `<p role="status">${label}</p>`;
+  let current;
+
+  function request(path, body) {
+    if (body && current) current.warmStudent = null;
+    return api().requestJson(base + path, body ? { method:'POST', body } : {});
+  }
+
+  const studentPath = studentId => 'student?' + new URLSearchParams({ studentId });
+
+  function prefetchStudent(view) {
+    const studentId = todayLessons(view)[0]?.studentId || view.roster?.students?.[0]?.studentId;
+    if (!studentId || view.detail?.student?.studentId === studentId) return;
+    const sequence = view.sequence;
+    window.MrxuStaffConsole?.idle(() => {
+      if (!isCurrent(view) || view.sequence !== sequence || view.warmStudent) return;
+      // Lesson preview records a view on the server, so only warm the read-only student detail.
+      view.warmStudent = { studentId, expires: Date.now() + 15000, promise: request(studentPath(studentId)).catch(() => null) };
+    });
+  }
+
+  async function fetchStudent(view, studentId) {
+    const warm = view.warmStudent;
+    if (warm?.studentId === studentId && warm.expires > Date.now()) {
+      view.warmStudent = null;
+      const detail = await warm.promise;
+      if (detail) return detail;
+      if (!isCurrent(view)) return null;
+    }
+    return request(studentPath(studentId));
+  }
+
+  function tool(name, action, attributes = '') {
+    return `<button type="button" class="v2-btn v2-btn-sm" data-teacher-action="${action}" data-staff-icon="${actionIcons[action]}"
+      ${prominent.has(action) ? '' : 'data-staff-tool'} ${action === 'complete' ? 'data-staff-tone="success"' : ''} ${attributes}>${name}</button>`;
+  }
+
+  function card(title, body) {
+    return '<section class="v2-card teacher-card"><h2>' + title + '</h2>' + body + '</section>';
+  }
+
+  function invoke(view, action, handler) {
+    view.root.querySelectorAll('[data-teacher-action="' + action + '"]').forEach(button => {
+      button.addEventListener('click', () => handler(button));
+    });
+  }
+
+  function message(view, text) {
+    const output = view.root.querySelector('[data-teacher-message]');
+    if (output) output.textContent = text;
+  }
+
+  function isCurrent(view) {
+    const session = api().getSessionAuth();
+    return current === view && view.root.isConnected && session?.role === 'teacher'
+      && (view.root.dataset?.activeModule ?? 'teacher') === 'teacher'
+      && (session.accountId || session.studentId) === view.owner;
+  }
+
+  function renderDemo(root) {
+    current = null;
+    root.innerHTML = '<div class="teacher-portal" data-teacher-demo><header><h1>授课老师 · 全流程演示</h1>'
+      + '<p>演示数据仅用于体验页面动线。</p></header><div class="teacher-grid">'
+      + card('我的名下学员', '<p>演示学员 · 高中全脱产</p><p>数学 · 二次函数与图像</p>')
+      + '<div class="teacher-stack">'
+      + card('我的排课表', '<p>第 3 节 · 120 分钟 · 数学</p><details><summary>预览演示讲义</summary><p>函数零点与图像交点。先复习图像读法，再完成两道当堂验收。</p></details>')
+      + card('四色灯盘与卡壳待办', '<p><span class="teacher-status green">过关 12</span> <span class="teacher-status yellow">待巩固 4</span> <span class="teacher-status red">薄弱 2</span> <span class="teacher-status gray">灰灯 8</span></p><p>待讲解 · 函数零点与图像交点</p>')
+      + card('本节课堂验收', '<form class="teacher-verify" data-teacher-demo-grade><p>练习录入两道验收题的分数。</p>'
+        + '<label>第 1 题 <input class="v2-input" name="first" type="number" min="0" max="100" value="95" required></label> '
+        + '<label>第 2 题 <input class="v2-input" name="second" type="number" min="0" max="100" value="85" required></label> '
+        + '<button class="v2-btn v2-btn-primary">模拟提交验收</button><p role="status" data-teacher-demo-outcome></p></form>')
+      + '</div></div></div>';
+    const form = root.querySelector?.('[data-teacher-demo-grade]');
+    if (form) form.onsubmit = event => {
+      event.preventDefault();
+      if (!form.reportValidity()) return;
+      const mean = (form.elements.first.valueAsNumber + form.elements.second.valueAsNumber) / 2;
+      const light = mean >= 90 ? '绿灯' : mean >= 80 ? '黄灯' : '红灯';
+      form.querySelector('[data-teacher-demo-outcome]').textContent = `演示结果 ${mean}% · ${light}`;
+    };
+  }
+
+  function lessonRows(lessons = []) {
+    if (!lessons.length) return '<p>当前没有已保存的课次。</p>';
+    return '<ul class="teacher-list">' + lessons.map(lesson => '<li><div><strong>' + esc(lesson.date) + ' · '
+      + esc(subjects[lesson.subjectKey] || lesson.subjectKey) + ' · 第 ' + esc(lesson.lessonNumber) + ' 节</strong><span>'
+      + esc(lesson.studentAlias || '') + (lesson.topics?.length ? '｜' + esc(lesson.topics.slice(0,3).join('、')) : '') + '</span></div>'
+      + '<div class="teacher-actions"><span class="teacher-status ' + (lesson.status === 'done' ? 'green">已授课' : 'gray">待授课') + '</span>'
+      + tool('打开课次','lesson','data-student="' + esc(lesson.studentId) + '" data-lesson="' + esc(lesson.lessonId) + '"') + '</div></li>').join('') + '</ul>';
+  }
+
+  function rosterMarkup(view) {
+    const list = view.roster?.students || [];
+    if (!list.length) return view.loading ? skeleton('正在读取学员名单', 1) : '<p>暂无分配学员。</p>';
+    return '<label class="teacher-picker">当前学员<select class="v2-select" data-teacher-student><option value="">查看总排课表</option>'
+      + list.map(row => '<option value="' + esc(row.studentId) + '"' + (row.studentId === view.selected ? ' selected' : '') + '>'
+        + esc(row.studentAlias || '学员') + ' · ' + esc(row.categoryLabel) + '</option>').join('') + '</select></label>';
+  }
+
+  function lightMarkup(view, detail) {
+    return detail.subjects.map(subject => {
+      const count = Object.values(subject.counts).reduce((sum, value) => sum + Number(value || 0), 0);
+      const redRows = subject.redNodes || [];
+      const open = subject.key === view.openSubject;
+      const burstOptions = detail.student.sceneMode === 'weekend_burst' ? (subject.burstOptions || []).filter(node => !redRows.some(red => red.nodeId === node.nodeId)) : [];
+      return '<details class="teacher-subject" data-teacher-subject="' + esc(subject.key) + '"' + (open ? ' open' : '') + '><summary><strong>'
+        + esc(subjects[subject.key] || subject.label || subject.key) + '</strong><span class="teacher-status-row">'
+        + Object.entries(colours).map(([color, label]) => '<span class="teacher-status '+color+'">' + label + ' ' + Number(subject.counts[color] || 0) + '</span>').join('')
+        + '</span></summary><div class="teacher-lightbar" aria-hidden="true">'
+        + Object.keys(colours).map(color => '<span class="' + color + '" style="inline-size:' + (count ? (Number(subject.counts[color]) || 0) / count * 100 : 0) + '%"></span>').join('')
+        + '</div>' + (redRows.length ? '<ul class="teacher-list teacher-reds">' + redRows.map(node => '<li><div><strong>' + esc(node.title) + '</strong><span>' + esc(node.chapterTitle) + '</span></div>'
+          + (detail.student.sceneMode === 'weekend_burst' ? tool('下载爆破讲义','burst','data-subject="' + esc(subject.key) + '" data-node="' + esc(node.nodeId) + '"') : '') + '</li>').join('') + '</ul>'
+          : '<p>本科学员暂无薄弱红灯。</p>')
+        + (burstOptions.length ? '<details><summary>其他可导出的爆破考点</summary><ul class="teacher-list">'
+          + burstOptions.map(node => '<li><div><strong>' + esc(node.title) + '</strong><span>' + esc(node.chapterTitle) + '</span></div>'
+            + tool('下载爆破讲义','burst','data-subject="' + esc(subject.key) + '" data-node="' + esc(node.nodeId) + '"') + '</li>').join('')
+          + '</ul></details>' : '') + '</details>';
+    }).join('');
+  }
+
+  function requestMarkup(detail) {
+    return detail.requests.length ? '<ul class="teacher-list">' + detail.requests.map(row => '<li><div><strong>' + esc(row.subjectLabel) + ' · '
+      + esc(row.nodeTitle) + '</strong><span>' + esc(row.chapterTitle) + '</span>'
+      + (row.reasonTags?.length ? '<small>' + esc(row.reasonTags.join('、')) + '</small>' : '')
+      + (row.noteText ? '<p>' + esc(row.noteText) + '</p>' : '') + '</div><span class="teacher-status red">'
+      + (row.status === 'second_review' ? '待复讲' : '待讲解') + '</span></li>').join('') + '</ul>' : '<p>暂无需要老师处理的待办。</p>';
+  }
+
+
+  const closureTitle = '批量结课消灯';
+  const closureLights = { red: '未掌握', yellow: '课上已懂待练', green: '独立过关' };
+  const quickComments = ['核心模型已通，需强化独立演算', '能独立写出关键步骤，下次复查计算', '基础思路已理解，明天练习同类题'];
+
+  function closureMarkup(panel) {
+    if (!panel) return '';
+    const lessonLabel = `${panel.date} · ${subjects[panel.subjectKey] || panel.subjectKey} · 第 ${panel.lessonNumber} 节`;
+    const heading = `<div><h3>${closureTitle}</h3><p>${esc(lessonLabel)}</p></div>`;
+    if (panel.saved) return `<section class="teacher-close-lights">${heading}
+      <p role="status">已结课并同步家长</p><p>${esc(panel.comment)}</p><ul class="teacher-list">${panel.nodes.map(node =>
+        `<li><strong>${esc(node.nodeTitle)}</strong><span class="teacher-status ${node.nextLight}">${closureLights[node.nextLight]}</span></li>`).join('')}</ul></section>`;
+    if (!panel.nodes.length) return `<section class="teacher-close-lights">${heading}<p>这份讲义暂无待消灯红灯考点。</p></section>`;
+    return `<form class="teacher-close-lights" data-teacher-close-lights>${heading}<ul class="teacher-list">${panel.nodes.map(node =>
+      `<li><strong>${esc(node.nodeTitle)}</strong><button type="button" class="teacher-status red"
+        data-close-node="${esc(node.nodeId)}" data-light="red" aria-label="${esc(node.nodeTitle)} · ${closureLights.red}">${closureLights.red}</button></li>`).join('')}</ul>
+      <label>课后学情简评 <input class="v2-input" name="comment" minlength="1" maxlength="240" placeholder="写一句家长能看懂的课后小结" required></label>
+      <div class="teacher-actions">${quickComments.map((comment, index) =>
+        `<button class="v2-btn v2-btn-sm" type="button" data-quick-comment="${index}">${esc(comment)}</button>`).join('')}</div>
+      <button type="submit" class="v2-btn v2-btn-primary" data-staff-icon="check">确认结课并同步家长</button>
+      <p role="status"></p></form>`;
+  }
+
+  function bindClosure(view, panel) {
+    const form = view.root.querySelector('[data-teacher-close-lights]');
+    if (!form || !panel) return;
+    const states = Object.keys(closureLights);
+    const nodes = [...form.querySelectorAll('[data-close-node]')];
+    for (const button of nodes) button.addEventListener('click', () => {
+      const before = button.dataset.light;
+      const next = states[(states.indexOf(before) + 1) % states.length];
+      button.classList.replace(before, next);
+      button.dataset.light = next;
+      button.textContent = closureLights[next];
+      const node = panel.nodes.find(item => item.nodeId === button.dataset.closeNode);
+      button.setAttribute('aria-label', `${node.nodeTitle} · ${closureLights[next]}`);
+    });
+    for (const button of form.querySelectorAll('[data-quick-comment]')) button.addEventListener('click', () => {
+      form.elements.comment.value = quickComments[Number(button.dataset.quickComment)];
+      form.elements.comment.focus();
+    });
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      const button = form.querySelector('button[type=submit]');
+      if (view.savingGrade || button.disabled || !form.reportValidity()) return;
+      const sequence = view.sequence;
+      const controls = [...form.querySelectorAll('button,input')];
+      view.savingGrade = true;
+      controls.forEach(control => { control.disabled = true; });
+      try {
+        const response = await request('lesson/close-lights', { studentId: panel.studentId, lessonId: panel.lessonId,
+          sourceToken: panel.sourceToken, comment: form.elements.comment.value,
+          outcomes: nodes.map(item => ({ nodeId: item.dataset.closeNode, nextLight: item.dataset.light })) });
+        if (!isCurrent(view) || sequence !== view.sequence) return;
+        rememberGradeDrafts(view);
+        if (view.panel?.closeLights === panel) view.panel.closeLights = response.closeLights;
+        if (view.detail?.closeLights === panel || view.detail?.closeLights?.lessonId === panel.lessonId) view.detail.closeLights = response.closeLights;
+        syncCompletedLesson(view, {
+          lessonId: panel.lessonId, status: 'done', completedAt: view.panel?.lesson.completedAt || response.closeLights.recordedAt
+        });
+        const lane = view.detail?.subjects.find(item => item.key === panel.subjectKey);
+        for (const outcome of response.closeLights.nodes) {
+          if (lane && outcome.nextLight !== 'red' && lane.redNodes.some(node => node.nodeId === outcome.nodeId)) {
+            lane.redNodes = lane.redNodes.filter(node => node.nodeId !== outcome.nodeId);
+            lane.counts.red--;
+            lane.counts[outcome.nextLight]++;
+          }
+        }
+        view.error = '已结课并同步家长。' + (response.closeLights.nodes.some(node => node.nextLight === 'yellow') ? '黄灯考点已安排次日巩固。' : '');
+        draw(view);
+      } catch (error) {
+        form.querySelector('[role=status]').textContent = error.message || '提交失败，请重试。';
+      } finally {
+        view.savingGrade = false;
+        controls.forEach(control => { control.disabled = false; });
+      }
+    });
+  }
+
+  function whenLesson(panel, view) {
+    const { handout, lesson } = panel;
+    const canGrade = unit => !unit.revisit && unit.acceptanceQuestions.length === 2
+      && unit.acceptanceQuestions[0].qId !== unit.acceptanceQuestions[1].qId;
+    return '<div class="teacher-actions">' + tool('返回排课表','close')
+      + tool('下载两小时面授攻坚讲义','word')
+      + (panel.artKickoff ? tool('导出艺考首课讲义','art-kickoff') : '')
+      + (lesson.status === 'done' ? '<span class="teacher-status green">已确认授课</span>' : tool('确认已授课','complete')) + '</div>'
+      + '<p>' + esc(handout.date) + ' · 120 分钟 · ' + esc(handout.displayName) + '</p>' + closureMarkup(panel.closeLights)
+      + (handout.warmupQuestions?.length ? '<details><summary>课前 15 分钟 · 初中关联知识补充</summary><ol>' + handout.warmupQuestions.map(question =>
+        '<li><p>' + esc(question.stem) + '</p><details><summary>答案与讲评</summary><p>' + esc(question.answer) + '</p><p>' + esc(question.analysis) + '</p></details></li>').join('') + '</ol></details>' : '')
+      + '<div class="teacher-stack">' + handout.units.map(unit => {
+        const eligible = canGrade(unit);
+        const saved = view.outcomes?.[unit.nodeId];
+        const draft = view.gradeDrafts?.[unit.nodeId];
+        return '<details class="teacher-subject" ' + (saved || draft ? 'open' : '') + '><summary><strong>' + esc(unit.nodeTitle)
+          + '</strong>' + (saved ? '<span class="teacher-status ' + saved.nextLight + '">已记录 ' + saved.accuracy + '% · ' + colours[saved.nextLight] + '</span>' : '') + '</summary>'
+          + (unit.motherQuestions.length ? '<details><summary>查看课堂母题</summary>' + unit.motherQuestions.map(question =>
+            '<p>' + esc(question.stem) + '</p>' + (window.MingshiV2NineDimensions?.render(question) || '<p>' + esc(question.analysis || '') + '</p>')).join('') + '</details>' : '')
+          + (eligible ? '<form class="teacher-verify" data-teacher-grade="' + esc(unit.nodeId) + '">'
+            + unit.acceptanceQuestions.map((question, index) => '<label><span>验收题 ' + (index+1) + '</span><small>' + esc(question.stem) + '</small>'
+              + '<input class="v2-input" type="number" min="0" max="100" step="1" required data-question="' + esc(question.qId) + '" aria-label="验收题 ' + (index+1) + ' 得分" placeholder="0–100"'
+              + ' value="' + esc(draft?.[question.qId] ?? saved?.questions?.find(item => item.qId === question.qId)?.score ?? '') + '"></label>'
+              + '<details><summary>查看授课参考</summary><p>' + esc(question.answer) + '</p><p>' + esc(question.analysis) + '</p></details>').join('')
+            + '<button type="submit" class="v2-btn v2-btn-primary v2-btn-sm" data-staff-icon="check">保存本考点验收</button></form>'
+            : '<p>' + (unit.revisit ? '本考点为复讲巩固。' : '本考点缺少两道已绑定验收题。') + '</p>') + '</details>';
+      }).join('') + '</div>';
+  }
+
+  const lessonAttrs = lesson => `data-student="${esc(lesson.studentId)}" data-lesson="${esc(lesson.lessonId)}"`;
+  const todayDate = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Shanghai' });
+  const todayLessons = (view, date = todayDate()) => (view.roster?.todayLessons || view.roster?.lessons || [])
+    .filter(lesson => lesson.date === date && lesson.status === 'pending');
+
+  function todayBoard(view) {
+    const date = todayDate();
+    const today = todayLessons(view, date);
+    return `<section class="workbench-teacher-today" aria-labelledby="teacherTodayTitle">
+      <div class="workbench-page-head staff-section-head"><div><h2 id="teacherTodayTitle">今日待授课</h2>
+        <p><time datetime="${date}">${date}</time>${view.roster ? ` · ${today.length} 节` : ''}</p></div>
+        <div class="teacher-actions" role="group" aria-label="课堂管理">${tool('本周教学同步督导台', 'art-teaching')}${tool('阶段模考', 'art-mock')}
+        ${tool('查看待跟进学员', 'follow-up', view.roster?.students?.length ? '' : 'disabled')}</div>
+      </div>
+      ${today.length ? `<div class="workbench-table-wrap"><table class="workbench-table" aria-labelledby="teacherTodayTitle">
+        <thead><tr><th scope="col">学员</th><th scope="col">课次</th><th scope="col">考点</th><th scope="col">操作</th></tr></thead>
+        <tbody>${today.map(lesson => `<tr><th scope="row">${esc(lesson.studentAlias)}</th>
+          <td>${esc(subjects[lesson.subjectKey] || lesson.subjectKey)} · 第 ${esc(lesson.lessonNumber)} 节</td>
+          <td>${esc(lesson.topics?.slice(0, 3).join('、') || '见讲义')}</td>
+          <td><div class="teacher-actions" role="group" aria-label="${esc(lesson.studentAlias)}第 ${esc(lesson.lessonNumber)} 节操作">
+            ${tool('下载 2h 面授讲义 .docx', 'today-word', lessonAttrs(lesson))}
+            ${tool('当堂闭卷验收录入', 'today-grade', lessonAttrs(lesson))}
+            ${tool('查看 DeepTutor 卡壳点', 'today-hotspots', lessonAttrs(lesson))}</div></td>
+        </tr>`).join('')}</tbody></table></div>`
+        : view.loading && !view.roster ? skeleton('正在同步排课') : '<p>今天没有待授课的课次。</p>'}</section>`;
+  }
+
+  function openHotspots(view, opener) {
+    if (!isCurrent(view)) return;
+    const student = view.roster?.students?.find(row => row.studentId === opener.dataset.student);
+    const deepTutor = window.MingshiV2Modules.ModuleDeepTutor;
+    if (!student || !deepTutor) return;
+    const dialog = document.createElement('dialog');
+    dialog.className = 'workbench-drawer';
+    dialog.dataset.wyjDrawer = '';
+    dialog.setAttribute('aria-labelledby', 'teacherHotspotsTitle');
+    dialog.innerHTML = `<header class="workbench-page-head"><h2 id="teacherHotspotsTitle">${esc(student.studentAlias || '学员')} · DeepTutor 卡壳点</h2>
+      <button type="button" class="v2-btn" data-wyj-drawer-close data-staff-icon="x" data-staff-tool autofocus>关闭</button></header>
+      <div data-teacher-deeptutor-lesson><p role="status">正在读取卡壳点…</p></div>`;
+    view.root.append(dialog);
+    dialog.addEventListener('close', () => dialog.remove(), { once: true });
+    window.WYJMotion.openDrawer(dialog, opener);
+    deepTutor.renderHotspots(dialog.querySelector('[data-teacher-deeptutor-lesson]'), student.studentId);
+  }
+
+  function followUpMarkup(detail) {
+    const cutoff = Date.now() - 7 * 86400000;
+    const delayed = detail.subjects.flatMap(subject => (subject.redNodes || []).filter(node => {
+      const stamp = String(node.redSince || '');
+      return Date.parse(stamp.includes(' ') ? stamp.replace(' ', 'T') + 'Z' : stamp) < cutoff;
+    }).map(node => ({ ...node, subject: subjects[subject.key] || subject.key })));
+    return (delayed.length ? `<ul class="teacher-list">${delayed.map(node =>
+      `<li><div><strong>${esc(node.subject)} · ${esc(node.title)}</strong><span>已滞后至少 7 天</span></div></li>`).join('')}</ul>`
+      : '<p>暂无连续 7 天未改善的红灯。</p>') + requestMarkup(detail);
+  }
+
+  function feedbackMarkup(detail) {
+    const assigned = detail.subjects || [];
+    if (!assigned.length) return '';
+    return '<form class="account-form" data-teacher-feedback><label>反馈学科<select class="v2-select" name="subjectKey">' +
+      assigned.map(subject => '<option value="' + esc(subject.key) + '">' + esc(subjects[subject.key] || subject.label || subject.key) + '</option>').join('') +
+      '</select></label><label>课后教学反馈<textarea class="v2-input" name="feedback" rows="3" maxlength="2000" required></textarea></label>' +
+      '<button class="v2-btn v2-btn-primary" type="submit" data-staff-icon="send">提交反馈</button><p role="status"></p></form>';
+  }
+
+  function draw(view) {
+    if (!isCurrent(view)) return;
+    const detail = view.detail;
+    const panel = view.panel;
+    const selectedStudent = !view.loading && detail?.student?.studentId === view.selected ? view.selected : '';
+    const content = panel ? '<div data-teacher-handout tabindex="-1">' + card(esc(panel.handout.title), whenLesson(panel, view)) + '</div>'
+      : detail ? card('红灯滞后与课后反馈', followUpMarkup(detail) + feedbackMarkup(detail)) + card('学员灯盘与红灯清单', lightMarkup(view, detail)) + card('本学员排课表', lessonRows(detail.lessons))
+        : card(view.selected ? '学员排课表' : '我的排课表', view.loading && (view.selected || !view.roster) ? skeleton('正在读取排课') : lessonRows(view.roster?.lessons));
+    const activeControl = document.activeElement;
+    const restoreRefresh = view.root.contains(activeControl) && activeControl.dataset?.teacherAction === 'refresh';
+    const restorePicker = view.root.contains(activeControl) && activeControl.hasAttribute('data-teacher-student');
+    view.root.innerHTML = '<div class="teacher-portal workbench-page"><header class="workbench-page-head"><h1>授课老师工作台</h1><div class="teacher-actions">'
+      + tool('刷新工作台','refresh') + '</div></header><p data-teacher-message role="status">' + esc(view.error || '') + '</p>'
+      + todayBoard(view) + '<div class="teacher-grid">' + card('我的名下学员', rosterMarkup(view) + (!panel && detail ? closureMarkup(detail.closeLights) : ''))
+      + '<div class="teacher-stack" data-teacher-acceptance tabindex="-1">'
+      + content + (selectedStudent ? '<div data-workbench-archive></div><div data-teacher-pitfall-export></div><div data-teacher-deeptutor-hotspots></div>' : '') + '</div></div></div>';
+    if (restoreRefresh) view.root.querySelector('[data-teacher-action="refresh"]')?.focus({ preventScroll: true });
+    if (restorePicker) view.root.querySelector('[data-teacher-student]')?.focus({ preventScroll: true });
+    if (selectedStudent) {
+      view.fileArchive = window.MingshiV2Components?.FileArchive?.mount(view.root.querySelector('[data-workbench-archive]'), { studentId: selectedStudent, previous: view.fileArchive });
+      window.ContentFeedback?.mountExport(view.root.querySelector('[data-teacher-pitfall-export]'), {
+        studentId: selectedStudent, subjects: detail.subjects.map(subject => subject.key)
+      });
+      window.MingshiV2Modules.ModuleDeepTutor?.renderHotspots(view.root.querySelector('[data-teacher-deeptutor-hotspots]'), selectedStudent);
+    }
+    view.root.querySelector('[data-teacher-student]')?.addEventListener('change', event => selectStudent(view, event.currentTarget.value));
+    view.root.querySelectorAll('[data-teacher-subject]').forEach(details => details.addEventListener('toggle', () => {
+      if (details.open) view.openSubject = details.dataset.teacherSubject;
+    }));
+    invoke(view,'refresh',() => load(view));
+    invoke(view, 'art-mock', button => window.MingshiV2Components.ArtMock?.openStaff(button));
+    invoke(view, 'art-teaching', button => window.MingshiV2Components.ArtTeaching?.open(button));
+    invoke(view,'lesson',button => openLesson(view,button.dataset.student,button.dataset.lesson));
+    invoke(view,'close',() => { view.panel = null; void selectStudent(view, view.selected); });
+    invoke(view, 'today-word', button => download(view, button, 'lesson/docx',
+      { studentId: button.dataset.student, lessonId: button.dataset.lesson }, '2h面授攻坚讲义.docx'));
+    invoke(view, 'today-hotspots', button => openHotspots(view, button));
+    invoke(view, 'today-grade', async button => {
+      await openLesson(view, button.dataset.student, button.dataset.lesson);
+      if (!isCurrent(view) || view.lessonId !== button.dataset.lesson || !view.panel) return;
+      const target = view.root.querySelector('[data-teacher-acceptance]');
+      const first = target?.querySelector('[data-teacher-grade]')?.closest('details');
+      if (first) first.open = true;
+      target?.focus();
+    });
+    invoke(view, 'follow-up', async () => {
+      const studentId = view.selected || view.roster?.students?.[0]?.studentId;
+      if (!studentId) return;
+      await selectStudent(view, studentId);
+      const panel = view.root.querySelector('[data-teacher-acceptance]');
+      if (isCurrent(view) && panel && view.selected === studentId) {
+        [...panel.querySelectorAll('[data-teacher-subject]')].find(section => section.querySelector('.teacher-reds'))?.setAttribute('open', '');
+        panel.focus();
+      }
+    });
+    invoke(view,'word',button => download(view,button,'lesson/docx',{studentId:view.selected,lessonId:view.lessonId},'两小时面授攻坚讲义.docx'));
+    invoke(view,'art-kickoff', async button => {
+      await download(view,button,'lesson/kickoff/docx',{studentId:view.selected,lessonId:view.lessonId,
+        subjectKey:view.panel.handout.subjectKey},`艺考生第1节2h面授开班破冰与定级攻坚讲义_${subjects[view.panel.handout.subjectKey]}.docx`);
+      await window.MingshiDownloads?.refreshList();
+    });
+    invoke(view,'burst',button => download(view,button,'burst/docx',{studentId:view.selected,subjectKey:button.dataset.subject,nodeIds:[button.dataset.node]},'单科靶向爆破讲义.docx'));
+    invoke(view,'complete',button => confirmLesson(view,button));
+    bindClosure(view, panel?.closeLights || detail?.closeLights);
+    view.root.querySelectorAll('form[data-teacher-grade]').forEach(form => form.addEventListener('submit', event => {
+      event.preventDefault();
+      saveGrade(view,form);
+    }));
+    const feedback = view.root.querySelector('[data-teacher-feedback]');
+    if (feedback) feedback.onsubmit = async event => {
+      event.preventDefault();
+      const button = feedback.querySelector('button');
+      if (button.disabled || !selectedStudent) return;
+      button.disabled = true;
+      const status = feedback.querySelector('[role=status]');
+      try {
+        await request('feedback', { studentId: selectedStudent, ...Object.fromEntries(new FormData(feedback)) });
+        feedback.reset();
+        status.textContent = '教学反馈已提交。';
+      } catch (error) { status.textContent = error.message; }
+      finally { button.disabled = false; }
+    };
+    if (panel) window.MingshiV2App?.renderMath?.(view.root);
+  }
+
+  async function load(view) {
+    const sequence = ++view.sequence;
+    view.warmStudent = null;
+    view.loading = true;
+    view.error = '';
+    draw(view);
+    try {
+      const roster = await request('roster');
+      if (!isCurrent(view) || sequence !== view.sequence) return;
+      view.roster = roster;
+      const selected = view.selected;
+      if (selected && view.roster.students.some(row => row.studentId === selected)) {
+        const detail = await request(studentPath(selected));
+        if (!isCurrent(view) || sequence !== view.sequence) return;
+        view.detail = detail;
+      } else {
+        view.selected = '';
+        view.detail = view.panel = null;
+      }
+    } catch (error) {
+      if (sequence === view.sequence) view.error = error.message || '暂时无法读取授课工作台。';
+    } finally {
+      if (sequence === view.sequence) {
+        view.loading = false;
+        draw(view);
+        if (isCurrent(view) && !view.error) prefetchStudent(view);
+      }
+    }
+  }
+
+  async function selectStudent(view, studentId) {
+    const sequence = ++view.sequence;
+    view.selected = studentId;
+    view.detail = view.panel = null;
+    view.openSubject = '';
+    view.loading = Boolean(studentId);
+    view.error = '';
+    draw(view);
+    if (!studentId) return;
+    try {
+      const data = await fetchStudent(view, studentId);
+      if (sequence === view.sequence && isCurrent(view)) view.detail = data;
+    } catch (error) {
+      if (sequence === view.sequence) view.error = error.message || '未能读取本学员。';
+    } finally {
+      if (sequence === view.sequence) {
+        view.loading = false;
+        draw(view);
+      }
+    }
+  }
+
+  async function openLesson(view, studentId, lessonId) {
+    const sequence = ++view.sequence;
+    message(view, '正在读取课次讲义…');
+    try {
+      const [data, detail] = await Promise.all([
+        request('lesson/preview?' + new URLSearchParams({ studentId,lessonId })),
+        view.detail?.student?.studentId === studentId ? view.detail : fetchStudent(view, studentId)
+      ]);
+      if (sequence !== view.sequence || !isCurrent(view)) return;
+      view.selected = studentId;
+      view.lessonId = lessonId;
+      view.panel = data;
+      view.detail = detail;
+      view.outcomes = data.latestOutcomes || {};
+      view.gradeDrafts = {};
+      view.loading = false;
+      view.error = '';
+      draw(view);
+      window.dispatchEvent?.(new Event('mrxu-workbench-update'));
+    } catch (error) {
+      if (sequence === view.sequence) message(view,error.message || '未能读取该课次。');
+    }
+  }
+
+  async function download(view, button, path, payload, fileName) {
+    if (window.MingshiWechatDownload?.block()) return;
+    button.disabled = true;
+    try {
+      const reply = await fetch(base + path, { method:'POST', headers:{'Content-Type':'application/json',
+        'X-Paper-Access-Code':api().getAccessCode()}, body:JSON.stringify(payload) });
+      if (!reply.ok) throw new Error((await reply.json().catch(() => ({}))).message || '讲义下载失败。');
+      if (!isCurrent(view)) return;
+      const blob = URL.createObjectURL(await reply.blob());
+      const anchor = Object.assign(document.createElement('a'), { href:blob, download:fileName });
+      document.body.append(anchor);
+      anchor.click();
+      anchor.remove();
+      setTimeout(() => URL.revokeObjectURL(blob), 2000);
+      message(view,'已生成讲义。');
+      window.dispatchEvent?.(new Event('mrxu-workbench-update'));
+    } catch (error) { message(view,error.message); }
+    finally { button.disabled = false; }
+  }
+
+  async function confirmLesson(view, button) {
+    if (view.savingGrade) return;
+    const panel = view.panel;
+    view.savingGrade = true;
+    button.disabled = true;
+    try {
+      const data = await request('lesson/complete',{ studentId:view.selected,lessonId:view.lessonId });
+      if (view.panel !== panel || !isCurrent(view)) return;
+      syncCompletedLesson(view, data);
+      await refreshClosure(view, panel);
+      if (view.panel !== panel || !isCurrent(view)) return;
+      rememberGradeDrafts(view);
+      view.error = '已确认本节授课。';
+      draw(view);
+    } catch (error) { message(view,error.message); }
+    finally {
+      view.savingGrade = false;
+      button.disabled = false;
+    }
+  }
+
+  function syncCompletedLesson(view, data) {
+    for (const lesson of [view.panel?.lesson, ...(view.roster?.todayLessons || []), ...(view.roster?.lessons || []), ...(view.detail?.lessons || [])]) {
+      if (lesson?.lessonId === data.lessonId) {
+        lesson.status = data.status;
+        lesson.completedAt = data.completedAt;
+      }
+    }
+    window.dispatchEvent?.(new Event('mrxu-workbench-update'));
+  }
+
+  async function refreshClosure(view, panel) {
+    if (!panel.closeLights || panel.closeLights.saved) return;
+    const query = new URLSearchParams({ studentId: view.selected, lessonId: view.lessonId });
+    const { closeLights } = await request('lesson/preview?' + query).catch(() => ({}));
+    if (view.panel !== panel || !isCurrent(view)) return;
+    if (view.detail?.closeLights?.lessonId === panel.closeLights.lessonId) view.detail.closeLights = closeLights;
+    panel.closeLights = closeLights;
+  }
+
+  function changedGradeInputs(view, form) {
+    const inputs = [...form.querySelectorAll('[data-question]')];
+    const saved = view.outcomes?.[form.dataset.teacherGrade]?.questions || [];
+    return inputs.some(input => {
+      const score = saved.find(question => question.qId === input.dataset.question)?.score;
+      return input.validity.badInput || input.value !== String(score ?? '');
+    }) ? inputs : [];
+  }
+
+  function rememberGradeDrafts(view, submitted = '') {
+    const drafts = Object.create(null);
+    for (const form of view.root.querySelectorAll('[data-teacher-grade]')) {
+      if (submitted === form.dataset.teacherGrade) continue;
+      const inputs = changedGradeInputs(view, form);
+      if (inputs.length) drafts[form.dataset.teacherGrade] =
+        Object.fromEntries(inputs.map(input => [input.dataset.question, input.value]));
+    }
+    view.gradeDrafts = drafts;
+  }
+
+  async function saveGrade(view, form) {
+    if (view.savingGrade) return;
+    const panel = view.panel;
+    const nodeId = form.dataset.teacherGrade;
+    const button = form.querySelector('button[type=submit]');
+    const questions = [...form.querySelectorAll('[data-question]')]
+      .map(input => ({ qId:input.dataset.question, score:Number(input.value) }));
+    const key = JSON.stringify(questions);
+    if (button.dataset.teacherGradeKey !== key) {
+      button.dataset.teacherGradeKey = key;
+      button.dataset.teacherSubmission = crypto.randomUUID();
+    }
+    view.savingGrade = true;
+    button.disabled = true;
+    try {
+      const data = await request('acceptance',{ studentId:view.selected,lessonId:view.lessonId,
+        submissionId:button.dataset.teacherSubmission, outcomes:[{ nodeId, questions }] });
+      if (view.panel !== panel || !isCurrent(view)) return;
+      await refreshClosure(view, panel);
+      if (view.panel !== panel || !isCurrent(view)) return;
+      rememberGradeDrafts(view, nodeId);
+      view.outcomes = {...view.outcomes,...Object.fromEntries(data.outcomes.map(row => [row.nodeId,row]))};
+      view.error = '已保存验收，本学员灯盘已更新。';
+      draw(view);
+    } catch (error) {
+      if (view.panel === panel && isCurrent(view)) message(view,error.message);
+    } finally {
+      view.savingGrade = false;
+      button.disabled = false;
+    }
+  }
+
+  function render(root, options = {}) {
+    if (options.demo) return renderDemo(root);
+    const owner = api().getSessionAuth()?.accountId || api().getSessionAuth()?.studentId;
+    if (current?.root === root && current.owner === owner && root.querySelector('.teacher-portal')) return;
+    current = { root, owner, sequence:0, selected:'', loading:true, error:'' };
+    void load(current);
+  }
+
+  async function openNoticeLesson(studentId, lessonId) {
+    const view = current;
+    if (!view || !isCurrent(view) || !studentId || !lessonId) return;
+    await openLesson(view, studentId, lessonId);
+    if (!isCurrent(view) || view.lessonId !== lessonId || view.selected !== studentId) return;
+    const target = view.root.querySelector('[data-teacher-handout]');
+    target?.scrollIntoView({ block: 'start' });
+    target?.focus({ preventScroll: true });
+  }
+
+  window.MingshiV2Modules ||= {};
+  window.MingshiV2Modules.ModuleTeacherPortal = { render, openNoticeLesson };
+})();

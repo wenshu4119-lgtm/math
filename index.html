@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#FAF9F6">
+  <link rel="manifest" href="/public/manifest.json">
+  <link rel="apple-touch-icon" href="/public/assets/pwa/apple-touch-icon.png?v=sha256-9ed75d140d533e094d7a">
+  <link rel="stylesheet" href="/public/styles/pwa.css?v=sha256-4fb5e33a78cde5c57e08">
+  <link rel="stylesheet" href="/public/shared/wechat-download.css?v=sha256-ef2ca7358cf22a3b705e">
+  <script src="/public/shared/wechat-download.js?v=sha256-2b0b33e9b1d156a6e0f2" defer></script>
+  <script src="/public/shared/pwa.js?v=sha256-f2dfcbbeb3d556e7ac86" defer></script>
+  <script src="/public/shared/offline-recitation.js?v=sha256-cc3d379a5e7eb514643a" defer></script>
+  <title>考点消灯｜自主提分规划与学习效果检测系统 (mrxu.uk)</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=sha256-bda22e94b8e5e7049c74">
+  <style>
+    .workspace-entry-skeleton { display:none; }
+    [data-workspace-entry] .workspace-entry-skeleton { display:block; min-height:55vh; width:min(100% - 48px,1120px); margin:clamp(30px,7vw,96px) auto; }
+    .workspace-entry-skeleton div { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; }
+    .workspace-entry-skeleton i { display:block; height:232px; border-radius:22px; background:#F2F2F7; }
+    .workspace-entry-skeleton > i { height:42px; width:min(100%,490px); margin-bottom:35px; }
+    @media (max-width:700px) {
+      .workspace-entry-skeleton div { grid-template-columns:1fr; }
+      .workspace-entry-skeleton i { height:134px; }
+    }
+  </style>
+  <script>
+    if (/^\/(?:student|teacher|admin)\/?$/.test(location.pathname)) document.documentElement.dataset.workspaceEntry = '';
+  </script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css" media="print" onload="this.media='all'" crossorigin="anonymous" referrerpolicy="no-referrer">
+  <link rel="stylesheet" href="/frontend/styles/app-v2.css?v=sha256-9d8df1135b7dde1226d4">
+  <link rel="stylesheet" href="/frontend/styles/scene-workspaces.css?v=sha256-9bcac6695d8255445eed">
+  <link rel="stylesheet" href="/frontend/styles/workspace-shell.css?v=sha256-9d67effbcaf928e7adbd">
+  <link rel="stylesheet" href="/frontend/styles/qbank.css?v=sha256-205cd3efe74d6ece3a7d">
+  <link rel="stylesheet" href="/frontend/styles/dynamic-plan.css?v=sha256-b48865ab048cb15b9843">
+  <link rel="stylesheet" href="/frontend/styles/compact-lights.css?v=sha256-5afa397af9096af22088">
+  <link rel="stylesheet" href="/frontend/styles/guest-landing.css?v=sha256-74dcceab057933b63b82">
+  <link rel="stylesheet" href="/frontend/styles/foundation.css?v=sha256-5e5e23ffc2bf14435a7b">
+  <link rel="stylesheet" href="/frontend/styles/scene-planning.css?v=sha256-0e4f5fdb632b8c8affbf">
+  <link rel="stylesheet" href="/frontend/styles/scene-study.css?v=sha256-08055b8cf3226419920c">
+  <link rel="stylesheet" href="/frontend/styles/nine-dimensions.css?v=sha256-be521fe62cc56833a6a7">
+  <link rel="stylesheet" href="/frontend/styles/family-report.css?v=sha256-3aba58b88c242972ec72">
+  <link rel="stylesheet" href="/frontend/styles/role-accounts.css?v=sha256-dc939c651ab360969433">
+  <link rel="stylesheet" href="/frontend/styles/family-binding.css?v=sha256-6b6e18bc063932bf23c1">
+  <link rel="stylesheet" href="/frontend/styles/teacher-portal.css?v=sha256-9a76da6fec33d06f3881">
+  <link rel="stylesheet" href="/frontend/styles/art-foundation.css?v=sha256-bec5f0edd28ecddfc6a2">
+  <link rel="stylesheet" href="/frontend/styles/art-quiz.css?v=sha256-a2a7772fd9ee6d9916cc">
+  <link rel="stylesheet" href="/frontend/styles/art-100d.css?v=sha256-24811425966d69bd8463">
+  <link rel="stylesheet" href="/frontend/styles/art-120d.css?v=sha256-f35aa3c89019743068fe">
+  <link rel="stylesheet" href="/frontend/styles/art-mock.css?v=sha256-d48c4697405e60653fe5">
+  <link rel="stylesheet" href="/frontend/styles/art-study-cycle.css?v=sha256-a24627eabab25c918589">
+  <link rel="stylesheet" href="/frontend/styles/art-teaching.css?v=sha256-3813ae103930a5d7bc74">
+  <link rel="stylesheet" href="/frontend/styles/art-gaokao-weekly.css?v=sha256-f45e8afc26665c19d8ec">
+  <link rel="stylesheet" href="/frontend/styles/parent-study-report.css?v=sha256-3da6f2fb52a1980640c0">
+  <link rel="stylesheet" href="/frontend/styles/knowledge-hub.css?v=sha256-3282be313a6572a4f475">
+  <link rel="stylesheet" href="/frontend/styles/workbench.css?v=sha256-70a90b9185a9610f269b">
+  <link rel="stylesheet" href="/public/modules/deeptutor-qa.css?v=sha256-f1acdd9c5c423b05066a">
+  <link rel="stylesheet" href="/public/styles/wyj-home.css?v=sha256-bdd81c7637b546b59333">
+  <link rel="stylesheet" href="/public/styles/wyj-design-system.css?v=sha256-f3aca640bbb23d1e74ff">
+  <link rel="stylesheet" href="/public/shared/command-palette.css?v=sha256-1ec3d6691c1f5811b233">
+  <link rel="stylesheet" href="/public/styles/study-upgrades.css?v=sha256-e1c9580b1b9f7907b1ff">
+  <link rel="stylesheet" href="/public/styles/content-feedback.css?v=sha256-266a5b0fa59c3902d319">
+  <link rel="stylesheet" href="/frontend/styles/membership.css?v=sha256-25afe17f2ccc64dd7ac1">
+  <link rel="stylesheet" href="/frontend/styles/workbench-notices-archive.css?v=sha256-c173d6ce67236061fea6">
+  <link rel="stylesheet" href="/frontend/styles/site-design.css?v=sha256-bfc7dd8b5292bb914cf5">
+  <link rel="stylesheet" href="/frontend/styles/staff-console.css?v=sha256-59a522389e0af5d8279f">
+  <link rel="stylesheet" href="/frontend/styles/student-today.css?v=sha256-b3e6921a3da7be344951">
+</head>
+<body>
+  <!-- 顶部全局 Word (.docx) 导出成功提示条（与 downloads-center.js 互通） -->
+  <div id="globalDownloadBanner" class="global-download-banner hidden no-print" role="status" aria-live="polite">
+    <span id="globalDownloadBannerText">✅ 已生成《文档.docx》，正在下载，也可在右上角【我的下载】随时查看</span>
+    <div style="display:flex;gap:8px;align-items:center;flex-shrink:0;">
+      <button type="button" id="globalDownloadBannerOpenBtn" class="btn btn-sm" style="background:#fff;color:#166534;font-weight:700;">📂 查看文件</button>
+      <button type="button" id="globalDownloadBannerCloseBtn" class="btn-ghost-light" style="padding:2px 8px;">✕</button>
+    </div>
+  </div>
+
+  <div id="v2AppShell" class="v2-app-shell no-print" data-layout="landing">
+    <a href="#v2ModuleRoot" class="shell-skip">跳到当前任务</a>
+    <div class="shell-chrome">
+      <div id="v2TopNavRoot"></div>
+      <aside id="v2WorkbenchNoticeRoot" aria-label="工作台通知" aria-live="polite" hidden></aside>
+      <div id="v2StatusBarRoot"></div>
+    </div>
+    <div class="shell-work-area">
+      <aside id="v2StudentProductNav" class="shell-student-nav" hidden></aside>
+      <div id="v2DynamicPlanBanner" class="no-print"></div>
+      <section id="v2ArtCycleRoot" aria-label="艺考今日三步行动卡" hidden>
+        <div id="v2Art100dRoot" hidden></div>
+        <div id="v2Art120dRoot" hidden></div>
+        <div data-cycle-review></div>
+      </section>
+      <div id="v2ArtMockRoot" hidden></div>
+      <main id="v2ModuleRoot" class="v2-main no-print" tabindex="-1" aria-live="polite"><div class="workspace-entry-skeleton" aria-hidden="true"><i></i><div><i></i><i></i><i></i></div></div></main>
+      <footer id="v2GuestFooter" class="v2-guest-footer hidden no-print">
+        <section class="research-updates" data-research-updates aria-labelledby="research-updates-title">
+          <h2 id="research-updates-title">教研与题库更新动态</h2>
+        </section>
+        <div><strong>考点消灯 · mrxu.uk</strong><p>诊断与目标分测算供规划参考，招考信息以官方发布为准。</p></div>
+        <div class="wyj-home-footer-links">
+          <a href="/brochure">艺考文化课白皮书（24 面全览）</a>
+          <details><summary>服务与版权</summary><p>题库目录与题干开放预览，解析、作答和下载须具备相应权限。教研内容供学习使用，转载和传播须经授权。</p></details>
+          <details><summary>隐私与未成年人保护</summary><p>未成年学员请在监护人知情同意后使用。拍照请遮挡姓名、考号和学校信息。查阅、更正或删除学习档案可联系 <a href="tel:18986280310">18986280310</a>。</p></details>
+        </div>
+      </footer>
+    </div>
+  </div>
+
+  <!-- 4. 全局弹窗 / 通知 / 打印容器 -->
+  <div id="v2ModalRoot" class="no-print"></div>
+  <div id="v2ToastRoot" class="v2-toast-container no-print" aria-live="polite"></div>
+  <div id="v2PrintSheet"></div>
+
+  <dialog id="authModalBackdrop" class="account-dialog no-print" aria-labelledby="authModalTitle">
+    <header class="account-dialog-head">
+      <h2 id="authModalTitle">登录考点消灯</h2>
+      <button type="button" class="account-dismiss" data-account-close aria-label="关闭登录">×</button>
+    </header>
+    <form id="accountLoginForm" class="account-form">
+      <label>账号或手机号<input class="v2-input" name="identifier" required maxlength="48" autocomplete="username" autocapitalize="none" spellcheck="false" autofocus></label>
+      <label>密码<input class="v2-input" name="password" type="password" required maxlength="128" autocomplete="current-password"></label>
+      <button type="submit" class="v2-btn v2-btn-primary">登录</button>
+    </form>
+    <p class="account-feedback" data-account-feedback role="alert" hidden></p>
+    <button type="button" class="account-text-button" data-account-register>免费注册</button>
+  </dialog>
+
+  <template id="admin-access-login">
+    <details>
+      <summary>使用教务管理员访问码</summary>
+      <form class="account-form">
+        <label>管理员访问码<input class="v2-input" type="password" name="accessCode" maxlength="160" required autocomplete="current-password"></label>
+        <button type="submit" class="v2-btn">验证访问码并登录</button>
+      </form>
+    </details>
+  </template>
+
+  <dialog id="accountRegisterDialog" class="account-dialog no-print" aria-labelledby="accountRegisterTitle">
+    <header class="account-dialog-head">
+      <h2 id="accountRegisterTitle">创建免费账号</h2>
+      <button type="button" class="account-dismiss" data-account-close aria-label="关闭注册">×</button>
+    </header>
+    <form id="accountRegisterForm" class="account-form">
+      <label>注册类型<select class="v2-select" name="role"><option value="parent">家长账号（附孩子独立账号）</option><option value="student">学生账号</option></select></label>
+      <label>称呼<input class="v2-input" name="displayName" required maxlength="50" autocomplete="nickname"></label>
+      <label>账号<input class="v2-input" name="username" required minlength="3" maxlength="48" pattern="[a-zA-Z0-9][a-zA-Z0-9_.\-]{2,47}" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
+      <label>手机号（选填）<input class="v2-input" name="phone" type="tel" maxlength="20" autocomplete="tel"></label>
+      <label>密码<input class="v2-input" name="password" type="password" required minlength="10" maxlength="128" autocomplete="new-password"></label>
+      <label>学段<select class="v2-select" name="gradeBand"><option value="junior">初中</option><option value="senior">高中</option><option value="art">艺考文化课</option></select></label>
+      <label data-account-child-name>孩子称呼（选填）<input class="v2-input" name="studentDisplayName" maxlength="50"></label>
+      <button type="submit" class="v2-btn v2-btn-primary">创建账号</button>
+    </form>
+    <section class="account-receipt" data-account-receipt hidden>
+      <h3></h3>
+      <label>登录信息<textarea class="v2-input" rows="3" readonly></textarea></label>
+      <div class="scene-actions">
+        <button type="button" class="v2-btn" data-account-copy>复制登录信息</button>
+        <button type="button" class="v2-btn v2-btn-primary" data-account-continue>进入工作台</button>
+      </div>
+    </section>
+    <p class="account-feedback" data-account-feedback role="status" hidden></p>
+    <button type="button" class="account-text-button" data-account-login>已有账号？登录</button>
+  </dialog>
+
+  <!-- ==================== 📂 我的下载文件（云端 R2 + D1 Word 归档中心） ==================== -->
+  <div id="downloadsCenterModalBackdrop" class="drawer-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="downloadsCenterModalTitle">
+    <div class="legal-modal-box" style="max-width:860px;padding:0;overflow:hidden;">
+      <div class="legal-modal-head" style="background:#1D4ED8;color:#FFFFFF;">
+        <div>
+          <span class="badge" style="background:rgba(255,255,255,.18);color:#fff;">Cloudflare R2 云端归档 · Word (.docx)</span>
+          <h3 id="downloadsCenterModalTitle" style="margin:6px 0 2px;color:#FFFFFF;font-size:18px;">📂 我的下载文件中心</h3>
+          <div id="downloadsCenterOwnerMeta" style="font-size:12px;color:rgba(255,255,255,.88);">正在加载账户归档记录...</div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <button type="button" id="downloadsCenterRefreshBtn" class="btn btn-outline btn-sm" style="background:rgba(255,255,255,.16);color:#fff;border-color:rgba(255,255,255,.4);">↻ 刷新</button>
+          <button type="button" id="downloadsCenterCloseBtn" class="btn btn-outline btn-sm" style="background:#fff;color:#0F172A;">关闭 ✕</button>
+        </div>
+      </div>
+      <div style="padding:16px 18px;display:flex;flex-direction:column;gap:10px;">
+        <div style="padding:12px 14px;border:1px solid #BFDBFE;border-radius:10px;background:#EFF6FF;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+          <div>
+            <div style="font-size:13.5px;font-weight:700;color:#1E3A8A;">📚 艺考生五科核心必背双版合集（湖北新高考 420～480 分冲刺 · 870 条）</div>
+            <div style="font-size:12px;color:#334155;margin-top:2px;">涵盖语文(180)·英语笔试(220)·历史(160)·政治(160)·地理(150)，双版编号 1:1 严格对齐、白底可双面装订</div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-primary btn-sm" data-dl-compendium="art_compendium_full">📄 完整背诵版 (.docx)</button>
+            <button type="button" class="btn btn-outline btn-sm" style="background:#fff;border-color:#D97706;color:#92400E;" data-dl-compendium="art_compendium_blank">✍️ 挖空默写版 (.docx)</button>
+          </div>
+        </div>
+        <form id="downloadsKickoffForm" hidden>
+          <label for="downloadsKickoffLesson">艺考生第 1 节 2h 面授开班破冰与定级攻坚讲义</label>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px;">
+            <select id="downloadsKickoffLesson" style="max-width:100%;" disabled></select>
+            <button type="submit" id="downloadsKickoffExport" class="btn btn-primary btn-sm" disabled>导出 Word (.docx)</button>
+          </div>
+          <div id="downloadsKickoffStatus" role="status"></div>
+        </form>
+        <div id="downloadsCenterFilterRow" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button type="button" class="art-recit-mode-pill active" data-dl-filter="all">全部文件</button>
+            <button type="button" class="art-recit-mode-pill" data-dl-filter="proposal">计划书</button>
+            <button type="button" class="art-recit-mode-pill" data-dl-filter="task_packet">任务包</button>
+            <button type="button" class="art-recit-mode-pill" data-dl-filter="mock">模考/报告</button>
+            <button type="button" class="art-recit-mode-pill" data-dl-filter="art_lesson1_kickoff">艺考首课讲义</button>
+            <button type="button" class="art-recit-mode-pill" data-dl-filter="kb_chapter_manual">知识库讲义</button>
+          </div>
+          <span id="downloadsCenterCountLabel" style="font-size:12px;color:#64748B;">共 0 份归档文档</span>
+        </div>
+        <div id="downloadsCenterListBody" style="max-height:56vh;overflow-y:auto;display:flex;flex-direction:column;gap:8px;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 🔒 访客安全体验模式导出限制提示弹窗 ==================== -->
+  <div id="guestLockModalBackdrop" class="drawer-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="guestLockModalTitle">
+    <div class="auth-card" style="max-width:480px;">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:10px;">
+        <div>
+          <span class="badge badge-gold">访客体验模式</span>
+          <h3 id="guestLockModalTitle" style="margin:8px 0 0;font-size:18px;">🔒 云端 Word 归档导出仅对正式学员开放</h3>
+        </div>
+        <button type="button" id="guestLockCloseBtn" class="btn btn-outline btn-sm">✕</button>
+      </div>
+      <div id="guestLockModalMessage" class="notice-box warn" style="font-size:14px;font-weight:700;line-height:1.7;margin:12px 0;">
+        访客体验模式暂不支持导出，请联系百步亭现代城一区商铺 授课老师 18986280310 解锁完整学员权限
+      </div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;">
+        <button type="button" id="guestLockOpenAuthBtn" class="btn btn-primary" style="flex:1;">🔐 已有学员码？立即登录</button>
+        <button type="button" id="guestLockConfirmBtn" class="btn btn-outline">继续体验</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 既有公共能力脚本（防误触手写板 & R2 下载中心） -->
+  <script src="/frontend/components/site-icons.js?v=sha256-12c28e7f669d713cfd40" defer></script>
+  <script src="/frontend/components/site-math.js?v=sha256-17b6870b42f5ef6120c8" defer></script>
+  <script src="/frontend/components/staff-console.js?v=sha256-0387cedcc1b7020ab967" defer></script>
+  <script src="/handwriting-pad.js?v=sha256-232c7b77245f59d38fdc" defer></script>
+  <script src="/downloads-center.js?v=sha256-af1498d7df49a49e0f26" defer></script>
+
+  <!-- 重构后的四大模块与实战升级前端脚本 -->
+  <script src="/frontend/data/catalog-fallback.js?v=sha256-6f1eea773c54a3d3602e" defer></script>
+  <script src="/frontend/services/api-bridge.js?v=sha256-597a8b6e6cdfb2fe30f9" defer></script>
+  <script type="module" src="/frontend/services/junior-math-answer.js?v=sha256-6321b6de0fb6900b0731"></script>
+  <script src="/frontend/store/learning-store.js?v=sha256-73f9e5a8b072e54df74d" defer></script>
+  <script src="/public/js/wyj-home-plan.js?v=sha256-b184d6cc8a09f300992b" defer></script>
+  <script src="/public/js/wyj-home.js?v=sha256-a36ec9f81761ce330453" defer></script>
+  <script src="/public/js/wyj-motion.js?v=sha256-8ece41b8c79ba33c4298" defer></script>
+  <script src="/public/shared/research-updates.js?v=sha256-58ae438a36d6754d86bd" defer></script>
+  <script src="/public/js/drill-shortcuts.js?v=sha256-94e88277b2a9fee93a26" defer></script>
+  <script src="/public/shared/conversion-modals.js?v=sha256-9252e3a7b4ef6bfe007b" defer></script>
+  <script src="/public/shared/command-palette.js?v=sha256-34d0c6e86dc6d4c15af0" defer></script>
+  <script src="/public/shared/enrollment-attribution.js?v=sha256-5bbde3a2f232734460b0" defer></script>
+  <script src="/frontend/components/top-nav.js?v=sha256-77fd54eda109dbfce745" defer></script>
+  <script src="/frontend/components/status-bar.js?v=sha256-c417ed43469d0d669846" defer></script>
+  <script src="/frontend/components/workbench-notices.js?v=sha256-bf208d4b9b553ebf9b77" defer></script>
+  <script src="/frontend/components/student-file-archive.js?v=sha256-4927e240ceef0705928d" defer></script>
+  <script src="/frontend/components/answer-matrix.js?v=sha256-782fee1541e4a42ae652" defer></script>
+  <script src="/frontend/components/call-teacher-modal.js?v=sha256-b2600db64f753c6da506" defer></script>
+  <script src="/frontend/components/rumination-gate.js?v=sha256-c6a43026b503aa3fdbea" defer></script>
+  <script src="/frontend/components/nine-dimensions.js?v=sha256-9b62575aa79a7e97ed2f" defer></script>
+  <script src="/frontend/components/english-daily-pass.js?v=sha256-6741e8967441ee68aec7" defer></script>
+  <script src="/frontend/components/art-foundation.js?v=sha256-357cc51346ef594aae7d" defer></script>
+  <script src="/frontend/components/art-quiz.js?v=sha256-22a6554e3c1113283619" defer></script>
+  <script src="/frontend/components/art-100d.js?v=sha256-0d1473204104b7abe0a6" defer></script>
+  <script src="/frontend/components/art-120d.js?v=sha256-bfb7f7fa4f796573d0c4" defer></script>
+  <script src="/frontend/components/art-mock.js?v=sha256-c52db439d8adee2dd67f" defer></script>
+  <script src="/frontend/components/art-mock-student.js?v=sha256-c3dcf5b679bc483e0fe6" defer></script>
+  <script src="/frontend/components/art-weekly.js?v=sha256-952698e2c00b1a696649" defer></script>
+  <script src="/frontend/components/art-gaokao-weekly.js?v=sha256-2a425abf836c7e3be60c" defer></script>
+  <script src="/frontend/components/art-study-cycle.js?v=sha256-2872db3f8a7f7792009b" defer></script>
+  <script src="/frontend/components/student-today.js?v=sha256-df4ace0c42465612e4bc" defer></script>
+  <script src="/frontend/components/art-mock-staff.js?v=sha256-47f740d993b342569d4d" defer></script>
+  <script src="/frontend/components/art-teaching.js?v=sha256-cd452d241bdcd6064409" defer></script>
+  <script src="/frontend/components/parent-study-report.js?v=sha256-a168131966f86951c99d" defer></script>
+  <script src="/frontend/components/family-binding.js?v=sha256-3692fea8e9c791d58001" defer></script>
+  <script src="/frontend/components/node-actions.js?v=sha256-98c5bb665b54db14f7f4" defer></script>
+  <script src="/frontend/modules/module1-lights.js?v=sha256-052537eac120f29a1d46" defer></script>
+  <script src="/frontend/modules/module2-planner.js?v=sha256-36c1f7626b6e5e388d54" defer></script>
+  <script src="/frontend/modules/module3-daily.js?v=sha256-5058e2c207752f686b4e" defer></script>
+  <script src="/frontend/modules/module4-exam.js?v=sha256-32afb0d6cfe60dd91164" defer></script>
+  <script src="/frontend/modules/module-acceptance.js?v=sha256-36035f6b5ecb3bd400cc" defer></script>
+  <script src="/frontend/modules/module-battle-report.js?v=sha256-03651c1fa393fff3d5f4" defer></script>
+  <script src="/frontend/modules/module-quick-test.js?v=sha256-dd09d029f43fc98fdff2" defer></script>
+  <script src="/frontend/modules/module-member.js?v=sha256-24297f47c3cb6efaf14c" defer></script>
+  <script src="/public/shared/content-feedback.js?v=sha256-5310e450a13946457f71" defer></script>
+  <script src="/frontend/components/enrolled-subject-picker.js?v=sha256-a057798da55d0e831d49" defer></script>
+  <script src="/frontend/components/admin-student-profile.js?v=sha256-919cd71a6bf5f5f68982" defer></script>
+  <script src="/frontend/modules/module-admin-accounts.js?v=sha256-34c1ee50ddd6e3022f44" defer></script>
+  <script src="/frontend/modules/module-admin-review.js?v=sha256-78ce2ac57e03abc71878" defer></script>
+  <script src="/frontend/modules/module-admin-direct-grant.js?v=sha256-f5198d8a285681cec7d4" defer></script>
+  <script src="/frontend/modules/module-admin.js?v=sha256-3fedbbfa4dd0cf521671" defer></script>
+  <script src="/frontend/modules/module-scene-foundation.js?v=sha256-0e2fa40bf5f329e2b8bd" defer></script>
+  <script src="/frontend/modules/module-scene-planning.js?v=sha256-52fc2fe9b32ddc0d0578" defer></script>
+  <script src="/frontend/modules/module-scene-study.js?v=sha256-97330100737c5933d7fb" defer></script>
+  <script src="/frontend/modules/module-family-report.js?v=sha256-4ef03dbb6ee50abd9bf2" defer></script>
+  <script src="/frontend/modules/module-parent-portal.js?v=sha256-2c6b69f5295c0d951c72" defer></script>
+  <script src="/frontend/modules/module-teacher-portal.js?v=sha256-56f04b2667479bb64212" defer></script>
+  <script src="/frontend/modules/module-scene-assessment.js?v=sha256-d605cfe34f918a371cc1" defer></script>
+  <script src="/frontend/modules/module-dynamic-plan.js?v=sha256-63fa384e09176c667209" defer></script>
+  <script src="/frontend/modules/module-qbank.js?v=sha256-3ccb359cf1d73c2e348c" defer></script>
+  <script src="/frontend/modules/module-knowledge.js?v=sha256-5f26cbc7cb1153b6fbdd" defer></script>
+  <script src="/frontend/components/student-blind-practice.js?v=sha256-02b113b1f495cdffba16" defer></script>
+  <script src="/frontend/modules/module-student-dashboard.js?v=sha256-7d65251f7d4f6cc4f90c" defer></script>
+  <script src="/frontend/modules/module-scene-workspaces.js?v=sha256-8cb2321b14a4c01c97c6" defer></script>
+  <script src="/frontend/modules/module-deeptutor.js?v=sha256-c33eaaa584a5052858e9" defer></script>
+  <script src="/frontend/main.js?v=sha256-f3cfd6553a2d369b2595" defer></script>
+</body>
+</html>

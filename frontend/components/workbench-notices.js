@@ -1,0 +1,158 @@
+(() => {
+  'use strict';
+
+  const endpoint = '/api/workbench/notices';
+  const roles = { student: 'dashboard', parent: 'parent', teacher: 'teacher', admin: 'admin' };
+  const storagePrefix = 'mrxu_workbench_notices:';
+  let active;
+
+  function getPreferences(scope) {
+    try {
+      const saved = JSON.parse(window.localStorage.getItem(storagePrefix + scope));
+      return { collapsed: saved?.collapsed === true, known: Array.isArray(saved?.known) ? saved.known : [] };
+    } catch (_) {
+      return { collapsed: false, known: [] };
+    }
+  }
+
+  function savePreferences(view) {
+    try {
+      window.localStorage.setItem(storagePrefix + view.scope, JSON.stringify(view.preferences));
+    } catch (_) {}
+  }
+
+  function paint(view, focusControl = false) {
+    const { root, preferences, notices, currentId } = view;
+    const index = Math.max(0, notices.findIndex(item => item.id === currentId));
+    const notice = notices[index];
+    const collapsed = preferences?.collapsed;
+    root.hidden = !notice && !collapsed;
+    root.dataset.collapsed = String(Boolean(collapsed));
+    if (root.hidden) {
+      root.innerHTML = '';
+      return;
+    }
+    if (collapsed) {
+      root.innerHTML = '<button type="button" class="workbench-notice-toggle" data-notice-expand aria-expanded="false"><span aria-hidden="true">🔔</span> 通知已收起（点击展开）</button>';
+      const toggle = root.querySelector('[data-notice-expand]');
+      toggle.addEventListener('click', () => {
+        preferences.collapsed = false;
+        savePreferences(view);
+        paint(view, true);
+      });
+      if (focusControl) toggle.focus();
+      return;
+    }
+    const esc = window.MingshiV2Api.escapeHtml;
+    root.innerHTML = `<div class="workbench-notice-bar">
+      <span class="workbench-notice-icon" aria-hidden="true">🔔</span>
+      <button type="button" class="workbench-notice-action" data-notice-action title="${esc(notice.message)}">${esc(notice.message)}</button>
+      ${notices.length > 1 ? `<button type="button" class="workbench-notice-next" data-notice-next aria-label="下一条通知 · 第 ${index + 1} 条，共 ${notices.length} 条">${index + 1}/${notices.length} <span aria-hidden="true">›</span></button>` : ''}
+      <button type="button" class="workbench-notice-toggle" data-notice-collapse aria-expanded="true">收起</button>
+    </div>`;
+    const action = root.querySelector('[data-notice-action]');
+    action.addEventListener('click', async () => {
+      if (action.disabled) return;
+      action.disabled = true;
+      try {
+        await openTarget(view, notice.target, action);
+      } finally {
+        action.disabled = false;
+        if (view.role === 'teacher') void refresh(view);
+      }
+    });
+    root.querySelector('[data-notice-next]')?.addEventListener('click', () => {
+      view.currentId = notices[(index + 1) % notices.length].id;
+      paint(view);
+      root.querySelector('[data-notice-next]')?.focus();
+    });
+    const toggle = root.querySelector('[data-notice-collapse]');
+    toggle.addEventListener('click', () => {
+      preferences.collapsed = true;
+      savePreferences(view);
+      paint(view, true);
+    });
+    if (focusControl) toggle.focus();
+  }
+
+  async function openTarget(view, target, opener) {
+    const modules = window.MingshiV2Modules;
+    if (target?.kind === 'archive' && view.role === 'student') {
+      await modules.ModuleStudentDashboard?.openArchive(target.fileId, target.studentId);
+    } else if (target?.kind === 'archive' && view.role === 'parent') {
+      await modules.ModuleParentPortal?.openArchive(target.fileId, target.studentId);
+    } else if (target?.kind === 'membership' && view.role === 'student') {
+      window.MingshiV2App.openMembership({ studentId: target.studentId, manual: true });
+    } else if (target?.kind === 'lesson' && view.role === 'teacher') {
+      await modules.ModuleTeacherPortal?.openNoticeLesson(target.studentId, target.lessonId);
+    } else if (target?.kind === 'admin' && view.role === 'admin') {
+      await modules.ModuleAdmin?.openNotice(target, opener);
+    }
+  }
+
+  async function refresh(view, { afterCurrent = false } = {}) {
+    if (active !== view) return;
+    if (view.loading) {
+      if (afterCurrent) view.pending = true;
+      return;
+    }
+    if (document.visibilityState === 'hidden') return;
+    view.loading = true;
+    try {
+      const { scope, notices } = await window.MingshiV2Api.requestJson(endpoint, {
+        timeoutMs: 8000, upgradeOnLocked: false
+      });
+      if (active !== view || !scope || !Array.isArray(notices)) return;
+      if (view.scope !== scope) {
+        view.scope = scope;
+        view.preferences = getPreferences(scope);
+        view.currentId = '';
+      }
+      const visible = notices.filter(item => item?.id && item.message && item.target &&
+        !(view.role === 'parent' && item.target.kind === 'membership'));
+      const newlyUnread = visible.find(item => item.important !== false && !view.preferences.known.includes(item.id));
+      if (newlyUnread) {
+        view.preferences.collapsed = false;
+        view.currentId = newlyUnread.id;
+      }
+      view.preferences.known = [...new Set([...visible.map(item => item.id), ...view.preferences.known])].slice(0, 100);
+      savePreferences(view);
+      const changed = JSON.stringify(view.notices) !== JSON.stringify(visible);
+      view.notices = visible;
+      if (changed || !view.painted) {
+        view.painted = true;
+        paint(view);
+      }
+    } catch (_) {
+      // A background refresh failure leaves the last successful notices visible.
+    } finally {
+      view.loading = false;
+      if (view.pending) {
+        view.pending = false;
+        void refresh(view);
+      }
+    }
+  }
+
+  function render(root, account, state) {
+    if (!root) return;
+    const owner = account?.verified && !account.trial && !state.scenePreview &&
+      Object.hasOwn(roles, account.role) && state.activeModule === roles[account.role]
+      ? JSON.stringify([account.role, account.accountId || account.studentId || account.loginName || '']) : '';
+    if (active?.owner === owner || (!active && !owner)) return;
+    if (active) window.clearInterval(active.timer);
+    active = null;
+    root.hidden = true;
+    root.innerHTML = '';
+    if (!owner) return;
+    const view = active = { owner, root, role: account.role, notices: [], currentId: '' };
+    view.timer = window.setInterval(() => void refresh(view), 60000);
+    void refresh(view);
+  }
+
+  window.addEventListener('focus', () => { if (active) void refresh(active); });
+  document.addEventListener('visibilitychange', () => { if (active) void refresh(active); });
+  window.addEventListener('mrxu-workbench-update', () => { if (active) void refresh(active, { afterCurrent: true }); });
+  window.MingshiV2Components ||= {};
+  window.MingshiV2Components.WorkbenchNotices = { render };
+})();
