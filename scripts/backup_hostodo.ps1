@@ -33,6 +33,59 @@ function Get-HostodoBackupSettings {
     }
 }
 
+function Protect-HostodoBackupDiagnostic {
+    param([PSCustomObject]$Config, [string]$Text)
+
+    $values = @(
+        "$($Config.User)@$($Config.Server)",
+        $Config.Server,
+        $Config.KeyPath,
+        $Config.KeyPath.Replace('\','/'),
+        $Config.HostKey,
+        $Config.HostKey.Split(' ', 2)[1]
+    )
+    foreach ($value in $values) {
+        if ($value) { $Text = $Text.Replace($value, '[redacted]') }
+    }
+    $Text
+}
+
+function Invoke-HostodoBackupProcess {
+    param([string]$Executable, [string[]]$ProcessArguments)
+
+    # Windows PowerShell 5.1 treats native stderr as a command error and
+    # strips embedded quotes when it passes arguments to a native executable.
+    $startInfo = [Diagnostics.ProcessStartInfo]::new($Executable)
+    if ($startInfo.PSObject.Properties['ArgumentList']) {
+        foreach ($argument in $ProcessArguments) { $startInfo.ArgumentList.Add($argument) }
+    } else {
+        $escaped = foreach ($argument in $ProcessArguments) {
+            $escapedQuotes = [regex]::Replace($argument, '(\\*)"', '$1$1\"')
+            '"' + ([regex]::Replace($escapedQuotes, '(\\+)$', '$1$1')) + '"'
+        }
+        $startInfo.Arguments = $escaped -join ' '
+    }
+    $startInfo.UseShellExecute = $false
+    $startInfo.CreateNoWindow = $true
+    $startInfo.RedirectStandardInput = $true
+    $startInfo.RedirectStandardOutput = $true
+    $startInfo.RedirectStandardError = $true
+    $process = [Diagnostics.Process]::Start($startInfo)
+    try {
+        $process.StandardInput.Close()
+        $stdout = $process.StandardOutput.ReadToEndAsync()
+        $stderr = $process.StandardError.ReadToEndAsync()
+        $process.WaitForExit()
+        [PSCustomObject]@{
+            ExitCode = $process.ExitCode
+            Output = $stdout.GetAwaiter().GetResult()
+            ErrorOutput = $stderr.GetAwaiter().GetResult()
+        }
+    } finally {
+        $process.Dispose()
+    }
+}
+
 function Publish-HostodoPasswordBackup {
     param([string]$ProjectRoot, [string]$RunId, [string[]]$ArchivePaths)
 
@@ -40,9 +93,11 @@ function Publish-HostodoPasswordBackup {
     $helper = Join-Path $PSScriptRoot 'backup_hostodo_password.py'
     $receipt = [IO.Path]::GetTempFileName()
     try {
-        $result = @(& $python -B $helper --project-root $ProjectRoot --run-id $RunId --receipt $receipt @ArchivePaths 2>&1)
-        if ($LASTEXITCODE -ne 0) {
-            throw "Hostodo password upload failed (exit $LASTEXITCODE). $($result | Select-Object -Last 4)"
+        $arguments = @('-B', $helper, '--project-root', $ProjectRoot, '--run-id', $RunId, '--receipt', $receipt) + $ArchivePaths
+        $result = Invoke-HostodoBackupProcess -Executable $python -ProcessArguments $arguments
+        if ($result.ExitCode -ne 0) {
+            $lastDiagnostics = ($result.ErrorOutput.Trim() -split '\r?\n' | Select-Object -Last 4) -join ' '
+            throw "Hostodo password upload failed (exit $($result.ExitCode)). $lastDiagnostics"
         }
         Get-Content -LiteralPath $receipt -Raw | ConvertFrom-Json
     } finally {
@@ -58,7 +113,6 @@ function Publish-HostodoBackup {
     )
 
     $ErrorActionPreference = 'Stop'
-    $PSNativeCommandUseErrorActionPreference = $false
     $config = Get-HostodoBackupSettings -ProjectRoot $ProjectRoot
     $ssh = (Get-Command ssh.exe -CommandType Application).Source
     $scp = (Get-Command scp.exe -CommandType Application).Source
@@ -88,23 +142,25 @@ function Publish-HostodoBackup {
             '-o', 'ServerAliveCountMax=3'
         )
 
-        $authCheck = @(& $ssh @connection -p $config.Port $target true 2>&1)
-        $sshExit = $LASTEXITCODE
+        $authCheck = Invoke-HostodoBackupProcess -Executable $ssh -ProcessArguments ($connection + @('-p', $config.Port, $target, 'true'))
+        $sshExit = $authCheck.ExitCode
         if ($sshExit -ne 0) {
             if ($sshExit -eq 255 -and $config.PasswordFallbackConfigured -and
-                ($authCheck -join ' ') -match 'Permission denied \([^)]*\bpublickey\b[^)]*\)') {
+                $authCheck.ErrorOutput -match 'Permission denied \([^)]*\bpublickey\b[^)]*\)') {
                 return (Publish-HostodoPasswordBackup -ProjectRoot $ProjectRoot -RunId $RunId -ArchivePaths $ArchivePaths)
             }
-            throw "Hostodo key authentication check failed (exit $sshExit). $($authCheck -join ' ')"
+            $diagnostic = Protect-HostodoBackupDiagnostic -Config $config -Text $authCheck.ErrorOutput.Trim()
+            throw "Hostodo key authentication check failed (exit $sshExit). $diagnostic"
         }
 
         function Invoke-HostodoBackupSsh {
             param([string]$Command, [string]$Description)
-            $result = @(& $ssh @connection -p $config.Port $target $Command 2>&1)
-            if ($LASTEXITCODE -ne 0) {
-                throw "Hostodo $Description failed (exit $LASTEXITCODE). $($result -join ' ')"
+            $result = Invoke-HostodoBackupProcess -Executable $ssh -ProcessArguments ($connection + @('-p', $config.Port, $target, $Command))
+            if ($result.ExitCode -ne 0) {
+                $diagnostic = Protect-HostodoBackupDiagnostic -Config $config -Text $result.ErrorOutput.Trim()
+                throw "Hostodo $Description failed (exit $($result.ExitCode)). $diagnostic"
             }
-            $result
+            $result.Output -split '\r?\n' | Where-Object { $_ }
         }
 
         $files = foreach ($path in $ArchivePaths) {
@@ -146,9 +202,11 @@ function Publish-HostodoBackup {
             try {
                 $uploadTarget = "${target}:$upload/"
                 $localPaths = @($files.Path)
-                $transfer = @(& $scp @connection -P $config.Port -q @localPaths $uploadTarget 2>&1)
-                if ($LASTEXITCODE -ne 0) {
-                    throw "Hostodo SCP transfer failed (exit $LASTEXITCODE). $($transfer -join ' ')"
+                $arguments = $connection + @('-P', $config.Port, '-q') + $localPaths + @($uploadTarget)
+                $transfer = Invoke-HostodoBackupProcess -Executable $scp -ProcessArguments $arguments
+                if ($transfer.ExitCode -ne 0) {
+                    $diagnostic = Protect-HostodoBackupDiagnostic -Config $config -Text $transfer.ErrorOutput.Trim()
+                    throw "Hostodo SCP transfer failed (exit $($transfer.ExitCode)). $diagnostic"
                 }
 
                 Confirm-HostodoBackupFiles -RemoteDirectory $upload

@@ -77,6 +77,20 @@ def change_stored_password(file, replacement):
         stream.truncate()
 
 
+def redact_error(error, settings):
+    detail = str(error)
+    server = settings.get("HOSTODO_HOST", "")
+    user = settings.get("HOSTODO_USER", "")
+    key_path = settings.get("HOSTODO_KEY_PATH", "")
+    host_pin = settings.get("HOSTODO_HOST_KEY", "")
+    values = (f"{user}@{server}", server, key_path, key_path.replace("\\", "/"), host_pin,
+              *host_pin.split()[1:], settings.get(PASSWORD_FIELD, ""))
+    for value in values:
+        if value:
+            detail = detail.replace(value, "[redacted]")
+    return detail
+
+
 def execute(client, command):
     _, stdout, stderr = client.exec_command("set -eu; " + command)
     output = stdout.read().decode("utf-8").strip()
@@ -228,6 +242,13 @@ def main():
     args = parser.parse_args()
     settings_file = args.project_root / ".backup.env"
     settings = read_settings(settings_file)
+    try:
+        run(args, parser, settings_file, settings)
+    except Exception as error:
+        raise RuntimeError(redact_error(error, settings)) from None
+
+
+def run(args, parser, settings_file, settings):
     if args.enroll_password:
         password = getpass.getpass("Existing Hostodo SSH password (protected by Windows): ")
         if not password:

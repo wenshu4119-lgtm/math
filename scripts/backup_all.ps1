@@ -195,10 +195,12 @@ function Publish-DriveBackup($Archives) {
             } | Select-Object -First 1
             if ($prior) {
                 $priorPath = Join-Path $folder $prior.Name
-                if (Test-Path -LiteralPath $priorPath -PathType Leaf) { $target = $priorPath }
+                if ((Test-Path -LiteralPath $priorPath -PathType Leaf) -and
+                    (Get-FileHash -LiteralPath $priorPath -Algorithm SHA256).Hash -eq $archive.Sha256) { $target = $priorPath }
             }
         }
-        if (!(Test-Path -LiteralPath $target -PathType Leaf)) {
+        if (!(Test-Path -LiteralPath $target -PathType Leaf) -or
+            (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash -ne $archive.Sha256) {
             $temporary = "$target.pending"
             Copy-Item -LiteralPath $archive.Path -Destination $temporary -Force
             if ((Get-FileHash -LiteralPath $temporary -Algorithm SHA256).Hash -ne $archive.Sha256) {
@@ -217,12 +219,13 @@ function Publish-DriveBackup($Archives) {
         ForEach-Object { Remove-Item -LiteralPath $_.FullName }
 }
 
-function Remove-BackupCache([string] $Directory, [string] $Keep, [string] $Pattern) {
+function Remove-BackupCache([string] $Directory, [string] $Keep, [string] $Pattern, [int] $MinimumAgeMinutes = 0) {
     $absolute = [IO.Path]::GetFullPath($Directory)
     $expected = [IO.Path]::GetFullPath($stateDir).TrimEnd('\') + '\'
     if (!$absolute.StartsWith($expected, [StringComparison]::OrdinalIgnoreCase)) { throw 'Unexpected cache root.' }
+    $cutoff = [DateTime]::UtcNow.AddMinutes(-$MinimumAgeMinutes)
     Get-ChildItem -LiteralPath $absolute -Directory | Where-Object {
-        $_.Name -ne $Keep -and $_.Name -match $Pattern -and
+        $_.Name -ne $Keep -and $_.Name -match $Pattern -and $_.CreationTimeUtc -lt $cutoff -and
         ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) -eq 0
     } | ForEach-Object { Remove-Item -LiteralPath $_.FullName -Recurse -Force }
 }
@@ -280,7 +283,8 @@ try {
 
     if ($Resume -and (!$pending -or $pending.RunId -notmatch "^$runIdPattern$")) { throw 'There is no pending run to resume.' }
     if ($pending -and $pending.RunId -match "^$runIdPattern$" -and
-        ($Resume -or ($Trigger -eq 'Scheduled' -and !$RefreshD1) -or ($pending.Fingerprint -eq $fingerprint -and $pending.D1Day -eq $day -and (!$RefreshD1 -or $pending.D1Refresh)))) {
+        ($Resume -or ($Trigger -eq 'Scheduled' -and !$RefreshD1 -and $pending.D1Day -eq $day -and
+            ($now - [DateTimeOffset]$pending.StartedAt).TotalMinutes -lt 30) -or ($pending.Fingerprint -eq $fingerprint -and $pending.D1Day -eq $day -and (!$RefreshD1 -or $pending.D1Refresh)))) {
         $run = $pending
     } else {
         $run = [pscustomobject]@{
@@ -299,7 +303,7 @@ try {
         try {
             $run.Archives = @(Get-RunArchives $run $runDir)
             Write-BackupJson $pendingPath $run
-            try { Remove-BackupCache (Join-Path $stateDir 'runs') $run.RunId "^$runIdPattern$" }
+            try { Remove-BackupCache (Join-Path $stateDir 'runs') $run.RunId "^$runIdPattern$" 60 }
             catch { Write-BackupStatus 'Older local staging directories could not be cleaned.' }
         } catch {
             $run.Errors += 'Archives'
@@ -358,7 +362,7 @@ try {
     Remove-Item -LiteralPath $pendingPath
     try {
         Remove-BackupCache (Join-Path $stateDir 'runs') '' "^$runIdPattern$"
-        Remove-BackupCache (Join-Path $stateDir 'd1') $day '^\d{4}-\d{2}-\d{2}$'
+        Remove-BackupCache (Join-Path $stateDir 'd1') $run.D1Day '^\d{4}-\d{2}-\d{2}$'
     } catch {
         Write-BackupStatus 'Backup verified. Local cache cleanup needs a retry.'
     }
