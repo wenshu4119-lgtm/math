@@ -88,8 +88,8 @@
 .student-today-card-main {
   position: relative;
   display: grid;
-  grid-template-columns: auto 1fr auto;
-  grid-template-areas: 'icon . step' 'title title title' 'metric metric metric' 'action action action';
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas: 'icon .' 'title title' 'metric metric' 'action action';
   justify-items: start;
   align-items: center;
   gap: 12px 10px;
@@ -102,9 +102,8 @@
   padding: 24px 22px 18px;
 }
 
-.student-today-card-main:hover { background: var(--tone-bg); }
 .student-today :is(.student-today-tool, .student-today-signout):focus-visible,
-.student-today-action:focus-visible::after,
+.student-today-action:focus-visible,
 .student-today-dialog button:focus-visible {
   outline: 2px solid var(--site-focus, #006b56);
   outline-offset: -3px;
@@ -121,28 +120,35 @@
   background: var(--tone-bg);
 }
 
-.student-today-step { grid-area: step; color: var(--site-muted, #6e6e73); font-weight: 650; letter-spacing: .06em; }
 .student-today-card-main h2 { grid-area: title; margin: 0; font-size: clamp(1.18rem, 2vw, 1.64rem); line-height: 1.2; font-weight: 700; }
 .student-today-metric { grid-area: metric; height: 1.35em; font-size: 1.6rem; font-weight: 750; line-height: 1.35; letter-spacing: -.035em; }
 .student-today-metric[data-pending] { align-self: center; width: 2.6em; height: .92em; border-radius: .24em; background: var(--tone-bg); }
 
 .student-today-action {
-  grid-area: action;
   display: inline-flex;
+  justify-content: center;
   min-height: 44px;
   align-items: center;
   gap: 6px;
   padding-inline: 11px 15px;
-  border: 0;
+  border: 1px solid var(--site-border, rgba(29, 29, 31, .07));
   border-radius: 13px;
-  background: var(--tone-bg);
+  background: var(--site-surface, #fff);
   color: inherit;
   font: inherit;
   font-weight: 650;
   cursor: pointer;
 }
 
-.student-today-action::after { position: absolute; inset: 0; content: ''; border-radius: var(--site-radius, 24px); }
+.student-today-card-actions { grid-area: action; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.student-today-card:not([data-art-task]) .student-today-action::after { position: absolute; inset: 0; content: ''; }
+.student-today-card:not([data-art-task]) .student-today-card-main:hover { background: var(--tone-bg); }
+.student-today-card[data-art-task] .student-today-card-actions { width: 100%; }
+.student-today-card[data-art-task] .student-today-action { flex: 1 1 max-content; white-space: nowrap; }
+.student-today-card[data-tone="red"][data-art-task] .student-today-action { flex: 0 1 auto; }
+.student-today-action[data-primary-action], .student-today-action:hover { background: var(--tone-bg); border-color: transparent; }
+.student-today-card[data-art-task][data-tone="green"] { --tone: #3e604f; --tone-bg: #dce9df; }
+.student-today-card[data-art-task][data-tone="yellow"] { --tone: #774811; --tone-bg: #f9e7c9; }
 .student-today-action svg { color: var(--tone); }
 .student-today-card-tools { display: flex; gap: 8px; padding: 0 22px 18px; }
 .student-today-card-tools[hidden] { display: none; }
@@ -208,12 +214,12 @@ body:has(#v2AppShell[data-student-today]) :is(.art100d-badge.is-red, .art-quiz-l
   color: var(--site-red, #b9382c); background: var(--site-red-bg, #fdf0ee);
 }
 
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   .student-today { width: min(100% - 28px, 560px); }
   .student-today-grid { grid-template-columns: 1fr; }
-  .student-today-card-main { grid-template-areas: 'icon title step' 'icon metric action'; min-height: 120px; gap: 3px 14px; padding: 13px 15px; }
-  .student-today-step { justify-self: end; }
-  .student-today-action { min-height: 36px; padding-inline: 6px 9px; }
+  .student-today-card-main { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: 'icon title metric' 'action action action'; min-height: 120px; gap: 12px 14px; padding: 13px 15px; }
+  .student-today-card-main .student-today-metric { justify-self: end; }
+  .student-today-action { padding-inline: 8px 11px; }
   .student-today-card-tools { justify-content: end; padding: 0 15px 10px; }
 }
 

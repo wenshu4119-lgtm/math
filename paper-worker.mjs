@@ -235,7 +235,7 @@ import { buildTeacherLesson, confirmTeacherLesson, loadTeacherRoster, loadTeache
   readTeacherLessonClosure, closeTeacherLessonLights } from './teacher-portal.mjs';
 import { accountRoleDenied, bindParentAccount, cookieSession, guardUnifiedApi, guardWorkspace,
   handleUnifiedAccountApi, unifiedMembershipRequired } from './src/unified-account-api.mjs';
-import { resolveManagedLegacyStudent } from './src/admin-student-profile.mjs';
+import { memberAccessCodeIsCurrent, resolveManagedLegacyStudent } from './src/admin-student-profile.mjs';
 import { getTeacherClassroomLights, getTeacherLessonOutcomes } from './teacher-classroom-store.mjs';
 import { getStudentBlindOverview, guardActiveBlindQuestions, runStudentBlindPractice } from './student-blind-practice.mjs';
 import { ART_FOUNDATION_SUBJECTS, findKnowledgeCards, listStudentFoundation, resolveKnowledgeNode } from './art-foundation.mjs';
@@ -979,6 +979,7 @@ async function resolveAccessIdentity(request, env, url) {
     const memberAuth = await verifyMemberCodeAccess(env.DB, supplied).catch(() => null);
     if (memberAuth?.role) {
       if (strictAccounts && await legacyStudentHasNamedAccount(env.DB, memberAuth.studentId)) return null;
+      if (!await memberAccessCodeIsCurrent(env.DB, memberAuth.studentId)) return null;
       return memberAuth;
     }
     const trialStudentId = await resolveGuestToken(env.DB, supplied).catch(() => null);

@@ -14,6 +14,7 @@
   });
   const button = (label, attributes, primary = false) =>
     `<button type="button" class="v2-btn v2-btn-sm${primary ? ' v2-btn-primary' : ''}" ${attributes}>${label}</button>`;
+  const icon = (name, size = 22) => window.MrxuIcons?.icon(name, size) || '';
 
   function eligible(state, session) {
     return session?.role === 'student' && Boolean(session.studentId) && !session.trial && !state?.scenePreview && (
@@ -113,7 +114,7 @@
     const dialog = document.createElement('dialog');
     const ui = { view, dialog, pane: 'calendar', stage: action === 'recite' ? 'recite' : 'test',
       allowRecite: action === 'recite', mode: 'type', group: '', aids: 'highlight',
-      selection: 0, data: null, drafts: new Map(), requestId: 0 };
+      selection: 0, data: null, drafts: new Map(), requestId: 0, studyIndex: 0, studyBack: false };
     const focusAction = opener?.dataset.art100dOpen;
     dialog.className = 'art100d-dialog art100d-knowledge-dialog no-print';
     dialog.setAttribute('aria-labelledby', 'art100d-dialog-title');
@@ -127,6 +128,7 @@
       else if (focusAction && views.get(view.host) === view) view.host.querySelector(`[data-art100d-open="${focusAction}"]`)?.focus();
     };
     dialog.onclick = event => handleClick(ui, event);
+    if (view.compact && action === 'recite') addStudySwipe(ui);
     document.body.append(dialog);
     view.dialog = dialog;
     dialog.showModal();
@@ -286,6 +288,73 @@
       ${recite && ui.aids === 'mask' ? button(draft.revealed ? '重新遮住' : '显示答案', 'data-reveal') : ''}</li>`;
   }
 
+  function studyFlags(ui, cards) {
+    const key = `art-100d:learned:${ui.view.owner}:${ui.data.scheduledDate}:${ui.selection}`;
+    if (ui.studyKey === key) return ui.studyLearned;
+    ui.studyKey = key;
+    let ids;
+    try { ids = JSON.parse(localStorage.getItem(key)); } catch { /* The drawer can track marks in memory. */ }
+    const saved = new Set(Array.isArray(ids) ? ids : []);
+    ui.studyLearned = new Set(cards.filter(({ item }) => saved.has(item.id)).map(({ item }) => item.id));
+    const firstUnlearned = cards.findIndex(({ item }) => !ui.studyLearned.has(item.id));
+    ui.studyIndex = Math.max(0, firstUnlearned);
+    return ui.studyLearned;
+  }
+
+  const studyCards = ui => (ui.data?.subjects || []).flatMap(group => group.items.map(item => ({ group, item })));
+
+  function studyMarkup(ui) {
+    const cards = studyCards(ui);
+    if (!cards.length) return '<p>今日暂无待学卡片。</p>';
+    const learned = studyFlags(ui, cards);
+    const { group, item } = cards[ui.studyIndex];
+    const studied = learned.has(item.id);
+    const last = ui.studyIndex === cards.length - 1;
+    const tags = [...new Set([item.chapter, item.volume].filter(Boolean))];
+    const front = item.frontContent ? { ...item, content: item.frontContent, images: item.frontImages, highlights: [] } : null;
+    return `<section class="art100d-study" aria-label="逐张学习">
+      <div class="art100d-study-meta"><strong role="status">${ui.studyIndex + 1} / ${cards.length} · ${escape(group.label)}</strong>
+        <span>已学 ${learned.size} / ${cards.length}</span></div>
+      <article class="art100d-study-face" data-card-face>
+        <h3 tabindex="-1">${ui.studyBack ? '背面 · 完整要点' : '正面 · 语境提示'}</h3>
+        <div class="art100d-content ${ui.studyBack ? 'is-highlighted' : ''}">${ui.studyBack ? contentMarkup(item, 'recite') :
+          front ? contentMarkup(front, 'test') : escape(item.chapter || group.label)}</div>
+        ${tags.length ? `<div class="art120d-knowledge-tags" aria-label="关联知识">${tags.map(tag => `<span class="art120d-knowledge-tag">${escape(tag)}</span>`).join('')}</div>` : ''}
+      </article>
+      <div class="art100d-study-nav" aria-label="卡片翻阅">
+        ${button(icon('chevron-left') + '上一张', `data-study-move="-1" ${ui.studyIndex ? '' : 'disabled'}`)}
+        ${button(ui.studyBack ? '翻回正面' : '翻到背面', 'data-study-flip')}
+        ${button('下一张' + icon('chevron-right'), `data-study-move="1" ${last ? 'disabled' : ''}`)}
+      </div>
+      <div class="art100d-study-footer">
+        ${learned.size === cards.length && ui.data.canGrade ? button('学完了，进入闭卷过关', 'data-study-test', true) :
+          button(studied ? '已学' : last ? '标记已学' : '已学，下一张', `data-study-mark ${studied ? 'disabled' : ''}`, true)}
+      </div></section>`;
+  }
+
+  function addStudySwipe(ui) {
+    let touch;
+    ui.dialog.addEventListener('touchstart', event => {
+      touch = event.touches.length === 1 && event.target.closest('[data-card-face]') ? event.touches[0] : null;
+    }, { passive: true });
+    ui.dialog.addEventListener('touchend', event => {
+      if (!touch) return;
+      const dx = event.changedTouches[0].clientX - touch.clientX;
+      const dy = event.changedTouches[0].clientY - touch.clientY;
+      touch = null;
+      if (Math.abs(dx) > 55 && Math.abs(dx) > 1.4 * Math.abs(dy)) moveStudyCard(ui, dx < 0 ? 1 : -1);
+    }, { passive: true });
+    ui.dialog.addEventListener('touchcancel', () => { touch = null; });
+  }
+
+  function moveStudyCard(ui, offset) {
+    const next = ui.studyIndex + offset;
+    if (ui.stage !== 'recite' || next < 0 || next >= studyCards(ui).length) return;
+    ui.studyIndex = next;
+    ui.studyBack = false;
+    renderDialog(ui, true);
+  }
+
   function renderDialog(ui, focus = false) {
     const calendar = ui.view.calendar;
     const slot = ui.pane === 'day' ? calendar.calendar.find(row => row.dayIndex === ui.selection) : calendar.current;
@@ -294,6 +363,16 @@
     const label = day ? `${labelDay(slot)}${slot?.date ? ` · ${slot.date}` : ''}${slot?.restDate ? ` · 本周休息日 ${slot.restDate}` : ' · 本周休息日 周一'}` : labelDay(slot);
     ui.dialog.querySelector('[data-art100d-caption]').textContent = label;
     const body = ui.dialog.querySelector('[data-art100d-body]');
+    if (ui.view.compact) ui.dialog.querySelector('h2').textContent = recite ? '先学卡片' : day ? '闭卷检测' : '错卡复盘';
+    if (recite && ui.view.compact) {
+      ui.dialog.querySelector('[data-art100d-caption]').textContent = `Day ${ui.selection}`;
+      body.innerHTML = ui.data ? studyMarkup(ui) : ui.pending
+        ? '<div class="student-task-skeleton" role="status" aria-label="读取知识卡"><span></span><span></span></div>'
+        : button('重新读取', 'data-retry-panel');
+      renderMath(body);
+      if (focus) body.querySelector('[data-card-face] h3')?.focus({ preventScroll: true });
+      return;
+    }
     const tabs = `<div class="art100d-actions" aria-label="过关任务导航">${button('过关日历', `data-open-calendar aria-pressed="${ui.pane === 'calendar'}"`)}
       ${recite ? '' : button('错题复盘', `data-open-review aria-pressed="${ui.pane === 'review'}"`)}</div>`;
     if (ui.pane === 'calendar') body.innerHTML = tabs + calendarMarkup(calendar);
@@ -338,6 +417,25 @@
     const target = event.target.closest('button');
     if (!target) return;
     if (target.hasAttribute('data-art100d-close')) return ui.dialog.close();
+    if (target.hasAttribute('data-study-test')) {
+      ui.dialog.querySelector('[data-art100d-body]').replaceChildren();
+      return void loadPanel(ui, 'day', 'test');
+    }
+    if (target.dataset.studyMove) return moveStudyCard(ui, Number(target.dataset.studyMove));
+    if (target.hasAttribute('data-study-flip')) {
+      ui.studyBack = !ui.studyBack;
+      return renderDialog(ui, true);
+    }
+    if (target.hasAttribute('data-study-mark')) {
+      const cards = studyCards(ui);
+      ui.studyLearned.add(cards[ui.studyIndex].item.id);
+      try { localStorage.setItem(ui.studyKey, JSON.stringify([...ui.studyLearned])); } catch { /* In-memory marks remain available. */ }
+      const unfinished = cards.findIndex(({ item }, index) => index > ui.studyIndex && !ui.studyLearned.has(item.id));
+      const next = unfinished >= 0 ? unfinished : cards.findIndex(({ item }) => !ui.studyLearned.has(item.id));
+      if (next >= 0) return moveStudyCard(ui, next - ui.studyIndex);
+      renderDialog(ui);
+      return ui.dialog.querySelector('[data-study-test]')?.focus({ preventScroll: true });
+    }
     if (target.hasAttribute('data-open-calendar')) {
       ++ui.requestId;
       ui.pane = 'calendar';

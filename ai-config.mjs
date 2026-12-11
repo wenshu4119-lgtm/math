@@ -431,7 +431,7 @@ export const TASK_ROUTES = Object.freeze({
     cacheable: false,
     cacheScope: 'private',
     cacheTtlSeconds: 0,
-    outputTokenLimit: 1300,
+    outputTokenLimit: 1800,
     timeoutMs: 22000,
     maxAttempts: 1,
     maxRequestCostUsd: 0.08

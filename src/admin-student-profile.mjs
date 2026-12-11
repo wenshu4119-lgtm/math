@@ -9,7 +9,7 @@ const PRIMARY = ['hist', 'phys'];
 const OPTIONS = ['geo', 'politics', 'chem', 'bio'];
 const SHORT_NAMES = { hist: '史', phys: '物', geo: '地', politics: '政', chem: '化', bio: '生' };
 const PROFILE_FIELDS = ['name', 'note', 'subject_keys', 'start_date', 'baseline_score', 'target_score',
-  'access_code', 'regenerate_access_code', 'expires_at'];
+  'access_code', 'regenerate_access_code', 'access_code_expires_at', 'expires_at'];
 const ART_GRANTS = `s.account_id IN (
     SELECT id FROM users WHERE student_id=?1 AND role='student'
     UNION SELECT account_id FROM rbac_accounts WHERE student_id=?1 AND role='student'
@@ -48,13 +48,24 @@ export async function resolveManagedLegacyStudent(db, code) {
       FROM student_admin_settings a JOIN student_profiles p USING(student_id)
       LEFT JOIN users u USING(student_id)
       WHERE a.access_code_hash=? AND p.access_role='student' AND u.id IS NULL
+        AND (a.access_code_expires_at IS NULL OR a.access_code_expires_at>?)
         AND COALESCE(u.status,'active')='active'
         AND NOT EXISTS (SELECT 1 FROM rbac_accounts r WHERE r.student_id=p.student_id AND r.role='student' AND r.active=0)`)
-      .bind(await studentAccessHash(code)).first();
+      .bind(await studentAccessHash(code), new Date().toISOString()).first();
     if (!row || (row.expire_at && Date.parse(row.expire_at) <= Date.now())) return null;
     return { role: 'student', studentId: row.student_id, displayName: row.display_alias, memberLevel: row.member_level };
   } catch (error) {
     if (/no such table.*student_admin_settings/.test(error.message)) return null;
+    throw error;
+  }
+}
+
+export async function memberAccessCodeIsCurrent(db, studentId) {
+  try {
+    const settings = await db.prepare('SELECT access_code_expires_at FROM student_admin_settings WHERE student_id=?').bind(studentId).first();
+    return !settings?.access_code_expires_at || settings.access_code_expires_at > new Date().toISOString();
+  } catch (error) {
+    if (/no such table.*student_admin_settings/.test(error.message)) return true;
     throw error;
   }
 }
@@ -64,7 +75,7 @@ async function profileRow(db, id) {
   const { results } = await db.prepare(`SELECT p.student_id,p.display_alias,p.stage,p.sprint_sub_type,p.baseline_score,
       p.target_score_tier,p.required_culture_target,p.member_level,p.expire_at,
       u.id AS account_id,u.display_name,u.grade_band,u.user_scene,u.subject_keys_json,
-      a.note,a.start_date,a.access_code_hash,a.art_subjects_json,
+      a.note,a.start_date,a.access_code_hash,a.access_code_expires_at,a.art_subjects_json,
       x.start_date AS original_start,x.baseline_total_score,x.target_total_score,x.selected_subjects_json,
       (SELECT start_date FROM art_120d_enrollments WHERE student_id=p.student_id) AS start_120d,
       (SELECT start_date FROM art_100d_enrollments WHERE student_id=p.student_id) AS start_100d,
@@ -79,7 +90,7 @@ async function profileRow(db, id) {
     WHERE (p.student_id=?1 OR u.id=?1 OR EXISTS (SELECT 1 FROM rbac_accounts r
       WHERE r.account_id=?1 AND r.student_id=p.student_id AND r.role='student'))
       AND p.access_role='student' AND (u.role IS NULL OR u.role='student')
-      AND NOT EXISTS (SELECT 1 FROM rbac_accounts r WHERE r.student_id=p.student_id AND r.role='admin')
+      AND NOT EXISTS (SELECT 1 FROM rbac_accounts r WHERE r.student_id=p.student_id AND r.role<>'student')
     LIMIT 2`).bind(id).all();
   if (results.length > 1) fail(409, 'student_id_conflict', '学员编号存在冲突，请刷新后重试。');
   const [row] = results;
@@ -136,6 +147,7 @@ async function view(db, row, issuedCode) {
     target_score: row.target_total_score ?? row.target_score_tier ?? null,
     access_code: issuedCode ?? (row.access_code_hash ? null : row.original_access_code),
     has_access_code: Boolean(row.access_code_hash || row.original_access_code),
+    access_code_expires_at: expiresOn(row.access_code_expires_at),
     art_full_card: Boolean(card?.count || legacyCard), expires_at: expiresOn(card?.expires_at || (legacyCard && row.expire_at)),
     checkin_days: checkins.days, cycle
   };
@@ -201,6 +213,9 @@ export async function updateAdminStudentProfile(db, id, input) {
   const baseline = has('baseline_score') ? validScore(input.baseline_score, maximum, 0) : null;
   const target = has('target_score') ? validScore(input.target_score, maximum, 0.5) : null;
   const expiry = has('expires_at') ? `${validDate(input.expires_at, '全包卡有效期')}T15:59:59.999Z` : null;
+  const accessExpiryChanged = has('access_code_expires_at');
+  const accessExpiry = accessExpiryChanged && input.access_code_expires_at !== null
+    ? `${validDate(input.access_code_expires_at, '访问码有效期')}T15:59:59.999Z` : null;
   const legacyCard = art && row.member_level === 'camp_member';
   if (expiry && !(await fullCard(db, sid)).count && !legacyCard) {
     fail(409, 'art_full_card_required', '该学员尚未开通艺考全包卡。');
@@ -216,7 +231,7 @@ export async function updateAdminStudentProfile(db, id, input) {
   if (code && !row.account_id && await db.prepare('SELECT 1 FROM member_activation_codes WHERE code=?').bind(code).first()) {
     fail(409, 'access_code_taken', '该访问码已被使用，请换一个。');
   }
-  if ([name, note, subjectJson, startDate, baseline, target, expiry, code].every(value => value === null)) {
+  if (!accessExpiryChanged && [name, note, subjectJson, startDate, baseline, target, expiry, code].every(value => value === null)) {
     return { ok: true, student: await view(db, row) };
   }
 
@@ -227,11 +242,12 @@ export async function updateAdminStudentProfile(db, id, input) {
     WHERE student_id=?1 AND access_role='student'`)
     .bind(sid, name, baseline, target, art ? target : null, legacyCard ? expiry : null,
       subjects ? (subjects.includes('phys') ? '物理类' : '历史类') : null),
-  db.prepare(`INSERT INTO student_admin_settings(student_id,note,start_date,access_code_hash,art_subjects_json)
-    SELECT ?1,?2,?3,?4,?5 WHERE EXISTS(SELECT 1 FROM student_profiles WHERE student_id=?1 AND access_role='student')
+  db.prepare(`INSERT INTO student_admin_settings(student_id,note,start_date,access_code_hash,art_subjects_json,access_code_expires_at)
+    SELECT ?1,?2,?3,?4,?5,?6 WHERE EXISTS(SELECT 1 FROM student_profiles WHERE student_id=?1 AND access_role='student')
     ON CONFLICT(student_id) DO UPDATE SET note=COALESCE(excluded.note,note),start_date=COALESCE(excluded.start_date,start_date),
-      access_code_hash=COALESCE(excluded.access_code_hash,access_code_hash),art_subjects_json=COALESCE(excluded.art_subjects_json,art_subjects_json)`)
-    .bind(sid, note, startDate, code ? await studentAccessHash(code) : null, subjectJson)];
+      access_code_hash=COALESCE(excluded.access_code_hash,access_code_hash),art_subjects_json=COALESCE(excluded.art_subjects_json,art_subjects_json),
+      access_code_expires_at=CASE WHEN ?7 THEN excluded.access_code_expires_at ELSE access_code_expires_at END`)
+    .bind(sid, note, startDate, code ? await studentAccessHash(code) : null, subjectJson, accessExpiry, accessExpiryChanged ? 1 : 0)];
   if (name) statements.push(
     db.prepare("UPDATE users SET display_name=?,updated_at=datetime('now') WHERE student_id=? AND role='student'").bind(name, sid),
     db.prepare("UPDATE rbac_accounts SET display_name=?,updated_at=datetime('now') WHERE student_id=? AND role='student'").bind(name, sid));
@@ -267,6 +283,8 @@ export async function updateAdminStudentProfile(db, id, input) {
     .bind(sid, subjectJson, expiry));
   if (code) statements.push(db.prepare(`UPDATE member_activation_codes SET status='revoked'
     WHERE redeemed_by_student_id=? AND status='redeemed'`).bind(sid));
+  if (row.account_id && (code || accessExpiry)) statements.push(db.prepare(`DELETE FROM account_sessions
+    WHERE account_id=? AND managed_student_code=1`).bind(row.account_id));
 
   try {
     const [profile] = await db.batch(statements);

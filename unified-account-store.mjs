@@ -188,10 +188,11 @@ async function newSession(db, id, time, expectedPasswordHash, managedHash) {
   const token = randomHex(32);
   const expires = new Date(Date.parse(time) + SESSION_AGE_SECONDS * 1000).toISOString();
   const digest = await hash(`account-session:${token}`);
-  const statement = managedHash ? db.prepare(`INSERT INTO account_sessions(token_hash,account_id,expires_at)
-    SELECT ?,u.id,? FROM users u JOIN student_admin_settings a USING(student_id)
-    WHERE u.id=? AND u.status='active' AND u.role='student' AND a.access_code_hash=?`)
-    .bind(digest, expires, id, managedHash) : expectedPasswordHash
+  const statement = managedHash ? db.prepare(`INSERT INTO account_sessions(token_hash,account_id,expires_at,managed_student_code)
+    SELECT ?,u.id,MIN(?,COALESCE(a.access_code_expires_at,?)),1 FROM users u JOIN student_admin_settings a USING(student_id)
+    WHERE u.id=? AND u.status='active' AND u.role='student' AND a.access_code_hash=?
+      AND (a.access_code_expires_at IS NULL OR a.access_code_expires_at>?)`)
+    .bind(digest, expires, expires, id, managedHash, time) : expectedPasswordHash
     ? db.prepare(`INSERT INTO account_sessions(token_hash,account_id,expires_at)
       SELECT ?,id,? FROM users WHERE id=? AND status='active' AND password_hash=?`).bind(digest, expires, id, expectedPasswordHash)
     : db.prepare('INSERT INTO account_sessions(token_hash,account_id,expires_at) VALUES(?,?,?)').bind(digest, id, expires);

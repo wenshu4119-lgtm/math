@@ -24,7 +24,7 @@ function fixtures(t) {
     '20261210_art_100d_universal', '20261210_art_120d_foundation', '20261210_art_closed_quiz',
     '20261210_art_recitation_review', '20261210_art_parent_reports', '20261210_art_weekly_exams',
     '20261227_art_gaokao_weekly', '20261210_art_mock_papers', '20261228_family_binding_rotation',
-    '20261230_admin_student_settings'
+    '20261230_admin_student_settings', '20261231_admin_student_access_expiry'
   ]) sqlite.exec(load(`migrations/${migration}.sql`));
 
   function insert(table, row) {
@@ -47,7 +47,10 @@ function fixtures(t) {
   insert('art_mock_assignments', { assignment_id: 'shared-assignment', paper_id: 'paper', scheduled_date: date,
     mode: 'either', purpose: 'stage', created_by: adminId, paper_json: '{}',
     student_ids_json: JSON.stringify([studentId, otherStudent]), created_at: date });
-  // After deletion the shared assignment and this independent assignment have the same logical roster.
+  // Removing one member gives all three preserved assignments the same logical roster.
+  insert('art_mock_assignments', { assignment_id: 'second-shared-assignment', paper_id: 'paper', scheduled_date: date,
+    mode: 'either', purpose: 'stage', created_by: adminId, paper_json: '{}',
+    student_ids_json: JSON.stringify([otherStudent, studentId]), created_at: date });
   insert('art_mock_assignments', { assignment_id: 'other-assignment', paper_id: 'paper', scheduled_date: date,
     mode: 'either', purpose: 'stage', created_by: adminId, paper_json: '{}',
     student_ids_json: JSON.stringify([otherStudent]), created_at: date });
@@ -80,6 +83,10 @@ function fixtures(t) {
         ...(course === '120d' ? { review_open_on: date, submission_hash: 'a'.repeat(64) } : {}) });
     }
     insert('art_100d_review_items', { student_id: student, day_index: 101, subject_key: 'cn', item_id: 'card', sequence: 1 });
+    insert('art_100d_review_progress', { student_id: student, day_index: 101, subject_key: 'cn', total: 1,
+      wrong_ids: '["card"]', light: 'red', graded_on: date, last_attempt_on: date });
+    insert('art_100d_review_attempts', { student_id: student, attempt_id: 'review-' + student, course: '100d-review',
+      day_index: 101, subject_key: 'cn', mode: 'initial', item_ids_json: '["card"]', progress_version: 0, state: 'abandoned' });
     insert('art_quiz_attempts', { student_id: student, attempt_id: 'quiz-' + student, course: '100d', day_index: 1,
       subject_key: 'cn', mode: 'initial', item_ids_json: '["card"]', progress_version: 0 });
     insert('art_student_profiles', { student_id: student, profile_id: student, display_name: displayName,
@@ -111,6 +118,7 @@ function fixtures(t) {
     .run(accountId, accountId, accountId, date, date);
   sqlite.prepare("INSERT INTO activation_codes(code_id,code_hash,code_suffix,plan_id,duration_days,created_by,created_at,expires_at,status,used_by_parent_id,used_by_student_id) SELECT ?,?,? ,plan_id,30,?,?,?,'used',?,? FROM membership_plans LIMIT 1")
     .run('shared-activation', 'shared-code', 'suffix', adminId, date, date, parentId, accountId);
+  sqlite.prepare('UPDATE art_weekly_exams SET based_on_exam_id=? WHERE exam_id=?').run('weekly-' + studentId, 'weekly-' + otherStudent);
 
   const db = {
     beforeBatch: null,
@@ -137,6 +145,14 @@ function fixtures(t) {
   return { sqlite, db };
 }
 
+function reassignLegacyAccount(sqlite, from, to) {
+  sqlite.exec('BEGIN; PRAGMA defer_foreign_keys=ON;');
+  for (const table of ['rbac_accounts', 'student_registration_credentials', 'student_login_sessions', 'user_subscriptions']) {
+    sqlite.prepare(`UPDATE ${table} SET account_id=? WHERE account_id=?`).run(to, from);
+  }
+  sqlite.exec('COMMIT');
+}
+
 test('DELETE requires an exact confirmation and protects the administrator', async t => {
   const { sqlite, db } = fixtures(t);
   const denied = await deleteAdminStudent(db, studentId, { confirm_name: name }, { actor: { role: 'student' } });
@@ -158,6 +174,7 @@ test('DELETE removes all owned rows and keeps other learners, their grades, and 
     'account_sessions:account_id', 'student_login_sessions:account_id', 'student_registration_credentials:account_id',
     'art_parent_access_sessions:student_account_id', 'parent_student_links:student_id', 'art_parent_report_snapshots:student_id',
     'art_100d_enrollments:student_id', 'art_100d_progress:student_id', 'art_100d_review_items:student_id',
+    'art_100d_review_progress:student_id', 'art_100d_review_attempts:student_id',
     'art_120d_enrollments:student_id', 'art_120d_progress:student_id', 'art_quiz_attempts:student_id',
     'art_student_profiles:student_id', 'art_daily_tasks:profile_id', 'art_weekly_exams:student_id',
     'art_weekly_exam_items:student_id', 'art_gaokao_weekly_attempts:student_id', 'art_gaokao_weekly_wrongs:student_id',
@@ -170,9 +187,10 @@ test('DELETE removes all owned rows and keeps other learners, their grades, and 
     assert.equal(stmt.get(otherStudent, otherAccount).n, table === 'art_parent_report_snapshots' ? 2 : 1, table);
   }
   assert.ok(!sqlite.prepare('SELECT 1 FROM user_subscriptions WHERE account_id=?').get(accountId));
-  for (const table of ['users', 'parent_student_links', 'family_retired_bind_codes']) {
+  for (const table of ['users', 'parent_student_links']) {
     assert.ok(!sqlite.prepare(`SELECT 1 FROM ${table} WHERE bind_code=?`).get(bindCode), table);
   }
+  assert.ok(sqlite.prepare('SELECT 1 FROM family_retired_bind_codes WHERE bind_code=?').get(bindCode));
   for (const table of ['question_bank', 'knowledge_base', 'art_100d_items', 'art_120d_questions', 'art_mock_papers']) {
     assert.equal(sqlite.prepare(`SELECT count(*) n FROM ${table}`).get().n, 1, table);
   }
@@ -181,10 +199,49 @@ test('DELETE removes all owned rows and keeps other learners, their grades, and 
   assert.deepEqual(JSON.parse(handout.student_ids_json), [otherStudent]);
   assert.deepEqual(JSON.parse(handout.handout_payload_json).units[0].stuckStudents.map(s => s.studentId), [otherStudent]);
   const rosters = sqlite.prepare('SELECT student_ids_json FROM art_mock_assignments').all();
-  assert.deepEqual(rosters.map(row => JSON.parse(row.student_ids_json)), [[otherStudent], [otherStudent]]);
+  assert.deepEqual(rosters.map(row => JSON.parse(row.student_ids_json)), [[otherStudent], [otherStudent], [otherStudent]]);
   const activation = sqlite.prepare("SELECT used_by_parent_id,used_by_student_id FROM activation_codes WHERE code_id='shared-activation'").get();
   assert.equal(activation.used_by_parent_id, parentId);
   assert.equal(activation.used_by_student_id, null);
+  assert.equal(sqlite.prepare('SELECT based_on_exam_id FROM art_weekly_exams WHERE student_id=?').get(otherStudent).based_on_exam_id, null);
+});
+
+test('DELETE accepts a distinct legacy ID and clears both sets of account references', async t => {
+  const { sqlite, db } = fixtures(t);
+  const legacyId = 'acct_legacy_delete';
+  reassignLegacyAccount(sqlite, accountId, legacyId);
+  const response = await deleteAdminStudent(db, legacyId, { confirm_name: name }, { actor });
+  assert.equal(response.status, 200);
+  assert.equal(response.body.student_id, studentId);
+  for (const table of ['rbac_accounts', 'student_registration_credentials', 'student_login_sessions', 'user_subscriptions']) {
+    assert.equal(sqlite.prepare(`SELECT count(*) n FROM ${table} WHERE account_id=?`).get(legacyId).n, 0, table);
+  }
+  assert.ok(!sqlite.prepare('SELECT 1 FROM account_sessions WHERE account_id=?').get(accountId));
+  assert.ok(sqlite.prepare('SELECT 1 FROM users WHERE id=?').get(parentId));
+  assert.deepEqual(sqlite.prepare('PRAGMA foreign_key_check').all(), []);
+});
+
+test('DELETE leaves progress intact when the legacy identity changes during the request', async t => {
+  const { sqlite, db } = fixtures(t);
+  const legacyId = 'acct_reassigned_delete';
+  db.beforeBatch = () => reassignLegacyAccount(sqlite, accountId, legacyId);
+  const response = await deleteAdminStudent(db, studentId, { confirm_name: name }, { actor });
+  assert.equal(response.status, 409);
+  assert.ok(sqlite.prepare('SELECT 1 FROM art_120d_progress WHERE student_id=?').get(studentId));
+  assert.ok(sqlite.prepare('SELECT 1 FROM art_parent_access_sessions WHERE student_account_id=?').get(accountId));
+  assert.ok(sqlite.prepare('SELECT 1 FROM rbac_accounts WHERE account_id=?').get(legacyId));
+});
+
+test('DELETE protects student-profile rows which are linked to a legacy staff identity', async t => {
+  const { sqlite, db } = fixtures(t);
+  // Simulate malformed data from a historical database before the role constraint.
+  sqlite.exec('PRAGMA ignore_check_constraints=ON');
+  sqlite.prepare("UPDATE rbac_accounts SET role='admin' WHERE account_id=?").run(accountId);
+  sqlite.exec('PRAGMA ignore_check_constraints=OFF');
+  const response = await deleteAdminStudent(db, studentId, { confirm_name: name }, { actor });
+  assert.equal(response.status, 403);
+  assert.ok(sqlite.prepare('SELECT 1 FROM student_profiles WHERE student_id=?').get(studentId));
+  assert.ok(sqlite.prepare('SELECT 1 FROM art_100d_progress WHERE student_id=?').get(studentId));
 });
 
 test('DELETE rolls back all earlier removals if a later child fails', async t => {

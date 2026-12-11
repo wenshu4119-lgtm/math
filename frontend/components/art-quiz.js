@@ -160,11 +160,12 @@
   async function start(state, mode) {
     if (state.busy) return;
     const wasResult = Boolean(state.result);
+    const clearResult = wasResult && state.config.clearResultDuringStart;
     const previousAttempt = state.result?.attemptId || null;
     state.busy = true;
     state.mode = mode;
     exitButton(state);
-    if (!wasResult) targetBody(state).innerHTML = skeleton;
+    if (!wasResult || clearResult) targetBody(state).innerHTML = skeleton;
     status(state);
     try {
       const params = query(state);
@@ -190,6 +191,7 @@
         status(state, error.message || '打开答卷失败，请重试。', true);
         if (!wasResult) targetBody(state).innerHTML = `<div class="art-quiz-actions">
           ${button('重新打开答卷', 'restart', { primary: true })}${button('查看过关结果', 'view-result')}</div>`;
+        else if (clearResult) renderResult(state);
       }
     } finally {
       state.busy = false;

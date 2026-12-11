@@ -162,6 +162,9 @@ test('keeps answers in recitation and enforces date, ownership, grading threshol
   assert.equal(study.subjects[0].items[0].content, '{{blank}} {{image:1}}');
   assert.equal(study.subjects[0].items[0].blankCount, 1);
   assert.deepEqual(study.subjects[0].items[0].images, [imageUrl.replace('art.mrxu.uk', 'mrxu.uk')]);
+  assert.equal(recite.subjects[0].items[0].frontContent, study.subjects[0].items[0].content);
+  assert.deepEqual(recite.subjects[0].items[0].frontImages, study.subjects[0].items[0].images);
+  assert.ok(!Object.hasOwn(study.subjects[0].items[0], 'frontContent'));
   assert.ok(!JSON.stringify(study).includes('标准答案'));
   const tokens = Object.fromEntries(study.subjects.map(subject => [subject.key, subject.worksheetToken]));
   assert.match(tokens.cn, /^[0-9a-f]{64}$/);

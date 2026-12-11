@@ -9,11 +9,11 @@
   const button = (label, action, primary = false) => mock.button(label, `data-cycle-action="${action}"`, primary);
   const calendarRoutes = {
     recitation: { prefix: '/api/v1/art-100d/', review: 'review?stage=test', day: value => `day?day=${value}&stage=test` },
-    practice: { prefix: '/api/v1/art-120d/', review: 'review', day: value => `day?day=${value}` }
+    practice: { prefix: '/api/v1/art-120d/', review: 'review?summary=1', day: value => `day?day=${value}` }
   };
 
   function reviewSize(packet) {
-    return packet?.groups?.reduce((count, group) => count + group.items.length, 0);
+    return packet?.count ?? packet?.groups?.reduce((count, group) => count + group.items.length, 0);
   }
 
   function progress(calendar, packet, error) {
@@ -47,14 +47,11 @@
       tools.innerHTML = markup;
       tools.hidden = !markup;
     };
-    updateTools('recitation', view.recitationCalendar?.current?.dayIndex ? toolButton('read', '背诵', 'book-open') : '');
     updateTools('practice', view.practiceCalendar?.current?.week && !view.practiceCalendar.current.finished ? toolButton('weekly', '周考', 'trophy') : '');
     const phase = view.cycle?.phase;
     const secondRound = phase === 'round2' || phase === 'complete';
-    const showTrainingReview = reviews[0] > 0 && !reviews[1];
-    updateTools('review', toolButton(showTrainingReview ? 'practice-review' : 'recitation-review',
-      showTrainingReview ? '错题' : '错卡', showTrainingReview ? 'pencil' : 'book-open') +
-      (phase ? toolButton('exam', secondRound ? '真题' : '摸底', 'shield-check') : ''));
+    updateTools('review', (view.recitationCalendar ? toolButton('recitation-review', '错卡', 'book-open') : '') +
+      (phase ? toolButton('exam', secondRound ? '模考' : '摸底', 'shield-check') : ''));
   }
 
   function warmCourse(view, key, calendar) {
@@ -117,11 +114,10 @@
       case 'recitation': return openCourse(view, 'recitation', 'test', opener);
       case 'read': return openCourse(view, 'recitation', 'recite', opener);
       case 'practice': return openCourse(view, 'practice', 'day', opener);
+      case 'study': return openCourse(view, 'practice', 'learn', opener);
       case 'recitation-review': return openCourse(view, 'recitation', 'review', opener);
-      case 'practice-review': return openCourse(view, 'practice', 'review', opener);
       case 'review':
-        return reviewSize(view.recitationReview) && !reviewSize(view.practiceReview)
-          ? openCourse(view, 'recitation', 'review', opener) : openCourse(view, 'practice', 'review', opener);
+      case 'practice-review': return openCourse(view, 'practice', 'review', opener);
       case 'weekly': {
         const week = view.practiceCalendar?.current?.week;
         if (components.ArtGaokaoWeekly && week) return components.ArtGaokaoWeekly.open(opener, week, undefined, { prefetched: true });

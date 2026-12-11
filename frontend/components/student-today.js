@@ -115,13 +115,22 @@
     ['review', '错题复盘', 'rotate-ccw', 'red', '待消']
   ];
 
-  function card([key, title, glyph, color, metric], index) {
-    return `<article class="student-today-card" data-tone="${color}" aria-labelledby="student-${key}-title">
+  const artActions = {
+    recitation: [['read', '先学卡片', 'book-open'], ['recitation', '闭卷检测', 'play']],
+    practice: [['study', '先学讲义', 'book-open'], ['practice', '闭卷训练', 'play']],
+    review: [['review', '错题复盘', 'rotate-ccw']]
+  };
+
+  function card([key, title, glyph, color, metric], art) {
+    const actions = art ? artActions[key] : [[key, '开始', 'play']];
+    return `<article class="student-today-card" data-tone="${color}" ${art ? 'data-art-task' : ''} aria-labelledby="student-${key}-title">
       <div class="student-today-card-main">
-        <span class="student-today-card-icon">${icon(glyph, 32)}</span><span class="student-today-step" aria-hidden="true">${index + 1}</span>
+        <span class="student-today-card-icon">${icon(glyph, 32)}</span>
         <h2 id="student-${key}-title">${title}</h2><span class="student-today-metric" id="student-${key}-metric" data-today-metric="${key}" data-pending title="${metric}"></span>
-        <button type="button" class="student-today-action" data-today-step="${key}" aria-labelledby="student-${key}-title student-${key}-action"
-          aria-describedby="student-${key}-metric" aria-haspopup="dialog">${icon('play', 24)}<span id="student-${key}-action">开始</span></button>
+        <div class="student-today-card-actions">${actions.map(([action, label, symbol], index) => `
+          <button type="button" class="student-today-action" ${index === 0 ? 'data-primary-action' : ''} data-today-step="${action}"
+            ${art ? '' : `aria-labelledby="student-${key}-title student-${key}-action"`}
+            aria-describedby="student-${key}-metric" aria-haspopup="dialog">${icon(symbol, 22)}<span id="student-${key}-action${index || ''}">${label}</span></button>`).join('')}</div>
       </div><div class="student-today-card-tools" data-today-tools="${key}" hidden></div>
     </article>`;
   }
@@ -200,7 +209,7 @@
           <li data-tone="${color}"><i aria-hidden="true"></i><span>${text}</span><strong data-light-count="${color}">—</strong></li>`).join('')}</ul>
         <div class="student-today-head"><h1 id="v2WorkspaceTitle" tabindex="-1">今日任务</h1>
           <button type="button" class="student-today-signout" data-today-signout aria-label="退出登录" title="退出登录">${icon('log-out', 24)}</button></div>
-        <div class="student-today-grid">${cards.map(card).join('')}</div></section>`;
+        <div class="student-today-grid">${cards.map(entry => card(entry, Boolean(art))).join('')}</div></section>`;
       home = { root, key, state, art };
       root.querySelector('[data-student-today]').onclick = event => {
         const control = event.target.closest('button');

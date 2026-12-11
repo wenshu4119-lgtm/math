@@ -10,7 +10,8 @@ import { resolveWranglerBin } from './lib/wrangler-bin.mjs';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const output = join(root, 'parsed_output');
 const database = 'mingshi-planning-db';
-const bucket = 'mingshi-exam-public-images';
+const stemBucket = 'mingshi-exam-public-images';
+const solutionBucket = 'mingshi-art-quiz-private';
 const account = 'e790168a5525cfa3180de7a2aea228ab';
 const subjects = ['cn', 'math', 'en', 'physics', 'chemistry', 'biology', 'hist', 'politics'];
 const dayCount = 120;
@@ -21,8 +22,11 @@ const columns = [
 const jsonColumns = new Set(['options', 'images', 'solution_images', 'source']);
 const imagePattern = /^art-120d\/([a-f0-9]{64}\.webp)$/;
 const sha256 = value => createHash('sha256').update(value).digest('hex');
-const apiUrl = new URL(`https://api.cloudflare.com/client/v4/accounts/${account}/r2/buckets/${bucket}/objects`);
 const run = promisify(execFile);
+
+function r2Url(bucket) {
+  return `https://api.cloudflare.com/client/v4/accounts/${account}/r2/buckets/${bucket}/objects`;
+}
 
 function check(condition, message) {
   if (!condition) throw new Error(message);
@@ -45,7 +49,7 @@ function sqlValue(question, column) {
   return "'" + value.replaceAll("'", "''") + "'";
 }
 
-function prepare() {
+function prepare({ writeOutputs = true } = {}) {
   const source = readJson('art_120d_questions.json');
   const questions = Array.isArray(source) ? source : source.questions;
   const rows = new Map(subjects.map(subject => [subject, []]));
@@ -69,15 +73,21 @@ function prepare() {
         new Set(keys).size === keys.length, `Choice answer is not an option in ${id}`);
     }
     check(Array.isArray(question.images) && Array.isArray(question.solution_images), `Invalid image arrays in ${id}`);
-    for (const image of [...question.images, ...question.solution_images]) {
-      const filename = imagePattern.exec(image?.key)?.[1];
-      check(filename, `Invalid R2 image key in ${id}`);
-      if (images.has(image.key)) continue;
-      const file = join('art_120d_images', filename);
-      const bytes = readFileSync(join(output, file));
-      check(bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP' &&
-        filename === sha256(bytes) + '.webp', `Invalid WebP checksum: ${filename}`);
-      images.set(image.key, { key: image.key, file, size: bytes.length });
+    for (const [role, pictures] of [['stem', question.images], ['solution', question.solution_images]]) {
+      for (const image of pictures) {
+        const filename = imagePattern.exec(image?.key)?.[1];
+        check(filename, `Invalid R2 image key in ${id}`);
+        const existing = images.get(image.key);
+        if (existing) {
+          check(existing.role === role, `R2 image reused in both stem and solution: ${filename}`);
+          continue;
+        }
+        const file = join('art_120d_images', filename);
+        const bytes = readFileSync(join(output, file));
+        check(bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP' &&
+          filename === sha256(bytes) + '.webp', `Invalid WebP checksum: ${filename}`);
+        images.set(image.key, { key: image.key, role, file, size: bytes.length });
+      }
     }
     ids.add(id);
     grading[mode] += 1;
@@ -109,13 +119,16 @@ function prepare() {
     return insert;
   }).join('\n') + '\n';
   const manifest = {
-    database, bucket, questionCount: questions.length, subjectDayCount: clearedDays.length, schedule, grading,
+    database, buckets: { stem: stemBucket, solution: solutionBucket },
+    questionCount: questions.length, subjectDayCount: clearedDays.length, schedule, grading,
     sqlSha256: sha256(sql), days: clearedDays, images: [...images.values()].sort((a, b) => a.key.localeCompare(b.key))
   };
-  writeFileSync(join(output, 'art_120d_import.sql'), sql);
-  writeJson('art_120d_release_manifest.json', manifest);
-  console.table(schedule);
-  console.log(`${questions.length} questions, ${images.size} WebP objects, ${Buffer.byteLength(sql)} SQL bytes`);
+  if (writeOutputs) {
+    writeFileSync(join(output, 'art_120d_import.sql'), sql);
+    writeJson('art_120d_release_manifest.json', manifest);
+    console.table(schedule);
+    console.log(`${questions.length} questions, ${images.size} WebP objects, ${Buffer.byteLength(sql)} SQL bytes`);
+  }
   return manifest;
 }
 
@@ -184,27 +197,34 @@ async function verifyD1() {
   console.log(`Verified ${manifest.questionCount} question IDs across ${groups.length} D1 cells, plus complete contents of ${sampleRows.length} sample rows.`);
 }
 
-async function listObjects(auth) {
+async function listObjects(auth, bucket) {
   const objects = new Map();
-  const url = new URL(apiUrl);
+  const url = new URL(r2Url(bucket));
   url.searchParams.set('prefix', 'art-120d/');
+  url.searchParams.set('per_page', '1000');
   do {
     const response = await fetch(url, { headers: { Authorization: auth }, signal: AbortSignal.timeout(45_000) });
     const data = await response.json();
     check(response.ok && data.success && Array.isArray(data.result), `Cannot list R2 objects: HTTP ${response.status}`);
     for (const object of data.result) objects.set(object.key, object.size);
     const cursor = data.result_info?.cursor;
-    if (!cursor) return objects;
+    if (!cursor) {
+      check(data.result_info?.is_truncated !== true, 'R2 omitted its continuation cursor');
+      return objects;
+    }
     check(cursor !== url.searchParams.get('cursor'), 'R2 returned the same pagination cursor');
     url.searchParams.set('cursor', cursor);
   } while (true);
 }
 
-async function upload(manifest, auth) {
-  const existing = await listObjects(auth);
-  const queue = manifest.images.filter(image => existing.get(image.key) !== image.size);
+async function uploadBucket(images, auth, bucket, existing) {
+  const queue = images.filter(image => {
+    if (!existing.has(image.key)) return true;
+    check(existing.get(image.key) === image.size, `Unexpected byte size for existing object ${image.key}`);
+    return false;
+  });
   let next = 0;
-  let saved = manifest.images.length - queue.length;
+  let saved = images.length - queue.length;
   let pausedUntil = 0;
   const failures = [];
 
@@ -214,9 +234,10 @@ async function upload(manifest, auth) {
       const pause = pausedUntil - Date.now();
       if (pause > 0) await delay(pause);
       try {
-        const response = await fetch(apiUrl + '/' + image.key, {
+        const response = await fetch(`${r2Url(bucket)}/${image.key}`, {
           method: 'PUT', body, signal: AbortSignal.timeout(45_000),
-          headers: { Authorization: auth, 'Content-Type': 'image/webp' }
+          headers: { Authorization: auth, 'Content-Type': 'image/webp',
+            'Cache-Control': bucket === solutionBucket ? 'private, no-store' : 'public, max-age=31536000, immutable' }
         });
         if (response.ok) {
           await response.body?.cancel();
@@ -242,7 +263,7 @@ async function upload(manifest, auth) {
       const image = queue[next++];
       const error = await send(image);
       if (error) failures.push({ key: image.key, error });
-      else if (++saved % 100 === 0) console.log(`R2 ${saved}/${manifest.images.length}`);
+      else if (++saved % 100 === 0) console.log(`${bucket}: ${saved}/${images.length}`);
     }
   }
 
@@ -253,12 +274,34 @@ async function upload(manifest, auth) {
     saved += 1;
     await Promise.all(Array.from({ length: 8 }, drain));
   }
-  const final = await listObjects(auth);
-  const missing = manifest.images.filter(image => final.get(image.key) !== image.size).map(image => image.key);
-  const verified = manifest.images.length - missing.length;
-  writeJson('art_120d_r2_receipt.json', { bucket, verified, expected: manifest.images.length, missing, failures });
-  check(missing.length === 0, `R2 verification failed: ${verified}/${manifest.images.length} objects`);
-  console.log(`Verified ${verified} R2 WebP objects by content-addressed key and byte size.`);
+  const final = await listObjects(auth, bucket);
+  return { objects: final, failures };
+}
+
+async function verifyR2(manifest, auth, write = false) {
+  const stems = manifest.images.filter(image => image.role === 'stem');
+  const solutions = manifest.images.filter(image => image.role === 'solution');
+  const [publicBefore, privateBefore] = await Promise.all([listObjects(auth, stemBucket), listObjects(auth, solutionBucket)]);
+  const verifyIsolation = (publicObjects, privateObjects) => {
+    check(solutions.every(image => !publicObjects.has(image.key)),
+      'A known solution image is present in the public bucket. Resolve the overlap before release.');
+    check(stems.every(image => !privateObjects.has(image.key)),
+      'A known stem image is present in the answer bucket. Resolve the overlap before release.');
+  };
+  verifyIsolation(publicBefore, privateBefore);
+
+  const publicResult = write ? await uploadBucket(stems, auth, stemBucket, publicBefore) : { objects: publicBefore, failures: [] };
+  const privateResult = write ? await uploadBucket(solutions, auth, solutionBucket, privateBefore) : { objects: privateBefore, failures: [] };
+  verifyIsolation(publicResult.objects, privateResult.objects);
+  const receipts = [[stemBucket, stems, publicResult], [solutionBucket, solutions, privateResult]].map(([bucket, images, result]) => {
+    const missing = images.filter(image => result.objects.get(image.key) !== image.size).map(image => image.key);
+    return { bucket, verified: images.length - missing.length, expected: images.length, missing, failures: result.failures };
+  });
+  if (write) writeJson('art_120d_r2_receipt.json', { buckets: receipts });
+  for (const { bucket, expected, verified, missing } of receipts) {
+    console.log(`${bucket}: verified ${verified}/${expected} R2 WebP objects by key and byte size.`);
+    check(missing.length === 0, `R2 verification failed for ${bucket}: ${missing.length} missing or incorrect-size objects`);
+  }
 }
 
 if (process.argv.includes('--snapshot-d1')) {
@@ -268,9 +311,8 @@ if (process.argv.includes('--snapshot-d1')) {
 } else if (process.argv.includes('--check-d1')) {
   await verifyD1();
 } else if (process.argv.includes('--check-r2')) {
-  const objects = await listObjects(await authorization());
-  console.log(`${objects.size} existing objects under art-120d/`);
+  await verifyR2(prepare({ writeOutputs: false }), await authorization());
 } else {
   const manifest = prepare();
-  if (process.argv.includes('--upload-images')) await upload(manifest, await authorization());
+  if (process.argv.includes('--upload-images')) await verifyR2(manifest, await authorization(), true);
 }

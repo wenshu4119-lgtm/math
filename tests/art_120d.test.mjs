@@ -198,9 +198,55 @@ test('keeps solutions separate, serves authenticated WebP and protects grading r
   assert.equal((await request('grade', { body: {}, headers: { Origin: 'https://untrusted.example' } })).response.status, 403);
 });
 
-test('moves red to green through just the wrong questions, and seals only after every subject clears', async () => {
-  const { publish, request } = fixture();
+test('a solution hash cannot be exposed as a question image even when a stem also references it', async () => {
+  const { env, publish, request, sqlite } = fixture();
   publish();
+  isolateAnswerImage(env);
+  const asset = name => ({ key: 'art-120d/' + name });
+  sqlite.prepare('UPDATE art_120d_questions SET solution_images=? WHERE question_id=?')
+    .run(JSON.stringify([asset(solutionImage)]), 'cn-1-1');
+  sqlite.prepare('UPDATE art_120d_questions SET images=? WHERE question_id=?')
+    .run(JSON.stringify([asset(image), asset(solutionImage)]), 'math-1-1');
+
+  const privateGet = env.ART_QUIZ_ANSWERS.get;
+  const publicGet = env.DOWNLOADS_BUCKET.get;
+  let solutionReads = 0;
+  env.ART_QUIZ_ANSWERS.get = key => { solutionReads++; return privateGet(key); };
+  env.DOWNLOADS_BUCKET.get = key => {
+    assert.notEqual(key, 'art-120d/' + solutionImage);
+    return publicGet(key);
+  };
+
+  const assetRoute = 'images/' + solutionImage;
+  assert.equal((await request(assetRoute)).response.status, 404);
+  const math = (await request('quiz?day=1&subject=math')).data;
+  assert.equal(math.items[0].question_image_url, ART_120D_API_PREFIX + 'images/' + image);
+  assert.equal((await request(assetRoute)).response.status, 409);
+  assert.equal(solutionReads, 0);
+  await request('quiz/abandon', { body: { attemptId: math.attemptId } });
+
+  const cn = (await request('quiz?day=1&subject=cn')).data;
+  assert.equal((await request(assetRoute)).response.status, 409);
+  const result = (await request('submit', { body: { attemptId: cn.attemptId, answers: { 'cn-1-1': 'B' } } })).data;
+  assert.equal(result.items[0].answer_image_url, ART_120D_API_PREFIX + assetRoute);
+  assert.equal((await request(assetRoute)).response.headers.get('Cache-Control'), 'private, no-store');
+  assert.equal(solutionReads, 1);
+  assert.equal((await request(assetRoute, { id: 'student-2' })).response.status, 404);
+  assert.equal(solutionReads, 1);
+
+  env.ART_QUIZ_ANSWERS.get = async key => {
+    assert.equal((await request('quiz?day=1&subject=cn&mode=full_retry')).response.status, 200);
+    return privateGet(key);
+  };
+  assert.equal((await request(assetRoute)).response.status, 409, 'opening a retake during R2 read must re-lock the answer');
+});
+
+test('moves red to green through just the wrong questions, and seals only after every subject clears', async () => {
+  const { env, publish, request, sqlite } = fixture();
+  publish();
+  isolateAnswerImage(env);
+  sqlite.prepare('UPDATE art_120d_questions SET solution_images=? WHERE question_id=?')
+    .run(JSON.stringify([{ key: 'art-120d/' + solutionImage }]), 'math-1-1');
   const math = { dayIndex: 1, subjectKey: 'math' };
   const red = { ...math, wrongIds: ['math-1-1', 'math-1-2', 'math-1-3'] };
   const first = await request('grade', { body: red });
@@ -213,6 +259,11 @@ test('moves red to green through just the wrong questions, and seals only after 
   assert.equal(data.rest, true);
   assert.equal(data.groups[0].thisWeek, true);
   assert.deepEqual(data.groups[0].items.map(item => item.id), red.wrongIds);
+  assert.equal(data.groups[0].items[0].answer, '$\\frac{1}{2}$');
+  assert.equal(data.groups[0].items[0].analysis, '标准解析');
+  assert.equal(data.groups[0].items[0].answer_image_url, ART_120D_API_PREFIX + 'images/' + solutionImage);
+  assert.equal((await request('images/' + solutionImage, { today: monday })).response.status, 200);
+  assert.equal((await request('images/' + solutionImage, { id: 'student-2', today: monday })).response.status, 404);
   const sameDayRetry = { ...math, version: 1, wrongIds: red.wrongIds.slice(0, 2) };
   assert.equal((await request('review', { body: sameDayRetry })).data.progress.light, 'yellow');
   const grade = { ...math, version: 2, wrongIds: red.wrongIds.slice(0, 1) };
@@ -560,6 +611,15 @@ test('detail accepts one complete fenced JSON object and rejects broken fields o
   assert.deepEqual(validateArt120dDetail({ ...testedDetail, reference_unreadable: true }).reasons, ['detail_source_unreadable']);
 });
 
+test('known TeX command escapes can be repaired inside math spans without repairing incomplete JSON', () => {
+  const detail = { ...testedDetail, formula_or_model: '速度比用 $\\frac{v}{\\sqrt{g}}$，条件是 $g>0$。' };
+  const correctlyEscaped = JSON.stringify(detail);
+  const singleEscapes = correctlyEscaped.replace('\\\\frac', '\\frac').replace('\\\\sqrt', '\\sqrt');
+  assert.deepEqual(validateArt120dDetail(correctlyEscaped).value, detail);
+  assert.deepEqual(validateArt120dDetail(singleEscapes).value, detail);
+  assert.deepEqual(validateArt120dDetail(singleEscapes.slice(0,-1)).reasons, ['detail_invalid_json']);
+});
+
 test('new explanations reject generic teaching and require the complete authoritative choice in the last step', () => {
   const row = { subject_key: 'biology', grading_mode: 'choice', answer: 'A、C' };
   const concrete = { ...testedDetail, hook_line: '看到酵母先找细胞核，再和细菌对照。' };
@@ -569,6 +629,10 @@ test('new explanations reject generic teaching and require the complete authorit
   assert.deepEqual(validateGeneratedArt120dDetail(one, row).reasons, ['detail_choice_conclusion_mismatch']);
   assert.deepEqual(validateGeneratedArt120dDetail(other, row).reasons, ['detail_choice_conclusion_mismatch']);
   assert.equal(validateGeneratedArt120dDetail(complete, row).ok, true);
+  assert.equal(validateGeneratedArt120dDetail(finalAction(concrete,
+    '酵母和霉菌都有成形的细胞核。因此应选 C、A。'), row).ok, true);
+  assert.equal(validateGeneratedArt120dDetail(finalAction(concrete,
+    '酵母和霉菌都有成形的细胞核。因此应选 B、A。'), row).ok, false);
   const generic = finalAction({ ...concrete, hook_line: '微生物的分类，你真的了解吗？' },
     '验证每种微生物的分类结果，确保没有遗漏或错误。结论：选 A、C。');
   assert.deepEqual(validateGeneratedArt120dDetail(generic, row).reasons, ['detail_generic_hook', 'detail_generic_action']);
@@ -591,6 +655,10 @@ test('an unambiguously numbered English crop must conclude with every answer in 
   assert.deepEqual(validateGeneratedArt120dDetail(merged, row).reasons, ['detail_english_conclusion_incomplete']);
   assert.equal(validateGeneratedArt120dDetail(complete, row).ok, true);
   assert.equal(validateGeneratedArt120dDetail(partial, { ...row, source: '{"analysis_scope":"module"}' }).ok, true);
+  const translation = {...row, stem: '原题第 1 题\n这道单句翻译题有两个空。\n{{image:1}}',
+    source:'{"analysis_scope":"question","printed_number":1}'};
+  assert.equal(validateGeneratedArt120dDetail(partial, translation).ok, true);
+  assert.equal(validateGeneratedArt120dDetail(partial, {...translation, module:'语法填空'}).ok, false);
 });
 
 test('detail and verified knowledge previews are limited to the owner after submission and during eligible wrong review', async () => {
@@ -603,6 +671,10 @@ test('detail and verified knowledge previews are limited to the owner after subm
     ('unrelated','cn','并列复句','语文语法','前句和后句意义并列。','一方面 A，另一方面 B。')`);
   sqlite.prepare(`INSERT INTO art_120d_explanations (question_id,detail_analysis_json,linked_cards_json,linked_guides_json)
     VALUES (?,?,?,'[]')`).run('cn-1-1', JSON.stringify(testedDetail), '[{"id":"legacy:turn","title":"转折复句"}]');
+  sqlite.exec(readFileSync(new URL('../migrations/20261211_art_120d_question_details.sql', import.meta.url), 'utf8'));
+  const mirrored = () => sqlite.prepare('SELECT detail_analysis_json FROM art_120d_questions WHERE question_id=?').get('cn-1-1').detail_analysis_json;
+  assert.deepEqual(JSON.parse(mirrored()), { ...testedDetail,
+    linked_cards: [{ id: 'legacy:turn', title: '转折复句' }], linked_guides: [] });
   const { data: quiz } = await request('quiz?day=1&subject=cn');
   const route = `knowledge-preview?attemptId=${quiz.attemptId}&questionId=cn-1-1&type=card&id=legacy:turn`;
   assert.ok(!Object.hasOwn(quiz.items[0], 'detail_analysis_json'));
@@ -626,6 +698,7 @@ test('detail and verified knowledge previews are limited to the owner after subm
   assert.equal(wrong.items[0].detail_analysis_status, 'ready');
   assert.equal((await request('knowledge-preview?day=1&subject=cn&questionId=cn-1-1&type=card&id=legacy:turn')).response.status, 200);
   sqlite.prepare('UPDATE art_120d_explanations SET detail_analysis_json=NULL WHERE question_id=?').run('cn-1-1');
+  assert.equal(mirrored(), null);
   const withoutDetail = (await request('result?day=1&subject=cn')).data.items[0];
   assert.equal(withoutDetail.detail_analysis_status, 'unavailable');
   assert.deepEqual(withoutDetail.detail_analysis_links.linked_cards, [{ id: 'legacy:turn', title: '转折复句' }]);
@@ -633,6 +706,70 @@ test('detail and verified knowledge previews are limited to the owner after subm
   await request('quiz?day=1&subject=cn&mode=wrong_only');
   assert.equal((await request(route)).response.status, 409);
   assert.equal((await request('review')).response.status, 409);
+});
+
+test('learning aggregates topics, allows linked previews and uses an independent example without exposing test references', async () => {
+  const { env, publish, request, sqlite } = fixture();
+  publish();
+  const learningJobs = [];
+  let modelCalls = 0;
+  Object.assign(env, { PAPER_AI_ENABLED: 'true', AI: { async run() { modelCalls++; throw new Error('unexpected generation'); } } });
+  sqlite.exec(`CREATE TABLE knowledge_base (kb_id TEXT,subject_key TEXT,title TEXT,textbook_ref TEXT,
+    plain_definition TEXT,formula_or_template TEXT);
+    INSERT INTO knowledge_base VALUES ('set','math','集合常用运算','数学','交集保留共同元素。','交集运算');
+    UPDATE art_120d_questions SET module='专题一集合 · 考点1集合', answer='REAL-ANSWER-ONLY',
+      analysis='REAL-ANALYSIS-ONLY' WHERE subject_key='math' AND day_index=1;
+    INSERT INTO art_120d_explanations(question_id,linked_cards_json,linked_guides_json)
+      VALUES ('math-1-1','[{"id":"legacy:set","title":"集合常用运算"}]','[]');`);
+  sqlite.prepare('UPDATE art_120d_explanations SET detail_analysis_json=? WHERE question_id=?')
+    .run(JSON.stringify({ ...testedDetail, hook_line: 'REAL-HOOK-ONLY' }), 'math-1-1');
+  const { response, data } = await request('learn?day=1', { waitUntil: task => learningJobs.push(task) });
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('Cache-Control'), 'private, no-store');
+  const { items } = data.subjects.find(subject => subject.key === 'math');
+  assert.equal(items.length, 1);
+  assert.equal(items[0].topic, '集合');
+  assert.equal(items[0].studyCards[0].id, 'legacy:set');
+  assert.match(items[0].example.stem, /交集|cap/);
+  assert.equal(items[0].example.workedExampleAnalysis.step_by_step.length, 2);
+  assert.doesNotMatch(JSON.stringify(data), /REAL-ANSWER-ONLY|REAL-ANALYSIS-ONLY|REAL-HOOK-ONLY|detail_analysis_json/);
+  assert.equal(learningJobs.length, 0);
+  assert.equal(modelCalls, 0);
+  const preview = 'knowledge-preview?stage=learn&day=1&subject=math&questionId=math-1-1&type=card&id=legacy:set';
+  assert.equal((await request(preview)).response.status, 200);
+  assert.equal((await request(preview.replace('subject=math', 'subject=cn'))).response.status, 404);
+  assert.equal((await request('learn?day=2')).data.error, 'day_not_open');
+  assert.equal((await request(preview.replace('day=1', 'day=2'))).data.error, 'day_not_open');
+  assert.deepEqual((await request('review?summary=1')).data, { count: 0 });
+  const quiz = await request('quiz?day=1&subject=cn');
+  assert.equal(quiz.response.status, 200);
+  assert.equal((await request('learn?day=1')).data.error, 'quiz_in_progress');
+  assert.equal((await request(preview)).data.error, 'quiz_in_progress');
+  assert.equal((await request('review?summary=1')).data.error, 'quiz_in_progress');
+  await request('submit', { body: { attemptId: quiz.data.attemptId, answers: { 'cn-1-1': 'B' } } });
+  assert.deepEqual((await request('review?summary=1')).data, { count: 1 });
+});
+
+test('first learning schedules uncached analysis and keeps it out of the learning response', async () => {
+  const { env, publish, request, sqlite } = fixture();
+  publish();
+  sqlite.exec(`DELETE FROM art_120d_questions WHERE day_index=16 AND question_id<>'math-16-1';
+    INSERT INTO art_120d_explanations(question_id,linked_cards_json,linked_guides_json)
+      VALUES ('math-16-1','[]','[]');`);
+  const programs = [];
+  Object.assign(env, { PAPER_AI_ENABLED: 'true', CF_AI_PLAN_TYPE: 'free', CF_AI_DAILY_FREE_NEURONS: '10000',
+    AI: { async run() { return { response: JSON.stringify(testedDetail) }; } } });
+  await request('calendar', { today: start });
+  const lesson = await request('learn?day=16', {
+    today: '2026-12-25', waitUntil: task => programs.push(task)
+  });
+  assert.equal(lesson.response.status, 200);
+  assert.equal(programs.length, 1);
+  assert.equal(lesson.data.subjects[0].items[0].example, null);
+  assert.doesNotMatch(JSON.stringify(lesson.data), /转折词|标准解析/);
+  await Promise.all(programs);
+  const detail = sqlite.prepare("SELECT detail_analysis_json FROM art_120d_explanations WHERE question_id='math-16-1'").get();
+  assert.equal(JSON.parse(detail.detail_analysis_json).hook_line, testedDetail.hook_line);
 });
 
 test('submission returns while a single leased generation runs and a later review reads its permanent result', async () => {

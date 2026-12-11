@@ -11,7 +11,7 @@
   function actions(studentId) {
     if (!studentId) return '';
     return `<button type="button" class="v2-btn v2-btn-sm" data-edit-student-profile="${esc(studentId)}" data-staff-icon="pencil" data-staff-tool>编辑资料</button>
-      <button type="button" class="v2-btn v2-btn-sm v2-btn-danger" data-delete-student-profile="${esc(studentId)}" data-staff-icon="trash-2" data-staff-tool data-staff-tone="danger">删除</button>`;
+      <button type="button" class="v2-btn v2-btn-sm v2-btn-danger" data-delete-student-profile="${esc(studentId)}" data-staff-icon="trash-2" data-staff-tool data-staff-tip="永久删除学员" data-staff-tone="danger">删除</button>`;
   }
 
   function cycleLabel(cycle) {
@@ -49,7 +49,7 @@
       <div class="role-account-fields">
         ${inputs('name', '学员姓名', 'text', 'maxlength="50" required autocomplete="off" autofocus')}
         ${inputs('note', '备注标识', 'text', 'maxlength="300" autocomplete="off"')}
-        ${inputs('start_date', '开班起始日期', 'date')}
+        ${student.is_art ? inputs('start_date', '开班起始日期', 'date') : ''}
         ${student.art_full_card ? inputs('expires_at', '艺考全包卡有效期至', 'date') : ''}
         ${inputs('baseline_score', '冷启动摸底分数', 'number', `min="0" max="${scoreMax}" step="any"`)}
         ${inputs('target_score', '目标分数', 'number', `min="0" max="${scoreMax}" step="any"`)}
@@ -63,6 +63,7 @@
         </div>
         <p id="adminStudentCodeHint">有登录账号的学员可把访问码填在密码栏。</p>
         <p id="adminStudentCodeStatus" role="status">${esc(codeNote)}</p>
+        ${inputs('access_code_expires_at', '访问码有效期至', 'date')}
       </fieldset>
       <p role="alert" class="admin-student-profile-error"></p>
       <div class="scene-actions"><button type="button" class="v2-btn" data-close-student-profile>取消</button>
@@ -99,7 +100,7 @@
       if (['start_date', 'expires_at', 'baseline_score', 'target_score'].includes(field) && !value) {
         throw new Error('请填写已修改的日期和分数。');
       }
-      changes[field] = field.endsWith('_score') ? Number(value) : value.trim();
+      changes[field] = field.endsWith('_score') ? Number(value) : field === 'access_code_expires_at' ? value || null : value.trim();
     }
     const electives = after.getAll('elective_subjects');
     if (electives.join(',') !== initial.getAll('elective_subjects').join(',')) {
@@ -126,7 +127,7 @@
     dialog.innerHTML = `<header class="account-dialog-head">
       <h2 id="adminStudentProfileTitle">${remove ? '删除学员' : '编辑学员资料'}</h2>
       <button type="button" class="account-dismiss" aria-label="关闭" data-close-student-profile>×</button>
-      </header><div data-student-profile-content><p role="status">正在读取学员资料…</p></div>`;
+      </header><div data-student-profile-content>${window.MrxuStaffConsole?.skeleton('正在读取学员资料') || '<p role="status">正在读取学员资料…</p>'}</div>`;
     const content = dialog.querySelector('[data-student-profile-content]');
     const closeButton = dialog.querySelector('.account-dismiss');
     let saving = false;
@@ -152,6 +153,8 @@
       if (dialog.open) {
         const status = content.querySelector('[role=status]');
         status.setAttribute('role', 'alert');
+        status.removeAttribute('aria-label');
+        status.removeAttribute('aria-busy');
         status.textContent = error.message || '暂时无法读取学员资料。';
       }
       return;

@@ -37,12 +37,16 @@ const ownedIds = '(?1,?2,?3)';
 const studentName = "COALESCE(NULLIF(u.display_name,''),p.display_alias)";
 
 // Recheck the name and account inside every statement, while the batch holds the write transaction.
-const guard = `EXISTS (
+const studentGuard = legacyCondition => `EXISTS (
   SELECT 1 FROM student_profiles p LEFT JOIN users u ON u.student_id=p.student_id
+    LEFT JOIN rbac_accounts a ON a.student_id=p.student_id AND a.role='student'
   WHERE p.student_id=?1 AND p.access_role='student' AND u.id IS ?2
+    AND (${legacyCondition})
     AND (u.role='student' OR u.role IS NULL) AND ${studentName}=?4 COLLATE BINARY
+    AND NOT EXISTS (SELECT 1 FROM rbac_accounts WHERE student_id=?1 AND role<>'student')
     AND (?5 IS NULL OR EXISTS (SELECT 1 FROM users WHERE id=?5 AND status='active' AND role='admin'))
 )`;
+const guard = studentGuard('a.account_id IS ?3');
 
 function result(status, error, message) {
   return { status, body: { ok: false, error, message } };
@@ -78,18 +82,23 @@ function removeMockRosterLinks(add, tables) {
   // Two surviving assignments can have the same roster after removal. Preserve both sets of scores.
   // JSON whitespace keeps the database's original serialized-roster uniqueness key distinct.
   add(`WITH trimmed AS MATERIALIZED (
-    SELECT assignment_id,(SELECT json_group_array(value) FROM json_each(a.student_ids_json) WHERE value<>?1) roster
+    SELECT assignment_id,paper_id,scheduled_date,mode,purpose,created_by,
+      (SELECT json_group_array(value) FROM json_each(a.student_ids_json) WHERE value<>?1) roster
     FROM art_mock_assignments a WHERE EXISTS (SELECT 1 FROM json_each(a.student_ids_json) WHERE value=?1)
+  ), distinct_rosters AS MATERIALIZED (
+    SELECT t.assignment_id,t.roster,ROW_NUMBER() OVER (
+      PARTITION BY t.paper_id,t.scheduled_date,t.mode,t.purpose,t.created_by,t.roster ORDER BY t.assignment_id
+    )-1+COALESCE((
+      SELECT max(length(other.student_ids_json))-length(t.roster)+1
+      FROM art_mock_assignments other
+      WHERE other.paper_id=t.paper_id AND other.scheduled_date=t.scheduled_date
+        AND other.mode=t.mode AND other.purpose=t.purpose AND other.created_by=t.created_by
+        AND rtrim(other.student_ids_json)=t.roster
+    ),0) AS spaces
+    FROM trimmed t
   )
-  UPDATE art_mock_assignments AS a SET student_ids_json=t.roster || COALESCE((
-    SELECT printf('%*s', max(length(other.student_ids_json))-length(t.roster)+1, '')
-    FROM art_mock_assignments other
-    WHERE other.assignment_id<>a.assignment_id AND other.paper_id=a.paper_id AND other.scheduled_date=a.scheduled_date
-      AND other.mode=a.mode AND other.purpose=a.purpose AND other.created_by=a.created_by
-      AND rtrim(other.student_ids_json)=t.roster
-    HAVING count(*)>0
-  ),'')
-  FROM trimmed t WHERE a.assignment_id=t.assignment_id AND ${guard}`);
+  UPDATE art_mock_assignments AS a SET student_ids_json=t.roster || printf('%*s',t.spaces,'')
+  FROM distinct_rosters t WHERE a.assignment_id=t.assignment_id AND ${guard}`);
 }
 
 function removeDispatchRosterLinks(add, tables) {
@@ -120,14 +129,15 @@ export async function deleteAdminStudent(db, targetId, input, { actor } = {}) {
   }
   const confirmedName = input.confirm_name.trim();
   const { results: candidates = [] } = await db.prepare(`SELECT p.student_id,p.access_role,u.id AS account_id,
-    u.role,a.account_id AS legacy_account_id,${studentName} AS student_name
+    u.role,a.account_id AS legacy_account_id,${studentName} AS student_name,
+    EXISTS (SELECT 1 FROM rbac_accounts r WHERE r.student_id=p.student_id AND r.role<>'student') AS other_role
     FROM student_profiles p LEFT JOIN users u ON u.student_id=p.student_id
     LEFT JOIN rbac_accounts a ON a.student_id=p.student_id AND a.role='student'
     WHERE p.student_id=?1 OR u.id=?1 OR a.account_id=?1 LIMIT 2`).bind(targetId).all();
   if (candidates.length > 1) return result(409, 'student_id_conflict', '学员编号存在冲突，请刷新后重试。');
   const student = candidates[0];
   if (!student) return result(404, 'student_account_not_found', '未找到该学员。');
-  if (student.access_role !== 'student' || (student.role && student.role !== 'student') ||
+  if (student.access_role !== 'student' || student.other_role || (student.role && student.role !== 'student') ||
     [student.student_id, student.account_id, student.legacy_account_id].some(id => protectedIds.has(id))) {
     return result(403, 'protected_student', '无法删除管理员或系统共享账号。');
   }
@@ -185,11 +195,18 @@ export async function deleteAdminStudent(db, targetId, input, { actor } = {}) {
   removeAccountActivationLinks(add, tables);
   removeDispatchRosterLinks(add, tables);
   removeMockRosterLinks(add, tables);
-  remove('rbac_accounts', "student_id=?1 AND role='student'");
   remove('student_admin_settings', 'student_id=?1');
 
+  // Keep a detached reservation so a stale parent link cannot resolve to a new student.
+  if (tables.has('family_retired_bind_codes')) add(`INSERT OR IGNORE INTO family_retired_bind_codes(bind_code)
+    SELECT bind_code FROM users WHERE id IS ?2 AND student_id=?1 AND length(bind_code)=6
+      AND bind_code NOT GLOB '*[^A-Z0-9]*' AND ${guard}`);
+
+  // The legacy account references student_profiles. Clear it only after its last guarded dependent operation.
+  remove('rbac_accounts', "student_id=?1 AND role='student'");
   const profileIndex = statements.length;
-  add(`DELETE FROM student_profiles WHERE student_id=?1 AND ${guard}`);
+  const profileDelete = studentGuard('a.account_id IS NULL AND (?3 IS NULL OR changes()=1)');
+  add(`DELETE FROM student_profiles WHERE student_id=?1 AND ${profileDelete}`);
   statements.push(db.prepare(`DELETE FROM users WHERE student_id=?1 AND id IS ?2
     AND (role='student' OR role IS NULL) AND changes()=1`).bind(student.student_id, student.account_id));
   const changes = await db.batch(statements);

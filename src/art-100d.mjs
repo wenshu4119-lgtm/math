@@ -101,7 +101,8 @@ function selectWorksheet(db, scope) {
 function workbookColumns(stage) {
   const recite = stage === 'recite';
   return 'i.item_id, i.subject_key, i.sequence, i.volume, i.chapter, i.answer_mode,' +
-    (recite ? ' i.teacher_recite_content AS content, i.teacher_images AS images, i.answers,' :
+    (recite ? ' i.teacher_recite_content AS content, i.teacher_images AS images, i.answers,' +
+      ' i.student_test_content AS front_content, i.student_images AS front_images,' :
       ' i.student_test_content AS content, i.student_images AS images,') +
     " (length(i.student_test_content) - length(replace(i.student_test_content, '{{blank}}', '')))" +
     " / length('{{blank}}') AS blank_count";
@@ -110,18 +111,19 @@ function workbookColumns(stage) {
 function itemResponse(row, stage) {
   const recite = stage === 'recite';
   const { content } = row;
+  const imageUrls = value => JSON.parse(value ?? '[]').map(link => {
+    const legacy = /^https:\/\/art\.mrxu\.uk(\/api\/v1\/art-100d\/images\/[a-f0-9]{64}\.webp)$/.exec(link);
+    return legacy ? `https://mrxu.uk${legacy[1]}` : link;
+  });
   const highlights = recite ? [...new Set(JSON.parse(row.answers).filter(answer =>
     typeof answer === 'string' && answer.trim() && answer.length <= 80 && !/\{\{image:|\n/.test(answer) && content.includes(answer)
   ))] : [];
   return {
     id: row.item_id, sequence: row.sequence, volume: row.volume, chapter: row.chapter,
     content,
-    images: JSON.parse(row.images).map(link => {
-      const legacy = /^https:\/\/art\.mrxu\.uk(\/api\/v1\/art-100d\/images\/[a-f0-9]{64}\.webp)$/.exec(link);
-      return legacy ? `https://mrxu.uk${legacy[1]}` : link;
-    }),
+    images: imageUrls(row.images),
     answerMode: row.answer_mode, blankCount: row.blank_count,
-    ...(recite ? { highlights } : {})
+    ...(recite ? { highlights, frontContent: row.front_content, frontImages: imageUrls(row.front_images) } : {})
   };
 }
 
@@ -216,7 +218,8 @@ function quizKeys(row) {
 function quizItem(row, recite = false) {
   return itemResponse({
     ...row, content: recite ? row.teacher_recite_content : row.student_test_content,
-    images: recite ? row.teacher_images : row.student_images, blank_count: quizKeys(row).length
+    images: recite ? row.teacher_images : row.student_images, blank_count: quizKeys(row).length,
+    ...(recite ? { front_content: row.student_test_content, front_images: row.student_images } : {})
   }, recite ? 'recite' : 'test');
 }
 

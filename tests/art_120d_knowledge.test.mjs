@@ -8,7 +8,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { buildArt120dLinkSql, chooseArt120dGeneration, parseArt120dCheckpoint } from '../scripts/build_120d_explanations.mjs';
+import { auditArt120dCoverage, buildArt120dLinkSql, chooseArt120dGeneration, parseArt120dCheckpoint } from '../scripts/build_120d_explanations.mjs';
 import { prepareArt120dKnowledge, selectArt120dLinks } from '../src/art-120d-knowledge.mjs';
 
 const question = { question_id:'q-03',subject_key:'physics',day_index:3,sequence:3,module:'专题一直线运动 · 考点2匀变速直线运动' };
@@ -67,6 +67,25 @@ test('selection accepts subject aliases, explicit IDs and day scope; resumes aft
   assert.throws(() => parseArt120dCheckpoint('{"status":"ready"}\n'),/Malformed/);
   const checkpoint = parseArt120dCheckpoint('{"questionId":"q-03","status":"ready"}\n{"questionId":"q');
   assert.equal(checkpoint.get('q-03').status,'ready');
+});
+
+test('production coverage audit counts only usable details and identifies invalid knowledge links', () => {
+  const artCard = {item_id:'cart',subject_key:'physics',chapter:'匀加速直线运动'};
+  const wrongGuide = {section_id:'different',subject_key:'math',stage:'senior',review_status:'approved',title:'函数的零点'};
+  const second = {...question,question_id:'q-04'};
+  const corpus = {questions:[question,second],artCards:[artCard],guides:[wrongGuide]};
+  const valid = { hook_line:'先用速度差和时间求加速度。',
+    formula_or_model:'已知起末速度及时间，用 $a=(v-v_0)/t$ 求加速度。',
+    step_by_step:[{step_title:'求速度差',action:'把末速度3减初速度1，得到2。',pitfall:'保留方向。'},
+      {step_title:'除时间',action:'速度差2除以1秒得到加速度2。',pitfall:'使用秒。'}],
+    prerequisite_basics:['矢量运算'] };
+  const used = auditArt120dCoverage(corpus, ['q-03','q-04'], [
+    {question_id:'q-03',detail_analysis_json:JSON.stringify(valid),linked_cards_json:'[{"id":"art-100d:cart","title":"匀加速直线运动"}]'},
+    {question_id:'q-04',detail_analysis_json:'{"hook_line":"只有一句"}',linked_guides_json:'[{"id":"different","title":"函数的零点"}]'}
+  ]);
+  assert.deepEqual(used.totals,{questions:2,ready:1,cardMatches:1,artCardMatches:1,legacyCardMatches:0,guideMatches:0});
+  assert.deepEqual(used.missing,['q-04']);
+  assert.ok(used.flags.some(entry => entry.reasons.includes('invalid_linked_guides_json')));
 });
 
 test('bulk builder checkpoints each response, stops on provider authorization and skips completed rows on resume', async t => {

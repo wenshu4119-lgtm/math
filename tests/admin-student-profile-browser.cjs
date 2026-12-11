@@ -16,7 +16,7 @@ async function main() {
           student_id: 'art-learner', name: '艺考测试学员', note: '演示备注', is_art: true, art_full_card: true,
           subject_keys: ['cn', 'math', 'en', 'hist', 'geo', 'politics'], start_date: '2026-10-21',
           baseline_score: 240, target_score: 450, access_code: null, has_access_code: true,
-          expires_at: '2027-05-01', checkin_days: 13,
+          expires_at: '2027-05-01', access_code_expires_at: '2027-04-01', checkin_days: 13,
           cycle: { phase: 'round1', startDate: '2026-10-20', week: 8, currentLearningDay: 44 }
         },
         peer: { student_id: 'peer', name: '另一位学员', subject_keys: ['math'] }
@@ -57,6 +57,9 @@ async function main() {
       window.MingshiV2Modules = { ModuleAdminReview: { render() {} } };
     });
     await page.addScriptTag({ path: 'frontend/components/enrolled-subject-picker.js' });
+    await page.addStyleTag({ path: 'frontend/styles/staff-console.css' });
+    await page.addScriptTag({ path: 'frontend/components/site-icons.js' });
+    await page.addScriptTag({ path: 'frontend/components/staff-console.js' });
     await page.addScriptTag({ path: 'frontend/components/admin-student-profile.js' });
     await page.addScriptTag({ path: 'frontend/modules/module-admin.js' });
     await page.evaluate(() => MingshiV2Modules.ModuleAdmin.render(document.querySelector('#admin'), {}));
@@ -69,6 +72,7 @@ async function main() {
     assert.equal(await edit.getByLabel('备注标识').inputValue(), '演示备注');
     assert.equal(await edit.getByLabel('开班起始日期').inputValue(), '2026-10-21');
     assert.equal(await edit.getByLabel('艺考全包卡有效期至').inputValue(), '2027-05-01');
+    assert.equal(await edit.getByLabel('访问码有效期至').inputValue(), '2027-04-01');
     assert.equal(await edit.getByLabel('冷启动摸底分数').inputValue(), '240');
     assert.equal(await edit.getByLabel('目标分数').inputValue(), '450');
     assert.equal(await edit.getByLabel('历史', { exact: true }).isChecked(), true);
@@ -85,11 +89,12 @@ async function main() {
     await edit.getByLabel('学员姓名').fill('已更名艺考学员');
     await edit.getByLabel('开班起始日期').fill('2026-12-01');
     await edit.getByLabel('冷启动摸底分数').fill('245.5');
+    await edit.getByLabel('访问码有效期至').fill('2027-06-01');
     await edit.getByRole('button', { name: '重新生成' }).click();
     await edit.getByRole('button', { name: '保存资料' }).click();
     assert.equal(await edit.getByLabel('已生成新访问码').inputValue(), 'generated-Test_Access01');
     assert.deepEqual(await page.evaluate(() => window.profileWrites), [{ method: 'PUT', body: {
-      name: '已更名艺考学员', start_date: '2026-12-01', baseline_score: 245.5,
+      name: '已更名艺考学员', start_date: '2026-12-01', baseline_score: 245.5, access_code_expires_at: '2027-06-01',
       subject_keys: ['cn', 'math', 'en', 'phys', 'geo', 'chem'], regenerate_access_code: true
     } }]);
     await edit.getByRole('button', { name: '完成' }).click();
@@ -103,9 +108,14 @@ async function main() {
     await edit.getByText('Week 2 · Day 8', { exact: false }).waitFor();
     assert.equal(await edit.getByLabel('物理', { exact: true }).isChecked(), true);
     assert.equal(await edit.getByLabel('化学', { exact: true }).isChecked(), true);
+    assert.equal(await edit.getByLabel('访问码有效期至').inputValue(), '2027-06-01');
     await page.keyboard.press('Escape');
 
-    await page.getByRole('button', { name: '删除', exact: true }).click();
+    const trash = page.getByRole('button', { name: '删除', exact: true });
+    assert.equal(await trash.evaluate(button => button.dataset.staffIcon), 'trash-2');
+    await trash.hover();
+    assert.equal(await page.locator('.staff-tooltip').innerText(), '永久删除学员');
+    await trash.click();
     const remove = page.getByRole('dialog', { name: '删除学员' });
     await remove.getByText('累计打卡 13 天').waitFor();
     await remove.getByText('已更名艺考学员', { exact: true }).waitFor();

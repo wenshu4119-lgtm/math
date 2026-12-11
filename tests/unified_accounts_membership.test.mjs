@@ -35,6 +35,7 @@ function fixture(t) {
   sql.exec(read('migrations/20261210_art_closed_quiz.sql'));
   sql.exec(read('migrations/20261210_art_recitation_review.sql'));
   sql.exec(read('migrations/20261230_admin_student_settings.sql'));
+  sql.exec(read('migrations/20261231_admin_student_access_expiry.sql'));
   sql.prepare(`INSERT INTO rbac_accounts (account_id,login_name,display_name,role,credential_hash,created_at,updated_at)
     VALUES (?, 'suite-admin', '教务管理员', 'admin', ?, datetime('now'), datetime('now'))`)
     .run(adminId, hash(`mrxu-account-v1:${adminPassword}`));
@@ -220,10 +221,12 @@ test('艺考 100 天通过主站账号访问，招生域只跳转并保全旧题
     const teacher = await call(prefix + 'day?day=' + n + '&stage=recite', asArt);
     const student = await call(prefix + 'day?day=' + n + '&stage=test', { cookie: artStudent.cookie });
     assert.equal(teacher.json.subjects[0].items[0].content, '标准答案');
+    assert.equal(teacher.json.subjects[0].items[0].frontContent, '{{blank}}');
+    assert.deepEqual(teacher.json.subjects[0].items[0].frontImages, []);
     assert.equal(student.json.subjects[0].items[0].content, '{{blank}}');
     assert.equal(teacher.json.subjects[0].items[0].id, student.json.subjects[0].items[0].id);
     assert.equal(student.json.subjects[0].progress.light, 'pending');
-    assert.doesNotMatch(student.text, /标准答案|highlights/);
+    assert.doesNotMatch(student.text, /标准答案|highlights|frontContent|frontImages/);
   }
   activeToday = firstStudyDate;
 
@@ -246,6 +249,7 @@ test('艺考 100 天通过主站账号访问，招生域只跳转并保全旧题
       answers: Object.fromEntries(quiz.json.items.map(item => [item.id, ['标准答案']])) } });
     assert.ok(grade.res.ok, grade.text);
     assert.equal(grade.json.light, 'green');
+    assert.equal(grade.json.items[0].teacherContent, '标准答案');
   }
   assert.equal((await call(prefix + 'calendar', { cookie: artStudent.cookie })).json.calendar[0].sealed, true);
   const secondArt = await register('student', 'art100d-eligible-2', { body: { gradeBand: 'art' } });
@@ -594,6 +598,7 @@ test('管理员修改艺考学员资料，更新周历与选科，保留成绩�
   assert.equal((await call(path, { cookie: admin.cookie, method: 'PUT', body: { name: '越权' }, requestOrigin: junior })).res.status, 403);
   assert.equal((await call(path, { cookie: admin.cookie, method: 'PUT', body: { subject_keys: {} } })).res.status, 400);
   assert.equal((await call(path, { cookie: admin.cookie, method: 'PUT', body: { start_date: '2026-02-30' } })).res.status, 400);
+  assert.equal((await call(path, { cookie: admin.cookie, method: 'PUT', body: { access_code_expires_at: '2026-02-30' } })).res.status, 400);
 
   const today = defaultTodayShanghaiIso();
   const thisWeek = artStudyAnchorDate(today);
@@ -615,9 +620,10 @@ test('管理员修改艺考学员资料，更新周历与选科，保留成绩�
   const subjects = ['cn', 'math', 'en', 'phys', 'chem', 'bio'];
   const newStart = addDaysIso(thisWeek, -13);
   const newExpiry = addDaysIso(today, 60);
+  const newCodeExpiry = addDaysIso(today, 1);
   const edit = await call(path, { accessCode: env.MRXU_ADMIN_CODE, method: 'PUT', body: {
     name: '艺考资料已改', note: '更正备注', subject_keys: subjects, start_date: newStart,
-    baseline_score: 320, target_score: 455, regenerate_access_code: true, expires_at: newExpiry
+    baseline_score: 320, target_score: 455, regenerate_access_code: true, expires_at: newExpiry, access_code_expires_at: newCodeExpiry
   } });
   assert.match(edit.res.headers.get('Cache-Control'), /no-store/);
   const saved = successful(edit).student;
@@ -630,9 +636,12 @@ test('管理员修改艺考学员资料，更新周历与选科，保留成绩�
   assert.equal(saved.baseline_score, 320);
   assert.equal(saved.target_score, 455);
   assert.equal(saved.expires_at, newExpiry);
+  assert.equal(saved.access_code_expires_at, newCodeExpiry);
   assert.deepEqual(saved.subject_keys, subjects);
   const codeLogin = await login('art-profile-regression', saved.access_code);
   assert.equal(codeLogin.res.status, 200, codeLogin.text);
+  assert.equal(sql.prepare('SELECT expires_at FROM account_sessions WHERE account_id=? AND managed_student_code=1').get(student.accountId).expires_at,
+    `${newCodeExpiry}T15:59:59.999Z`);
   assert.deepEqual(new Set(codeLogin.json.subscriptions.map(grant => grant.allowedSubject)), new Set(subjects));
   assert.equal(successful(await call(path, { cookie: admin.cookie })).student.access_code, null);
   const hundredCalendar = await call('/api/v1/art-100d/calendar', { cookie: learner.cookie });
@@ -654,7 +663,53 @@ test('管理员修改艺考学员资料，更新周历与选科，保留成绩�
   const rotate = await call(path, { cookie: admin.cookie, method: 'PUT', body: { access_code: 'Manual-edit-code-2026' } });
   assert.equal(rotate.res.status, 200, rotate.text);
   assert.equal((await login('art-profile-regression', saved.access_code)).res.status, 401);
+  assert.equal((await call('/api/auth/session', { cookie: codeLogin.cookie })).res.status, 401);
+  const currentCode = await login('art-profile-regression', 'Manual-edit-code-2026');
+  assert.equal(currentCode.res.status, 200);
+  const expired = successful(await call(path, { cookie: admin.cookie, method: 'PUT', body: {
+    access_code_expires_at: addDaysIso(today, -1)
+  } })).student;
+  assert.equal(expired.expires_at, newExpiry);
+  assert.equal((await call('/api/auth/session', { cookie: currentCode.cookie })).res.status, 401);
+  assert.equal((await call('/api/auth/session', { cookie: learner.cookie })).res.status, 200);
+  assert.equal((await login('art-profile-regression', 'Manual-edit-code-2026')).res.status, 401);
+  assert.equal(successful(await call(path, { cookie: admin.cookie, method: 'PUT', body: {
+    access_code_expires_at: null
+  } })).student.access_code_expires_at, null);
   assert.equal((await login('art-profile-regression', 'Manual-edit-code-2026')).res.status, 200);
+  const confirmed = { confirm_name: saved.name };
+  assert.equal((await call(path, { cookie: learner.cookie, method: 'DELETE', body: confirmed })).res.status, 403);
+  assert.equal((await call(path, { cookie: admin.cookie, method: 'DELETE', body: confirmed, requestOrigin: junior })).res.status, 403);
+  assert.equal((await call(path, { cookie: admin.cookie, method: 'DELETE', body: { confirm_name: '错误姓名' } })).res.status, 400);
+  assert.equal(successful(await call(path, { cookie: admin.cookie, method: 'DELETE', body: confirmed })).student_id, student.studentId);
+  assert.equal((await call('/api/auth/session', { cookie: learner.cookie })).res.status, 401);
+});
+
+test('legacy member and managed access codes share the separate lifetime without changing paid access dates', async t => {
+  const { sql, call, login } = fixture(t);
+  const admin = await login('suite-admin', adminPassword);
+  const id = 'stu_legacy_code_expiry';
+  const original = 'MXU-TEST-KEEP-2701';
+  const replacement = 'MXU-TEST-EDIT-2702';
+  const today = defaultTodayShanghaiIso();
+  const valid = addDaysIso(today, 3);
+  const expired = addDaysIso(today, -1);
+  const entitlement = addDaysIso(today, 30) + 'T16:00:00Z';
+  sql.prepare(`INSERT INTO student_profiles(student_id,display_alias,stage,grade_label,enrollment_category,province,expire_at)
+    VALUES(?, '旧版访问码学员', 'senior', '高三', 'graduation_sprint', '湖北', ?)`).run(id, entitlement);
+  sql.prepare(`INSERT INTO member_activation_codes(code,status,redeemed_by_student_id) VALUES(?, 'redeemed', ?)`).run(original, id);
+  const profile = `/api/admin/students/${id}`;
+  const change = (body) => call(profile, { cookie: admin.cookie, method: 'PUT', body });
+  const verify = (accessCode) => call('/api/v1/auth/verify', { body: { accessCode, role: 'student' } });
+  assert.equal((await verify(original)).res.status, 200);
+  assert.equal(successful(await change({ access_code_expires_at: expired })).student.access_code_expires_at, expired);
+  assert.equal((await verify(original)).res.status, 401);
+  assert.equal((await change({ access_code: replacement, access_code_expires_at: valid })).res.status, 200);
+  assert.equal((await verify(replacement)).res.status, 200);
+  assert.equal((await verify(original)).res.status, 401);
+  assert.equal((await change({ access_code_expires_at: expired })).res.status, 200);
+  assert.equal((await verify(replacement)).res.status, 401);
+  assert.equal(sql.prepare('SELECT expire_at FROM student_profiles WHERE student_id=?').get(id).expire_at, entitlement);
 });
 
 test('极速建档支持手机号账号和零天免费体验，免费建档不升级学习权限', async t => {

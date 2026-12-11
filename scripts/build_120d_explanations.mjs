@@ -6,6 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify, parseArgs } from 'node:util';
 import { resolveWranglerBin } from './lib/wrangler-bin.mjs';
 import { art120dCorpusCandidates, normalizeArt120dSubject, prepareArt120dKnowledge, selectArt120dLinks } from '../src/art-120d-knowledge.mjs';
+import { validateArt120dDetail, validateGeneratedArt120dDetail } from '../src/art-120d-explanations.mjs';
 
 const database = 'mingshi-planning-db';
 const project = fileURLToPath(new URL('../', import.meta.url));
@@ -15,6 +16,8 @@ const journalFile = 'art120d-generation.ndjson';
 const productionBuildUrl = 'https://mrxu.uk/api/v1/art-120d/explanation-build';
 const validQuestionId = value => typeof value === 'string' && /^[A-Za-z0-9_.:-]{1,150}$/u.test(value);
 const generationStatuses = new Set(['ready', 'pending', 'unavailable']);
+const remotelyReadyQuestions = `SELECT q.question_id FROM art_120d_questions q JOIN art_120d_explanations e USING(question_id)
+  WHERE q.day_index BETWEEN 1 AND 15 AND e.detail_analysis_json IS NOT NULL`;
 const circuitErrors = /auth|permission|quota|insufficient|budget|billing|rate_limit|provider_unavailable|service_unavailable|invalid_build_grant/iu;
 const query = promisify(execFile);
 const sourceQueries = {
@@ -222,6 +225,74 @@ export function chooseArt120dGeneration(corpus, {dayStart=1, dayEnd=15, subject=
     (left.question_id < right.question_id ? -1 : left.question_id > right.question_id ? 1 : 0)).map(q => q.question_id);
 }
 
+export function auditArt120dCoverage(corpus, selected, rows) {
+  const questions = new Map(corpus.questions.map(question => [question.question_id, question]));
+  const details = new Map(rows.map(row => [row.question_id, row]));
+  const candidates = art120dCorpusCandidates(corpus);
+  const linksByType = Object.fromEntries(Object.entries(candidates).map(([type, links]) =>
+    [type, new Map(links.map(link => [link.id, normalizeArt120dSubject(link.subject)]))]));
+  const counts = () => ({questions:0, ready:0, cardMatches:0, artCardMatches:0, legacyCardMatches:0, guideMatches:0});
+  const totals = counts();
+  const subjects = {};
+  const days = {};
+  const missing = [];
+  const flags = [];
+  for (const id of selected) {
+    const question = questions.get(id);
+    const row = details.get(id);
+    const subject = normalizeArt120dSubject(question.subject_key);
+    const scope = [totals, subjects[question.subject_key] ??= counts(),
+      days[question.day_index] ??= counts()];
+    const validation = row?.detail_analysis_json ? validateArt120dDetail(row.detail_analysis_json) : null;
+    if (!validation?.ok) missing.push(id);
+    if (validation?.ok) {
+      const strict = validateGeneratedArt120dDetail(validation.value, question);
+      if (!strict.ok) flags.push({id, reasons:strict.reasons});
+    } else if (validation) {
+      flags.push({id, reasons:validation.reasons});
+    }
+    for (const target of scope) {
+      target.questions++;
+      target.ready += Number(validation?.ok === true);
+    }
+    for (const [type, field, stat] of [['cards','linked_cards_json','cardMatches'],['guides','linked_guides_json','guideMatches']]) {
+      let links;
+      try { links = JSON.parse(row?.[field] ?? '[]'); } catch { links = null; }
+      if (!Array.isArray(links) || links.length > 2 || links.some(link => typeof link?.title !== 'string' ||
+        !link.title.trim() || linksByType[type].get(link.id) !== subject) ||
+        new Set(links.map(link => link.id)).size !== links.length) {
+        flags.push({id, reasons:['invalid_' + field]});
+      } else if (links.length) {
+        for (const target of scope) {
+          target[stat]++;
+          if (type === 'cards') {
+            target.artCardMatches += Number(links.some(link => link.id.startsWith('art-100d:')));
+            target.legacyCardMatches += Number(links.some(link => link.id.startsWith('legacy:')));
+          }
+        }
+      }
+    }
+  }
+  return {totals, subjects, days, missing, flags};
+}
+
+async function auditProductionCoverage(workDir, corpus, values) {
+  const dayStart = positiveInteger(values['day-start'],1,1,120,'--day-start');
+  const dayEnd = positiveInteger(values['day-end'],Math.max(15,dayStart),dayStart,120,'--day-end');
+  const selected = chooseArt120dGeneration(corpus, {dayStart, dayEnd, subject:values.subject, questionIds:values['question-id']});
+  if (!selected.length) throw new Error('No questions match the selection');
+  const rows = [];
+  for (let index = 0; index < selected.length; index += 100) {
+    rows.push(...await d1Select(`SELECT question_id,detail_analysis_json,linked_cards_json,linked_guides_json
+      FROM art_120d_explanations WHERE question_id IN (${selected.slice(index,index+100).map(quote).join(',')})`));
+  }
+  const receipt = auditArt120dCoverage(corpus, selected, rows);
+  await atomicWrite(join(workDir, 'art120d-coverage-audit.json'), JSON.stringify(receipt,null,2) + '\n');
+  const {totals, subjects, days, missing, flags} = receipt;
+  console.log(JSON.stringify({totals, subjects, days, missing:missing.length, flagged:flags.length}));
+  if (missing.length || flags.length) process.exitCode = 2;
+}
+
 const SAFE_ERROR = /^[a-z][a-z0-9_-]{1,70}$/i;
 const errorCode = value => typeof value === 'string' && SAFE_ERROR.test(value) ? value : undefined;
 
@@ -318,6 +389,13 @@ async function runGeneration(workDir, corpus, values) {
   try {
     const journal = join(workDir,journalFile);
     const prior = await loadCheckpoint(journal);
+    if (values['grant-remote']) {
+      const cached = new Set((await d1Select(remotelyReadyQuestions)).map(row => row.question_id));
+      for (const questionId of selected) {
+        if (cached.has(questionId)) prior.set(questionId, { questionId, status: 'ready' });
+        else if (prior.get(questionId)?.status === 'ready') prior.delete(questionId);
+      }
+    }
     const pending = selected.filter(id => prior.get(id)?.status !== 'ready' &&
       (values['retry-unavailable'] || prior.get(id)?.status !== 'unavailable')).slice(0,limit);
     const requests = Array.from({length:Math.ceil(pending.length / batchSize)},(_,index) => pending.slice(index * batchSize,(index+1)*batchSize)).slice(0,maxRequests);
@@ -374,13 +452,14 @@ const options = {
 async function main(args) {
   const {values,positionals} = parseArgs({args,options,strict:true,allowPositionals:true});
   const [action] = positionals;
-  if (positionals.length !== 1 || !['export','match','generate'].includes(action) || !values['work-dir']) {
-    throw new Error('Usage: node scripts/build_120d_explanations.mjs export|match|generate --work-dir <private working directory>');
+  if (positionals.length !== 1 || !['export','match','generate','audit'].includes(action) || !values['work-dir']) {
+    throw new Error('Usage: node scripts/build_120d_explanations.mjs export|match|generate|audit --work-dir <private working directory>');
   }
   const workDir = resolve(values['work-dir']);
   await mkdir(workDir,{recursive:true});
   if (action === 'export') return exportCorpus(workDir);
   const corpus = await loadCorpus(workDir);
+  if (action === 'audit') return auditProductionCoverage(workDir, corpus, values);
   return action === 'match' ? saveLinks(workDir,corpus) : runGeneration(workDir,corpus,values);
 }
 
