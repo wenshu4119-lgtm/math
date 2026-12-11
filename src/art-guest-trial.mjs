@@ -2,7 +2,6 @@ import * as defaultContent from './art-guest-trial-content.mjs';
 import { activeArtReferralCode, readArtReferralVisitor } from './art-referrals.mjs';
 import { cookieSession, sessionCookie } from './unified-account-api.mjs';
 import { rejectOtherArtQuiz } from './art-study-locks.mjs';
-import { siteAssetVersions } from './site-asset-versions.mjs';
 import { registerAccount } from '../unified-account-store.mjs';
 
 const PREFIX = '/api/art/guest-trial/';
@@ -19,18 +18,6 @@ const DEFAULT_SUBJECTS = ['hist', 'geo', 'politics'];
 const REQUIRED_SUBJECTS = ['cn', 'math', 'en'];
 const ELECTIVES = ['geo', 'politics', 'chem', 'bio'];
 const PRIVATE = { 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer' };
-const CONTACT_STYLES = '/public/styles/site-contact.css';
-const CONTACT_SCRIPT = '/public/js/site-contact.js';
-const CONTACT_FOOTER_TAG = /<footer\b[^>]*\sid=["']page-contact["'][^>]*>[\s\S]*?<\/footer>/gi;
-const CONTACT_FOOTER = [
-  '<footer class="contact-bar" id="page-contact" aria-labelledby="page-contact-title">',
-  '  <div class="contact-line page-width">',
-  '    <h2 id="page-contact-title">武汉百步亭</h2>',
-  '    <a class="button contact-phone" href="tel:18986280310" data-contact-phone><span data-icon="phone" aria-hidden="true"></span><span>许老师，18986280310（微信同号）</span></a>',
-  '  </div>',
-  '  <div class="contact-toast" data-contact-toast role="status"></div>',
-  '</footer>',
-].join('\n');
 const encoder = new TextEncoder();
 const hasExpired = (row, now) => now > row.expires_at;
 const trialIdValid = value => typeof value === 'string' && /^[a-f0-9]{32}$/.test(value);
@@ -43,41 +30,6 @@ const newVisitorId = () => btoa(String.fromCharCode(...crypto.getRandomValues(ne
 
 export function isArtGuestTrialPath(path) {
   return path === REGISTER || path.startsWith(PREFIX);
-}
-
-function addGuestEntranceMarkup(html, url) {
-  // Keep the public contact and single-item entry when the course page is rebuilt.
-  const contactAssets =
-    '<link rel="stylesheet" href="' + CONTACT_STYLES + '?v=' + siteAssetVersions[CONTACT_STYLES] + '">\n' +
-    '<script src="' + CONTACT_SCRIPT + '?v=' + siteAssetVersions[CONTACT_SCRIPT] + '" defer></script>\n';
-  let page = html
-    .replace(/<link\b[^>]*\shref=["']\/public\/styles\/site-contact\.css(?:\?[^"']*)?["'][^>]*>/gi, '')
-    .replace(/<script\b[^>]*\ssrc=["']\/public\/js\/site-contact\.js(?:\?[^"']*)?["'][^>]*>\s*<\/script>/gi, '')
-    .replace(/<\/head>/i, end => contactAssets + end);
-
-  const footers = [...page.matchAll(CONTACT_FOOTER_TAG)];
-  const correctFooter = footers.find(([footer]) => /武汉百步亭\s*<\/h[23]>/u.test(footer) &&
-    /<a\b(?=[^>]*\shref=["']tel:18986280310["'])(?=[^>]*\sdata-contact-phone\b)[^>]*>[\s\S]*?许老师，18986280310（微信同号）[\s\S]*?<\/a>/u.test(footer) &&
-    /\sdata-contact-toast\b/u.test(footer));
-  const selectedFooter = correctFooter ?? footers[0];
-  if (selectedFooter) {
-    page = page.replace(CONTACT_FOOTER_TAG, (footer, offset) => {
-      if (offset !== selectedFooter.index) return '';
-      return correctFooter ? footer : CONTACT_FOOTER;
-    });
-  } else {
-    page = page.replace(/<\/body>/i, end => CONTACT_FOOTER + '\n' + end);
-  }
-
-  const admissionsHref = url.hostname === 'art.mrxu.uk' ? '/admissions#trial' : 'https://art.mrxu.uk/admissions#trial';
-  const admissionsLink = '<a class="pill workspace-pill" href="' + admissionsHref +
-    '"><span data-icon="book-open" aria-hidden="true"></span><span>单项免费体验</span></a>';
-  const oldAdmissionsLink = page.match(/<a\b[^>]*\shref=["']((?:https:\/\/art\.mrxu\.uk)?\/admissions#trial)["']/i);
-  if (oldAdmissionsLink) {
-    if (oldAdmissionsLink[1] === admissionsHref) return page;
-    return page.replace(oldAdmissionsLink[0], oldAdmissionsLink[0].replace(oldAdmissionsLink[1], admissionsHref));
-  }
-  return page.replace(/<a\b[^>]*\sid=["']student-workspace["']|<\/header>/i, tag => admissionsLink + '\n' + tag);
 }
 
 export async function serveArtGuestTrial(request, env, url) {
@@ -93,9 +45,9 @@ export async function serveArtGuestTrial(request, env, url) {
   headers.set('Content-Type', 'text/html; charset=utf-8');
   headers.set('X-Content-Type-Options', 'nosniff');
   headers.set('Content-Security-Policy', "default-src 'none'; script-src 'self' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src https://cdnjs.cloudflare.com; img-src 'self' blob: data:; connect-src 'self' https://cdnjs.cloudflare.com; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
-  for (const name of ['ETag', 'Last-Modified', 'Content-Length', 'Content-Encoding']) headers.delete(name);
-  const body = request.method === 'HEAD' ? null : addGuestEntranceMarkup(await asset.text(), url);
-  return new Response(body, { status: asset.status, headers });
+  headers.delete('ETag');
+  headers.delete('Last-Modified');
+  return new Response(request.method === 'HEAD' ? null : asset.body, { status: asset.status, headers });
 }
 
 function fail(status, code, message, extra = {}) {

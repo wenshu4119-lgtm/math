@@ -263,7 +263,7 @@ import { serveArtEnrollment, serveEnrollmentPage } from './src/enrollment-page.m
 import { handleArtReferral, isArtReferralPath } from './src/art-referrals.mjs';
 import { handleArtGuestTrial, isArtGuestTrialPath, serveArtGuestTrial } from './src/art-guest-trial.mjs';
 import { ART_GUEST_COURSE_PREFIX, handleArtGuestCourse } from './src/art-guest-course.mjs';
-import { hasSiteSession, isMainSiteHost, isPublicHome, publicHome, staticAssetCache } from './src/site-shell.mjs';
+import { hasSiteSession, isMainSiteHost, isPublicHome, publicArtGuestShell, publicHome, staticAssetCache } from './src/site-shell.mjs';
 import { GLOBAL_SEARCH_PATHS, handleGlobalSearch } from './src/global-search.mjs';
 import * as enrollmentApi from './src/enrollment-api.mjs';
 import { archiveStudentFile, canArchiveForStudent, handleStudentFileArchive, isPrivateStudentFileKey,
@@ -10908,6 +10908,10 @@ export default {
     const html = /^text\/html(?:;|$)/i.test(response.headers.get('Content-Type') || '');
     if (!html && !(navigation && response.status >= 300 && response.status < 400)) {
       return staticAssetCache(request, response, url);
+    }
+    if (html) {
+      const publicArt = await publicArtGuestShell(request, response, url);
+      if (publicArt) return publicArt;
     }
     if (html && response.headers.get('Cache-Control') === 'private, no-store' &&
         response.headers.get('Referrer-Policy') === 'no-referrer') return response;

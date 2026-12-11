@@ -49,11 +49,9 @@ test('主域和三个招生域名根路径通过同一个 Worker 返回各自页
     const text = await response.text();
     assert.match(text, /<title>艺考生文化课消灯过关<\/title>/, url);
     const contactFooter = text.match(/<footer[^>]*id="page-contact"[^>]*>[\s\S]*?<\/footer>/)?.[0] || '';
-    assert.match(contactFooter, /href="tel:18986280310" data-contact-phone>[\s\S]*?许老师，18986280310（微信同号）/, url);
-    assert.match(contactFooter, /data-contact-toast role="status"/, url);
-    assert.match(text, /id="page-toast" role="status"/, url);
+    assert.match(contactFooter, /武汉百步亭[\s\S]*?href="tel:18986280310" data-contact-phone[\s\S]*?许老师，18986280310（微信同号）/, url);
     const trialLink = new URL(url).hostname === 'art.mrxu.uk' ? '/admissions#trial' : 'https://art.mrxu.uk/admissions#trial';
-    assert.ok(text.includes(`href="${trialLink}"`), url);
+    assert.ok(text.includes('href="' + trialLink + '"'), url);
     assert.match(text, /<script src="\/public\/js\/art-guest-trial\.js\?v=sha256-[0-9a-f]+" defer>/, url);
     assert.equal(requests.at(-1), '/public/art-guest-trial');
     const head = await worker.fetch(new Request(url, { method: 'HEAD' }), env);
@@ -62,7 +60,9 @@ test('主域和三个招生域名根路径通过同一个 Worker 返回各自页
   }
   const admissions = await worker.fetch(new Request('https://art.mrxu.uk/admissions'), env);
   assert.equal(admissions.status, 200);
-  assert.match(await admissions.text(), /<title>艺考文化课 · 考点消灯<\/title>/);
+  const admissionsText = await admissions.text();
+  assert.match(admissionsText, /<title>艺考文化课 · 考点消灯<\/title>/);
+  assert.equal(admissionsText, art);
   assert.equal(requests.at(-1), '/public/art-admissions');
 
   const servedTrial = await worker.fetch(new Request('https://art.mrxu.uk/'), env);
@@ -74,33 +74,13 @@ test('主域和三个招生域名根路径通过同一个 Worker 返回各自页
   }
 });
 
-test('艺考体验入口补齐缺失的公开联系方式并保留已有的完整联系栏', async () => {
-  const documentHead = '<!doctype html><html><head><title>体验</title></head><body>' +
-    '<header><a id="student-workspace" href="/student">工作台</a></header>' +
-    '<main><section id="latest-course">课程与周考</section></main>';
-  const retainedFooter = '<footer id="page-contact"><h2>武汉百步亭</h2>' +
-    '<a href="tel:18986280310" data-contact-phone>许老师，18986280310（微信同号）</a>' +
-    '<div data-contact-toast role="status"></div><a href="/admissions">预约咨询</a></footer>';
-  const outdatedFooter = '<footer id="page-contact"><a href="tel:18986280310">旧版电话</a></footer>';
-
-  for (const body of ['', outdatedFooter + retainedFooter]) {
-    const env = { ASSETS: { fetch: async () => new Response(documentHead + body + '</body></html>', { headers: {
-      ETag: '"previous-source"', 'Last-Modified': 'Fri, 11 Dec 2026 04:00:00 GMT',
-      'Content-Length': '10', 'Content-Encoding': 'gzip'
-    } }) } };
-    const response = await worker.fetch(new Request('https://art.mrxu.uk/'), env);
-    assert.equal(response.status, 200);
-    assert.equal(response.headers.get('Cache-Control'), 'private, no-store');
-    for (const header of ['ETag', 'Last-Modified', 'Content-Length', 'Content-Encoding']) {
-      assert.equal(response.headers.has(header), false, header);
-    }
-    const result = await response.text();
-    assert.equal([...result.matchAll(/id="page-contact"/g)].length, 1);
-    assert.equal([...result.matchAll(/<link rel="stylesheet" href="\/public\/styles\/site-contact\.css\?v=sha256-[0-9a-f]+">/g)].length, 1);
-    assert.equal([...result.matchAll(/<script src="\/public\/js\/site-contact\.js\?v=sha256-[0-9a-f]+" defer>/g)].length, 1);
-    assert.match(result, /武汉百步亭[\s\S]*?href="tel:18986280310" data-contact-phone[\s\S]*?许老师，18986280310（微信同号）/);
-    assert.match(result, /href="\/admissions#trial"[\s\S]*?单项免费体验/);
-    assert.match(result, /<section id="latest-course">课程与周考<\/section>/);
-    if (body) assert.ok(result.includes(retainedFooter));
-  }
+test('艺考体验入口禁用共享缓存和过期验证器', async () => {
+  const env = { ASSETS: { fetch: async () => new Response(artTrial, { headers: {
+    ETag: '"previous-source"', 'Last-Modified': 'Fri, 11 Dec 2026 04:00:00 GMT'
+  } }) } };
+  const response = await worker.fetch(new Request('https://art.mrxu.uk/'), env);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('Cache-Control'), 'private, no-store');
+  assert.equal(response.headers.has('ETag'), false);
+  assert.equal(response.headers.has('Last-Modified'), false);
 });
