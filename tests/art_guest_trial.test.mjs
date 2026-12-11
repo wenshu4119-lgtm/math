@@ -4,6 +4,9 @@ import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { handleArtGuestTrial } from '../src/art-guest-trial.mjs';
+import { handleArtGuestCourse } from '../src/art-guest-course.mjs';
+import { guestCourseDatabase } from '../src/art-guest-course-db.mjs';
+import { loadSceneAccount } from '../scene-routing.mjs';
 import { handleArtReferral } from '../src/art-referrals.mjs';
 import { abandonQuiz, openQuiz } from '../src/art-quiz-session.mjs';
 import { rejectOtherArtQuiz } from '../src/art-study-locks.mjs';
@@ -119,7 +122,17 @@ function fixture(t) {
       ...services, resolveAccessIdentity: async () => identity
     }, '2026-12-11');
   }
-  return { sqlite, DB, request, get, referralStats, formalCycle, now: time => { currentTime = time; } };
+  async function course(action, { cookie, host = art, origin = host, body } = {}) {
+    const url = new URL(trial + 'course/v1/art-' + action, host);
+    const headers = new Headers({ Origin: origin });
+    if (cookie) headers.set('Cookie', cookie);
+    const response = await handleArtGuestCourse(new Request(url, {
+      headers, ...(body !== undefined && { method: 'POST', body: JSON.stringify(body) })
+    }), env, url, { ...services, loadSceneAccount });
+    const data = response.headers.get('Content-Type')?.includes('json') ? await response.json() : null;
+    return { status: response.status, data };
+  }
+  return { sqlite, DB, request, get, referralStats, formalCycle, course, now: time => { currentTime = time; } };
 }
 
 function assertClosed(items) {
@@ -145,6 +158,74 @@ function assertState(response, status) {
 function callWith(request, cookie) {
   return (action, body, options) => request(action, body, { cookie, ...options });
 }
+
+test('guest course reuses enrollment, calendar, grading and weekly handlers across both hosts in its own tables', async t => {
+  const { sqlite, DB, request, course, now } = fixture(t);
+  sqlite.exec(read('migrations/20261210_art_mock_papers.sql'));
+  sqlite.exec(read('migrations/20261211_guest_course_sandbox.sql'));
+  sqlite.exec("INSERT INTO art_120d_release(id,question_count,subject_day_count) VALUES (1,120,120)");
+  now(Date.parse('2026-12-08T09:00:00+08:00'));
+  assert.equal((await course('100d/calendar')).status, 401);
+  const session = await request('session');
+  const { cookie } = session;
+  const call = async (action, options = {}) => {
+    const response = await course(action, { cookie, ...options });
+    assert.equal(response.status, 200, JSON.stringify(response.data));
+    return response.data;
+  };
+  const recitation = await call('100d/calendar');
+  const foundation = await call('120d/calendar', { host: main });
+  for (const calendar of [recitation, foundation]) {
+    assert.equal(calendar.startDate, '2026-12-08');
+    assert.equal(calendar.current.dayIndex, 1);
+    assert.equal(calendar.calendar.length, 140);
+  }
+  assert.equal((await call('study-cycle/status')).cycle.startDate, recitation.startDate);
+  const weekly = await call('gaokao-weekly/calendar?week=1');
+  assert.equal(weekly.opensOn, recitation.startDate);
+  assert.equal(weekly.subjects.length, 6);
+  assert.equal((await call('mock/papers')).subjects.length, 6);
+
+  const subject = 'day=1&subject=cn';
+  await request('learned', { kind: 'recitation' }, { cookie });
+  const legacy = await request('start', { kind: 'recitation' }, { cookie });
+  assert.equal((await course('100d/quiz?' + subject, { cookie })).data.error, 'quiz_in_progress');
+  assert.equal((await request('cancel', { attemptId: legacy.data.attemptId }, { cookie })).status, 200);
+  const quiz = await call('100d/quiz?' + subject);
+  assertClosed(quiz.items);
+  assert.equal((await request('start', { kind: 'recitation' }, { cookie })).data.code, 'quiz_in_progress');
+  assert.equal((await course('100d/day?day=1&stage=recite', { cookie })).status, 409);
+  const marked = await call('100d/submit', { host: main, body: { attemptId: quiz.attemptId, answers: {} } });
+  assert.equal(marked.light, 'red');
+  const review = await call('100d/review?stage=test');
+  assert.equal(review.groups[0].items.length, 6);
+  const retry = await call('100d/quiz?' + subject + '&mode=wrong_only');
+  const answers = Object.fromEntries(retry.items.map((item, index) => [item.id, ['答案标记' + (index + 1)]]));
+  assert.equal((await call('100d/submit', { body: { attemptId: retry.attemptId, answers } })).light, 'green');
+  assert.equal((await call('100d/calendar')).lights.green, 1);
+
+  const training = await call('120d/quiz?day=1&subject=math', { host: main });
+  assertClosed(training.items);
+  assert.match(training.items[0].images[0], /^\/api\/art\/guest-trial\/course\/v1\/art-120d\/images\//);
+  assert.equal((await call('120d/submit', { body: { attemptId: training.attemptId, answers: { local_figure_choice: 'B' } } })).light, 'green');
+  assert.equal((await call('120d/calendar')).lights.green, 1);
+
+  const other = await request('session');
+  assert.equal((await course('100d/result?' + subject + '&attemptId=' + retry.attemptId, { cookie: other.cookie })).status, 404);
+  assert.equal((await course('100d/calendar', { cookie, origin: 'https://outside.test' })).status, 403);
+  now(Date.parse('2026-12-11T09:00:00.001+08:00'));
+  assert.equal((await course('100d/calendar', { cookie })).data.error, 'TRIAL_3D_EXPIRED');
+  for (const table of ['student_profiles', 'art_100d_enrollments', 'art_120d_enrollments', 'art_quiz_attempts',
+    'art_100d_progress', 'art_120d_progress']) {
+    assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM ' + table).get().n, 0, table);
+  }
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM guest_course_art_quiz_attempts').get().n, 3);
+  const db = guestCourseDatabase(DB);
+  for (const sql of ['WITH x AS (SELECT 1) UPDATE art_100d_items SET chapter=\'bad\'',
+    'DELETE FROM main.users', 'DROP TABLE users', 'SELECT * FROM users; DELETE FROM users']) {
+    assert.throws(() => db.prepare(sql), /unsupported statement/);
+  }
+});
 
 test('passes the same recitation with or without punctuation on either host', async t => {
   const { request, sqlite, referralStats } = fixture(t);

@@ -4,7 +4,7 @@ import { gradeAnswerSmart, SMART_PASS_HINT } from '../public/shared/grade-answer
 import {
   abandonQuiz, ART_QUIZ_MODES, commitQuiz, getActiveQuiz, getQuizAttempt, getSubmittedQuiz, openQuiz, publicQuiz,
 } from './art-quiz-session.mjs';
-import { ensureArtEnrollment } from './art-study-cycle.mjs';
+import { artTaskLights, ensureArtEnrollment } from './art-study-cycle.mjs';
 import { getActiveRecitationQuiz, rejectOtherArtQuiz } from './art-study-locks.mjs';
 import { artCourseStudentAccess, artTrialImagePath, serveArtTrialItem } from './art-trial-content.mjs';
 import { membershipAllows } from './membership-api.mjs';
@@ -495,8 +495,9 @@ async function calendar(db, studentId, startDate, today, subjects) {
     date: today, cycleDay: null, week: offset < 0 ? 1 : LAST_DAY / WEEK_STUDY_DAYS, weekDay: null, dayIndex: null,
     rest: getIsoWeekday(today) === 1, restDate: null, sealed: false
   };
+  const progress = results.filter(row => subjects.some(subject => subject.key === row.subject_key));
   return { active: true, startDate, today, current: { ...current, finished: offset >= CYCLE_DAYS },
-    calendar: entries, subjects };
+    calendar: entries, subjects, lights: artTaskLights(LAST_DAY * subjects.length, progress) };
 }
 
 async function studyDay(db, studentId, startDate, today, dayIndex, stage, assigned) {
@@ -771,7 +772,7 @@ export async function handleArt100d(request, env, url, services, today = default
     if (!access) {
       return reply({ error: 'art_scene_required', message: '请进入艺考学习台。' }, 403);
     }
-    const assigned = await getStudentArtSubjectOverride(db, studentId);
+    const assigned = actor.courseSandbox ? null : await getStudentArtSubjectOverride(db, studentId);
     const subjects = SUBJECTS.filter(({ key }) => membershipAllows(access, 'art', key) && (!assigned || assigned.includes(key)));
     const selected = subjects.length === SUBJECTS.length ? null : subjects.map(({ key }) => key);
     let enrollment = await db.prepare('SELECT start_date FROM art_100d_enrollments WHERE student_id = ?').bind(studentId).first();

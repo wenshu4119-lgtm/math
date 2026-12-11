@@ -140,7 +140,7 @@ export const AI_D1_SCHEMA_STATEMENTS = [
 const initializedDbs = new WeakSet();
 
 export async function ensureAiTables(db) {
-  if (!db || initializedDbs.has(db)) return;
+  if (!db || db.aiSchemaReady || initializedDbs.has(db)) return;
   await db.batch(AI_D1_SCHEMA_STATEMENTS.map(sql => db.prepare(sql)));
   // 兼容早期建表补齐列
   await db.prepare('ALTER TABLE ai_policy_state ADD COLUMN site_spent_at_verify_usd REAL NOT NULL DEFAULT 0.0').run().catch(() => {});

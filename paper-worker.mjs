@@ -262,6 +262,7 @@ import { handleContentFeedback, isContentFeedbackPath } from './src/content-feed
 import { serveArtEnrollment, serveEnrollmentPage } from './src/enrollment-page.mjs';
 import { handleArtReferral, isArtReferralPath } from './src/art-referrals.mjs';
 import { handleArtGuestTrial, isArtGuestTrialPath, serveArtGuestTrial } from './src/art-guest-trial.mjs';
+import { ART_GUEST_COURSE_PREFIX, handleArtGuestCourse } from './src/art-guest-course.mjs';
 import { hasSiteSession, isMainSiteHost, isPublicHome, publicHome, staticAssetCache } from './src/site-shell.mjs';
 import { GLOBAL_SEARCH_PATHS, handleGlobalSearch } from './src/global-search.mjs';
 import * as enrollmentApi from './src/enrollment-api.mjs';
@@ -10591,6 +10592,10 @@ const worker = {
     const url = new URL(request.url);
     if (isArtReferralPath(url.pathname)) {
       return handleArtReferral(request, env, url, { resolveAccessIdentity, readJsonBody, reply, sameOrigin });
+    }
+    if (url.pathname.startsWith(ART_GUEST_COURSE_PREFIX + '/')) {
+      return handleArtGuestCourse(request, env, url, { loadSceneAccount, readJsonBody, replyDocx,
+        sameOrigin, decodeImage, validateHandwritingGrade, waitUntil: ctx?.waitUntil ? work => ctx.waitUntil(work) : undefined });
     }
     if (isArtGuestTrialPath(url.pathname)) {
       return handleArtGuestTrial(request, env, url, { readJsonBody, reply, sameOrigin });

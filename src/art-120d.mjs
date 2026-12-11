@@ -4,7 +4,7 @@ import { gradeAnswerSmart, SMART_PASS_HINT } from '../public/shared/grade-answer
 import {
   ART_QUIZ_MODES, commitQuiz, getActiveQuiz, getQuizAttempt, getSubmittedQuiz, openQuiz, publicQuiz
 } from './art-quiz-session.mjs';
-import { artStudyDayAt, ensureArtEnrollment } from './art-study-cycle.mjs';
+import { artStudyDayAt, artTaskLights, ensureArtEnrollment } from './art-study-cycle.mjs';
 import { rejectOtherArtQuiz } from './art-study-locks.mjs';
 import { artCourseStudentAccess, artTrialImagePath, serveArtTrialItem } from './art-trial-content.mjs';
 import { membershipAllows } from './membership-api.mjs';
@@ -220,8 +220,10 @@ async function calendar(db, studentId, startDate, today, subjects) {
     rest: getIsoWeekday(today) === 1, restDate: null, sealed: false
   };
   const hasGeography = assigned.some(row => row.subject_key === 'geo');
+  const scopedProgress = progress.results.filter(row => assignedByDay.get(row.day_index)?.has(row.subject_key));
   return { active: true, startDate, today, current: { ...current, finished: offset >= CYCLE_DAYS },
-    calendar: entries, subjects: subjects.filter(subject => subject.key !== 'geo' || hasGeography) };
+    calendar: entries, subjects: subjects.filter(subject => subject.key !== 'geo' || hasGeography),
+    lights: artTaskLights(assigned.length, scopedProgress) };
 }
 
 function dayOverview(startDate, today, dayIndex, offeredSubjects, questions, progressRows) {
@@ -1189,7 +1191,7 @@ export async function handleArt120d(request, env, url, services, today = default
     const studyImage = imageAction && url.searchParams.get('stage') === 'study-guide';
     const needsEnrollment = actor.role === 'student' && (!imageAction || studyImage);
     const startDate = needsEnrollment ? await ensureArtEnrollment(db, actor.studentId, today, QUIZ_COURSE) : null;
-    const selected = needsEnrollment ? await getStudentArtSubjectOverride(db, actor.studentId) : null;
+    const selected = needsEnrollment && !actor.courseSandbox ? await getStudentArtSubjectOverride(db, actor.studentId) : null;
     const subjects = SUBJECTS.filter(({ key }) => (!access || membershipAllows(access, 'art', key)) &&
       (!selected || selected.includes(SELECTION_KEYS[key] || key)));
     const checkSubject = key => {

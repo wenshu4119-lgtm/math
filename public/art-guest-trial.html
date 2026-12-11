@@ -8,9 +8,33 @@
   <meta property="og:title" content="艺考生文化课消灯过关">
   <title>艺考生文化课消灯过关</title>
   <link rel="icon" href="/favicon.svg?v=sha256-bda22e94b8e5e7049c74">
-  <link rel="stylesheet" href="/public/styles/art-guest-trial.css?v=sha256-090a130f015f192868ff">
+  <link rel="stylesheet" href="/public/styles/art-guest-trial.css?v=sha256-20b69212702d41d9595c">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
+  <link rel="stylesheet" href="/frontend/styles/app-v2.css?v=sha256-9d8df1135b7dde1226d4">
+  <link rel="stylesheet" href="/frontend/styles/site-design.css?v=sha256-bfc7dd8b5292bb914cf5">
+  <link rel="stylesheet" href="/frontend/styles/art-quiz.css?v=sha256-a2a7772fd9ee6d9916cc">
+  <link rel="stylesheet" href="/frontend/styles/art-100d.css?v=sha256-1e3819d8c94f1be3d154">
+  <link rel="stylesheet" href="/frontend/styles/art-120d.css?v=sha256-cda4deda828a60367e63">
+  <link rel="stylesheet" href="/frontend/styles/art-mock.css?v=sha256-d48c4697405e60653fe5">
+  <link rel="stylesheet" href="/frontend/styles/art-study-cycle.css?v=sha256-a24627eabab25c918589">
+  <link rel="stylesheet" href="/frontend/styles/art-gaokao-weekly.css?v=sha256-f45e8afc26665c19d8ec">
+  <link rel="stylesheet" href="/frontend/styles/student-today.css?v=sha256-f36572e6392fbf53a188">
+  <link rel="stylesheet" href="/public/styles/site-contact.css?v=sha256-2a86ba53d080091735b3">
   <script src="/frontend/components/site-icons.js?v=sha256-12c28e7f669d713cfd40" defer></script>
-  <script src="/public/js/art-guest-trial.js?v=sha256-2e451165b0b5bbda8cf4" defer></script>
+  <script src="/frontend/components/site-math.js?v=sha256-17b6870b42f5ef6120c8" defer></script>
+  <script src="/handwriting-pad.js?v=sha256-232c7b77245f59d38fdc" defer></script>
+  <script src="/frontend/services/api-bridge.js?v=sha256-6a82cd71084850c78870" defer></script>
+  <script src="/frontend/components/art-quiz.js?v=sha256-c0cd870d3ddacfd09d40" defer></script>
+  <script src="/frontend/components/art-100d.js?v=sha256-ba131c57491c11763029" defer></script>
+  <script src="/frontend/components/art-120d.js?v=sha256-90f06ea56e3143f62d73" defer></script>
+  <script src="/frontend/components/art-mock.js?v=sha256-c80cacd219412cb44aca" defer></script>
+  <script src="/frontend/components/art-mock-student.js?v=sha256-1928b2c4491e87644df4" defer></script>
+  <script src="/frontend/components/art-weekly.js?v=sha256-d98eb4a55b2eb4b7f7ab" defer></script>
+  <script src="/frontend/components/art-gaokao-weekly.js?v=sha256-3b9ba58542af973d36aa" defer></script>
+  <script src="/frontend/components/art-study-cycle.js?v=sha256-8c6df63a5e446af54de4" defer></script>
+  <script src="/frontend/components/student-today.js?v=sha256-cef8bdda5e0b34a6dc93" defer></script>
+  <script src="/public/js/art-guest-trial.js?v=sha256-4075a7fc808e9e741aef" defer></script>
+  <script src="/public/js/site-contact.js?v=sha256-cca3289d1ce1c17d847b" defer></script>
 </head>
 <body>
   <header class="page-header page-width">
@@ -23,12 +47,15 @@
         <span data-icon="filter" aria-hidden="true"></span><span id="selected-subjects">历史 / 地理 / 政治</span><span data-icon="chevron-down" aria-hidden="true"></span>
       </button>
       <span class="pill clock-pill" id="trial-status"><span data-clock-mark aria-hidden="true"></span><span id="trial-countdown">免登录体验 · 剩余 3 天</span></span>
+      <a class="pill workspace-pill" href="/admissions#trial"><span data-icon="book-open" aria-hidden="true"></span><span>单项免费体验</span></a>
       <a class="pill workspace-pill" id="student-workspace" href="https://mrxu.uk/student" hidden><span data-clock-mark aria-hidden="true"></span><span>已登录 · 学生工作台</span><span data-icon="arrow-right" aria-hidden="true"></span></a>
+      <a class="pill workspace-pill" id="trial-record" href="?view=record" hidden>3 天体验记录</a>
+      <a class="pill workspace-pill" id="trial-course" href="?" hidden>返回今日任务</a>
     </div>
   </header>
 
   <main class="page-width">
-    <section class="principles surface" aria-label="考点消灯理念">
+    <section class="principles surface" id="trial-principles" aria-label="考点消灯理念" hidden>
       <article>
         <span class="principle-icon sage" data-icon="target" aria-hidden="true"></span>
         <div>
@@ -55,12 +82,20 @@
       </article>
     </section>
 
-    <section class="console" aria-labelledby="console-title">
-      <div class="console-heading">
-        <h2 id="console-title">今日学习</h2>
-        <p id="dashboard-status" role="status" hidden></p>
-        <button type="button" id="retry-connection" class="text-button" hidden>重新连接</button>
-      </div>
+    <div class="console-heading" id="trial-connection">
+      <p id="dashboard-status" role="status">正在读取体验进度…</p>
+      <button type="button" id="retry-connection" class="text-button" hidden>重新连接</button>
+    </div>
+    <section id="trial-learning" aria-label="艺考学习台" hidden>
+      <section id="v2ArtCycleRoot" aria-label="艺考今日学习课程" hidden>
+        <div id="v2Art100dRoot" hidden></div>
+        <div id="v2Art120dRoot" hidden></div>
+      </section>
+      <div id="v2ArtMockRoot" hidden></div>
+      <div id="trial-today-root"></div>
+    </section>
+    <section class="console" id="trial-record-dashboard" aria-labelledby="console-title" hidden>
+      <div class="console-heading"><h2 id="console-title">3 天体验记录</h2></div>
       <dl class="lamp-stats" aria-label="考点灯态">
         <div class="stat surface sage"><dt><i></i>已过关</dt><dd data-stat="green">0</dd></div>
         <div class="stat surface amber"><dt><i></i>待巩固</dt><dd data-stat="yellow">0</dd></div>
@@ -111,11 +146,12 @@
     </section>
   </main>
 
-  <footer class="contact-bar" id="page-contact" aria-label="联系方式">
-    <div class="contact-pill">
-      <button type="button" data-copy-phone><span data-icon="copy" aria-hidden="true"></span>许老师 · 18986280310（微信同号）</button>
-      <a class="dial" href="tel:18986280310" aria-label="拨打许老师电话"><span data-icon="phone" aria-hidden="true"></span></a>
+  <footer class="contact-bar" id="page-contact" aria-labelledby="page-contact-title">
+    <div class="contact-line page-width">
+      <h2 id="page-contact-title">武汉百步亭</h2>
+      <a class="button contact-phone" href="tel:18986280310" data-contact-phone><span data-icon="phone" aria-hidden="true"></span><span>许老师，18986280310（微信同号）</span></a>
     </div>
+    <div class="contact-toast" data-contact-toast role="status"></div>
   </footer>
   <output class="toast" id="page-toast" role="status" hidden></output>
 

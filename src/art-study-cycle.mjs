@@ -9,6 +9,17 @@ const PRIVATE = { 'Cache-Control': 'private, no-store' };
 const ENROLLMENTS = { '100d': 'art_100d_enrollments', '120d': 'art_120d_enrollments' };
 const VALID_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
+export function artTaskLights(assigned, progress) {
+  const lights = { green: 0, yellow: 0, red: 0, gray: assigned };
+  for (const row of progress) {
+    if (row.light === 'green' || row.light === 'yellow' || row.light === 'red') {
+      lights[row.light]++;
+      lights.gray--;
+    }
+  }
+  return lights;
+}
+
 export function artStudyAnchorDate(profileStart, fallback = null) {
   if (typeof profileStart !== 'string' || !VALID_DATE.test(profileStart) || !Number.isFinite(Date.parse(profileStart)) ||
     new Date(profileStart).toISOString().slice(0, 10) !== profileStart) return fallback;

@@ -41,6 +41,19 @@
   const reconnect = document.querySelector('#retry-connection');
   const activityButtons = document.querySelectorAll('[data-action], #choose-subjects');
   const syncChannel = typeof BroadcastChannel === 'function' ? new BroadcastChannel(storageKey) : null;
+  const learning = document.querySelector('#trial-learning');
+  const cycleRoot = document.querySelector('#v2ArtCycleRoot');
+  const mockRoot = document.querySelector('#v2ArtMockRoot');
+  const todayRoot = document.querySelector('#trial-today-root');
+  const recordLink = document.querySelector('#trial-record');
+  const courseLink = document.querySelector('#trial-course');
+  const recordDashboard = document.querySelector('#trial-record-dashboard');
+  const principles = document.querySelector('#trial-principles');
+  const recordRequested = new URL(location.href).searchParams.get('view') === 'record';
+  const components = window.MingshiV2Components;
+  const courseState = { stage: 'art_culture', sceneCategory: 'art_full', activeScene: 'art_full' };
+  const courseDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai' });
+  const formalApi = window.MingshiV2Api;
 
   let state;
   let offsetAt = 0;
@@ -52,6 +65,9 @@
   let attempt;
   let draft;
   let toastTimer;
+  let courseAccount = null;
+  let courseKey = '';
+  let courseView;
   let recovery = storageRead(storageKey);
 
   if (!/^[a-f0-9]{64}$/.test(recovery || '')) {
@@ -108,6 +124,93 @@
     if (share.href !== location.href) history.replaceState(history.state, '', share);
   }
 
+  const courseAssetPath = path => apiRoot + 'course' + path.slice(4);
+
+  function courseRequest(path, options) {
+    const url = new URL(path, location.origin);
+    if (url.pathname === '/api/art/120d/study-guide') url.pathname = '/api/v1/art-120d/study-guide';
+    if (!courseAccount || url.origin !== location.origin ||
+        !/^\/api\/v1\/art-(100d|120d|study-cycle|weekly|gaokao-weekly|mock)\//.test(url.pathname)) {
+      return Promise.reject(new Error('当前体验任务不可用。'));
+    }
+    return formalApi.requestJson(courseAssetPath(url.pathname) + url.search, {
+      ...options, publicPreview: true, credentials: 'same-origin', cache: 'no-store', upgradeOnLocked: false,
+    }).catch(error => {
+      if (['TRIAL_3D_EXPIRED', 'TRIAL_SESSION_REQUIRED', 'TRIAL_LOGIN_REQUIRED'].includes(error.code)) void refreshSession();
+      throw error;
+    });
+  }
+
+  window.MingshiV2Api = {
+    courseAssetPath,
+    escapeHtml: formalApi.escapeHtml,
+    getAccessCode: () => '',
+    getRole: () => 'student',
+    getSessionAuth: () => courseAccount,
+    requestJson: courseRequest,
+  };
+  window.MingshiV2Store = { getState: () => courseState };
+  window.MingshiV2App = {
+    toast: showToast,
+    renderMath(root) {
+      window.renderMathInElement?.(root, {
+        delimiters: [{ left: '$$', right: '$$', display: true }, { left: '$', right: '$', display: false },
+          { left: '\\[', right: '\\]', display: true }, { left: '\\(', right: '\\)', display: false }], throwOnError: false,
+      });
+    },
+  };
+
+  function closeCourse() {
+    if (!courseAccount) return;
+    courseAccount = null;
+    courseKey = '';
+    courseView = undefined;
+    components.ArtStudyCycle.mountToday(cycleRoot, courseState, null);
+    components.ArtMock.mountStudent(mockRoot, courseState, null, { entry: false });
+    components.StudentToday.close();
+    todayRoot.replaceChildren();
+    learning.hidden = true;
+    document.querySelectorAll('dialog[open]').forEach(element => {
+      if (element !== dialog) element.close();
+    });
+  }
+
+  function syncCourse(next) {
+    const registered = next.status === 'registered';
+    const recordMode = registered || recordRequested;
+    const active = next.status === 'active';
+    const alternate = new URL(location.href);
+    alternate.searchParams.set('view', 'record');
+    recordLink.href = alternate.href;
+    alternate.searchParams.delete('view');
+    courseLink.href = alternate.href;
+    recordLink.hidden = !active || recordMode;
+    courseLink.hidden = !active || !recordMode;
+    recordDashboard.hidden = !recordMode;
+    principles.hidden = !recordMode;
+    if (!active || recordMode) {
+      closeCourse();
+      return;
+    }
+
+    const subjects = ['cn', 'math', 'en', ...(next.selectedSubjects || defaultSubjects)];
+    const key = [next.trialId, courseDate.format(next.serverNow), ...subjects].join('/');
+    if (courseKey === key) {
+      courseView?.refresh();
+      return;
+    }
+    closeCourse();
+    courseKey = key;
+    courseAccount = {
+      role: 'student', accountId: next.trialId, studentId: 'guest-art:' + next.trialId,
+      stage: courseState.stage, gradeBand: 'art', enrolledSubjects: subjects, anonymousCourse: true,
+    };
+    learning.hidden = false;
+    courseView = components.ArtStudyCycle.mountToday(cycleRoot, courseState, courseAccount);
+    components.ArtMock.mountStudent(mockRoot, courseState, courseAccount, { entry: false });
+    components.StudentToday.render(todayRoot, courseState, courseAccount, courseView);
+  }
+
   function setState(next) {
     if (!next || (state && next.serverNow < state.serverNow)) return;
     state = next;
@@ -130,6 +233,7 @@
     });
     activityButtons.forEach(button => { button.disabled = next.status === 'expired'; });
     updateShareUrl();
+    syncCourse(next);
     updateClock();
     if (next.activeAttempt && ['study', 'result', 'subjects'].includes(view)) showActiveAttempt(next.activeAttempt);
   }
@@ -147,6 +251,7 @@
       countdown.textContent = '免登录体验已结束';
       statusPill.dataset.status = 'expired';
       activityButtons.forEach(button => { button.disabled = true; });
+      closeCourse();
       showRegistration();
       return;
     }
@@ -197,12 +302,14 @@
   async function refreshSession() {
     if (reconnecting) return;
     reconnecting = true;
-    connectionStatus.hidden = true;
+    connectionStatus.hidden = Boolean(state);
+    connectionStatus.textContent = '正在读取体验进度…';
     reconnect.hidden = true;
     try {
       const result = await api('session', { ...currentPathAttribution(), recovery });
       if (result?.state?.status === 'registered' && ['register', 'login'].includes(view)) closeView();
       if (result && !result.state) throw new Error('暂时无法读取体验进度。');
+      connectionStatus.hidden = true;
     } catch {
       connectionStatus.textContent = '暂时无法连接，请重试。';
       connectionStatus.hidden = false;
@@ -413,6 +520,7 @@
 
   function studyUnavailable() {
     activityButtons.forEach(button => { button.disabled = true; });
+    closeCourse();
     workspace.hidden = true;
     statusPill.hidden = false;
     countdown.textContent = '请登录继续学习';

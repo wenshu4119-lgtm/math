@@ -50,12 +50,15 @@
   function assetUrl(image) {
     const value = typeof image === 'string' ? image : (image?.url || image?.key || image?.path || '');
     const object = /^jinkaojuan\/[\da-f]{64}\.webp$/.exec(value);
-    if (object) return '/api/v1/art-mock/images/' + object[0];
+    if (object) {
+      const path = '/api/v1/art-mock/images/' + object[0];
+      return api().courseAssetPath?.(path) || path;
+    }
     if (!value) return '';
     try {
       const url = new URL(value, window.location.origin);
-      if (url.origin === window.location.origin && (/^\/api\/v1\/(admin\/)?art-mock\/(?:images|assets)\//.test(url.pathname) ||
-          /^\/api\/v1\/(admin\/)?art-gaokao-weekly\/images$/.test(url.pathname))) {
+      if (url.origin === window.location.origin &&
+          /^\/api(?:\/art\/guest-trial\/course)?\/v1\/(?:admin\/)?(?:art-mock\/(?:images|assets)\/|art-gaokao-weekly\/images$)/.test(url.pathname)) {
         return url.pathname + url.search;
       }
     } catch (_) {}

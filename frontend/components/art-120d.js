@@ -732,7 +732,8 @@
     const day = ui.pane === 'day';
     const review = ui.pane === 'review';
     ui.dialog.toggleAttribute('data-study-pane', ui.pane === 'learn');
-    if (ui.view.compact) ui.dialog.querySelector('h2').textContent = ui.pane === 'learn' ? '今日逐题详解' : review ? '错题复盘' : '闭卷过关';
+    if (ui.view.compact) ui.dialog.querySelector('h2').textContent =
+      ui.pane === 'calendar' ? '训练日历' : ui.pane === 'learn' ? '今日逐题详解' : review ? '错题复盘' : '闭卷过关';
     if (ui.pane === 'learn') {
       ui.dialog.querySelector('[data-caption]').textContent = `Day ${ui.day}`;
       studyPanel(ui, body);
@@ -1029,9 +1030,9 @@
   }
 
   window.MingshiV2Components ||= {};
-  window.MingshiV2Components.Art120d = { mount, ready: host => {
+  window.MingshiV2Components.Art120d = { mount, ready: (host, { fresh = false } = {}) => {
     const view = views.get(host);
-    return view && (view.calendar ? Promise.resolve() : loadCalendar(view));
+    return view && (view.calendar && !fresh ? Promise.resolve() : loadCalendar(view));
   }, open(host, pane, opener) {
     const view = views.get(host);
     if (!view?.calendar) return false;

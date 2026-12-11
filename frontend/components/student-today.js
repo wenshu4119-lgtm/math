@@ -75,7 +75,7 @@
     if (navigator.connection?.saveData) return;
     const links = [...new Set(items.slice(0, 3).flatMap(item => item?.images || []))].slice(0, 4);
     for (const path of links) {
-      if (typeof path !== 'string' || !/^\/api\/v1\/art-(?:100d|120d)\/images\/[a-f\d]{64}\.webp$/.test(path) ||
+      if (typeof path !== 'string' || !/^\/api(?:\/art\/guest-trial\/course)?\/v1\/art-(?:100d|120d)\/images\/[a-f\d]{64}\.webp$/.test(path) ||
           !cacheOwner || cacheOwner !== owner(api().getSessionAuth()) || images.has(path)) continue;
       if (images.size >= imageLimit) break;
       const entry = { controller: new AbortController(), url: '' };
@@ -205,10 +205,10 @@
     if (home?.key !== key || home.root !== root || !root.querySelector('[data-student-today]')) {
       close();
       root.innerHTML = `<section class="student-today" data-student-today aria-labelledby="v2WorkspaceTitle">
-        <ul class="student-today-lights" aria-label="四色消灯">${lights.map(([color, text]) => `
+        <ul class="student-today-lights" aria-label="${account.anonymousCourse ? '科目任务进度' : '四色消灯'}">${lights.map(([color, text]) => `
           <li data-tone="${color}"><i aria-hidden="true"></i><span>${text}</span><strong data-light-count="${color}">—</strong></li>`).join('')}</ul>
         <div class="student-today-head"><h1 id="v2WorkspaceTitle" tabindex="-1">今日任务</h1>
-          <button type="button" class="student-today-signout" data-today-signout aria-label="退出登录" title="退出登录">${icon('log-out', 24)}</button></div>
+          ${account.anonymousCourse ? '' : `<button type="button" class="student-today-signout" data-today-signout aria-label="退出登录" title="退出登录">${icon('log-out', 24)}</button>`}</div>
         ${account.membershipStatus === 'free' && !art ? `<nav class="scene-actions" aria-label="免费体验">
           <a class="v2-btn" href="/qbank">题库母题</a><a class="v2-btn" href="/knowledge">知识卡与微讲义</a>
           <a class="v2-btn" href="/exam-photo-diagnosis?track=${state.stage === 'art_culture' ? 'art' : state.stage === 'junior' ? 'junior' : 'senior'}">靶向检测与拍卷诊断</a>
@@ -227,11 +227,13 @@
     }
     home.state = state;
     home.art = art;
-    const stats = store().getStageOverviewStats(state.stage, state.activeScene === 'weekend_burst' ? state.selectedSubject : 'all');
-    for (const [color] of lights) {
-      const control = root.querySelector(`[data-light-count="${color}"]`);
-      const count = (Number(stats[color]) || 0) + (color === 'gray' ? Number(stats.lockedGray) || 0 : 0);
-      if (control.textContent !== String(count)) control.textContent = count;
+    if (!account.anonymousCourse) {
+      const stats = store().getStageOverviewStats(state.stage, state.activeScene === 'weekend_burst' ? state.selectedSubject : 'all');
+      for (const [color] of lights) {
+        const control = root.querySelector(`[data-light-count="${color}"]`);
+        const count = (Number(stats[color]) || 0) + (color === 'gray' ? Number(stats.lockedGray) || 0 : 0);
+        if (control.textContent !== String(count)) control.textContent = count;
+      }
     }
     if (art) art.draw(root);
     else {

@@ -4,7 +4,14 @@ const ART_ASSETS = new Set(['/public/shared/assets/wechat-contact-qr.png', '/fav
   '/public/styles/site-contact.css', '/public/js/site-contact.js', '/public/shared/trial-access.js',
   '/public/shared/trial-access.css', '/public/js/art-trial-library.js',
   '/public/styles/art-guest-trial.css', '/public/js/art-guest-trial.js', '/public/shared/grade-answer-smart.mjs',
-  '/public/shared/smart-grade-science.mjs', '/frontend/services/junior-math-answer.js']);
+  '/public/shared/smart-grade-science.mjs', '/frontend/services/junior-math-answer.js',
+  '/frontend/styles/app-v2.css', '/frontend/styles/site-design.css', '/frontend/styles/art-quiz.css',
+  '/frontend/styles/art-100d.css', '/frontend/styles/art-120d.css', '/frontend/styles/art-mock.css',
+  '/frontend/styles/art-study-cycle.css', '/frontend/styles/art-gaokao-weekly.css', '/frontend/styles/student-today.css',
+  '/frontend/components/site-math.js', '/handwriting-pad.js', '/frontend/services/api-bridge.js',
+  '/frontend/components/art-quiz.js', '/frontend/components/art-100d.js', '/frontend/components/art-120d.js',
+  '/frontend/components/art-mock.js', '/frontend/components/art-mock-student.js', '/frontend/components/art-weekly.js',
+  '/frontend/components/art-gaokao-weekly.js', '/frontend/components/art-study-cycle.js', '/frontend/components/student-today.js']);
 const ART_TRIAL_ROUTES = new Set(['/api/v1/art-100d/trial', '/api/v1/art-120d/trial-guide',
   '/api/v1/art-sprint/mother-bank', '/api/v1/art-sprint/question-study']);
 const TRACKS = Object.freeze({

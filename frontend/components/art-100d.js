@@ -363,7 +363,8 @@
     const label = day ? `${labelDay(slot)}${slot?.date ? ` · ${slot.date}` : ''}${slot?.restDate ? ` · 本周休息日 ${slot.restDate}` : ' · 本周休息日 周一'}` : labelDay(slot);
     ui.dialog.querySelector('[data-art100d-caption]').textContent = label;
     const body = ui.dialog.querySelector('[data-art100d-body]');
-    if (ui.view.compact) ui.dialog.querySelector('h2').textContent = recite ? '先学卡片' : day ? '闭卷检测' : '错卡复盘';
+    if (ui.view.compact) ui.dialog.querySelector('h2').textContent =
+      ui.pane === 'calendar' ? '过关日历' : recite ? '先学卡片' : day ? '闭卷检测' : '错卡复盘';
     if (recite && ui.view.compact) {
       ui.dialog.querySelector('[data-art100d-caption]').textContent = `Day ${ui.selection}`;
       body.innerHTML = ui.data ? studyMarkup(ui) : ui.pending
@@ -606,9 +607,9 @@
   }
 
   window.MingshiV2Components ||= {};
-  window.MingshiV2Components.Art100d = { mount, ready: host => {
+  window.MingshiV2Components.Art100d = { mount, ready: (host, { fresh = false } = {}) => {
     const view = views.get(host);
-    return view && (view.calendar ? Promise.resolve() : loadCalendar(view));
+    return view && (view.calendar && !fresh ? Promise.resolve() : loadCalendar(view));
   }, open(host, action, opener) {
     const view = views.get(host);
     if (!view?.calendar) return false;

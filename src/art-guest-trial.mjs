@@ -44,7 +44,7 @@ export async function serveArtGuestTrial(request, env, url) {
   for (const [name, value] of Object.entries(PRIVATE)) headers.set(name, value);
   headers.set('Content-Type', 'text/html; charset=utf-8');
   headers.set('X-Content-Type-Options', 'nosniff');
-  headers.set('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+  headers.set('Content-Security-Policy', "default-src 'none'; script-src 'self' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; font-src https://cdnjs.cloudflare.com; img-src 'self' blob: data:; connect-src 'self' https://cdnjs.cloudflare.com; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
   headers.delete('ETag');
   headers.delete('Last-Modified');
   return new Response(asset.body, { status: asset.status, headers });
@@ -119,6 +119,19 @@ const byAccount = (db, accountId) => db.prepare('SELECT * FROM guest_trial_sessi
 const byRecovery = (db, hash) => db.prepare('SELECT * FROM guest_trial_sessions WHERE recovery_hash=?').bind(hash).first();
 const byAttempt = (db, row, attemptId) => db.prepare('SELECT * FROM guest_trial_attempts WHERE trial_id=? AND attempt_id=?')
   .bind(row.trial_id, attemptId).first();
+
+export async function readArtGuestCourseSession(request, env, url, db) {
+  if (!HOSTS.has(url.hostname)) fail(404, 'route_not_found', '找不到体验课程。');
+  const cookieId = await readTrialCookie(request, env);
+  const actor = await cookieSession(request, db);
+  const row = (actor?.role === 'student' ? await byAccount(db, actor.accountId) : null) ||
+    (cookieId ? await byTrial(db, cookieId) : null);
+  if (!row) fail(401, 'TRIAL_SESSION_REQUIRED', '请重新打开体验页。');
+  if (row.account_id && row.account_id !== actor?.accountId) {
+    fail(401, 'TRIAL_LOGIN_REQUIRED', '请使用已注册的手机号和密码登录。');
+  }
+  return row;
+}
 
 async function establish(db, request, env, body, now, row) {
   if (body.recovery !== undefined && !validRecovery(body.recovery)) fail(400, 'invalid_recovery', '体验凭据格式无效。');
@@ -200,10 +213,25 @@ function requireNoAttempt(progress) {
   });
 }
 
+async function rejectSandboxQuiz(db, row) {
+  const id = 'guest_course_' + row.trial_id;
+  try {
+    const open = await db.prepare(`SELECT 1 WHERE
+      EXISTS (SELECT 1 FROM guest_course_art_quiz_attempts WHERE student_id=? AND state='active') OR
+      EXISTS (SELECT 1 FROM guest_course_art_100d_review_attempts WHERE student_id=? AND state='active') OR
+      EXISTS (SELECT 1 FROM guest_course_art_weekly_exams WHERE student_id=? AND status='active')`)
+      .bind(id, id, id).first();
+    if (open) fail(409, 'quiz_in_progress', '请先回到今日学习交卷或退出正在进行的闭卷。');
+  } catch (error) {
+    if (!/no such table: guest_course_/u.test(String(error.message))) throw error;
+  }
+}
+
 async function checkGuestStudyAccess(db, row, actor) {
   const latest = await byTrial(db, row.trial_id);
   if (!latest) fail(401, 'TRIAL_SESSION_REQUIRED', '请重新打开体验页。');
   requireNoAttempt(getProgress(latest));
+  await rejectSandboxQuiz(db, row);
   if (actor?.studentId) await rejectOtherArtQuiz(db, actor.studentId, 'guest');
 }
 
@@ -319,12 +347,7 @@ async function runAction(action, body, db, row, now, actor, content) {
     if (row.selected_subjects !== json) {
       const statement = db.prepare(`UPDATE guest_trial_sessions SET selected_subjects=?,revision=revision+1
         WHERE trial_id=? AND revision=?`).bind(json, row.trial_id, row.revision);
-      if (row.account_id) {
-        const [result] = await db.batch([statement, db.prepare(`UPDATE users SET subject_keys_json=? WHERE id=?
-          AND EXISTS (SELECT 1 FROM guest_trial_sessions WHERE trial_id=? AND revision=?)`)
-          .bind(JSON.stringify([...REQUIRED_SUBJECTS, ...JSON.parse(json)]), row.account_id, row.trial_id, row.revision + 1)]);
-        checkWrite(result);
-      } else checkWrite(await statement.run());
+      checkWrite(await statement.run());
       row.selected_subjects = json;
     }
     return payload();
@@ -456,6 +479,7 @@ export async function handleArtGuestTrial(request, env, url, services) {
       const progress = getProgress(row);
       return await serveMedia(request, env, db, row, currentDay(row, progress, now), progress, action, content, actor);
     }
+    if (['learned', 'start'].includes(action) && !getProgress(row).active) await rejectSandboxQuiz(db, row);
     if (actor?.studentId && ['start', 'submit'].includes(action)) await rejectOtherArtQuiz(db, actor.studentId, 'guest');
     return reply(await runAction(action, await readBody(), db, row, now, actor, content));
   } catch (error) {

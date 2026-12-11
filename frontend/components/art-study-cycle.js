@@ -33,6 +33,14 @@
     const root = view.root;
     if (!root?.querySelector('[data-student-today]') || todayViews.get(view.host) !== view) return;
     const { setMetric, toolButton } = components.StudentToday;
+    if (view.anonymousCourse) {
+      const calendars = [view.recitationCalendar, view.practiceCalendar];
+      for (const output of root.querySelectorAll('[data-light-count]')) {
+        const color = output.dataset.lightCount;
+        const counts = calendars.map(calendar => calendar?.lights?.[color]);
+        output.textContent = counts.every(Number.isFinite) ? String(counts[0] + counts[1]) : '—';
+      }
+    }
     setMetric(root, 'recitation', progress(view.recitationCalendar, view.recitationDay, view.recitationError));
     setMetric(root, 'practice', progress(view.practiceCalendar, view.practiceDay, view.practiceError));
     const reviews = [reviewSize(view.recitationReview), reviewSize(view.practiceReview)];
@@ -47,7 +55,10 @@
       tools.innerHTML = markup;
       tools.hidden = !markup;
     };
-    updateTools('practice', view.practiceCalendar?.current?.week && !view.practiceCalendar.current.finished ? toolButton('weekly', '周考', 'trophy') : '');
+    updateTools('recitation', toolButton('recitation-calendar', '过关日历', 'calendar-check'));
+    const weekly = view.practiceCalendar?.current?.week && !view.practiceCalendar.current.finished;
+    updateTools('practice', toolButton('practice-calendar', '训练日历', 'calendar-days') +
+      (weekly ? toolButton('weekly', '周考', 'trophy') : ''));
     const phase = view.cycle?.phase;
     const secondRound = phase === 'round2' || phase === 'complete';
     const trialProgress = view.hasTrialProgress ? '<a class="student-today-tool" href="/art">3 天体验记录</a>' : '';
@@ -112,6 +123,8 @@
 
   function openToday(view, action, opener) {
     switch (action) {
+      case 'recitation-calendar': return openCourse(view, 'recitation', 'calendar', opener);
+      case 'practice-calendar': return openCourse(view, 'practice', 'calendar', opener);
       case 'recitation': return openCourse(view, 'recitation', 'test', opener);
       case 'read': return openCourse(view, 'recitation', 'recite', opener);
       case 'practice': return openCourse(view, 'practice', 'day', opener);
@@ -151,7 +164,8 @@
     components.ArtQuiz?.syncOwner(owner);
     components.ArtWeekly?.syncOwner(owner);
     if (!allowed) return null;
-    const view = { host, owner, date, recitation, training, warmGeneration: { recitation: 0, practice: 0 } };
+    const view = { host, owner, date, recitation, training, anonymousCourse: account.anonymousCourse,
+      warmGeneration: { recitation: 0, practice: 0 } };
     view.public = {
       draw(root) {
         view.root = root;
@@ -163,7 +177,13 @@
           openCourse(view, 'practice', 'day', opener);
         }
       },
-      open: (action, opener) => openToday(view, action, opener)
+      open: (action, opener) => openToday(view, action, opener),
+      refresh() {
+        cache.invalidate(calendarRoutes.recitation.prefix);
+        cache.invalidate(calendarRoutes.practice.prefix);
+        void components.Art100d?.ready(recitation, { fresh: true });
+        void components.Art120d?.ready(training, { fresh: true });
+      }
     };
     todayViews.set(host, view);
     for (const [key, component, target] of [['recitation', components.Art100d, recitation], ['practice', components.Art120d, training]]) {

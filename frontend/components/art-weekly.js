@@ -41,7 +41,7 @@
     try {
       const src = new URL(href, window.location.origin);
       return src.origin === window.location.origin && !src.username && !src.password &&
-        src.pathname === '/api/v1/art-weekly/images' ? src.href : '';
+        (src.pathname === '/api/v1/art-weekly/images' || src.pathname === api().courseAssetPath?.('/api/v1/art-weekly/images')) ? src.href : '';
     } catch { return ''; }
   }
 

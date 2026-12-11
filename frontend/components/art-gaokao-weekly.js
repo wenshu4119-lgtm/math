@@ -75,15 +75,21 @@
           ${disabled ? '' : button(action, `data-gaokao-subject="${esc(row.subjectKey)}"`, true)}</div></li>`;
       }).join('')}</ul>` : '<p>当前账号还没有完整的六科选科配置。</p>'}
       <p class="gaokao-week-note">试卷只从已学内容中抽取。题量不足的学科，待本周学习推进或薄弱题补足后再开放。</p>
-      ${button('周考错题', 'data-gaokao-wrong')}`;
+      ${button('周考错题', 'data-gaokao-wrong')}
+      ${components.ArtWeekly ? button('本周所学周测', 'data-gaokao-practice') : ''}`;
     ui.body.onclick = async event => {
+      if (owner !== authKey()) return;
+      if (event.target.closest('[data-gaokao-practice]')) {
+        ui.element.close();
+        return components.ArtWeekly.open(opener, week);
+      }
       if (event.target.closest('[data-gaokao-wrong]')) {
         ui.element.close();
         return showWrongBook(opener);
       }
       const control = event.target.closest('[data-gaokao-subject]');
       const row = subjects.find(item => item.subjectKey === control?.dataset.gaokaoSubject);
-      if (!row || owner !== authKey()) return;
+      if (!row) return;
       if (!row.attemptId && !window.confirm(`开始第 ${week} 周${subjectName(row.subjectKey)}周考？可暂存后继续，交卷后才能查看解析。`)) return;
       let started;
       if (!row.attemptId) {

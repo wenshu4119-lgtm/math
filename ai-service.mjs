@@ -699,7 +699,7 @@ function estimateTokensRough(normalized) {
 export function createAiService(env = {}, { fetchImpl = null, nowFn = () => new Date(), sleepFn = null } = {}) {
   const actualFetch = fetchImpl || env.__AI_FETCH__ || globalThis.fetch.bind(globalThis);
   const actualSleep = sleepFn || env.__AI_SLEEP__ || (ms => new Promise(r => setTimeout(r, ms)));
-  const db = env.DB || null;
+  const db = env.AI_BUDGET_DB || env.DB || null;
 
   function isAvailable() {
     return env.PAPER_AI_ENABLED === 'true' && (Boolean(env.OPENAI_API_KEY) || Boolean(env.AI));
