@@ -36,7 +36,10 @@ test('替换的艺考客端模板省略联系栏时，公开 Worker 路由仍交
   const page = await response.text();
   assert.ok(page.includes(course));
   assert.match(page, /武汉百步亭[\s\S]*?href="tel:18986280310" data-contact-phone[\s\S]*?许老师，18986280310（微信同号）/u);
-  assert.match(page, /href="\/admissions#trial"[\s\S]*?单项免费体验/u);
+  assert.doesNotMatch(page, /admissions#trial/u);
+  const mainAlias = await worker.fetch(new Request('https://mrxu.uk/art'), env);
+  assert.equal(mainAlias.status, 200);
+  assert.equal(await mainAlias.text(), page);
   for (const path of ['/public/styles/site-contact.css', '/public/js/site-contact.js']) {
     assert.ok(page.includes(path + '?v=' + siteAssetVersions[path]));
   }
@@ -46,9 +49,11 @@ test('替换的艺考客端模板省略联系栏时，公开 Worker 路由仍交
 });
 
 test('正确的联系栏和其中的链接原样保留，重复页脚与陈旧资产被替换', async () => {
-  const response = await worker.fetch(new Request(publicEntry), source(outdatedAssets, obsolete + contact));
+  const existing = '<a href="https://art.mrxu.uk/admissions#trial">既有入口</a>';
+  const response = await worker.fetch(new Request(publicEntry), source(outdatedAssets, existing + obsolete + contact));
   const page = await response.text();
   assert.ok(page.includes(contact));
+  assert.ok(page.includes(existing));
   assert.equal([...page.matchAll(/id="page-contact"/g)].length, 1);
   assert.equal([...page.matchAll(/\/public\/js\/site-contact\.js\?/g)].length, 1);
   assert.equal([...page.matchAll(/\/public\/styles\/site-contact\.css\?/g)].length, 1);

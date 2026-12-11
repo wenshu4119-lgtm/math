@@ -14,7 +14,6 @@ for (const website of websites) {
 
   if (new URL(website).hostname === 'art.mrxu.uk') {
     assert.ok(/<title>艺考生文化课消灯过关<\/title>/u.test(html), `${website} guest front door missing`);
-    assert.ok(/href="\/admissions#trial"[\s\S]*?单项免费体验/u.test(html), `${website} single-item trial link missing`);
     for (const pathname of ['/frontend/services/api-bridge.js', '/frontend/components/art-study-cycle.js', '/frontend/components/student-today.js']) {
       const asset = await fetch(new URL(pathname, website), { redirect: 'manual', signal: AbortSignal.timeout(15_000) });
       assert.equal(asset.status, 200, `${website} guest script must be served on the same origin: ${pathname}`);

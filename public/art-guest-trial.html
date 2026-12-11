@@ -19,6 +19,7 @@
   <link rel="stylesheet" href="/frontend/styles/art-study-cycle.css?v=sha256-a24627eabab25c918589">
   <link rel="stylesheet" href="/frontend/styles/art-gaokao-weekly.css?v=sha256-f45e8afc26665c19d8ec">
   <link rel="stylesheet" href="/frontend/styles/student-today.css?v=sha256-f36572e6392fbf53a188">
+  <link rel="stylesheet" href="/public/styles/site-contact.css?v=sha256-4c88e36c2e4a2d236da3">
   <script src="/frontend/components/site-icons.js?v=sha256-12c28e7f669d713cfd40" defer></script>
   <script src="/frontend/components/site-math.js?v=sha256-17b6870b42f5ef6120c8" defer></script>
   <script src="/handwriting-pad.js?v=sha256-232c7b77245f59d38fdc" defer></script>
@@ -33,6 +34,7 @@
   <script src="/frontend/components/art-study-cycle.js?v=sha256-dc0f43a80747472e6131" defer></script>
   <script src="/frontend/components/student-today.js?v=sha256-cef8bdda5e0b34a6dc93" defer></script>
   <script src="/public/js/art-guest-trial.js?v=sha256-074203b59d510e974927" defer></script>
+  <script src="/public/js/site-contact.js?v=sha256-cca3289d1ce1c17d847b" defer></script>
 </head>
 <body>
   <header class="page-header page-width">
@@ -142,11 +144,12 @@
     </section>
   </main>
 
-  <footer class="contact-bar" id="page-contact" aria-label="联系许老师">
-    <div class="contact-pill">
-      <button type="button" data-copy-phone><span data-icon="copy" aria-hidden="true"></span>许老师 · 18986280310（微信同号）</button>
-      <a class="dial" href="tel:18986280310" aria-label="拨打许老师电话"><span data-icon="phone" aria-hidden="true"></span></a>
+  <footer class="contact-bar" id="page-contact" aria-labelledby="page-contact-title">
+    <div class="contact-line page-width">
+      <h2 id="page-contact-title">武汉百步亭</h2>
+      <a class="button contact-phone" href="tel:18986280310" data-contact-phone><span data-icon="phone" aria-hidden="true"></span><span>许老师，18986280310（微信同号）</span></a>
     </div>
+    <div class="contact-toast" data-contact-toast role="status"></div>
   </footer>
   <output class="toast" id="page-toast" role="status" hidden></output>
 
