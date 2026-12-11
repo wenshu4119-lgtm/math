@@ -27,7 +27,7 @@ function cleanText(value, max, min = 1) {
   const text = value.trim();
   const length = Array.from(text).length;
   return length >= min && length <= max &&
-    !/[\x00-\x09\x0b\x0c\x0e-\x1f]|<\/?(?:a|div|span|img|svg|script|iframe|style|p|strong|br)\b[^>]*>|javascript:|https?:\/\/|\{\{image:\d+\}\}/iu.test(text)
+    !/[\x00-\x09\x0b\x0c\x0e-\x1f]|<\/?(?:a|div|span|img|svg|script|iframe|style|p|strong|br)(?:\s+[^<>]*?)?\s*\/?>|javascript:|https?:\/\/|\{\{image:\d+\}\}/iu.test(text)
     ? text : null;
 }
 
@@ -341,7 +341,7 @@ export async function buildStoredExplanationForQuestion(db, env, questionId, {
   }
 }
 
-export async function augmentArt120dReview(db, env, items, waitUntil, knownDetails) {
+export async function augmentArt120dReview(db, env, items, waitUntil, knownDetails, { waitForMissing = false } = {}) {
   let stored = knownDetails;
   if (stored === undefined) {
     try {
@@ -352,18 +352,27 @@ export async function augmentArt120dReview(db, env, items, waitUntil, knownDetai
   }
   if (!stored) return items;
   const now = Math.floor(Date.now() / 1000);
-  const ai = typeof waitUntil === 'function' && canGenerate(env);
-  const eligible = items.filter(item => !stored.get(item.id)?.detail && (stored.get(item.id)?.retryAfter ?? 0) <= now);
-  const missing = [...new Set(eligible.filter(item => (stored.get(item.id)?.leaseUntil ?? 0) <= now).map(item => item.id))]
+  const ai = (waitForMissing || typeof waitUntil === 'function') && canGenerate(env);
+  const missing = [...new Set(items.filter(item => {
+    const cached = stored.get(item.id);
+    return !cached?.detail && (cached?.retryAfter ?? 0) <= now && (cached?.leaseUntil ?? 0) <= now;
+  }).map(item => item.id))]
     .slice(0, PREFETCH_LIMIT);
   if (ai && missing.length) {
-    waitUntil(Promise.allSettled(missing.map(id => buildStoredExplanationForQuestion(env.DB ?? db, env, id))));
+    const primary = () => env.DB?.withSession ? env.DB.withSession('first-primary') : env.DB ?? db;
+    const generation = Promise.allSettled(missing.map(id => buildStoredExplanationForQuestion(primary(), env, id)));
+    waitUntil?.(generation);
+    if (waitForMissing) {
+      await generation;
+      stored = await readArt120dDetails(primary(), items.map(item => item.id)) ?? stored;
+    }
   }
+  const checkedAt = Math.floor(Date.now() / 1000);
   return items.map(item => {
     const cached = stored.get(item.id);
     const detail = cached?.detail ?? null;
     const links = cached?.links;
-    const pending = (cached?.leaseUntil ?? 0) > now || (ai && eligible.includes(item));
+    const pending = (cached?.leaseUntil ?? 0) > checkedAt || (ai && (cached?.retryAfter ?? 0) <= checkedAt);
     return { ...item, detail_analysis_json: detail, detail_analysis_status: detail ? 'ready' : pending ? 'pending' : 'unavailable',
       ...(!detail && (links?.linked_cards.length || links?.linked_guides.length) ? { detail_analysis_links: links } : {}) };
   });

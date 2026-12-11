@@ -37,7 +37,8 @@ const recognizedItems = [{ itemId:'choice-21', questionNumber: '21', stemText: '
      fetch(request) {
        const pathname = new URL(request.url).pathname;
        const type = pathname.endsWith('.png') ? 'image/png'
-         : pathname.endsWith('.svg') ? 'image/svg+xml' : 'text/html; charset=UTF-8';
+         : pathname.endsWith('.svg') ? 'image/svg+xml' : pathname.endsWith('.js') ? 'text/javascript; charset=UTF-8'
+           : pathname.endsWith('.css') ? 'text/css; charset=UTF-8' : 'text/html; charset=UTF-8';
        const file = pathname === '/public/art-admissions' ? 'public/art-admissions.html' : '.' + pathname;
        return new Response(request.method === 'HEAD' ? null
          : pathname === '/public/enrollment/' ? template : readFileSync(file), { headers: { 'Content-Type': type } });
@@ -66,6 +67,9 @@ const recognizedItems = [{ itemId:'choice-21', questionNumber: '21', stemText: '
     if (url.hostname !== 'mrxu.uk' && !url.hostname.endsWith('.mrxu.uk')) return route.abort();
     const enrollmentRequest = new Request(request.url(), { method: request.method() });
     if (url.hostname === 'art.mrxu.uk') {
+      if (url.pathname === '/api/public/referrals/session') {
+        return route.fulfill({ json: { ok: true, visitorId: 'browser-fixture', originRef: null, channel: null } });
+      }
       const response = await serveArtEnrollment(enrollmentRequest, enrollmentEnv);
       return route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers),
         body: Buffer.from(await response.arrayBuffer()) });
@@ -328,11 +332,12 @@ const recognizedItems = [{ itemId:'choice-21', questionNumber: '21', stemText: '
     assert.deepEqual(await artPage.locator('#lights h3').allTextContents(),
       ['已过关', '待巩固', '薄弱待消', '未开始']);
     assert.match(await artPage.locator('#lights').innerText(), /90%[\s\S]*80%/);
-    await artPage.getByRole('link', { name: '招生咨询', exact: true }).click();
+    await artPage.getByRole('link', { name: '咨询', exact: true }).click();
     assert.equal(new URL(artPage.url()).hash, '#contact');
     await artPage.waitForFunction(() => document.querySelector('#contact img').naturalWidth > 0);
-    assert.equal(await artPage.getByRole('link', { name: '联系老师' }).getAttribute('href'), 'tel:18986280310');
-    assert.equal(await artPage.locator('script, form, #catalog-content, #upload-dialog, #v2Art100dRoot, #v2Art120dRoot').count(), 0);
+    assert.equal(await artPage.locator('a[href="tel:18986280310"]').count(), 1);
+    assert.equal(await artPage.locator('[data-diagnose], [data-lead]').count(), 2);
+    assert.equal(await artPage.locator('#catalog-content, #upload-dialog, #v2Art100dRoot, #v2Art120dRoot').count(), 0);
     assert.deepEqual(await artPage.locator('a[href^="https:"]').evaluateAll(links => links.map(link => link.getAttribute('href'))),
       ['https://mrxu.uk/login?track=art', 'https://mrxu.uk/']);
     const layout = await artPage.locator('.hero').evaluate(hero => {
@@ -343,7 +348,8 @@ const recognizedItems = [{ itemId:'choice-21', questionNumber: '21', stemText: '
     assert.equal(layout.overflow, false, 'art admissions viewport overflow at ' + width + 'px');
     assert.equal(width === 320 ? layout.stacked : layout.sideBySide, true);
   }
-  assert.ok(artRequests.every(path => ['/', '/favicon.svg', '/public/shared/assets/wechat-contact-qr.png'].includes(path)));
+  assert.ok(artRequests.every(path => ['/', '/favicon.svg', '/public/shared/assets/wechat-contact-qr.png',
+    '/public/styles/art-referral.css', '/public/js/art-referral.js', '/frontend/components/site-icons.js', '/api/public/referrals/session'].includes(path)));
   await artPage.getByRole('link', { name: '登录', exact: true }).click();
   assert.equal(artPage.url(), 'https://mrxu.uk/login?track=art');
   const legacyPath = '/student?task=art-120d&day=60';

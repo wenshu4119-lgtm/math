@@ -243,9 +243,74 @@
 
 .staff-skeleton i { height: 12px; border-radius: 4px; background: var(--staff-hover, #f5f5f7); }
 
+.staff-referrals .referral-create {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, 1.3fr) auto;
+  align-items: end;
+  gap: 8px;
+  padding: 10px;
+  margin-block-end: 12px;
+  border: 1px solid var(--staff-line);
+  border-radius: 6px;
+  background: var(--staff-hover);
+}
+
+.referral-create label { display: grid; gap: 4px; min-inline-size: 0; font-weight: 600; }
+.referral-create input { inline-size: 100%; min-inline-size: 0; }
+.staff-referrals .referral-status:empty, .referral-poster [data-poster-status]:empty { display: none; }
+.staff-referrals .referral-status:not(:empty) { margin-block: 0 12px; }
+.staff-referrals .referral-table { min-inline-size: 690px; }
+.staff-referrals .referral-table-wrap { margin-block-end: 10px; }
+.staff-referrals .referral-table th { white-space: nowrap; }
+.staff-referrals .referral-table tbody th { white-space: normal; }
+.staff-referrals .referral-table [scope="row"] > :is(strong, code, .referral-secondary) { display: block; }
+.staff-referrals .referral-table [scope="row"] code { margin-block-start: 2px; }
+.staff-referrals .referral-count { text-align: center; }
+.staff-referrals .referral-actions { flex-wrap: nowrap; }
+.referral-detail-head code + span { margin-inline-start: 8px; }
+.referral-secondary { display: block; color: var(--site-muted, #6e6e73); }
+
+.referral-metrics {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  margin-block: 0 14px;
+  padding: 0;
+  border: 1px solid var(--staff-line);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.referral-metrics > div { min-inline-size: 0; padding: 6px 9px; border-inline-end: 1px solid var(--staff-line); }
+.referral-metrics > div:last-child { border-inline-end: 0; }
+.referral-metrics dt { color: var(--site-muted, #6e6e73); }
+.referral-metrics dd { margin: 0; font-size: 1.125rem; font-weight: 680; font-variant-numeric: tabular-nums; }
+
+.referral-chain {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.referral-chain li + li::before { content: '›'; margin-inline-end: 5px; color: var(--site-muted, #6e6e73); }
+.referral-sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); }
+
+.referral-poster.account-dialog { max-inline-size: min(calc(100vw - 24px), 32rem); }
+.referral-poster .staff-section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.referral-poster .staff-section-head h3 { margin: 0; }
+.referral-poster canvas:not([hidden]) { display: block; max-inline-size: 100%; max-block-size: 62dvh; margin: 10px auto; object-fit: contain; }
+.referral-poster .staff-tools { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+
 @media (max-width: 680px) {
   .staff-admin .staff-operations, .teacher-portal .teacher-grid { grid-template-columns: 1fr; }
   .staff-admin .staff-admin-nav { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .teacher-portal .teacher-card:has(.teacher-picker) { position: static; }
   :is(button, a)[data-staff-tool]:not([hidden]) { inline-size: 44px; min-inline-size: 44px; min-block-size: 44px; }
+  .staff-referrals .referral-create { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .referral-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .referral-metrics > div { border-block-end: 1px solid var(--staff-line); }
 }

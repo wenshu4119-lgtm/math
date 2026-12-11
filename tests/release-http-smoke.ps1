@@ -56,7 +56,8 @@ try {
     $landingHtml = Test-Response "$site/" 200 -PublicText
     if (([uri] $site).Host -eq 'art.mrxu.uk') {
       if ($landingHtml -notmatch '艺考文化课[\s\S]*全脱产冲刺' -or $landingHtml -notmatch '350[\s\S]*520' -or
-          $landingHtml -notmatch 'https://mrxu\.uk/login\?track=art' -or $landingHtml -match 'art100dEnrollment|v2Art1|<form') {
+          $landingHtml -notmatch 'https://mrxu\.uk/login\?track=art' -or $landingHtml -notmatch 'data-diagnose' -or
+          $landingHtml -match 'art100dEnrollment|v2Art1|/frontend/main\.js') {
         throw "Unexpected content in the art admissions landing page at $site."
       }
       Test-Response "$site/public/shared/assets/wechat-contact-qr.png" 200

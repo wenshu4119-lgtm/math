@@ -1,5 +1,6 @@
 const SITE = 'mrxu.uk';
-const ART_ASSETS = new Set(['/public/shared/assets/wechat-contact-qr.png', '/favicon.svg']);
+const ART_ASSETS = new Set(['/public/shared/assets/wechat-contact-qr.png', '/favicon.svg',
+  '/public/styles/art-referral.css', '/public/js/art-referral.js', '/frontend/components/site-icons.js']);
 const TRACKS = Object.freeze({
   junior: {
     label: '中考招生端',

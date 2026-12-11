@@ -633,7 +633,8 @@
     ['today', '今日待办', 'layout-dashboard'], ['direct', '极速建档授权', 'zap'],
     ['dispatch', '按科聚合派单', 'list-checks'], ['lessons', '教务总控与排课台', 'calendar-days'],
     ['accounts', '学员与账号管理', 'users'], ['users', '学员档案', 'user-round'],
-    ['codes', '会员等级与激活码管理', 'ticket'], ['inventory', '题库与讲义资产中心', 'library-big']
+    ['codes', '会员等级与激活码管理', 'ticket'], ['inventory', '题库与讲义资产中心', 'library-big'],
+    ['referrals', '招生渠道', 'chart-column']
   ];
 
   const promotionSites = [['junior', '初中诊断'], ['senior', '高中诊断'], ['art', '艺考诊断']];
@@ -943,6 +944,7 @@
       return;
     }
     if (localUi.activeTab === 'direct' && rootEl.querySelector('[data-adm-direct-host]')) return;
+    if (localUi.activeTab === 'referrals' && rootEl.querySelector('[data-adm-referral-host]')) return;
     const focusedTab = document.activeElement?.closest?.('[data-adm-tab]');
     const restoreTab = focusedTab && rootEl.contains(focusedTab) ? focusedTab.dataset.admTab : '';
     window.MingshiEnrolledSubjects?.bind(rootEl);
@@ -952,6 +954,8 @@
     let tabHtml = '';
     if (localUi.activeTab === 'direct') {
       tabHtml = '<div data-adm-direct-host></div>';
+    } else if (localUi.activeTab === 'referrals') {
+      tabHtml = '<div data-adm-referral-host></div>';
     } else if (localUi.activeTab === 'today') {
       tabHtml = promotionMarkup();
     } else if (localUi.activeTab === 'inventory') {
@@ -1212,13 +1216,15 @@
         } else if (localUi.activeTab === 'today' && !localUi.workbench) {
           renderContent(rootEl,store.getState());
           void loadWorkbench(rootEl);
-        } else if (['accounts', 'today', 'inventory'].includes(localUi.activeTab)) renderContent(rootEl,store.getState());
+        } else if (['accounts', 'today', 'inventory', 'referrals'].includes(localUi.activeTab)) renderContent(rootEl,store.getState());
         else loadDispatchBoard(rootEl);
       });
     });
     const onProfileSaved = change => refreshStudentProfile(rootEl, change);
     if (localUi.activeTab === 'direct') {
       window.MingshiV2Modules.ModuleAdminDirectGrant?.render(rootEl.querySelector('[data-adm-direct-host]'), onProfileSaved);
+    } else if (localUi.activeTab === 'referrals') {
+      window.MingshiV2Modules.ModuleAdminReferrals?.render(rootEl.querySelector('[data-adm-referral-host]'));
     } else if (localUi.activeTab === 'accounts') {
       window.MingshiV2Modules.ModuleAdminAccounts.render(rootEl.querySelector('[data-adm-rbac-host]'), onProfileSaved);
     } else {

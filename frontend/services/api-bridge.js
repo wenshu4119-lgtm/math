@@ -144,6 +144,7 @@
       const res = await fetch(url, {
         method: opts.method || 'GET',
         credentials: opts.credentials || (!opts.publicPreview && getAdminAccessCode() ? 'omit' : 'same-origin'),
+        ...(opts.cache ? { cache: opts.cache } : {}),
         headers,
         ...(opts.body ? { body: formBody ? opts.body : JSON.stringify(opts.body) } : {}),
         ...(signal ? { signal } : {})

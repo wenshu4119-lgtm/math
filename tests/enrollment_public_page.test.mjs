@@ -46,7 +46,10 @@ test('艺考域首页仅展示招生内容，其余功能路径保留路径和�
   assert.match(body, /350[\s\S]*520/);
   assert.match(body, /周二至周日训练，周一复盘/);
   assert.match(body, /href="https:\/\/mrxu\.uk\/login\?track=art"/);
-  assert.doesNotMatch(body, /<script|<form|art100dEnrollment|v2Art1/);
+  assert.match(body, /\/public\/js\/art-referral\.js/);
+  assert.match(body, /data-diagnose/);
+  assert.match(body, /data-lead/);
+  assert.doesNotMatch(body, /art100dEnrollment|v2Art1|\/frontend\/main\.js/);
   const head = await serveArtEnrollment(new Request('https://art.mrxu.uk/index.html', { method: 'HEAD' }), assets);
   assert.equal(head.status, 200);
   assert.equal(await head.text(), '');

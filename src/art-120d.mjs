@@ -5,7 +5,7 @@ import { gradeQbankExactAnswer } from '../qbank-practice.mjs';
 import {
   ART_QUIZ_MODES, commitQuiz, getActiveQuiz, getQuizAttempt, getSubmittedQuiz, openQuiz, publicQuiz
 } from './art-quiz-session.mjs';
-import { ensureArtEnrollment } from './art-study-cycle.mjs';
+import { artStudyDayAt, ensureArtEnrollment } from './art-study-cycle.mjs';
 import { rejectOtherArtQuiz } from './art-study-locks.mjs';
 import { augmentArt120dReview, loadArt120dKnowledgePreview, readArt120dDetails } from './art-120d-explanations.mjs';
 import { art120dAuthoredStudyExample } from './art-120d-study-examples.mjs';
@@ -31,7 +31,7 @@ const METHODS = new Map([
   ['calendar', ['GET']], ['day', ['GET']], ['solutions', ['GET']], ['grade', ['POST']],
   ['review', ['GET', 'POST']], ['handwriting', ['POST']], ['quiz', ['GET']],
   ['quiz/active', ['GET']], ['quiz/abandon', ['POST']], ['submit', ['POST']], ['self-score', ['POST']], ['result', ['GET']],
-  ['learn', ['GET']], ['knowledge-preview', ['GET']]
+  ['learn', ['GET']], ['study-guide', ['GET']], ['knowledge-preview', ['GET']]
 ]);
 const QUIZ_COURSE = '120d';
 const PICTURE = /^[0-9a-f]{64}\.webp$/;
@@ -228,27 +228,34 @@ async function calendar(db, studentId, startDate, today, subjects) {
     calendar: entries, subjects: subjects.filter(subject => subject.key !== 'geo' || hasGeography) };
 }
 
-async function studyDay(db, actor, startDate, today, dayIndex, showSolution, offeredSubjects) {
+function dayOverview(startDate, today, dayIndex, offeredSubjects, questions, progressRows) {
   const date = startDate ? scheduledDate(startDate, dayIndex) : null;
-  const [questions, progress] = await db.batch(actor.role === 'student'
-    ? [dayQuestions(db, dayIndex, showSolution), dayProgress(db, actor.studentId, dayIndex)]
-    : [dayQuestions(db, dayIndex, showSolution)]);
-  const assignedSubjects = new Set(questions.results.filter(row => offeredSubjects.some(({ key }) => key === row.subject_key))
+  const assignedSubjects = new Set(questions.filter(row => offeredSubjects.some(({ key }) => key === row.subject_key))
     .map(row => row.subject_key));
-  const progressRows = progress?.results || [];
-  if (showSolution && actor.role === 'student' && !progressRows.length) {
-    invalid('quiz_not_submitted', '交卷后才能查看本日已判分科目的解析。', 403);
-  }
   const subjects = offeredSubjects.filter(subject => subject.key !== 'geo' || assignedSubjects.has('geo')).map(subject => {
-    const rows = questions.results.filter(row => row.subject_key === subject.key);
+    const rows = questions.filter(row => row.subject_key === subject.key);
     const progress = progressRows.find(row => row.subject_key === subject.key);
-    return { ...subject, progress: progressResponse(progress, rows.length),
-      items: rows.map(row => questionResponse(row, showSolution && (actor.role !== 'student' || Boolean(progress)))) };
+    return { ...subject, progress: progressResponse(progress, rows.length), rows };
   });
   return {
     dayIndex, scheduledDate: date, canGrade: Boolean(date && date <= today && getIsoWeekday(today) !== 1),
     sealed: assignedSealed(assignedSubjects, progressRows), subjects
   };
+}
+
+async function studyDay(db, actor, startDate, today, dayIndex, showSolution, offeredSubjects) {
+  const isStudent = actor.role === 'student';
+  const statements = [dayQuestions(db, dayIndex, showSolution)];
+  if (isStudent) statements.push(dayProgress(db, actor.studentId, dayIndex));
+  const [questions, progress] = await db.batch(statements);
+  const progressRows = progress?.results || [];
+  if (showSolution && isStudent && !progressRows.length) {
+    invalid('quiz_not_submitted', '交卷后才能查看本日已判分科目的解析。', 403);
+  }
+  const day = dayOverview(startDate, today, dayIndex, offeredSubjects, questions.results, progressRows);
+  return { ...day, subjects: day.subjects.map(({ rows, ...subject }) => ({
+    ...subject, items: rows.map(row => questionResponse(row, showSolution && (!isStudent || subject.progress.version > 0)))
+  })) };
 }
 
 function progressGroup(db, studentId, { dayIndex, subjectKey }) {
@@ -865,7 +872,11 @@ async function pastLearningExamples(db, studentId, dayIndex, topics) {
       AND EXISTS (SELECT 1 FROM json_each(?) AS topic
         WHERE q.subject_key=json_extract(topic.value,'$[0]') AND q.module=json_extract(topic.value,'$[1]'))
       AND NOT EXISTS (SELECT 1 FROM art_120d_questions current WHERE current.day_index=? AND current.subject_key=q.subject_key
-        AND current.stem=q.stem AND current.options=q.options AND current.images=q.images)
+        AND ((current.stem=q.stem AND current.options=q.options) OR EXISTS (
+          SELECT 1 FROM json_each(q.images) AS picture
+          WHERE instr(current.images,substr(CASE picture.type WHEN 'object'
+            THEN COALESCE(json_extract(picture.value,'$.key'),json_extract(picture.value,'$.url'))
+            WHEN 'text' THEN picture.value END,-69))>0)))
   ) SELECT * FROM matches WHERE recent=1`).bind(studentId, dayIndex, topicsJson, dayIndex).all();
   const details = await readArt120dDetails(db, results.map(row => row.question_id));
   return new Map(results.flatMap(row => {

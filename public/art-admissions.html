@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#FAF9F6">
   <title>艺考文化课 · 考点消灯</title>
-  <meta name="description" content="艺考文化课全脱产训练。了解武汉招生、全脱产作息和四色消灯过关规则。">
+  <meta name="description" content="艺考文化课全脱产训练。试做 3 道基础母题，翻阅背诵卡，按选科与分数查看消灯提分方案。">
   <meta property="og:type" content="website">
   <meta property="og:title" content="艺考文化课 · 考点消灯">
   <meta property="og:url" content="https://art.mrxu.uk/">
@@ -118,6 +118,8 @@ a:active { scale:.98; }
     .schedule-list li:nth-last-child(2) { border-bottom:1px solid var(--site-border); }
   }
   </style>
+  <link rel="stylesheet" href="/public/styles/art-referral.css?v=sha256-4537e14b4b16be0242ac">
+  <script src="/public/js/art-referral.js?v=sha256-af10e86d540a2f2c575d" defer></script>
 </head>
 <body>
   <a class="skip" href="#main">跳到主要内容</a>
@@ -131,14 +133,24 @@ a:active { scale:.98; }
       </nav>
     </div>
   </header>
-  <main id="main" class="wrap">
+  <svg class="funnel-symbols" aria-hidden="true" width="0" height="0" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="art-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></symbol>
+    <symbol id="art-pen" viewBox="0 0 24 24"><path d="m13 5 6 6M4 20l4-1 12-12-4-4L4 15z"/></symbol>
+    <symbol id="art-book" viewBox="0 0 24 24"><path d="M12 5v15M3 4h4a6 6 0 0 1 5 2 6 6 0 0 1 5-2h4v15h-4a6 6 0 0 0-5 2 6 6 0 0 0-5-2H3z"/></symbol>
+    <symbol id="art-share" viewBox="0 0 24 24"><path d="M12 15V3m-4 4 4-4 4 4M6 12H4v9h16v-9h-2"/></symbol>
+    <symbol id="art-arrow" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></symbol>
+    <symbol id="art-phone" viewBox="0 0 24 24"><path d="M3 5v2a14 14 0 0 0 14 14h2a2 2 0 0 0 2-2v-3l-5-1-2 2a12 12 0 0 1-7-7l2-2-1-5H5a2 2 0 0 0-2 2Z"/></symbol>
+    <symbol id="art-calendar" viewBox="0 0 24 24"><path d="M8 3v4m8-4v4M4 10h16"/><rect x="4" y="5" width="16" height="15" rx="2"/><path d="m9 15 2 2 4-4"/></symbol>
+  </svg>
+  <main id="main" class="wrap" data-art-funnel>
     <section class="hero" aria-labelledby="hero-title">
       <div>
+        <p class="referral-channel" data-referral-channel hidden></p>
         <h1 id="hero-title">艺考文化课<br><span>全脱产冲刺</span></h1>
-        <p>从摸底卷找失分点，用背诵、训练、错题复测和模考夯实文化课。</p>
+        <p>先试做 3 道基础母题，再按选科和分数规划 180 天冲刺。</p>
         <div class="actions">
-          <a class="button primary" href="#contact"><svg aria-hidden="true" focusable="false" class="site-icon" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.832 16.568a1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 6.392 6.384" /></svg>招生咨询</a>
-          <a class="button secondary" href="#path"><svg aria-hidden="true" focusable="false" class="site-icon" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10" /><circle cx="12" cy="12" r="6" /><circle cx="12" cy="12" r="2" /></svg>查看课程</a>
+          <a class="button primary" href="#diagnostic"><svg class="funnel-icon" aria-hidden="true"><use href="#art-target"/></svg>生成专属消灯提分方案</a>
+          <a class="button secondary" href="#trial"><svg class="funnel-icon" aria-hidden="true"><use href="#art-pen"/></svg>试做 3 道题</a>
         </div>
       </div>
       <section class="surface score" aria-labelledby="score-title">
@@ -147,14 +159,88 @@ a:active { scale:.98; }
         <p>示例起点 350 分，示例目标 520 分。阶段模考用于检验进度。</p>
       </section>
     </section>
+    <section class="section" id="diagnostic" aria-labelledby="diagnostic-title">
+      <h2 id="diagnostic-title">消灯提分方案</h2>
+      <form class="surface funnel-panel" data-diagnose method="post" action="/api/public/referrals/diagnose">
+        <fieldset class="funnel-fields">
+          <legend>六科选科</legend>
+          <ul class="funnel-subjects" aria-label="必考 3 科">
+            <li>语文 <span>150 分</span></li><li>数学 <span>150 分</span></li><li>英语 <span>150 分</span></li>
+          </ul>
+          <div class="funnel-form-grid">
+            <label>首选科目<select name="primarySubject" required><option value="">物理或历史</option><option value="phys">物理</option><option value="hist">历史</option></select></label>
+            <label>再选科目一<select name="electiveOne" required><option value="">选择科目</option><option value="chem">化学</option><option value="bio">生物</option><option value="geo">地理</option><option value="politics">政治</option></select></label>
+            <label>再选科目二<select name="electiveTwo" required><option value="">选择另一科</option><option value="chem">化学</option><option value="bio">生物</option><option value="geo">地理</option><option value="politics">政治</option></select></label>
+          </div>
+          <p class="funnel-help">语数英各 150 分，其余三科各 100 分，总分 750 分。</p>
+        </fieldset>
+        <div class="funnel-form-grid funnel-score-fields">
+          <label>当前总分<input type="number" inputmode="numeric" min="0" max="750" step="1" name="currentScore" placeholder="如 350" required></label>
+          <label>目标总分<input type="number" inputmode="numeric" min="0" max="750" step="1" name="targetScore" placeholder="如 520" required></label>
+        </div>
+        <button class="button primary" type="submit"><svg class="funnel-icon" aria-hidden="true"><use href="#art-target"/></svg>生成专属消灯提分方案</button>
+        <p class="funnel-status" role="status" data-diagnose-status></p>
+      </form>
+      <div class="surface funnel-panel funnel-output" data-plan hidden></div>
+    </section>
+    <section class="section" id="trial" aria-labelledby="trial-title">
+      <h2 id="trial-title">先体验，再报名</h2>
+      <div class="surface funnel-panel" data-trial>
+        <div class="funnel-switch" role="group" aria-label="选择体验">
+          <button type="button" aria-pressed="true" data-trial-kind="questions"><svg class="funnel-icon" aria-hidden="true"><use href="#art-pen"/></svg>3 道母题</button>
+          <button type="button" aria-pressed="false" data-trial-kind="cards"><svg class="funnel-icon" aria-hidden="true"><use href="#art-book"/></svg>2 张背诵卡</button>
+        </div>
+        <form data-trial-setup method="post" action="/api/public/referrals/trial">
+          <label data-trial-subject>试做学科<select name="subject" required><option value="cn">语文</option><option value="math" selected>数学</option><option value="en">英语</option><option value="phys">物理</option><option value="chem">化学</option><option value="bio">生物</option><option value="hist">历史</option><option value="geo">地理</option><option value="politics">政治</option></select></label>
+          <button class="button primary" type="submit" data-trial-start>开始试做</button>
+        </form>
+        <div data-trial-view></div>
+        <p class="funnel-status" role="status" data-trial-status></p>
+      </div>
+      <div class="funnel-share" aria-label="分享体验">
+        <button type="button" class="button secondary" data-share="child"><svg class="funnel-icon" aria-hidden="true"><use href="#art-share"/></svg>发给孩子试做 3 道题</button>
+        <button type="button" class="button secondary" data-share="parent"><svg class="funnel-icon" aria-hidden="true"><use href="#art-share"/></svg>推荐给其他艺考家长</button>
+        <p class="funnel-status" role="status" data-share-status></p>
+        <div class="funnel-copy" data-share-fallback hidden><label>分享链接<input type="url" readonly data-share-url></label><button type="button" class="button secondary" data-copy-share>复制链接</button></div>
+      </div>
+    </section>
     <section class="section" id="path" aria-labelledby="path-title">
       <h2 id="path-title">训练路径</h2>
+      <ol class="funnel-phases" aria-label="180 天冲刺安排">
+        <li class="surface"><span>第 1–120 天</span><h3>基础过关</h3><p>每日 6 张背诵卡 + 9 道基础母题</p></li>
+        <li class="surface"><span>第 121–180 天</span><h3>真题冲刺</h3><p>限时套卷、错题重测与阶段模考</p></li>
+      </ol>
       <ol class="cards">
         <li class="surface"><span class="card-icon gray"><svg aria-hidden="true" focusable="false" class="site-icon" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2" /><path d="M17 3h2a2 2 0 0 1 2 2v2" /><path d="M21 17v2a2 2 0 0 1-2 2h-2" /><path d="M7 21H5a2 2 0 0 1-2-2v-2" /><path d="M7 12h10" /></svg></span><h3>摸底定级</h3><p>用试卷定位失分考点。</p></li>
         <li class="surface"><span class="card-icon green"><svg aria-hidden="true" focusable="false" class="site-icon" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v16" /><path d="M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z" /></svg></span><h3>背诵过关</h3><p>闭卷检查知识掌握。</p></li>
         <li class="surface"><span class="card-icon yellow"><svg aria-hidden="true" focusable="false" class="site-icon" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" /><path d="m15 5 4 4" /></svg></span><h3>基础训练</h3><p>练基础题和周测。</p></li>
         <li class="surface"><span class="card-icon red"><svg aria-hidden="true" focusable="false" class="site-icon" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14.66V17a1 1 0 0 1-1 1 2 2 0 0 0-2 2v2" /><path d="M14 14.66V17a1 1 0 0 0 1 1 2 2 0 0 1 2 2v2" /><path d="M17.916 10H19.5A2.5 2.5 0 0 0 22 7.5V5a1 1 0 0 0-1-1h-3" /><path d="M4 22h16" /><path d="M6 9a6 6 0 0 0 12 0V3a1 1 0 0 0-1-1H7a1 1 0 0 0-1 1z" /><path d="M6.084 10H4.5A2.5 2.5 0 0 1 2 7.5V5a1 1 0 0 1 1-1h3" /></svg></span><h3>模考验收</h3><p>复测错题，练历年真题。</p></li>
       </ol>
+    </section>
+    <section class="section" id="reports" aria-labelledby="reports-title">
+      <h2 id="reports-title">家长战报</h2>
+      <div class="surface funnel-panel" data-report-example>
+        <div class="funnel-switch" role="group" aria-label="切换战报示例">
+          <button type="button" aria-pressed="true" aria-controls="report-today" data-report="daily">今日执行日报</button>
+          <button type="button" aria-pressed="false" aria-controls="report-week" data-report="weekly">每周考情周报</button>
+        </div>
+        <section id="report-today" data-report-panel="daily" aria-labelledby="report-today-title">
+          <h3 id="report-today-title">训练日示例</h3>
+          <ul class="funnel-report-grid">
+            <li class="green"><span><i class="dot" aria-hidden="true"></i>背诵过关</span><strong>6<small> / 6 卡</small></strong></li>
+            <li class="yellow"><span><i class="dot" aria-hidden="true"></i>基础训练</span><strong>8<small> / 9 题</small></strong></li>
+            <li class="red"><span><i class="dot" aria-hidden="true"></i>待消错题</span><strong>1<small> 题</small></strong></li>
+          </ul>
+        </section>
+        <section id="report-week" data-report-panel="weekly" aria-labelledby="report-week-title" hidden>
+          <h3 id="report-week-title">教学周示例</h3>
+          <ul class="funnel-report-grid">
+            <li class="green"><span><i class="dot" aria-hidden="true"></i>周考总分</span><strong>386<small> / 750 分</small></strong></li>
+            <li class="green"><span><i class="dot" aria-hidden="true"></i>新增绿灯</span><strong>12<small> 个</small></strong></li>
+            <li class="yellow"><span><i class="dot" aria-hidden="true"></i>待巩固</span><strong>4<small> 个</small></strong></li>
+          </ul>
+        </section>
+      </div>
     </section>
     <section class="section" id="schedule" aria-labelledby="schedule-title">
       <h2 id="schedule-title">全脱产作息</h2>
@@ -176,16 +262,47 @@ a:active { scale:.98; }
         <li class="surface gray"><h3><span class="dot" aria-hidden="true"></span>未开始</h3><p>当日尚未提交。</p></li>
       </ul>
     </section>
-    <section class="section contact" id="contact" aria-labelledby="contact-title">
+    <section class="section" id="contact" aria-labelledby="contact-title">
+      <h2 id="contact-title">预约试卷诊断</h2>
+      <noscript><p class="funnel-help">在线预约需要启用 JavaScript，也可直接拨打下方电话预约。</p></noscript>
+      <form class="surface funnel-panel" data-lead method="post" action="/api/public/referrals/lead">
+        <div class="funnel-form-grid funnel-score-fields">
+          <label>学生姓名<input type="text" name="studentName" autocomplete="section-student name" maxlength="30" required></label>
+          <label>家长手机号<input type="tel" name="parentPhone" autocomplete="section-guardian tel" inputmode="tel" pattern="1[3-9][0-9]{9}" maxlength="11" title="11 位中国大陆手机号" required></label>
+        </div>
+        <fieldset class="funnel-fields" data-lead-scores>
+          <legend>选科和总分</legend>
+          <div class="funnel-form-grid">
+            <label>首选科目<select name="primarySubject" required><option value="">物理或历史</option><option value="phys">物理</option><option value="hist">历史</option></select></label>
+            <label>再选科目一<select name="electiveOne" required><option value="">选择科目</option><option value="chem">化学</option><option value="bio">生物</option><option value="geo">地理</option><option value="politics">政治</option></select></label>
+            <label>再选科目二<select name="electiveTwo" required><option value="">选择另一科</option><option value="chem">化学</option><option value="bio">生物</option><option value="geo">地理</option><option value="politics">政治</option></select></label>
+          </div>
+          <div class="funnel-form-grid funnel-score-fields">
+            <label>当前总分（选填）<input type="number" min="0" max="750" step="1" inputmode="numeric" name="currentScore"></label>
+            <label>目标总分（选填）<input type="number" min="0" max="750" step="1" inputmode="numeric" name="targetScore"></label>
+          </div>
+        </fieldset>
+        <label class="funnel-check"><input type="checkbox" name="consent" required> 我同意许老师就本次诊断预约联系家长。</label>
+        <button type="submit" class="button primary funnel-lead-submit"><svg class="funnel-icon" aria-hidden="true"><use href="#art-calendar"/></svg>预约许老师 1 对 1 试卷诊断 &amp; 免费领《艺考高频母题精编》</button>
+        <p class="funnel-status" role="status" data-lead-status></p>
+        <div class="actions" data-lead-handout hidden><a class="button secondary" href="/api/public/referrals/handout" target="_blank" rel="noopener"><svg class="funnel-icon" aria-hidden="true"><use href="#art-book"/></svg>领取《艺考高频母题精编》</a></div>
+      </form>
+      <div class="contact funnel-contact">
       <div>
-        <h2 id="contact-title">招生咨询</h2>
+        <h3>联系许老师</h3>
         <p>武汉市 · 百步亭现代城一区商铺</p>
-        <div class="actions"><a class="button primary" href="tel:18986280310"><svg aria-hidden="true" focusable="false" class="site-icon" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.832 16.568a1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 6.392 6.384" /></svg>联系老师</a></div>
+        <div class="actions">
+          <a class="button secondary" href="tel:18986280310"><svg class="funnel-icon" aria-hidden="true"><use href="#art-phone"/></svg>18986280310</a>
+          <button type="button" class="button secondary" data-copy-contact>复制咨询信息</button>
+        </div>
+        <p class="funnel-status" role="status" data-contact-status></p>
+        <label class="funnel-contact-copy" data-contact-fallback hidden>咨询信息<textarea rows="2" readonly>许老师 · 18986280310 · 武汉市百步亭现代城一区商铺</textarea></label>
       </div>
       <figure>
         <img class="surface" src="/public/shared/assets/wechat-contact-qr.png?v=sha256-9ee76344e5cc89a67286" width="148" height="148" alt="授课老师微信咨询二维码" loading="lazy" decoding="async">
         <figcaption>微信扫码咨询</figcaption>
       </figure>
+      </div>
     </section>
   </main>
   <footer class="site-foot"><div class="wrap foot-row"><strong>考点消灯 · 艺考文化课</strong><a href="https://mrxu.uk/">访问主站</a></div></footer>

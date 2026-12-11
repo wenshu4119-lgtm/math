@@ -117,7 +117,7 @@
 
   const artActions = {
     recitation: [['read', '先学卡片', 'book-open'], ['recitation', '闭卷检测', 'play']],
-    practice: [['study', '先学讲义', 'book-open'], ['practice', '闭卷训练', 'play']],
+    practice: [['study', '先学详解', 'book-open'], ['practice', '闭卷过关', 'play']],
     review: [['review', '错题复盘', 'rotate-ccw']]
   };
 

@@ -258,6 +258,7 @@ import { loadWorkbenchNotices } from './workbench-notices.mjs';
 import { handleDeepTutorQa, isDeepTutorStaffRead } from './src/deeptutor-qa-api.mjs';
 import { handleContentFeedback, isContentFeedbackPath } from './src/content-feedback.mjs';
 import { serveArtEnrollment, serveEnrollmentPage } from './src/enrollment-page.mjs';
+import { handleArtReferral, isArtReferralPath } from './src/art-referrals.mjs';
 import { hasSiteSession, isMainSiteHost, isPublicHome, publicHome, staticAssetCache } from './src/site-shell.mjs';
 import { GLOBAL_SEARCH_PATHS, handleGlobalSearch } from './src/global-search.mjs';
 import * as enrollmentApi from './src/enrollment-api.mjs';
@@ -10475,6 +10476,9 @@ const worker = {
   },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    if (isArtReferralPath(url.pathname)) {
+      return handleArtReferral(request, env, url, { resolveAccessIdentity, readJsonBody, reply, sameOrigin });
+    }
     const artEnrollment = await serveArtEnrollment(request, env, url);
     if (artEnrollment) return artEnrollment;
     if (/^\/backups(?:\/|$)/i.test(url.pathname)) {

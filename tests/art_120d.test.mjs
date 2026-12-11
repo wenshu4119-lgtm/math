@@ -611,6 +611,13 @@ test('detail accepts one complete fenced JSON object and rejects broken fields o
   assert.deepEqual(validateArt120dDetail({ ...testedDetail, reference_unreadable: true }).reasons, ['detail_source_unreadable']);
 });
 
+test('detail detects HTML tags without swallowing KaTeX inequalities', () => {
+  const detail = finalAction(testedDetail, '若 $0<a<1$，解集为 $(a,1)$。若 $a>1$，解集为 $(1,a)$。');
+  assert.equal(validateArt120dDetail(detail).ok, true);
+  assert.deepEqual(validateArt120dDetail(finalAction(testedDetail, '请看 <a href="/answers">这段原文</a>。')).reasons,
+    ['detail_invalid_steps']);
+});
+
 test('known TeX command escapes can be repaired inside math spans without repairing incomplete JSON', () => {
   const detail = { ...testedDetail, formula_or_model: '速度比用 $\\frac{v}{\\sqrt{g}}$，条件是 $g>0$。' };
   const correctlyEscaped = JSON.stringify(detail);
@@ -750,6 +757,93 @@ test('learning aggregates topics, allows linked previews and uses an independent
   assert.deepEqual((await request('review?summary=1')).data, { count: 1 });
 });
 
+test('the study guide scopes standard answers and linked cards to learning, then restores review after submission', async () => {
+  const { env, publish, request, sqlite } = fixture();
+  publish();
+  isolateAnswerImage(env);
+  sqlite.exec(`CREATE TABLE knowledge_base (kb_id TEXT,subject_key TEXT,title TEXT,textbook_ref TEXT,
+    plain_definition TEXT,formula_or_template TEXT);
+    INSERT INTO knowledge_base VALUES ('turn','cn','转折复句','语文语法','前后语意相反。','虽然 A，但是 B。');`);
+  sqlite.prepare('UPDATE art_120d_questions SET solution_images=? WHERE question_id=?')
+    .run(JSON.stringify([{ key: 'art-120d/' + solutionImage }]), 'cn-1-1');
+  sqlite.prepare(`INSERT INTO art_120d_explanations (question_id,detail_analysis_json,linked_cards_json,linked_guides_json)
+    VALUES (?,?,?,'[]')`).run('cn-1-1', JSON.stringify(testedDetail), '[{"id":"legacy:turn","title":"转折复句"}]');
+
+  const route = 'study-guide?day=1&subject=cn';
+  const preview = 'knowledge-preview?stage=learn&day=1&subject=cn&questionId=cn-1-1&type=card&id=legacy:turn';
+  assert.equal((await request(route, { id: '' })).response.status, 401);
+  assert.equal((await request(route, { id: 'teacher' })).response.status, 403);
+  assert.equal((await request(route.replace('day=1', 'day=2'))).data.error, 'day_not_open');
+
+  const { response, data } = await request(route);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('Cache-Control'), 'private, no-store');
+  assert.deepEqual(data.subjects.map(subject => subject.key), ['cn']);
+  const [{ items: [question], microGuides }] = data.subjects;
+  assert.ok(microGuides.length > 0);
+  assert.equal(question.stem, '练习题 {{image:1}}');
+  assert.equal(question.images[0], ART_120D_API_PREFIX + 'images/' + image);
+  assert.equal(question.answer, 'A');
+  assert.equal(question.answer_image_url, question.solutionImages[0]);
+  assert.deepEqual(question.detail_analysis_json, { ...testedDetail,
+    linked_cards: [{ id: 'legacy:turn', title: '转折复句' }], linked_guides: [] });
+  const imageRoute = question.answer_image_url.slice(ART_120D_API_PREFIX.length);
+  const before = await request(imageRoute);
+  assert.equal(before.response.status, 200);
+  assert.equal(before.response.headers.get('Cache-Control'), 'private, no-store');
+  assert.equal(before.response.headers.get('Content-Type'), 'image/webp');
+  assert.equal((await request(imageRoute, { id: '' })).response.status, 401);
+  assert.equal((await request(imageRoute.replace('subject=cn', 'subject=math'))).response.status, 404);
+  assert.equal((await request('images/' + solutionImage)).response.status, 404);
+  assert.match((await request(preview)).data.content, /虽然 A，但是 B/);
+
+  const { data: quiz } = await request('quiz?day=1&subject=cn');
+  const { data: active } = await request('quiz/active');
+  for (const item of [quiz.items[0], active.activeQuiz.items[0]]) {
+    for (const key of ['answer', 'analysis', 'solutionImages', 'answer_image_url', 'detail_analysis_json']) {
+      assert.equal(Object.hasOwn(item, key), false, key);
+    }
+  }
+  for (const locked of [route, preview, imageRoute, 'result?day=1&subject=cn']) {
+    assert.equal((await request(locked)).response.status, 409, locked);
+  }
+  const { data: result } = await request('submit', { body: { attemptId: quiz.attemptId, answers: { 'cn-1-1': 'B' } } });
+  assert.deepEqual(result.wrongIds, ['cn-1-1']);
+  assert.equal(result.items[0].answer, 'A');
+  assert.equal(result.items[0].detail_analysis_json.hook_line, testedDetail.hook_line);
+  assert.equal((await request(result.items[0].answer_image_url.slice(ART_120D_API_PREFIX.length))).response.status, 200);
+  const retest = await request('quiz?day=1&subject=cn&mode=wrong_only');
+  assert.equal(Object.hasOwn(retest.data.items[0], 'detail_analysis_json'), false);
+  assert.equal((await request('review')).response.status, 409);
+});
+
+test('a cold study guide generates once and retains the validated result in D1', async () => {
+  const { env, publish, request, sqlite } = fixture();
+  publish();
+  sqlite.exec(`INSERT INTO art_120d_explanations(question_id,linked_cards_json,linked_guides_json)
+    VALUES ('cn-1-1','[]','[]');`);
+  let modelCalls = 0;
+  Object.assign(env, {
+    PAPER_AI_ENABLED: 'true', CF_AI_PLAN_TYPE: 'free', CF_AI_DAILY_FREE_NEURONS: '10000',
+    AI: { async run() {
+      modelCalls++;
+      return { response: JSON.stringify(finalAction(testedDetail, '保留题设讨论的转折关系。结论：选 A。')) };
+    } }
+  });
+
+  const route = 'study-guide?subject=cn';
+  const first = await request(route);
+  assert.equal(first.response.status, 200);
+  assert.equal(first.data.dayIndex, 1);
+  assert.equal(first.data.subjects[0].items[0].detail_analysis_status, 'ready');
+  assert.equal(first.data.subjects[0].items[0].detail_analysis_json.hook_line, testedDetail.hook_line);
+  const stored = sqlite.prepare('SELECT detail_analysis_json, source_hash FROM art_120d_explanations WHERE question_id=?').get('cn-1-1');
+  assert.equal(JSON.parse(stored.detail_analysis_json).hook_line, testedDetail.hook_line);
+  assert.equal(stored.source_hash.length, 64);
+  assert.deepEqual((await request(route)).data, first.data);
+  assert.equal(modelCalls, 1);
+});
+
 test('first learning schedules uncached analysis and keeps it out of the learning response', async () => {
   const { env, publish, request, sqlite } = fixture();
   publish();
@@ -770,6 +864,21 @@ test('first learning schedules uncached analysis and keeps it out of the learnin
   await Promise.all(programs);
   const detail = sqlite.prepare("SELECT detail_analysis_json FROM art_120d_explanations WHERE question_id='math-16-1'").get();
   assert.equal(JSON.parse(detail.detail_analysis_json).hook_line, testedDetail.hook_line);
+});
+
+test('learning avoids reusing a previous example with a scan shared by a current exam question', async () => {
+  const { publish, request, sqlite } = fixture();
+  publish();
+  sqlite.prepare("INSERT INTO art_120d_explanations (question_id,detail_analysis_json) VALUES ('cn-1-1',?)")
+    .run(JSON.stringify(testedDetail));
+  sqlite.exec("UPDATE art_120d_questions SET stem='另一道训练题' WHERE question_id='cn-2-1'");
+  const quiz = await request('quiz?day=1&subject=cn');
+  await request('submit', { body: { attemptId: quiz.data.attemptId, answers: { 'cn-1-1': 'A' } } });
+  const today = '2026-12-09';
+  const wrapped = result => result.data.subjects.find(subject => subject.key === 'cn').items[0].example;
+  assert.equal(wrapped(await request('learn?day=2', { today })), null);
+  sqlite.exec("UPDATE art_120d_questions SET images='[]' WHERE question_id='cn-2-1'");
+  assert.equal(wrapped(await request('learn?day=2', { today })).id, 'cn-1-1');
 });
 
 test('submission returns while a single leased generation runs and a later review reads its permanent result', async () => {
