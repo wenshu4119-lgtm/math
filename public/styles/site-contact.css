@@ -18,6 +18,23 @@
   overflow-wrap: anywhere;
 }
 
+#page-contact .contact-line {
+  justify-content: center;
+  gap: 6px 14px;
+  color: var(--forest, #304a37);
+}
+
+#page-contact h2 { font-size: 14px; font-weight: 650; }
+
+#page-contact .contact-phone {
+  color: inherit;
+  border-color: var(--line, #e9e8e1);
+  box-shadow: var(--shadow, none);
+  text-decoration: none;
+}
+
+#page-contact .contact-phone:hover { border-color: var(--sage, #78917a); }
+
 .contact-toast {
   position: fixed;
   z-index: 10;
@@ -34,6 +51,11 @@
   text-align: center;
   overflow-wrap: anywhere;
   pointer-events: none;
+}
+
+#page-contact .contact-toast {
+  position: absolute;
+  bottom: calc(100% + 8px);
 }
 
 .contact-toast:empty {

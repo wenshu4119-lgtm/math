@@ -19,7 +19,12 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
-body { margin: 0; color: var(--ink); background: var(--canvas); font: 16px/1.55 var(--font); }
+html.art-guest-trial {
+  --bg-page: var(--canvas);
+  --text-main: var(--ink);
+  background: var(--canvas);
+}
+html.art-guest-trial body { margin: 0; color: var(--ink); background: var(--canvas); font: 16px/1.55 var(--font); }
 body:has(dialog[open]) { overflow: hidden; }
 h1, h2, h3, h4, p, dl, dd { margin: 0; }
 button, input, textarea { font: inherit; }
@@ -94,11 +99,6 @@ svg { display: block; flex: none; }
 .text-button:enabled:hover { color: var(--forest); background: #f4f4ee; }
 
 .contact-bar { display: flex; justify-content: center; padding: 12px 0 calc(12px + env(safe-area-inset-bottom)); position: fixed; z-index: 1; inset: auto 0 0; background: #faf9f6f0; border-top: 1px solid #e9e8e1bd; backdrop-filter: blur(12px); }
-.contact-bar .contact-line { justify-content: center; gap: 6px 14px; color: var(--forest); }
-.contact-bar h2 { font-size: 14px; font-weight: 650; }
-.contact-bar .contact-phone { color: inherit; border-color: var(--line); box-shadow: var(--shadow); text-decoration: none; }
-.contact-bar .contact-phone:hover { border-color: var(--sage); }
-.contact-bar .contact-toast { position: absolute; bottom: calc(100% + 8px); }
 .contact-pill { display: inline-flex; align-items: stretch; gap: 1px; border: 1px solid #e1e6dc; border-radius: 999px; background: var(--paper); color: var(--forest); box-shadow: var(--shadow); }
 .contact-pill button, .dial { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 42px; padding: 4px 13px; border: 0; border-radius: 999px; background: transparent; color: inherit; font-size: 14px; font-weight: 650; text-decoration: none; white-space: nowrap; }
 .contact-pill button:hover, .dial:hover { background: #edf2eb; }
@@ -111,6 +111,7 @@ svg { display: block; flex: none; }
 #trial-dialog[open] { display: flex; flex-direction: column; overflow: hidden; }
 #trial-dialog::backdrop { background: #282d2763; }
 #trial-learning .student-today { width: 100%; padding-block: 0 112px; }
+.trial-section-link { text-underline-offset: .2em; }
 .dialog-header { display: flex; align-items: center; gap: 12px; justify-content: space-between; padding: 18px 21px 14px; border-bottom: 1px solid var(--line); }
 .dialog-header h2 { font-size: 21px; line-height: 1.33; font-weight: 735; letter-spacing: -.028em; outline: 0; }
 .close-button { display: grid; place-items: center; flex: none; width: 38px; height: 38px; padding: 0; border: 0; border-radius: 50%; color: var(--muted); background: #f1f2ed; }

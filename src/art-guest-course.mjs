@@ -82,7 +82,7 @@ export async function handleArtGuestCourse(request, env, url, services) {
     const row = await readArtGuestCourseSession(request, env, url, primary);
     const now = services.now?.() ?? Date.now();
     if (!row.account_id && now > row.expires_at) {
-      return courseReply({ error: 'TRIAL_3D_EXPIRED', message: '3 天免登录体验已结束，请用手机号注册继续使用。' }, 403);
+      return courseReply({ error: 'TRIAL_3D_EXPIRED', code: 'TRIAL_3D_EXPIRED', message: '3 天免登录体验已结束，请用手机号注册继续使用。' }, 403);
     }
     if (JSON.parse(row.progress_json).active && !/\/(?:calendar|status)$/.test(courseUrl.pathname)) {
       return courseReply({ error: 'quiz_in_progress', message: '请先在 3 天体验记录中交卷或退出正在进行的闭卷检测。' }, 409);

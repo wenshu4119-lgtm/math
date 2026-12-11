@@ -35,10 +35,16 @@
     const { setMetric, toolButton } = components.StudentToday;
     if (view.anonymousCourse) {
       const calendars = [view.recitationCalendar, view.practiceCalendar];
+      const counts = Object.fromEntries(['green', 'yellow', 'red', 'gray'].map(color => {
+        const values = calendars.map(calendar => calendar?.lights?.[color]);
+        return [color, values.every(Number.isFinite) ? values[0] + values[1] : null];
+      }));
+      if (Number.isFinite(view.trialPointTotal)) {
+        const started = (counts.green ?? 0) + (counts.yellow ?? 0) + (counts.red ?? 0);
+        counts.gray = Math.max(0, view.trialPointTotal - started);
+      }
       for (const output of root.querySelectorAll('[data-light-count]')) {
-        const color = output.dataset.lightCount;
-        const counts = calendars.map(calendar => calendar?.lights?.[color]);
-        output.textContent = counts.every(Number.isFinite) ? String(counts[0] + counts[1]) : '—';
+        output.textContent = counts[output.dataset.lightCount] ?? '—';
       }
     }
     setMetric(root, 'recitation', progress(view.recitationCalendar, view.recitationDay, view.recitationError));
@@ -165,7 +171,7 @@
     components.ArtWeekly?.syncOwner(owner);
     if (!allowed) return null;
     const view = { host, owner, date, recitation, training, anonymousCourse: account.anonymousCourse,
-      warmGeneration: { recitation: 0, practice: 0 } };
+      trialPointTotal: account.trialPointTotal, warmGeneration: { recitation: 0, practice: 0 } };
     view.public = {
       draw(root) {
         view.root = root;

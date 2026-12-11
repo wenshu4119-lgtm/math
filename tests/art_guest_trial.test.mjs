@@ -213,11 +213,27 @@ test('guest course reuses enrollment, calendar, grading and weekly handlers acro
   const other = await request('session');
   assert.equal((await course('100d/result?' + subject + '&attemptId=' + retry.attemptId, { cookie: other.cookie })).status, 404);
   assert.equal((await course('100d/calendar', { cookie, origin: 'https://outside.test' })).status, 403);
+  now(Date.parse('2026-12-11T09:00:00.000+08:00'));
+  assert.equal((await course('100d/calendar', { cookie })).status, 200);
   now(Date.parse('2026-12-11T09:00:00.001+08:00'));
-  assert.equal((await course('100d/calendar', { cookie })).data.error, 'TRIAL_3D_EXPIRED');
+  const expiredCourse = await course('100d/calendar', { cookie });
+  assert.equal(expiredCourse.status, 403);
+  assert.equal(expiredCourse.data.code, 'TRIAL_3D_EXPIRED');
   for (const table of ['student_profiles', 'art_100d_enrollments', 'art_120d_enrollments', 'art_quiz_attempts',
     'art_100d_progress', 'art_120d_progress']) {
     assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM ' + table).get().n, 0, table);
+  }
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM guest_course_art_quiz_attempts').get().n, 3);
+  const registered = await request(registration, { phone: '13900000129', studentName: '课程体验学生',
+    password, selectedSubjects: defaults }, { cookie });
+  assertState(registered, 'registered');
+  const accountCookie = registered.rawCookies.find(value => value.startsWith('mrxu_session='))?.split(';')[0];
+  assert.ok(accountCookie);
+  for (const kind of ['100d', '120d']) {
+    const restored = await course(kind + '/calendar', { host: main, cookie: accountCookie });
+    assert.equal(restored.status, 200, JSON.stringify(restored.data));
+    assert.equal(restored.data.lights.green, 1, kind);
+    assert.equal(restored.data.startDate, recitation.startDate, kind);
   }
   assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM guest_course_art_quiz_attempts').get().n, 3);
   const db = guestCourseDatabase(DB);

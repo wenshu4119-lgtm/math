@@ -48,7 +48,6 @@
   const recordLink = document.querySelector('#trial-record');
   const courseLink = document.querySelector('#trial-course');
   const recordDashboard = document.querySelector('#trial-record-dashboard');
-  const principles = document.querySelector('#trial-principles');
   const recordRequested = new URL(location.href).searchParams.get('view') === 'record';
   const components = window.MingshiV2Components;
   const courseState = { stage: 'art_culture', sceneCategory: 'art_full', activeScene: 'art_full' };
@@ -177,18 +176,19 @@
 
   function syncCourse(next) {
     const registered = next.status === 'registered';
-    const recordMode = registered || recordRequested;
-    const active = next.status === 'active';
+    const available = registered || next.status === 'active';
+    const recorded = next.activeAttempt || next.wrongCount ||
+      ['green', 'yellow', 'red'].some(color => next.lights?.[color] > 0) ||
+      Object.values(next.tasks || {}).some(task => task.learned || task.passed);
     const alternate = new URL(location.href);
     alternate.searchParams.set('view', 'record');
     recordLink.href = alternate.href;
     alternate.searchParams.delete('view');
     courseLink.href = alternate.href;
-    recordLink.hidden = !active || recordMode;
-    courseLink.hidden = !active || !recordMode;
-    recordDashboard.hidden = !recordMode;
-    principles.hidden = !recordMode;
-    if (!active || recordMode) {
+    recordLink.hidden = !(available && !recordRequested && (registered || recorded));
+    courseLink.hidden = !(available && recordRequested);
+    recordDashboard.hidden = !recordRequested;
+    if (!available || recordRequested) {
       closeCourse();
       return;
     }
@@ -204,6 +204,7 @@
     courseAccount = {
       role: 'student', accountId: next.trialId, studentId: 'guest-art:' + next.trialId,
       stage: courseState.stage, gradeBand: 'art', enrolledSubjects: subjects, anonymousCourse: true,
+      trialPointTotal: Object.values(next.lights).reduce((sum, count) => sum + count, 0),
     };
     learning.hidden = false;
     courseView = components.ArtStudyCycle.mountToday(cycleRoot, courseState, courseAccount);
