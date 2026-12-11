@@ -35,6 +35,21 @@
 .account-form :is(input, select), .account-receipt textarea { box-sizing: border-box; width: 100%; min-width: 0; color: #142a2f; }
 .account-form > button[type="submit"] { min-height: 44px; margin-top: 4px; background: #173d44; border-color: #173d44; color: #fff; }
 .account-form > button[type="submit"]:hover { background: #245862; }
+.account-register-stage, .account-register-subjects { margin: 0; padding: 0; min-inline-size: 0; border: 0; }
+.account-register-stage legend, .account-register-subjects legend { margin-bottom: 5px; padding: 0; font-weight: 650; }
+.account-stage-options, .account-subject-options { display: flex; flex-wrap: wrap; gap: 6px; }
+.account-stage-options label { flex: 1 1 auto; }
+.account-stage-options label, .account-subject-options label { position: relative; display: block; cursor: pointer; }
+.account-stage-options input, .account-subject-options input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.account-stage-options span, .account-subject-options span { display: grid; min-height: 44px; place-items: center; padding-inline: 9px; border: 1px solid #cbd9dc; border-radius: 999px; text-align: center; font-size: .9rem; }
+.account-subject-options span { min-width: 44px; box-sizing: border-box; }
+.account-register-stage input:checked + span { background: #173d44; color: #fff; border-color: #173d44; }
+.account-register-stage input:focus-visible + span { outline: 2px solid #236770; outline-offset: 2px; }
+.account-register-cascade { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 180ms ease, opacity 160ms ease; }
+.account-register-cascade:not([inert]) { grid-template-rows: 1fr; opacity: 1; }
+.account-register-cascade > div { min-height: 0; overflow: hidden; }
+.account-register-cascade > div > :first-child { margin-top: 8px; }
+@media (prefers-reduced-motion: reduce) { .account-register-cascade { transition: none; } }
 .account-text-button { padding: 6px 0; margin-top: 8px; border: 0; background: transparent; color: #174b54; text-decoration: underline; font: inherit; cursor: pointer; }
 .account-feedback { margin: 14px 0 0; }
 .account-receipt h3 { margin: 0; }

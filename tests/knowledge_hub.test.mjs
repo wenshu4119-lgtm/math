@@ -30,7 +30,8 @@ function fixture(t) {
       const bind = (...args) => ({
         first: async () => sqlite.prepare(source).get(...args) ?? null,
         all: async () => ({ results: sqlite.prepare(source).all(...args) }),
-        run: async () => ({ meta: { changes: Number(sqlite.prepare(source).run(...args).changes) } })
+        run: async () => /RETURNING\b/i.test(source) ? { results: sqlite.prepare(source).all(...args) }
+          : { meta: { changes: Number(sqlite.prepare(source).run(...args).changes) } }
       });
       return { ...bind(), bind };
     },
@@ -46,7 +47,8 @@ function fixture(t) {
     async get(key) { return files.has(key) ? { body: files.get(key) } : null; },
     async delete(key) { files.delete(key); }
   };
-  const env = { DB, DOWNLOADS_BUCKET, RBAC_STRICT_ACCOUNTS: 'true', ADMIN_ACCESS_CODE: ADMIN };
+  const env = { DB, DOWNLOADS_BUCKET, RBAC_STRICT_ACCOUNTS: 'true', ADMIN_ACCESS_CODE: ADMIN,
+    TRIAL_QUOTA_SECRET: crypto.randomUUID() + crypto.randomUUID() };
   const call = (path, { code, body, origin = ORIGIN } = {}) => worker.fetch(new Request(ORIGIN + path, {
     method: body ? 'POST' : 'GET',
     headers: { ...(code ? { 'X-Paper-Access-Code': code } : {}),
@@ -251,12 +253,14 @@ test('同一题型跨册可分册检索，章覆盖与关联母题保持去重',
   assert.deepEqual(rows.data.cards.map(row => row.kbId), ['card_child']);
 });
 
-test('详情仅开放已授权字段，可按真实题号直接打开题库实战', async t => {
+test('访客首张知识卡完整开放，只向已授权账号返回可直接练习的题号', async t => {
   const { json } = fixture(t);
   const publicCard = (await json(detail('card_math'))).data;
-  assert.equal(publicCard.deepAccess, false);
-  assert.equal(publicCard.card.svgDiagram, undefined);
-  assert.equal(publicCard.card.formulaOrTemplate, undefined);
+  assert.equal(publicCard.trial, true);
+  assert.equal(publicCard.deepAccess, true);
+  assert.equal(publicCard.card.svgDiagram, SVG);
+  assert.match(publicCard.card.formulaOrTemplate, /德摩根律/);
+  assert.equal(publicCard.card.sourceUrl, '');
   assert.deepEqual(publicCard.relatedQuestions, []);
   const result = (await json(detail('card_math'), { code: ADMIN })).data;
   assert.equal(result.deepAccess, true);

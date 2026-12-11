@@ -30,6 +30,16 @@
 
 .funnel-panel { padding: clamp(16px, 3.8vw, 38px); }
 .funnel-panel > :last-child { margin-block-end: 0; }
+.art-trial-library { margin-bottom: 1rem; }
+.art-trial-library > details { margin-top: .8rem; padding-top: .8rem; border-top: 1px solid var(--site-border); }
+.art-trial-library summary { cursor: pointer; font-weight: 700; }
+.art-trial-form { display: flex; align-items: end; flex-wrap: wrap; gap: .65rem; margin-top: .65rem; }
+.art-trial-form label { display: grid; gap: .2rem; flex: 1 1 8rem; min-width: 0; }
+[data-art-library-content] { margin-top: .65rem; }
+[data-art-library-content]:empty { margin: 0; }
+[data-art-library-content] :is(section, details) { margin-top: .65rem; padding: .8rem; border: 1px solid var(--site-border); border-radius: .85rem; }
+[data-art-library-content] img { display: block; max-width: 100%; margin: .4rem 0; }
+.art-trial-prose { white-space: pre-wrap; overflow-wrap: anywhere; }
 .funnel-output { margin-block-start: 14px; }
 .funnel-fields { padding: 0; margin: 0 0 16px; border: 0; min-width: 0; }
 .funnel-fields legend { margin-bottom: 12px; padding: 0; font-weight: 750; }

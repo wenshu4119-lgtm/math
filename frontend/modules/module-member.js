@@ -7,7 +7,7 @@
   const bands = { all: '全部套餐', senior: '高中冲刺', junior: '中考冲刺', art: '艺考文化课' };
   const bandNames = { senior: '高中', junior: '初中', art: '艺考文化课' };
   const subjectNames = { cn: '语文', math: '数学', en: '英语', phys: '物理', chem: '化学', bio: '生物', politics: '道德与法治 / 思想政治', hist: '历史', geo: '地理' };
-  const scopeNames = { free: '全科题干预览', single_subject: '锁定 1 科，可叠加开通', all_subjects: '对应学段全科', full_sprint: '对应学段全科与面授' };
+  const scopeNames = { free: '每科每模块首项完整体验', single_subject: '锁定 1 科，可叠加开通', all_subjects: '对应学段全科', full_sprint: '对应学段全科与面授' };
   const isInternalArt = account => api().getArtLearningScope?.(account)?.internal === true;
   const heading = account => isInternalArt(account) ? '会员权益' : '会员套餐与开通';
 
@@ -43,7 +43,7 @@
     const learning = plan => plan.scopeType === 'free' ? '—' : plan.scopeType === 'single_subject' ? '所选 1 科' : '对应学段全科';
     const rows = [
       ['目录与题干预览', () => '全科'],
-      ['解析与靶向消灯', learning],
+      ['解析、知识卡、在线讲义与诊断', plan => plan.scopeType === 'free' ? '每科各首项' : learning(plan)],
       ['Word 讲义与避坑手册', learning],
       ['DeepTutor 拍照答疑', learning],
       ['1 对 1 面授、模考与家长周报', plan => plan.scopeType === 'full_sprint' ? '含面授派单' : '—']
@@ -54,18 +54,19 @@
     </div>`;
   }
 
-  function renderForm(root, { feature, message, trackBand, studentId, onActivated, onLogin } = {}) {
+  function renderForm(root, { feature, message, trackBand, studentId, trialSubject, redeem, onActivated, onLogin } = {}) {
     const account = api().getSessionAuth();
     const internalArt = isInternalArt(account);
     const canRedeem = ['student', 'parent'].includes(account?.role);
+    const trial = trialSubject && window.MrxuTrialAccess;
     let filter = Object.hasOwn(bands, trackBand) ? trackBand : 'all';
     let activeStudentId = studentId || '';
     let data;
     let sequence = 0;
     let selectionCode = '';
     root.innerHTML = `
-      ${!internalArt && (message || feature) ? `<p class="membership-lock-note" role="status">${esc(message || `「${feature}」需要开通相应学习权益。`)}</p>` : ''}
-      <section class="membership-redemption" aria-label="兑换激活码">
+      ${trial ? trial.actions(trialSubject) : !internalArt && (message || feature) ? `<p class="membership-lock-note" role="status">${esc(message || `「${feature}」需要开通相应学习权益。`)}</p>` : ''}
+      ${!trial || canRedeem ? `<section class="membership-redemption" aria-label="兑换激活码"${trial ? ' hidden' : ''}>
         <div data-current-benefits></div>
         ${canRedeem ? `<form class="membership-form" data-membership-form>
           ${account.role === 'parent' ? '<label>开通学员<select class="v2-select" name="studentId" required disabled><option value="">正在读取绑定学员…</option></select></label>' : ''}
@@ -78,8 +79,8 @@
           </fieldset>
           <button type="submit" class="v2-btn v2-btn-primary"${account.role === 'parent' ? ' disabled' : ''}>兑换激活码</button>
         </form><p class="account-feedback" data-membership-status role="status"></p>` : !account ? '<button type="button" class="v2-btn v2-btn-primary" data-membership-login>登录后兑换激活码</button>' : ''}
-        ${internalArt ? '' : '<button type="button" class="account-text-button" data-membership-contact>联系线下报名 / 咨询</button>'}
-      </section>
+        ${internalArt || trial ? '' : '<button type="button" class="account-text-button" data-membership-contact>联系线下报名 / 咨询</button>'}
+      </section>` : ''}
       ${internalArt ? '' : `<div class="membership-filters" role="group" aria-label="按学段筛选套餐" data-membership-filters>${Object.entries(bands).map(([value, label]) =>
         `<button type="button" class="v2-btn v2-btn-sm" data-plan-filter="${value}" aria-pressed="${value === filter}">${label}</button>`).join('')}</div>
       <div data-membership-catalog><p role="status">正在读取会员套餐…</p></div>`}`;
@@ -87,6 +88,23 @@
     const login = root.querySelector('[data-membership-login]');
     if (login) login.onclick = () => { onLogin?.(); app()?.openLogin(); };
     const form = root.querySelector('[data-membership-form]');
+    const focusRedemption = () => {
+      if (form) {
+        form.closest('.membership-redemption').hidden = false;
+        form.elements.code.focus();
+      } else {
+        onLogin?.();
+        app()?.openRedemptionLogin();
+      }
+    };
+    if (trial) trial.bind(root, {
+      onLogin: () => {
+        if (!account) { onLogin?.(); app()?.openLogin(); }
+        else app()?.toast('当前账号已登录，可直接兑换激活码。');
+      },
+      onRedeem: focusRedemption
+    });
+    if (redeem && form) requestAnimationFrame(focusRedemption);
     const status = root.querySelector('[data-membership-status]');
     const catalog = root.querySelector('[data-membership-catalog]');
     const filters = root.querySelector('[data-membership-filters]');
@@ -161,6 +179,7 @@
       } catch (error) {
         if (version !== sequence || !root.isConnected) return;
         const content = catalog || currentBenefits;
+        if (!content) return;
         content.innerHTML = '<p role="status">暂时无法读取会员权益。</p><button type="button" class="v2-btn">重新读取</button>';
         content.querySelector('button').onclick = () => { void load(); };
         if (status && picker) status.textContent = error.message || '暂时无法读取绑定学员。';
@@ -266,10 +285,11 @@
     const dialog = document.createElement('dialog');
     dialog.className = 'account-dialog membership-catalog-dialog no-print';
     dialog.dataset.membershipDialog = '';
+    if (options.trialSubject) dialog.dataset.membershipTrial = '';
     dialog.setAttribute('aria-labelledby', 'membershipDialogTitle');
-    dialog.innerHTML = `<header class="account-dialog-head">
+    dialog.innerHTML = `<header class="${options.trialSubject ? 'trial-upgrade-head' : 'account-dialog-head'}">
       <h2 id="membershipDialogTitle">${heading(api().getSessionAuth())}</h2>
-      <button type="button" class="account-dismiss" data-membership-close aria-label="关闭会员窗口">×</button>
+      <button type="button" class="account-dismiss" data-membership-close aria-label="关闭会员窗口">${options.trialSubject && window.MrxuIcons?.icon('x', 20) || '×'}</button>
     </header><div class="membership-catalog-body" data-membership-body></div>`;
     dialog.querySelector('[data-membership-close]').onclick = () => dialog.close();
     dialog.addEventListener('close', () => dialog.remove(), { once: true });

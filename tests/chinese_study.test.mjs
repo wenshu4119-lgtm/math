@@ -29,5 +29,7 @@ test('语文六空按题序逐空核验并兼容常见分隔符',()=>{
   const group={q_id:'art_hubei_cn_v1_p01_dicta_q17',question_type:'填空',answer_text:'甲\n乙\n丙\n丁\n戊\n己'};
   assert.equal(gradeQbankExactAnswer(group,'甲、乙；丙\n丁，戊,己'),true);
   assert.equal(gradeQbankExactAnswer(group,'甲、己；丙\n丁，戊,乙'),false);
-  assert.equal(gradeQbankExactAnswer(group,'甲乙丙丁戊己'),false);
+  assert.equal(gradeQbankExactAnswer(group,'甲乙丙丁戊己'),true);
+  assert.equal(gradeQbankExactAnswer(group,'甲己丙丁戊乙'),false);
+  assert.equal(gradeQbankExactAnswer(group,'甲乙丙丁戊'),false);
 });

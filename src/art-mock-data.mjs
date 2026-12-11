@@ -1,3 +1,5 @@
+import { gradeAnswerSmart } from '../public/shared/grade-answer-smart.mjs';
+
 export const MOCK_SUBJECTS = ['cn', 'math', 'en', 'hist', 'geo', 'politics', 'phys', 'chem', 'bio'];
 export const MOCK_DEFAULT_SUBJECTS = MOCK_SUBJECTS.slice(0, 6);
 export const MOCK_IMAGE_PREFIX = '/api/v1/art-mock/images/';
@@ -109,17 +111,40 @@ function letters(value) {
   return /^[A-Z]+$/.test(normal) && new Set(normal).size === normal.length ? [...normal].sort().join('') : '';
 }
 
-function blankParts(value) {
-  const values = Array.isArray(value) ? value : typeof value === 'string' ? value.split(/[;；]/) : [];
-  return values.map(item => String(item).normalize('NFKC').trim().replace(/\s+/g, '').replace(/−/g, '-')
-    .replace(/^\${1,2}(.+?)\${1,2}$/u, '$1'));
+function blankParts(value, single = false) {
+  const values = Array.isArray(value) ? value : typeof value === 'string' ? single ? [value] : value.split(/[;；]/) : [];
+  return values.map(item => String(item).trim());
 }
 
 export function needsSelfScore(question) {
   return question.kind === 'subjective' || (question.kind === 'fill' && question.grading?.manual === true);
 }
 
-export function autoGrade(question, given) {
+function gradeFill(question, given, subject) {
+  const explicitSingle = (question.stem?.match(/\{\{blank\}\}/g) || []).length === 1;
+  const expected = blankParts(question.answer, explicitSingle);
+  const alternatives = Array.isArray(question.grading?.acceptedAnswers)
+    ? question.grading.acceptedAnswers.map(value => blankParts(value, explicitSingle)) : [];
+  const match = [expected, ...alternatives].filter(parts => parts.length).map(parts => {
+    // A semicolon can be punctuation in a single-blank response. For multiple blanks it separates fields.
+    const supplied = parts.length === 1 && typeof given === 'string' ? [given] : blankParts(given);
+    const grades = parts.map((reference, index) => gradeAnswerSmart(supplied[index], reference, {
+      subject, questionType: 'fill', prompt: question.stem,
+      detailAnalysis: parts.length === 1 ? question.detailAnalysis : undefined
+    }));
+    const matches = grades.filter(grade => grade.correct).length;
+    return { grades, matches, correct: grades.length === matches && supplied.length === parts.length,
+      extra: supplied.length > parts.length };
+  }).sort((a, b) => Number(b.correct) - Number(a.correct) || b.matches - a.matches)[0];
+  if (!match) return { score: 0, feedback: [] };
+  const feedback = match.correct ? [...new Set(match.grades.map(grade => grade.feedback).filter(Boolean))]
+    : [...match.grades.flatMap((grade, index) => !grade.correct && grade.feedback
+      ? [match.grades.length > 1 ? `第 ${index + 1} 空 · ${grade.feedback}` : grade.feedback] : []),
+      ...(match.extra ? ['请核对填空数量。'] : [])];
+  return { score: match.correct ? question.points : 0, feedback };
+}
+
+export function autoGrade(question, given, subject = question.subject) {
   if (question.kind === 'group' || needsSelfScore(question)) return null;
   if (question.kind === 'single' || question.kind === 'multiple') {
     const expected = letters(question.answer);
@@ -130,18 +155,21 @@ export function autoGrade(question, given) {
       return answer.length > maxSelections ? 0 : Math.min(question.points,
         [...answer].filter(code => expected.includes(code)).length * pointsPerCorrectSelection);
     }
-    if (answer === expected) return question.points;
+    if (gradeAnswerSmart(answer, expected, { choice: true, maxChoice: 'Z' }).correct) return question.points;
     const subsetPoints = question.grading?.subsetPointsByCount?.[answer.length] ?? question.grading?.subsetPoints;
     return question.kind === 'multiple' && Number.isFinite(subsetPoints) &&
       subsetPoints >= 0 && subsetPoints < question.points && [...answer].every(code => expected.includes(code))
       ? subsetPoints : 0;
   }
-  const supplied = blankParts(given);
-  if (!supplied.length || supplied.some(blank => !blank)) return 0;
-  const expected = blankParts(question.answer);
-  const alternatives = Array.isArray(question.grading?.acceptedAnswers) ? question.grading.acceptedAnswers.map(blankParts) : [];
-  return [expected, ...alternatives].some(parts => parts.length === supplied.length &&
-    parts.every((part, index) => part === supplied[index])) ? question.points : 0;
+  return gradeFill(question, given, subject).score;
+}
+
+export function gradedFillFeedback(paper, answers, scores, subject = paper.subject) {
+  return Object.fromEntries(paper.questions.flatMap(question => {
+    if (question.kind !== 'fill' || needsSelfScore(question) || !Object.hasOwn(scores, question.id)) return [];
+    const { score, feedback } = gradeFill(question, answers[question.id], subject);
+    return score === scores[question.id] && feedback.length ? [[question.id, feedback]] : [];
+  }));
 }
 
 function choiceKeys(choices) {
@@ -216,3 +244,4 @@ export function wrongQuestionForReview(row) {
     score: row.score, gradedAt: row.graded_at, images: urls(q.images), solutionImages: urls(q.solutionImages)
   };
 }
+

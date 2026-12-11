@@ -359,7 +359,7 @@ async function loadKnowledgeSectionMetadata(db,{stage,subjectKey,bookId,chapterI
 function lessonAccess(viewer, section) {
   if (!viewer.deepAccess) return false;
   const membership = viewer.role === 'student' ? viewer.membershipAccess : null;
-  if (membership && (!membership.premium || !membershipAllows(membership,section.stage,section.subjectKey))) return false;
+  if (membership && (!membership.premium || !membershipAllows(membership,lessonContentStage(viewer,section),section.subjectKey))) return false;
   try {
     enforceSceneScope(viewer.account,section.stage,section.subjectKey);
     return true;
@@ -367,6 +367,10 @@ function lessonAccess(viewer, section) {
     if (error.status === 403) return false;
     throw error;
   }
+}
+
+function lessonContentStage(viewer, section) {
+  return section.stage === 'senior' && viewer.contentStage === 'art' ? 'art' : section.stage;
 }
 
 async function nodeLinks(db,{stage,subjectKey,sectionId,nodeId}) {
@@ -464,6 +468,9 @@ export async function getKnowledgeSection(db,viewer,filters,{offset = 0,loadFall
   const section = published || await loadKnowledgeSectionMetadata(db,filters);
   if (!section) fail(404,'knowledge_section_not_found','未找到当前教材课节。');
   const accessible = lessonAccess(viewer,section);
+  const trial = !accessible && Boolean(published && viewer.checkTrial) && (await viewer.checkTrial({
+    stage:lessonContentStage(viewer,section),subjectKey:section.subjectKey,module:'study_guide',itemId:section.id
+  })) !== false;
   const practiceAllowed = accessible && ['student','admin'].includes(viewer.role);
   const emptyPractice = {nodeIds:[],count:0,questions:[]};
   if (!published) {
@@ -498,7 +505,10 @@ export async function getKnowledgeSection(db,viewer,filters,{offset = 0,loadFall
     })
   } : lessonGuide;
   return {
-    ok:true,section:{...metadata,lessonGuideAvailable:true,...(accessible ? {lessonGuide:display} : {})},deepAccess:accessible,practiceAllowed,
+    ok:true, section:{
+      ...metadata, lessonGuideAvailable:true, ...(trial ? {sourceUrl:''} : {}),
+      ...(accessible || trial ? {lessonGuide:display} : {})
+    }, deepAccess:accessible || trial, ...(trial ? {trial:true} : {}), practiceAllowed,
     relatedQuestions:questions,relatedQuestionCount:count,relatedQuestionOffset:offset,
     practice:{match:count ? 'curated' : 'none',stage:practiceAllowed ? section.stage : '',nodeIds}
   };

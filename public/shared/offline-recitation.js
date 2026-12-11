@@ -2,6 +2,7 @@
   'use strict';
 
   const base = '/api/v1/art-sprint/recitation/offline/';
+  const grading = () => import('/public/shared/grade-answer-smart.mjs');
   const accountKey = 'mxu_session_account';
   const tokenKey = 'mxu_session_access_code';
   const saltKey = 'mrxu-offline-recitation-salt';
@@ -287,8 +288,16 @@
         event.preventDefault();
         const formData = new FormData(form);
         const answers = item.answers.map((_, index) => String(formData.get(`blank-${index}`) || ''));
-        if (!item.answers.every((field, index) => normalize(field.answer) === normalize(answers[index]))) {
-          status.textContent = '还有空格未答对，请再试一次。';
+        let grade;
+        try {
+          const { gradeSmartFields } = await grading();
+          grade = gradeSmartFields(answers, item.answers, { subject: item.subjectKey, questionType: '填空', prompt: item.prompt });
+        } catch {
+          status.textContent = '核验暂不可用，请联网重新打开当日背诵。';
+          return;
+        }
+        if (!grade.correct) {
+          status.textContent = grade.feedback;
           return;
         }
         if (!isCurrent(session)) {
@@ -304,7 +313,8 @@
           if (!isCurrent(context) || !card.isConnected) return;
           setStatus(true);
           form.remove();
-          status.textContent = queued ? '已过关。联网后自动同步。' : '已过关 · 绿灯';
+          status.textContent = [queued ? '已过关。联网后自动同步。' : '已过关 · 绿灯',
+            grade.method === 'normalized' ? grade.feedback : ''].filter(Boolean).join(' ');
           notify?.();
           if (queued) await (syncing.get(context.scope) || Promise.resolve()).then(() => sync(context));
         } catch { status.textContent = '这次未能保存，请保持页面打开并稍后重试。'; }

@@ -16,7 +16,9 @@ function createSqliteD1Adapter(sqliteDb) {
         first: async () => sqliteDb.prepare(sql).get(...bound) ?? null,
         all: async () => ({ results: sqliteDb.prepare(sql).all(...bound) }),
         run: async () => {
-          const info = sqliteDb.prepare(sql).run(...bound);
+          const statement = sqliteDb.prepare(sql);
+          if (statement.columns().length) return { results: statement.all(...bound) };
+          const info = statement.run(...bound);
           return { meta: { changes: Number(info.changes || 0) } };
         }
       };
@@ -53,9 +55,11 @@ function makeEnv(sqliteDb) {
   };
 }
 
-test('访客可浏览母题题干，AI、导出及母题解析受服务端权限限制', async () => {
+test('访客可以浏览全部艺考题干，解析只放行同科首题，AI 与导出仍需权限', async () => {
   const sqliteDb = new DatabaseSync(':memory:');
+  sqliteDb.exec(fs.readFileSync(new URL('../schema.sql', import.meta.url), 'utf8'));
   const env = makeEnv(sqliteDb);
+  env.TRIAL_QUOTA_SECRET = crypto.randomUUID() + crypto.randomUUID();
 
   // 初始化表结构并写入 16 道高二高三数学母题
   const boot = await worker.fetch(new Request('https://mrxu.uk/api/v1/art-sprint/profile?guestId=g_test_lock'), env);
@@ -132,6 +136,17 @@ test('访客可浏览母题题干，AI、导出及母题解析受服务端权限
     assert.equal(item.mathStudy, null);
     assert.equal(item.diagramSvg, '');
   }
+  const study = (qId, cookie = '') => worker.fetch(new Request(
+    'https://art.mrxu.uk/api/v1/art-sprint/question-study?qId=' + qId, { headers: { Cookie: cookie } }), env);
+  const first = await study('qb_lock_1');
+  assert.equal(first.status, 200, await first.clone().text());
+  assert.equal(first.headers.get('X-Mrxu-Trial'), '1');
+  assert.equal((await first.json()).question.analysis, '解析正文');
+  const cookie = first.headers.getSetCookie()[0].split(';')[0];
+  assert.equal((await study('qb_lock_1', cookie)).status, 200);
+  const exhausted = await study('qb_lock_2', cookie);
+  assert.equal(exhausted.status, 403);
+  assert.deepEqual(await exhausted.json(), { code: 'TRIAL_EXHAUSTED', subject: '数学', module: 'question_analysis' });
 
   // 4. 正式学员携带授权码访问，16 题全部解锁
   const stuMb = await worker.fetch(new Request('https://mrxu.uk/api/v1/art-sprint/mother-bank?subjectKey=math&page=1&pageSize=16', {
@@ -159,7 +174,7 @@ test('24面出版级A4白皮书 + 真实D1六科母题 + 双矢量QR + 首页入
   assert.ok(dlJs.includes('guardGuestExport') && dlJs.includes('18986280310'));
 
   const artUiJs = fs.readFileSync(path.join(cwd, 'art-sprint-ui.js'), 'utf8');
-  assert.ok(artUiJs.includes('blockIfGuestExport') && artUiJs.includes('is-guest-locked'));
+  assert.ok(artUiJs.includes('blockIfGuestExport') && artUiJs.includes('data-art-deep-library'));
 
   // 校验 D1 提取的 14 面样本数据与公式健康度 + 浅天蓝主题 + 真实微信二维码 + 520分目标与新24面顺序
   const wechatQrPath = path.join(cwd, 'brochure/wechat-qr.png');

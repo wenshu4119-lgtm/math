@@ -5,6 +5,7 @@ import { MANAGED_ACCESS_CODE, studentAccessHash } from './src/admin-student-prof
 
 const ROLES = ['admin', 'teacher', 'student', 'parent'];
 const GRADES = ['junior', 'senior', 'art'];
+const REGISTRATION_GRADES = Object.freeze({ junior: ['初一', '初二', '初三'], senior: ['高一', '高二', '高三', '复读'], art: ['高一', '高二', '高三', '复读'] });
 const SUBJECTS = ['cn', 'math', 'en', 'phys', 'chem', 'bio', 'politics', 'hist', 'geo'];
 export const SESSION_AGE_SECONDS = 60 * 60 * 24 * 14;
 const PASSWORD_ITERATIONS = 100_000;
@@ -53,9 +54,9 @@ async function passwordDigest(password, salt, hexSalt = false) {
   return hex(new Uint8Array(value));
 }
 
-async function newPassword(value) {
-  if (typeof value !== 'string' || [...value].length < 8 || ENCODER.encode(value).length > 256) {
-    fail(400, 'invalid_password', '请输入至少 8 个字符的密码，最多 256 字节。');
+async function newPassword(value, minimum = 8) {
+  if (typeof value !== 'string' || [...value].length < minimum || ENCODER.encode(value).length > 256) {
+    fail(400, 'invalid_password', `请输入至少 ${minimum} 个字符的密码，最多 256 字节。`);
   }
   const salt = randomHex(16);
   return `pbkdf2-sha256:${salt}:${await passwordDigest(value, salt)}`;
@@ -264,7 +265,7 @@ function profileStatement(db, account, time) {
   return db.prepare(`INSERT INTO student_profiles
     (student_id,display_alias,stage,grade_label,enrollment_category,province,sprint_sub_type,created_at,updated_at)
     VALUES (?,?,?,?,'graduation_sprint','湖北省',?,?,?)`)
-    .bind(account.studentId, account.displayName, junior ? 'junior' : 'senior', junior ? '初中' : '高中',
+    .bind(account.studentId, account.displayName, junior ? 'junior' : 'senior', account.gradeLabel || (junior ? '初中' : '高中'),
       junior ? 'zhongkao' : account.gradeBand === 'art' ? 'gaokao_art' : 'gaokao_culture', time, time);
 }
 
@@ -291,10 +292,26 @@ async function diagnosisProof(db, diagnosis) {
 export async function registerAccount(db, input = {}, options = {}) {
   const role = text(input.role);
   if (!['student', 'parent'].includes(role)) fail(403, 'registration_role_forbidden', '公开注册仅支持学生和家长。');
-  const account = { ...normalizeAccount(input), role, id: newId('acct_'), passwordHash: await newPassword(input.password) };
+  const artTrial = role === 'student' ? options.artTrial : null;
+  const studentForm = input.registrationForm === 'student';
+  if (studentForm && role !== 'student') fail(403, 'registration_role_forbidden', '请使用学生账号注册。');
+  const gradeLabel = text(input.gradeLabel);
+  const requestedBand = text(input.gradeBand);
+  const subjectKeys = input.subjectKeys ?? [];
+  if (studentForm) {
+    if (!text(input.displayName)) fail(400, 'invalid_account_name', '请输入姓名。');
+    if (!PHONE.test(text(input.phone))) fail(400, 'invalid_phone', '请输入有效的11位手机号。');
+    if (!GRADES.includes(requestedBand) || !REGISTRATION_GRADES[requestedBand].includes(gradeLabel)) {
+      fail(400, 'invalid_grade_band', '请选择对应学段与年级。');
+    }
+    if (!Array.isArray(subjectKeys) || subjectKeys.length > SUBJECTS.length || subjectKeys.some(key => !SUBJECTS.includes(key)) ||
+        (requestedBand !== 'senior' && subjectKeys.length)) fail(400, 'invalid_subjects', '请选择高中科目。');
+  }
+  const profile = studentForm ? { displayName: input.displayName, phone: input.phone } : input;
+  const account = { ...normalizeAccount(profile), role, id: newId('acct_'), passwordHash: await newPassword(input.password, artTrial ? 6 : 8) };
   const time = now();
   const diagnosis = await diagnosisProof(db, options.diagnosis);
-  const gradeBand = diagnosis?.gradeBand || text(input.gradeBand || input.from) || 'senior';
+  const gradeBand = studentForm ? requestedBand : diagnosis?.gradeBand || text(input.gradeBand || input.from) || 'senior';
   if (!GRADES.includes(gradeBand)) fail(400, 'invalid_grade_band', '请选择初中、高中或艺考文化课。');
   const childName = text(input.childDisplayName ?? input.studentDisplayName) || '我的孩子';
   if ([...childName].length > 50 || /[\u0000-\u001f\u007f]/.test(childName)) fail(400, 'invalid_child_name', '请输入有效的孩子姓名，最多 50 个字符。');
@@ -304,6 +321,7 @@ export async function registerAccount(db, input = {}, options = {}) {
       passwordHash: await newPassword(childPassword), createdBy: account.id }
     : account;
   child.gradeBand = gradeBand;
+  if (studentForm || artTrial) child.gradeLabel = artTrial ? '高三' : gradeLabel;
   child.studentId = newId('stu_');
   if (role === 'parent') account.studentId = account.id;
   const session = await newSession(db, account.id, time);
@@ -312,6 +330,14 @@ export async function registerAccount(db, input = {}, options = {}) {
     if (role === 'parent') child.username = `stu_${(account.phone || '').slice(-4)}${randomHex(4)}`;
     const statements = role === 'parent' ? [createAccountStatement(db, account, time)] : [];
     statements.push(profileStatement(db, child, time), createAccountStatement(db, child, time), session.statement);
+    if (studentForm) statements.push(db.prepare('UPDATE users SET origin_ref=?,subject_keys_json=? WHERE id=?')
+      .bind(options.originRef ?? null, JSON.stringify([...new Set(subjectKeys)]), account.id));
+    if (artTrial) {
+      statements.push(db.prepare(`UPDATE guest_trial_sessions SET account_id=?,registered_at=?,selected_subjects=?,revision=revision+1,
+        progress_json=json_set(progress_json,'$.registeredDay',COALESCE(json_extract(progress_json,'$.lastDay'),1)) WHERE trial_id=?`).bind(account.id, artTrial.now, JSON.stringify(artTrial.selectedSubjects), artTrial.trialId),
+      db.prepare(`UPDATE users SET origin_ref=(SELECT channel_code FROM guest_trial_sessions WHERE account_id=?),
+        subject_keys_json=? WHERE id=?`).bind(account.id, JSON.stringify(artTrial.subjectKeys), account.id));
+    }
     if (role === 'parent') statements.push(db.prepare(`INSERT INTO parent_student_links
       (id,parent_id,student_id,bind_code,relation_label,created_at) VALUES (?,?,?,?,'家长',?)`)
       .bind(newId('link_'), account.id, child.id, child.bindCode, time));

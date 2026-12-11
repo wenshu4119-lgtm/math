@@ -39,7 +39,7 @@ test('艺考域首页仅展示招生内容，其余功能路径保留路径和�
     assert.ok(['/public/art-admissions', '/public/shared/assets/wechat-contact-qr.png'].includes(path));
     return new Response(request.method === 'HEAD' ? null : admissions);
   } } };
-  const home = await serveArtEnrollment(new Request('https://art.mrxu.uk/'), assets);
+  const home = await serveArtEnrollment(new Request('https://art.mrxu.uk/admissions'), assets);
   assert.equal(home.status, 200);
   const body = await home.text();
   assert.match(body, /艺考文化课[\s\S]*全脱产冲刺/);
@@ -50,7 +50,7 @@ test('艺考域首页仅展示招生内容，其余功能路径保留路径和�
   assert.match(body, /data-diagnose/);
   assert.match(body, /data-lead/);
   assert.doesNotMatch(body, /art100dEnrollment|v2Art1|\/frontend\/main\.js/);
-  const head = await serveArtEnrollment(new Request('https://art.mrxu.uk/index.html', { method: 'HEAD' }), assets);
+  const head = await serveArtEnrollment(new Request('https://art.mrxu.uk/admissions', { method: 'HEAD' }), assets);
   assert.equal(head.status, 200);
   assert.equal(await head.text(), '');
   assert.equal((await serveArtEnrollment(new Request('https://art.mrxu.uk/public/shared/assets/wechat-contact-qr.png'), assets)).status, 200);

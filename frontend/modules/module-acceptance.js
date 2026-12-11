@@ -55,11 +55,11 @@
     }
   }
 
-  function evaluateQuestion(q, ans = {}) {
+  function evaluateQuestion(q, ans, gradeAnswerSmart) {
     if (ans.selfMark === 'right') return true;
     if (ans.selfMark === 'wrong') return false;
     if (Array.isArray(q.options) && q.options.length > 0 && ans.picked) {
-      return ans.picked.toUpperCase() === String(q.answer || '').trim().slice(0, 1).toUpperCase();
+      return gradeAnswerSmart(ans.picked, q.answer, { choice: true }).correct;
     }
     return false;
   }
@@ -304,11 +304,16 @@
       });
     });
     rootEl.querySelectorAll('[data-acc-pick]').forEach(btn => {
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', async () => {
         const qid = btn.getAttribute('data-acc-pick');
         const val = btn.getAttribute('data-acc-val');
         const q = d?.units?.flatMap(u => u.acceptanceQuestions || []).find(x => x.qId === qid);
-        const isOk = q ? val.toUpperCase() === String(q.answer || '').trim().slice(0, 1).toUpperCase() : false;
+        if (!q) return;
+        let gradeAnswerSmart;
+        try { ({ gradeAnswerSmart } = await import('/public/shared/grade-answer-smart.mjs')); }
+        catch { return window.MingshiV2App?.toast?.('判分暂时无法加载，请重试。', 'warn'); }
+        if (localUi.selectedDispatch !== d || !btn.isConnected) return;
+        const isOk = evaluateQuestion(q, { picked: val }, gradeAnswerSmart);
         localUi.answers[qid] = { ...(localUi.answers[qid] || {}), picked: val, selfMark: isOk ? 'right' : 'wrong' };
         renderContent(rootEl, store.getState());
       });
@@ -328,10 +333,11 @@
       btn.disabled = true;
       btn.textContent = '正在核验并同步变灯...';
       try {
+        const { gradeAnswerSmart } = await import('/public/shared/grade-answer-smart.mjs');
         const allQs = (d.units || []).flatMap(u => u.acceptanceQuestions || []);
         const payloadAnswers = allQs.map(q => ({
           qId: q.qId,
-          isCorrect: evaluateQuestion(q, localUi.answers[q.qId] || {})
+          isCorrect: evaluateQuestion(q, localUi.answers[q.qId] || {}, gradeAnswerSmart)
         }));
         const res = await window.MingshiV2Api.submitDispatchAcceptance({
           dispatchId: d.dispatchId,

@@ -546,6 +546,7 @@
           <summary>第 ${esc(questionNo(q))} 题 · ${score == null ? '满分 ' + fmt(q.points) : fmt(score) + ' / ' + fmt(q.points)} 分</summary>
           ${sharedMaterial(paper, q)}${questionContent(q)}${attempt.answers?.[q.id]?.length ? `<p class="art-mock-text"><strong>作答</strong> ${esc(answerText(attempt.answers[q.id]))}</p>` : ''}
           ${safeInk(ink) ? `<img class="art-mock-result-ink" alt="第 ${esc(questionNo(q))} 题手写答案" data-mock-result-ink="${esc(q.id)}">` : ''}
+          ${(attempt.gradingFeedback?.[q.id] || []).map(message => `<p class="art-mock-text">${esc(message)}</p>`).join('')}
           ${solution(q)}${manual ? `<label class="art-mock-row">实得分（0–${fmt(q.points)}） <input class="v2-input" type="number"
             name="${esc(q.id)}" min="0" max="${esc(q.points)}" step="any" required></label>` : ''}</details>`;
       }).join('')}

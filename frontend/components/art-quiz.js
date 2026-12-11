@@ -313,12 +313,15 @@
   function answerMarkup(item, handwritingImage) {
     const parts = item.parts || [];
     if (!parts.length) return '';
+    const positive = item.correct && parts.find(part => part.correct && part.feedback)?.feedback;
     return `<dl class="art-quiz-answer-list">${parts.map((part, index) => `
       <div class="art-quiz-answer-row" ${part.correct === false ? 'data-wrong-answer' : part.correct === true ? 'data-correct-answer' : ''}>
       <dt>${parts.length > 1 ? `第 ${index + 1} 空` : '作答'}</dt><dd><div><strong>你的作答</strong>
         ${handwritingImage && index === 0 ? `<img src="${esc(handwritingImage)}" alt="你的手写作答">` : ''}
         <span>${esc(part.submitted || (item.carriedForward && part.correct === null ? '沿用纸笔判定' : '未作答'))}</span></div>
-        <div><strong>标准答案</strong><span>${esc(part.expected || '见下方原文与解析')}</span></div></dd></div>`).join('')}</dl>`;
+        <div><strong>标准答案</strong><span>${esc(part.expected || '见下方原文与解析')}</span></div>
+        ${part.correct === false && part.feedback ? `<p class="art-quiz-meta">${esc(part.feedback)}</p>` : ''}</dd></div>`).join('')}</dl>
+      ${positive ? `<p class="art-quiz-meta">${esc(positive)}</p>` : ''}`;
   }
 
   function renderResult(state) {

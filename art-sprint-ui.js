@@ -165,6 +165,7 @@
       totalPages: 1,
       items: [],
       chapters: [],
+      previewOnly: false,
       expandAll: false,
       loading: false
     }
@@ -1582,8 +1583,14 @@
     let data = {};
     try { data = JSON.parse(text); } catch (_) { data = { raw: text }; }
     if (!res.ok) {
-      throw new Error(data?.message || data?.error || `请求失败 (${res.status})`);
+      const error = new Error(data?.message || (data?.code === 'TRIAL_EXHAUSTED'
+        ? window.MrxuTrialAccess?.notice?.(data.subject) : data?.error) || `请求失败 (${res.status})`);
+      error.status = res.status;
+      error.code = data?.code || data?.error || '';
+      error.data = data;
+      throw error;
     }
+    if (res.headers?.get('X-Mrxu-Trial') === '1') data.trial = true;
     return data;
   }
 
@@ -7828,7 +7835,7 @@
     renderGradingChips();
   }
 
-  async function openDeepStudyModal(qId, explicitTaskId = '') {
+  async function openDeepStudyModal(qId, explicitTaskId = '', { fromLibrary = false } = {}) {
     if (!qId) return;
     const modal = $('artDeepStudyModalBackdrop');
     const body = $('artDeepStudyBody');
@@ -7842,8 +7849,8 @@
     body.innerHTML = '<div class="notice-box" style="margin:0;">正在从 D1 题库与教研精讲库读取完整解析（0 AI 额度消耗）...</div>';
     modal.classList.remove('hidden');
 
-    const tid = explicitTaskId || artState.packetDraft?.task?.taskId || artState.activeTask?.taskId || '';
-    const pid = artState.profile?.profileId || '';
+    const tid = fromLibrary ? '' : explicitTaskId || artState.packetDraft?.task?.taskId || artState.activeTask?.taskId || '';
+    const pid = fromLibrary ? '' : artState.profile?.profileId || '';
 
     try {
       const qs = new URLSearchParams({ qId });
@@ -7853,6 +7860,8 @@
       const q = res.question;
       if (!q) throw new Error('未返回题目解析数据');
       artState.deepStudyQuestion = q;
+      $('artDeepPrintBtn')?.classList.toggle('hidden', Boolean(res.trial));
+      $('artDeepExportDocxBtn')?.classList.toggle('hidden', Boolean(res.trial));
 
       if (Array.isArray(res.viewedStudyQIds)) {
         if (!tid || tid === artState.activeTask?.taskId) {
@@ -7874,6 +7883,7 @@
       const richPanelHtml = window.MingshiDeepStudy?.renderQuestionPanel
         ? window.MingshiDeepStudy.renderQuestionPanel(q, 'art_study')
         : '';
+      const processFigure = window.MingshiV2NineDimensions?.renderProcessFigure?.(q.processFigure);
 
       const panelHasSvg = Boolean(richPanelHtml && /<svg[\s>]/i.test(richPanelHtml));
       const optsHtml = Array.isArray(q.options) && q.options.length
@@ -7891,6 +7901,7 @@
       `;
 
       body.innerHTML = `
+        ${window.MrxuTrialAccess?.badge(res.trial) || ''}
         <div data-art-subject="${escHtml(q.subjectKey || 'cn')}" data-art-qid="${escHtml(q.qId || '')}">
           <div style="background:#F8FAFC; border:1px solid #DCE5EE; border-left:4px solid var(--primary); border-radius:10px; padding:12px 14px; margin-bottom:14px;">
             <div style="display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
@@ -7905,10 +7916,15 @@
             ${imgHtml}
           </div>
           ${richPanelHtml || fallbackHtml}
+          ${processFigure || ''}
         </div>
       `;
       renderMath(body);
     } catch (err) {
+      if (window.MrxuTrialAccess?.openForError(err, { trackBand: 'art' })) {
+        modal.classList.add('hidden');
+        return;
+      }
       body.innerHTML = `<div class="notice-box warn">读取深度解析失败：${escHtml(err.message)}</div>`;
     }
   }
@@ -8231,8 +8247,7 @@
       mb.total = Number(res?.total || 0);
       mb.page = Number(res?.page || 1);
       mb.totalPages = Math.max(1, Number(res?.totalPages || 1));
-      mb.isGuest = Boolean(res?.isGuest);
-      mb.guestPreviewLimit = Number(res?.guestPreviewLimit || 12);
+      mb.previewOnly = Boolean(res?.previewOnly || res?.isGuest);
       if (refreshChapters || !mb.chapters.length) {
         mb.chapters = Array.isArray(res?.chapters) ? res.chapters : [];
         const chapSel = $('artMotherChapterSelect');
@@ -8257,12 +8272,9 @@
     if (!listEl) return;
 
     const subjLabel = SUBJECT_LABELS[mb.subjectKey] || mb.subjectKey;
-    const isGuest = isGuestSession() || Boolean(mb.isGuest);
-    const previewLimit = Number(mb.guestPreviewLimit || 12);
+    $('artMotherToggleAllAnsBtn')?.classList.toggle('hidden', mb.previewOnly);
     if (statusEl) {
-      statusEl.innerHTML = isGuest
-        ? `🎁 <strong>${escHtml(subjLabel)} · 访客安全体验模式</strong>：免费开放前 <strong>${previewLimit}</strong> 道精选母题完整九维解析（100% 本地真题库 · 零AI消耗）｜ 第 ${previewLimit + 1} 题起请联系 授课老师 18986280310 解锁完整学员权限（共 ${mb.total} 题 · 第 ${mb.page}/${mb.totalPages} 页）`
-        : `📚 <strong>${escHtml(subjLabel)} · 九维母题解析库</strong> ｜ 共检索到 <strong>${mb.total}</strong> 道精选母题（第 ${mb.page} / ${mb.totalPages} 页 · 每页 ${mb.pageSize} 题）`;
+      statusEl.innerHTML = `📚 <strong>${escHtml(subjLabel)} · 九维母题解析库</strong> ｜ 共检索到 <strong>${mb.total}</strong> 道精选母题（第 ${mb.page} / ${mb.totalPages} 页 · 每页 ${mb.pageSize} 题）`;
     }
 
     if (!mb.items.length) {
@@ -8274,34 +8286,9 @@
     const baseSeq = (mb.page - 1) * mb.pageSize;
     listEl.innerHTML = mb.items.map((q, idx) => {
       const seq = Number(q.globalIndex || (baseSeq + idx + 1));
-      if (q.locked === true || (isGuest && seq > previewLimit)) {
-        return `
-          <article class="card mother-q-card is-guest-locked" data-art-subject="${escHtml(q.subjectKey || mb.subjectKey)}" data-art-qid="${escHtml(q.qId)}">
-            <div class="mother-q-head">
-              <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
-                <span class="badge badge-gold">🔒 第 ${seq} 题（正式学员专享）</span>
-                <span class="badge badge-navy">${escHtml(q.difficulty || '中等')}</span>
-                <span class="badge badge-navy">${escHtml(q.questionType || '母题精讲')}</span>
-                ${q.manualNodeTitle ? `<strong style="font-size:13px; color:var(--primary);">${escHtml(q.manualNodeTitle)}</strong>` : ''}
-              </div>
-            </div>
-            <div class="mother-lock-blur" aria-hidden="true">
-              <div>【真题母题与九维解析已锁定】原题重现 · 零基础公式推导 · 破题口诀 · 标准分步解答 · 命题陷阱扫雷</div>
-              <div>同类母题变式强化训练 · 教材精准页码溯源 · 一键生成考前冲刺避坑微笔记……</div>
-            </div>
-            <div class="mother-lock-overlay">
-              <div class="mother-lock-title">🔒 第 ${seq} 题起需正式学员权限解锁</div>
-              <div class="mother-lock-desc">访客免费试看每科前 ${previewLimit} 道精选母题 · 解锁全科完整母题库与 Word 讲义导出，请联系 <strong>百步亭现代城一区商铺 授课老师 18986280310</strong></div>
-              <div class="mother-lock-actions">
-                <button type="button" class="btn btn-primary btn-sm" data-art-open-auth="1">🔐 已有学员码？立即登录解锁</button>
-                <a href="/brochure" class="btn btn-outline btn-sm" style="text-decoration:none;">📖 查看 24 面完整白皮书</a>
-              </div>
-            </div>
-          </article>
-        `;
-      }
+      const previewOnly = mb.previewOnly || q.previewOnly || q.locked === true;
       const ctxKey = `mb_${mb.page}_${idx}`;
-      const richPanel = window.MingshiDeepStudy?.renderQuestionPanel
+      const richPanel = !previewOnly && window.MingshiDeepStudy?.renderQuestionPanel
         ? window.MingshiDeepStudy.renderQuestionPanel(q, ctxKey)
         : '';
       const isEn = String(q.subjectKey || '').toLowerCase() === 'en';
@@ -8313,7 +8300,7 @@
       const imgHtml = q.imageUrl
         ? `<div style="margin-top:8px;"><img src="${escHtml(q.imageUrl)}" alt="题目配图" style="max-width:100%; border-radius:8px; border:1px solid #DCE5EE;"></div>`
         : '';
-      const stemHtml = (isEn && window.MingshiDeepStudy?.renderEnglishStemHtml)
+      const stemHtml = (!previewOnly && isEn && window.MingshiDeepStudy?.renderEnglishStemHtml)
         ? window.MingshiDeepStudy.renderEnglishStemHtml(q, ctxKey, { safeSvg, imgHtml, fallbackOptsHtml: optsHtml })
         : `
           <div class="art-print-q-stem" style="font-size:14px; line-height:1.7; white-space:pre-wrap;">${escHtml(sanitizeBrokenLatexTextClient(q.stem || '', { mode: 'display' }))}</div>
@@ -8322,7 +8309,7 @@
           ${optsHtml}
         `;
 
-      const fallbackPanel = richPanel || `
+      const fallbackPanel = previewOnly ? '' : richPanel || `
         <div style="margin-top:8px; padding:10px 12px; background:#F8FAFC; border:1px solid #E2E8F0; border-radius:8px; line-height:1.7;">
           ${q.answer ? `<div style="margin-bottom:6px; color:#166534;"><strong>【参考答案】</strong><div>${window.MingshiDeepStudy?.renderQuestionAnswer ? window.MingshiDeepStudy.renderQuestionAnswer(q.answer) : escHtml(sanitizeBrokenLatexTextClient(q.answer, { mode: 'display' }))}</div></div>` : ''}
           ${q.analysis ? `<div style="color:#1E293B;"><strong>【多维解题精析与命题陷阱】</strong><div>${window.MingshiDeepStudy?.renderQuestionExplanation ? window.MingshiDeepStudy.renderQuestionExplanation(q.analysis) : escHtml(sanitizeBrokenLatexTextClient(q.analysis, { mode: 'display' }))}</div></div>` : ''}
@@ -8348,17 +8335,20 @@
               ${q.chapterTitle ? `<span style="font-size:12px; color:var(--muted);">· ${escHtml(q.chapterTitle)}</span>` : ''}
             </div>
             <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              ${previewOnly
+                ? `<button type="button" class="btn btn-outline btn-sm" data-art-deep-qid="${escHtml(q.qId)}" data-art-deep-library>查看题目解析</button>`
+                : `
               <button type="button" class="btn btn-outline btn-sm" data-art-deep-qid="${escHtml(q.qId)}">📖 全屏精学 / 导出 Word</button>
-              <button type="button" class="btn btn-accent btn-sm" data-mother-save-note="${escHtml(q.qId)}">📌 一键笔记</button>
+              <button type="button" class="btn btn-accent btn-sm" data-mother-save-note="${escHtml(q.qId)}">📌 一键笔记</button>`}
             </div>
           </div>
 
           <div style="margin-top:8px;">${stemHtml}</div>
 
-          <details class="mother-q-details" style="margin-top:10px;" ${mb.expandAll ? 'open' : ''}>
+          ${previewOnly ? '' : `<details class="mother-q-details" style="margin-top:10px;" ${mb.expandAll ? 'open' : ''}>
             <summary style="cursor:pointer; font-weight:700; color:var(--accent); font-size:13px;">${sumTitle}</summary>
             <div style="margin-top:8px;">${fallbackPanel}</div>
-          </details>
+          </details>`}
         </article>
       `;
     }).join('');
@@ -8446,13 +8436,6 @@
       }
 
       // 独立页四：九维学母题六科入口 + 单科题库交互
-      const openAuthBtn = ev.target.closest('[data-art-open-auth]');
-      if (openAuthBtn) {
-        ev.preventDefault();
-        $('authModalBackdrop')?.classList.remove('hidden');
-        $('accessCodeInput')?.focus();
-        return;
-      }
       const motherSubjCard = ev.target.closest('[data-mother-subj]');
       if (motherSubjCard) {
         await openMotherSubjectBank(motherSubjCard.dataset.motherSubj);
@@ -8842,7 +8825,9 @@
       const deepBtn = ev.target.closest('[data-art-deep-qid]');
       if (deepBtn) {
         ev.stopPropagation();
-        openDeepStudyModal(deepBtn.dataset.artDeepQid, deepBtn.dataset.artDeepTaskid || '');
+        await openDeepStudyModal(deepBtn.dataset.artDeepQid, deepBtn.dataset.artDeepTaskid || '', {
+          fromLibrary: deepBtn.hasAttribute('data-art-deep-library')
+        });
         return;
       }
 
@@ -9523,6 +9508,7 @@
       }
     });
     $('artMotherToggleAllAnsBtn')?.addEventListener('click', () => {
+      if (artState.motherBank.previewOnly) return;
       artState.motherBank.expandAll = !artState.motherBank.expandAll;
       if ($('artMotherToggleAllAnsBtn')) {
         $('artMotherToggleAllAnsBtn').textContent = artState.motherBank.expandAll ? '🔼 收起本页全部解析' : '📖 展开本页全部多维解析';

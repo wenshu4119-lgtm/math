@@ -70,6 +70,12 @@ const recognizedItems = [{ itemId:'choice-21', questionNumber: '21', stemText: '
       if (url.pathname === '/api/public/referrals/session') {
         return route.fulfill({ json: { ok: true, visitorId: 'browser-fixture', originRef: null, channel: null } });
       }
+      if (url.pathname === '/api/v1/art-100d/trial') {
+        if (!url.searchParams.has('subject')) return route.fulfill({ json: { subjects: [{ key: 'hist', label: '历史' }] } });
+        if (!url.searchParams.has('id')) return route.fulfill({ json: { items: [{ id: 'C1', title: '第一张卡' }, { id: 'C2', title: '第二张卡' }] } });
+        if (url.searchParams.get('id') === 'C2') return route.fulfill({ status: 403, json: { code: 'TRIAL_EXHAUSTED', subject: '历史', module: 'knowledge_card' } });
+        return route.fulfill({ headers: { 'X-Mrxu-Trial': '1' }, json: { item: { title: '第一张卡', content: '完整历史卡内容', frontContent: '试背 {{blank}}' } } });
+      }
       const response = await serveArtEnrollment(enrollmentRequest, enrollmentEnv);
       return route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers),
         body: Buffer.from(await response.arrayBuffer()) });
@@ -129,15 +135,16 @@ const recognizedItems = [{ itemId:'choice-21', questionNumber: '21', stemText: '
       if (attempts.length === 2) return route.fulfill({ status:422, json:{ ok:false, error:'unreadable_image', quotaCharged:false, remainingToday:5 } });
       if (attempts.length === 3) return route.abort('failed');
       if (attempts.length === 4) return route.fulfill({ status:503, json:{ ok:false, error:'enrollment_busy', quotaCharged:false, remainingToday:5 } });
+      if (attempts.length > 5) return route.fulfill({ status:403, json:{ code:'TRIAL_EXHAUSTED', subject:'数学', module:'exam_diagnose' } });
       const { trialHandout, docxUrl, ...diagnosis } = payload;
-      return route.fulfill({ json: { ...diagnosis, sample:false, diagId, recognizedItems, focusItemIds:['choice-21'] } });
+      return route.fulfill({ headers: { 'X-Mrxu-Trial': '1' }, json: { ...diagnosis, sample:false, diagId, recognizedItems, focusItemIds:['choice-21'] } });
     }
     if (url.pathname.endsWith('/trial-handout')) {
       trialRequests.push(request.postDataJSON());
       await pendingHandout;
       return route.fulfill({ json: { ok:true, diagId, trialHandout:payload.trialHandout, docxUrl:`/api/public/enrollment/handout?diagId=${diagId}` } });
     }
-    if (url.pathname.startsWith('/public/') || url.pathname === '/favicon.svg') {
+    if (url.pathname.startsWith('/public/') || url.pathname.startsWith('/frontend/') || url.pathname === '/favicon.svg') {
       return route.fulfill({ path: '.' + url.pathname });
     }
     return route.abort();
@@ -265,7 +272,7 @@ const recognizedItems = [{ itemId:'choice-21', questionNumber: '21', stemText: '
   assert.match(await failure.innerText(), /网络波动或识图超时/);
   assert.match(await failure.innerText(), /本次未扣减您的免费体验次数/);
   assert.doesNotMatch(await failure.innerText(), /504|backend stack/);
-  assert.match(await page.locator('#upload-status').innerText(), /5 次/);
+  assert.equal(await page.locator('#upload-status').innerText(), '');
   assert.equal(await page.locator('#selected-images img').count(), 2);
   assert.equal(await page.locator('#diagnosis-progress').isVisible(), false);
 
@@ -301,6 +308,7 @@ const recognizedItems = [{ itemId:'choice-21', questionNumber: '21', stemText: '
   assert.deepEqual(attempts[0].files, attempts.at(-1).files);
   assert.match(await page.locator('#registration-link').getAttribute('href'), /from=senior.mrxu.uk&diagId=diag_[a-f0-9]{32}/);
   assert.equal(await page.locator('#diagnosis-results').isVisible(), true);
+  await page.locator('#diagnosis-results [data-trial-access-badge]').waitFor();
   assert.equal(await page.locator('#download-handout').isVisible(), false);
   assert.deepEqual((await preloading).postDataJSON(), { diagId });
   await page.locator('#recognized-paper summary').click();
@@ -317,13 +325,22 @@ const recognizedItems = [{ itemId:'choice-21', questionNumber: '21', stemText: '
   assert.deepEqual(trialRequests, [{ diagId }]);
   const widths = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
   assert.ok(widths[0] <= widths[1]);
+  await page.locator('.mobile-actions [data-open-upload]').click();
+  await page.locator('#gallery-input').setInputFiles({ name:'second.png', mimeType:'image/png', buffer:logoImage });
+  await page.locator('#diagnose-submit').click();
+  const upgrade = page.getByRole('dialog', { name: '会员套餐与开通' });
+  await upgrade.waitFor();
+  assert.match(await upgrade.innerText(), /您已完成【数学】免费体验/);
+  assert.match(await upgrade.innerText(), /许老师，18986280310（微信同号）/);
+  await upgrade.getByRole('button', { name:'关闭会员窗口' }).click();
+  await upgrade.waitFor({ state: 'hidden' });
   const artPage = await context.newPage();
   artPage.on('pageerror', error => errors.push(error.message));
   const artRequests = [];
   artPage.on('request', request => artRequests.push(new URL(request.url()).pathname));
   for (const width of [320, 390, 1280]) {
     await artPage.setViewportSize({ width, height: 800 });
-    const response = await artPage.goto('https://art.mrxu.uk/');
+    const response = await artPage.goto('https://art.mrxu.uk/admissions');
     assert.equal(response.status(), 200);
     assert.equal(await artPage.title(), '艺考文化课 · 考点消灯');
     assert.match(await artPage.getByRole('heading', { level: 1 }).innerText(), /艺考文化课\s*全脱产冲刺/);
@@ -342,11 +359,28 @@ const recognizedItems = [{ itemId:'choice-21', questionNumber: '21', stemText: '
       const contact = await phone.boundingBox();
       assert.equal(contact.x, location.x);
       assert.ok(contact.y >= location.y + location.height);
+      const cards = artPage.locator('[data-art-trial-library="card"]');
+      await cards.locator('summary').click();
+      await cards.locator('select[name="item"] option[value="C1"]').waitFor({ state: 'attached', timeout: 8000 }).catch(async error => {
+        throw new Error(`Art card catalog did not load: ${await cards.innerText()}; ${artRequests.join(', ')}; ${errors.join(', ')}`, { cause: error });
+      });
+      await cards.getByRole('button', { name: '学习知识卡' }).click();
+      await cards.getByText('完整历史卡内容', { exact: true }).first().waitFor();
+      await cards.getByText('开始自测', { exact: true }).click();
+      await cards.getByText(/试背/).waitFor();
+      await cards.locator('[name="item"]').selectOption('C2');
+      await cards.getByRole('button', { name: '学习知识卡' }).click();
+      const artUpgrade = artPage.getByRole('dialog', { name: '会员套餐与开通' });
+      await artUpgrade.getByText(/您已完成【历史】免费体验/).waitFor();
+      await artUpgrade.getByRole('button', { name:'关闭会员窗口' }).click();
     }
     assert.equal(await artPage.locator('[data-diagnose], [data-lead]').count(), 2);
     assert.equal(await artPage.locator('#catalog-content, #upload-dialog, #v2Art100dRoot, #v2Art120dRoot').count(), 0);
-    assert.deepEqual(await artPage.locator('a[href^="https:"]').evaluateAll(links => links.map(link => link.getAttribute('href'))),
-      ['https://mrxu.uk/login?track=art', 'https://mrxu.uk/']);
+    const artLinks = await artPage.locator('a[href^="https:"]').evaluateAll(links => links.map(link => link.href));
+    assert.deepEqual(artLinks.map(link => new URL(link).origin), artLinks.map(() => 'https://mrxu.uk'));
+    for (const href of ['https://mrxu.uk/qbank?stage=art_culture&filter=mother', 'https://mrxu.uk/exam-photo-diagnosis?track=art']) {
+      assert.ok(artLinks.includes(href));
+    }
     const layout = await artPage.locator('.hero').evaluate(hero => {
       const [copy, score] = Array.from(hero.children, child => child.getBoundingClientRect());
       return { stacked: score.top >= copy.bottom, sideBySide: score.left >= copy.right,
@@ -357,9 +391,11 @@ const recognizedItems = [{ itemId:'choice-21', questionNumber: '21', stemText: '
   }
   assert.ok(artRequests.every(path => ['/', '/favicon.svg', '/public/shared/assets/wechat-contact-qr.png',
     '/public/styles/art-referral.css', '/public/js/art-referral.js', '/public/styles/site-contact.css',
-    '/public/js/site-contact.js', '/frontend/components/site-icons.js', '/api/public/referrals/session'].includes(path)));
+    '/public/js/site-contact.js', '/frontend/components/site-icons.js', '/api/public/referrals/session',
+    '/public/shared/trial-access.css', '/public/shared/trial-access.js', '/public/js/art-trial-library.js', '/api/v1/art-100d/trial'].includes(path)));
   await artPage.getByRole('link', { name: '登录', exact: true }).click();
-  assert.equal(artPage.url(), 'https://mrxu.uk/login?track=art');
+  assert.equal(new URL(artPage.url()).pathname, '/login');
+  assert.equal(new URL(artPage.url()).searchParams.get('track'), 'art');
   const legacyPath = '/student?task=art-120d&day=60';
   const redirect = await serveArtEnrollment(new Request('https://art.mrxu.uk' + legacyPath), enrollmentEnv);
   assert.equal(redirect.status, 302);
@@ -375,7 +411,7 @@ const recognizedItems = [{ itemId:'choice-21', questionNumber: '21', stemText: '
   await embedded.getByRole('heading', { name:'完整试卷诊断' }).waitFor();
   assert.equal(await embedded.locator('html').getAttribute('data-enrollment-track'), 'art');
   await embedded.getByRole('button', { name:/完整拍卷诊断/ }).first().click();
-  assert.match(await embedded.locator('.upload-tip').innerText(), /支持完整试卷上传/);
+  assert.match(await embedded.locator('.upload-tip').innerText(), /每科可免费体验首份完整诊断/);
   assert.equal(await embedded.locator('#diagnosis-subject').inputValue(), 'math');
   await page.getByRole('button', { name:'关闭试卷诊断' }).click();
   assert.equal(await page.locator('.dtqa-paper-dialog').isVisible(), false);

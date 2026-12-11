@@ -87,10 +87,13 @@ function fixture(t) {
       all:async () => ({results:sqlite.prepare(sql).all(...args)})
     });
     return {...bind(),bind};
+  }, async batch(statements) {
+    return Promise.all(statements.map(statement => statement.all()));
   } };
-  const env = {DB,RBAC_STRICT_ACCOUNTS:'true',ADMIN_ACCESS_CODE:'local-lesson-test'};
-  const call = (path,authenticated=false) => worker.fetch(new Request(host+path,{
-    headers: authenticated ? {'X-Paper-Access-Code':env.ADMIN_ACCESS_CODE} : {}
+  const env = {DB,RBAC_STRICT_ACCOUNTS:'true',ADMIN_ACCESS_CODE:'local-lesson-test',
+    TRIAL_QUOTA_SECRET:crypto.randomUUID() + crypto.randomUUID()};
+  const call = (path,authenticated=false,cookie='') => worker.fetch(new Request(host+path,{
+    headers: authenticated ? {'X-Paper-Access-Code':env.ADMIN_ACCESS_CODE} : {Cookie:cookie}
   }),env);
   return {sqlite,db:DB,call};
 }
@@ -109,8 +112,17 @@ test('整节教材讲义与五节章 Word 独立于知识卡和原题，书架�
   assert.equal(open.status,200,await open.clone().text());
   assert.equal((await open.json()).section.lessonGuide.topics[0].id,'fixture_topic_3');
   const plain = await call('/api/v1/knowledge/section?sectionId='+sectionId(3));
-  assert.equal(plain.status,200);
-  assert.equal((await plain.json()).section.lessonGuide,undefined);
+  assert.equal(plain.status,200,await plain.clone().text());
+  const cookie = plain.headers.get('Set-Cookie').split(';')[0];
+  const trial = await plain.json();
+  assert.equal(plain.headers.get('X-Mrxu-Trial'),'1');
+  assert.equal(trial.trial,true);
+  assert.equal(trial.section.lessonGuide.topics[0].id,'fixture_topic_3');
+  assert.equal(trial.section.sourceUrl,'');
+  assert.equal((await call('/api/v1/knowledge/section?sectionId='+sectionId(3),false,cookie)).status,200);
+  const denied = await call('/api/v1/knowledge/section?sectionId='+sectionId(2),false,cookie);
+  assert.equal(denied.status,403);
+  assert.deepEqual(await denied.json(),{code:'TRIAL_EXHAUSTED',subject:'物理',module:'study_guide'});
   const pendingParams = new URLSearchParams({...scope,sectionId:sectionId(6)});
   const pending = await call('/api/v1/knowledge/section?'+pendingParams);
   assert.equal(pending.status,200,await pending.clone().text());

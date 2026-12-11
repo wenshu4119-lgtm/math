@@ -4,7 +4,7 @@ import { getArtMockLights } from '../teacher-classroom-store.mjs';
 import {
   MOCK_SUBJECTS, MOCK_DEFAULT_SUBJECTS, MOCK_KINDS, MOCK_ID, MOCK_ASSET_KEY, MOCK_IMAGE_PREFIX, fail, assetKey,
   assetKeys, subjectKey, parsed, paperFromRow, publicPaper, canSeeAsset, loadMockPaper, validateReadyPaper,
-  needsSelfScore, wrongQuestionForReview
+  gradedFillFeedback, needsSelfScore, wrongQuestionForReview
 } from './art-mock-data.mjs';
 import { autoScores, completeResult, offlineResult, selfResult, gradeEffects } from './art-mock-grade.mjs';
 import { getArtCycle } from './art-study-cycle.mjs';
@@ -166,8 +166,11 @@ function attemptView(row, paper, detail = true) {
     totalPoints: row.total_points, score: row.score
   };
   if (!detail) return base;
-  return { ...base, revision: row.revision, answers: parsed(row.answers_json, {}), handwriting: parsed(row.images_json, {}),
-    scores: parsed(row.scores_json, {}), nodes: parsed(row.nodes_json, []),
+  const answers = parsed(row.answers_json, {});
+  const scores = parsed(row.scores_json, {});
+  return { ...base, revision: row.revision, answers, handwriting: parsed(row.images_json, {}),
+    scores, nodes: parsed(row.nodes_json, []),
+    ...(row.mode === 'online' && row.status !== 'in_progress' ? { gradingFeedback: gradedFillFeedback(paper, answers, scores) } : {}),
     pendingQuestionIds: row.status === 'submitted' ? paper.questions.filter(needsSelfScore).map(q => q.id) : [] };
 }
 

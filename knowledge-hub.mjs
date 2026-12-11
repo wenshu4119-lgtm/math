@@ -248,13 +248,17 @@ function cardAccess(viewer, row) {
   if (!viewer.deepAccess) return null;
   const { stage, subjectKey } = row.chapter;
   const grant = viewer.role === 'student' ? viewer.membershipAccess : null;
-  if (row.section && grant && (!grant.premium || !membershipAllows(grant, stage, subjectKey))) return null;
+  if (row.section && grant && (!grant.premium || !membershipAllows(grant, knowledgeContentStage(viewer, stage), subjectKey))) return null;
   try {
     return enforceSceneScope(viewer.account, stage, subjectKey, { bridge: Boolean(!row.section || row.legacyChapter), nodeId: row.node_id });
   } catch (error) {
     if (error.status !== 403) throw error;
     return null;
   }
+}
+
+function knowledgeContentStage(viewer, stage) {
+  return stage === 'senior' && viewer.contentStage === 'art' ? 'art' : stage;
 }
 
 function readState(row) {
@@ -384,7 +388,7 @@ async function normalizePublishedSupplement(data, row) {
 async function publishedKnowledgeSupplements(db, rows, viewer) {
   const membership = viewer.role === 'student' ? viewer.membershipAccess : null;
   const eligible = rows.filter(row => (row.section || !pinholeCardDetails(row)) &&
-    (!membership || (membership.premium && membershipAllows(membership, row.chapter.stage, row.subject_key))));
+    (!membership || (membership.premium && membershipAllows(membership, knowledgeContentStage(viewer, row.chapter.stage), row.subject_key))));
   if (!eligible.length) return new Map();
   const byId = new Map(eligible.map(row => [row.kb_id, row]));
   let results;
@@ -826,6 +830,10 @@ export function getKnowledgeQuestionReferences(db,viewer,input) {
 export async function getKnowledgeDetail(db, viewer, input) {
   const { directory, row } = await getCard(db, param(input, 'kbId'));
   const scope = cardAccess(viewer, row);
+  const { stage, subjectKey } = row.chapter;
+  const trial = !scope && Boolean(viewer.checkTrial) && (await viewer.checkTrial({
+    stage: knowledgeContentStage(viewer, stage), subjectKey, module: 'knowledge_card', itemId: row.kb_id
+  })) !== false;
   const practiceAllowed = Boolean(scope) && ['student', 'admin'].includes(viewer.role);
   const questionOffset = numberParam(param(input, 'questionOffset'), 0, 99999, 0);
   const [state, related, supplements, locators] = await Promise.all([
@@ -834,13 +842,19 @@ export async function getKnowledgeDetail(db, viewer, input) {
         .bind(viewer.ownerId, row.kb_id).first() : null,
     practiceAllowed ? linkedQuestions(db, directory, row, scope, questionOffset)
       : { count: 0, questions: [], nodeId: '', match: 'none' },
-    scope ? publishedKnowledgeSupplements(db, [row], viewer) : new Map(),
+    scope || trial ? publishedKnowledgeSupplements(db, [row], trial ? {} : viewer) : new Map(),
     lessonLocators(db,[row])
   ]);
   const locator = locators.get(row.kb_id);
+  const detail = scope || trial ? deepFields(row, supplements.get(row.kb_id), locator) : {};
+  if (trial) {
+    detail.sourceUrl = '';
+    detail.canExportStudyGuide = false;
+  }
   return {
-    ok: true, card: { ...cardSummary(row, scope, state, locator), ...(scope ? deepFields(row, supplements.get(row.kb_id), locator) : {}) },
-    deepAccess: Boolean(scope), canSaveState: Boolean(scope && viewer.ownerId), practiceAllowed,
+    ok: true, card: { ...cardSummary(row, scope || trial, state, locator), ...detail },
+    deepAccess: Boolean(scope || trial), ...(trial ? { trial: true } : {}),
+    canSaveState: Boolean(scope && viewer.ownerId), practiceAllowed,
     practiceStage: practiceAllowed ? scope.stage : '', relatedQuestions: related.questions, relatedQuestionCount: related.count,
     relatedQuestionOffset: questionOffset,
     practice: { nodeId: related.nodeId, match: related.match, stage: practiceAllowed ? scope.stage : '' }

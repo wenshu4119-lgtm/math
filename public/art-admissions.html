@@ -119,10 +119,14 @@ a:active { scale:.98; }
     .schedule-list li:nth-last-child(2) { border-bottom:1px solid var(--site-border); }
   }
   </style>
-  <link rel="stylesheet" href="/public/styles/art-referral.css?v=sha256-e53a51edd1d57cb81d4f">
+  <link rel="stylesheet" href="/public/styles/art-referral.css?v=sha256-181e6591b44e072629d8">
   <link rel="stylesheet" href="/public/styles/site-contact.css?v=sha256-2a86ba53d080091735b3">
-  <script src="/public/js/art-referral.js?v=sha256-af10e86d540a2f2c575d" defer></script>
+  <link rel="stylesheet" href="/public/shared/trial-access.css?v=sha256-a07161c12201958b3a78">
+  <script src="/frontend/components/site-icons.js?v=sha256-12c28e7f669d713cfd40" defer></script>
+  <script src="/public/shared/trial-access.js?v=sha256-9fbd93eeb5998961b7d9" defer></script>
+  <script src="/public/js/art-referral.js?v=sha256-e39c039523035aa84389" defer></script>
   <script src="/public/js/site-contact.js?v=sha256-cca3289d1ce1c17d847b" defer></script>
+  <script src="/public/js/art-trial-library.js?v=sha256-a9873714bcdb19bfdcdc" defer></script>
 </head>
 <body>
   <a class="skip" href="#main">跳到主要内容</a>
@@ -132,7 +136,7 @@ a:active { scale:.98; }
       <nav class="nav" aria-label="招生导航">
         <a class="wide-only" href="#schedule"><svg aria-hidden="true" focusable="false" class="site-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v3" /><path d="M16 2v3" /><rect x="3" y="3" width="18" height="18" rx="2" /><path d="M3 9h18" /><path d="M8 13h.01" /><path d="M12 13h.01" /><path d="M16 13h.01" /><path d="M8 17h.01" /><path d="M12 17h.01" /><path d="M16 17h.01" /></svg>作息</a>
         <a href="#contact"><svg aria-hidden="true" focusable="false" class="site-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.832 16.568a1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 6.392 6.384" /></svg>咨询</a>
-        <a class="primary" href="https://mrxu.uk/login?track=art"><svg aria-hidden="true" focusable="false" class="site-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m10 17 5-5-5-5" /><path d="M15 12H3" /><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" /></svg>登录</a>
+        <a class="primary" href="https://mrxu.uk/login?track=art" data-referral-account><svg aria-hidden="true" focusable="false" class="site-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m10 17 5-5-5-5" /><path d="M15 12H3" /><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" /></svg>登录</a>
       </nav>
     </div>
   </header>
@@ -188,6 +192,24 @@ a:active { scale:.98; }
     </section>
     <section class="section" id="trial" aria-labelledby="trial-title">
       <h2 id="trial-title">先体验，再报名</h2>
+      <div class="surface funnel-panel art-trial-library">
+        <div class="actions" aria-label="艺考课程免费体验">
+          <a class="button secondary" href="https://mrxu.uk/qbank?stage=art_culture&amp;filter=mother">查看艺考母题解析</a>
+          <a class="button secondary" href="https://mrxu.uk/exam-photo-diagnosis?track=art">拍卷诊断</a>
+        </div>
+        <details data-art-trial-library="card"><summary>100 天背诵知识卡</summary>
+          <form class="art-trial-form"><label>学科<select name="subject" required></select></label>
+            <label>知识卡<select name="item" required></select></label>
+            <button type="submit" class="button primary">学习知识卡</button></form>
+          <p class="funnel-status" role="status"></p><div data-art-library-content></div>
+        </details>
+        <details data-art-trial-library="guide"><summary>120 天在线微讲义</summary>
+          <form class="art-trial-form"><label>学科<select name="subject" required></select></label>
+            <label>讲义<select name="item" required></select></label>
+            <button type="submit" class="button primary">阅读讲义</button></form>
+          <p class="funnel-status" role="status"></p><div data-art-library-content></div>
+        </details>
+      </div>
       <div class="surface funnel-panel" data-trial>
         <div class="funnel-switch" role="group" aria-label="选择体验">
           <button type="button" aria-pressed="true" data-trial-kind="questions"><svg class="funnel-icon" aria-hidden="true"><use href="#art-pen"/></svg>3 道母题</button>
@@ -206,6 +228,7 @@ a:active { scale:.98; }
         <p class="funnel-status" role="status" data-share-status></p>
         <div class="funnel-copy" data-share-fallback hidden><label>分享链接<input type="url" readonly data-share-url></label><button type="button" class="button secondary" data-copy-share>复制链接</button></div>
       </div>
+      <div class="actions"><a class="button secondary" href="https://mrxu.uk/register?track=art&amp;from=art.mrxu.uk" data-referral-account>创建免费账号</a></div>
     </section>
     <section class="section" id="path" aria-labelledby="path-title">
       <h2 id="path-title">训练路径</h2>

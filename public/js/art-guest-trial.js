@@ -1,0 +1,747 @@
+(() => {
+  'use strict';
+
+  const apiRoot = '/api/art/guest-trial/';
+  const phoneNumber = '18986280310';
+  const phonePattern = /^1[3-9]\d{9}$/;
+  const storageKey = 'mrxu.artGuestTrial.recovery';
+  const defaultSubjects = ['hist', 'geo', 'politics'];
+  const labels = {
+    cn: '语文', math: '数学', en: '英语', phys: '物理', chem: '化学', bio: '生物',
+    hist: '历史', geo: '地理', politics: '政治',
+    recitation: '背诵过关', foundation: '基础训练', review: '错题复盘',
+    weekly: '周考', mock: '摸底', 'wrong-cards': '错卡',
+  };
+  const assessmentTitles = { ...labels, recitation: '闭卷检测', foundation: '闭卷过关', review: '闭卷重测' };
+  const messages = {
+    INVALID_PHONE: '请输入 11 位中国大陆手机号。',
+    invalid_phone: '请输入 11 位中国大陆手机号。',
+    PHONE_ALREADY_EXISTS: '该手机号已注册，请填写其他手机号。',
+    phone_already_exists: '该手机号已注册，请填写其他手机号。',
+    account_already_exists: '该手机号已注册，请填写其他手机号。',
+    INVALID_SUBJECTS: '请选择一门首选科目和两门再选科目。',
+    INVALID_CREDENTIALS: '手机号或密码有误，请核对后重试。',
+    invalid_credentials: '手机号或密码有误，请核对后重试。',
+    STUDY_REQUIRED: '请先完成学习并标记已学。',
+    NO_WRONG_ITEMS: '目前没有需要重测的错题。',
+    ATTEMPT_NOT_FOUND: '闭卷记录已更新，请重新打开检测。',
+  };
+
+  const dialog = document.querySelector('#trial-dialog');
+  const dialogTitle = document.querySelector('#dialog-title');
+  const dialogBody = document.querySelector('#dialog-body');
+  const dialogActions = document.querySelector('#dialog-actions');
+  const dialogError = document.querySelector('#dialog-error');
+  const dialogClose = document.querySelector('#dialog-close');
+  const dialogContact = document.querySelector('#dialog-contact');
+  const countdown = document.querySelector('#trial-countdown');
+  const statusPill = document.querySelector('#trial-status');
+  const workspace = document.querySelector('#student-workspace');
+  const connectionStatus = document.querySelector('#dashboard-status');
+  const reconnect = document.querySelector('#retry-connection');
+  const activityButtons = document.querySelectorAll('[data-action], #choose-subjects');
+
+  let state;
+  let offsetAt = 0;
+  let offsetClock = 0;
+  let view = '';
+  let locked = false;
+  let reconnecting = false;
+  let working = false;
+  let attempt;
+  let draft;
+  let nextClockCheck = 0;
+  let toastTimer;
+  let recovery = storageRead(storageKey);
+
+  if (!/^[a-f0-9]{64}$/.test(recovery || '')) {
+    recovery = Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, '0')).join('');
+    storageWrite(storageKey, recovery);
+  }
+
+  function storageRead(key) {
+    try { return localStorage.getItem(key); } catch { return null; }
+  }
+
+  function storageWrite(key, value) {
+    try { localStorage.setItem(key, value); } catch { /* The signed cookie remains available. */ }
+  }
+
+  function node(tag, className = '', content) {
+    const element = document.createElement(tag);
+    if (className) element.className = className;
+    if (content !== undefined) element.textContent = content;
+    return element;
+  }
+
+  function applyIcons(root) {
+    root.querySelectorAll('[data-icon]').forEach(element => {
+      const size = element.closest('.principle-icon, .task-icon') || element.matches('.principle-icon, .task-icon') ? 19 : 16;
+      element.innerHTML = window.MrxuIcons?.icon(element.dataset.icon, size) || '';
+    });
+  }
+
+  function makeButton(text, action, className = 'button primary', icon) {
+    const button = node('button', className);
+    button.type = 'button';
+    button.dataset.dialogAction = action;
+    if (icon) {
+      const holder = node('span');
+      holder.dataset.icon = icon;
+      button.append(holder);
+      applyIcons(button);
+    }
+    button.append(text);
+    return button;
+  }
+
+  function currentPathAttribution() {
+    const params = new URL(location.href).searchParams;
+    return { ref: params.get('ref') || '', via: params.get('via') || '' };
+  }
+
+  function updateShareUrl() {
+    if (!state?.channelCode || !state?.visitorId) return;
+    const share = new URL(location.href);
+    share.searchParams.set('ref', state.channelCode);
+    share.searchParams.set('via', state.visitorId);
+    if (share.href !== location.href) history.replaceState(history.state, '', share);
+  }
+
+  function setState(next) {
+    if (!next) return;
+    state = next;
+    offsetAt = next.serverNow;
+    offsetClock = performance.now();
+    if (state.trialId) storageWrite('mrxu.artGuestTrial.trialId', state.trialId);
+    document.querySelector('#selected-subjects').textContent = (next.selectedSubjects || defaultSubjects).map(key => labels[key]).join(' / ');
+    document.querySelectorAll('[data-stat]').forEach(element => {
+      element.textContent = next.lights?.[element.dataset.stat] ?? element.textContent;
+    });
+    document.querySelectorAll('[data-count]').forEach(element => {
+      const kind = element.dataset.count;
+      if (kind === 'wrong') {
+        element.hidden = !next.wrongCount;
+        element.textContent = `${next.wrongCount || 0} 项待复盘`;
+      } else if (next.tasks?.[kind]) {
+        element.textContent = `${next.tasks[kind].passed}/${next.tasks[kind].total}`;
+      }
+    });
+    activityButtons.forEach(button => { button.disabled = next.status === 'expired'; });
+    updateShareUrl();
+    updateClock();
+  }
+
+  function updateClock() {
+    if (view === 'login') return;
+    if (!state) return;
+    const registered = state.status === 'registered';
+    workspace.hidden = !registered;
+    statusPill.hidden = registered;
+    statusPill.dataset.status = state.status;
+    if (registered) return;
+    const ms = state.expiresAt - offsetAt - (performance.now() - offsetClock);
+    if (state.status === 'expired' || ms <= 0) {
+      countdown.textContent = '免登录体验已结束';
+      statusPill.dataset.status = 'expired';
+      if (state.status === 'active' && !reconnecting && performance.now() > nextClockCheck) {
+        nextClockCheck = performance.now() + 15000;
+        activityButtons.forEach(button => { button.disabled = true; });
+        showRegistration();
+        refreshSession();
+      }
+      return;
+    }
+    const remainder = ms > 48 * 3600000 ? '剩余 3 天' : `剩余 ${Math.ceil(ms / 3600000)} 小时`;
+    countdown.textContent = `免登录体验 · ${remainder}`;
+  }
+
+  function errorText(error) {
+    const code = error.code || error.error;
+    if (messages[code]) return messages[code];
+    if (error.message && /[\u3400-\u9fff]/.test(error.message)) return error.message;
+    return '操作暂未完成，请稍后重试。';
+  }
+
+  async function api(route, body) {
+    const response = await fetch(route.startsWith('/') ? route : apiRoot + route, {
+      method: 'POST',
+      credentials: 'same-origin',
+      cache: 'no-store',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const payload = await response.json().catch(() => ({}));
+    setState(payload.state);
+    const code = payload.code || payload.error;
+    if (code === 'TRIAL_3D_EXPIRED' || payload.state?.status === 'expired' && route === 'session') {
+      showRegistration();
+      return null;
+    }
+    if (code === 'TRIAL_LOGIN_REQUIRED') {
+      showLogin();
+      return null;
+    }
+    if (!response.ok || payload.ok === false) {
+      const error = new Error(errorText(payload));
+    Object.assign(error, { code, attemptId: payload.attemptId, kind: payload.kind, onlyCards: payload.onlyCards });
+      throw error;
+    }
+    return payload;
+  }
+
+  async function refreshSession() {
+    if (reconnecting) return;
+    reconnecting = true;
+    connectionStatus.hidden = true;
+    reconnect.hidden = true;
+    try {
+      const result = await api('session', { ...currentPathAttribution(), recovery });
+      if (result?.state?.status === 'registered' && ['register', 'login'].includes(view)) closeView();
+      if (result && !result.state) throw new Error('暂时无法读取体验进度。');
+    } catch {
+      connectionStatus.textContent = '暂时无法连接，请重试。';
+      connectionStatus.hidden = false;
+      reconnect.hidden = false;
+    } finally {
+      reconnecting = false;
+    }
+  }
+
+  function setError(text = '') {
+    dialogError.textContent = text;
+    dialogError.hidden = !text;
+  }
+
+  function showView(next, title, content, buttons = [], lock = false) {
+    view = next;
+    locked = lock;
+    dialogClose.hidden = lock;
+    dialogClose.setAttribute('aria-label', next === 'quiz' ? '关闭并保留闭卷' : '关闭');
+    dialogContact.hidden = !lock;
+    dialogTitle.textContent = title;
+    dialogBody.replaceChildren(content);
+    dialogActions.replaceChildren(...buttons);
+    dialogActions.hidden = buttons.length === 0;
+    setError();
+    if (!dialog.open) dialog.showModal();
+    dialogBody.scrollTop = 0;
+    dialogTitle.focus({ preventScroll: true });
+  }
+
+  function closeView() {
+    locked = false;
+    view = '';
+    if (dialog.open) dialog.close();
+    dialogBody.replaceChildren();
+    dialogActions.replaceChildren();
+    setError();
+  }
+
+  async function perform(button, action) {
+    if (working) return;
+    working = true;
+    if (button) button.disabled = true;
+    setError();
+    try {
+      await action();
+    } catch (error) {
+      if (error.code === 'ASSESSMENT_IN_PROGRESS') {
+        if (error.onlyCards === undefined && state?.activeAttempt?.attemptId !== error.attemptId) await refreshSession();
+        if (!locked) showActiveAttempt(error);
+      } else if (dialog.open && view !== 'loading-quiz') {
+        setError(error.message || '暂时无法连接，请重试。');
+      } else {
+        showView('error', '操作暂未完成', node('p', 'dialog-description', error.message || '暂时无法连接，请重试。'));
+      }
+    } finally {
+      working = false;
+      if (button?.isConnected && (!button.matches('[data-action], #choose-subjects') || !locked)) button.disabled = false;
+    }
+  }
+
+  function subjectsFields(form, selected) {
+    const summary = node('div', 'subject-list');
+    summary.setAttribute('aria-label', '语数英为必选科目');
+    summary.append(...['cn', 'math', 'en'].map(key => node('span', '', labels[key])));
+    form.append(summary);
+
+    const groups = [
+      { legend: '首选科目（选 1 门）', name: 'primarySubject', type: 'radio', values: ['hist', 'phys'] },
+      { legend: '再选科目（选 2 门）', name: 'additionalSubject', type: 'checkbox', values: ['geo', 'politics', 'chem', 'bio'] },
+    ];
+    for (const group of groups) {
+      const fieldset = node('fieldset', 'subject-fields');
+      const grid = node('div', 'subject-grid');
+      fieldset.append(node('legend', '', group.legend), grid);
+      for (const subject of group.values) {
+        const option = node('label', 'subject-option');
+        const input = node('input');
+        input.type = group.type;
+        input.name = group.name;
+        input.value = subject;
+        input.checked = selected.includes(subject);
+        input.required = group.type === 'radio';
+        option.append(input, node('span', '', labels[subject]));
+        grid.append(option);
+      }
+      form.append(fieldset);
+    }
+    form.addEventListener('change', () => refreshSubjectChecks(form));
+    refreshSubjectChecks(form);
+  }
+
+  function refreshSubjectChecks(form) {
+    const boxes = [...form.querySelectorAll('[name="additionalSubject"]')];
+    const count = boxes.filter(input => input.checked).length;
+    boxes.forEach(input => { input.disabled = count === 2 && !input.checked; });
+    boxes[0].setCustomValidity(count === 2 ? '' : '请选择两门再选科目。');
+  }
+
+  function chosenSubjects(form) {
+    const fields = new FormData(form);
+    return [fields.get('primarySubject'), ...fields.getAll('additionalSubject')];
+  }
+
+  function showSubjects() {
+    const form = node('form');
+    form.id = 'subject-form';
+    subjectsFields(form, state?.selectedSubjects || defaultSubjects);
+    const save = makeButton('保存选考三科', 'save-subjects');
+    save.type = 'submit';
+    save.setAttribute('form', form.id);
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      perform(save, async () => {
+        const payload = await api('subjects', { selectedSubjects: chosenSubjects(form) });
+        if (payload) closeView();
+      });
+    });
+    showView('subjects', '选考三科', form, [save]);
+  }
+
+  function field(form, title, name, options) {
+    const label = node('label', 'entry-label', title);
+    const input = node('input');
+    Object.assign(input, { name, required: true, ...options });
+    label.append(input);
+    form.append(label);
+    return input;
+  }
+
+  function phoneField(form) {
+    return field(form, '手机号', 'phone', {
+      type: 'tel', inputMode: 'numeric', autoComplete: 'tel-national',
+      pattern: '1[3-9][0-9]{9}', minLength: 11, maxLength: 11, placeholder: '11 位中国大陆手机号',
+    });
+  }
+
+  function showRegistration() {
+    if (view === 'register') return;
+    attempt = undefined;
+    draft = undefined;
+    const form = node('form', 'register-form');
+    phoneField(form);
+    field(form, '学生姓名', 'studentName', { type: 'text', autoComplete: 'name', maxLength: 40 });
+    field(form, '登录密码', 'password', { type: 'password', autoComplete: 'new-password', minLength: 6, maxLength: 128, placeholder: '至少 6 位' });
+    subjectsFields(form, state?.selectedSubjects || defaultSubjects);
+    const submit = makeButton('注册并继续学习', 'register');
+    submit.type = 'submit';
+    form.append(submit);
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      const fields = new FormData(form);
+      const phone = String(fields.get('phone')).trim();
+      const studentName = String(fields.get('studentName')).trim();
+      const password = String(fields.get('password'));
+      if (!phonePattern.test(phone) || !studentName || password.length < 6) {
+        setError('请填写有效手机号、学生姓名和至少 6 位登录密码。');
+        return;
+      }
+      perform(submit, async () => {
+        const payload = await api('/api/auth/register-from-trial', {
+          phone, studentName, password, selectedSubjects: chosenSubjects(form),
+        });
+        if (payload?.state?.status === 'registered') {
+          closeView();
+          showToast('注册成功，体验进度已保留。');
+        }
+      });
+    });
+    showView('register', '3 天免登录体验已结束，请用手机号注册继续使用', form, [], true);
+  }
+
+  function showLogin() {
+    if (view === 'login') return;
+    attempt = undefined;
+    draft = undefined;
+    const form = node('form', 'register-form');
+    phoneField(form);
+    field(form, '登录密码', 'password', { type: 'password', autoComplete: 'current-password', maxLength: 128 });
+    const submit = makeButton('登录并继续学习', 'login');
+    submit.type = 'submit';
+    form.append(submit);
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      const values = new FormData(form);
+      const phone = String(values.get('phone')).trim();
+      perform(submit, async () => {
+        const payload = await api('/api/auth/login', { phone, username: phone, password: values.get('password') });
+        if (payload) await refreshSession();
+      });
+    });
+    studyUnavailable();
+    showView('login', '用手机号登录并继续学习', form, [], true);
+  }
+
+  function studyUnavailable() {
+    activityButtons.forEach(button => { button.disabled = true; });
+    workspace.hidden = true;
+    statusPill.hidden = false;
+    countdown.textContent = '请登录继续学习';
+  }
+
+  function addMediaText(container, value, media = []) {
+    const text = typeof value === 'string' ? value : '';
+    let last = 0;
+    for (const match of text.matchAll(/\{\{(blank|image:(\d+))\}\}/g)) {
+      container.append(text.slice(last, match.index));
+      if (match[1] === 'blank') container.append('______');
+      else if (media[Number(match[2]) - 1]) appendImage(container, media[Number(match[2]) - 1], '题目配图');
+      last = match.index + match[0].length;
+    }
+    container.append(text.slice(last));
+  }
+
+  function appendImage(container, src, alt) {
+    if (typeof src !== 'string' || !src.startsWith(`${apiRoot}media/`)) return;
+    const image = node('img');
+    image.src = src;
+    image.alt = alt;
+    image.loading = 'lazy';
+    container.append(image);
+  }
+
+  function addImages(container, media, alt) {
+    if (!Array.isArray(media) || !media.length) return;
+    const figures = node('div', 'figures');
+    for (const path of media) appendImage(figures, path, alt);
+    if (figures.childElementCount) container.append(figures);
+  }
+
+  function activityItem(item, index) {
+    const card = node('article', 'activity-item');
+    card.dataset.itemId = item.id;
+    const label = labels[item.subject] || item.subject || '';
+    card.append(node('span', 'item-subject', `${index + 1}. ${label}${item.title ? ` · ${item.title}` : ''}`));
+    const prompt = node('p', 'item-prompt');
+    addMediaText(prompt, item.prompt, item.images);
+    card.append(prompt);
+    if (!item.prompt?.includes('{{image:')) addImages(card, item.images, '题目配图');
+    return card;
+  }
+
+  function appendOptions(card, item, interactive = false) {
+    if (!item.options?.length) return;
+    const group = node('div', 'choices');
+    if (interactive) {
+      group.setAttribute('role', 'group');
+      group.setAttribute('aria-label', '答题选项');
+    }
+    for (const option of item.options) {
+      const row = node(interactive ? 'label' : 'p', interactive ? 'choice' : '');
+      if (interactive) {
+        const input = node('input');
+        input.type = item.responseType === 'multiple' ? 'checkbox' : 'radio';
+        input.name = `answer-${item.id}`;
+        input.value = option.key;
+        row.append(input);
+      }
+      const content = node('span');
+      addMediaText(content, `${option.key}. ${option.text || ''}`, item.images);
+      row.append(content);
+      group.append(row);
+    }
+    card.append(group);
+  }
+
+  function renderExplanation(card, item) {
+    if (item.back) {
+      const back = node('div', 'item-answer');
+      const backText = node('p');
+      addMediaText(backText, item.back, item.solutionImages);
+      back.append(backText);
+      card.append(back);
+    }
+    if (item.answer !== undefined && item.answer !== null && item.answer !== '' && !item.back) {
+      const answer = Array.isArray(item.answer) ? item.answer.join('；') : String(item.answer);
+      card.append(node('p', 'item-answer', `参考答案　${answer}`));
+    }
+    addImages(card, item.solutionImages, '答案或详解配图');
+    const { explanation, knowledge } = item;
+    if (!explanation && !knowledge?.length) return;
+    const list = node('dl', 'explanations');
+    if (explanation?.hook) appendExplanation(list, '一句话破题', explanation.hook);
+    if (explanation?.model) appendExplanation(list, '公式模型', explanation.model);
+    if (explanation?.steps?.length) {
+      const steps = explanation.steps.map(step => [step.title, step.action, step.pitfall].filter(Boolean).join('　')).join('\n');
+      appendExplanation(list, '分步详解', steps);
+    }
+    if (explanation?.basics?.length) appendExplanation(list, '基础提醒', explanation.basics.map(entry => typeof entry === 'string' ? entry : [entry.title, entry.summary].filter(Boolean).join('　')).join('\n'));
+    if (knowledge?.length) appendExplanation(list, '关联知识', knowledge.map(entry => [entry.title, entry.summary].filter(Boolean).join('　')).join('\n'));
+    if (list.childElementCount) card.append(list);
+  }
+
+  function appendExplanation(list, title, content) {
+    if (!content) return;
+    const group = node('div');
+    group.append(node('dt', '', title), node('dd', '', content));
+    list.append(group);
+  }
+
+  function studyCard(item, index, recitation = false) {
+    const card = activityItem(item, index);
+    if (item.context) card.append(node('p', 'item-context', item.context));
+    appendOptions(card, item);
+    if (recitation) {
+      const details = node('details');
+      const reveal = node('div');
+      details.append(node('summary', '', '翻看卡片背面'), reveal);
+      renderExplanation(reveal, item);
+      card.append(details);
+    } else {
+      renderExplanation(card, item);
+    }
+    return card;
+  }
+
+  function handoutContent(items) {
+    const block = node('section', 'micro-handout');
+    block.append(node('h3', '', '今日微讲义'));
+    for (const item of items) {
+      const line = [labels[item.subject], item.title, item.summary].filter(Boolean).join('　');
+      if (line) block.append(node('p', '', line));
+    }
+    return block;
+  }
+
+  async function showStudy(kind) {
+    const payload = await api('study', { kind });
+    if (!payload) return;
+    const items = payload.items || [];
+    const review = ['review', 'wrong-cards'].includes(kind);
+    const title = review ? labels[kind] : kind === 'recitation' ? '先学卡片' : '先学详解';
+    const page = node('div');
+    if (payload.handout?.length) page.append(handoutContent(payload.handout));
+    if (!items.length) {
+      page.append(node('p', 'dialog-description', review ? '当前没有待复盘的错题。' : '当前没有可学习的内容。'));
+      showView('study', title, page);
+      return;
+    }
+    const list = node('div', 'lesson-list');
+    items.forEach((item, index) => list.append(studyCard(item, index, kind === 'recitation')));
+    page.append(list);
+    const buttons = [];
+    if (review) {
+      const retry = makeButton('闭卷重测', 'start-review', 'button primary', 'play');
+      retry.addEventListener('click', () => perform(retry, () => startAssessment('review', kind === 'wrong-cards')));
+      buttons.push(retry);
+    } else {
+      const go = makeButton(assessmentTitles[kind], 'go-to-test', 'button primary', 'play');
+      go.disabled = !state.tasks?.[kind]?.learned;
+      go.addEventListener('click', () => perform(go, () => startAssessment(kind)));
+      const learned = makeButton(state.tasks?.[kind]?.learned ? '已标记已学' : '标记已学', 'learned', 'button soft', 'check');
+      learned.disabled = Boolean(state.tasks?.[kind]?.learned);
+      learned.addEventListener('click', () => perform(learned, async () => {
+        const result = await api('learned', { kind });
+        if (result) {
+          learned.textContent = '已标记已学';
+          go.disabled = false;
+        }
+      }));
+      buttons.push(learned, go);
+    }
+    showView('study', title, page, buttons);
+  }
+
+  function answerFields(card, item, id) {
+    if (['single', 'multiple'].includes(item.responseType)) {
+      appendOptions(card, item, true);
+      return;
+    }
+    const blankCount = item.responseType === 'cloze' ? Math.max(1, item.blankCount || 1) : 1;
+    for (let index = 0; index < blankCount; index++) {
+      const input = node(item.responseType === 'cloze' ? 'input' : 'textarea', 'answer-field');
+      input.name = `answer-${item.id}`;
+      input.maxLength = 1200;
+      input.autocomplete = 'off';
+      input.placeholder = blankCount > 1 ? `第 ${index + 1} 空` : '输入你的答案';
+      input.setAttribute('aria-label', `第 ${id + 1} 题${blankCount > 1 ? `第 ${index + 1} 空` : '答案'}`);
+      card.append(input);
+    }
+  }
+
+  function quizAnswers(form, items) {
+    const values = new FormData(form);
+    const answers = {};
+    for (const item of items) {
+      const key = `answer-${item.id}`;
+      answers[item.id] = ['multiple', 'cloze'].includes(item.responseType) ? values.getAll(key) : values.get(key) || '';
+    }
+    return answers;
+  }
+
+  function showResult(kind, result) {
+    attempt = undefined;
+    draft = undefined;
+    const content = node('div');
+    content.append(node('p', 'grade-summary', `答对 ${result.correct} / ${result.total} 题`));
+    const list = node('div', 'result-list');
+    for (const [index, item] of (result.items || []).entries()) {
+      const card = studyCard(item, index, kind === 'recitation');
+      card.prepend(node('span', `grade-flag ${item.correct ? 'sage' : 'red'}`, item.correct ? '答对' : '未通过'));
+      if (item.submitted !== undefined) {
+        const submitted = Array.isArray(item.submitted) ? item.submitted.filter(Boolean).join('；') : item.submitted;
+        const text = node('p', 'item-context', `你的作答　${submitted || '未作答'}`);
+        card.querySelector('.item-prompt')?.after(text);
+      }
+      const feedback = new Set();
+      for (const [partIndex, part] of (item.parts || []).entries()) {
+        if (!part.feedback || (part.correct && (!item.correct || ['exact', 'choice'].includes(part.method)))) continue;
+        feedback.add(!item.correct && item.parts.length > 1 ? '第 ' + (partIndex + 1) + ' 空 · ' + part.feedback : part.feedback);
+      }
+      for (const message of feedback) card.append(node('p', 'item-context', message));
+      list.append(card);
+    }
+    content.append(list);
+    const done = makeButton('返回今日学习', 'finish');
+    done.addEventListener('click', closeView);
+    showView('result', `${assessmentTitles[kind]}结果`, content, [done]);
+  }
+
+  async function startAssessment(kind, onlyCards = false) {
+    showView('loading-quiz', assessmentTitles[kind], node('p', 'dialog-description', '正在准备闭卷题目…'));
+    const payload = await api('start', { kind, ...(onlyCards ? { onlyCards } : {}) });
+    if (!payload) return;
+    const items = payload.items || [];
+    if (!items.length || !payload.attemptId) {
+      showView('empty', assessmentTitles[kind], node('p', 'dialog-description', '当前没有需要作答的题目。'));
+      return;
+    }
+    attempt = { attemptId: payload.attemptId, kind };
+    const form = node('form', 'quiz-list');
+    form.id = 'closed-quiz';
+    for (const [index, item] of items.entries()) {
+      const card = activityItem(item, index);
+      answerFields(card, item, index);
+      form.append(card);
+    }
+    if (draft?.attemptId === payload.attemptId) restoreDraft(form, draft.values);
+    const submit = makeButton('交卷判分', 'submit', 'button primary', 'check');
+    submit.type = 'submit';
+    submit.setAttribute('form', form.id);
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      perform(submit, async () => {
+        const result = await api('submit', { attemptId: payload.attemptId, answers: quizAnswers(form, items) });
+        if (result?.result) showResult(kind, result.result);
+      });
+    });
+    const exit = makeButton('退出本次闭卷', 'cancel-quiz', 'button soft');
+    exit.addEventListener('click', () => cancelAttempt(exit, payload.attemptId));
+    showView('quiz', assessmentTitles[kind], form, [exit, submit]);
+  }
+
+  function restoreDraft(form, values) {
+    const positionByName = new Map();
+    for (const input of form.elements) {
+      if (input.type === 'radio' || input.type === 'checkbox') {
+        input.checked = values.getAll(input.name).includes(input.value);
+      } else {
+        const position = positionByName.get(input.name) || 0;
+        input.value = values.getAll(input.name)[position] || '';
+        positionByName.set(input.name, position + 1);
+      }
+    }
+  }
+
+  function cancelAttempt(button, attemptId) {
+    return perform(button, async () => {
+      if (await api('cancel', { attemptId })) {
+        attempt = undefined;
+        draft = undefined;
+        closeView();
+      }
+    });
+  }
+
+  function showActiveAttempt(active) {
+    const attemptKind = active.kind || state?.activeAttempt?.kind;
+    const attemptId = active.attemptId || state?.activeAttempt?.attemptId;
+    const onlyCards = active.onlyCards ?? state?.activeAttempt?.onlyCards ?? false;
+    const resume = makeButton('继续答题', 'resume');
+    const exit = makeButton('退出本次闭卷', 'cancel-quiz', 'button soft');
+    resume.addEventListener('click', () => perform(resume, () => startAssessment(attemptKind, onlyCards)));
+    exit.addEventListener('click', () => cancelAttempt(exit, attemptId));
+    showView('active', '有一份闭卷正在进行', node('p', 'dialog-description', `请先完成${assessmentTitles[attemptKind] || '闭卷'}，或退出本次闭卷后再开始其他学习。`), [exit, resume]);
+  }
+
+  function dismiss() {
+    if (locked || working) return;
+    if (view === 'quiz' && attempt) {
+      draft = { attemptId: attempt.attemptId, values: new FormData(document.querySelector('#closed-quiz')) };
+    }
+    closeView();
+  }
+
+  function showToast(text) {
+    clearTimeout(toastTimer);
+    document.querySelectorAll('.toast').forEach(output => { output.hidden = true; });
+    const toast = document.querySelector(dialog.open ? '#dialog-toast' : '#page-toast');
+    toast.textContent = text;
+    toast.hidden = false;
+    toastTimer = setTimeout(() => { toast.hidden = true; }, 2800);
+  }
+
+  async function copyContact() {
+    try {
+      await navigator.clipboard.writeText(phoneNumber);
+    } catch {
+      const copy = node('textarea', 'clipboard-fallback');
+      copy.value = phoneNumber;
+      copy.readOnly = true;
+      (dialog.open ? dialog : document.body).append(copy);
+      copy.select();
+      let copied = false;
+      try { copied = document.execCommand('copy'); } finally { copy.remove(); }
+      if (!copied) {
+        showToast('可长按复制号码 18986280310，或点击电话图标拨打。');
+        return;
+      }
+    }
+    showToast('已复制号码 18986280310，可直接在微信添加');
+  }
+
+  applyIcons(document);
+  reconnect.addEventListener('click', refreshSession);
+  document.querySelector('#choose-subjects').addEventListener('click', () => {
+    if (state?.activeAttempt) showActiveAttempt(state.activeAttempt);
+    else showSubjects();
+  });
+  dialogClose.addEventListener('click', dismiss);
+  dialog.addEventListener('cancel', event => { event.preventDefault(); dismiss(); });
+  document.querySelectorAll('[data-copy-phone]').forEach(button => button.addEventListener('click', copyContact));
+  document.querySelectorAll('[data-action]').forEach(button => button.addEventListener('click', () => {
+    const { action, kind } = button.dataset;
+    if (state?.activeAttempt && (action !== 'start' || state.activeAttempt.kind !== kind)) {
+      showActiveAttempt(state.activeAttempt);
+      return;
+    }
+    perform(button, () => action === 'start' ? startAssessment(kind) : showStudy(kind));
+  }));
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) updateClock();
+  });
+  setInterval(updateClock, 1000);
+  refreshSession();
+})();

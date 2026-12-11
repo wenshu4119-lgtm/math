@@ -3,8 +3,9 @@ import { requireRoleStudent } from '../rbac-account-store.mjs';
 import { classroomLightForRate } from '../teacher-classroom-store.mjs';
 import { defaultTodayShanghaiIso } from '../art-sprint-engine.mjs';
 import { artStudyWeek, getArtCycle } from './art-study-cycle.mjs';
-import { gradeResult, needsSelfScore } from './art-mock-data.mjs';
+import { gradedFillFeedback, gradeResult, needsSelfScore } from './art-mock-data.mjs';
 import { autoScores, selfResult } from './art-mock-grade.mjs';
+import { readArt120dDetails } from './art-120d-explanations.mjs';
 import { GAOKAO_WEEKLY_BLUEPRINTS, selectGaokaoWeeklySubjects, weeklySubject } from './art-gaokao-weekly-blueprints.mjs';
 import { allWeekly, assembleGaokaoWeekly, loadWeeklyPool, parseWeekly, weeklyAssetKey } from './art-gaokao-weekly-pool.mjs';
 import { gaokaoWeeklyImageUrls } from './art-gaokao-weekly-review.mjs';
@@ -129,11 +130,14 @@ function briefAttempt(row, paper = snapshot(row)) {
 
 function attemptView(row, staff = false) {
   const paper = snapshot(row);
+  const answers = parseWeekly(row.answers_json, {});
+  const scores = parseWeekly(row.scores_json, {});
   return {
     attempt: {
       ...briefAttempt(row, paper), revision: row.revision, startedAt: row.started_at, savedAt: row.saved_at,
-      opensOn: row.opens_on, closesOn: row.closes_on, answers: parseWeekly(row.answers_json, {}),
-      handwriting: parseWeekly(row.handwriting_json, {}), scores: parseWeekly(row.scores_json, {}),
+      opensOn: row.opens_on, closesOn: row.closes_on, answers,
+      handwriting: parseWeekly(row.handwriting_json, {}), scores,
+      ...(row.status !== 'active' ? { gradingFeedback: gradedFillFeedback(paper, answers, scores, row.subject_key) } : {}),
       nodes: parseWeekly(row.nodes_json, [])
     },
     paper: {
@@ -204,9 +208,15 @@ async function startWeekly(db, student, cycle, body) {
     409, { required: assembly.required, available: assembly.available, shortages: assembly.shortages });
   const blueprint = GAOKAO_WEEKLY_BLUEPRINTS[subjectKey];
   const started = utcNow();
+  const details = await readArt120dDetails(db, assembly.questions
+    .filter(question => question.sourceType === '120d' && question.kind === 'fill' && !needsSelfScore(question))
+    .map(question => question.id.slice('120d:'.length)));
   const paper = JSON.stringify({
     id: 'weekly:' + week + ':' + subjectKey, region: blueprint.region, note: blueprint.note,
-    questionCount: blueprint.questionCount, questions: assembly.questions.map(question => ({ ...question, id: crypto.randomUUID() }))
+    questionCount: blueprint.questionCount, questions: assembly.questions.map(question => {
+      const detail = question.sourceType === '120d' ? details?.get(question.id.slice('120d:'.length))?.detail : null;
+      return { ...question, id: crypto.randomUUID(), ...(detail ? { detailAnalysis: { step_by_step: detail.step_by_step } } : {}) };
+    })
   });
   if (bytes(paper) > 1_000_000) fail('weekly_paper_large', '本周试卷含超限素材，需先核对题库。', 422);
   await db.prepare(`INSERT INTO art_gaokao_weekly_attempts
@@ -327,7 +337,7 @@ async function writeDraft(db, row, body, today, submit) {
   const paper = snapshot(row);
   const draft = mergedDraft(row, paper, body);
   const timestamp = utcNow();
-  const scores = submit ? autoScores(paper, draft.answers) : {};
+  const scores = submit ? autoScores(paper, draft.answers, row.subject_key) : {};
   const final = submit && !paper.questions.some(needsSelfScore);
   const result = final ? gradeResult(paper, scores, classroomLightForRate) : null;
   const status = final ? 'graded' : submit ? 'submitted' : 'active';

@@ -27,7 +27,8 @@ test('高中数学单科激活只允许本学段本科解析、刷题、答疑�
   add.run('scoped-variant', 'math', 'senior_math_c1_i1', 'scoped-variant', 'scoped-variant');
   sqlite.prepare("UPDATE question_bank SET variant_of_id='scoped-math',is_variant=1,stem_text='求两个给定集合的并集所含元素。' WHERE q_id='scoped-variant'").run();
   const bucket = new Map();
-  const env = { DB: db, RBAC_STRICT_ACCOUNTS: 'true', VISION_PHOTO_SECRET: 'test-only-practice-archive', DOWNLOADS_BUCKET: {
+  const env = { DB: db, RBAC_STRICT_ACCOUNTS: 'true', VISION_PHOTO_SECRET: 'test-only-practice-archive',
+    TRIAL_QUOTA_SECRET: crypto.randomUUID() + crypto.randomUUID(), DOWNLOADS_BUCKET: {
     put: async (key, body, options) => bucket.set(key, { body, httpMetadata: options?.httpMetadata,
       arrayBuffer: async () => new Response(body).arrayBuffer() }),
     get: async key => bucket.get(key), delete: async key => bucket.delete(key)
@@ -107,9 +108,14 @@ test('高中数学单科激活只允许本学段本科解析、刷题、答疑�
   await locked('v1/deeptutor/ask', { stage: 'senior', subjectKey: 'phys', questionText: '为什么这样计算？' });
   sqlite.prepare("UPDATE user_subscriptions SET expires_at='2000-01-01T00:00:00Z'").run();
   assert.equal((await call(archiveFiles[0].downloadUrl.replace(/^\/api\//, ''), student)).status, 403);
+  const free = await call(`qbank/question?${math}&analysis=1`, student);
+  assert.equal(free.status, 200, await free.clone().text());
+  assert.equal(free.headers.get('X-Mrxu-Trial'), '1');
+  sqlite.prepare("UPDATE users SET membership_status='archived' WHERE username='scope-student'").run();
   const expired = await call(`qbank/question?${math}&analysis=1`, student);
   assert.equal(expired.status, 403);
-  assert.equal((await expired.json()).error, 'membership_required');
+  assert.deepEqual(await expired.json(), { error: 'membership_required', membershipStatus: 'archived',
+    message: '会员已归档，续期后可继续学习。' });
 });
 
 function fixture({ unified = false } = {}) {
@@ -135,7 +141,11 @@ function fixture({ unified = false } = {}) {
     const bind = (...values) => ({
       first: async () => sqlite.prepare(query).get(...values),
       all: async () => ({ results: sqlite.prepare(query).all(...values) }),
-      run: async () => ({ meta: { changes: Number(sqlite.prepare(query).run(...values).changes) } })
+      run: async () => {
+        const statement = sqlite.prepare(query);
+        return statement.columns().length ? { results: statement.all(...values) }
+          : { meta: { changes: Number(statement.run(...values).changes) } };
+      }
     });
     return { ...bind(), bind };
   };
@@ -339,7 +349,7 @@ test('独立预览评分不落库，手写证明严格校验，主观自评区�
   assert.deepEqual(mathStats.wrongQuestions, []);
 });
 
-test('访客可以分页浏览所有已审核题干，听力、未审核题及解析保持受限', async () => {
+test('访客浏览已审核题干，只解锁本学科所选首题解析', async () => {
   const { db, sqlite } = fixture();
   const insert = sqlite.prepare(`INSERT INTO question_bank (q_id,stage,subject_key,manual_node_id,difficulty,
     question_type,stem_text,options_json,answer_text,analysis_text,text_hash,semantic_sig,review_status,listening_script)
@@ -352,9 +362,10 @@ test('访客可以分页浏览所有已审核题干，听力、未审核题及�
   insert.run('hidden-audio', '单项选择', 'audio', 'audio', 'approved', 'Listen before answering.');
   insert.run('hidden-draft', '单项选择', 'draft', 'draft', 'unreviewed', '');
   const scope = 'stage=junior&subjectKey=en';
-  const call = (path, body) => worker.fetch(new Request('https://mrxu.uk/api/qbank/' + path, {
-    ...(body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {})
-  }), { DB: db, RBAC_STRICT_ACCOUNTS: 'true' });
+  const fixtureSigningKey = crypto.randomUUID() + crypto.randomUUID();
+  const call = (path, cookie = '') => worker.fetch(new Request('https://mrxu.uk/api/qbank/' + path, {
+    headers: { Cookie: cookie }
+  }), { DB: db, RBAC_STRICT_ACCOUNTS: 'true', TRIAL_QUOTA_SECRET: fixtureSigningKey });
   const listPath = 'questions?' + scope + '&nodeId=junior_en_c1_i1&limit=5';
   const items = [];
   for (const offset of [0, 5]) {
@@ -386,8 +397,12 @@ test('访客可以分页浏览所有已审核题干，听力、未审核题及�
     assert.equal((await call('question?' + scope + '&qId=' + id)).status, 404);
   }
   const analysis = await call('question?' + scope + '&qId=preview-7&analysis=1');
-  assert.equal(analysis.status, 401);
-  assert.equal((await analysis.json()).error, 'qbank_access_required');
+  assert.equal(analysis.status, 200);
+  assert.equal((await analysis.json()).question.analysis, '解析');
+  const cookie = analysis.headers.getSetCookie()[0].split(';')[0];
+  const exhausted = await call('question?' + scope + '&qId=preview-6&analysis=1', cookie);
+  assert.equal(exhausted.status, 403);
+  assert.deepEqual(await exhausted.json(), { code: 'TRIAL_EXHAUSTED', subject: '英语', module: 'question_analysis' });
   assert.equal(sqlite.prepare('SELECT count(*) AS n FROM user_question_logs').get().n, 0);
 });
 

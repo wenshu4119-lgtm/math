@@ -2,9 +2,9 @@ import { gradeResult, fail, needsSelfScore, autoGrade } from './art-mock-data.mj
 import { classroomLightForRate } from '../teacher-classroom-store.mjs';
 import { QBANK_USABLE_SQL } from '../qbank-library.mjs';
 
-export function autoScores(paper, answers) {
+export function autoScores(paper, answers, subject = paper.subject) {
   return Object.fromEntries(paper.questions.flatMap(question => {
-    const score = autoGrade(question, answers[question.id]);
+    const score = autoGrade(question, answers[question.id], subject);
     return score === null ? [] : [[question.id, score]];
   }));
 }

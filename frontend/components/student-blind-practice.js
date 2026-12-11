@@ -98,6 +98,9 @@
 
     function draw(result, action) {
       status.textContent = result.message || '';
+      const feedback = (result.grading || []).filter(grade => grade.feedback);
+      const details = feedback.length ? `<ul>${feedback.map(grade =>
+        `<li>第 ${esc(grade.number)} 题 · ${esc(grade.feedback)}</li>`).join('')}</ul>` : '';
       if (result.sourceQuestion) {
         const question = result.sourceQuestion;
         body.innerHTML = `<h3>原题解析</h3>${questionMarkup(question)}
@@ -107,8 +110,8 @@
           <button type="button" class="v2-btn v2-btn-primary" data-blind-step="review">已看完解析，开始变式盲测</button>`;
       } else if (result.progress?.light === 'green') {
         status.textContent = action === 'submit' ? '本轮全对，已亮绿灯（独立过关）。' : '该考点已独立过关。';
-        body.innerHTML = onPassed
-          ? '<button type="button" class="v2-btn v2-btn-primary" data-blind-next>继续下一考点</button>' : '';
+        body.innerHTML = details + (onPassed
+          ? '<button type="button" class="v2-btn v2-btn-primary" data-blind-next>继续下一考点</button>' : '');
       } else if (result.questions.length) {
         status.textContent = '🟡 黄灯（已看解析·待变式盲测）。独立答对本轮全部题目即可亮绿灯。';
         body.innerHTML = `<form>${result.questions.map((question, index) => `<fieldset class="v2-card" data-blind-question="${esc(question.questionId)}">
@@ -119,7 +122,7 @@
           <button class="v2-btn v2-btn-primary" type="submit">提交变式盲测</button></form>`;
       } else {
         if (result.answered) status.textContent = `本轮答对 ${result.correctCount} / ${result.total} 题，仍是黄灯。`;
-        body.innerHTML = '<button type="button" class="v2-btn" data-blind-step="retry">读取下一组变式</button>';
+        body.innerHTML = `${details}<button type="button" class="v2-btn" data-blind-step="retry">读取下一组变式</button>`;
       }
       app().renderMath(body);
       body.querySelector('input, button')?.focus();

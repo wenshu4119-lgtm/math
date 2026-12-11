@@ -30,7 +30,10 @@ function fixture(t) {
   const db = {
     prepare(sql) {
       const bind = (...args) => {
-        const execute = () => ({ meta: { changes: Number(sqlite.prepare(sql).run(...args).changes) } });
+        const execute = () => {
+          const query = sqlite.prepare(sql);
+          return query.columns().length ? { results: query.all(...args) } : { meta: { changes: Number(query.run(...args).changes) } };
+        };
         return { first: async () => sqlite.prepare(sql).get(...args),
           all: async () => ({ results: sqlite.prepare(sql).all(...args) }), run: async () => execute(), execute };
       };
@@ -72,6 +75,7 @@ function fixture(t) {
   const objects = new Map();
   const env = {
     DB: db, PAPER_AI_ENABLED: 'true', AI_ROUTING_MODE: 'cloudflare_only', ENROLLMENT_RATE_LIMIT_SECRET: 'fixture-only',
+    TRIAL_QUOTA_SECRET: crypto.randomUUID() + crypto.randomUUID(),
     VISION_PHOTO_SECRET: 'enrollment-fixture-photo-secret', DOWNLOADS_BUCKET: {
       async put(key, data) { objects.set(key, data); },
       async delete(keys) { [keys].flat().forEach(key => objects.delete(key)); },
@@ -140,13 +144,16 @@ test('已登录学员与绑定家长的完整拍卷原图和 Word 加密归档�
   assert.equal(typeof diagnosis.claimedAt, 'string');
   assert.equal(diagnosis.fourColorSummary.counts.red, 1);
   assert.equal(diagnosis.remainingToday, 4);
+  assert.equal(response.headers.get('X-Mrxu-Trial'), null);
   assert.equal(diagnosis.docxUrl.startsWith(ARCHIVE + '?'), true);
   assert.equal(response.headers.get('Set-Cookie'), null);
   assert.equal(objects.size, 3);
   assert.equal(sqlite.prepare('SELECT claimed_user_id FROM exam_photo_diagnoses').get().claimed_user_id, account.student_id);
   const retry = await upload(uploadPath, owner, requestId);
   assert.equal(retry.status, 200, await retry.clone().text());
-  assert.equal((await retry.json()).diagId, diagnosis.diagId);
+  const replayed = await retry.json();
+  assert.equal(replayed.diagId, diagnosis.diagId);
+  assert.equal(replayed.remainingToday, 4);
   assert.equal(stats.calls, 2);
   for (const encrypted of objects.values()) assert.equal(encrypted[0], 1);
 
@@ -174,6 +181,27 @@ test('已登录学员与绑定家长的完整拍卷原图和 Word 加密归档�
   assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM student_file_archives WHERE created_by_role='parent'").get().n, 3);
   sqlite.prepare('DELETE FROM parent_student_links WHERE parent_id=? AND student_id=?').run(parentId, account.id);
   assert.equal((await read(files[0].downloadUrl, parent)).status, 403);
+});
+
+test('线上拍卷入口对访客放行并允许重看第一份诊断，同科第二份在 OCR 之前返回体验用尽', async t => {
+  const { env, stats } = fixture(t);
+  const requestId = crypto.randomUUID();
+  const upload = (id, cookie = '') => worker.fetch(post(JUNIOR + API + '/diagnose',
+    { deviceFingerprint: DEVICE, images: [IMG], subjectKey: 'math', requestId: id }, cookie), env);
+  const first = await upload(requestId);
+  assert.equal(first.status, 200, await first.clone().text());
+  assert.equal(first.headers.get('X-Mrxu-Trial'), '1');
+  const firstReport = await first.json();
+  assert.equal(firstReport.fourColorSummary.counts.red, 1);
+  const cookie = first.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
+  assert.match(cookie, /mrxu_trial_quota=/);
+  const replay = await upload(requestId, cookie);
+  assert.equal(replay.status, 200, await replay.clone().text());
+  assert.equal((await replay.json()).diagId, firstReport.diagId);
+  const exhausted = await upload(crypto.randomUUID(), cookie);
+  assert.equal(exhausted.status, 403);
+  assert.deepEqual(await exhausted.json(), { code: 'TRIAL_EXHAUSTED', subject: '数学', module: 'exam_diagnose' });
+  assert.equal(stats.calls, 1);
 });
 
 test('模糊图和学段不符不扣额度，多图合并、明确题号和科目纠正只占一次', async t => {

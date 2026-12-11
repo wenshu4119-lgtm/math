@@ -3,12 +3,12 @@ import { verifySingleRecitationItem } from '../art-sprint-loops.mjs';
 import { buildClozeForRecitationItem, enrichAndOrderRecitationEntry } from '../art-recitation-pack.mjs';
 import { getPresetRecitation, withExplicitRecitationFields } from '../preset-recitation.mjs';
 import { enforceSceneScope } from '../scene-routing.mjs';
+import { gradeSmartFields } from '../public/shared/grade-answer-smart.mjs';
 
 const subjects = ['cn', 'math', 'en', 'phys', 'chem', 'bio', 'politics', 'hist', 'geo'];
 const limit = 12;
 const excludedEnglish = /听力|\blistening\b/i;
-const normalize = value => String(value ?? '').normalize('NFKC').toLocaleLowerCase('zh-CN')
-  .replace(/[\s，。；、！？：,.!?;:'"“”‘’$\\]/g, '');
+
 
 function stageFor(account) {
   return (account.lockedStage || account.stage) === 'junior' ? 'junior' : 'senior';
@@ -36,7 +36,7 @@ function material(row, ordinal) {
     memoryTip: row.memory_tip, manualNodeId: row.manual_node_id }, ordinal);
   const cloze = getPresetRecitation(row) || buildClozeForRecitationItem(enriched);
   const answers = (cloze.answers || []).map(field => ({ label: field.label, answer: field.answer }))
-    .filter(field => normalize(field.answer));
+    .filter(field => String(field.answer ?? '').trim());
   let prompt = cloze.clozeText;
   const memorizedSegment = !answers.length && String(row.content_text || '').match(/[\p{L}\p{N}][^\n；。;!?！？]{1,23}/u)?.[0]?.trim();
   if (memorizedSegment) {
@@ -106,27 +106,37 @@ export async function loadOfflineRecitationPack(db, studentId, account, date = d
   return { ok: true, date, items };
 }
 
-export async function syncOfflineRecitation(db, studentId, account, body, onPassed, today = defaultTodayShanghaiIso()) {
+export async function getAssignedRecitationMaterial(db, logId) {
+  const row = await db.prepare(assignableRecitationQuery).bind(logId).first();
+  if (!row) return null;
+  const [source] = await withExplicitRecitationFields(db, [fromBank(row)]);
+  return { ...material(source, 0), fullAnswer: source.content_text };
+}
+
+const assignableRecitationQuery = assignedRows + ' WHERE r.log_id = ?';
+
+export async function syncOfflineRecitation(db, studentId, account, body, onPassed, today = defaultTodayShanghaiIso(), { online = false } = {}) {
   const { logId, answers } = body || {};
   if (typeof logId !== 'string' || !logId || logId.length > 128 || !Array.isArray(answers) ||
     !answers.length || answers.length > 50 || answers.some(value => typeof value !== 'string' || value.length > 4000)) {
     return { error: 'invalid_recitation_answer', status: 400 };
   }
-  const row = await db.prepare(`${assignedRows} WHERE r.log_id = ? AND p.student_id = ? AND p.is_demo = 0
-    AND r.assigned_date BETWEEN ? AND ?`).bind(logId, studentId, addDaysIso(today, -7), today).first();
+  const row = await db.prepare(`${assignableRecitationQuery} AND p.student_id = ? AND p.is_demo = 0
+    ${online ? '' : 'AND r.assigned_date BETWEEN ? AND ?'}`)
+    .bind(logId, studentId, ...(online ? [] : [addDaysIso(today, -7), today])).first();
   if (!row || !eligible(fromBank(row), account, availableSubjects(account))) {
     return { error: 'recitation_not_found', status: 404 };
   }
+  let grade;
   if (row.verify_status !== 'passed') {
     if (row.verify_status !== 'pending') return { error: 'recitation_already_verified', status: 409 };
     const [source] = await withExplicitRecitationFields(db, [fromBank(row)]);
-    const expected = material(source, 0).answers;
-    if (expected.length !== answers.length || !expected.every((field, index) => normalize(field.answer) === normalize(answers[index]))) {
-      return { error: 'incorrect_recitation_answer', status: 422 };
-    }
+    const current = material(source, 0);
+    grade = gradeSmartFields(answers, current.answers, { subject: current.subjectKey, questionType: '填空', prompt: current.prompt });
+    if (!grade.correct) return { error: 'incorrect_recitation_answer', status: 422, ...grade };
     const result = await verifySingleRecitationItem(db, { logId, status: 'passed', idempotentPass: true });
     if (result.status !== 'passed') return { error: 'recitation_already_verified', status: 409 };
     await onPassed?.(result.updated.profile_id);
   }
-  return { ok: true, logId, passed: true };
+  return { ok: true, logId, passed: true, ...(grade ? { feedback: grade.feedback } : {}) };
 }

@@ -4,6 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { ART_100D_API_PREFIX, handleArt100d } from '../src/art-100d.mjs';
 import { artCycleAt, artStudyDate, artStudyWeek } from '../src/art-study-cycle.mjs';
+import { checkTrialAllowance, withTrialAllowance } from '../src/trial-allowance.mjs';
 
 const subjects = ['cn', 'math', 'en', 'hist', 'geo', 'politics'];
 const tuesday = '2026-12-08';
@@ -36,7 +37,7 @@ function fixture() {
   }
   let beforeProgressWrite;
   const prepare = (sql, params = []) => ({
-    selects: /^\s*(?:SELECT|WITH)\b/i.test(sql),
+    selects: /^\s*(?:SELECT|WITH)\b/i.test(sql) || /RETURNING\b/i.test(sql),
     bind: (...bound) => prepare(sql, bound),
     first: async () => sqlite.prepare(sql).get(...params) || null,
     all: async () => ({ results: sqlite.prepare(sql).all(...params) }),
@@ -62,10 +63,15 @@ function fixture() {
   const lookupObject = async key => ['art-100d/' + imageName, 'art-100d/' + teacherImage].includes(key) ? object : null;
   const env = { DB: db, DOWNLOADS_BUCKET: { get: lookupObject, head: lookupObject } };
   const services = {
+    checkTrialAllowance, withTrialAllowance,
     resolveAccessIdentity: request => {
       const id = request.headers.get('X-Test-Student');
       if (!id) return null;
       if (id === 'teacher') return { role: 'teacher' };
+      if (id === 'free-art') return {
+        role: 'student', studentId: id, accountId: id, sessionAccount: true, gradeBand: 'art',
+        membershipAccess: { selfRegistered: true, premium: false, unrestricted: false, subscriptions: [] }
+      };
       return { studentId: id, role: 'student', gradeBand: id === 'other' ? 'senior' : 'art' };
     },
     loadSceneAccount: async () => ({ learnerCategory: 'senior_full' }),
@@ -89,6 +95,43 @@ function fixture() {
   }
   return { env, request, sqlite, beforeProgressWrite: callback => { beforeProgressWrite = callback; } };
 }
+
+test('art card trial serves one full card, only its images, and blocks direct access to the closed course', async () => {
+  const { env, request, sqlite } = fixture();
+  env.TRIAL_QUOTA_SECRET = crypto.randomUUID() + crypto.randomUUID();
+  sqlite.exec("CREATE TABLE users (id TEXT PRIMARY KEY, status TEXT); INSERT INTO users VALUES ('free-art','active')");
+  sqlite.exec(readFileSync(new URL('../migrations/20261211_trial_allowance.sql', import.meta.url), 'utf8'));
+  sqlite.prepare("UPDATE art_100d_items SET teacher_images=? WHERE item_id IN ('math-1-3','math-1-4')")
+    .run(JSON.stringify([teacherImageUrl]));
+  const guest = (path, headers) => request(path, { id: null, headers });
+  const listing = await guest('trial?subject=math');
+  assert.deepEqual(Object.keys(listing.data.items[0]), ['id', 'title']);
+  assert.ok(listing.data.items.every(item => !['math-1-3', 'math-1-4'].includes(item.id)));
+  assert.equal((await guest('trial?subject=math&id=math-1-3')).response.status, 404);
+  const [first, second] = listing.data.items;
+  const url = item => 'trial?subject=math&id=' + item.id;
+  const asset = filename => 'trial/images/' + filename + '?subject=math&id=' + first.id;
+  assert.equal((await guest(asset(imageName))).data.code, 'TRIAL_ITEM_REQUIRED');
+  const open = await guest(url(first));
+  assert.equal(open.response.status, 200);
+  assert.equal(open.response.headers.get('X-Mrxu-Trial'), '1');
+  assert.equal(open.data.item.frontContent, '{{blank}} {{image:1}}');
+  assert.match(open.data.item.content, /frac/);
+  assert.equal(open.data.item.images[0], ART_100D_API_PREFIX + asset(imageName));
+  const headers = { Cookie: open.response.headers.get('Set-Cookie').split(';')[0] };
+  assert.equal((await guest(url(first), headers)).response.status, 200);
+  assert.equal((await guest(asset(imageName), headers)).response.status, 200);
+  assert.equal((await guest(asset(teacherImage), headers)).response.status, 404);
+  assert.deepEqual((await guest(url(second), headers)).data, {
+    code: 'TRIAL_EXHAUSTED', subject: '数学', module: 'knowledge_card'
+  });
+  assert.equal((await guest('trial?subject=en&id=en-1-1', headers)).response.status, 200);
+  assert.equal((await request('calendar', { id: 'free-art' })).response.status, 403);
+  assert.equal((await request(url(first), { id: 'free-art' })).response.status, 200);
+  assert.equal((await request(url(second), { id: 'free-art' })).data.code, 'TRIAL_EXHAUSTED');
+  assert.equal((await request(url(first))).response.headers.get('X-Mrxu-Trial'), null);
+  assert.equal((await request(url(second))).response.status, 200);
+});
 
 test('enrollment is private and the calendar includes 100 new days, 20 review days and 20 Mondays', async () => {
   const { request, sqlite } = fixture();
@@ -348,6 +391,21 @@ test('looks up answer-only pictures in private R2 after a public miss and retain
   assert.deepEqual(reads, ['shared:head', 'private:head']);
   assert.equal((await request(path, { id: 'teacher' })).response.status, 200);
   assert.deepEqual(reads, ['shared:head', 'private:head', 'shared:get', 'private:get']);
+});
+
+test('closed recitation accepts punctuation variants and reports a missing fill-in phrase', async () => {
+  const { request, sqlite } = fixture();
+  await request('enroll', { body: {} });
+  sqlite.prepare('UPDATE art_100d_items SET answers=?, teacher_recite_content=? WHERE item_id=?')
+    .run(JSON.stringify(['交代背景，说明变化']), '交代背景，说明变化', 'cn-1-1');
+  const first = (await request('quiz?day=1&subject=cn')).data;
+  const checked = await request('submit', { body: { attemptId: first.attemptId, answers: { 'cn-1-1': ['交代背景说明变化'] } } });
+  assert.equal(checked.data.items[0].correct, true);
+  assert.match(checked.data.items[0].parts[0].feedback, /关键步骤与核心内容正确/);
+  const retry = (await request('quiz?day=1&subject=cn&mode=full_retry')).data;
+  const wrong = await request('submit', { body: { attemptId: retry.attemptId, answers: { 'cn-1-1': ['交代背景'] } } });
+  assert.equal(wrong.data.items[0].correct, false);
+  assert.ok(wrong.data.items[0].parts[0].missing.includes('说明变化'));
 });
 
 test('closed 100d session hides all reference content until owned submission, and supports both retakes', async () => {

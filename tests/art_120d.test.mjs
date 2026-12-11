@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import { ART_120D_API_PREFIX, handleArt120d, scoreQuizQuestions } from '../src/art-120d.mjs';
 import { buildStoredExplanationForQuestion, loadArt120dDetailReferences, validateArt120dDetail,
   validateGeneratedArt120dDetail } from '../src/art-120d-explanations.mjs';
+import { checkTrialAllowance, withTrialAllowance } from '../src/trial-allowance.mjs';
 
 const start = '2026-12-08';
 const monday = '2026-12-14';
@@ -44,7 +45,7 @@ function fixture() {
     },
     execute() {
       const statement = sqlite.prepare(sql);
-      return /^\s*(?:INSERT|UPDATE|DELETE)\b/i.test(sql)
+      return /^\s*(?:INSERT|UPDATE|DELETE)\b/i.test(sql) && !/RETURNING\b/i.test(sql)
         ? { results: [], meta: statement.run(...values) }
         : { results: statement.all(...values) };
     }
@@ -70,6 +71,7 @@ function fixture() {
   const env = { DB: db, DOWNLOADS_BUCKET: { get, head: get } };
   const publish = () => sqlite.exec('INSERT INTO art_120d_release (id,question_count,subject_day_count) VALUES (1,969,960)');
   const services = {
+    checkTrialAllowance, withTrialAllowance,
     resolveAccessIdentity(request) {
       const id = request.headers.get('X-Identity');
       if (!id) return null;
@@ -112,6 +114,42 @@ function isolateAnswerImage(env) {
     head: key => isAnswer(key) ? original.head(key) : null
   };
 }
+
+test('art guide trial claims the approved subject and item before exposing answer images', async () => {
+  const { env, publish, request, sqlite } = fixture();
+  env.TRIAL_QUOTA_SECRET = crypto.randomUUID() + crypto.randomUUID();
+  sqlite.exec('CREATE TABLE users (id TEXT PRIMARY KEY, status TEXT)');
+  sqlite.exec(readFileSync(new URL('../migrations/20261211_trial_allowance.sql', import.meta.url), 'utf8'));
+  const guest = (path, headers) => request(path, { id: '', headers });
+  assert.equal((await guest('trial-guide?subject=physics')).response.status, 503);
+  publish();
+  isolateAnswerImage(env);
+  sqlite.prepare('UPDATE art_120d_questions SET solution_images=? WHERE question_id=?')
+    .run(JSON.stringify(['art-120d/' + solutionImage]), 'physics-1-1');
+  sqlite.prepare("UPDATE art_120d_questions SET solution_images=? WHERE question_id IN ('physics-3-1','physics-4-1')")
+    .run(JSON.stringify([{ key: 'art-120d/' + 'c'.repeat(64) + '.webp' }]));
+  const listing = await guest('trial-guide?subject=physics');
+  assert.ok(listing.data.items.every(item => !['physics-3-1', 'physics-4-1'].includes(item.id)));
+  assert.equal((await guest('trial-guide?subject=physics&id=physics-3-1')).response.status, 404);
+  const assets = 'trial-guide/images/' + solutionImage + '?subject=physics&id=physics-1-1';
+  assert.equal((await guest(assets)).data.code, 'TRIAL_ITEM_REQUIRED');
+  const firstPath = 'trial-guide?subject=physics&id=physics-1-1';
+  const first = await guest(firstPath);
+  assert.equal(first.response.status, 200);
+  assert.equal(first.data.item.answer, 'A');
+  assert.equal(first.data.item.analysis, '标准解析');
+  assert.equal(first.data.item.answer_image_url, ART_120D_API_PREFIX + assets);
+  const headers = { Cookie: first.response.headers.get('Set-Cookie').split(';')[0] };
+  assert.equal((await guest(firstPath, headers)).response.status, 200);
+  assert.equal((await guest(assets, headers)).response.status, 200);
+  assert.deepEqual((await guest('trial-guide?subject=physics&id=physics-2-1', headers)).data, {
+    code: 'TRIAL_EXHAUSTED', subject: '物理', module: 'study_guide'
+  });
+  assert.equal((await guest('trial-guide?subject=math&id=math-2-1', headers)).response.status, 200);
+  assert.ok((await request('quiz?day=1&subject=physics')).data.attemptId);
+  assert.equal((await request(firstPath)).data.error, 'quiz_in_progress');
+  assert.equal((await request(assets)).data.error, 'quiz_in_progress');
+});
 
 test('published calendar attaches all eligible students and includes every Monday through week 20', async () => {
   const { publish, request, sqlite } = fixture();
@@ -441,6 +479,34 @@ test('Day 3 subjective submission unlocks only its protected solutions and can b
   assert.equal((await request('self-score', { today, body: { attemptId: retry.attemptId, wrongIds: [] } })).data.light, 'green');
 });
 
+test('closed training grades a text rubric and reports scoring phrases', async () => {
+  const { publish, request, sqlite } = fixture();
+  publish();
+  const id = 'cn-1-1';
+  const scanId = 'cn-1-2';
+  const reference = '交代事件背景，说明观点变化';
+  sqlite.prepare(`INSERT INTO art_120d_questions
+    (question_id,subject_key,day_index,sequence,module,stem,options,answer,analysis,images,grading_mode)
+    SELECT ?,subject_key,day_index,1000,module,stem,options,answer,analysis,images,grading_mode
+    FROM art_120d_questions WHERE question_id=?`).run(scanId, id);
+  const update = sqlite.prepare("UPDATE art_120d_questions SET grading_mode='rubric', options='[]', solution_images=?, answer=? WHERE question_id=?");
+  update.run('[]', reference, id);
+  update.run(JSON.stringify([{ key: 'art-120d/' + solutionImage }]), reference, scanId);
+  sqlite.prepare('INSERT INTO art_120d_explanations (question_id,detail_analysis_json) VALUES (?,?)')
+    .run(scanId, JSON.stringify(finalAction(testedDetail, '结论：' + reference + '。')));
+  const first = (await request('quiz?day=1&subject=cn')).data;
+  assert.equal(Object.hasOwn(first.items[0], 'answer'), false);
+  assert.equal(Object.hasOwn(first.items[1], 'detail_analysis_json'), false);
+  const typed = '说明观点变化\n交代事件背景';
+  const result = (await request('submit', {
+    body: { attemptId: first.attemptId, answers: { [id]: typed, [scanId]: typed } }
+  })).data;
+  for (const entry of result.items.slice(0, 2)) {
+    assert.equal(entry.correct, true);
+    assert.match(entry.parts[0].feedback, /关键步骤与核心内容正确/);
+  }
+});
+
 test('closed training seals solutions and paper writes until submission or abandonment', async () => {
   const { env, publish, request, sqlite } = fixture();
   publish();
@@ -500,7 +566,9 @@ test('closed submission reports every item and retains earlier scores on wrong-o
   assert.equal(result.total, 10);
   assert.equal(result.correct, 7);
   assert.deepEqual(result.wrongIds, ['math-1-8', 'math-1-9', 'math-1-10']);
-  assert.deepEqual(result.items[0].parts[0], { submitted: '0.5', expected: '$\\frac{1}{2}$', correct: true });
+  const { submitted, expected, correct, feedback } = result.items[0].parts[0];
+  assert.deepEqual({ submitted, expected, correct }, { submitted: '0.5', expected: '$\\frac{1}{2}$', correct: true });
+  assert.match(feedback, /关键步骤与核心内容正确/);
   assert.deepEqual(result.items[9].parts[0], { submitted: null, expected: '$\\frac{1}{2}$', correct: false });
   assert.equal(result.items[9].analysis, '标准解析');
   assert.deepEqual((await request('result?day=1&subject=math')).data, result);

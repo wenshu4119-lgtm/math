@@ -45,6 +45,7 @@
   const array = value => Array.isArray(value) ? value : [];
   const text = value => typeof value === 'string' || typeof value === 'number' ? String(value).trim() : '';
   const number = value => text(value) && Number.isFinite(Number(value)) ? Math.max(0, Number(value)) : null;
+  const trialAccess = window.MrxuTrialAccess;
 
   function element(tag, className, content) {
     const node = document.createElement(tag);
@@ -134,13 +135,14 @@
       const response = await fetch(`${API}/${path}`, { credentials: 'same-origin', ...init, ...(timeout && { signal: timeout.signal }) });
       const payload = await response.json().catch(() => null);
       if (!response.ok || !payload || payload.ok === false || payload.error) {
-        const error = new Error(text(payload?.message));
-        error.code = text(payload?.error);
+        const error = new Error(text(payload?.message) || (payload?.code === 'TRIAL_EXHAUSTED' ? trialAccess?.notice(payload.subject) : ''));
+        error.code = text(payload?.code || payload?.error);
         error.status = response.status;
-        error.remainingToday = number(payload?.remainingToday);
+        error.data = payload;
         error.quotaCharged = payload?.quotaCharged;
         throw error;
       }
+      if (response.headers.get('X-Mrxu-Trial') === '1') payload.trial = true;
       return payload;
     } finally {
       if (timer !== null) clearTimeout(timer);
@@ -172,13 +174,6 @@
 
   function openUpload(event) {
     event.preventDefault();
-    const today = localDay.format(Date.now());
-    if (quotaDate !== today && !busy) {
-      quotaDate = today;
-      remainingToday = null;
-      showUploadStatus();
-      updateUploadForm();
-    }
     openDrawer(uploadDialog, event.currentTarget);
   }
   document.querySelectorAll('[data-open-upload]').forEach(control => control.addEventListener('click', openUpload));
@@ -190,6 +185,30 @@
     const diagram = inlineDiagram(question.diagram);
     if (diagram) stem.append(diagram);
     const actions = questionDialog.querySelector('.section-actions');
+    const analysis = questionDialog.querySelector('[data-enrollment-analysis-output]');
+    const trigger = actions.querySelector('[data-enrollment-analysis]');
+    analysis.replaceChildren();
+    trigger.hidden = !question.id;
+    trigger.disabled = false;
+    trigger.onclick = async () => {
+      const subjectKey = question.subject || activeSubject;
+      const stage = track === 'art' ? 'art_culture' : track;
+      const params = new URLSearchParams({ stage, subjectKey, qId: question.id, analysis: '1' });
+      trigger.disabled = true;
+      analysis.textContent = '正在读取解析…';
+      try {
+        const data = await window.MingshiV2Api.requestJson(`/api/qbank/question?${params}`, { upgradeOnLocked: false });
+        if (!questionDialog.open) return;
+        window.MingshiV2Modules.ModuleQbank.renderSharedAnalysis(analysis, { ...data.question, trial: data.trial });
+        trigger.hidden = true;
+      } catch (error) {
+        if (!questionDialog.open) return;
+        trialAccess?.openForError(error, { trackBand: track });
+        analysis.textContent = error.message || '解析暂时无法读取。';
+      } finally {
+        trigger.disabled = false;
+      }
+    };
     actions.querySelectorAll('[data-command-copy]').forEach(control => control.remove());
     questionDialog.querySelector('[data-question-feedback]')?.remove();
     if (question.id) {
@@ -514,12 +533,9 @@
   const fileInputs = [byId('camera-input'), byId('gallery-input')];
   const images = [];
   const deviceFingerprint = deviceId();
-  const localDay = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', dateStyle: 'short' });
   let busy = false;
   let samplePending = false;
   let attemptId;
-  let remainingToday = null;
-  let quotaDate = localDay.format(Date.now());
 
   uploadSubject.add(new Option('自动识别', ''));
   subjects.forEach(key => uploadSubject.add(new Option(subjectLabels[key], key)));
@@ -529,21 +545,11 @@
   uploadFocus.addEventListener('input', resetFailedAttempt);
 
   function showUploadStatus(message = '') {
-    uploadStatus.replaceChildren();
-    if (message) uploadStatus.append(message);
-    if (remainingToday === 0) {
-      const link = element('a', 'status-link', '前往主站注册');
-      link.href = mainLink.href;
-      if (diagnosisView) link.target = '_top';
-      if (message) uploadStatus.append(' ');
-      uploadStatus.append(link);
-    } else if (remainingToday !== null) {
-      uploadStatus.append(`${message ? ' ' : ''}今天还可免费体验 ${remainingToday} 次。`);
-    }
+    uploadStatus.textContent = message;
   }
 
   function updateUploadForm() {
-    submit.disabled = busy || samplePending || !images.length || remainingToday === 0;
+    submit.disabled = busy || samplePending || !images.length;
     retryDiagnosis.disabled = submit.disabled;
     submit.textContent = busy ? '正在识别试卷…' : '免费生成过关表';
     fileInputs.forEach(input => { input.disabled = busy; });
@@ -908,6 +914,7 @@
     }
     const diagnosisContent = byId('diagnosis-content');
     diagnosisContent.replaceChildren(list.children.length ? list : element('p', 'section-status', '本次未匹配到具体考点。'));
+    if (payload.trial && trialAccess) diagnosisContent.insertAdjacentHTML('afterbegin', trialAccess.badge(true));
     const subject = subjectLabels[payload.subjectKey];
     resultNote.textContent = [payload.shared ? '这是分享的四色考点诊断，链接七天有效。' : payload.sample ? '当前为样卷示例。' : '',
       subject ? `${payload.correctedSubject ? '已按卷面将学科调整为' : '识别学科：'}${subject}。` : '',
@@ -1105,8 +1112,9 @@
         { timeoutMs: HANDOUT_TIMEOUT_MS });
       await renderDiagnosis(payload);
       status.textContent = '';
-    } catch {
-      status.textContent = '暂时无法加载样卷，可以拍照体验或稍后再试。';
+    } catch (error) {
+      const exhausted = trialAccess?.openForError(error, { trackBand: track });
+      status.textContent = exhausted ? error.message : '暂时无法加载样卷，可以拍照体验或稍后再试。';
     } finally {
       samplePending = false;
       sampleAction.disabled = failureSample.disabled = false;
@@ -1129,7 +1137,7 @@
   byId('print-handout').addEventListener('click', () => window.print());
 
   async function analyzePaper() {
-    if (busy || samplePending || !images.length || remainingToday === 0) return;
+    if (busy || samplePending || !images.length) return;
     busy = true;
     uploadFailure.hidden = true;
     failureSampleStatus.textContent = '';
@@ -1148,20 +1156,18 @@
       if (uploadFocus.value.trim()) form.set('focusQuestions', uploadFocus.value.trim());
       prepared.forEach(file => form.append('images', file));
       const payload = await request('diagnose', { method: 'POST', body: form, timeoutMs: RECOGNITION_TIMEOUT_MS });
-      remainingToday = number(payload.remainingToday);
-      quotaDate = localDay.format(Date.now());
       await renderDiagnosis(payload);
       for (const { url } of images) URL.revokeObjectURL(url);
       images.length = 0;
       uploadFocus.value = '';
       resetFailedAttempt();
       renderSelectedImages();
-      showUploadStatus(remainingToday === 0 ? '今天的 5 次免费体验已用完。' : '');
+      showUploadStatus();
     } catch (error) {
-      if (error.remainingToday !== undefined && error.remainingToday !== null) remainingToday = error.remainingToday;
-      if (error.code === 'daily_limit_reached') {
-        remainingToday = 0;
-        showUploadStatus('今天的 5 次免费体验已用完。');
+      if (trialAccess?.openForError(error, { trackBand: track })) {
+        showUploadStatus(error.message);
+      } else if (error.code === 'daily_limit_reached') {
+        showUploadStatus('今天的试卷识别次数已达上限，请明天再试。');
       } else {
         showUploadStatus();
         showUploadFailure(error);
@@ -1190,6 +1196,7 @@
   const linkedReport = report ? `share?${new URLSearchParams({ report })}`
     : subjects.includes(sample) ? `sample?${new URLSearchParams({ subdomain: track, subjectKey: sample })}` : '';
   if (linkedReport) void request(linkedReport).then(renderDiagnosis).catch(error => {
+    trialAccess?.openForError(error, { trackBand: track });
     sampleStatus.textContent = error.message || '诊断链接暂时无法打开。';
   });
 })();

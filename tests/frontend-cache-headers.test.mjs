@@ -54,7 +54,7 @@ test('四角色入口保留现有跳转规则，JS 缓存响应不受文档策�
   assert.equal(script.headers.get('ETag'), '"script"');
 });
 
-test('公开首页按账号 Cookie 隔离，艺考静态页可从 CDN 复用', async () => {
+test('公开首页按账号 Cookie 隔离，艺考体验页和招生页采用各自的缓存策略', async () => {
   const env = { ASSETS: assets() };
   const root = 'https://mrxu.uk/';
   const anonymous = await worker.fetch(new Request(root), env);
@@ -63,8 +63,10 @@ test('公开首页按账号 Cookie 隔离，艺考静态页可从 CDN 复用', a
   const authenticated = await worker.fetch(new Request(root, { headers: { Cookie: 'mrxu_session=fixture' } }), env);
   assert.equal(authenticated.headers.get('Vary'), 'Cookie');
   assert.equal(authenticated.headers.get('Cache-Control'), cacheControl);
-  const art = await worker.fetch(new Request('https://art.mrxu.uk/'), env);
-  assert.equal(art.headers.get('Cache-Control'), 'public, max-age=0, must-revalidate');
+  const trial = await worker.fetch(new Request('https://art.mrxu.uk/'), env);
+  assert.equal(trial.headers.get('Cache-Control'), 'private, no-store');
+  const admissions = await worker.fetch(new Request('https://art.mrxu.uk/admissions'), env);
+  assert.equal(admissions.headers.get('Cache-Control'), cacheControl);
 });
 
 test('仅清单中的当前内容指纹使用不可变缓存', async () => {

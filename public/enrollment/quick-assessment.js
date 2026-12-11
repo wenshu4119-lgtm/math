@@ -3,6 +3,7 @@
 
   const dialog = document.getElementById('quick-assessment-dialog');
   if (!dialog) return;
+  const trialAccess = window.MrxuTrialAccess;
   const selectStage = dialog.querySelector('[name="track"]');
   const selectSubject = dialog.querySelector('[name="subjectKey"]');
   const setup = dialog.querySelector('[data-quick-setup]');
@@ -57,6 +58,7 @@
     if (!dialog.open) dialog.showModal();
   }
   document.querySelectorAll('[data-open-quick-assessment]').forEach(button => button.addEventListener('click', open));
+  if (new URLSearchParams(location.search).get('assessment') === 'targeted') open();
   dialog.querySelector('[data-quick-close]').addEventListener('click', () => dialog.close());
   dialog.querySelector('[data-quick-reset]').addEventListener('click', () => {
     localState.report = null;
@@ -70,7 +72,11 @@
       body: JSON.stringify(payload)
     });
     const data = await response.json().catch(() => ({}));
-    if (!response.ok || !data.ok) throw new Error(data.message || '请求暂时无法完成，请稍后重试。');
+    if (!response.ok || !data.ok) {
+      const message = data.code === 'TRIAL_EXHAUSTED' ? trialAccess?.notice(data.subject) : data.message;
+      throw Object.assign(new Error(message || '请求暂时无法完成，请稍后重试。'), { status: response.status, code: data.code || data.error, data });
+    }
+    if (response.headers.get('X-Mrxu-Trial') === '1') data.trial = true;
     return data;
   }
 
@@ -83,6 +89,7 @@
       await callback();
       if (status.textContent === '正在处理…') status.textContent = '';
     } catch (error) {
+      if (dialog.open) trialAccess?.openForError(error, { trackBand: selectStage.value });
       status.textContent = error.message || '暂时无法完成，请重试。';
     } finally {
       localState.busy = false;
@@ -184,7 +191,7 @@
       const data = await post('submit', { proof: localState.proof, answers: localState.answers });
       localState.report = data.report;
       localState.bookingProof = data.bookingProof;
-      renderReport();
+      renderReport(data.trial);
     });
   }
 
@@ -203,7 +210,7 @@
     return '预计 ' + report.estimatedLessons + ' 次 2h 面授课';
   }
 
-  function renderReport() {
+  function renderReport(trial) {
     const report = localState.report;
     switchView(result);
     const output = result.querySelector('[data-quick-report]');
@@ -223,6 +230,14 @@
       groups.append(card);
     }
     output.replaceChildren(title, summary, groups, element('p', '课次估算基于本次摸底覆盖的考点，未评估考点可通过完整试卷诊断补充。', 'section-status'));
+    if (report.feedback?.length) {
+      const list = element('ul');
+      for (const item of report.feedback) list.append(element('li', '第 ' + item.number + ' 题 · ' + item.message));
+      const details = element('details');
+      details.append(element('summary', '逐题判分提示'), list);
+      output.append(details);
+    }
+    if (trial && trialAccess) output.insertAdjacentHTML('afterbegin', trialAccess.badge(true));
     preview.hidden = true;
     preview.replaceChildren();
     bookForm.reset();

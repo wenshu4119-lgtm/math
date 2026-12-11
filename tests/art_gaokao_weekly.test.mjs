@@ -428,6 +428,17 @@ test('reviewed English release assembles all 47 written questions only when each
   assert.equal(started.paper.questions.filter(question => question.section === '完形填空' && question.kind === 'single').length, 15);
   assert.equal(started.paper.questions.filter(question => question.section === '语法填空' && question.kind === 'fill').length, 10);
   assertBlind(started);
+  const { attempt } = started;
+  const { questions } = JSON.parse(sqlite.prepare('SELECT paper_json FROM art_gaokao_weekly_attempts WHERE attempt_id=?').get(attempt.id).paper_json);
+  const fills = questions.filter(question => question.section === '语法填空' && question.kind === 'fill').slice(0, 2);
+  const answers = Object.fromEntries(fills.map((question, index) => [question.id,
+    String(question.answer).toUpperCase() + (index === 0 ? '，' : '')]));
+  const submitted = await ask('a', student + 'submit', { attemptId: attempt.id, revision: attempt.revision, answers });
+  assert.equal(submitted.status, 200, JSON.stringify(submitted));
+  for (const question of fills) {
+    assert.equal(submitted.attempt.scores[question.id], question.points);
+    assert.deepEqual(submitted.attempt.gradingFeedback[question.id], ['关键步骤与核心内容正确，已判定过关']);
+  }
 });
 
 test('verified Chinese supplements fill each whole section with source-specific points and stay inside the weekly scope', async t => {

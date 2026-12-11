@@ -14,6 +14,7 @@ import { appendDirectStudentGrant, directGrantStudent, enrollUnifiedStudent, lis
   resetStudentBindCode } from '../unified-account-store.mjs';
 import { getAdminStudentProfile, updateAdminStudentProfile } from './admin-student-profile.mjs';
 import { deleteAdminStudent } from './admin-student-delete.mjs';
+import { activeArtReferralCode } from './art-referrals.mjs';
 
 const SESSION_COOKIE = 'mrxu_session';
 const PRIVATE = { 'Cache-Control': 'private, no-store' };
@@ -39,7 +40,7 @@ export function cookieSession(request, db) {
   return sessionLookups.get(request);
 }
 
-function sessionCookie(url, value = '', maxAge = SESSION_AGE_SECONDS) {
+export function sessionCookie(url, value = '', maxAge = SESSION_AGE_SECONDS) {
   const domain = ACCOUNT_SITE.test(url.hostname) ? '; Domain=.mrxu.uk' : '';
   const secure = domain || url.protocol === 'https:' ? '; Secure' : '';
   return `${SESSION_COOKIE}=${value}; Path=/; Max-Age=${maxAge}; HttpOnly; SameSite=Lax${domain}${secure}`;
@@ -93,6 +94,7 @@ export async function guardWorkspace(request, env, url) {
 const SHARED_KNOWLEDGE = new Set(['/api/v1/knowledge/catalog', '/api/v1/knowledge/list', '/api/v1/knowledge/detail',
   '/api/v1/knowledge/section', '/api/v1/knowledge/question-source']);
 const QBANK_PREVIEW = new Set(['/api/qbank/catalog', '/api/qbank/questions', '/api/qbank/question', '/api/qbank/stats', '/api/v1/questions']);
+const ART_BANK_PREVIEW = new Set(['/api/v1/art-sprint/mother-bank', '/api/v1/art-sprint/question-study']);
 const STUDENT_PREVIEW = new Set([
   '/api/v1/bootstrap', '/api/v1/manual/node-counts', '/api/v1/auth/status', '/api/paper/status',
   '/api/v1/combat/member/status', '/api/v1/enrollment/diagnoses', '/api/plan/progress',
@@ -146,7 +148,7 @@ export function guardUnifiedApi(identity, path, method, reply) {
   }
   if (!read && STUDENT_RESTRICTED.has(path)) return accountRoleDenied(reply);
   if (routeRole === 'student' || identity.membershipStatus === 'active') return null;
-  if (sharedRead || (read && (STUDENT_PREVIEW.has(path) || QBANK_PREVIEW.has(path)))) return null;
+  if (sharedRead || (read && (STUDENT_PREVIEW.has(path) || QBANK_PREVIEW.has(path) || ART_BANK_PREVIEW.has(path)))) return null;
   if (path === '/api/v1/enrollment/claim-diagnosis' && identity.membershipStatus === 'free') return null;
   return unifiedMembershipRequired(reply, identity);
 }
@@ -309,10 +311,13 @@ async function handleAuth(request, env, url, method, services) {
   if (register && ['admin', 'teacher'].includes(input.role)) return accountRoleDenied(reply);
   const limited = await rateLimitAccount(request, env, register ? 'register' : 'login', reply);
   if (limited) return limited;
+  const enrollmentSource = typeof input.from === 'string' && /^(?:junior|senior|art)\.mrxu\.uk$/.test(input.from) ? input.from : null;
+  const originRef = register && input.registrationForm === 'student'
+    ? await activeArtReferralCode(env.DB, input.originRef) || enrollmentSource : null;
   const result = register ? await registerAccount(env.DB, {
     ...input, childDisplayName: input.childDisplayName ?? input.studentDisplayName,
-    ...(typeof input.from === 'string' && /^(?:junior|senior|art)\.mrxu\.uk$/.test(input.from) ? { from: input.from.split('.')[0] } : {})
-  }, { diagnosis: await getEnrollmentClaimProof(request, input) }) : await loginAccount(env.DB, {
+    ...(enrollmentSource ? { from: enrollmentSource.split('.')[0] } : {})
+  }, { diagnosis: await getEnrollmentClaimProof(request, input), originRef }) : await loginAccount(env.DB, {
     ...input, account: input.account ?? input.identifier
   });
   const { identity, token, childCredentials, bindCode, diagnosisClaimed, studentId } = result;

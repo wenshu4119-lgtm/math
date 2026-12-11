@@ -1,12 +1,13 @@
 import { addDaysIso, defaultTodayShanghaiIso, diffDaysIso, getIsoWeekday } from '../art-sprint-engine.mjs';
 import { AiServiceError, createAiService } from '../ai-service.mjs';
-import { matchesJuniorMathAnswer } from '../frontend/services/junior-math-answer.js';
-import { gradeQbankExactAnswer } from '../qbank-practice.mjs';
+import { gradeAnswerSmart, SMART_PASS_HINT } from '../public/shared/grade-answer-smart.mjs';
 import {
   ART_QUIZ_MODES, commitQuiz, getActiveQuiz, getQuizAttempt, getSubmittedQuiz, openQuiz, publicQuiz
 } from './art-quiz-session.mjs';
 import { artStudyDayAt, ensureArtEnrollment } from './art-study-cycle.mjs';
 import { rejectOtherArtQuiz } from './art-study-locks.mjs';
+import { artCourseStudentAccess, artTrialImagePath, serveArtTrialItem } from './art-trial-content.mjs';
+import { membershipAllows } from './membership-api.mjs';
 import { augmentArt120dReview, loadArt120dKnowledgePreview, readArt120dDetails } from './art-120d-explanations.mjs';
 import { art120dAuthoredStudyExample } from './art-120d-study-examples.mjs';
 
@@ -163,19 +164,14 @@ async function authorize(request, env, url, db, action, services) {
   const actor = await services.resolveAccessIdentity(request, env, url);
   if (!actor) invalid('login_required', '请登录查看高考基础题训练。', 401);
   if (!actor.shared && ['admin', 'teacher'].includes(actor.role) && (action === 'solutions' || action.startsWith('images/'))) {
-    return actor;
+    return { actor, access: null };
   }
   if (actor.role !== 'student' || !actor.studentId || actor.shared || actor.trial || actor.studentId === 'stu_v2_local') {
     invalid('student_account_required', '请使用个人艺考学员账号进入训练。', 403);
   }
-  const hasArtGrant = actor.membershipAccess?.subscriptions?.some(grant => grant.allowedBand === 'art');
-  if (!['art', 'art_culture'].includes(actor.gradeBand) && !hasArtGrant) {
-    const account = await services.loadSceneAccount(db, actor.studentId);
-    if (account?.learnerCategory !== 'art_full' && account?.stage !== 'art_culture') {
-      invalid('art_scene_required', '请使用艺考学员账号进入训练。', 403);
-    }
-  }
-  return actor;
+  const access = await artCourseStudentAccess(db, actor, services.loadSceneAccount);
+  if (!access) invalid('art_scene_required', '请使用艺考学员账号进入训练。', 403);
+  return { actor, access };
 }
 
 function enforceStudyDate(startDate, today, dayIndex) {
@@ -331,20 +327,36 @@ async function reviewSummary(db, studentId, today) {
       AND q.day_index=p.day_index AND q.subject_key=p.subject_key`).bind(studentId, today).first();
 }
 
-function choiceLetters(answer) {
-  const letters = answer.normalize('NFKC').toUpperCase().trim()
-    .replace(/^(?:参考)?答案\s*[:：]?\s*/, '').replace(/[\s,、，;；/\\|+&及和.。()[\]（）]/g, '');
-  if (!/^[A-Z]+$/.test(letters) || new Set(letters).size !== letters.length) return null;
-  return [...letters].sort().join('');
+function gradeTextAnswer(row, answer, detailAnalysis) {
+  const options = JSON.parse(row.options);
+  return gradeAnswerSmart(answer, row.answer, {
+    subject: row.subject_key,
+    questionType: row.grading_mode === 'fill' ? '填空' : row.grading_mode,
+    prompt: row.stem,
+    detailAnalysis: detailAnalysis ?? row.detail_analysis_json,
+    choice: row.grading_mode === 'choice',
+    maxChoice: options.length > 1 && options.length <= 26 ? String.fromCharCode(64 + options.length) : 'Z'
+  });
 }
 
-function gradeObjective(row, answer) {
-  if (row.grading_mode === 'choice') {
-    const expected = choiceLetters(row.answer);
-    if (expected) return choiceLetters(answer) === expected;
-  }
-  return gradeQbankExactAnswer({ answer: row.answer }, answer)
-    || (row.subject_key === 'math' || /\$[^$]+\$/.test(row.answer)) && matchesJuniorMathAnswer(answer, row.answer);
+function needsRubricReview(row, detailAnalysis) {
+  if (row.grading_mode !== 'rubric') return false;
+  if (!row.answer?.trim() || row.answer.includes('{{image:') || /^见.*(?:原书|教师版).*答案/u.test(row.answer) ||
+      /写作|作文|续写|应用文|开放题/u.test(row.module ?? '')) return true;
+  if (!JSON.parse(row.solution_images || '[]').length) return false;
+  // A cropped solution can contain additional requirements. Use its text key
+  // only when the stored explanation independently confirms the conclusion.
+  const lastStep = detailAnalysis?.step_by_step?.at(-1)?.action ?? '';
+  const conclusion = /(?:^|[。；;，,\n])\s*结论\s*[:：]\s*(\S.*?)\s*[。.!！]?\s*$/u.exec(lastStep)?.[1];
+  if (!conclusion) return true;
+  const verified = gradeTextAnswer(row, conclusion, detailAnalysis);
+  return !verified.correct || !['exact', 'normalized'].includes(verified.method);
+}
+
+function resultFeedback(grade) {
+  const passed = grade.correct ?? grade.passed;
+  return grade.feedback && (!passed || grade.feedback === SMART_PASS_HINT)
+    ? { feedback: grade.feedback, ...(grade.missing && { missing: grade.missing }) } : {};
 }
 
 async function gradingService(env, studentId) {
@@ -522,7 +534,7 @@ function decodeHandwritingImage(imageBase64, services) {
   }
 }
 
-async function gradeHandwritingImage(request, env, question, imageBase64, services, getAi) {
+async function gradeHandwritingImage(request, env, question, imageBase64, services, getAi, detailAnalysis) {
   const image = decodeHandwritingImage(imageBase64, services);
   const base64 = imageBase64.replace(/^data:[^,]+,/, '');
   const ai = await getAi();
@@ -531,7 +543,7 @@ async function gradeHandwritingImage(request, env, question, imageBase64, servic
     signal: request.signal, payloadSummary: { hasImage: true }
   };
   let grade;
-  if (question.grading_mode === 'rubric') {
+  if (needsRubricReview(question, detailAnalysis)) {
     const messages = await rubricReferences(env, question);
     messages.push({ role: 'user', content: '本题学生的手写作答，仅判定这张图。', images: aiRequest.images });
     const result = await ai.generate({
@@ -558,8 +570,8 @@ async function gradeHandwritingImage(request, env, question, imageBase64, servic
       userText: '转写手写答案。', maxOutputTokens: 50, temperature: 0
     });
     const recognizedText = result.text.trim();
-    const passed = gradeObjective(question, recognizedText);
-    grade = { passed, recognizedText, feedback: passed ? '手写答案与标准答案一致。' : '识别的手写答案与标准答案不同。' };
+    const scored = gradeTextAnswer(question, recognizedText, detailAnalysis);
+    grade = { passed: scored.correct, recognizedText, ...resultFeedback(scored) };
   }
   if (!grade?.recognizedText || grade.recognizedText === UNREADABLE) {
     return { passed: false, recognizedText: null };
@@ -567,7 +579,7 @@ async function gradeHandwritingImage(request, env, question, imageBase64, servic
   return grade;
 }
 
-async function scoreQuizQuestions(rows, input, env, request, studentId, services, { selfScoreRubrics = false } = {}) {
+async function scoreQuizQuestions(rows, input, env, request, studentId, services, { selfScoreRubrics = false, details } = {}) {
   const answerById = input.answers ?? {};
   const inkById = input.handwritingImages ?? {};
   const allowedIds = new Set(rows.map(row => row.question_id));
@@ -585,7 +597,9 @@ async function scoreQuizQuestions(rows, input, env, request, studentId, services
     const id = row.question_id;
     const typed = Object.hasOwn(answerById, id) ? answerById[id].trim() || null : null;
     const ink = Object.hasOwn(inkById, id);
-    if (selfScoreRubrics && row.grading_mode === 'rubric' && (typed || ink)) {
+    const detail = details?.get(id)?.detail ?? row.detail_analysis_json;
+    const manualRubric = needsRubricReview(row, detail);
+    if (selfScoreRubrics && manualRubric && (typed || ink)) {
       if (ink) decodeHandwritingImage(inkById[id], services);
       scores.set(id, { submitted: ink ? '手写作答' : typed, correct: null });
       continue;
@@ -595,10 +609,11 @@ async function scoreQuizQuestions(rows, input, env, request, studentId, services
       continue;
     }
     const submitted = typed;
-    if (submitted && row.grading_mode === 'rubric') {
+    if (submitted && manualRubric) {
       rubric.push({ row, submission: submitted });
     } else {
-      scores.set(id, { submitted, correct: Boolean(submitted && gradeObjective(row, submitted)) });
+      const grade = submitted ? gradeTextAnswer(row, submitted, detail) : null;
+      scores.set(id, { submitted, correct: grade?.correct ?? false, ...(grade && resultFeedback(grade)) });
     }
   }
   let ai;
@@ -610,20 +625,21 @@ async function scoreQuizQuestions(rows, input, env, request, studentId, services
   for (let offset = 0; offset < written.length; offset += RUBRIC_CONCURRENCY) {
     const batch = written.slice(offset, offset + RUBRIC_CONCURRENCY);
     const results = await Promise.allSettled(batch.map(async row => [
-      row.question_id, await gradeHandwritingImage(request, env, row, inkById[row.question_id], services, getAi)
+      row.question_id, await gradeHandwritingImage(request, env, row, inkById[row.question_id], services, getAi,
+        details?.get(row.question_id)?.detail ?? row.detail_analysis_json)
     ]));
     for (const outcome of results) {
       if (outcome.status === 'rejected') throw outcome.reason;
       const [id, grade] = outcome.value;
-      scores.set(id, { submitted: grade.recognizedText, correct: grade.passed });
+      scores.set(id, { submitted: grade.recognizedText, correct: grade.passed, ...resultFeedback(grade) });
     }
   }
   return rows.map(row => {
-    const { submitted, correct } = scores.get(row.question_id);
+    const { submitted, correct, ...feedback } = scores.get(row.question_id);
     const question = questionResponse(row, true);
     return { ...question, content: question.stem, teacherContent: row.answer, correct,
       ...(correct === null ? { graded: false } : {}), unanswered: submitted === null,
-      parts: [{ submitted, expected: row.answer, correct }] };
+      parts: [{ submitted, expected: row.answer, correct, ...feedback }] };
   });
 }
 
@@ -750,7 +766,8 @@ async function submitQuiz(request, env, db, studentId, today, input, services) {
     invalid('stale_quiz', '原卷题量已更新，请重新开卷。', 409);
   }
   const selected = selectQuizRows(allRows, attempt.itemIds);
-  const graded = await scoreQuizQuestions(selected, input, env, request, studentId, services, { selfScoreRubrics: true });
+  const details = await readArt120dDetails(db, selected.filter(row => row.grading_mode !== 'choice').map(row => row.question_id));
+  const graded = await scoreQuizQuestions(selected, input, env, request, studentId, services, { selfScoreRubrics: true, details });
   let items = graded;
   if (attempt.mode === 'wrong_only') {
     const snapshot = prior.last_submission_json ? JSON.parse(prior.last_submission_json) : null;
@@ -1091,11 +1108,66 @@ async function servePicture(request, env, filename, kind, reply) {
   });
 }
 
+const artTrialRoute = ART_120D_API_PREFIX + 'trial-guide';
+// A source crop reused as another question's answer can reveal more than one answer.
+const trialGuideMedia = `NOT EXISTS (
+  SELECT 1 FROM (
+    SELECT value,type FROM json_each(q.solution_images)
+    UNION SELECT value,type FROM json_each(q.images)
+  ) AS media WHERE EXISTS (
+    SELECT 1 FROM art_120d_questions other
+      WHERE other.question_id<>q.question_id AND instr(other.solution_images,substr(
+        CASE media.type WHEN 'object' THEN coalesce(json_extract(media.value,'$.key'),json_extract(media.value,'$.url'))
+          ELSE media.value END,-69))>0
+  )
+)`;
+const artTrial = {
+  route: artTrialRoute, subjects: SUBJECTS, module: 'study_guide',
+  published(db) {
+    return db.prepare('SELECT id FROM art_120d_release WHERE id=1').first();
+  },
+  async list(db, subject) {
+    const { results } = await db.prepare(`SELECT question_id AS id, module, sequence
+      FROM art_120d_questions q WHERE subject_key=? AND ${trialGuideMedia} ORDER BY sequence LIMIT 12`).bind(subject).all();
+    return results.map(row => ({ id: row.id, title: trialGuideTitle(row) }));
+  },
+  find(db, subject, id) {
+    return db.prepare(`SELECT ${QUESTION_REFERENCE_COLUMNS}
+      FROM art_120d_questions q WHERE subject_key=? AND question_id=? AND ${trialGuideMedia}`).bind(subject, id).first();
+  },
+  async item(db, row) {
+    const item = questionResponse(row, true);
+    const link = url => artTrialImagePath(url, artTrialRoute, row.subject_key, row.question_id);
+    const images = item.images.map(link);
+    const solutionImages = item.solutionImages.map(link);
+    const stored = await readArt120dDetails(db, [row.question_id]);
+    const resource = stored?.get(row.question_id);
+    const { topic, studyGuide, example } = await learningTopic(db, {
+      row, links: { linked_cards: [], linked_guides: resource?.links?.linked_guides ?? [] }
+    }, true);
+    const detail = resource?.detail ?? null;
+    return { ...item, title: trialGuideTitle(row), images, solutionImages,
+      question_image_url: images.find(Boolean) ?? null, answer_image_url: solutionImages.find(Boolean) ?? null,
+      detail_analysis_json: detail, topic, studyGuide, example };
+  },
+  imageKind(row, filename) {
+    if (JSON.parse(row.solution_images).some(picture => pictureFilename(picture) === filename)) return 'answer';
+    if (JSON.parse(row.images).some(picture => pictureFilename(picture) === filename)) return 'question';
+    return null;
+  },
+  image: servePicture
+};
+
+function trialGuideTitle(row) {
+  return [row.module, `第 ${row.sequence} 项`].filter(Boolean).join(' · ');
+}
+
 export async function handleArt120d(request, env, url, services, today = defaultTodayShanghaiIso()) {
   const action = url.pathname.slice(ART_120D_API_PREFIX.length);
   const { reply, sameOrigin, readJsonBody, waitUntil } = services;
   const imageAction = action.startsWith('images/');
-  const allowed = imageAction ? ['GET', 'HEAD'] : METHODS.get(action);
+  const trialAction = url.pathname === artTrialRoute || url.pathname.startsWith(artTrialRoute + '/images/');
+  const allowed = trialAction ? ['GET', 'HEAD'] : imageAction ? ['GET', 'HEAD'] : METHODS.get(action);
   if (!allowed) return reply({ error: 'route_not_found' }, 404);
   if (!allowed.includes(request.method)) return reply({ error: 'method_not_allowed' }, 405,
     { ...PRIVATE_HEADERS, Allow: allowed.join(', ') });
@@ -1107,20 +1179,28 @@ export async function handleArt120d(request, env, url, services, today = default
     const requestDatabase = () => env.DB?.withSession ? env.DB.withSession('first-primary') : env.DB;
     const db = requestDatabase();
     if (!db) return reply({ error: 'd1_not_configured' }, 503);
-    const actor = await authorize(request, env, url, db, action, services);
+    if (trialAction) return await serveArtTrialItem(request, env, url, db, services, artTrial);
+    const { actor, access } = await authorize(request, env, url, db, action, services);
     const release = await db.prepare('SELECT id FROM art_120d_release WHERE id=1').first();
     if (!release) return reply({ error: 'curriculum_unavailable', message: '训练资料正在准备，请稍后打开。' }, 503, PRIVATE_HEADERS);
     const studyImage = imageAction && url.searchParams.get('stage') === 'study-guide';
     const needsEnrollment = actor.role === 'student' && (!imageAction || studyImage);
     const startDate = needsEnrollment ? await ensureArtEnrollment(db, actor.studentId, today, QUIZ_COURSE) : null;
     const selected = needsEnrollment ? await getStudentArtSubjectOverride(db, actor.studentId) : null;
-    const subjects = selected ? SUBJECTS.filter(({ key }) => selected.includes(SELECTION_KEYS[key] || key)) : SUBJECTS;
+    const subjects = SUBJECTS.filter(({ key }) => (!access || membershipAllows(access, 'art', key)) &&
+      (!selected || selected.includes(SELECTION_KEYS[key] || key)));
     const checkSubject = key => {
       if (!subjects.some(subject => subject.key === key)) invalid('art_subject_not_enrolled', '该科目不在当前选科范围内。', 403);
     };
     if (imageAction) {
       const filename = action.slice('images/'.length);
       if (!PICTURE.test(filename)) return reply({ error: 'image_not_found' }, 404, PRIVATE_HEADERS);
+      if (access && !membershipAllows(access, 'art', '')) {
+        const matching = await db.prepare(`SELECT 1 FROM art_120d_questions
+          WHERE subject_key IN (SELECT value FROM json_each(?)) AND (instr(images,?)>0 OR instr(solution_images,?)>0) LIMIT 1`)
+          .bind(JSON.stringify(subjects.map(({ key }) => key)), filename, filename).first();
+        if (!matching) return reply({ error: 'image_not_found' }, 404, PRIVATE_HEADERS);
+      }
       let studyScope = null;
       if (studyImage && actor.role === 'student') {
         studyScope = quizTarget(url);

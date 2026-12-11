@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 
@@ -14,7 +15,9 @@ function createSqliteD1Adapter(sqliteDb) {
         first: async () => sqliteDb.prepare(sql).get(...bound) ?? null,
         all: async () => ({ results: sqliteDb.prepare(sql).all(...bound) }),
         run: async () => {
-          const info = sqliteDb.prepare(sql).run(...bound);
+          const statement = sqliteDb.prepare(sql);
+          if (statement.columns().length) return { results: statement.all(...bound) };
+          const info = statement.run(...bound);
           return { meta: { changes: Number(info.changes || 0) } };
         }
       };
@@ -41,6 +44,7 @@ function makeTestEnv(sqliteDb) {
     DB: createSqliteD1Adapter(sqliteDb),
     STUDENT_ACCESS_CODE: 'stu-pass',
     ADMIN_ACCESS_CODE: 'adm-pass',
+    TRIAL_QUOTA_SECRET: 'art-deep-study-fixture-with-enough-length',
     PAPER_AI_ENABLED: 'false',
     PAPER_RATE_LIMITER: { limit: async () => ({ success: true }) },
     ASSETS: { fetch: async () => new Response('ok') }
@@ -48,6 +52,7 @@ function makeTestEnv(sqliteDb) {
 }
 
 async function seedV5Db(env, sqliteDb) {
+  sqliteDb.exec(readFileSync(new URL('../schema.sql', import.meta.url), 'utf8'));
   const preRes = await worker.fetch(new Request('https://mrxu.uk/api/v1/art-sprint/profile?guestId=seed_v5'), env);
   assert.equal(preRes.status, 200);
 
@@ -280,8 +285,9 @@ test('2 & 3 & 4 & 5. 分时段 task-packet/save、零AI读取 question-study 与
   // 3a) GET /api/v1/art-sprint/question-study（零 AI 额度，PAPER_AI_ENABLED=false）返回完整 9 维 JSON 并写入 viewedStudyLog
   const studyPath = `/api/v1/art-sprint/question-study?qId=${encodeURIComponent(mathQ.qId)}&taskId=${encodeURIComponent(taskId)}&profileId=${encodeURIComponent(profileId)}`;
   const guestStudy = await callApi(env, studyPath);
-  assert.equal(guestStudy.status, 401, guestStudy.text);
-  assert.equal(guestStudy.json.error, 'qbank_access_required');
+  assert.equal(guestStudy.status, 200, guestStudy.text);
+  assert.equal(guestStudy.json.question.qId, mathQ.qId);
+  assert.deepEqual(guestStudy.json.viewedStudyQIds, [], '试用访问不能修改私人任务的查看记录');
   const studyRes = await callApi(env, studyPath, { accessCode: env.ADMIN_ACCESS_CODE });
   assert.equal(studyRes.status, 200, studyRes.text);
   assert.equal(studyRes.json.ok, true);

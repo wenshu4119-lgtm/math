@@ -1,4 +1,4 @@
-import { matchesJuniorMathAnswer } from './frontend/services/junior-math-answer.js';
+import { gradeAnswerSmart } from './public/shared/grade-answer-smart.mjs';
 import { FULL_MANUAL_CATALOG } from './manual-catalog.mjs';
 
 export const LEARNER_CATEGORIES = Object.freeze({
@@ -184,18 +184,9 @@ export async function resolveGuestToken(db, token) {
   return row?.student_id || null;
 }
 
-function normalizeAnswer(answer) {
-  return String(answer ?? '').normalize('NFKC').replace(/\s+/g, '').toUpperCase();
-}
-
-function normalizeRecitation(answer) {
-  return normalizeAnswer(answer).replace(/[，。；、！？：,.!?;:'"“”‘’$\\]/g, '');
-}
-
-function normalizeGuestChoice(answer) {
-  return String(answer || '').normalize('NFKC').trim()
-    .match(/^(?:(?:参考)?答案\s*[:：]\s*)?([A-H](?:[、,，\s]*[A-H])*)(?![A-Z])/i)?.[1]
-    ?.toUpperCase().replace(/[^A-H]/g, '').split('').sort().join('') || '';
+function referenceChoice(value) {
+  return String(value || '').normalize('NFKC').trim()
+    .match(/^(?:(?:参考)?答案\s*[:：]\s*)?([A-H](?:[、,，\s]*[A-H])*)(?![A-Z])/i)?.[1] || '';
 }
 
 export function checkSceneRumination(gate, payload) {
@@ -206,17 +197,19 @@ export function checkSceneRumination(gate, payload) {
   const recitation = new Map(payload.recitationAnswers.map(item => [String(item?.id || ''), item]));
   return gate.wrongQuestions.every((question, index) => {
     const submission = wrong.get(String(question.qId || index));
-    const key = question.options?.length
-      ? String(question.answer || '').normalize('NFKC').trim().match(/^(?:答案\s*[:：]\s*)?([A-H](?:[、,，\s]*[A-H])*)(?![A-Z])/i)?.[1]
-      : '';
-    if (!key) return submission?.confirmed === true;
-    return normalizeRecitation(submission?.answer).split('').sort().join('')
-      === normalizeRecitation(key).split('').sort().join('');
+    const key = question.options?.length ? referenceChoice(question.answer) : '';
+    const answer = key || (/填空|判断|标点|默写/.test(question.questionType || '') ? question.answer : '');
+    if (!String(answer || '').trim()) return submission?.confirmed === true;
+    return gradeAnswerSmart(submission?.answer, answer, {
+      choice: Boolean(key), maxChoice: 'H', subject: question.subjectKey, questionType: question.questionType, prompt: question.stem
+    }).correct;
   }) && gate.recitationClozeItems.every((item, index) => {
     const submission = recitation.get(String(item.itemId || index));
     if (!item.clozeAnswers?.length) return submission?.confirmed === true;
     return Array.isArray(submission?.answers) && item.clozeAnswers.every((answer, answerIndex) =>
-      normalizeRecitation(answer?.answer ?? answer) === normalizeRecitation(submission.answers[answerIndex]));
+      gradeAnswerSmart(submission.answers[answerIndex], answer?.answer ?? answer, {
+        subject: item.subjectKey, questionType: 'cloze', prompt: item.clozeText || item.contentText
+      }).correct);
   });
 }
 
@@ -241,16 +234,18 @@ export async function saveGuestSceneProfile(db, { phone, stage, subjectKey, targ
   const timestamp = new Date().toISOString();
   const tested = quiz.questions.map(question => {
     const answer = responses.get(String(question.qId));
-    const expectedChoice = question.options?.length ? normalizeGuestChoice(question.answer) : '';
+    const expectedChoice = question.options?.length ? referenceChoice(question.answer) : '';
+    const grade = gradeAnswerSmart(answer, expectedChoice || question.answer, {
+      choice: Boolean(expectedChoice), maxChoice: 'H', subject: subjectKey, questionType: question.questionType || question.type,
+      juniorMath: question.manualNodeId?.startsWith('junior_math_pep_'),
+      prompt: question.stem || question.stemText, detailAnalysis: question.detailAnalysis ?? question.detail_analysis_json
+    });
     return {
       qId: question.qId,
       nodeId: question.manualNodeId,
       question: question.stem || question.stemText || '',
       answer,
-      correct: Boolean(answer.trim()) && (expectedChoice
-        ? normalizeGuestChoice(answer) === expectedChoice
-        : question.manualNodeId?.startsWith('junior_math_pep_')
-          ? matchesJuniorMathAnswer(answer, question.answer) : normalizeAnswer(answer) === normalizeAnswer(question.answer)),
+      correct: grade.correct,
       correctAnswer: question.answer
     };
   });

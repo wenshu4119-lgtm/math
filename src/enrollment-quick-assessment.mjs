@@ -1,7 +1,8 @@
 import { ENGLISH_WRITTEN_QUESTION_SQL } from './english-written-scope.mjs';
 import { QBANK_USABLE_SQL } from '../qbank-library.mjs';
 import { prepareAssessmentFunnelTouch } from './enrollment-funnel.mjs';
-import { ART_FOUNDATION_QUESTION_SQL, gradeQbankExactAnswer } from '../qbank-practice.mjs';
+import { ART_FOUNDATION_QUESTION_SQL, gradeQbankAnswer } from '../qbank-practice.mjs';
+import { SMART_PASS_HINT } from '../public/shared/grade-answer-smart.mjs';
 
 const QUESTION_COUNT = 5;
 const EXPIRES_AFTER = 30 * 60;
@@ -15,7 +16,7 @@ const BASIC = "'easy','basic','foundation','simple','基础','简单','容易','
 const MID = "'medium','moderate','intermediate','normal','standard','中等','中档','适中','中等题','中档题'";
 const DIFFICULTY = "lower(trim(coalesce(q.difficulty,'')))";
 const RANK = 'CASE WHEN ' + DIFFICULTY + ' IN (' + BASIC + ') THEN 0 ELSE 1 END';
-const COLUMNS = 'q.q_id, q.manual_node_id, n.title, q.question_type, q.stem_text, q.options_json, q.answer_text, CASE WHEN length(q.diagram_svg) <= 30000 THEN q.diagram_svg END AS diagram_svg, q.image_url, ' + RANK + ' AS difficulty_rank';
+const COLUMNS = 'q.q_id, q.manual_node_id, n.title, q.subject_key, q.question_type, q.stem_text, q.options_json, q.answer_text, CASE WHEN length(q.diagram_svg) <= 30000 THEN q.diagram_svg END AS diagram_svg, q.image_url, ' + RANK + ' AS difficulty_rank';
 const SOURCE = ' FROM question_bank q JOIN manual_nodes n ON n.node_id=q.manual_node_id AND n.stage=q.stage AND n.subject_key=q.subject_key' +
   ' WHERE q.stage=?1 AND q.subject_key=?2 AND ' + QBANK_USABLE_SQL + ' AND ' + ENGLISH_WRITTEN_QUESTION_SQL + ' AND ' + DIFFICULTY + ' IN (' + BASIC + ',' + MID + ')' +
   " AND (?3 <> 'art' OR (" + ART_FOUNDATION_QUESTION_SQL + '))' +
@@ -131,6 +132,8 @@ async function start(env, url, body, services) {
   const subjectKey = value(body.subjectKey);
   if (!subjectKey) failure(400, 'invalid_subject', '请选择学科。');
   const scope = scopeFor(services, body.track, subjectKey);
+  const id = crypto.randomUUID();
+  await services.authorizeStart?.(scope.subdomain, subjectKey, id);
   const key = await services.key(env);
   const { results } = await env.DB.prepare('WITH ranked AS (SELECT ' + COLUMNS +
     ', ROW_NUMBER() OVER (PARTITION BY ' + RANK + ',q.manual_node_id ORDER BY length(q.stem_text)>750, json_array_length(CASE WHEN json_valid(q.options_json) THEN q.options_json ELSE \'[]\' END)<2, random()) AS sample_rank' +
@@ -143,7 +146,7 @@ async function start(env, url, body, services) {
     mode: kind.mode, options: kind.options, ...(imageUrl ? { imageUrl } : {})
   }));
   const proof = await seal(key, 'questions', {
-    id: crypto.randomUUID(), host: url.hostname, track: scope.subdomain, subjectKey,
+    id, host: url.hostname, track: scope.subdomain, subjectKey,
     ids: questions.map(question => question.id), expires: nowSeconds() + EXPIRES_AFTER
   });
   return { ok: true, proof, questions };
@@ -159,17 +162,21 @@ function parseAnswers(input, ids) {
 
 function reportFor(scope, questions, answers) {
   const topics = new Map();
+  const feedback = [];
   let correctCount = 0;
   questions.forEach(({ row, kind }, index) => {
     const topic = topics.get(row.manual_node_id) || { title: row.title, observed: 0, correct: 0, unsure: false };
     if (answers[index].answer) {
       const given = answers[index].answer;
-      const correct = kind.expectedChoice ? kind.expectedChoice === given.toUpperCase()
-        : gradeQbankExactAnswer({ ...row, options: kind.options }, given);
+      const grade = gradeQbankAnswer({ ...row, options: kind.options,
+        answer_text: kind.expectedChoice ?? row.answer_text }, given);
       topic.observed += 1;
-      topic.correct += Number(correct);
+      topic.correct += Number(grade.correct);
       topic.unsure ||= answers[index].unsure;
-      correctCount += Number(correct);
+      correctCount += Number(grade.correct);
+      if (!grade.correct || grade.feedback === SMART_PASS_HINT) {
+        feedback.push({ number: index + 1, correct: grade.correct, message: grade.feedback });
+      }
     }
     topics.set(row.manual_node_id, topic);
   });
@@ -181,7 +188,8 @@ function reportFor(scope, questions, answers) {
   }
   const counts = Object.fromEntries(COLORS.map(color => [color, groups[color].length]));
   return { subjectLabel: scope.subjects[0].label, track: scope.subdomain, correctCount, questionCount: QUESTION_COUNT,
-    groups, counts, estimatedLessons: Math.ceil(counts.red / 2 + counts.yellow / 3) };
+    groups, counts, estimatedLessons: Math.ceil(counts.red / 2 + counts.yellow / 3),
+    ...(feedback.length ? { feedback } : {}) };
 }
 
 async function submit(env, url, body, services, request) {
@@ -199,6 +207,7 @@ async function submit(env, url, body, services, request) {
     const byId = new Map(results.map(row => [row.q_id, eligibleQuestion(row, scope, services.sanitizeSvg)]));
     const ordered = attempt.ids.map(id => byId.get(id));
     if (ordered.some(item => !item)) failure(409, 'quick_questions_changed', '题库已更新，请重新开始摸底。');
+    await services.authorizeReport?.(attempt.track, attempt.subjectKey, attempt.id);
     const report = reportFor(scope, ordered, answers);
     const save = env.DB.prepare('INSERT INTO enrollment_quick_assessments (assessment_id, track, subject_key, origin_host, answer_hash, report_json) VALUES (?,?,?,?,?,?) ON CONFLICT(assessment_id) DO NOTHING')
       .bind(attempt.id, attempt.track, attempt.subjectKey, url.hostname, answerHash, JSON.stringify(report));
@@ -206,6 +215,8 @@ async function submit(env, url, body, services, request) {
     if (attribution) await env.DB.batch([save, attribution]);
     else await save.run();
     saved = await find();
+  } else {
+    await services.authorizeReport?.(attempt.track, attempt.subjectKey, attempt.id);
   }
   if (saved?.answer_hash !== answerHash) failure(409, 'quick_already_submitted', '本轮作答已提交，可重新开始下一轮摸底。');
   const submittedAt = Date.parse(saved.submitted_at.replace(' ', 'T') + 'Z');

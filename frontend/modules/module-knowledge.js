@@ -3,6 +3,7 @@
 
   const api = () => window.MingshiV2Api;
   const app = () => window.MingshiV2App;
+  const trialAccess = () => window.MrxuTrialAccess;
   const nodeActions = () => window.MingshiV2Components?.NodeActions;
   const deepTutor = () => window.MingshiV2Modules?.ModuleDeepTutor;
   const escape = value => api().escapeHtml(value);
@@ -23,6 +24,11 @@
   function request(path, params = {}, options) {
     const query = new URLSearchParams(Object.entries(params).filter(([, value]) => value !== '' && value != null));
     return api().requestJson(`/api/v1/knowledge/${path}${query.size ? `?${query}` : ''}`, options);
+  }
+
+  function artTrialStage() {
+    return filters.stage === 'senior' && (window.CommandPalette?.readState().band === 'art' || location.hostname === 'art.mrxu.uk' ||
+      new URLSearchParams(location.search).get('trialStage') === 'art') ? 'art' : '';
   }
 
   function active(view) {
@@ -206,7 +212,7 @@
 
   function renderExport(view) {
     const { subject, book, chapter, section } = scope(view);
-    if (view.lesson?.section.id === filters.sectionId || textbookOverview(view)?.section) {
+    if (!(api().hasPremiumAccess?.() || api().getArtLearningScope?.()?.internal) || view.lesson?.section.id === filters.sectionId || textbookOverview(view)?.section) {
       view.exportHost.innerHTML = '';
       return;
     }
@@ -274,11 +280,11 @@
     if (!lights?.allowsNodeAction(node, stage)) return;
     if (action === 'handout') return void exportManual(trigger, { stage: card.stage, subject: card.subjectKey,
       bookId: card.bookId, chapterId: card.chapterId });
-    if (!api().hasPremiumAccess(session)) return app().openMembership({ feature: '解锁考点练习与讲义' });
     if (action === 'practice') {
       return window.MingshiV2Modules.ModuleQbank?.openScope({ stage, subjectKey: card.subjectKey,
         ...(card.nodeId ? { nodeId: card.nodeId } : { chapterId: card.chapterId }), motherOnly: true });
     }
+    if (!api().hasPremiumAccess(session)) return;
     if (card.nodeId && current) lights.runNodeAction(action, { node, state: { ...current, stage } });
   }
 
@@ -417,7 +423,8 @@
       offset: append ? view.cards.length : 0, limit: filters.mode === 'handbook' ? 100 : 24 };
     const loadLesson = Boolean(!append && params.sectionId && readingMode() &&
       (!view.catalog || textbookOverview(view)?.section || scope(view).section?.lessonGuideAvailable));
-    const key = JSON.stringify([loadLesson, params]);
+    const trialStage = artTrialStage();
+    const key = JSON.stringify([loadLesson, params, trialStage]);
     const cached = view.cache.get(key);
     view.lesson = null;
     view.error = '';
@@ -433,7 +440,7 @@
       let data = cached;
       if (!data && loadLesson) {
         const { stage, subject, bookId, chapterId, sectionId } = params;
-        try { data = await request('section', { stage, subject, bookId, chapterId, sectionId }); }
+        try { data = await request('section', { stage, subject, bookId, chapterId, sectionId, trialStage }, { upgradeOnLocked: false }); }
         catch (error) { if (error.status !== 404) throw error; }
       }
       data ||= await request('list', params);
@@ -449,6 +456,7 @@
       }
     } catch (err) {
       if (!active(view) || next !== view.listSequence) return;
+      trialAccess()?.openForError(err, { trackBand: trialStage || params.stage });
       view.error = err.message || '知识卡暂时无法读取。';
     } finally {
       if (active(view) && next === view.listSequence) {
@@ -855,7 +863,7 @@
     const questions = data.practiceAllowed ? (data.relatedQuestions || []) : [];
     const modelQuestionIds = new Set((models || []).flatMap(model => (model.questions || []).map(row => row.questionId)));
     const extraQuestions = questions.filter(row => !modelQuestionIds.has(row.questionId));
-    const actions = `<nav class="kb-lesson-actionbar kb-lesson-controls${models ? ' kb-lesson-actionbar-top' : ''}" aria-label="本节导出与练习">
+    const actions = data.trial ? '' : `<nav class="kb-lesson-actionbar kb-lesson-controls${models ? ' kb-lesson-actionbar-top' : ''}" aria-label="本节导出与练习">
       ${button(models ? '导出本节讲义 (.docx)' : '导出本节 Word (.docx)', 'export-lesson')}
       ${button(models ? '导出整章讲义 (.docx)' : '导出本章 Word (.docx)', 'export-lesson-chapter')}
       ${practiceButtons(questions)}</nav>`;
@@ -865,6 +873,7 @@
     view.results.innerHTML = `<article class="kb-lesson" data-kb-lesson${models ? ' data-kb-model-lesson' : ''}${fullLesson ? ' data-kb-full-lesson' : ''}${formulaMode ? ' data-kb-formula-lesson' : ''} aria-labelledby="kbLessonTitle">
       <header class="kb-lesson-heading"><p class="kb-breadcrumb">${reference}</p><h3 id="kbLessonTitle">${escape(section.title)}</h3>
         <div class="kb-lesson-controls">${button('返回本章', 'lesson-back')}</div></header>
+      ${trialAccess()?.badge(data.trial) || ''}
       ${topics.length ? `${models ? actions : ''}${lesson.overview ? `<p class="kb-lesson-overview kb-body-text">${escape(lesson.overview)}</p>` : ''}
         ${section.textbookRef ? `<p class="kb-guide-source"><strong>教材定位</strong> ${escape(section.textbookRef)}</p>` : ''}
         <div class="kb-study-guide" data-kb-study-guide${models ? ' data-kb-model-guide' : ''}>
@@ -879,10 +888,10 @@
                 <h4 class="kb-lesson-topic-title">${escape(topic.title)}</h4>${parts[index][key]}</div>`).join('')}</section>`).join('')}
         </div>
         ${extraQuestions.length ? `<section class="kb-lesson-practice" aria-label="本节关联题目">${practiceList(extraQuestions)}</section>` : ''}
-        ${models ? '' : actions}` : `<p class="kb-muted">${app().getSession() ? '当前账号可浏览教材目录。' : '登录后查看本节完整讲解。'}</p>
+        ${models ? '' : actions}` : `<p class="kb-muted">本节完整讲解暂时无法读取。</p>
         ${app().getSession() ? '' : button('登录查看本节讲解', 'lesson-login', { primary: true })}`}</article>`;
     if (!topics.length) return;
-    if (models) pinLessonActions(view, view.results.querySelector('[data-kb-lesson]'));
+    if (models && !data.trial) pinLessonActions(view, view.results.querySelector('[data-kb-lesson]'));
     const guide = view.results.querySelector('[data-kb-study-guide]');
     for (const block of guide.querySelectorAll('#kb-lesson-methods [data-kb-lesson-topic]')) {
       const topic = topics[Number(block.dataset.kbLessonTopic)];
@@ -966,12 +975,12 @@
     const curatedPractice = data.practice?.match === 'curated';
     const chapterPractice = data.practice?.match === 'chapter';
     const canPractice = Boolean(data.practiceAllowed && (linkedQuestionIds.length || motherQuestionId));
-    const reference = /^https:\/\//iu.test(card.sourceUrl || '')
+    const reference = !data.trial && /^https:\/\//iu.test(card.sourceUrl || '')
       ? `<a href="${escape(card.sourceUrl)}" target="_blank" rel="noopener noreferrer">${escape(card.textbookRef)}</a>` : escape(card.textbookRef);
     dialog.classList.toggle('kb-drawer-study-guide', showGuide);
     dialog.querySelector('.kb-drawer-heading').innerHTML = detailHeader(card, showGuide);
     const body = dialog.querySelector('.kb-drawer-body');
-    body.innerHTML = `${showGuide ? studyGuideMarkup(card, reference) : `<section><h3>大白话秒懂</h3><p class="kb-body-text">${escape(card.plainDefinition)}</p></section>
+    body.innerHTML = `${trialAccess()?.badge(data.trial) || ''}${showGuide ? studyGuideMarkup(card, reference) : `<section><h3>大白话秒懂</h3><p class="kb-body-text">${escape(card.plainDefinition)}</p></section>
       ${reference ? `<section><h3>教材定位</h3><p>${reference}</p></section>` : ''}`}
       ${deep ? `
         ${showGuide ? '' : `${card.formulaOrTemplate ? `<section><h3>${card.category === '答题模板' ? '答题步骤与采分点' : '公式推导与二级结论'}</h3><p class="kb-body-text">${escape(card.formulaOrTemplate)}</p></section>` : ''}
@@ -981,8 +990,10 @@
           ${chapterPractice && !independentCard ? '<p>本考点暂无母题，已定位到同章的关联母题。</p>' : ''}<ol class="kb-practice-list">${questions.slice(0, 4).map(row => `<li>${escape(row.stemPreview)}</li>`).join('')}</ol></section>` : ''}
         ${canSaveState ? `<section><form class="kb-note"><label for="kbPersonalNote">我的笔记</label><textarea id="kbPersonalNote" name="note" maxlength="3000" rows="3" placeholder="记下解题思路或易错提醒">${escape(card.state?.note || '')}</textarea>
           <button type="submit" class="kb-button">保存笔记</button><span role="status" data-kb-note-status></span></form></section>` : ''}`
-      : `<section class="kb-lock"><p>${app().getSession() ? '当前账号可浏览课程骨架。' : '登录后可查看完整模板、图解和易错点，并同步学习标记与笔记。'}</p>
-          ${app().getSession() ? '' : button('登录查看完整知识卡', 'login', { primary: true })}</section>`}`;
+      : `<section class="kb-lock"><p>完整知识卡暂时无法读取。</p>
+        ${app().getSession() ? '' : button('登录查看完整知识卡', 'login', { primary: true })}</section>`}
+      ${data.trial && card.plainDefinition ? `<details class="kb-self-test"><summary>自测 · 试着说出「${escape(card.title)}」的要点</summary>
+        <p class="kb-body-text">${escape(card.plainDefinition)}</p>${card.formulaOrTemplate ? `<p class="kb-body-text">${escape(card.formulaOrTemplate)}</p>` : ''}</details>` : ''}`;
     if (showGuide) bindStudyGuide(body, card);
     else if (deep && card.svgDiagram) {
       const diagram = body.querySelector('.kb-diagram');
@@ -1000,7 +1011,7 @@
         ${askButton(card)}
         ${canSaveState ? button(card.state?.mastered ? '已掌握' : '⭐ 标记已掌握', 'mastered', { pressed: Boolean(card.state?.mastered) }) : ''}
         ${canSaveState ? button(card.state?.review ? '已加入重点复习' : '加入重点复习', 'review', { pressed: Boolean(card.state?.review) }) : ''}
-        ${deep ? button(canExportGuide ? '📄 导出本卡 Word (.docx)' : '📄 导出本章讲义 (.docx)', 'export') : ''}`;
+        ${deep && !data.trial ? button(canExportGuide ? '📄 导出本卡 Word (.docx)' : '📄 导出本章讲义 (.docx)', 'export') : ''}`;
       if (!canPractice && deep && !independentCard) {
         controls.insertAdjacentHTML('beforeend', `<p>${data.practiceAllowed ? '本考点暂无可直接练习的关联母题。' : '当前账号可查看知识卡与讲义。'}</p>`);
       }
@@ -1110,7 +1121,7 @@
     if (window.WYJMotion) window.WYJMotion.openDrawer(dialog, opener);
     else dialog.showModal();
     try {
-      const data = await request('detail', { kbId });
+      const data = await request('detail', { kbId, trialStage: linked?.band === 'art' ? 'art' : artTrialStage() }, { upgradeOnLocked: false });
       if (active(view) && dialog.open) {
         const target = linkTarget(data.card);
         renderDetail(view, dialog, data);
@@ -1122,6 +1133,7 @@
       }
     } catch (err) {
       if (!active(view) || !dialog.open) return;
+      trialAccess()?.openForError(err, { trackBand: linked?.band || artTrialStage() || filters.stage });
       const body = dialog.querySelector('.kb-drawer-body');
       body.innerHTML = `<p role="alert">${escape(err.message || '知识卡暂时无法读取。')}</p>${button('重新加载', 'reload')}`;
       body.querySelector('button').onclick = () => openDetail(view, kbId, opener);

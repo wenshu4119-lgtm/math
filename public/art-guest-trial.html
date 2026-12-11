@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#FAF9F6">
+  <meta name="description" content="艺考生文化课三天免登录体验，先学知识卡和基础题详解，再闭卷检测、复盘错题。">
+  <meta property="og:title" content="艺考生文化课消灯过关">
+  <title>艺考生文化课消灯过关</title>
+  <link rel="icon" href="/favicon.svg?v=sha256-bda22e94b8e5e7049c74">
+  <link rel="stylesheet" href="/public/styles/art-guest-trial.css?v=sha256-176d850f05b36d6b5525">
+  <link rel="stylesheet" href="/public/styles/site-contact.css?v=sha256-2a86ba53d080091735b3">
+  <script src="/frontend/components/site-icons.js?v=sha256-12c28e7f669d713cfd40" defer></script>
+  <script src="/public/js/art-guest-trial.js?v=sha256-563e160e4adb8dbfee14" defer></script>
+  <script src="/public/js/site-contact.js?v=sha256-cca3289d1ce1c17d847b" defer></script>
+</head>
+<body>
+  <header class="page-header page-width">
+    <div class="headline">
+      <span class="lamp-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+      <h1>艺考生文化课消灯过关</h1>
+    </div>
+    <div class="header-controls">
+      <button type="button" class="pill subject-pill" id="choose-subjects" aria-haspopup="dialog" disabled>
+        <span data-icon="filter" aria-hidden="true"></span><span id="selected-subjects">历史 / 地理 / 政治</span><span data-icon="chevron-down" aria-hidden="true"></span>
+      </button>
+      <span class="pill clock-pill" id="trial-status"><span data-clock-mark aria-hidden="true"></span><span id="trial-countdown">免登录体验 · 剩余 3 天</span></span>
+      <a class="pill workspace-pill" href="/admissions#trial"><span data-icon="book-open" aria-hidden="true"></span><span>单项免费体验</span></a>
+      <a class="pill workspace-pill" id="student-workspace" href="https://mrxu.uk/student" hidden><span data-clock-mark aria-hidden="true"></span><span>已登录 · 学生工作台</span><span data-icon="arrow-right" aria-hidden="true"></span></a>
+    </div>
+  </header>
+
+  <main class="page-width">
+    <section class="principles surface" aria-label="考点消灯理念">
+      <article>
+        <span class="principle-icon sage" data-icon="target" aria-hidden="true"></span>
+        <div>
+          <h2>只攻 2,006 个必考得分点</h2>
+          <p>砍掉偏题怪题，每天用四色灯记录提分进度。</p>
+          <ol class="lamp-sequence" aria-label="灰灯未开始，红灯待消灯，黄灯待巩固，绿灯已过关">
+            <li class="gray"><i></i>未开始</li><li class="red"><i></i>待消灯</li><li class="amber"><i></i>待巩固</li><li class="sage"><i></i>已过关</li>
+          </ol>
+        </div>
+      </article>
+      <article>
+        <span class="principle-icon amber" data-icon="book-open" aria-hidden="true"></span>
+        <div>
+          <h2>先学再测，零基础也能看懂</h2>
+          <p>背诵先读卡片语境，做题先学一句话破题、公式模型和分步详解，再闭卷过关。</p>
+        </div>
+      </article>
+      <article>
+        <span class="principle-icon red" data-icon="rotate-ccw" aria-hidden="true"></span>
+        <div>
+          <h2>当天错题当天消灯</h2>
+          <p>未过关自动归入红灯错题本，重学重测，直到亮起绿灯。</p>
+        </div>
+      </article>
+    </section>
+
+    <section class="console" aria-labelledby="console-title">
+      <div class="console-heading">
+        <h2 id="console-title">今日学习</h2>
+        <p id="dashboard-status" role="status" hidden></p>
+        <button type="button" id="retry-connection" class="text-button" hidden>重新连接</button>
+      </div>
+      <dl class="lamp-stats" aria-label="考点灯态">
+        <div class="stat surface sage"><dt><i></i>已过关</dt><dd data-stat="green">0</dd></div>
+        <div class="stat surface amber"><dt><i></i>待巩固</dt><dd data-stat="yellow">0</dd></div>
+        <div class="stat surface red"><dt><i></i>待消灯</dt><dd data-stat="red">0</dd></div>
+        <div class="stat surface gray"><dt><i></i>未开始</dt><dd data-stat="gray">1861</dd></div>
+      </dl>
+      <div class="tasks">
+        <article class="task surface sage">
+          <div class="task-heading">
+            <span class="task-icon" data-icon="book-open" aria-hidden="true"></span>
+            <h3>背诵过关</h3>
+            <span class="task-count" data-count="recitation">0/6</span>
+          </div>
+          <div class="task-actions">
+            <button type="button" class="button soft" data-action="study" data-kind="recitation" disabled><span data-icon="book-open" aria-hidden="true"></span>先学卡片</button>
+            <button type="button" class="button primary" data-action="start" data-kind="recitation" disabled><span data-icon="play" aria-hidden="true"></span>闭卷检测</button>
+          </div>
+        </article>
+        <article class="task surface amber">
+          <div class="task-heading">
+            <span class="task-icon" data-icon="clipboard-list" aria-hidden="true"></span>
+            <h3>基础训练</h3>
+            <span class="task-count" data-count="foundation">0/9</span>
+          </div>
+          <div class="task-actions">
+            <button type="button" class="button soft" data-action="study" data-kind="foundation" disabled><span data-icon="book-open" aria-hidden="true"></span>先学详解</button>
+            <button type="button" class="button primary" data-action="start" data-kind="foundation" disabled><span data-icon="play" aria-hidden="true"></span>闭卷过关</button>
+          </div>
+          <div class="task-links">
+            <button type="button" class="text-button" data-action="start" data-kind="weekly" disabled><span data-icon="trophy" aria-hidden="true"></span>周考</button>
+          </div>
+        </article>
+        <article class="task surface red">
+          <div class="task-heading">
+            <span class="task-icon" data-icon="rotate-ccw" aria-hidden="true"></span>
+            <h3>错题复盘</h3>
+            <span class="task-count" data-count="wrong" hidden></span>
+          </div>
+          <div class="task-actions single">
+            <button type="button" class="button soft" data-action="review" data-kind="review" disabled><span data-icon="refresh-cw" aria-hidden="true"></span>错题复盘<span data-icon="chevron-right" aria-hidden="true"></span></button>
+          </div>
+          <div class="task-links">
+            <button type="button" class="text-button" data-action="review" data-kind="wrong-cards" disabled><span data-icon="book-open" aria-hidden="true"></span>错卡</button>
+            <button type="button" class="text-button" data-action="start" data-kind="mock" disabled><span data-icon="shield-check" aria-hidden="true"></span>摸底</button>
+          </div>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <footer class="contact-bar" id="page-contact" aria-labelledby="page-contact-title">
+    <div class="contact-line page-width">
+      <h2 id="page-contact-title">武汉百步亭</h2>
+      <a class="button contact-phone" href="tel:18986280310" data-contact-phone><span data-icon="phone" aria-hidden="true"></span><span>许老师，18986280310（微信同号）</span></a>
+    </div>
+    <div class="contact-toast" data-contact-toast role="status"></div>
+  </footer>
+  <output class="toast" id="page-toast" role="status" hidden></output>
+
+  <dialog id="trial-dialog" aria-labelledby="dialog-title">
+    <header class="dialog-header">
+      <h2 id="dialog-title" tabindex="-1"></h2>
+      <button type="button" class="close-button" id="dialog-close" aria-label="关闭"><span data-icon="x" aria-hidden="true"></span></button>
+    </header>
+    <div id="dialog-body" class="dialog-body"></div>
+    <p id="dialog-error" class="dialog-error" role="alert" hidden></p>
+    <footer class="dialog-actions" id="dialog-actions" hidden></footer>
+    <footer class="dialog-contact" id="dialog-contact" aria-label="联系许老师" hidden>
+      <div class="contact-pill">
+        <button type="button" data-copy-phone><span data-icon="copy" aria-hidden="true"></span>许老师 · 18986280310（微信同号）</button>
+        <a class="dial" href="tel:18986280310" aria-label="拨打许老师电话"><span data-icon="phone" aria-hidden="true"></span></a>
+      </div>
+    </footer>
+    <output class="toast" id="dialog-toast" role="status" hidden></output>
+  </dialog>
+</body>
+</html>

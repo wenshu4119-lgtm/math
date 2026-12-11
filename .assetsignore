@@ -38,6 +38,8 @@ package-lock.json
 *.pptx
 *.sql
 *.mjs
+!public/shared/grade-answer-smart.mjs
+!public/shared/smart-grade-science.mjs
 platform-ui/
 research/
 scratch/

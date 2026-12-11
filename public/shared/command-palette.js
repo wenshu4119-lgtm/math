@@ -169,8 +169,8 @@
     const params = new URLSearchParams({ qId: row.id, analysis: '1' });
     if (stage) params.set('stage', stage);
     if (row.subject) params.set('subjectKey', row.subject);
-    const result = await window.MingshiV2Api.requestJson(`/api/qbank/question?${params}`);
-    return result.previewOnly ? null : result.question;
+    const result = await window.MingshiV2Api.requestJson(`/api/qbank/question?${params}`, { upgradeOnLocked: false });
+    return !result.question || result.previewOnly ? null : { ...result.question, trial: result.trial };
   }
 
   function renderDetail(host, row, dialog) {
@@ -202,12 +202,13 @@
       link.href = urlWith(targetState(row), new URL('/knowledge', origin)).href;
       host.append(link);
       const kb = window.MingshiV2Modules?.ModuleKnowledge;
-      if (kb?.renderSharedCard && ['student', 'teacher', 'admin'].includes(app?.getSession?.()?.role)) {
+      if (kb?.renderSharedCard && window.MingshiV2Api.hasPremiumAccess() && ['student', 'teacher', 'admin'].includes(app?.getSession?.()?.role)) {
         const enrichment = element('div');
         host.insertBefore(enrichment, link);
         const params = new URLSearchParams({ kbId: row.id });
-        void window.MingshiV2Api.requestJson(`/api/v1/knowledge/detail?${params}`).then(data => {
-          if (dialog.open && data.deepAccess) kb.renderSharedCard(enrichment, data.card);
+        if (row.band === 'art') params.set('trialStage', 'art');
+        void window.MingshiV2Api.requestJson(`/api/v1/knowledge/detail?${params}`, { upgradeOnLocked: false }).then(data => {
+          if (dialog.open && data.deepAccess && !data.trial) kb.renderSharedCard(enrichment, data.card);
         }).catch(() => {});
       }
     } else {
@@ -221,17 +222,23 @@
       const potentiallyPremium = hasQuestionAccess();
       const analysis = element('div');
       actions.append(button('查看 4+2 解析', async event => {
-        if (!potentiallyPremium || !qp?.renderSharedAnalysis) return accessPage('查看题目解析');
+        if (!qp?.renderSharedAnalysis) {
+          const origin = document.documentElement.dataset.enrollmentTrack ? 'https://mrxu.uk' : location.origin;
+          location.assign(urlWith(targetState(row), new URL('/qbank', origin)).href);
+          return;
+        }
         const trigger = event.currentTarget;
         if (analysis.childElementCount) { analysis.hidden = !analysis.hidden; return; }
         trigger.disabled = true;
+        analysis.textContent = '正在读取解析…';
         try {
           const detail = row.authorized || await authorizedQuestion(row);
-          if (!detail) return accessPage('查看题目解析');
+          if (!detail) throw new Error('解析暂时无法读取。');
           if (dialog.open) qp.renderSharedAnalysis(analysis, detail);
         } catch (error) {
-          if ([401, 403].includes(error.status)) accessPage('查看题目解析');
-          else analysis.textContent = error.message || '解析暂时无法读取。';
+          if (!dialog.open) return;
+          window.MrxuTrialAccess?.openForError(error, { trackBand: row.band });
+          analysis.textContent = error.message || '解析暂时无法读取。';
         } finally { trigger.disabled = false; }
       }));
       const download = button('下载练习卷', () => {

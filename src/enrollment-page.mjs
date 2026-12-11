@@ -1,7 +1,12 @@
 const SITE = 'mrxu.uk';
 const ART_ASSETS = new Set(['/public/shared/assets/wechat-contact-qr.png', '/favicon.svg',
   '/public/styles/art-referral.css', '/public/js/art-referral.js', '/frontend/components/site-icons.js',
-  '/public/styles/site-contact.css', '/public/js/site-contact.js']);
+  '/public/styles/site-contact.css', '/public/js/site-contact.js', '/public/shared/trial-access.js',
+  '/public/shared/trial-access.css', '/public/js/art-trial-library.js',
+  '/public/styles/art-guest-trial.css', '/public/js/art-guest-trial.js', '/public/shared/grade-answer-smart.mjs',
+  '/public/shared/smart-grade-science.mjs', '/frontend/services/junior-math-answer.js']);
+const ART_TRIAL_ROUTES = new Set(['/api/v1/art-100d/trial', '/api/v1/art-120d/trial-guide',
+  '/api/v1/art-sprint/mother-bank', '/api/v1/art-sprint/question-study']);
 const TRACKS = Object.freeze({
   junior: {
     label: '中考招生端',
@@ -34,11 +39,16 @@ export async function serveArtEnrollment(request, env, url = new URL(request.url
   if (url.hostname !== `art.${SITE}`) return null;
   const read = request.method === 'GET' || request.method === 'HEAD';
   if (read && ART_ASSETS.has(url.pathname)) return env.ASSETS.fetch(request);
+  if (request.method === 'POST' && url.pathname === '/api/auth/login') return null;
+  if (read && (ART_TRIAL_ROUTES.has(url.pathname) ||
+      /^\/api\/v1\/art-(?:100d\/trial|120d\/trial-guide)\/images\/[a-f0-9]{64}\.webp$/.test(url.pathname))) return null;
   const authMode = ['login', 'register'].includes(url.searchParams.get('mode'));
-  if (!read || authMode || !['/', '/index.html'].includes(url.pathname)) {
+  if (!read || authMode || !['/', '/index.html', '/admissions', '/admissions/'].includes(url.pathname)) {
     const destination = new URL(`https://${SITE}/`);
     destination.pathname = url.pathname;
     destination.search = url.search;
+    if (url.pathname === '/qbank' && !destination.searchParams.has('stage')) destination.searchParams.set('stage', 'art_culture');
+    if (url.pathname === '/knowledge' && !destination.searchParams.has('trialStage')) destination.searchParams.set('trialStage', 'art');
     return new Response(null, { status: 302, headers: { Location: destination.href, 'Cache-Control': 'no-store' } });
   }
   const asset = await env.ASSETS.fetch(new Request(new URL('/public/art-admissions', url), { method: request.method }));

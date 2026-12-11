@@ -515,7 +515,7 @@
         <p data-study-bind-feedback role="alert">${esc(ui.bindError)}</p>
         <button type="submit" class="report-submit">${reportIcon('arrow-right')}${ui.account ? '绑定孩子' : '查看报告'}</button>
         ${ui.bindOpen && ui.data ? '<button type="button" class="report-plain" data-study-action="cancel-binding">取消</button>' :
-          ui.account ? '' : '<a class="report-plain" href="/login">账号登录</a>'}
+          ui.account ? '' : '<a class="report-plain" href="/login">账号登录</a><a class="report-plain" href="/register?role=parent">创建家长账号</a>'}
       </form>
     </section>`;
   }

@@ -451,8 +451,13 @@ export async function getQbankQuestion(db, input, options = {}) {
     FROM question_bank q ${join} WHERE ${where.join(' AND ')} AND q.q_id = ?
   `).bind(...values, qId).first();
   if (!row) failure(404, 'question_not_found', '题目不在当前范围，或该题需要登录后查看。');
+  if (!options.userId && options.authorizeAnalysis) {
+    await options.authorizeAnalysis({ stage, subjectKey: row.subject_key, itemId: row.q_id });
+  }
   const question = presentation(row, stage);
-  if (!options.userId) return { ok: true, question: previewQuestion(question), previewOnly: true };
+  if (!options.userId && !options.authorizeAnalysis) {
+    return { ok: true, question: previewQuestion(question), previewOnly: true };
+  }
   const processFigure = (await loadArtFoundationProcessFigures(db, [qId])).get(qId);
   if (processFigure) question.processFigure = processFigure;
   return { ok: true, question };

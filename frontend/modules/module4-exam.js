@@ -470,7 +470,23 @@
     });
   }
 
+  function renderTrialEntry(rootEl, state) {
+    const api = window.MingshiV2Api;
+    const account = window.MingshiV2App?.getSession?.();
+    if (api?.hasPremiumAccess(account) || api?.getArtLearningScope?.(account)?.internal) return false;
+    const track = state.stage === 'art_culture' ? 'art' : state.stage === 'junior' ? 'junior' : 'senior';
+    const query = new URLSearchParams({ track, subject: state.selectedSubject || 'math' });
+    const photoHref = `/exam-photo-diagnosis?${query}#diagnosis`;
+    query.set('assessment', 'targeted');
+    rootEl.innerHTML = `<section class="v2-card"><h2>靶向消灯诊断</h2>
+      <p>选择学科做一次摸底，或上传本学科的一份试卷查看完整诊断。</p>
+      <div class="scene-actions"><a class="v2-btn v2-btn-primary" href="/exam-photo-diagnosis?${esc(query.toString())}">开始靶向检测</a>
+      <a class="v2-btn" href="${esc(photoHref)}">拍卷诊断</a></div></section>`;
+    return true;
+  }
+
   function render(rootEl, state, { view, subjectKey, paper } = {}) {
+    if (renderTrialEntry(rootEl, state)) return;
     destroyPads();
     const store = window.MingshiV2Store;
     if (view) state = { ...state, examSubTab: view };
@@ -915,13 +931,18 @@
       });
     });
 
-    rootEl.querySelector('#m4SubmitHwExamBtn')?.addEventListener('click', () => {
-      if (!localUi.activePaper) return;
-      const results = localUi.activePaper.questions.map(q => {
+    rootEl.querySelector('#m4SubmitHwExamBtn')?.addEventListener('click', async () => {
+      const paper = localUi.activePaper;
+      if (!paper) return;
+      let gradeAnswerSmart;
+      try { ({ gradeAnswerSmart } = await import('/public/shared/grade-answer-smart.mjs')); }
+      catch { return window.MingshiV2App?.toast?.('判分暂时无法加载，请重试。', 'warn'); }
+      if (localUi.activePaper !== paper || !rootEl.isConnected) return;
+      const results = paper.questions.map(q => {
         const ans = localUi.examAnswers[q.qId] || {};
         const hasOpts = Array.isArray(q.options) && q.options.length > 0;
         const isCorrect = hasOpts
-          ? Boolean(ans.picked) && ans.picked.toUpperCase() === String(q.answer || '').trim().slice(0, 1).toUpperCase()
+          ? gradeAnswerSmart(ans.picked, q.answer, { choice: true }).correct
           : ans.selfMark === 'right';
         return { ...q, isCorrect };
       });
@@ -1058,5 +1079,5 @@
   }
 
   window.MingshiV2Modules = window.MingshiV2Modules || {};
-  window.MingshiV2Modules.Module4Exam = { render };
+  window.MingshiV2Modules.Module4Exam = { render, renderTrialEntry };
 })();

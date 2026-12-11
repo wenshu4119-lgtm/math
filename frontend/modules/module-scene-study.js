@@ -140,7 +140,7 @@
 
   function clozeFields(item) {
     const fields = (item.clozeAnswers || []).map(record => typeof record === 'string'
-      ? { answer: record } : record).filter(record => textAnswer(record.answer));
+      ? { answer: record } : record).filter(record => String(record.answer ?? '').trim());
     if (fields.length) return { prompt: item.clozeText, fields };
     const original = String(item.contentText || '');
     const segment = original.match(/[\p{L}\p{N}][^\n；。;!?！？]{1,23}/u)?.[0]?.trim();
@@ -187,7 +187,7 @@
         let working = false;
         function showResult(passed, message = '') {
           card.classList.toggle('is-passed', passed);
-          writeStatus(status, passed ? '已过关 · 绿灯' : `未过关，已加入待复习队列。${message || ''}`);
+          writeStatus(status, passed ? ['已过关 · 绿灯', message].filter(Boolean).join(' · ') : `未过关，已加入待复习队列。${message || ''}`);
           form.querySelectorAll('input,button').forEach(input => { input.disabled = true; });
           const handwriting = target.querySelector('[data-study-verify]');
           handwriting.setAttribute('data-study-complete', '');
@@ -203,17 +203,17 @@
         form.addEventListener('submit', async event => {
           event.preventDefault();
           if (working) return;
-          const answer = new FormData(form);
+          const data = new FormData(form);
+          const answers = fields.map((_, index) => String(data.get(`cloze-${index}`) ?? ''));
           working = true;
           try {
+            const { gradeSmartFields } = await import('/public/shared/grade-answer-smart.mjs');
+            const grade = gradeSmartFields(answers, fields, { subject: item.subjectKey, questionType: '填空', prompt: clozeFields(item).prompt });
+            if (!grade.correct) return writeStatus(status, grade.feedback);
             const record = await log();
-            if (!expected.every((entry, i) => textAnswer(entry) === textAnswer(answer.get(`cloze-${i}`)))) {
-              return writeStatus(status, '有空格尚未答对，已保留为待核验。');
-            }
-            if (record.item.verify_status !== 'passed') {
-              await post(`${art}/recitation/verify-item`, { logId: record.item.log_id, status: 'passed' });
-            }
-            showResult(true);
+            if (record.item.verify_status === 'passed') return showResult(true, grade.feedback);
+            const saved = await post(`${art}/recitation/offline/grade`, { logId: record.item.log_id, answers });
+            showResult(true, saved.feedback || grade.feedback);
           } catch (error) { writeStatus(status, error.message || '核验记录保存失败。'); }
           finally { working = false; }
         });

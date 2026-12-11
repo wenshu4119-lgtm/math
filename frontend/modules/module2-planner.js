@@ -375,13 +375,18 @@
       render(document.getElementById('v2ModuleRoot'), store.getState());
     });
 
-    containerEl.querySelector('#m2SubmitQuizBtn')?.addEventListener('click', () => {
-      const results = localUi.quizQuestions.map(q => {
+    containerEl.querySelector('#m2SubmitQuizBtn')?.addEventListener('click', async () => {
+      const questions = localUi.quizQuestions;
+      let gradeAnswerSmart;
+      try { ({ gradeAnswerSmart } = await import('/public/shared/grade-answer-smart.mjs')); }
+      catch { return window.MingshiV2App?.toast?.('判分暂时无法加载，请重试。', 'warn'); }
+      if (localUi.quizQuestions !== questions || !localUi.showQuickQuiz || !containerEl.isConnected) return;
+      const results = questions.map(q => {
         const ans = localUi.quizAnswers[q.qId] || {};
         const hasOpts = Array.isArray(q.options) && q.options.length > 0;
         let isCorrect = false;
         if (hasOpts) {
-          isCorrect = Boolean(ans.picked) && ans.picked.toUpperCase() === String(q.answer || '').trim().slice(0, 1).toUpperCase();
+          isCorrect = gradeAnswerSmart(ans.picked, q.answer, { choice: true }).correct;
         } else {
           isCorrect = ans.selfMark === 'right';
         }

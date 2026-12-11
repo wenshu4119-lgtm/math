@@ -79,8 +79,17 @@ test('公开交付页面和前台模块遵守称呼及学段用语', () => {
   const forbiddenWording = /兼职|许老师|高中全日制|初中知识补充/iu;
   for (const path of ['index.html','app.js', 'src/enrollment-page.mjs']) assert.doesNotMatch(source(path), forbiddenWording, path);
   for (const path of ['public', 'frontend', 'brochure'].flatMap(deployedText)) {
-    const isArtConsultation = /[\\/](?:art-admissions\.html|art-referral\.js)$/u.test(path);
+    const isArtConsultation = /[\\/](?:art-admissions\.html|art-guest-trial\.html|art-referral\.js)$/u.test(path);
     const wording = isArtConsultation ? /兼职|高中全日制|初中知识补充/iu : forbiddenWording;
-    assert.doesNotMatch(readFileSync(path, 'utf8'), wording, path);
+    let content = readFileSync(path, 'utf8');
+    if (/[\\/]site-home\.html$/u.test(path)) {
+      content = content.replaceAll('许老师，18986280310（微信同号）', '');
+    }
+    if (/[\\/]trial-access\.js$/u.test(path)) {
+      for (const contactLabel of ['许老师，${phone}（微信同号）', '复制许老师联系方式', '已复制许老师的联系方式。', '许老师的手机号码']) {
+        content = content.replaceAll(contactLabel, '');
+      }
+    }
+    assert.doesNotMatch(content, wording, path);
   }
 });

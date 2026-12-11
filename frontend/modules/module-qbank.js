@@ -8,6 +8,7 @@
   const esc = value => api().escapeHtml(value);
   const request = (path, options) => api().requestJson(`/api/qbank/${path}`, options);
   const post = (path, body) => request(path, { method: 'POST', body, timeoutMs: 30000 });
+  const trialAccess = () => window.MrxuTrialAccess;
   const stages = [['junior', '初中'], ['senior', '高中'], ['art_culture', '艺考文化课']];
   const filters = [['all', '全部题目'], ['new', '未做新题'], ['wrong', '历史错题'], ['mother', '核心母题'], ['real', '真题优先'], ['variant', '变式优先']];
   const pageSize = 12;
@@ -34,13 +35,13 @@
 
   function memberContext(state) {
     const session = app()?.getSession?.();
-    const member = Boolean(session?.studentId && api().hasPremiumAccess(session) && ['student','admin'].includes(session.role)
+    const member = Boolean(session?.studentId && (api().hasPremiumAccess(session) || api().getArtLearningScope?.(session)?.internal) && ['student','admin'].includes(session.role)
       && api().isLoggedIn() && (!state.scenePreview || session.role === 'admin'));
     const bridge = state.scenePreset?.allowJuniorMathBridge && state.stage === 'junior' && store().getJuniorMathBridge?.();
-    const lockedStage = bridge ? 'junior' : session?.scopedMembership ? '' : state.lockedStage || '';
-    const allowed = bridge ? ['math'] : state.activeScene === 'weekend_burst' && !session?.scopedMembership ? state.sceneSubjects || [] : null;
+    const lockedStage = bridge ? 'junior' : !member || session?.scopedMembership ? '' : state.lockedStage || '';
+    const allowed = bridge ? ['math'] : member && state.activeScene === 'weekend_burst' && !session?.scopedMembership ? state.sceneSubjects || [] : null;
     const entitlement = session?.subscriptions?.map(item => `${item.planCode}:${item.allowedBand}:${item.allowedSubject}:${item.expiresAt}`).join(',') || '';
-    return { key: member ? session.studentId : 'preview', member, allowed, lockedStage, entitlement, scopedMembership: session?.scopedMembership };
+    return { key: session?.studentId || 'preview', member, allowed, lockedStage, entitlement, scopedMembership: session?.scopedMembership };
   }
 
   function getView(state) {
@@ -60,7 +61,8 @@
         key, owner: account.key, member: account.member, allowed: account.allowed, lockedStage: account.lockedStage, scopedMembership: account.scopedMembership,
         publicPreview, stage,
         subjectKey: requestedSubject || (account.allowed?.length ? account.allowed[0] : state.selectedSubject || 'math'),
-        volumeId: '', chapterId: '', nodeId: requestedStage && requestedStage !== stage ? '' : linked?.node || '', filter: 'all', limit: pageSize, offset: 0, rows: [],
+        volumeId: '', chapterId: '', nodeId: requestedStage && requestedStage !== stage ? '' : linked?.node || '',
+        filter: params.get('filter') === 'mother' ? 'mother' : 'all', limit: pageSize, offset: 0, rows: [],
         catalog: null, selected: new Map(), details: new Map(), stats: null, pending: false, error: '', statsError: ''
       });
     }
@@ -261,7 +263,7 @@
       ${view.planQuestionIds?.length || view.scopeLabel ? `<div class="qb-actions qb-message"><strong>${esc(view.scopeLabel || '定量计划题组')}${view.pending ? '' : ` · ${view.total} 道`}</strong>
         ${view.lessonHref && view.planQuestionIds?.length ? `<a class="v2-btn v2-btn-sm" href="${esc(view.lessonHref)}">返回本节教材帮</a>` : ''}
         ${button(view.knowledgeBridge ? '返回本学段题库' : '查看完整题库', 'clear-plan')}</div>` : ''}
-      ${view.membershipMessage ? `<p class="qb-hint" role="status">${esc(view.membershipMessage)}</p>` : !view.member ? '<p class="qb-hint">可浏览目录和题干。查看解析、作答与导出需解锁学习权益。</p>' : ''}
+      ${!canPractice(view) ? '<p class="qb-hint">每科可完整查看首道题的解析。</p>' : ''}
       <div class="qb-browser wyj-card">
         <div class="qb-facets">
           ${select('学段', 'stage', stageLock ? stages.filter(([stage]) => stage === stageLock) : stages, view.stage, Boolean(stageLock))}
@@ -554,10 +556,10 @@
     const cacheKey = [view.stage, view.subjectKey, row.qId, analysis].join(':');
     if (view.details.has(cacheKey)) return view.details.get(cacheKey);
     const data = await request(query('question', { stage: view.stage, subjectKey: view.subjectKey, qId: row.qId, analysis: analysis ? '1' : '' }),
-      { publicPreview: view.publicPreview, upgradeOnLocked: analysis });
+      { publicPreview: view.publicPreview, upgradeOnLocked: false });
     if (!data.question?.qId) throw new Error('该题的详情暂时不可用。');
     const detail = { ...row, ...data.question, membershipLocked: data.membershipLocked ?? data.question.membershipLocked,
-      membershipMessage: data.membershipMessage || data.question.membershipMessage };
+      membershipMessage: data.membershipMessage || data.question.membershipMessage, trial: data.trial === true };
     view.details.set(cacheKey, detail);
     return detail;
   }
@@ -579,6 +581,8 @@
         app()?.renderMath?.(status);
         loaded = true;
       } catch (error) {
+        if (!details.isConnected) return;
+        trialAccess()?.openForError(error, { trackBand: view.stage });
         status.textContent = error.message || '暂时无法读取解析。';
       } finally {
         pending = false;
@@ -632,6 +636,7 @@
       <summary>${esc(String(section.heading || '深度解析').replace(/名师/g, '老师'))}</summary>
       <p>${esc(section.body)}</p></details>`).join('');
     return `<div class="qb-analysis">
+      ${trialAccess()?.badge(question.trial) || ''}
       ${textbook && !panel ? `<p class="qb-source"><strong>教材溯源</strong> ${esc(textbook)}</p>` : ''}
       ${answer ? `<p><strong>参考答案</strong> ${esc(answer)}</p>` : ''}
       ${analysis && !(hasPractical && panel) ? `<div class="qb-analysis-block"><h4>解析</h4><p>${esc(analysis)}</p></div>` : ''}
@@ -724,8 +729,28 @@
         ${allowed ? `${analysisMarkup(rich)}<details class="qb-knowledge-source" data-qb-knowledge-source>
           <summary>调用教材帮知识溯源</summary><div data-qb-knowledge-output aria-live="polite"></div></details>` : ''}
         <div class="qb-actions">${allowed ? button('在线练习', 'start', { primary: true })
-          : `${button('查看解析', 'locked-analysis')}${button('在线作答', 'locked-practice', { primary: true })}${button('导出练习卷', 'locked-export')}`}</div>`;
-      bind(body, 'locked-analysis', () => openLocked('查看题目解析', view, rich));
+          : `${button('查看解析', 'view-analysis', { primary: true })}${button('在线作答', 'locked-practice')}${button('导出练习卷', 'locked-export')}`}</div>
+        ${allowed ? '' : '<div data-qb-trial-analysis aria-live="polite"></div>'}`;
+      bind(body, 'view-analysis', async event => {
+        const trigger = event.currentTarget;
+        const output = body.querySelector('[data-qb-trial-analysis]');
+        trigger.disabled = true;
+        output.textContent = '正在读取解析…';
+        try {
+          const full = await loadDetail(view, rich, { analysis: true });
+          if (!dialog.open) return;
+          output.innerHTML = analysisMarkup(full);
+          body.insertBefore(output, trigger.parentElement);
+          app()?.renderMath?.(output);
+          trigger.hidden = true;
+        } catch (error) {
+          if (!dialog.open) return;
+          trialAccess()?.openForError(error, { trackBand: view.stage });
+          output.textContent = error.message || '暂时无法读取解析。';
+        } finally {
+          trigger.disabled = false;
+        }
+      });
       bind(body, 'locked-practice', () => openLocked('在线作答', view, rich));
       bind(body, 'locked-export', () => openLocked('导出练习卷', view, rich));
       bind(body, 'start', () => openPractice(view, [rich]));
@@ -835,6 +860,7 @@
         if (!result) return '';
         return `<article class="qb-result" data-qb-result="${index}" tabindex="-1">
           <h3>第 ${index + 1} 题 <span class="qb-tag qb-tag-${result.isCorrect ? 'correct' : 'wrong'}">${result.isCorrect ? '正确' : '错误'}</span>${result.greenPulse ? ' <span class="workbench-node-badge"><i class="v2-dot green wyj-green-pulse"></i>绿灯</span>' : ''}</h3>
+          ${result.feedback ? `<p class="qb-message">${esc(result.feedback)}</p>` : ''}
           ${stemMarkup(question)}<details class="drill-solution" data-drill-explanation open><summary>作答解析</summary>${analysisMarkup(question, result)}</details>
           ${question.answer === undefined && !result.deepStudy ? '<details data-qb-deep><summary>查看深度解析</summary><div data-qb-deep-body></div></details>' : ''}
           ${window.MingshiDrillShortcuts?.hint || ''}
@@ -926,7 +952,7 @@
     const answerFor = (values, question, index) => ({ questionId: question.qId,
       answer: values.getAll(`q${index}`).join('').trim(), handwritingProof: proofs.get(question.qId),
       selfCheck: values.get(`self${index}`) || undefined });
-    const ready = (answer, question) => Boolean(answer.handwritingProof || (objective(question) ? answer.answer : answer.selfCheck));
+    const ready = (answer, question) => Boolean(answer.handwritingProof || answer.answer || (!objective(question) && answer.selfCheck));
     const submitBody = (id, answers) => ({ submissionId: id, mode: 'online', answers, stage: view.stage, subjectKey: view.subjectKey });
     const record = (payload, previousLights) => {
       for (const result of payload.questionResults || []) {
@@ -985,7 +1011,7 @@
         if (graded.size === questions.length) return showResults();
         const result = graded.get(question.qId);
         if (result) {
-          status.textContent = result.isCorrect ? '作答正确 · 已记录' : '作答有误 · 已记录';
+          status.textContent = result.feedback || (result.isCorrect ? '作答正确 · 已记录' : '作答有误 · 已记录');
           if (result.greenPulse) status.classList.add('wyj-green-pulse');
         }
       } catch (error) {
@@ -1435,5 +1461,12 @@
 
   window.MingshiV2Modules = window.MingshiV2Modules || {};
   window.MingshiV2Modules.ModuleQbank = { render, openScope, jumpToNode, openLinkedDetail, restoreLocation,
-    renderSharedAnalysis(root, question) { root.innerHTML = analysisMarkup(question); app()?.renderMath?.(root); } };
+    renderSharedAnalysis(root, question) {
+      root.innerHTML = analysisMarkup(question);
+      if (app()?.renderMath) app().renderMath(root);
+      else window.renderMathInElement?.(root, { throwOnError: false, delimiters: [
+        { left: '$$', right: '$$', display: true }, { left: '\\[', right: '\\]', display: true },
+        { left: '\\(', right: '\\)', display: false }, { left: '$', right: '$', display: false }
+      ] });
+    } };
 })();

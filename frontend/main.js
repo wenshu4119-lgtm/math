@@ -24,6 +24,7 @@
   const isolatedRoles = new Set(['teacher', 'parent']);
   const workspaceRoles = new Set(['admin', 'teacher', 'student', 'parent']);
   const steps = new Set(['planner', 'lights', 'daily', 'exam']);
+  const studentLibrary = new Set(['qbank', 'knowledge']);
   const modulesInUrl = new Set([...steps, 'home', 'dashboard', 'quick-test', 'battle-report', 'acceptance', 'member', 'admin', 'qbank', 'knowledge', 'deeptutor']);
   let activeScene = 'guest_landing';
   let sceneCategory = 'guest_landing';
@@ -31,6 +32,7 @@
   let demoView = '';
   let publicHome = false;
   let changingRoute = false;
+  let redeemAfterLogin = new URLSearchParams(window.location?.search).get('redeem') === '1';
   let juniorStatsSession = null;
   const openedLagDialogs = new Set();
 
@@ -38,6 +40,7 @@
   const canonicalScene = scene => Object.hasOwn(sceneConfigs, scene) ? scene : Object.hasOwn(sceneAliases, scene) ? sceneAliases[scene] : '';
   const getSceneConfig = (category = sceneCategory) => sceneConfigs[canonicalScene(category)];
   const artLearningScope = (account = session) => window.MingshiV2Api?.getArtLearningScope?.(account) || null;
+  const canUseStudentLibrary = module => session?.membershipStatus === 'free' && !artLearningScope()?.internal && studentLibrary.has(module);
   function getEffectiveSceneConfig(art = artLearningScope()) {
     const preset = getSceneConfig();
     return art && preset.stage !== 'art_culture' ? { ...preset, stage: 'art_culture' } : preset;
@@ -50,7 +53,7 @@
     const [first, second, third, fourth] = window.location.hash.replace(/^#\/?/, '').split(/[/?]/);
     const path = window.location.pathname.replace(/\/$/, '') || '/';
     const requestedRole = path.split('/')[1];
-    if (session?.role === 'student') return { module: 'dashboard' };
+    if (session?.role === 'student') return { module: canUseStudentLibrary(requestedRole) ? requestedRole : 'dashboard' };
     if (workspaceRoles.has(requestedRole) && requestedRole !== session?.role) {
       if (!session) return { publicHome: true };
       window.history.replaceState(null, '', session.redirectTo);
@@ -80,7 +83,7 @@
   }
 
   function resolveModule(mod) {
-    if (session?.role === 'student') return 'dashboard';
+    if (session?.role === 'student' && !canUseStudentLibrary(mod)) return 'dashboard';
     if (mod === 'knowledge') return mod;
     if (mod === 'deeptutor') {
       if (session?.role === 'admin') return 'admin';
@@ -111,7 +114,7 @@
   }
 
   function syncRouteLocation(module, push) {
-    if (session?.role === 'student') {
+    if (session?.role === 'student' && !canUseStudentLibrary(module)) {
       const current = window.location;
       const params = new URLSearchParams(current.search);
       const task = params.get('task');
@@ -261,13 +264,50 @@
     if (login && !login.open) login.showModal();
   }
 
+  function openRedemptionLogin() {
+    redeemAfterLogin = true;
+    openLogin();
+  }
+
+  function resumeRedemption() {
+    if (!redeemAfterLogin || !['student', 'parent'].includes(session?.role)) return;
+    redeemAfterLogin = false;
+    openMembership({ manual: true, redeem: true });
+  }
+
+  const registrationGrades = {
+    junior: ['初一', '初二', '初三'],
+    senior: ['高一', '高二', '高三', '复读'],
+    art: ['高一', '高二', '高三', '复读']
+  };
+
+  function updateRegistrationStage(form) {
+    const stage = form.elements.gradeBand.value;
+    const grade = form.elements.gradeLabel;
+    const gradeChoices = registrationGrades[stage] || [];
+    const previous = grade.value;
+    const previousStage = grade.dataset.stage;
+    grade.dataset.stage = stage;
+    grade.replaceChildren(new Option('请选择年级', ''), ...gradeChoices.map(label => new Option(label, label)));
+    grade.value = stage === previousStage ? previous : '';
+    grade.disabled = !stage;
+    form.querySelector('[data-register-grade]').inert = !stage;
+    form.querySelector('[data-register-subjects]').inert = stage !== 'senior';
+    for (const input of form.elements.subjectKeys) {
+      input.disabled = stage !== 'senior';
+      if (input.disabled) input.checked = false;
+    }
+  }
+
   function openRegistration() {
     const dialog = $('accountRegisterDialog');
     if (!dialog || dialog.open) return;
     const query = new URLSearchParams(location.search);
     const grade = ['junior', 'senior', 'art'].find(value => query.get('track') === value ||
       query.get('from') === value || query.get('from') === value + '.mrxu.uk');
-    if (grade) $('accountRegisterForm').elements.gradeBand.value = grade;
+    const form = $('accountRegisterForm');
+    if (grade && !form.elements.gradeBand.value) form.elements.gradeBand.value = grade;
+    updateRegistrationStage(form);
     dialog.showModal();
   }
 
@@ -300,7 +340,8 @@
   }
 
   function openMembership(options = {}) {
-    if (session) return;
+    if (session && !options.trialSubject && !options.manual) return;
+    if (session && !['student', 'parent'].includes(session.role)) return;
     if (artLearningScope() && options.manual !== true) return;
     window.MingshiV2Modules.ModuleMember.open(options);
   }
@@ -314,7 +355,9 @@
   }
 
   function navigateModule(module, options) {
-    if (session?.role === 'student') return applyRoute({ module: 'dashboard' });
+    if (session?.role === 'student' && !canUseStudentLibrary(module) && !(module === 'member' && session.membershipStatus === 'free' && !artLearningScope()?.internal)) {
+      return applyRoute({ module: 'dashboard' });
+    }
     if (module === 'member') return openMembership({ manual: true });
     if (module === 'deeptutor') {
       if (session && session.role !== 'student') return;
@@ -376,7 +419,7 @@
   async function refreshSession({ goToWorkspace = false } = {}) {
     const currentModule = window.MingshiV2Store.getState().activeModule;
     session = window.MingshiV2Api.getSessionAuth();
-    if (session?.role === 'parent') return window.location.replace('/parent');
+    if (session?.role === 'parent') return window.location.replace(redeemAfterLogin ? '/parent?redeem=1' : '/parent');
     if (goToWorkspace && session) {
       history.replaceState(null, '', workspaceEntry());
     }
@@ -519,15 +562,15 @@
     const portal = publicHome ? '' : portalRole();
     const inKnowledge = store.getState().activeModule === 'knowledge';
     const inParentQbank = portal === 'parent' && store.getState().activeModule === 'qbank';
-    const studentToday = session?.role === 'student';
+    const studentToday = session?.role === 'student' && store.getState().activeModule === 'dashboard';
     const state = { ...store.getState(), activeScene, sceneCategory, scenePreset, lockedStage: scenePreset.stage,
       ...(studentToday ? { activeModule: 'dashboard' } : {}),
       ...(portal && !inKnowledge && !inParentQbank ? { activeModule: portal, scenePreview: Boolean(demoView) } : {}) };
     const bridge = store.getJuniorMathBridge?.();
     const inDeepTutor = state.activeModule === 'deeptutor';
     const layout = publicHome ? 'landing' : inDeepTutor ? 'deeptutor' : inKnowledge ? 'knowledge' : inParentQbank ? 'qbank-public' : portal ? 'role-portal' : state.activeModule === 'dashboard' ? 'student-dashboard'
-      : session ? 'workspace' : state.activeModule === 'home' ? 'landing'
-      : state.activeModule === 'quick-test' ? 'quick-entry' : state.activeModule === 'qbank' ? 'qbank-public' : 'demo';
+      : state.activeModule === 'qbank' ? 'qbank-public' : session ? 'workspace' : state.activeModule === 'home' ? 'landing'
+      : state.activeModule === 'quick-test' ? 'quick-entry' : 'demo';
     const shell = $('v2AppShell');
     shell.dataset.layout = layout;
     shell.dataset.sceneCategory = sceneCategory;
@@ -559,7 +602,7 @@
     }
     if (shell.hasAttribute('data-student-today')) {
       shell.removeAttribute('data-student-today');
-      components.StudentToday?.close();
+      components.StudentToday?.close?.();
       components.ArtStudyCycle?.mountToday(cycleRoot, state, null);
     }
 
@@ -683,17 +726,17 @@
   function bindAuthModal() {
     const login = $('authModalBackdrop');
     const registration = $('accountRegisterDialog');
+    const parentRegistration = $('parentRegisterDialog');
     const loginForm = $('accountLoginForm');
     const registerForm = $('accountRegisterForm');
+    const parentRegisterForm = $('parentRegisterForm');
     const api = window.MingshiV2Api;
-    const receipt = registration.querySelector('[data-account-receipt]');
-    const receiptValue = receipt.querySelector('textarea');
+    const entryQuery = new URLSearchParams(location.search);
     const adminEntry = /^\/admin\/?$/.test(location.pathname) ||
       (location.pathname === '/login' && new URLSearchParams(location.search).get('role') === 'admin');
     const adminDetails = adminEntry ? $('admin-access-login').content.firstElementChild.cloneNode(true) : null;
     if (adminDetails) loginForm.after(adminDetails);
     const loginButtons = [...login.querySelectorAll('form button[type=submit]')];
-    let registrationComplete = false;
 
     function message(dialog, text) {
       const output = dialog.querySelector('[data-account-feedback]');
@@ -701,7 +744,7 @@
       output.hidden = !text;
     }
 
-    for (const dialog of [login, registration]) {
+    for (const dialog of [login, registration, parentRegistration]) {
       const busy = () => Boolean(dialog.querySelector('form button[type=submit]:disabled'));
       dialog.querySelector('[data-account-close]').onclick = () => { if (!busy()) dialog.close(); };
       dialog.addEventListener('cancel', event => { if (busy()) event.preventDefault(); });
@@ -709,30 +752,8 @@
     }
     login.querySelector('[data-account-register]').onclick = () => { login.close(); openRegistration(); };
     registration.querySelector('[data-account-login]').onclick = () => { registration.close(); openLogin(); };
-    const showChildField = () => {
-      registerForm.querySelector('[data-account-child-name]').hidden = registerForm.elements.role.value !== 'parent';
-    };
-    registerForm.elements.role.onchange = showChildField;
-    receipt.querySelector('[data-account-continue]').onclick = () => registration.close();
-    receipt.querySelector('[data-account-copy]').onclick = async () => {
-      try {
-        await navigator.clipboard.writeText(receiptValue.value);
-        message(registration, '已复制。');
-      } catch (_) {
-        receiptValue.select();
-        message(registration, '请复制选中的内容。');
-      }
-    };
-    registration.addEventListener('close', () => {
-      if (!registrationComplete) return;
-      registrationComplete = false;
-      receiptValue.value = '';
-      receipt.hidden = true;
-      registerForm.hidden = false;
-      registerForm.reset();
-      showChildField();
-      registration.querySelector('[data-account-login]').hidden = false;
-      void refreshSession({ goToWorkspace: true });
+    registerForm.addEventListener('change', event => {
+      if (event.target.name === 'gradeBand') updateRegistrationStage(registerForm);
     });
 
     function bindLoginForm(form, authorize, failureMessage) {
@@ -748,6 +769,7 @@
           form.reset();
           login.close();
           await refreshSession({ goToWorkspace: true });
+          if (session?.role !== 'parent') resumeRedemption();
         } catch (error) {
           message(login, error.message || failureMessage);
         } finally {
@@ -764,45 +786,78 @@
     registerForm.addEventListener('submit', async event => {
       event.preventDefault();
       const button = registerForm.querySelector('button[type=submit]');
-      if (button.disabled || registrationComplete) return;
+      if (button.disabled || !registerForm.reportValidity()) return;
       button.disabled = true;
       message(registration, '');
       try {
-        const fields = Object.fromEntries(new FormData(registerForm));
+        const formData = new FormData(registerForm);
+        const fields = Object.fromEntries(formData);
+        const subjectKeys = formData.getAll('subjectKeys');
         const diagId = diagnosisId();
-        const result = await api.register({ ...fields, ...(diagId ? { diagId } : {}) });
-        const child = result.childCredentials;
-        const childUsername = child?.username || child?.loginName;
-        const childPassword = child?.password || child?.initialPassword;
+        const originRef = entryQuery.get('ref') || entryQuery.get('origin_ref');
+        const from = entryQuery.get('from');
+        const result = await api.register({ ...fields, role: 'student', registrationForm: 'student', subjectKeys,
+          ...(originRef ? { originRef } : {}), ...(from ? { from } : {}), ...(diagId ? { diagId } : {}) });
         if (result.diagnosisClaimed) clearDiagnosis();
-        registrationComplete = true;
-        if (childUsername && childPassword) {
-          receipt.querySelector('h3').textContent = '孩子独立登录账号';
-          receiptValue.value = '账号 ' + childUsername + '\n密码 ' + childPassword;
-          receipt.querySelector('label').firstChild.textContent = '孩子的账号与初始密码';
-        } else if (result.bindCode) {
-          receipt.querySelector('h3').textContent = '家庭绑定码';
-          receiptValue.value = result.bindCode;
-          receipt.querySelector('label').firstChild.textContent = '请将绑定码发给家长';
-        } else {
-          registration.close();
-          return;
-        }
+        session = api.getSessionAuth();
         registerForm.reset();
-        registerForm.hidden = true;
-        receipt.hidden = false;
-        registration.querySelector('[data-account-login]').hidden = true;
-        receiptValue.focus();
-        if (result.diagnosisClaimed) message(registration, '试卷诊断已保存到学员档案。');
+        updateRegistrationStage(registerForm);
+        registration.close();
+        await refreshSession({ goToWorkspace: true });
+        if (result.diagnosisClaimed) toast('试卷诊断已保存到学员档案。', 'success');
+        resumeRedemption();
       } catch (error) {
         message(registration, error.message || '暂时无法注册，请稍后重试。');
+      } finally { button.disabled = false; }
+    });
+
+    const receipt = parentRegistration.querySelector('[data-account-receipt]');
+    const receiptValue = receipt.querySelector('textarea');
+    const parentLogin = parentRegistration.querySelector('[data-account-login]');
+    receipt.querySelector('[data-account-continue]').onclick = () => parentRegistration.close();
+    receipt.querySelector('[data-account-copy]').onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(receiptValue.value);
+        message(parentRegistration, '已复制。');
+      } catch {
+        receiptValue.select();
+        message(parentRegistration, '请复制选中的内容。');
+      }
+    };
+    parentRegistration.addEventListener('close', () => {
+      receiptValue.value = '';
+      if (session?.role === 'parent') void refreshSession({ goToWorkspace: true });
+    });
+    parentRegisterForm.addEventListener('submit', async event => {
+      event.preventDefault();
+      const button = parentRegisterForm.querySelector('button[type=submit]');
+      if (button.disabled || !parentRegisterForm.reportValidity()) return;
+      button.disabled = true;
+      message(parentRegistration, '');
+      try {
+        const fields = Object.fromEntries(new FormData(parentRegisterForm));
+        const diagId = diagnosisId();
+        const result = await api.register({ ...fields, role: 'parent', ...(diagId ? { diagId } : {}) });
+        if (result.diagnosisClaimed) clearDiagnosis();
+        session = api.getSessionAuth();
+        parentRegisterForm.reset();
+        const { username, password } = result.childCredentials || {};
+        if (!username || !password) return parentRegistration.close();
+        receiptValue.value = '账号 ' + username + '\n密码 ' + password;
+        parentRegisterForm.hidden = true;
+        parentLogin.hidden = true;
+        receipt.hidden = false;
+        receiptValue.focus();
+        if (result.diagnosisClaimed) message(parentRegistration, '试卷诊断已保存到学员档案。');
+      } catch (error) {
+        message(parentRegistration, error.message || '暂时无法注册，请稍后重试。');
       } finally { button.disabled = false; }
     });
   }
 
   async function init() {
     window.MingshiV2App = {
-      toast, renderMath, renderApp, scenes, canSwitchScenes, selectScene, goHome, openDemo, openQuickTest, openQbank, openQbankLights, openKnowledge, openLogin, openRegistration, openMembership, openAdmin, signOut, navigateModule,
+      toast, renderMath, renderApp, scenes, canSwitchScenes, selectScene, goHome, openDemo, openQuickTest, openQbank, openQbankLights, openKnowledge, openLogin, openRedemptionLogin, openRegistration, openMembership, openAdmin, signOut, navigateModule,
       resolveModule, getRouteHash, getSceneConfig, getSceneCategory: () => sceneCategory,
       refreshSession, selectDemo, getDemoView: () => demoView, getActiveScene: () => activeScene, getSession: () => session
     };
@@ -840,7 +895,7 @@
     const entryMode = new URLSearchParams(window.location.search).get('mode') ||
       (entryPath === '/login' || entryPath === '/register' ? entryPath.slice(1) : '');
     session = await api.restoreSessionAuth().catch(() => null);
-    if (session?.role === 'parent') return window.location.replace('/parent');
+    if (session?.role === 'parent' && entryPath !== '/parent') return window.location.replace(redeemAfterLogin ? '/parent?redeem=1' : '/parent');
     void claimIncomingDiagnosis();
     const upgrade = new URLSearchParams(location.search).get('module') === 'member';
     if (session && (entryMode === 'login' || entryMode === 'register')) {
@@ -854,9 +909,13 @@
       if (location.pathname !== nativePath) void window.CommandPalette.openDetail(entryTarget, { native: false, sync: false });
     }
     window.MingshiDownloads?.refreshList?.({ silent: true });
-    if (!session && entryMode === 'register') openRegistration();
+    if (!session && entryMode === 'register') {
+      if (new URLSearchParams(location.search).get('role') === 'parent') $('parentRegisterDialog').showModal();
+      else openRegistration();
+    }
     else if (!session && (entryMode === 'login' || workspaceRoles.has(entryPath.slice(1)))) openLogin();
     else if (upgrade && session?.role !== 'student') openMembership();
+    resumeRedemption();
     await loadAccountData();
   }
 

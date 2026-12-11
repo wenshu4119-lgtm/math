@@ -48,7 +48,7 @@ function fixture(t) {
       const bind = (...args) => ({
         first: async () => sql.prepare(source).get(...args) ?? null,
         all: async () => ({ results: sql.prepare(source).all(...args) }),
-        run: async () => /^\s*SELECT\b/i.test(source) ? { results: sql.prepare(source).all(...args) } :
+        run: async () => /(?:^\s*SELECT|\bRETURNING)\b/i.test(source) ? { results: sql.prepare(source).all(...args) } :
           { meta: { changes: Number(sql.prepare(source).run(...args).changes) } }
       });
       return { ...bind(), bind };
@@ -70,7 +70,8 @@ function fixture(t) {
       return operation;
     }
   };
-  const env = { DB, RBAC_STRICT_ACCOUNTS: 'true', ASSETS: { fetch: async () => new Response('静态工作台') } };
+  const env = { DB, RBAC_STRICT_ACCOUNTS: 'true', TRIAL_QUOTA_SECRET: crypto.randomUUID() + crypto.randomUUID(),
+    ASSETS: { fetch: async () => new Response('静态工作台') } };
   async function call(path, { body, cookie, accessCode, base = origin, requestOrigin = base,
     method = body === undefined ? 'GET' : 'POST' } = {}) {
     const res = await worker.fetch(new Request(new URL(path, base), {
@@ -94,7 +95,8 @@ function fixture(t) {
     body: { role, username, password, displayName: `验收 ${username}`, gradeBand: 'junior', ...extra.body },
     cookie: extra.cookie
   });
-  return { sql, call, login, register, env };
+  const activateArt = account => sql.prepare("UPDATE users SET membership_status='active' WHERE id=?").run(account.json.accountId);
+  return { sql, call, login, register, activateArt, env };
 }
 
 function successful(result) {
@@ -102,6 +104,35 @@ function successful(result) {
   assert.equal(result.json?.ok, true, result.text);
   return result.json;
 }
+
+test('手机免费注册使用手机号登录并保存年级、高中选科及已验证渠道', async t => {
+  const { call, login, sql } = fixture(t);
+  sql.exec(read('migrations/20261211_art_referrals.sql'));
+  sql.exec(read('migrations/20261211_free_signup_origin.sql'));
+  sql.prepare("INSERT INTO referral_channels(id,channel_code,teacher_name,org_name) VALUES('source','T_SIGNUP','老师','验收机构')").run();
+  const body = { registrationForm: 'student', role: 'student', password, displayName: '手机验收',
+    phone: '19900000000', gradeBand: 'senior', gradeLabel: '高二', subjectKeys: ['math', 'phys'],
+    originRef: 't_signup', from: 'art.mrxu.uk', username: 'ignored-username' };
+  for (const invalid of [{ displayName: ' ' }, { phone: '1990000000' }, { gradeBand: 'junior' }, { subjectKeys: ['invalid'] }]) {
+    assert.equal((await call('/api/auth/register', { body: { ...body, ...invalid } })).res.status, 400);
+  }
+  const registration = await call('/api/auth/register', { body });
+  const account = successful(registration);
+  assert.equal(registration.res.status, 201);
+  assert.equal(account.redirectTo, '/student');
+  assert.match(registration.setCookie[0], /mrxu_session=[a-f0-9]{64}.*HttpOnly/);
+  assert.equal(successful(await call('/api/auth/session', { cookie: registration.cookie })).studentId, account.studentId);
+  assert.equal(successful(await login(body.phone)).studentId, account.studentId);
+  const saved = sql.prepare(`SELECT username,origin_ref,subject_keys_json,grade_label FROM users
+    JOIN student_profiles USING(student_id) WHERE student_id=?`).get(account.studentId);
+  assert.deepEqual({ ...saved }, { username: body.phone, origin_ref: 'T_SIGNUP', subject_keys_json: '["math","phys"]', grade_label: '高二' });
+  assert.equal((await call('/api/auth/register', { body })).res.status, 409);
+
+  sql.prepare("UPDATE referral_channels SET status='disabled' WHERE id='source'").run();
+  const fallback = successful(await call('/api/auth/register', { body: { ...body, phone: '19900000001',
+    gradeBand: 'art', gradeLabel: '高三', subjectKeys: [] } }));
+  assert.equal(sql.prepare('SELECT origin_ref FROM users WHERE student_id=?').get(fallback.studentId).origin_ref, 'art.mrxu.uk');
+});
 
 test('教务登录外壳支持旧会话恢复，仍拒绝访客读取教务数据', async t => {
   const { call, login, register } = fixture(t);
@@ -166,7 +197,7 @@ test('统一登录由 D1 决定四类工作台，跨子域识别会话并拒绝�
 });
 
 test('艺考 100 天通过主站账号访问，招生域只跳转并保全旧题库', async t => {
-  const { call, sql, register } = fixture(t);
+  const { call, sql, register, activateArt } = fixture(t);
   const art = 'https://art.mrxu.uk';
   const prefix = '/api/v1/art-100d/';
   sql.exec(`INSERT INTO question_bank (q_id,stage,subject_key,difficulty,question_type,stem_text,answer_text,analysis_text,text_hash,semantic_sig)
@@ -199,6 +230,8 @@ test('艺考 100 天通过主站账号访问，招生域只跳转并保全旧题
   assert.equal((await call(prefix + 'calendar')).res.status, 401);
   assert.equal((await call(prefix + 'calendar', { cookie: parent.cookie })).res.status, 403);
   assert.equal((await call(prefix + 'calendar', { cookie: otherStudent.cookie })).json.error, 'art_scene_required');
+  assert.equal((await call(prefix + 'enroll', { ...asArt, body: {} })).json.error, 'art_scene_required');
+  activateArt(artStudent);
   assert.equal((await call(prefix + 'enroll', { ...asArt, body: {} })).json.error, 'curriculum_unavailable');
 
   sql.exec(`WITH RECURSIVE days(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM days WHERE n < 100),
@@ -253,6 +286,7 @@ test('艺考 100 天通过主站账号访问，招生域只跳转并保全旧题
   }
   assert.equal((await call(prefix + 'calendar', { cookie: artStudent.cookie })).json.calendar[0].sealed, true);
   const secondArt = await register('student', 'art100d-eligible-2', { body: { gradeBand: 'art' } });
+  activateArt(secondArt);
   const other = await call(prefix + 'enroll', { cookie: secondArt.cookie, body: {} });
   assert.ok(other.res.ok, other.text);
   assert.equal(other.json.calendar[0].sealed, false);
@@ -262,12 +296,14 @@ test('艺考 100 天通过主站账号访问，招生域只跳转并保全旧题
 });
 
 test('艺考基础题由主站会话自动挂载，发布前隐藏并与 100 天课程隔离', async t => {
-  const { call, sql, register } = fixture(t);
+  const { call, sql, register, activateArt } = fixture(t);
   const course = '/api/v1/art-120d/';
   const art = await register('student', 'art120d-main', { body: { gradeBand: 'art' } });
   const senior = await register('student', 'art120d-senior', { body: { gradeBand: 'senior' } });
   const main = { cookie: art.cookie };
   sql.exec(read('migrations/20261210_art_120d_foundation.sql'));
+  assert.equal((await call(course + 'calendar', main)).res.status, 403);
+  activateArt(art);
   assert.equal((await call(course + 'calendar', main)).res.status, 503);
   assert.equal((await call(course + 'calendar')).res.status, 401);
   assert.equal((await call(course + 'calendar', { cookie: senior.cookie })).res.status, 403);

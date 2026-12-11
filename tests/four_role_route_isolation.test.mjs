@@ -178,6 +178,21 @@ test('全科知识库独立路由允许原账号浏览，同时保留家长和�
   }
 });
 
+test('免费体验版可进入题库和知识库，收到体验耗尽时打开原账号的开通窗口', () => {
+  const account = { role: 'student', studentId: 'free-student', membershipStatus: 'free', user_scene: 'online_member' };
+  const { window, rendered, route, membershipOpens } = browser('/qbank?stage=senior&sub=math', account);
+  assert.equal(window.location.pathname, '/qbank');
+  assert.deepEqual(rendered.at(-1), ['qbank', false]);
+  assert.equal(window.location.searchParams.get('sub'), 'math');
+  route.navigateModule('knowledge');
+  assert.deepEqual(rendered.at(-1), ['knowledge']);
+  route.openMembership({ trialSubject: '数学', trackBand: 'senior' });
+  assert.equal(membershipOpens[0].trialSubject, '数学');
+  assert.equal(route.getSession(), account);
+  route.navigateModule('dashboard');
+  assert.equal(window.location.pathname, '/student');
+});
+
 test('DeepTutor 独立路由支持访客试用，已登录角色回到工作台', () => {
   const student = browser('/deeptutor', { role: 'student', studentId: 'qa-account', user_scene: 'senior_full', membershipStatus: 'active' });
   assert.equal(student.window.location.pathname, '/student');

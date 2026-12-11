@@ -10,6 +10,9 @@ const origin = 'https://mrxu.uk';
 const membership = '/api/v1/membership';
 const adminCode = 'test-membership-admin';
 const qId = 'membership-fraction';
+const secondMath = 'membership-second-math';
+const firstEnglish = 'membership-first-english';
+const seniorMath = 'membership-senior-math';
 const migration = path => readFileSync(new URL(path, import.meta.url), 'utf8');
 
 function setup() {
@@ -23,20 +26,30 @@ function setup() {
     options_json,answer_text,analysis_text,text_hash,semantic_sig,review_status)
     VALUES (?,'junior','math','junior_math_pep_c3_s3','基础','选择','计算 1/2 + 1/4。','["A. 3/4","B. 2/6"]',
     'A','先通分再相加。','membership-fraction-hash','fixture-equivalence','approved')`).run(qId);
+  const addQuestion = db.prepare(`INSERT INTO question_bank (q_id,stage,subject_key,manual_node_id,difficulty,question_type,
+    stem_text,options_json,answer_text,analysis_text,text_hash,semantic_sig,review_status)
+    VALUES (?,?,?,?,'基础','选择',?,'["A. 4","B. 6"]','A',?,?,?,'approved')`);
+  addQuestion.run(secondMath, 'junior', 'math', 'junior_math_pep_c3_s3', '求 6 减 2 的结果。', '六减二等于四。', secondMath, secondMath);
+  addQuestion.run(firstEnglish, 'junior', 'en', 'junior_en_c1_i1', 'Pick the correct answer.', '完整英语解析。', firstEnglish, firstEnglish);
+  addQuestion.run(seniorMath, 'senior', 'math', 'senior_math_c1_i1', '求 2 加 2 的结果。', '高中数学完整解析。', seniorMath, seniorMath);
   const DB = {
     prepare(source) {
       const bind = (...args) => ({
         first: async () => db.prepare(source).get(...args),
         all: async () => ({ results: db.prepare(source).all(...args) }),
         run: async () => ({ meta: { changes: Number(db.prepare(source).run(...args).changes) } }),
-        execute: () => db.prepare(source).run(...args)
+        execute: () => {
+          const statement = db.prepare(source);
+          return statement.columns().length ? { results: statement.all(...args) }
+            : { meta: { changes: Number(statement.run(...args).changes) } };
+        }
       });
       return { ...bind(), bind };
     },
     async batch(statements) {
       db.exec('BEGIN');
       try {
-        const result = statements.map(row => ({ meta: { changes: Number(row.execute().changes) } }));
+        const result = statements.map(row => row.execute());
         db.exec('COMMIT');
         return result;
       } catch (error) {
@@ -46,6 +59,7 @@ function setup() {
     }
   };
   const env = { DB, ADMIN_ACCESS_CODE: adminCode, RBAC_STRICT_ACCOUNTS: 'true',
+    QBANK_PROOF_SECRET: crypto.randomUUID() + crypto.randomUUID(),
     ASSETS: { fetch: () => Promise.resolve(new Response('static test fixture')) } };
   async function request(path, { code, body, headers = {}, requestOrigin = origin } = {}) {
     const response = await worker.fetch(new Request(origin + path, {
@@ -54,7 +68,7 @@ function setup() {
         ...(code ? { 'X-Paper-Access-Code': code } : {}), ...headers },
       ...(body !== undefined ? { body: typeof body === 'string' ? body : JSON.stringify(body) } : {})
     }), env);
-    return { status: response.status, data: await response.json(),
+    return { status: response.status, data: await response.json(), trial: response.headers.get('X-Mrxu-Trial'),
       cookie: response.headers.get('set-cookie')?.split(';')[0] };
   }
   async function signup(name) {
@@ -67,7 +81,7 @@ function setup() {
   return { db, env, request, signup };
 }
 
-test('注册学员只能预览题干，兑换激活码后同步解锁，不能跨账号兑换或越权', async () => {
+test('免费注册学员可完整体验首项，兑换激活码后同步解锁，且不能跨账号兑换或越权', async () => {
   const { db, request, signup } = setup();
   const learner = await signup('trial-learner');
   const other = await signup('other-learner');
@@ -81,7 +95,20 @@ test('注册学员只能预览题干，兑换激活码后同步解锁，不能�
   const preview = await request(question, { code });
   assert.equal(preview.status, 200, JSON.stringify(preview.data));
   assert.doesNotMatch(JSON.stringify(preview.data), /先通分|correctAnswer|answerText/);
-  assert.equal((await request(question + '&analysis=1', { code })).data.error, 'membership_required');
+  const first = await request(question + '&analysis=1', { code });
+  assert.equal(first.status, 200, JSON.stringify(first.data));
+  assert.equal(first.trial, '1');
+  assert.equal(first.data.question.answer, 'A');
+  assert.match(first.data.question.analysis, /先通分/);
+  assert.match(first.cookie || '', /^mrxu_trial_quota=/);
+  assert.equal((await request(question + '&analysis=1', { code })).status, 200);
+  const secondQuestion = question.replace(qId, secondMath) + '&analysis=1';
+  const second = await request(secondQuestion, { code });
+  assert.equal(second.status, 403);
+  assert.deepEqual(second.data, { code: 'TRIAL_EXHAUSTED', subject: '数学', module: 'question_analysis' });
+  const english = await request('/api/qbank/question?stage=junior&subjectKey=en&qId=' + firstEnglish + '&analysis=1', { code });
+  assert.equal(english.status, 200, JSON.stringify(english.data));
+  assert.match(english.data.question.analysis, /完整英语解析/);
   for (const path of ['/api/qbank/submit', '/api/v1/deeptutor/ask', '/api/v1/deeptutor/ocr',
     '/api/v1/downloads/generate', '/api/v1/packs/generate']) {
     assert.equal((await request(path, { code, body: {} })).data.error, 'membership_required', path);
@@ -102,6 +129,10 @@ test('注册学员只能预览题干，兑换激活码后同步解锁，不能�
   const explained = await request(question + '&analysis=1', { code });
   assert.equal(explained.status, 200);
   assert.match(JSON.stringify(explained.data), /先通分/);
+  const paidSecond = await request(secondQuestion, { code });
+  assert.equal(paidSecond.status, 200, JSON.stringify(paidSecond.data));
+  assert.equal(paidSecond.trial, null);
+  assert.equal(paidSecond.data.question.answer, 'A');
   assert.equal((await request('/api/v1/auth/login', {
     body: { loginName: learner.loginName, password: 'wrong password' }
   })).status, 401);
@@ -114,6 +145,52 @@ test('注册学员只能预览题干，兑换激活码后同步解锁，不能�
   await request('/api/v1/auth/logout', { code, body: {} });
   assert.equal((await request('/api/v1/auth/status', { code })).data.verified, false);
   assert.equal((await request('/api/v1/auth/status', { code: login.data.accessCode })).data.verified, true);
+});
+
+test('访客通过真实题库接口使用签名体验记录，中学、艺考和不同科目各有首项', async () => {
+  const { request } = setup();
+  const path = (stage, subject, id) => '/api/qbank/question?stage=' + stage + '&subjectKey=' + subject + '&qId=' + id + '&analysis=1';
+  const first = await request(path('junior', 'math', qId));
+  assert.equal(first.status, 200, JSON.stringify(first.data));
+  assert.equal(first.trial, '1');
+  assert.match(first.data.question.analysis, /先通分/);
+  const options = { headers: { Cookie: first.cookie } };
+  assert.equal((await request(path('junior', 'math', qId), options)).status, 200);
+  const locked = await request(path('junior', 'math', secondMath), options);
+  assert.equal(locked.status, 403);
+  assert.deepEqual(locked.data, { code: 'TRIAL_EXHAUSTED', subject: '数学', module: 'question_analysis' });
+  for (const [stage, subject, question] of [
+    ['junior', 'en', firstEnglish], ['senior', 'math', seniorMath], ['art_culture', 'math', seniorMath]
+  ]) {
+    const unlocked = await request(path(stage, subject, question), options);
+    assert.equal(unlocked.status, 200, JSON.stringify(unlocked.data));
+    assert.equal(unlocked.trial, '1');
+    assert.equal(unlocked.data.question.answer, 'A');
+  }
+});
+
+test('统一账号免费学员通过登录 Cookie 解锁首项，换设备后沿用 D1 记录', async () => {
+  const { db, request } = setup();
+  const username = 'free-cookie-trial';
+  const password = crypto.randomUUID();
+  const registration = await request('/api/auth/register', { body: {
+    role: 'student', username, password, displayName: '免费体验', gradeBand: 'junior'
+  } });
+  assert.equal(registration.status, 201, JSON.stringify(registration.data));
+  const question = '/api/qbank/question?stage=junior&subjectKey=math&analysis=1&qId=';
+  const first = await request(question + qId, { headers: { Cookie: registration.cookie } });
+  assert.equal(first.status, 200, JSON.stringify(first.data));
+  assert.equal(first.trial, '1');
+  assert.match(first.data.question.analysis, /先通分/);
+  const stored = db.prepare('SELECT trial_usage_json FROM users WHERE id=?').get(registration.data.accountId);
+  assert.equal(JSON.parse(stored.trial_usage_json)['junior:数学:question_analysis'], qId);
+  const login = await request('/api/auth/login', { body: { username, password } });
+  assert.equal(login.status, 200, JSON.stringify(login.data));
+  const device = { headers: { Cookie: login.cookie, 'CF-Connecting-IP': '192.0.2.202' } };
+  assert.equal((await request(question + qId, device)).status, 200);
+  const blocked = await request(question + secondMath, device);
+  assert.equal(blocked.status, 403);
+  assert.deepEqual(blocked.data, { code: 'TRIAL_EXHAUSTED', subject: '数学', module: 'question_analysis' });
 });
 
 test('六级套餐与单科激活在学员、绑定家长和管理员之间同步，且支持叠加与调整', async () => {

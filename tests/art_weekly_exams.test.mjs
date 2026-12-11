@@ -165,6 +165,28 @@ test('practice only uses released dates, Sunday official excludes day six, and a
   assert.deepEqual((await ask('a', student + 'result?attemptId=' + paper.id)).result.wrongIds, ['q-5']);
 });
 
+test('周测交卷与错题重测忽略默写标点并给出逐空反馈', async t => {
+  const { ask, sql } = fixture(t);
+  sql.prepare("UPDATE art_100d_items SET answers=? WHERE item_id IN ('card-1','card-2','card-3')")
+    .run(JSON.stringify(['任意两个不同元素，不能相等']));
+  const exam = (await ask('a', student + 'start', { week: 1, subjectKey: 'math' })).exam;
+  const result = await ask('a', student + 'submit', { attemptId: exam.id, answers: {
+    ...answersFor(exam.questions), 'card-1': ['任意两个不同元素,不能相等'], 'card-2': ['任意两个不同元素 不能相等'],
+    'card-3': ['任意两个不同元素，可以相等']
+  } });
+  assert.equal(result.status, 200, JSON.stringify(result));
+  assert.deepEqual(result.result.wrongIds, ['card-3']);
+  for (const id of ['card-1', 'card-2']) {
+    const part = result.result.items.find(item => item.id === id).parts[0];
+    assert.equal(part.feedback, '关键步骤与核心内容正确，已判定过关');
+  }
+  assert.ok(result.result.items.find(item => item.id === 'card-3').parts[0].feedback);
+  const retry = (await ask('a', student + 'retry', { attemptId: exam.id, mode: 'wrong_only' })).exam;
+  assert.deepEqual(retry.questions.map(item => item.id), ['card-3']);
+  const corrected = await ask('a', student + 'submit', { attemptId: retry.id, answers: { 'card-3': ['任意两个不同元素不能相等'] } });
+  assert.equal(corrected.result.accuracy, 100);
+});
+
 test('scheduler materializes each Sunday without opening answers, and linked teacher can batch mark the original paper', async t => {
   const { ask, db, sql } = fixture(t);
   sql.exec(`DELETE FROM art_100d_enrollments WHERE student_id='learner-b';

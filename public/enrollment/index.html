@@ -18,18 +18,26 @@
   <link rel="stylesheet" href="/public/shared/wechat-download.css?v=20261203_final_ops">
   <link rel="stylesheet" href="/public/shared/command-palette.css?v=20261203_search">
   <link rel="stylesheet" href="/public/styles/content-feedback.css?v=20261203">
+  <link rel="stylesheet" href="/public/shared/trial-access.css?v=20261211">
+  <link rel="stylesheet" href="/frontend/styles/qbank.css">
+  <link rel="stylesheet" href="/frontend/styles/nine-dimensions.css">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js" defer crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js" defer crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <link rel="stylesheet" href="/public/styles/study-upgrades.css">
   <script src="/public/js/wyj-motion.js" defer></script>
   <script src="/public/shared/research-updates.js" defer></script>
+  <script src="/frontend/components/site-icons.js" defer></script>
+  <script src="/public/shared/trial-access.js?v=20261211" defer></script>
+  <script src="/frontend/services/api-bridge.js?v=20261211" defer></script>
+  <script src="/frontend/components/nine-dimensions.js" defer></script>
+  <script src="/frontend/modules/module-qbank.js?v=20261211" defer></script>
   <script src="/public/shared/conversion-modals.js" defer></script>
-  <script src="/public/shared/command-palette.js?v=20261203_search" defer></script>
+  <script src="/public/shared/command-palette.js?v=20261211" defer></script>
   <script src="/public/shared/content-feedback.js?v=20261203_final_ops" defer></script>
   <script src="/public/shared/enrollment-attribution.js?v=20261203_final_ops" defer></script>
   <script src="/public/shared/wechat-download.js?v=20261203_final_ops" defer></script>
-  <script src="/public/enrollment/enrollment.js?v=20261203_final_ops" defer></script>
-  <script src="/public/enrollment/quick-assessment.js?v=20261203_final_ops" defer></script>
+  <script src="/public/enrollment/enrollment.js?v=20261211" defer></script>
+  <script src="/public/enrollment/quick-assessment.js?v=20261211-grading" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#main-content">跳到主要内容</a>
@@ -187,7 +195,7 @@
       <button class="dialog-close" type="button" data-close-dialog aria-label="关闭上传抽屉">×</button>
     </div>
     <form class="upload-form" id="upload-form">
-      <p class="upload-tip">支持完整试卷上传（建议按半页或大题分批拍摄，识别更清晰），每台设备每天可免费体验 5 次</p>
+      <p class="upload-tip">每科可免费体验首份完整诊断。拍摄完整试卷时可按半页或大题分批拍摄。</p>
       <label class="upload-subject" hidden>试卷学科<select id="diagnosis-subject" name="subject"></select></label>
       <div class="upload-options">
         <label class="button button-secondary file-button">
@@ -272,9 +280,10 @@
     </div>
     <div class="question-stem" id="question-stem"></div>
     <div class="section-actions">
-      <button class="button button-primary button-small" type="button" data-paid-feature="查看 4+2 解析">查看 4+2 解析</button>
+      <button class="button button-primary button-small" type="button" data-enrollment-analysis>查看 4+2 解析</button>
       <button class="button button-secondary button-small" type="button" data-paid-feature="在线作答">在线作答</button>
     </div>
+    <div data-enrollment-analysis-output aria-live="polite"></div>
   </dialog>
   <dialog class="enrollment-dialog share-dialog" id="share-dialog" aria-labelledby="share-title">
     <div class="dialog-heading">

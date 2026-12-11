@@ -4,11 +4,13 @@ import test from 'node:test';
 import vm from 'node:vm';
 
 const source = readFileSync(new URL('../frontend/services/api-bridge.js', import.meta.url), 'utf8');
+const trialSource = readFileSync(new URL('../public/shared/trial-access.js', import.meta.url), 'utf8');
 
 function loadApi(respond) {
   const prompts = [];
   const calls = [];
   const window = { MingshiV2App: { openMembership: options => prompts.push(options) } };
+  vm.runInNewContext(trialSource, { window });
   vm.runInNewContext(source, {
     window, AbortController, FormData, setTimeout, clearTimeout,
     async fetch(url, init) {
@@ -17,8 +19,34 @@ function loadApi(respond) {
       return respond(url, body);
     }
   });
-  return { api: window.MingshiV2Api, calls, prompts };
+  return { api: window.MingshiV2Api, trial: window.MrxuTrialAccess, calls, prompts };
 }
+
+test('体验成功标记完整内容，只有活跃内容请求收到 TRIAL_EXHAUSTED 时打开学科提示', async () => {
+  const { api, trial, prompts } = loadApi(url => {
+    if (url.endsWith('first')) return Response.json({ question: { answer: '完整答案' } }, { headers: { 'X-Mrxu-Trial': '1' } });
+    if (url.endsWith('second')) return Response.json({ code: 'TRIAL_EXHAUSTED', subject: '数学', module: 'question_analysis' }, { status: 403 });
+    return Response.json({ error: 'origin_not_allowed' }, { status: 403 });
+  });
+  const first = await api.requestJson('/api/qbank/question?item=first', { upgradeOnLocked: false });
+  assert.equal(first.question.answer, '完整答案');
+  assert.match(trial.badge(first.trial), /本科首项完整开放/);
+  assert.equal(prompts.length, 0);
+  await assert.rejects(api.requestJson('/api/qbank/question?item=second', { upgradeOnLocked: false }), error => {
+    assert.equal(error.code, 'TRIAL_EXHAUSTED');
+    assert.equal(prompts.length, 0);
+    assert.equal(trial.openForError(error, { trackBand: 'senior' }), true);
+    return true;
+  });
+  assert.equal(prompts.length, 1);
+  assert.equal(prompts[0].trialSubject, '数学');
+  assert.match(trial.actions('数学'), /许老师，18986280310（微信同号）/);
+  await assert.rejects(api.requestJson('/api/qbank/question?item=invalid', { upgradeOnLocked: false }), error => {
+    assert.equal(trial.openForError(error), false);
+    return true;
+  });
+  assert.equal(prompts.length, 1);
+});
 
 test('两步核销把所选高中学科和已绑定学员交给会员接口，保留旧码入口', async () => {
   const code = 'KDXD-0000-0000-0000-0000-0000-0000';

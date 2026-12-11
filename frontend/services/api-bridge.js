@@ -151,15 +151,17 @@
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        const err = new Error(data.message || data.error || `请求失败 (${res.status})`);
+        const err = new Error(data.message || (data.code === 'TRIAL_EXHAUSTED'
+          ? window.MrxuTrialAccess?.notice(data.subject) : data.error) || `请求失败 (${res.status})`);
         err.status = res.status;
-        err.code = data.error || '';
+        err.code = data.code || data.error || '';
         err.data = data;
-        if (res.status === 403 && opts.upgradeOnLocked !== false) {
+        if (res.status === 403 && err.code !== 'TRIAL_EXHAUSTED' && opts.upgradeOnLocked !== false) {
           openMembershipForError(data, { includeFree: opts.upgradeOnLocked === true });
         }
         throw err;
       }
+      if (res.headers?.get('X-Mrxu-Trial') === '1') data.trial = true;
       return data;
     } finally {
       if (timer) clearTimeout(timer);

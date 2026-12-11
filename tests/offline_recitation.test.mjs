@@ -109,8 +109,12 @@ test('today’s cloze pack and queued replays use D1 authorization, stage and ow
     assert.equal((await call(endpoint + 'sync', other.accessCode, attempt)).status, 404);
     assert.equal((await call(endpoint + 'sync', learner.accessCode, attempt, 'https://unrelated.example')).status, 403);
     assert.equal((await call(endpoint + 'sync', learner.accessCode, { ...attempt, answers: ['错误'] })).status, 422);
-    const completed = await call(endpoint + 'sync', learner.accessCode, attempt);
-    assert.equal(completed.status, 200, await completed.text());
+    const withPunctuation = { ...attempt, answers: attempt.answers.map(value => value.replace(/。(?!$)/gu, '').replace(/[，,]/gu, '').replace(/^(.{2})/u, '$1，')) };
+    const online = await call(endpoint + 'grade', learner.accessCode, withPunctuation);
+    const completed = await online.json();
+    assert.equal(online.status, 200, JSON.stringify(completed));
+    assert.equal(completed.passed, true);
+    assert.match(completed.feedback, /关键步骤与核心内容正确/);
     const record = sql.prepare('SELECT verify_status, verified_at FROM art_recitation_logs WHERE log_id=?').get(item.logId);
     assert.ok(record.verified_at);
     assert.equal(record.verify_status, 'passed');
@@ -147,8 +151,10 @@ test('Chromium reopens the installed shell offline, queues an answer, and resync
       }
       window.MingshiOfflineRecitation.mount(document.querySelector('main'));
     })</script><main></main>`;
-  const types = { '.css': 'text/css', '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json' };
-  const fixtureAssets = new Set(['/public/offline-recitation.html', '/public/shared/pwa.js', '/public/shared/offline-recitation.js', '/public/styles/pwa.css']);
+  const types = { '.css': 'text/css', '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json' };
+  const offlineAssets = ['/public/offline-recitation.html', '/public/shared/offline-recitation.js', '/public/styles/pwa.css',
+    '/public/shared/grade-answer-smart.mjs', '/public/shared/smart-grade-science.mjs', '/frontend/services/junior-math-answer.js'];
+  const fixtureAssets = new Set([...offlineAssets, '/public/shared/pwa.js']);
   const server = createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
     const path = url.pathname;
@@ -228,7 +234,7 @@ test('Chromium reopens the installed shell offline, queues an answer, and resync
         await otherTab.close();
         const cachedPaths = await page.evaluate(async () => (await Promise.all((await caches.keys()).map(async key =>
           (await (await caches.open(key)).keys()).map(request => new URL(request.url).pathname)))).flat());
-        assert.deepEqual(new Set(cachedPaths), new Set(['/public/offline-recitation.html', '/public/shared/offline-recitation.js', '/public/styles/pwa.css']));
+        assert.deepEqual(new Set(cachedPaths), new Set(offlineAssets));
         const replay = page.waitForResponse(response => response.url().endsWith(endpoint + 'sync') && response.ok());
         await context.setOffline(false);
         await replay;

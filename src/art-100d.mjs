@@ -1,16 +1,21 @@
 import { addDaysIso, defaultTodayShanghaiIso, diffDaysIso, getIsoWeekday } from '../art-sprint-engine.mjs';
 import { AiServiceError, createAiService } from '../ai-service.mjs';
-import { matchesJuniorMathAnswer } from '../frontend/services/junior-math-answer.js';
+import { gradeAnswerSmart, SMART_PASS_HINT } from '../public/shared/grade-answer-smart.mjs';
 import {
   abandonQuiz, ART_QUIZ_MODES, commitQuiz, getActiveQuiz, getQuizAttempt, getSubmittedQuiz, openQuiz, publicQuiz,
 } from './art-quiz-session.mjs';
 import { ensureArtEnrollment } from './art-study-cycle.mjs';
 import { getActiveRecitationQuiz, rejectOtherArtQuiz } from './art-study-locks.mjs';
+import { artCourseStudentAccess, artTrialImagePath, serveArtTrialItem } from './art-trial-content.mjs';
+import { membershipAllows } from './membership-api.mjs';
 import { ensureArtRecitationReview, isArtRecitationReview, RECITATION_NEW_DAYS, RECITATION_REVIEW_COURSE,
   recitationProgressTable, recitationSource } from './art-recitation-cycle.mjs';
 
 export const ART_100D_API_PREFIX = '/api/v1/art-100d/';
-export { compareAnswer as compareArtRecitationAnswer };
+export function compareArtRecitationAnswer(subject, given, expected) {
+  return typeof given === 'string' && given.length <= MAX_ANSWER_LENGTH &&
+    gradeAnswerSmart(given, expected, { subject, questionType: '填空' }).correct;
+}
 const COURSE = '100d';
 const LAST_DAY = 120;
 const WEEK_STUDY_DAYS = 6;
@@ -18,7 +23,6 @@ const WEEK_DAYS = WEEK_STUDY_DAYS + 1;
 const CYCLE_DAYS = LAST_DAY / WEEK_STUDY_DAYS * WEEK_DAYS;
 const PRIVATE = { 'Cache-Control': 'private, no-store' };
 const MAX_ANSWER_LENGTH = 16 * 1024;
-const MAX_MATH_EQUIVALENCE_LENGTH = 1024;
 const MAX_QUIZ_TYPED_BYTES = 512 * 1024;
 const MAX_QUIZ_IMAGE_BODY = 12 * 1024 * 1024;
 const MAX_QUIZ_IMAGES = 24;
@@ -167,37 +171,6 @@ function markIds(ids, allowed) {
   return matched;
 }
 
-function normalizeText(value) {
-  return value.normalize('NFKC').toLowerCase().trim()
-    .replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[。.!?,，；;]+$/g, '')
-    .replace(/\s+/g, ' ').replace(/ ?([^\p{Script=Latin}\p{N} ]) ?/gu, '$1');
-}
-
-const MATH_SYMBOLS = new Map([
-  ['≤', '\\le '], ['≥', '\\ge '], ['≠', '\\ne '], ['∈', '\\in '], ['∉', '\\notin '],
-  ['⊆', '\\subseteq '], ['⊂', '\\subset '], ['∪', '\\cup '], ['∩', '\\cap '], ['∞', '\\infty '],
-  ['α', '\\alpha '], ['β', '\\beta '], ['γ', '\\gamma '], ['θ', '\\theta '], ['φ', '\\phi '],
-  ['λ', '\\lambda '], ['μ', '\\mu '], ['σ', '\\sigma '], ['ω', '\\omega '], ['→', '\\to '],
-  ['⇒', '\\Rightarrow '], ['⇔', '\\Leftrightarrow ']
-]);
-
-function normalizeMathNotation(value) {
-  return value.normalize('NFKC').replace(/[≤≥≠∈∉⊆⊂∪∩∞αβγθφλμσω→⇒⇔]/g, char => MATH_SYMBOLS.get(char))
-    .replace(/\\leq\b/g, '\\le').replace(/\\geq\b/g, '\\ge').replace(/\\neq\b/g, '\\ne')
-    .replace(/\\(?:text|mathrm)\{([^{}]+)\}|\\mathbb\{([NZQR])\}/g, (_, text, set) => text ?? set)
-    .replace(/\{([A-Za-z0-9]|\\[A-Za-z]+)\}(?=[_^])/g, '$1')
-    .replace(/([_^])\{([A-Za-z0-9*+\-]|\\[A-Za-z]+)\}/g, '$1$2')
-    .replace(/\\([{}])/g, '$1');
-}
-
-function compareAnswer(subject, given, expected) {
-  if (typeof given !== 'string' || given.length > MAX_ANSWER_LENGTH || !given.trim() || typeof expected !== 'string') return false;
-  if (normalizeText(given) === normalizeText(expected)) return true;
-  return given.length <= MAX_MATH_EQUIVALENCE_LENGTH && expected.length <= MAX_MATH_EQUIVALENCE_LENGTH &&
-    (subject === 'math' || /\$[^$]+\$/.test(expected)) &&
-    (matchesJuniorMathAnswer(given, expected) || matchesJuniorMathAnswer(normalizeMathNotation(given), normalizeMathNotation(expected)));
-}
-
 function paperWrongIds(input, rows) {
   if (Object.hasOwn(input, 'answers') || Object.hasOwn(input, 'manualWrongIds') || Object.hasOwn(input, 'handwritingImages')) {
     invalid('invalid_grade_mode', '纸卷回填请仅提交错题号。');
@@ -208,7 +181,7 @@ function paperWrongIds(input, rows) {
 function quizKeys(row) {
   const keys = JSON.parse(row.answers);
   const blanks = row.student_test_content.match(/\{\{blank\}\}/g)?.length ?? 0;
-  if (!blanks || blanks !== keys.length ||
+  if (!blanks || !Array.isArray(keys) || blanks !== keys.length ||
       keys.some(value => typeof value !== 'string' || !value.trim() || /\{\{(?:image:|blank)/.test(value))) {
     invalid('quiz_keys_unavailable', '该组题卡暂缺可逐空校验的原卡答案，请使用纸卷或请老师批改。', 409);
   }
@@ -315,7 +288,12 @@ function scoreQuiz({ answers, keys }, rows) {
     const submitted = Object.hasOwn(answers, row.item_id) ? answers[row.item_id] : [];
     const parts = keys.get(row.item_id).map((expected, index) => {
       const actual = submitted[index]?.trim() || null;
-      return { submitted: actual, expected, correct: compareAnswer(row.subject_key, actual, expected) };
+      const grade = gradeAnswerSmart(actual, expected, {
+        subject: row.subject_key, questionType: '填空', prompt: row.student_test_content
+      });
+      return { submitted: actual, expected, correct: grade.correct,
+        ...(actual && (!grade.correct || grade.feedback === SMART_PASS_HINT)
+          ? { feedback: grade.feedback, missing: grade.missing } : {}) };
     });
     const correct = parts.every(part => part.correct);
     return { ...item, correct, parts, teacherContent: teacher.content, analysis: '', solutionImages: teacher.images };
@@ -681,12 +659,46 @@ async function image(request, env, name, reply) {
   return new Response(head ? null : object.body, { headers });
 }
 
-async function isArtStudent(db, actor, loadSceneAccount) {
-  if (actor.role !== 'student' || !actor.studentId || actor.shared || actor.trial || actor.studentId === 'stu_v2_local') return false;
-  if (['art', 'art_culture'].includes(actor.gradeBand) ||
-      actor.membershipAccess?.subscriptions?.some(grant => grant.allowedBand === 'art')) return true;
-  const account = await loadSceneAccount(db, actor.studentId);
-  return account.learnerCategory === 'art_full';
+const artTrialRoute = ART_100D_API_PREFIX + 'trial';
+// Teacher-only image crops shared by several cards can contain adjacent answers.
+const trialCardMedia = `NOT EXISTS (
+  SELECT 1 FROM (
+    SELECT value FROM json_each(i.teacher_images)
+    UNION SELECT value FROM json_each(i.student_images)
+  ) AS media WHERE EXISTS (
+    SELECT 1 FROM art_100d_items other WHERE other.item_id<>i.item_id
+      AND instr(other.teacher_images,substr(media.value,-69))>0
+      AND instr(other.student_images,substr(media.value,-69))=0
+  )
+)`;
+const artTrial = {
+  route: artTrialRoute, subjects: SUBJECTS, module: 'knowledge_card',
+  async list(db, subject) {
+    const { results } = await db.prepare(`SELECT item_id AS id, chapter, volume, sequence
+      FROM art_100d_items i WHERE subject_key=? AND ${trialCardMedia} ORDER BY sequence LIMIT 12`).bind(subject).all();
+    return results.map(row => ({ id: row.id, title: trialCardTitle(row) }));
+  },
+  find(db, subject, id) {
+    return db.prepare(`SELECT ${workbookColumns('recite')} FROM art_100d_items i
+      WHERE i.subject_key=? AND i.item_id=? AND ${trialCardMedia}`)
+      .bind(subject, id).first();
+  },
+  item(db, row) {
+    const item = itemResponse(row, 'recite');
+    const link = url => artTrialImagePath(url, artTrialRoute, row.subject_key, row.item_id);
+    return { ...item, title: trialCardTitle(row), images: item.images.map(link), frontImages: item.frontImages.map(link) };
+  },
+  imageKind(row, filename) {
+    const item = itemResponse(row, 'recite');
+    return [...item.images, ...item.frontImages].some(url => url?.split('/').at(-1) === filename);
+  },
+  image(request, env, name, kind, reply) {
+    return image(request, env, name, reply);
+  }
+};
+
+function trialCardTitle(row) {
+  return [row.chapter || row.volume, `第 ${row.sequence} 卡`].filter(Boolean).join(' · ');
 }
 
 async function assertQuizPicture(db, studentId, path) {
@@ -708,7 +720,16 @@ async function pictureAccess(request, env, url, db, name, { resolveAccessIdentit
   if (!actor) return reply({ error: 'login_required' }, 401);
   const staff = !actor.trial && !actor.shared && ['teacher', 'admin'].includes(actor.role);
   if (staff) return image(request, env, name, reply);
-  if (!await isArtStudent(db, actor, loadSceneAccount)) return reply({ error: 'access_denied' }, 403);
+  const access = await artCourseStudentAccess(db, actor, loadSceneAccount);
+  if (!access) return reply({ error: 'access_denied' }, 403);
+  if (!membershipAllows(access, 'art', '')) {
+    const subjects = SUBJECTS.filter(subject => membershipAllows(access, 'art', subject.key)).map(subject => subject.key);
+    const matching = await db.prepare(`SELECT 1 FROM art_100d_items
+      WHERE subject_key IN (SELECT value FROM json_each(?))
+        AND (instr(student_images,?)>0 OR instr(teacher_images,?)>0) LIMIT 1`)
+      .bind(JSON.stringify(subjects), name, name).first();
+    if (!matching) return reply({ error: 'image_not_found' }, 404);
+  }
   await assertQuizPicture(db, actor.studentId, path);
   const response = await image(request, env, name, reply);
   try {
@@ -720,14 +741,16 @@ async function pictureAccess(request, env, url, db, name, { resolveAccessIdentit
   }
 }
 
-export async function handleArt100d(request, env, url, { resolveAccessIdentity, loadSceneAccount, sameOrigin,
-  reply: respond, readJsonBody, decodeImage, trustedPaperGrader },
-  today = defaultTodayShanghaiIso()) {
+export async function handleArt100d(request, env, url, services, today = defaultTodayShanghaiIso()) {
+  const { resolveAccessIdentity, loadSceneAccount, sameOrigin, reply: respond, readJsonBody, decodeImage, trustedPaperGrader } = services;
   const reply = (body, status = 200, headers = {}) => respond(body, status, { ...PRIVATE, ...headers });
   const action = url.pathname.slice(ART_100D_API_PREFIX.length);
   try {
     const db = env.DB?.withSession ? env.DB.withSession('first-primary') : env.DB;
     if (!db) return reply({ error: 'd1_not_configured' }, 503);
+    if (url.pathname === artTrialRoute || url.pathname.startsWith(artTrialRoute + '/images/')) {
+      return await serveArtTrialItem(request, env, url, db, services, artTrial);
+    }
     if (action.startsWith('images/')) {
       return await pictureAccess(request, env, url, db, action.slice(7), { resolveAccessIdentity, loadSceneAccount, reply });
     }
@@ -744,11 +767,13 @@ export async function handleArt100d(request, env, url, { resolveAccessIdentity, 
     if (actor.role !== 'student' || !studentId || actor.shared || actor.trial || studentId === 'stu_v2_local') {
       return reply({ error: 'student_account_required', message: '请使用个人学员账号进入过关任务。' }, 403);
     }
-    if (!await isArtStudent(db, actor, loadSceneAccount)) {
+    const access = await artCourseStudentAccess(db, actor, loadSceneAccount);
+    if (!access) {
       return reply({ error: 'art_scene_required', message: '请进入艺考学习台。' }, 403);
     }
-    const selected = await getStudentArtSubjectOverride(db, studentId);
-    const subjects = selected ? SUBJECTS.filter(({ key }) => selected.includes(key)) : SUBJECTS;
+    const assigned = await getStudentArtSubjectOverride(db, studentId);
+    const subjects = SUBJECTS.filter(({ key }) => membershipAllows(access, 'art', key) && (!assigned || assigned.includes(key)));
+    const selected = subjects.length === SUBJECTS.length ? null : subjects.map(({ key }) => key);
     let enrollment = await db.prepare('SELECT start_date FROM art_100d_enrollments WHERE student_id = ?').bind(studentId).first();
     if (action === 'enroll' && !enrollment) {
       const readiness = await db.prepare('SELECT COUNT(*) AS groups FROM (SELECT 1 FROM art_100d_items GROUP BY day_index, subject_key)').first();

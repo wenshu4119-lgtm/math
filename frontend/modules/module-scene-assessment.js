@@ -336,7 +336,10 @@
     if (initialTab) ui.tab = initialTab;
     const body = renderTabs(root, state, scene, ui);
     if (ui.tab === 'acceptance') window.MingshiV2Modules.ModuleAcceptance.render(body, state);
-    else if (ui.tab === 'diagnosis') mountDiagnosis(body, root, state, scene, ui);
+    else if (ui.tab === 'diagnosis') {
+      if (window.MingshiV2Modules.Module4Exam?.renderTrialEntry?.(body, state)) return;
+      mountDiagnosis(body, root, state, scene, ui);
+    }
     else if (ui.tab === 'family') mountFamily(body, state, scene);
     else mountWrongBook(body, root, state, scene, ui);
     if (['wrong','diagnosis'].includes(ui.tab) && !ui.loaded && !ui.loading && !state.scenePreview) loadHistory(root, state, scene, ui);

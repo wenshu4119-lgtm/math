@@ -205,6 +205,7 @@
             return `<label><input type="${multiple ? 'checkbox' : 'radio'}" name="variant-${i}" value="${esc(letter)}" ${result ? 'disabled' : ''}> ${esc(text)}</label>`;
           }).join('') : `<label>填写最终答案<input class="v2-input" name="variant-${i}" autocomplete="off" ${result ? 'disabled' : ''}></label>`}
           ${!result && !state.scenePreview ? `<div data-variant-writing="${i}"></div>` : ''}
+          ${result?.[i].feedback ? `<p>${esc(result[i].feedback)}</p>` : ''}
           ${result ? `<details><summary>${result[i].isCorrect ? '作答正确 · 查看解析' : '查看参考答案与解析'}</summary><p>${esc(q.answer)}</p>${window.MingshiV2NineDimensions?.render(q) || `<p class="scene-preline">${esc(q.analysis)}</p>`}</details>` : ''}
         </fieldset>`).join('')}
         <div class="scene-actions">
@@ -234,22 +235,31 @@
       window.MingshiV2App?.renderMath?.(root);
       root.querySelector(`[data-scene-variant-mode="${newMode}"]`)?.focus();
     }));
-    root.querySelector('form')?.addEventListener('submit', event => {
+    root.querySelector('form')?.addEventListener('submit', async event => {
       event.preventDefault();
       const answers = new FormData(event.currentTarget);
       if (!print && questions.some((_, index) => !handwriting.has(index) && !String(answers.get(`variant-${index}`) || '').trim())) {
         taskFeedback('请完成两道变式题。');
         return;
       }
+      let gradeAnswerSmart;
+      if (!print) {
+        try { ({ gradeAnswerSmart } = await import('/public/shared/grade-answer-smart.mjs')); }
+        catch { return taskFeedback('判分暂时无法加载，请重试。'); }
+        if (!root.isConnected || ui.variant?.questions !== questions || ui.variant.mode !== mode || ui.variant.result) return;
+      }
       const questionResults = questions.map((q, i) => {
         const expected = choiceAnswer(q);
         const typedAnswer = answers.get(`variant-${i}`);
-        const typedCorrect = expected ? answers.getAll(`variant-${i}`).sort().join('') === expected.join('')
-          : q.manualNodeId?.startsWith('junior_math_pep_') && window.matchesJuniorMathAnswer
-            ? window.matchesJuniorMathAnswer(typedAnswer, q.answer) : normalAnswer(typedAnswer) === normalAnswer(q.answer);
-        const matched = print ? !answers.getAll('wrong').includes(String(i)) : (handwriting.get(i) ?? typedCorrect);
+        const grade = print || handwriting.has(i) ? null : gradeAnswerSmart(
+          expected ? answers.getAll(`variant-${i}`).join('') : typedAnswer, expected ? expected.join('') : q.answer,
+          { choice: Boolean(expected), subject: q.subjectKey || node.subjectKey, questionType: q.questionType || q.type,
+            juniorMath: q.manualNodeId?.startsWith('junior_math_pep_'),
+            prompt: q.stem, detailAnalysis: q.detailAnalysis ?? q.detail_analysis_json }
+        );
+        const matched = print ? !answers.getAll('wrong').includes(String(i)) : (handwriting.get(i) ?? grade.correct);
         return { ...q, nodeId: node.nodeId, nodeTitle: node.title,
-          isCorrect: matched };
+          isCorrect: matched, feedback: grade?.feedback };
       });
       ui.variant.result = questionResults;
       store().submitExamDiagnosis({

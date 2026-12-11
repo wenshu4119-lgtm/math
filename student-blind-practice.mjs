@@ -1,5 +1,5 @@
 import { QBANK_USABLE_SQL } from './qbank-library.mjs';
-import { gradeQbankExactAnswer, isArtFoundationQuestion, isQbankObjective } from './qbank-practice.mjs';
+import { gradeQbankAnswer, isArtFoundationQuestion, isQbankObjective } from './qbank-practice.mjs';
 
 const FIELDS = 'q.q_id,q.manual_node_id,q.stage,q.subject_key,q.difficulty,q.question_type,q.stem_text,q.options_json,q.answer_text,q.analysis_text,q.image_url,q.diagram_svg,q.is_variant,q.variant_of_id';
 const ELIGIBLE = QBANK_USABLE_SQL + ` AND (q.subject_key <> 'en' OR
@@ -30,10 +30,13 @@ function choices(question) {
 }
 
 function grade(question, answer) {
-  if (gradeQbankExactAnswer(question, answer)) return true;
+  const result = gradeQbankAnswer(question, answer);
+  if (result.correct) return result;
   const picked = answer.normalize('NFKC').trim().toUpperCase();
   const option = choices(question).find(choice => choice.key === picked);
-  return option ? gradeQbankExactAnswer(question, option.label) : false;
+  if (!option) return result;
+  const byLabel = gradeQbankAnswer(question, option.label);
+  return byLabel.correct ? byLabel : result;
 }
 
 function item(question, source = false) {
@@ -243,7 +246,8 @@ export async function runStudentBlindPractice(db, {
   const given = new Map(body.answers.map(answer => [answer?.questionId, answer?.answer]));
   if (given.size !== assigned.length || assignedIds.some(id => typeof given.get(id) !== 'string' ||
     !given.get(id).trim() || given.get(id).length > 1500)) fail(400, 'blind_answers_invalid', '请检查本轮作答格式。');
-  const correctCount = assigned.filter(question => grade(question, given.get(question.q_id))).length;
+  const grading = assigned.map((question, index) => ({ number: index + 1, ...grade(question, given.get(question.q_id)) }));
+  const correctCount = grading.filter(result => result.correct).length;
   const passed = correctCount === assigned.length;
   const queue = passed ? await practiceQueue(db, studentId, now) : { available: false };
   const statements = [
@@ -288,7 +292,7 @@ export async function runStudentBlindPractice(db, {
     return activeChallenge(db, latest, bank.questions);
   }
   return {
-    ok: true, challengeId: row.challenge_id, questions: [], answered: true, correctCount, total: assigned.length,
+    ok: true, challengeId: row.challenge_id, questions: [], answered: true, correctCount, total: assigned.length, grading,
     progress: light(passed ? { ...row, state: 'green', updated_at: now, passed_at: now } : row)
   };
 }

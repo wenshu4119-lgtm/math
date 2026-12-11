@@ -7,13 +7,14 @@ const template = readFileSync(new URL('../public/enrollment/index.html', import.
 const main = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const home = readFileSync(new URL('../public/site-home.html', import.meta.url), 'utf8');
 const art = readFileSync(new URL('../public/art-admissions.html', import.meta.url), 'utf8');
+const artTrial = readFileSync(new URL('../public/art-guest-trial.html', import.meta.url), 'utf8');
 
 test('主域和三个招生域名根路径通过同一个 Worker 返回各自页面', async () => {
   const requests = [];
   const env = { ASSETS: { async fetch(request) {
     const url = new URL(request.url);
     requests.push(url.pathname);
-    const assets = { '/public/enrollment/': template, '/public/site-home': home, '/public/art-admissions': art };
+    const assets = { '/public/enrollment/': template, '/public/site-home': home, '/public/art-admissions': art, '/public/art-guest-trial': artTrial };
     return new Response(request.method === 'HEAD' ? null : (assets[url.pathname] || main));
   } } };
   const response = await worker.fetch(new Request('https://mrxu.uk/'), env);
@@ -23,7 +24,7 @@ test('主域和三个招生域名根路径通过同一个 Worker 返回各自页
   assert.doesNotMatch(publicContent, /id="v2AppShell"|cdnjs/);
   assert.deepEqual(requests, ['/public/site-home']);
 
-  for (const [track, title] of [['junior', '武汉／湖北中考冲刺'], ['senior', '高中九科靶向提分'], ['art', '艺考文化课']]) {
+  for (const [track, title] of [['junior', '武汉／湖北中考冲刺'], ['senior', '高中九科靶向提分']]) {
     const url = `https://${track}.mrxu.uk/`;
     const page = await worker.fetch(new Request(url), env);
     assert.equal(page.status, 200);
@@ -38,7 +39,26 @@ test('主域和三个招生域名根路径通过同一个 Worker 返回各自页
   }
 
   assert.deepEqual(requests.slice(1), ['/public/enrollment/', '/public/enrollment/',
-    '/public/enrollment/', '/public/enrollment/', '/public/art-admissions', '/public/art-admissions']);
+    '/public/enrollment/', '/public/enrollment/']);
+
+  for (const url of ['https://art.mrxu.uk/', 'https://art.mrxu.uk/index.html',
+    'https://mrxu.uk/art', 'https://mrxu.uk/art/']) {
+    const response = await worker.fetch(new Request(url), env);
+    assert.equal(response.status, 200, url);
+    assert.match(response.headers.get('Content-Type'), /text\/html/, url);
+    const text = await response.text();
+    assert.match(text, /<title>艺考生文化课消灯过关<\/title>/, url);
+    assert.match(text, /武汉百步亭<\/h2>[\s\S]*?href="tel:18986280310" data-contact-phone>[\s\S]*?许老师，18986280310（微信同号）/, url);
+    assert.match(text, /<script src="\/public\/js\/site-contact\.js\?v=sha256-[0-9a-f]+" defer>/, url);
+    assert.equal(requests.at(-1), '/public/art-guest-trial');
+    const head = await worker.fetch(new Request(url, { method: 'HEAD' }), env);
+    assert.equal(head.status, 200, url);
+    assert.equal(await head.text(), '', url);
+  }
+  const admissions = await worker.fetch(new Request('https://art.mrxu.uk/admissions'), env);
+  assert.equal(admissions.status, 200);
+  assert.match(await admissions.text(), /<title>艺考文化课 · 考点消灯<\/title>/);
+  assert.equal(requests.at(-1), '/public/art-admissions');
 
   for (const asset of ['/public/styles/site-contact.css', '/public/js/site-contact.js']) {
     const response = await worker.fetch(new Request('https://art.mrxu.uk' + asset), env);

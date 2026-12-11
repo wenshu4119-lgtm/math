@@ -7,17 +7,16 @@ import { promisify, parseArgs } from 'node:util';
 import { resolveWranglerBin } from './lib/wrangler-bin.mjs';
 import { art120dCorpusCandidates, normalizeArt120dSubject, prepareArt120dKnowledge, selectArt120dLinks } from '../src/art-120d-knowledge.mjs';
 import { validateArt120dDetail, validateGeneratedArt120dDetail } from '../src/art-120d-explanations.mjs';
+import { ART_120D_EXPLANATION_BUILD_LAST_DAY, ART_120D_EXPLANATION_BUILD_PATH } from '../src/art-120d-explanation-build.mjs';
 
 const database = 'mingshi-planning-db';
 const project = fileURLToPath(new URL('../', import.meta.url));
 const corpusFile = 'art120d-corpus-actual.json';
 const linksFile = 'art120d-link-upserts.sql';
 const journalFile = 'art120d-generation.ndjson';
-const productionBuildUrl = 'https://mrxu.uk/api/v1/art-120d/explanation-build';
+const productionBuildUrl = 'https://mrxu.uk' + ART_120D_EXPLANATION_BUILD_PATH;
 const validQuestionId = value => typeof value === 'string' && /^[A-Za-z0-9_.:-]{1,150}$/u.test(value);
 const generationStatuses = new Set(['ready', 'pending', 'unavailable']);
-const remotelyReadyQuestions = `SELECT q.question_id FROM art_120d_questions q JOIN art_120d_explanations e USING(question_id)
-  WHERE q.day_index BETWEEN 1 AND 15 AND e.detail_analysis_json IS NOT NULL`;
 const circuitErrors = /auth|permission|quota|insufficient|budget|billing|rate_limit|provider_unavailable|service_unavailable|invalid_build_grant/iu;
 const query = promisify(execFile);
 const sourceQueries = {
@@ -377,7 +376,9 @@ async function runGeneration(workDir, corpus, values) {
   if (!token && !values['grant-remote']) throw new Error('Supply ART_120D_BUILD_TOKEN or use --grant-remote for production');
   const dayStart = positiveInteger(values['day-start'],1,1,120,'--day-start');
   const dayEnd = positiveInteger(values['day-end'],Math.max(15,dayStart),dayStart,120,'--day-end');
-  if (url.href === productionBuildUrl && dayEnd > 15) throw new Error('The production build grant is scoped to Day 1–15');
+  if (url.href === productionBuildUrl && dayEnd > ART_120D_EXPLANATION_BUILD_LAST_DAY) {
+    throw new Error('The production build grant is scoped to Day 1–' + ART_120D_EXPLANATION_BUILD_LAST_DAY);
+  }
   const concurrency = positiveInteger(values.concurrency,5,1,12,'--concurrency');
   const batchSize = positiveInteger(values['batch-size'],1,1,3,'--batch-size');
   const limit = positiveInteger(values.limit,Infinity,1,4500,'--limit');
@@ -390,7 +391,10 @@ async function runGeneration(workDir, corpus, values) {
     const journal = join(workDir,journalFile);
     const prior = await loadCheckpoint(journal);
     if (values['grant-remote']) {
-      const cached = new Set((await d1Select(remotelyReadyQuestions)).map(row => row.question_id));
+      const cached = new Set((await d1Select(`SELECT q.question_id FROM art_120d_questions q
+        JOIN art_120d_explanations e USING(question_id)
+        WHERE q.day_index BETWEEN ${dayStart} AND ${dayEnd} AND e.detail_analysis_json IS NOT NULL`))
+        .map(row => row.question_id));
       for (const questionId of selected) {
         if (cached.has(questionId)) prior.set(questionId, { questionId, status: 'ready' });
         else if (prior.get(questionId)?.status === 'ready') prior.delete(questionId);

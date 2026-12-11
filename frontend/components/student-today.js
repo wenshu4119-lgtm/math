@@ -209,6 +209,10 @@
           <li data-tone="${color}"><i aria-hidden="true"></i><span>${text}</span><strong data-light-count="${color}">—</strong></li>`).join('')}</ul>
         <div class="student-today-head"><h1 id="v2WorkspaceTitle" tabindex="-1">今日任务</h1>
           <button type="button" class="student-today-signout" data-today-signout aria-label="退出登录" title="退出登录">${icon('log-out', 24)}</button></div>
+        ${account.membershipStatus === 'free' && !art ? `<nav class="scene-actions" aria-label="免费体验">
+          <a class="v2-btn" href="/qbank">题库母题</a><a class="v2-btn" href="/knowledge">知识卡与微讲义</a>
+          <a class="v2-btn" href="/exam-photo-diagnosis?track=${state.stage === 'art_culture' ? 'art' : state.stage === 'junior' ? 'junior' : 'senior'}">靶向检测与拍卷诊断</a>
+        </nav>` : ''}
         <div class="student-today-grid">${cards.map(entry => card(entry, Boolean(art))).join('')}</div></section>`;
       home = { root, key, state, art };
       root.querySelector('[data-student-today]').onclick = event => {

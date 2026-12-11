@@ -79,6 +79,10 @@ async function main() {
     await install(page);
     await page.goto(origin + '/?ref=T_BROWSER');
     await page.getByText('特邀学习诊断通道 · 验收画室 推荐').waitFor();
+    const signup = new URL(await page.getByRole('link', { name: '创建免费账号' }).getAttribute('href'));
+    assert.equal(signup.origin + signup.pathname, 'https://mrxu.uk/register');
+    assert.equal(signup.searchParams.get('ref'), 'T_BROWSER');
+    assert.equal(signup.searchParams.get('track'), 'art');
     assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('mrxu-art-referral-v1')).originRef), 'T_BROWSER');
     assert.equal(await page.evaluate(() => document.cookie.includes('__Host-art-referral')), false);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);

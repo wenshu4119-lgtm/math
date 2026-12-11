@@ -1,5 +1,6 @@
 import { referralTrialCards, referralTrialQuestions } from './referral-trial-data.mjs';
 import { renderReferralHandout } from './referral-handout.mjs';
+import { gradeAnswerSmart } from '../public/shared/grade-answer-smart.mjs';
 
 const PUBLIC = '/api/public/referrals/';
 const ADMIN = '/api/admin/referrals';
@@ -83,19 +84,28 @@ async function lookupVisitor(db, token, now) {
     FROM referral_visitors WHERE token_hash=? AND expires_at>?`).bind(await tokenHash(token), now).first();
 }
 
+export function readArtReferralVisitor(db, request, now) {
+  return lookupVisitor(db, currentToken(request), now);
+}
+
 function visitStatement(db, visitor, event, meta = {}) {
   return db.prepare(`INSERT INTO referral_events(id,channel_code,via_visitor_id,visitor_id,event_type,meta_json)
     SELECT ?,channel_code,via_visitor_id,visitor_id,?,? FROM referral_visitors WHERE visitor_id=?
     ON CONFLICT DO NOTHING`).bind(randomKey(16), event, JSON.stringify(meta), visitor.visitor_id);
 }
 
+export async function activeArtReferralCode(db, value) {
+  const requested = typeof value === 'string' ? value.trim().toUpperCase() : '';
+  if (!codePattern.test(requested)) return null;
+  const channel = await db.prepare("SELECT channel_code FROM referral_channels WHERE channel_code=? AND status='active'")
+    .bind(requested).first();
+  return channel?.channel_code ?? null;
+}
+
 async function establishVisitor(db, request, body, now) {
   let token = currentToken(request);
   let visitor = await lookupVisitor(db, token, now);
-  const requested = typeof body.ref === 'string' ? body.ref.trim().toUpperCase() : '';
-  const active = !visitor?.channel_code && codePattern.test(requested) && await db.prepare(
-    "SELECT channel_code FROM referral_channels WHERE channel_code=? AND status='active'").bind(requested).first();
-  const origin = active ? active.channel_code : null;
+  const origin = visitor?.channel_code ? null : await activeArtReferralCode(db, body.ref);
   const via = origin && typeof body.via === 'string' && idPattern.test(body.via) && await db.prepare(`SELECT visitor_id FROM referral_visitors
     WHERE visitor_id=? AND channel_code=? AND expires_at>?`).bind(body.via, origin, now).first();
   if (!visitor) {
@@ -159,8 +169,11 @@ async function gradeTrial(db, visitor, body) {
         answers[item.id] < 0 || answers[item.id] >= item.options.length)) {
     fail(400, 'invalid_answers', '请选择每道题的答案。');
   }
-  const items = rows.map(({ id, answer, hook, model, steps, card, reason }) => ({
-    id, selected: answers[id], answer, correct: answers[id] === answer,
+  const items = rows.map(({ id, answer, options, hook, model, steps, card, reason }) => ({
+    id, selected: answers[id], answer,
+    correct: gradeAnswerSmart(String.fromCharCode(65 + answers[id]), String.fromCharCode(65 + answer), {
+      choice: true, maxChoice: String.fromCharCode(64 + options.length)
+    }).correct,
     ...(attempt.kind === 'questions' ? { detail: { hook, model, steps, card } } : { reason })
   }));
   const result = { total: rows.length, correct: items.filter(item => item.correct).length, items };
@@ -218,7 +231,8 @@ function mapChannel(row) {
   return {
     id: row.id, code: row.channel_code ?? 'DIRECT', teacherName: row.teacher_name, orgName: row.org_name,
     remark: row.remark, status: row.status, createdAt: row.created_at, isDirect: row.channel_code === null,
-    stats: Object.fromEntries(['visit','diagnose','trial_card','trial_question','share_click','secondary','lead_submit','enrolled']
+    stats: Object.fromEntries(['visit','diagnose','trial_card','trial_question','share_click','secondary','lead_submit','enrolled',
+      'trial_3d_visit','trial_3d_secondary','trial_3d_register']
       .map(key => [key, Number(row[key] || 0)]))
   };
 }
@@ -237,7 +251,16 @@ async function channels(db) {
   ) SELECT c.*, e.visit,e.diagnose,e.trial_card,e.trial_question,e.share_click,e.secondary,l.lead_submit,l.enrolled
     FROM channels c LEFT JOIN events e ON e.channel_code IS c.channel_code LEFT JOIN leads l ON l.channel_code IS c.channel_code
     ORDER BY c.created_at DESC,c.id DESC`).all();
-  return results.map(mapChannel);
+  let guestTrials = [];
+  try {
+    ({ results: guestTrials } = await db.prepare(`SELECT channel_code, COUNT(*) AS trial_3d_visit,
+      COUNT(via_visitor_id) AS trial_3d_secondary, COUNT(registered_at) AS trial_3d_register
+      FROM guest_trial_sessions GROUP BY channel_code`).all());
+  } catch (error) {
+    if (!/no such table.*guest_trial_sessions/i.test(error.message || '')) throw error;
+  }
+  const byCode = new Map(guestTrials.map(row => [row.channel_code, row]));
+  return results.map(row => mapChannel({ ...row, ...byCode.get(row.channel_code) }));
 }
 
 const PAGE = 30;

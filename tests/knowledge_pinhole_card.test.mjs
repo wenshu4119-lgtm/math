@@ -28,19 +28,22 @@ function fixture(t) {
       const bind = (...args) => ({
         first: async () => sqlite.prepare(sql).get(...args) ?? null,
         all: async () => ({ results: sqlite.prepare(sql).all(...args) }),
-        run: async () => ({ meta: { changes: Number(sqlite.prepare(sql).run(...args).changes) } })
+        run: async () => ({ meta: { changes: Number(sqlite.prepare(sql).run(...args).changes) } }),
+        execute: async () => /RETURNING\b/i.test(sql) ? { results: sqlite.prepare(sql).all(...args) }
+          : { meta: { changes: Number(sqlite.prepare(sql).run(...args).changes) } }
       });
       return { ...bind(), bind };
     },
     async batch(statements) {
       const results = [];
-      for (const statement of statements) results.push(await statement.run());
+      for (const statement of statements) results.push(await statement.execute());
       return results;
     }
   };
   const objects = new Map();
   const env = {
     DB: db, RBAC_STRICT_ACCOUNTS: 'true', ADMIN_ACCESS_CODE: ADMIN, VISION_PHOTO_SECRET: 'test-private-knowledge-key',
+    TRIAL_QUOTA_SECRET: crypto.randomUUID() + crypto.randomUUID(),
     DOWNLOADS_BUCKET: {
       async put(key, data, metadata) { objects.set(key, { data, metadata }); },
       async get(key) {
@@ -50,22 +53,32 @@ function fixture(t) {
       async delete(key) { objects.delete(key); }
     }
   };
-  const send = (path, { code, body } = {}) => worker.fetch(new Request(ORIGIN + path, {
+  const send = (path, { code, body, cookie } = {}) => worker.fetch(new Request(ORIGIN + path, {
     method: body ? 'POST' : 'GET',
-    headers: { ...(code ? { 'X-Paper-Access-Code': code } : {}),
+    headers: { ...(code ? { 'X-Paper-Access-Code': code } : {}), ...(cookie ? { Cookie: cookie } : {}),
       ...(body ? { Origin: ORIGIN, 'Content-Type': 'application/json' } : {}) },
     body: body ? JSON.stringify(body) : undefined
   }), env);
   return { send, objects, sqlite };
 }
 
-test('小孔成像仅增强原卡，详情区分公开摘要与已授权的四栏精讲', async t => {
+test('小孔成像完整开放首张知识卡，同科第二张按知识卡配额拦截', async t => {
   const { send, sqlite } = fixture(t);
   const detail = '/api/v1/knowledge/detail?kbId=';
-  const guest = (await (await send(detail + CARD_ID)).json()).card;
-  assert.equal(guest.deepAccess, false);
-  assert.equal(guest.studyGuide, undefined);
-  assert.equal(guest.svgDiagram, undefined);
+  const first = await send(detail + CARD_ID);
+  assert.equal(first.status, 200, await first.clone().text());
+  assert.equal(first.headers.get('X-Mrxu-Trial'), '1');
+  const cookie = first.headers.get('Set-Cookie').split(';')[0];
+  const guest = await first.json();
+  assert.equal(guest.deepAccess, true);
+  assert.equal(guest.trial, true);
+  assert.equal(guest.card.canExportStudyGuide, false);
+  assert.equal(guest.card.studyGuide.example.answer, '像高 9 cm，倒立，实像。');
+  assert.ok(guest.card.svgDiagram);
+  assert.equal((await send(detail + CARD_ID, { cookie })).status, 200);
+  const denied = await send(detail + NEIGHBOR_ID, { cookie });
+  assert.equal(denied.status, 403);
+  assert.deepEqual(await denied.json(), { code: 'TRIAL_EXHAUSTED', subject: '物理', module: 'knowledge_card' });
 
   const response = await send(detail + CARD_ID, { code: ADMIN });
   assert.equal(response.status, 200);

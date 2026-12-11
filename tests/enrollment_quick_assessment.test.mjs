@@ -25,10 +25,12 @@ function createEnv(t) {
         const numbered = /\?\d+/u.test(sql);
         const args = numbered ? [Object.fromEntries(params.map((param, index) => ['?' + (index + 1), param]))] : params;
         return { first: async () => query.get(...args), all: async () => ({ results: query.all(...args) }),
+          execute: () => query.columns().length ? { results: query.all(...args) } : { meta: query.run(...args) },
           run: async () => query.run(...args) };
       };
       return { ...bind(), bind };
-    }
+    },
+    async batch(statements) { return statements.map(statement => statement.execute()); }
   };
   const insertNode = sqlite.prepare("INSERT INTO manual_nodes(node_id,stage,subject_key,subject_label,node_level,title) VALUES (?,?,'en','英语',3,?)");
   const insertQuestion = sqlite.prepare("INSERT INTO question_bank(q_id,stage,subject_key,manual_node_id,difficulty,question_type,stem_text,options_json,answer_text,analysis_text,text_hash,semantic_sig,review_status,listening_audio_url,listening_script) VALUES (?,?,'en',?,?,?,?,'[\"Monday\",\"Tuesday\",\"Wednesday\",\"Friday\"]','A','测试解析',?,?,'approved',?,?)");
@@ -47,15 +49,16 @@ function createEnv(t) {
     add(stage, 'excluded_f', '压轴');
     add(stage, 'excluded_g', '基础', { stem: '听下面的对话，回答问题。' });
   }
-  return { DB, QBANK_PROOF_SECRET: 'test-only-quick-assessment-key', RBAC_STRICT_ACCOUNTS: 'true' };
+  return { DB, QBANK_PROOF_SECRET: crypto.randomUUID() + crypto.randomUUID(), RBAC_STRICT_ACCOUNTS: 'true' };
 }
 
-async function post(env, action, body, host = MAIN, origin = host) {
+async function post(env, action, body, host = MAIN, origin = host, cookie = '') {
   const response = await worker.fetch(new Request(host + API + action, {
-    method: 'POST', headers: { 'Content-Type': 'application/json', Origin: origin },
+    method: 'POST', headers: { 'Content-Type': 'application/json', Origin: origin, Cookie: cookie },
     body: JSON.stringify(body)
   }), env, {});
-  return { status: response.status, data: await response.json() };
+  return { status: response.status, data: await response.json(), trial: response.headers.get('X-Mrxu-Trial'),
+    cookie: response.headers.getSetCookie()[0]?.split(';')[0] || '' };
 }
 
 test('four hosts source exactly five graded written English questions from D1 in increasing difficulty', async t => {
@@ -80,19 +83,32 @@ test('four hosts source exactly five graded written English questions from D1 in
 test('server grades the four colors, protects one submission per proof, and accepts a consented booking once', async t => {
   const env = createEnv(t);
   const { data: started } = await post(env, 'start', { track: 'junior', subjectKey: 'en' }, JUNIOR);
+  const second = await post(env, 'start', { track: 'junior', subjectKey: 'en' }, JUNIOR);
+  assert.equal(second.status, 200);
+  assert.equal(second.cookie, '');
+  assert.equal((await env.DB.prepare('SELECT COUNT(*) AS count FROM trial_guest_usage').first()).count, 0);
   const answers = started.questions.map(({ id }, i) => ({ id, answer: ['A', 'B', 'A', '', 'A'][i], unsure: i === 2 }));
   const answerBody = { proof: started.proof, answers };
   const graded = await post(env, 'submit', answerBody, JUNIOR);
   assert.equal(graded.status, 200, JSON.stringify(graded.data));
+  assert.equal(graded.trial, '1');
+  assert.match(graded.cookie, /^mrxu_trial_quota=/);
   assert.deepEqual(graded.data.report.counts, { green: 2, yellow: 1, red: 1, gray: 1 });
   assert.equal(graded.data.report.correctCount, 3);
   assert.equal(graded.data.report.estimatedLessons, 1);
-  assert.deepEqual((await post(env, 'submit', answerBody, JUNIOR)).data, graded.data);
+  assert.deepEqual((await post(env, 'submit', answerBody, JUNIOR, JUNIOR, graded.cookie)).data, graded.data);
   assert.equal((await post(env, 'submit', { ...answerBody, answers: answers.map(item => ({ ...item, answer: 'B' })) }, JUNIOR)).status, 409);
   assert.equal((await post(env, 'submit', answerBody, SENIOR)).status, 400);
   const tampered = (started.proof[0] === 'a' ? 'b' : 'a') + started.proof.slice(1);
   assert.equal((await post(env, 'submit', { ...answerBody, proof: tampered }, JUNIOR)).status, 400);
   assert.equal((await post(env, 'submit', { ...answerBody, answers: [...answers].reverse() }, JUNIOR)).status, 400);
+  const exhausted = await post(env, 'start', { track: 'junior', subjectKey: 'en' }, JUNIOR, JUNIOR, graded.cookie);
+  assert.equal(exhausted.status, 403);
+  assert.deepEqual(exhausted.data, { code: 'TRIAL_EXHAUSTED', subject: '英语', module: 'exam_diagnose' });
+  const concurrent = await post(env, 'submit', { proof: second.data.proof,
+    answers: second.data.questions.map(({ id }) => ({ id, answer: 'A', unsure: false })) }, JUNIOR, JUNIOR, graded.cookie);
+  assert.equal(concurrent.status, 403);
+  assert.deepEqual(concurrent.data, exhausted.data);
 
   const contact = { proof: graded.data.bookingProof, name: '李家长', phone: '13800000000' };
   assert.equal((await post(env, 'lead', contact, JUNIOR)).status, 400);

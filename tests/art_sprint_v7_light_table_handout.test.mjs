@@ -3183,6 +3183,7 @@ test('前端 VM 全流程：首页四卡直达独立页 + 返回首页 + 四页�
     'artPageMotherBank', 'artMotherOverviewView', 'artMotherSubjectBankView', 'artMotherQuickSubjTabs',
     'artMotherChapterSelect', 'artMotherDiffSelect', 'artMotherTypeSelect', 'artMotherSearchInput',
     'artMotherToggleAllAnsBtn', 'artMotherBankStatusBar', 'artMotherQuestionsList', 'artMotherPaginationBar',
+    'artDeepStudyModalBackdrop', 'artDeepStudyBody', 'artDeepStudyTitle', 'artDeepCloseBtn',
     'artYesterdayQuestionsList', 'artRecitPendingList', 'artStubbornZoneList', 'artWrongBookArchiveList', 'enToastNotice'
   ]) {
     const initHidden = [
@@ -3195,6 +3196,8 @@ test('前端 VM 全流程：首页四卡直达独立页 + 返回首页 + 四页�
 
   const lightQueries = [];
   const motherQueries = [];
+  const studyQueries = [];
+  const exhaustedTrials = [];
   const docListeners = {};
   const ctx = {
     window: {
@@ -3204,7 +3207,15 @@ test('前端 VM 全流程：首页四卡直达独立页 + 返回首页 + 四页�
       scrollTo() {},
       innerHeight: 900,
       innerWidth: 1280,
-      getSelection: () => null
+      getSelection: () => null,
+      MrxuTrialAccess: {
+        badge: trial => trial ? '<p data-trial-access-badge>免费体验名额</p>' : '',
+        openForError(error) {
+          if (error.status !== 403 || error.code !== 'TRIAL_EXHAUSTED') return false;
+          exhaustedTrials.push(error.data.subject);
+          return true;
+        }
+      }
     },
     document: {
       readyState: 'complete',
@@ -3230,6 +3241,18 @@ test('前端 VM 全流程：首页四卡直达独立页 + 返回首页 + 四页�
       } else if (u.startsWith('/api/v1/art-sprint/mother-bank')) {
         motherQueries.push(u);
         payload = u.includes('subjectKey=cn') ? cnMbRes.json : mathMbRes.json;
+      } else if (u.startsWith('/api/v1/art-sprint/question-study?')) {
+        studyQueries.push(u);
+        const first = mathMbRes.json.items[0];
+        const requestedId = new URLSearchParams(u.split('?')[1]).get('qId');
+        if (requestedId !== first.qId) return {
+          ok: false, status: 403,
+          text: async () => JSON.stringify({ code: 'TRIAL_EXHAUSTED', subject: '数学', module: 'question_analysis' })
+        };
+        return {
+          ok: true, status: 200, headers: new Headers({ 'X-Mrxu-Trial': '1' }),
+          text: async () => JSON.stringify({ ok: true, question: { ...first, answer: 'A', analysis: '完整解析内容' } })
+        };
       } else if (u.startsWith('/api/v1/art-sprint/question-graph')) {
         payload = { ok: true, graph: {} };
       } else if (u.startsWith('/api/v1/art-sprint/recitation/today')) {
@@ -3261,7 +3284,11 @@ test('前端 VM 全流程：首页四卡直达独立页 + 返回首页 + 四页�
   assert.equal(elements.get('homeCmdCardLightsBody').innerHTML.includes('截止'), false, '卡片三严禁保留截止日期小字');
 
   const clickTarget = (attrs, matchSel) => {
-    const fake = { dataset: attrs, closest: s => (s === matchSel ? fake : null) };
+    const fake = {
+      dataset: attrs,
+      closest: s => (s === matchSel ? fake : null),
+      hasAttribute: name => name === 'data-art-deep-library' && attrs.artDeepLibrary !== undefined
+    };
     return Promise.all((docListeners.click || []).map(fn => fn({ target: fake, preventDefault() {}, stopPropagation() {} })));
   };
 
@@ -3296,5 +3323,22 @@ test('前端 VM 全流程：首页四卡直达独立页 + 返回首页 + 四页�
   assert.equal(elements.get('artMotherSubjectBankView').classList.contains('hidden'), false);
   assert.equal(elements.get('artMotherBackOverviewBtn').classList.contains('hidden'), false);
   assert.ok(motherQueries.some(u => u.includes('subjectKey=math')), '点击数学入口须请求数学母题解析库');
-  assert.ok(elements.get('artMotherQuestionsList').innerHTML.includes('data-mother-save-note='), '单科母题解析库须支持一键笔记');
+  const rows = elements.get('artMotherQuestionsList').innerHTML;
+  const [first, second] = mathMbRes.json.items;
+  assert.ok(rows.includes('data-art-deep-qid="' + first.qId + '"'));
+  assert.ok(rows.includes('data-art-deep-qid="' + second.qId + '"'));
+  assert.doesNotMatch(rows, /data-mother-save-note|mother-lock-overlay/);
+  assert.equal(studyQueries.length, 0);
+  assert.equal(elements.get('artMotherToggleAllAnsBtn').classList.contains('hidden'), true);
+  await clickTarget({ artDeepQid: first.qId, artDeepLibrary: '' }, '[data-art-deep-qid]');
+  assert.match(elements.get('artDeepStudyBody').innerHTML, /data-trial-access-badge/);
+  assert.match(elements.get('artDeepStudyBody').innerHTML, /完整解析内容/);
+  assert.equal(studyQueries.length, 1);
+  assert.doesNotMatch(studyQueries[0], /taskId|profileId/);
+  assert.deepEqual(exhaustedTrials, []);
+  await elements.get('artDeepCloseBtn').dispatch('click');
+  await clickTarget({ artDeepQid: second.qId, artDeepLibrary: '' }, '[data-art-deep-qid]');
+  assert.equal(studyQueries.length, 2);
+  assert.deepEqual(exhaustedTrials, ['数学']);
+  assert.equal(elements.get('artDeepStudyModalBackdrop').classList.contains('hidden'), true);
 });

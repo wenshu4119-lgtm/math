@@ -7,7 +7,8 @@
   const subjectLabels = { hist: '历史', phys: '物理', geo: '地理', politics: '政治', chem: '化学', bio: '生物' };
   const metrics = [
     ['visit', '访问'], ['diagnose', '完成测算'], ['trial_card', '试背卡片'], ['trial_question', '试做题目'],
-    ['share_click', '点击分享'], ['secondary', '二次传播'], ['lead_submit', '提交线索'], ['enrolled', '已报名']
+    ['share_click', '点击分享'], ['secondary', '二次传播'], ['lead_submit', '提交线索'], ['enrolled', '已报名'],
+    ['trial_3d_visit', '三天体验访问'], ['trial_3d_secondary', '体验二次转发'], ['trial_3d_register', '体验注册']
   ];
   const api = () => window.MingshiV2Api;
   const esc = value => api().escapeHtml(value ?? '');
@@ -60,7 +61,7 @@
           ${channel.remark ? `<span class="referral-secondary">${esc(channel.remark)}</span>` : ''}</th>
         ${metrics.map(([key]) => `<td class="referral-count">${value(channel.stats, key)}</td>`).join('')}
         <td>${channelActions(channel)}</td>
-      </tr>`).join('') || '<tr><td colspan="10">暂无招生渠道。</td></tr>'}</tbody></table></div>`;
+      </tr>`).join('') || `<tr><td colspan="${metrics.length + 2}">暂无招生渠道。</td></tr>`}</tbody></table></div>`;
   }
 
   function referralChain(channel, lead) {

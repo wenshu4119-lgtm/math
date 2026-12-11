@@ -10,11 +10,24 @@
   const skeleton = '<div class="funnel-skeleton" aria-hidden="true"><i></i><i></i><i></i></div>';
   const requestParams = new URLSearchParams(location.search);
   const channelLine = find('[data-referral-channel]');
+  const signupLinks = [...document.querySelectorAll('[data-referral-account]')];
   let sessionRequest;
   let mathAssets;
 
   const esc = text => String(text ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;').replaceAll("'", '&#39;');
+
+  function setAccountReferral(ref) {
+    for (const link of signupLinks) {
+      const url = new URL(link.href);
+      url.searchParams.set('from', 'art.mrxu.uk');
+      if (ref) url.searchParams.set('ref', ref);
+      else url.searchParams.delete('ref');
+      link.href = url.href;
+    }
+  }
+
+  setAccountReferral(requestParams.get('ref'));
 
   async function post(action, payload) {
     const response = await fetch(endpoint + action, {
@@ -30,6 +43,7 @@
     if (!sessionRequest) {
       sessionRequest = post('session', { ref: requestParams.get('ref') || '', via: requestParams.get('via') || '' }).then(data => {
         const { visitorId, originRef, channel } = data;
+        setAccountReferral(originRef);
         try { localStorage.setItem('mrxu-art-referral-v1', JSON.stringify({ visitorId, originRef, channel, savedAt: Date.now() })); }
         catch { /* Browser storage can be blocked. The server owns attribution. */ }
         if (channel?.orgName) {
@@ -90,6 +104,8 @@
       ] });
     }).catch(() => { /* Source notation remains readable. */ });
   }
+
+  page.addEventListener('art:render-math', event => renderMath(event.target));
 
   const diagnoseForm = find('[data-diagnose]');
   const leadForm = find('[data-lead]');

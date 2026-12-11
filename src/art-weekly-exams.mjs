@@ -1,10 +1,11 @@
 import { addDaysIso, defaultTodayShanghaiIso, getIsoWeekday } from '../art-sprint-engine.mjs';
 import { requireRoleStudent } from '../rbac-account-store.mjs';
 import { classroomLightForRate } from '../teacher-classroom-store.mjs';
-import { compareArtRecitationAnswer } from './art-100d.mjs';
 import { scoreQuizQuestions } from './art-120d.mjs';
+import { readArt120dDetails } from './art-120d-explanations.mjs';
 import { artStudyDayAt, artStudyWeek, enrollArtProfileCohorts, ensureArtEnrollment, getArtCycle } from './art-study-cycle.mjs';
 import { artRecitationAssignments } from './art-recitation-cycle.mjs';
+import { gradeAnswerSmart } from '../public/shared/grade-answer-smart.mjs';
 
 export const ART_WEEKLY_API_PREFIX = '/api/v1/art-weekly/';
 export const ADMIN_ART_WEEKLY_API_PREFIX = '/api/v1/admin/art-weekly/';
@@ -416,7 +417,10 @@ async function scoreOnline(request, env, exam, questions, input, services, prior
     if (question.gradingMode === 'cloze') {
       const parts = question.expected.map((expected, index) => {
         const submitted = answer?.[index]?.trim() || null;
-        return { submitted, expected, correct: compareArtRecitationAnswer(exam.subject_key, submitted, expected) };
+        const grade = gradeAnswerSmart(submitted, expected, {
+          subject: exam.subject_key, questionType: 'cloze', prompt: question.stem
+        });
+        return { submitted, expected, ...grade };
       });
       marks.set(question.id, { submitted: parts.map(part => part.submitted), parts, earned: Number(parts.every(part => part.correct)), graded: true });
     } else {
@@ -429,14 +433,16 @@ async function scoreOnline(request, env, exam, questions, input, services, prior
     groups[needsProvider ? 1 : 0].push(question);
     return groups;
   }, [[], []]);
+  const details = await readArt120dDetails(env.DB, foundations.map(question => question.question_id));
   for (const [index, batch] of outcomes.entries()) {
     if (!batch.length) continue;
     const inputForCourse = { answers: Object.fromEntries(batch.filter(question => Object.hasOwn(answers, question.question_id))
       .map(question => [question.question_id, answers[question.question_id]])) };
     try {
-      const grades = await scoreQuizQuestions(batch, inputForCourse, env, request, exam.student_id, services);
+      const grades = await scoreQuizQuestions(batch, inputForCourse, env, request, exam.student_id, services, { details });
       for (const item of grades) {
-        marks.set(item.id, { submitted: item.parts[0].submitted, parts: item.parts, earned: Number(item.correct), graded: true });
+        const graded = item.graded !== false;
+        marks.set(item.id, { submitted: item.parts[0].submitted, parts: item.parts, earned: graded ? Number(item.correct) : null, graded });
       }
     } catch (error) {
       if (index !== 1 || request.signal.aborted ||

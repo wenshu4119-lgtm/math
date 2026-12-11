@@ -63,7 +63,8 @@
     if (ansState.selfMark === 'wrong') return false;
     if (typeof ansState.aiPassed === 'boolean') return ansState.aiPassed;
     if (hasOpts && ansState.picked) {
-      return choiceAnswer(ansState.picked) === choiceAnswer(q.answer);
+      return window.gradeAnswerSmart(ansState.picked, choiceAnswer(q.answer) || q.answer,
+        { choice: true, maxChoice: 'H', subject: q.subjectKey, questionType: q.questionType, prompt: q.stem }).correct;
     }
     return false;
   }

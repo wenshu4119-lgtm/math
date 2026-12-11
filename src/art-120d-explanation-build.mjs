@@ -1,6 +1,7 @@
 import { buildStoredExplanationForQuestion } from './art-120d-explanations.mjs';
 
 export const ART_120D_EXPLANATION_BUILD_PATH = '/api/v1/art-120d/explanation-build';
+export const ART_120D_EXPLANATION_BUILD_LAST_DAY = 45;
 const privateHeaders = { 'Cache-Control': 'private, no-store' };
 
 export async function handleArt120dExplanationBuild(request, env, url, {
@@ -26,8 +27,8 @@ export async function handleArt120dExplanationBuild(request, env, url, {
       return reply({ error: 'invalid_question_ids' }, 400, privateHeaders);
     }
     const { results: assigned } = await db.prepare(`SELECT question_id FROM art_120d_questions
-      WHERE day_index BETWEEN 1 AND 15 AND question_id IN (SELECT value FROM json_each(?))`)
-      .bind(JSON.stringify(questionIds)).all();
+      WHERE day_index BETWEEN 1 AND ? AND question_id IN (SELECT value FROM json_each(?))`)
+      .bind(ART_120D_EXPLANATION_BUILD_LAST_DAY, JSON.stringify(questionIds)).all();
     if (assigned.length !== questionIds.length) return reply({ error: 'build_scope_denied' }, 403, privateHeaders);
     const results = await Promise.all(questionIds.map(async questionId => {
       try {

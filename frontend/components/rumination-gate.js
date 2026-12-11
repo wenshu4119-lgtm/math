@@ -4,29 +4,31 @@
   const esc = value => window.MingshiV2Api.escapeHtml(value);
   let opening = false;
 
-  function normalize(answer) {
-    return String(answer ?? '').normalize('NFKC').toLocaleLowerCase('zh-CN')
-      .replace(/[\s，。；、！？：,.!?;:'"“”‘’$\\]/g, '');
-  }
-
   function targetItems(data) {
     const wrong = (data.wrongQuestions || []).slice(0, 3).map(question => {
       const choice = Array.isArray(question.options) && question.options.length;
-      const key = String(question.answer || '').normalize('NFKC').trim().match(/^(?:答案\s*[:：]\s*)?([A-H](?:[、,，\s]*[A-H])*)(?![A-Z])/i)?.[1];
+      const key = choice && String(question.answer || '').normalize('NFKC').trim()
+        .match(/^(?:(?:参考)?答案\s*[:：]\s*)?([A-H](?:[、,，\s]*[A-H])*)(?![A-Z])/i)?.[1];
+      const answer = key || (/填空|判断|标点|默写/.test(question.questionType || '') ? question.answer : '');
       return {
         id: question.qId,
         title: `${question.subjectLabel || question.subjectKey} · ${question.nodeTitle || '昨日错题'}`,
         prompt: question.stem,
+        subject: question.subjectKey,
+        questionType: question.questionType,
+        choice: Boolean(key),
         options: question.options || [],
         answer: question.answer,
         notes: question.analysis,
-        fields: [{ label: choice ? '填写选项字母' : '书写作答要点', answer: choice ? key : '' }]
+        fields: [{ label: key ? '填写选项字母' : '书写作答要点', answer }]
       };
     });
     const recitation = (data.recitationClozeItems || []).map(item => ({
       id: item.itemId,
       title: `${item.subjectLabel || item.subjectKey} · ${item.title}`,
       prompt: item.clozeText || item.contentText,
+      subject: item.subjectKey,
+      questionType: 'cloze',
       options: [],
       answer: item.contentText,
       fields: item.clozeAnswers?.length
@@ -37,7 +39,7 @@
   }
 
   function renderItem(item, type, index) {
-    const selfReview = item.fields.some(field => !normalize(field.answer));
+    const selfReview = item.fields.some(field => !String(field.answer || '').trim());
     return `<form class="v2-question-card" data-rum-item="${type}-${index}">
       <h4>${esc(item.title)}</h4>
       <div class="scene-preline">${esc(item.prompt)}</div>
@@ -55,7 +57,7 @@
     </form>`;
   }
 
-  function renderGate(modalRoot, data, studentId, onUnlocked) {
+  function renderGate(modalRoot, data, studentId, onUnlocked, gradeAnswerSmart) {
     const { wrong, recitation } = targetItems(data);
     const passed = new Map();
     const total = wrong.length + recitation.length;
@@ -77,13 +79,13 @@
       </div>`;
 
     const unlock = modalRoot.querySelector('#v2UnlockTodayBtn');
-    function markPassed(form, item, confirmed = false) {
+    function markPassed(form, item, confirmed = false, feedback = '') {
       const answers = [...form.querySelectorAll('input')].map(input => input.value.trim());
       const result = { id: item.id, ...(confirmed ? { confirmed: true } : {}) };
       if (form.dataset.rumItem.startsWith('wrong-')) result.answer = answers[0];
       else result.answers = answers;
       passed.set(form.dataset.rumItem, result);
-      form.querySelector('[data-rum-feedback]').textContent = '核验通过';
+      form.querySelector('[data-rum-feedback]').textContent = feedback || '核验通过';
       form.querySelectorAll('input, button').forEach(control => { control.disabled = true; });
       modalRoot.querySelector('#v2RuminationProgress').textContent = `核验进度 ${passed.size} / ${total}`;
       unlock.disabled = passed.size < total;
@@ -92,21 +94,28 @@
     modalRoot.querySelectorAll('[data-rum-item]').forEach(form => {
       const [kind, index] = form.dataset.rumItem.split('-');
       const item = (kind === 'wrong' ? wrong : recitation)[Number(index)];
+      function gradesFor(values) {
+        return item.fields.map((field, i) => String(field.answer || '').trim()
+          ? gradeAnswerSmart(values[i], field.answer, {
+            subject: item.subject, questionType: item.questionType, choice: item.choice, maxChoice: 'H', prompt: item.prompt
+          }) : null);
+      }
       form.addEventListener('submit', event => {
         event.preventDefault();
-        const values = [...form.querySelectorAll('input')].map(input => normalize(input.value));
+        const values = [...form.querySelectorAll('input')].map(input => input.value.trim());
         if (values.some(value => !value)) {
           form.querySelector('[data-rum-feedback]').textContent = '请先填写作答内容。';
           return;
         }
-        const expected = item.fields.map(field => normalize(field.answer));
-        if (expected.some((answer, i) => answer && answer !== values[i])) {
-          form.querySelector('[data-rum-feedback]').textContent = '仍有答案不一致，请检查后再试。';
-        } else if (expected.some(answer => !answer)) {
+        const grades = gradesFor(values);
+        const missed = grades.findIndex(grade => grade && !grade.correct);
+        if (missed >= 0) {
+          form.querySelector('[data-rum-feedback]').textContent = `${grades.length > 1 ? item.fields[missed].label + ' · ' : ''}${grades[missed].feedback || '请检查本题作答。'}`;
+        } else if (grades.includes(null)) {
           form.querySelector('[data-rum-reference]').hidden = false;
           form.querySelector('[data-rum-feedback]').textContent = '请逐项核对已书写内容与参考答案。';
         } else {
-          markPassed(form, item);
+          markPassed(form, item, false, grades.find(grade => grade.feedback)?.feedback);
         }
       });
       form.querySelector('[data-rum-hint]')?.addEventListener('click', () => {
@@ -114,8 +123,8 @@
         reference.hidden = !reference.hidden;
       });
       form.querySelector('[data-rum-confirm]')?.addEventListener('click', () => {
-        const values = [...form.querySelectorAll('input')].map(input => normalize(input.value));
-        if (item.fields.every((field, index) => values[index] && (!normalize(field.answer) || normalize(field.answer) === values[index]))) {
+        const values = [...form.querySelectorAll('input')].map(input => input.value.trim());
+        if (values.every(Boolean) && gradesFor(values).every(grade => !grade || grade.correct)) {
           markPassed(form, item, true);
         }
       });
@@ -164,13 +173,16 @@
 
     opening = true;
     try {
-      const data = await window.MingshiV2Api.fetchRuminationStatus(state.studentId, 'full_time');
+      const [data, { gradeAnswerSmart }] = await Promise.all([
+        window.MingshiV2Api.fetchRuminationStatus(state.studentId, 'full_time'),
+        import('/public/shared/grade-answer-smart.mjs')
+      ]);
       if (store.getState().studentId !== state.studentId || store.getState().activeScene !== 'full_time') return false;
       if (data.unlocked) {
         store.markRuminationUnlocked(data.ruminationDate);
         return false;
       }
-      renderGate(modalRoot, data, state.studentId, onUnlocked);
+      renderGate(modalRoot, data, state.studentId, onUnlocked, gradeAnswerSmart);
       return true;
     } catch (_) {
       if (store.getState().studentId !== state.studentId || store.getState().activeScene !== 'full_time') return false;

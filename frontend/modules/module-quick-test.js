@@ -109,6 +109,7 @@
               <summary><span>第 ${index + 1} 题 · ${esc(q.nodeTitle)}</span>
                 <span class="v2-badge ${q.isCorrect ? 'green' : 'red'}">${q.isCorrect ? '正确' : '待复习'}</span>
               </summary>
+              ${q.feedback ? `<p>${esc(q.feedback)}</p>` : ''}
               <p><strong>参考答案</strong> ${esc(q.answer)}</p>
               ${window.MingshiV2NineDimensions?.render(q) || ''}
             </details>
@@ -354,25 +355,29 @@
       const question = quiz.questions[Number(e.target.name.slice(1))];
       if (question) quiz.answers[question.qId] = new FormData(e.currentTarget).getAll(e.target.name).join('');
     });
-    root.querySelector('#qtAnswersForm')?.addEventListener('submit', e => {
+    root.querySelector('#qtAnswersForm')?.addEventListener('submit', async e => {
       e.preventDefault();
       const timeUp = quiz.deadline > 0 && Date.now() >= quiz.deadline;
       const body = new FormData(e.currentTarget);
+      const { gradeAnswerSmart } = await import('/public/shared/grade-answer-smart.mjs');
       const results = quiz.questions.map((q, index) => {
         const answer = body.getAll(`q${index}`).join('').trim();
         quiz.answers[q.qId] = answer;
         const expectedChoice = choices(q).length ? choiceKey(q.answer) : '';
+        const grade = gradeAnswerSmart(answer, expectedChoice || q.answer, {
+          choice: Boolean(expectedChoice), maxChoice: 'H', subject: quiz.subjectKey,
+          questionType: q.questionType || q.type, prompt: q.stem || q.stemText,
+          detailAnalysis: q.detailAnalysis ?? q.detail_analysis_json,
+          juniorMath: q.manualNodeId?.startsWith('junior_math_pep_')
+        });
         return {
           ...q,
           nodeId: q.manualNodeId,
           nodeTitle: q.manualNodeTitle || '核心考点',
           stage: quiz.stage,
           subjectKey: quiz.subjectKey,
-          isCorrect: Boolean(answer) && (expectedChoice
-            ? choiceKey(answer) === expectedChoice
-            : q.manualNodeId?.startsWith('junior_math_pep_') && window.matchesJuniorMathAnswer
-              ? window.matchesJuniorMathAnswer(answer, q.answer)
-              : normalize(answer) === normalize(q.answer))
+          isCorrect: grade.correct,
+          feedback: grade.feedback
         };
       });
       if (!timeUp && results.some(q => !quiz.answers[q.qId])) {

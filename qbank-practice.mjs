@@ -1,4 +1,4 @@
-import { matchesJuniorMathAnswer } from './frontend/services/junior-math-answer.js';
+import { gradeAnswerSmart } from './public/shared/grade-answer-smart.mjs';
 import { findManualNodeById } from './manual-catalog.mjs';
 import { buildDeepStudyDigest } from './art-sprint-engine.mjs';
 import { loadArtFoundationProcessFigures } from './art-foundation.mjs';
@@ -85,22 +85,6 @@ async function payloadHash(input) {
   return [...new Uint8Array(bytes)].map(byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
-function cleanAnswer(value) {
-  return String(value || '').normalize('NFKC').trim().toLowerCase()
-    .replace(/^(?:参考)?答案\s*[:：]\s*/, '')
-    .replace(/\\(?:left|right)\b|\\[()[\]]|[\s$]/g, '')
-    .replace(/\\leq?\b|<=/g, '≤').replace(/\\geq?\b|>=/g, '≥')
-    .replace(/\\neq?\b|!=/g, '≠').replace(/[−–—]/g, '-')
-    .replace(/\\%/g, '%').replace(/\\circ/g, '°').replace(/。$/, '');
-}
-
-function choiceLabels(value, maxLetter) {
-  const normalized = cleanAnswer(value).toUpperCase().replace(/[.．]$/, '').replace(/[、，,;；或及]/g, '');
-  if (!/^[A-Z]+$/.test(normalized) || [...normalized].some(letter => letter > maxLetter)) return '';
-  const distinct = new Set(normalized);
-  return distinct.size === normalized.length ? [...distinct].sort().join('') : '';
-}
-
 function questionOptions(question) {
   return Array.isArray(question.options) ? question.options : parseJsonArray(question.options_json);
 }
@@ -111,26 +95,24 @@ export function isQbankObjective(question) {
   return nodeId.startsWith('junior_math_pep_') || questionOptions(question).length > 0 || /选择|填空|判断|辨析选项/.test(type);
 }
 
-export function gradeQbankExactAnswer(question, answer) {
-  const reference = question.answer_text || question.answer;
-  if (!cleanAnswer(answer) || !cleanAnswer(reference)) return false;
+export function gradeQbankAnswer(question, answer) {
   const options = questionOptions(question);
-  if (options.length > 0 && options.length <= 26) {
-    const last = String.fromCharCode(64 + options.length);
-    const labels = choiceLabels(reference, last);
-    if (labels) return choiceLabels(answer, last) === labels;
-  }
-  const nodeId = question.manual_node_id || question.manualNodeId || question.nodeId || '';
-  if (nodeId.startsWith('junior_math_pep_')) {
-    return matchesJuniorMathAnswer(answer, reference) || cleanAnswer(answer) === cleanAnswer(reference);
-  }
-  if (/^art_hubei_cn_v1_p\d\d_dicta_q17$/.test(question.q_id || question.qId || '')) {
-    const cells = value=>String(value).split(/[\r\n、，,；;]+/u).map(cleanAnswer).filter(Boolean);
-    const expected = cells(reference);
-    const given = cells(answer);
-    return expected.length===6 && given.length===6 && expected.every((value,index)=>value===given[index]);
-  }
-  return cleanAnswer(answer) === cleanAnswer(reference);
+  const nodeId = question.manual_node_id || question.manualNodeId || question.nodeId || question.bankNodeId || '';
+  const juniorMath = nodeId.startsWith('junior_math_pep_');
+  const ordered = /^art_hubei_cn_v1_p\d\d_dicta_q17$/.test(question.q_id || question.qId || question.question_id || '');
+  return gradeAnswerSmart(answer, question.answer_text || question.answer, {
+    subject: juniorMath ? 'math' : question.subject_key || question.subjectKey || question.subject || question.bankSubject,
+    questionType: question.question_type || question.questionType,
+    prompt: question.stem_text || question.stem,
+    detailAnalysis: question.detail_analysis_json || question.detailAnalysis || question.math_study_json,
+    juniorMath,
+    ordered,
+    ...(options.length && options.length <= 26 ? { choice: true, maxChoice: String.fromCharCode(64 + options.length) } : {})
+  });
+}
+
+export function gradeQbankExactAnswer(question, answer) {
+  return gradeQbankAnswer(question, answer).correct;
 }
 
 function scopeSql({ stage, subject, allowedSubjects,allowedNodeIds }, alias = '') {
@@ -177,7 +159,8 @@ function gradeDto(row) {
     isCorrect: Boolean(row.is_correct),
     answer: row.answer_text || '', analysis: row.analysis_text || '',
     ...(deepStudy?.sections?.length ? { deepStudy } : {}),
-    gradingMethod: row.grading_method
+    gradingMethod: row.grading_method,
+    ...(row.grade ? { feedback: row.grade.feedback, missing: row.grade.missing } : {})
   };
 }
 
@@ -236,9 +219,11 @@ async function gradeOnline(questions, answers, { userId, verifyHandwritingProof,
       }
       return { ...question, is_correct: Number(proof.isCorrect), grading_method: 'handwriting' };
     }
-    if (isQbankObjective(question)) {
+    const objective = isQbankObjective(question);
+    if (objective || (attempt.answer && !attempt.selfCheck)) {
       if (!attempt.answer) fail(400, 'answer_required', '请填写全部待提交题目的答案。');
-      return { ...question, is_correct: Number(gradeQbankExactAnswer(question, attempt.answer)), grading_method: 'objective' };
+      const grade = gradeQbankAnswer(question, attempt.answer);
+      return { ...question, is_correct: Number(grade.correct), grading_method: objective ? 'objective' : 'smart', grade };
     }
     if (preview || !attempt.selfCheck) {
       fail(400, 'self_check_required', '请对照参考解析，确认主观题的结果后提交。');
@@ -419,16 +404,18 @@ export async function submitQbankPractice(db, { userId, body, verifyHandwritingP
   ).bind(userId, input.submissionId).first();
   let reused = await lookup();
   let wrote = false;
+  const liveGrades = new Map();
   if (reused) {
     if (reused.payload_hash !== digest) fail(409, 'submission_conflict', '此记录编号已保存了其他作答，请刷新后再试。');
   } else {
     const ids = input.mode === 'online' ? input.answers.map(answer => answer.questionId) : await resolvePaper(db, userId, input);
-    const questions = await selectedQuestions(db, ids, allowedSubjects, {allowedNodeIds,checkScope,artFoundationOnly});
+    const questions = await selectedQuestions(db, ids, allowedSubjects, {includeStudy: input.mode === 'online',allowedNodeIds,checkScope,artFoundationOnly});
     const wrongIds = new Set(input.wrongQuestionIds || []);
     const grades = input.mode === 'online'
       ? await gradeOnline(questions, input.answers, { userId, verifyHandwritingProof })
       : questions.map(row => ({ ...row, is_correct: Number(!wrongIds.has(row.q_id)), grading_method: 'offline_self_check' }));
     wrote = await persistResults(db, userId, input, digest, grades, requireBlindRetest);
+    if (wrote) for (const row of grades) if (row.grade) liveGrades.set(row.q_id, row.grade);
     if (!wrote) {
       reused = await lookup();
       if (reused?.payload_hash !== digest) fail(409, 'submission_conflict', '此记录编号已保存了其他作答，请刷新后再试。');
@@ -440,10 +427,15 @@ export async function submitQbankPractice(db, { userId, body, verifyHandwritingP
     await selectedQuestions(db, results.map(result => result.question_id), allowedSubjects, {allowedNodeIds,checkScope,artFoundationOnly});
   }
   const processFigures = await loadArtFoundationProcessFigures(db, results.map(answer => answer.question_id));
+  const submittedAnswers = new Map(input.answers?.map(answer => [answer.questionId, answer.answer]));
   return {
     ...await getQbankStats(db, { userId,allowedSubjects,allowedNodeIds,stage:statsByBankStage ? results[0]?.stage : undefined }),
     submissionId: input.submissionId, mode: input.mode, replayed: !wrote,
     questionResults: results.map(row => {
+      if (row.grading_method === 'objective' || row.grading_method === 'smart') {
+        const grade = liveGrades.get(row.question_id) || gradeQbankAnswer(row, submittedAnswers.get(row.question_id));
+        if (grade.correct === Boolean(row.is_correct)) row.grade = grade;
+      }
       const result = gradeDto(row);
       const processFigure = processFigures.get(result.questionId);
       return processFigure ? { ...result, processFigure } : result;

@@ -1,8 +1,10 @@
 'use strict';
 
-const cacheName = 'mrxu-offline-shell-v1';
+const cacheName = 'mrxu-offline-shell-v2';
 const offlinePage = '/public/offline-recitation.html';
-const offlineAssets = [offlinePage, '/public/shared/offline-recitation.js', '/public/styles/pwa.css'];
+const offlineAssets = [offlinePage, '/public/shared/offline-recitation.js', '/public/styles/pwa.css',
+  '/public/shared/grade-answer-smart.mjs', '/public/shared/smart-grade-science.mjs', '/frontend/services/junior-math-answer.js'];
+const localFirst = new Set(['/public/shared/offline-recitation.js', '/public/styles/pwa.css']);
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(offlineAssets)).then(() => self.skipWaiting()));
@@ -18,7 +20,12 @@ self.addEventListener('fetch', event => {
   const url = new URL(request.url);
   if (request.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
   if (offlineAssets.includes(url.pathname) && url.pathname !== offlinePage) {
-    event.respondWith(caches.open(cacheName).then(async cache => (await cache.match(url.pathname)) || fetch(request)));
+    event.respondWith((async () => {
+      const cache = await caches.open(cacheName);
+      const local = await cache.match(url.pathname);
+      if (local && localFirst.has(url.pathname) && !url.search) return local;
+      try { return await fetch(request); } catch { return local || Response.error(); }
+    })());
     return;
   }
   if (request.mode === 'navigate' && ['/', '/student', '/student/', '/index.html', offlinePage].includes(url.pathname)) {

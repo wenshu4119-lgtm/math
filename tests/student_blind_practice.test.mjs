@@ -150,6 +150,21 @@ test('首次未全对保持黄灯，重试换同考点同题型，授课人员�
   assert.equal(sqlite.prepare('SELECT light_status FROM student_manual_progress WHERE student_id=?').get(studentId).light_status, 'red');
 });
 
+test('错题复盘的填空盲测带逗号和漏逗号均自动过关', async t => {
+  const { sqlite, post, accepted } = await fixture(t);
+  sqlite.prepare(`UPDATE question_bank SET question_type='填空', options_json='[]', answer_text=?
+    WHERE q_id IN ('variant-a', 'variant-b')`).run('任意两个不同元素，不能相等');
+  const { challengeId } = await accepted(post('start', { sourceQuestionId: 'source' }));
+  const ready = await accepted(post('review', { challengeId }));
+  assert.equal(ready.questions.length, 2);
+  const result = await accepted(post('submit', { challengeId, answers: [
+    { questionId: 'variant-a', answer: '任意两个不同元素,不能相等' },
+    { questionId: 'variant-b', answer: '任意两个不同元素不能相等' }
+  ] }));
+  assert.equal(result.progress.light, 'green');
+  assert.deepEqual(result.grading.map(grade => grade.feedback), Array(2).fill('关键步骤与核心内容正确，已判定过关'));
+});
+
 test('考前急救以北京时间计入第七天和考试日，过期及未报名考试不启用', () => {
   let now = Date.parse('2026-12-02T15:59:00Z');
   class FixtureDate extends Date {

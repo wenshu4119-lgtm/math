@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const project = new URL('../', import.meta.url);
-const documents = ['index.html', 'public/site-home.html', 'public/art-admissions.html', 'public/parent-learning.html'];
+const documents = ['index.html', 'public/site-home.html', 'public/art-admissions.html', 'public/art-guest-trial.html', 'public/parent-learning.html'];
 const revisions = new Map();
 const site = 'https://mrxu.uk';
 const check = process.argv.includes('--check');
@@ -16,7 +16,7 @@ function save(file, source, original) {
 function versionReference(reference) {
   if (/^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i.test(reference)) return reference;
   const location = new URL(reference, site);
-  if (!/\.(?:css|js|svg|png)$/.test(location.pathname) ||
+  if (!/\.(?:css|m?js|svg|png)$/.test(location.pathname) ||
       [...location.searchParams.keys()].some(name => name !== 'v')) return reference;
   let digest = revisions.get(location.pathname);
   if (!digest) {

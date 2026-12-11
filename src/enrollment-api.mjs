@@ -270,7 +270,7 @@ async function attemptContext(env, request, fingerprint, now) {
   return { date, deviceHash, ipHash, quotaResetAt, hash };
 }
 
-async function reserveAttempt(env, diagId, { date, deviceHash, ipHash, quotaResetAt }, now) {
+async function reserveAttempt(env, diagId, { date, deviceHash, ipHash, quotaResetAt }, now, perSubjectTrial = false) {
   if (ipHash && env.ENROLLMENT_RATE_LIMITER?.limit) {
     const { success } = await env.ENROLLMENT_RATE_LIMITER.limit({ key: `enrollment:ip:${ipHash}` });
     if (!success) fail(429, 'enrollment_busy', '当前识别人数较多，请稍等一分钟后再试。', { quotaCharged: false });
@@ -285,8 +285,10 @@ async function reserveAttempt(env, diagId, { date, deviceHash, ipHash, quotaRese
       AND (reserved_until IS NULL OR reserved_until >= ?6)) < ?8)
     ON CONFLICT(attempt_id) DO UPDATE SET quota_day = excluded.quota_day, ip_hash = excluded.ip_hash,
       reserved_until = excluded.reserved_until WHERE enrollment_photo_attempts.reserved_until < ?6
-    RETURNING attempt_id`).bind(diagId, date, deviceHash, ipHash, expiresAt, now, DEVICE_LIMIT, IP_LIMIT).first();
+    RETURNING attempt_id`).bind(diagId, date, deviceHash, ipHash, expiresAt, now,
+    perSubjectTrial ? Number.MAX_SAFE_INTEGER : DEVICE_LIMIT, perSubjectTrial ? Number.MAX_SAFE_INTEGER : IP_LIMIT).first();
   if (allowed) return expiresAt;
+  if (perSubjectTrial) fail(429, 'enrollment_busy', '本轮试卷正在识别，请稍后再试。', { quotaCharged: false });
   const remainingToday = await remainingAttempts(db, { date, deviceHash, ipHash });
   if (remainingToday > 0) fail(429, 'enrollment_busy', '当前识别人数较多，请稍后再试。',
     { remainingToday, quotaResetAt, quotaCharged: false });
@@ -669,11 +671,15 @@ function diagnosisResponse(diagnosis, { quota, url, claimToken, selectedSubject,
   return reply({ ...payload, claimedAt: createdAt, docxUrl: archivePath + '?' + params });
 }
 
-async function diagnose(request, env, url, { ownerStudentId, ownerRole, ownerAccountId } = {}) {
+function authorizeDiagnosis(contentTrial, { subdomain, subjectKey, diagId }, peekOnly = false) {
+  return contentTrial?.check({ stage: subdomain, subjectKey, itemId: diagId, verifyEntitlement: true, peekOnly });
+}
+
+async function diagnose(request, env, url, { ownerStudentId, ownerRole, ownerAccountId, contentTrial } = {}) {
   const body = await readBody(request, MAX_UPLOAD_BYTES, true);
   const selectedSubject = field(body.subjectKey) || 'math';
-  const scope = resolveScope(url, body.subdomain || body.track, selectedSubject);
-  const allowedSubjectKeys = resolveScope(url, scope.subdomain).subjects.map(subject => subject.key);
+  const scope = resolveScope(url, body.subdomain || body.track, selectedSubject, true);
+  const allowedSubjectKeys = resolveScope(url, scope.subdomain, '', true).subjects.map(subject => subject.key);
   const gradeLevel = field(body.gradeLevel);
   if ((body.gradeLevel != null && typeof body.gradeLevel !== 'string') || gradeLevel.length > 24) {
     fail(400, 'invalid_grade_level', '年级填写格式不正确。');
@@ -694,6 +700,8 @@ async function diagnose(request, env, url, { ownerStudentId, ownerRole, ownerAcc
   const claimToken = requestId ? await quota.hash('diagnosis-claim', replayKey) : hex(crypto.getRandomValues(new Uint8Array(32)).buffer);
   const claimTokenHash = await claimHash(claimToken);
   const responseInfo = { quota, url, claimToken, selectedSubject, focus, ownerStudentId, ownerRole };
+  const remainingFor = async allowance => allowance && !allowance.paid
+    ? null : remainingAttempts(env.DB, quota).catch(() => null);
   const replay = async () => {
     if (!requestId) return null;
     const row = await env.DB.prepare(`SELECT ${REPORT_FIELDS} FROM exam_photo_diagnoses
@@ -701,14 +709,16 @@ async function diagnose(request, env, url, { ownerStudentId, ownerRole, ownerAcc
       .bind(diagId, claimTokenHash, claimCutoff()).first();
     if (!row) return null;
     const diagnosis = reportSummary(row);
-    const remainingToday = await remainingAttempts(env.DB, quota).catch(() => null);
+    const allowance = await authorizeDiagnosis(contentTrial, diagnosis);
+    const remainingToday = await remainingFor(allowance);
     return diagnosisResponse(diagnosis, { ...responseInfo, remainingToday });
   };
   const recovered = await replay();
   if (recovered) return recovered;
+  const preflight = await authorizeDiagnosis(contentTrial, { subdomain: scope.subdomain, subjectKey: selectedSubject, diagId }, true);
   let expiresAt;
   try {
-    expiresAt = await reserveAttempt(env, diagId, quota, now);
+    expiresAt = await reserveAttempt(env, diagId, quota, now, Boolean(preflight && !preflight.paid));
   } catch (error) {
     const finished = await replay();
     if (finished) return finished;
@@ -726,6 +736,7 @@ async function diagnose(request, env, url, { ownerStudentId, ownerRole, ownerAcc
     if (unreadable.length) fail(422, 'unreadable_image',
       `第 ${unreadable.map(index => index + 1).join('、')} 张照片可能反光或模糊，无法看清字迹。请换个角度重拍后再试。`);
     const { subjectKey, items: recognizedItems } = result;
+    const allowance = await authorizeDiagnosis(contentTrial, { subdomain: scope.subdomain, subjectKey, diagId });
     const report = await buildReport(env.DB, { ...scope, subjectKey }, recognizedItems);
     const createdAt = new Date(now).toISOString();
     const diagnosis = { diagId, subdomain: scope.subdomain, stage: scope.stage, subjectKey, gradeLevel, createdAt,
@@ -765,7 +776,7 @@ async function diagnose(request, env, url, { ownerStudentId, ownerRole, ownerAcc
       ? photoFunnelStatement(env.DB, request, url, diagnosis) : null;
     await saveDiagnosis(env, { ...diagnosis, imageKeys, claimTokenHash, deviceHash: quota.deviceHash,
       ownerStudentId, ownerRole, ownerAccountId, expiresAt, archives, attribution });
-    const remainingToday = await remainingAttempts(env.DB, quota).catch(() => null);
+    const remainingToday = await remainingFor(allowance);
     return diagnosisResponse(diagnosis, { ...responseInfo, remainingToday });
   } catch (caught) {
     const finished = await replay().catch(() => null);
@@ -777,7 +788,7 @@ async function diagnose(request, env, url, { ownerStudentId, ownerRole, ownerAcc
     ]);
     const error = signal.aborted ? Object.assign(new Error('网络波动或识图超时，请再试一次。'),
       { status: 504, code: 'recognition_timeout' }) : caught;
-    const remainingToday = await remainingAttempts(env.DB, quota).catch(() => null);
+    const remainingToday = await remainingFor(preflight);
     error.extra = { ...error.extra, remainingToday, quotaResetAt: quota.quotaResetAt, quotaCharged: false,
       ...(remainingToday === 0 ? { registrationUrl: MAIN_SITE } : {}) };
     throw error;
@@ -787,8 +798,8 @@ async function diagnose(request, env, url, { ownerStudentId, ownerRole, ownerAcc
 const ARCHIVE_FIELDS = 'diag_id, subdomain, subject_key, grade_level, created_at, claimed_at';
 const REPORT_FIELDS = `${ARCHIVE_FIELDS}, recognized_items_json, four_color_summary_json, trial_handout_json`;
 
-async function sampleDiagnosis(db, url) {
-  const scope = resolveScope(url, url.searchParams.get('subdomain'), url.searchParams.get('subjectKey') || 'math');
+async function sampleDiagnosis(db, url, contentTrial) {
+  const scope = resolveScope(url, url.searchParams.get('subdomain'), url.searchParams.get('subjectKey') || 'math', true);
   const { results = [] } = await db.prepare(`WITH ranked AS (
     SELECT q.q_id, q.manual_node_id, n.title, q.stem_text, q.options_json,
       ROW_NUMBER() OVER (PARTITION BY q.manual_node_id ORDER BY q.paper_year DESC, q.q_id) AS number,
@@ -798,6 +809,7 @@ async function sampleDiagnosis(db, url) {
     AND TRIM(q.analysis_text) <> ''
   ) SELECT * FROM ranked WHERE number = 1 ORDER BY occurrences DESC, q_id LIMIT 4`).bind(scope.stage, scope.subjectKey).all();
   if (!results.length) fail(404, 'sample_unavailable', '这一科暂时没有样卷，请切换科目后再体验。');
+  await authorizeDiagnosis(contentTrial, { ...scope, diagId: 'photo-sample' });
   const grades = [
     ['incorrect', 0, ['样卷作答遗漏关键推导，示例判分为 0 分。']],
     ['partial', 4, ['样卷作答缺少一步依据，示例扣 1 分。']],
@@ -883,17 +895,19 @@ function writeReportDocx(report) {
   } });
 }
 
-async function publicHandout(request, db, url) {
-  if (url.searchParams.get('sample') === '1') return writeReportDocx(await sampleDiagnosis(db, url));
+async function publicHandout(request, db, url, contentTrial) {
+  if (url.searchParams.get('sample') === '1') return writeReportDocx(await sampleDiagnosis(db, url, contentTrial));
   const row = await findBrowserDiagnosis(request, db, url, url.searchParams.get('diagId'));
+  await authorizeDiagnosis(contentTrial, archiveView(row));
   return writeReportDocx(await reportView(row, db));
 }
 
-async function startTrialHandout(request, db, url) {
+async function startTrialHandout(request, db, url, contentTrial) {
   const body = await readBody(request, 4096);
   const diagId = field(body.diagId);
   if (!DIAG_ID.test(diagId)) fail(400, 'invalid_diagnosis_id', '诊断编号不正确。');
   const row = await findBrowserDiagnosis(request, db, url, diagId);
+  await authorizeDiagnosis(contentTrial, archiveView(row));
   const { trialHandout } = await reportView(row, db);
   return reply({ ok: true, diagId, trialHandout, docxUrl: `${HANDOUT}?diagId=${diagId}` });
 }
@@ -969,7 +983,7 @@ export async function claimEnrollmentFromRequest(db, request, userId, expectedId
   return row ? { diagId: row.diag_id, claimedAt: row.claimed_at } : null;
 }
 
-async function claimDiagnosis(request, db, owners) {
+async function claimDiagnosis(request, db, owners, contentTrial) {
   const body = await readBody(request, 4096);
   const diagId = field(body.diagId) || claimProof(request)?.diagId || '';
   if (!DIAG_ID.test(diagId)) fail(400, 'invalid_diagnosis_id', '诊断编号不正确。');
@@ -983,16 +997,18 @@ async function claimDiagnosis(request, db, owners) {
     if (claim) owned = await readOwned();
   }
   if (!owned) fail(404, 'diagnosis_not_found', '未找到可以认领的诊断。');
+  await authorizeDiagnosis(contentTrial, archiveView(owned));
   return { ok: true, diagnosis: await reportView(owned, db) };
 }
 
-async function readArchive(db, url, owners) {
+async function readArchive(db, url, owners, contentTrial) {
   const id = field(url.searchParams.get('diagId'));
   if (id) {
     if (!DIAG_ID.test(id)) fail(400, 'invalid_diagnosis_id', '诊断编号不正确。');
     const row = await db.prepare(`SELECT ${REPORT_FIELDS} FROM exam_photo_diagnoses
       WHERE diag_id = ? AND claimed_user_id IN (?, ?)`).bind(id, ...owners).first();
     if (!row) fail(404, 'diagnosis_not_found', '未找到此账号的诊断。');
+    await authorizeDiagnosis(contentTrial, archiveView(row));
     return { ok: true, diagnosis: await reportView(row, db) };
   }
   const offset = Number(url.searchParams.get('offset') || 0);
@@ -1064,41 +1080,47 @@ async function readSharedReport(env, url) {
   return { ok: true, shared: true, subjectKey: row.subject_key, fourColorSummary: { ...groups, counts } };
 }
 
-export async function handleEnrollmentRequest(request, env, { identity = null, path, ownerStudentId, legacyOwnerId } = {}) {
+export async function handleEnrollmentRequest(request, env, { identity = null, path, ownerStudentId, legacyOwnerId, contentTrial } = {}) {
   const url = new URL(request.url);
   path ||= url.pathname;
   const method = METHODS.get(path);
   if (!method) return null;
   if (!method.split(', ').includes(request.method)) return reply({ ok: false, error: 'method_not_allowed' }, 405, { Allow: method });
+  const wrap = response => contentTrial ? contentTrial.wrap(response) : response;
   try {
     const origin = request.headers.get('Origin');
     if (request.method === 'POST' && origin && origin !== url.origin) fail(403, 'origin_not_allowed', '请从当前站点发起请求。');
     if (!env.DB) fail(503, 'd1_not_configured', '诊断数据暂不可用，请稍后再试。');
-    if (QUICK_PATHS.has(path)) return reply(await handleQuickEnrollment(QUICK_PATHS.get(path), request, env, url, {
-      scope: resolveScope, key: reportShareKey, readBody, sanitizeSvg: workbookSvg
-    }));
+    if (QUICK_PATHS.has(path)) return wrap(reply(await handleQuickEnrollment(QUICK_PATHS.get(path), request, env, url, {
+      scope: resolveScope, key: reportShareKey, readBody, sanitizeSvg: workbookSvg,
+      authorizeStart: (track, subjectKey, id) => authorizeDiagnosis(contentTrial,
+        { subdomain: track, subjectKey, diagId: 'quick-' + id }, true),
+      authorizeReport: (track, subjectKey, id) => authorizeDiagnosis(contentTrial, { subdomain: track, subjectKey, diagId: 'quick-' + id })
+    })));
     if (path === CATALOG) return await serveCatalog(env.DB, url);
-    if (path === SAMPLE) return reply(await sampleDiagnosis(env.DB, url), 200, { 'Cache-Control': 'public, max-age=60' });
+    if (path === SAMPLE) return wrap(reply(await sampleDiagnosis(env.DB, url, contentTrial), 200,
+      contentTrial ? {} : { 'Cache-Control': 'public, max-age=60' }));
     if (path === DIAGNOSE) {
       const ownedStudent = identity?.sessionAccount && canArchiveForStudent(identity) ? identity.studentId : undefined;
-      return await diagnose(request, env, url, { ownerStudentId: ownerStudentId || ownedStudent,
+      return wrap(await diagnose(request, env, url, { ownerStudentId: ownerStudentId || ownedStudent, contentTrial,
         ownerRole: ownerStudentId ? 'parent' : ownedStudent ? 'student' : undefined,
-        ownerAccountId: ownerStudentId || ownedStudent ? identity?.accountId : undefined });
+        ownerAccountId: ownerStudentId || ownedStudent ? identity?.accountId : undefined }));
     }
-    if (path === HANDOUT) return await publicHandout(request, env.DB, url);
-    if (path === TRIAL_HANDOUT) return await startTrialHandout(request, env.DB, url);
+    if (path === HANDOUT) return wrap(await publicHandout(request, env.DB, url, contentTrial));
+    if (path === TRIAL_HANDOUT) return wrap(await startTrialHandout(request, env.DB, url, contentTrial));
     if (path === SHARE) return reply(request.method === 'POST' ? await createReportShare(request, env, url, identity) : await readSharedReport(env, url));
     const owners = ownerStudentId ? [ownerStudentId, legacyOwnerId || ownerStudentId] : archiveOwnerIds(identity);
-    if (path === CLAIM) return reply(await claimDiagnosis(request, env.DB, owners));
-    const archive = await readArchive(env.DB, url, owners);
+    if (path === CLAIM) return wrap(reply(await claimDiagnosis(request, env.DB, owners, contentTrial)));
+    const archive = await readArchive(env.DB, url, owners, contentTrial);
     if (archive.diagnosis && url.searchParams.get('format') === 'docx') {
       if (identity?.sessionAccount && identity.membershipStatus !== 'active') {
         fail(403, 'membership_required', '激活会员后可下载 Word 讲义。');
       }
       return writeReportDocx(archive.diagnosis);
     }
-    return reply(archive);
+    return wrap(reply(archive));
   } catch (error) {
+    if (error.trialResponse) return error.trialResponse;
     if (!error.status) console.error('Enrollment request failed', error?.stack || error?.name || 'Error');
     const extra = error.extra || null;
     const headers = error.code === 'daily_limit_reached' && extra?.quotaResetAt
