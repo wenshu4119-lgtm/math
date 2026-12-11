@@ -11,9 +11,11 @@ async function main() {
   const browser = await chromium.launch({ executablePath: process.env.ENROLLMENT_CHROMIUM_PATH });
   try {
     const password = randomUUID();
-    const page = await browser.newPage({ viewport: { width: 320, height: 690 } });
+    const page = await browser.newPage({ viewport: { width: 320, height: 690 }, serviceWorkers: 'block' });
     const submissions = [];
     const errors = [];
+    const account = { ok: true, role: 'student', verified: true, redirectTo: '/student',
+      accountId: 'acct_fixture', studentId: 'stu_fixture', displayName: '移动端验收', gradeBand: 'senior' };
     page.on('pageerror', error => errors.push(error.message));
     await page.route('**/*', async route => {
       const request = route.request();
@@ -21,10 +23,21 @@ async function main() {
       if (url.origin !== 'https://mrxu.uk') return route.abort();
       if (url.pathname === '/api/auth/register') {
         submissions.push(request.postDataJSON());
-        return route.fulfill({ status: 409, json: { error: 'fixture_complete', message: '验证请求已收到' } });
+        if (submissions.length === 1) {
+          return route.fulfill({ status: 409, json: { error: 'account_already_exists', message: '手机号已注册。' } });
+        }
+        return route.fulfill({ status: 201, json: account,
+          headers: { 'Set-Cookie': 'mrxu_session=fixture; Path=/; HttpOnly; Secure; SameSite=Lax' } });
+      }
+      if (url.pathname === '/api/auth/session') {
+        const cookie = await request.headerValue('cookie');
+        return cookie?.includes('mrxu_session=fixture')
+          ? route.fulfill({ status: 200, json: account })
+          : route.fulfill({ status: 401, json: { error: 'login_required' } });
       }
       if (url.pathname.startsWith('/api/')) return route.fulfill({ status: 404, json: {} });
-      const asset = url.pathname === '/' ? 'public/site-home.html' : url.pathname === '/register' ? 'index.html' : url.pathname.slice(1);
+      const asset = url.pathname === '/' ? 'public/site-home.html'
+        : ['/register', '/student'].includes(url.pathname) ? 'index.html' : url.pathname.slice(1);
       const body = await readFile(asset).catch(() => null);
       return body ? route.fulfill({ body, contentType: types[extname(asset)] }) : route.fulfill({ status: 404 });
     });
@@ -66,15 +79,24 @@ async function main() {
     assert.deepEqual(submissions, []);
     await phone.fill('19900000000');
     await dialog.getByRole('button', { name: '创建账号' }).click();
-    await dialog.getByText('验证请求已收到').waitFor();
-    assert.deepEqual(submissions, [{ displayName: '移动端验收', phone: '19900000000', password,
-      gradeBand: 'senior', gradeLabel: '高二', subjectKeys: ['math', 'phys'], role: 'student', registrationForm: 'student' }]);
+    await dialog.getByText('手机号已注册。').waitFor();
+    const expected = { displayName: '移动端验收', phone: '19900000000', password,
+      gradeBand: 'senior', gradeLabel: '高二', subjectKeys: ['math', 'phys'], role: 'student', registrationForm: 'student' };
+    assert.deepEqual(submissions, [expected]);
     assert.ok(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth));
+    await phone.fill('19900000001');
+    await dialog.getByRole('button', { name: '创建账号' }).click();
+    await page.waitForURL('https://mrxu.uk/student');
+    await dialog.waitFor({ state: 'hidden' });
+    await page.waitForFunction(id => window.MingshiV2Api?.getSessionAuth()?.accountId === id, account.accountId);
+    assert.deepEqual(submissions, [expected, { ...expected, phone: '19900000001' }]);
+    await page.goto('https://mrxu.uk/student');
+    await page.waitForFunction(id => window.MingshiV2Api?.getSessionAuth()?.accountId === id, account.accountId);
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();
   }
-  console.log('Playwright: public 320px registration, all stage cascades, high-school subject selection and phone validation passed.');
+  console.log('Playwright: public 320px registration, stage cascades, phone validation, automatic login and session restoration passed.');
 }
 
 main().catch(error => {

@@ -19,7 +19,6 @@ const REQUIRED_SUBJECTS = ['cn', 'math', 'en'];
 const ELECTIVES = ['geo', 'politics', 'chem', 'bio'];
 const PRIVATE = { 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer' };
 const encoder = new TextEncoder();
-// The exact expiry timestamp still belongs to the 72-hour trial.
 const hasExpired = (row, now) => now > row.expires_at;
 const trialIdValid = value => typeof value === 'string' && /^[a-f0-9]{32}$/.test(value);
 const validRecovery = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);

@@ -111,7 +111,10 @@ dialog::backdrop { background: #282d2763; }
 .close-button:hover { background: #e9ede5; }
 .dialog-body { min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 17px 21px 22px; }
 .dialog-actions, .dialog-contact { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; padding: 10px 21px; border-top: 1px solid var(--line); }
+.dialog-actions [data-dialog-action="register"] { width: 100%; }
 .dialog-contact { justify-content: center; }
+.dialog-contact .contact-pill { max-width: 100%; }
+.dialog-contact .contact-pill button { min-width: 0; white-space: normal; }
 .dialog-error { padding: 5px 21px; color: #8e3f32; font-size: 14px; }
 .dialog-description { color: var(--muted); font-size: 14px; }
 .dialog-description + * { margin-top: 13px; }
@@ -211,4 +214,6 @@ textarea.answer-field { min-height: 72px; resize: vertical; }
   .header-controls { gap: 4px; }
   .pill { font-size: 12px; }
   .subject-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .contact-pill button { gap: 5px; padding-inline: 8px; font-size: 13px; }
+  .dial { min-width: 37px; padding-inline: 9px; }
 }

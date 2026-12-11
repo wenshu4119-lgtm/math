@@ -507,6 +507,36 @@ test('closed training grades a text rubric and reports scoring phrases', async (
   }
 });
 
+test('closed training self-reviews manually verified subjective answers without a solution image', async () => {
+  const { publish, request, sqlite } = fixture();
+  publish();
+  const questionId = 'cn-1-1';
+  const answer = '奖赏民众探勘和报告矿藏；扶助民间采矿冶炼；政府严管矿产品买卖。';
+  const analysis = '从探矿报矿、开采冶炼和矿产品交易三个环节归纳。';
+  const source = JSON.stringify({ answer_provenance: { requires_rubric_review: true } });
+  sqlite.prepare(`UPDATE art_120d_questions SET grading_mode='rubric', options='[]', solution_images='[]',
+    answer=?, analysis=?, source=? WHERE question_id=?`).run(answer, analysis, source, questionId);
+
+  const { data: quiz } = await request('quiz?day=1&subject=cn');
+  assert.equal(Object.hasOwn(quiz.items[0], 'answer'), false);
+  const response = await request('submit', { body: { attemptId: quiz.attemptId,
+    answers: { [questionId]: '鼓励民间报告矿藏，扶持民间开采冶炼，严格控制矿产品交易。' } } });
+  assert.equal(response.response.status, 200);
+  const { data: pending } = response;
+  assert.equal(pending.canSelfScore, true);
+  assert.equal(pending.pendingCount, 1);
+  assert.equal(pending.items[0].graded, false);
+  assert.equal(pending.items[0].answer, answer);
+  assert.equal(pending.items[0].analysis, analysis);
+  assert.deepEqual(pending.items[0].solutionImages, []);
+  assert.equal(pending.items[0].answer_image_url, null);
+
+  const scored = await request('self-score', { body: { attemptId: quiz.attemptId, wrongIds: [] } });
+  assert.equal(scored.response.status, 200);
+  assert.equal(scored.data.items[0].graded, true);
+  assert.equal(scored.data.items[0].correct, true);
+});
+
 test('closed training seals solutions and paper writes until submission or abandonment', async () => {
   const { env, publish, request, sqlite } = fixture();
   publish();

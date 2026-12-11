@@ -40,6 +40,7 @@
   const connectionStatus = document.querySelector('#dashboard-status');
   const reconnect = document.querySelector('#retry-connection');
   const activityButtons = document.querySelectorAll('[data-action], #choose-subjects');
+  const syncChannel = typeof BroadcastChannel === 'function' ? new BroadcastChannel(storageKey) : null;
 
   let state;
   let offsetAt = 0;
@@ -50,7 +51,6 @@
   let working = false;
   let attempt;
   let draft;
-  let nextClockCheck = 0;
   let toastTimer;
   let recovery = storageRead(storageKey);
 
@@ -109,10 +109,11 @@
   }
 
   function setState(next) {
-    if (!next) return;
+    if (!next || (state && next.serverNow < state.serverNow)) return;
     state = next;
-    offsetAt = next.serverNow;
-    offsetClock = performance.now();
+    const receivedAt = performance.now();
+    offsetAt = Math.max(next.serverNow, offsetAt + receivedAt - offsetClock);
+    offsetClock = receivedAt;
     if (state.trialId) storageWrite('mrxu.artGuestTrial.trialId', state.trialId);
     document.querySelector('#selected-subjects').textContent = (next.selectedSubjects || defaultSubjects).map(key => labels[key]).join(' / ');
     document.querySelectorAll('[data-stat]').forEach(element => {
@@ -130,12 +131,13 @@
     activityButtons.forEach(button => { button.disabled = next.status === 'expired'; });
     updateShareUrl();
     updateClock();
+    if (next.activeAttempt && ['study', 'result', 'subjects'].includes(view)) showActiveAttempt(next.activeAttempt);
   }
 
   function updateClock() {
-    if (view === 'login') return;
     if (!state) return;
     const registered = state.status === 'registered';
+    if (view === 'login' && !registered) return;
     workspace.hidden = !registered;
     statusPill.hidden = registered;
     statusPill.dataset.status = state.status;
@@ -144,12 +146,8 @@
     if (state.status === 'expired' || ms <= 0) {
       countdown.textContent = '免登录体验已结束';
       statusPill.dataset.status = 'expired';
-      if (state.status === 'active' && !reconnecting && performance.now() > nextClockCheck) {
-        nextClockCheck = performance.now() + 15000;
-        activityButtons.forEach(button => { button.disabled = true; });
-        showRegistration();
-        refreshSession();
-      }
+      activityButtons.forEach(button => { button.disabled = true; });
+      showRegistration();
       return;
     }
     const minutes = Math.ceil(ms / 60000);
@@ -188,9 +186,11 @@
     }
     if (!response.ok || payload.ok === false) {
       const error = new Error(errorText(payload));
-    Object.assign(error, { code, attemptId: payload.attemptId, kind: payload.kind, onlyCards: payload.onlyCards });
+      Object.assign(error, { code, attemptId: payload.attemptId, kind: payload.kind, onlyCards: payload.onlyCards });
       throw error;
     }
+    if (route !== 'session' && route !== 'study' && payload.state?.trialId) syncChannel?.postMessage(payload.state.trialId);
+    if (view === 'register' && !route.startsWith('/')) return null;
     return payload;
   }
 
@@ -304,7 +304,9 @@
 
   function chosenSubjects(form) {
     const fields = new FormData(form);
-    return [fields.get('primarySubject'), ...fields.getAll('additionalSubject')];
+    const primary = fields.get('primarySubject');
+    const additional = fields.getAll('additionalSubject');
+    return primary && additional.length === 2 ? [primary, ...additional] : null;
   }
 
   function showSubjects() {
@@ -316,8 +318,13 @@
     save.setAttribute('form', form.id);
     form.addEventListener('submit', event => {
       event.preventDefault();
+      const selectedSubjects = chosenSubjects(form);
+      if (!selectedSubjects) {
+        setError(messages.INVALID_SUBJECTS);
+        return;
+      }
       perform(save, async () => {
-        const payload = await api('subjects', { selectedSubjects: chosenSubjects(form) });
+        const payload = await api('subjects', { selectedSubjects });
         if (payload) closeView();
       });
     });
@@ -345,13 +352,14 @@
     attempt = undefined;
     draft = undefined;
     const form = node('form', 'register-form');
+    form.id = 'trial-registration';
     phoneField(form);
     field(form, '学生姓名', 'studentName', { type: 'text', autoComplete: 'name', maxLength: 40 });
     field(form, '登录密码', 'password', { type: 'password', autoComplete: 'new-password', minLength: 6, maxLength: 128, placeholder: '至少 6 位' });
     subjectsFields(form, state?.selectedSubjects || defaultSubjects);
     const submit = makeButton('注册并继续学习', 'register');
     submit.type = 'submit';
-    form.append(submit);
+    submit.setAttribute('form', form.id);
     form.addEventListener('submit', event => {
       event.preventDefault();
       const fields = new FormData(form);
@@ -362,9 +370,14 @@
         setError('请填写有效手机号、学生姓名和至少 6 位登录密码。');
         return;
       }
+      const selectedSubjects = chosenSubjects(form);
+      if (!selectedSubjects) {
+        setError(messages.INVALID_SUBJECTS);
+        return;
+      }
       perform(submit, async () => {
         const payload = await api('/api/auth/register-from-trial', {
-          phone, studentName, password, selectedSubjects: chosenSubjects(form),
+          phone, studentName, password, selectedSubjects,
         });
         if (payload?.state?.status === 'registered') {
           closeView();
@@ -372,7 +385,7 @@
         }
       });
     });
-    showView('register', '3 天免登录体验已结束，请用手机号注册继续使用', form, [], true);
+    showView('register', '3 天免登录体验已结束，请用手机号注册继续使用', form, [submit], true);
   }
 
   function showLogin() {
@@ -531,7 +544,7 @@
 
   async function showStudy(kind) {
     const payload = await api('study', { kind });
-    if (!payload) return;
+    if (!payload || document.hidden || state.activeAttempt) return;
     const items = payload.items || [];
     const review = ['review', 'wrong-cards'].includes(kind);
     const title = review ? labels[kind] : kind === 'recitation' ? '先学卡片' : '先学详解';
@@ -556,13 +569,16 @@
       go.addEventListener('click', () => perform(go, () => startAssessment(kind)));
       const learned = makeButton(state.tasks?.[kind]?.learned ? '已标记已学' : '标记已学', 'learned', 'button soft', 'check');
       learned.disabled = Boolean(state.tasks?.[kind]?.learned);
-      learned.addEventListener('click', () => perform(learned, async () => {
-        const result = await api('learned', { kind });
-        if (result) {
-          learned.textContent = '已标记已学';
-          go.disabled = false;
-        }
-      }));
+      learned.addEventListener('click', async () => {
+        await perform(learned, async () => {
+          const result = await api('learned', { kind });
+          if (result) {
+            learned.textContent = '已标记已学';
+            go.disabled = false;
+          }
+        });
+        learned.disabled = Boolean(state.tasks?.[kind]?.learned);
+      });
       buttons.push(learned, go);
     }
     showView('study', title, page, buttons);
@@ -598,6 +614,10 @@
   function showResult(kind, result) {
     attempt = undefined;
     draft = undefined;
+    if (document.hidden || state.activeAttempt) {
+      closeView();
+      return;
+    }
     const content = node('div');
     content.append(node('p', 'grade-summary', `答对 ${result.correct} / ${result.total} 题`));
     const list = node('div', 'result-list');
@@ -752,7 +772,15 @@
     perform(button, () => action === 'start' ? startAssessment(kind) : showStudy(kind));
   }));
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) updateClock();
+    if (document.hidden) {
+      if (['study', 'result'].includes(view)) closeView();
+      return;
+    }
+    updateClock();
+    void refreshSession();
+  });
+  syncChannel?.addEventListener('message', event => {
+    if (event.data === state?.trialId) void refreshSession();
   });
   setInterval(updateClock, 1000);
   refreshSession();

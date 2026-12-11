@@ -343,7 +343,10 @@ function needsRubricReview(row, detailAnalysis) {
   if (row.grading_mode !== 'rubric') return false;
   if (!row.answer?.trim() || row.answer.includes('{{image:') || /^见.*(?:原书|教师版).*答案/u.test(row.answer) ||
       /写作|作文|续写|应用文|开放题/u.test(row.module ?? '')) return true;
-  if (!JSON.parse(row.solution_images || '[]').length) return false;
+  if (!JSON.parse(row.solution_images || '[]').length) {
+    const source = JSON.parse(row.source || '{}');
+    return source?.answer_provenance?.requires_rubric_review === true;
+  }
   // A cropped solution can contain additional requirements. Use its text key
   // only when the stored explanation independently confirms the conclusion.
   const lastStep = detailAnalysis?.step_by_step?.at(-1)?.action ?? '';
