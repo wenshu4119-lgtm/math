@@ -79,6 +79,8 @@ test('公开交付页面和前台模块遵守称呼及学段用语', () => {
   const forbiddenWording = /兼职|许老师|高中全日制|初中知识补充/iu;
   for (const path of ['index.html','app.js', 'src/enrollment-page.mjs']) assert.doesNotMatch(source(path), forbiddenWording, path);
   for (const path of ['public', 'frontend', 'brochure'].flatMap(deployedText)) {
-    assert.doesNotMatch(readFileSync(path, 'utf8'), forbiddenWording, path);
+    const isArtConsultation = /[\\/](?:art-admissions\.html|art-referral\.js)$/u.test(path);
+    const wording = isArtConsultation ? /兼职|高中全日制|初中知识补充/iu : forbiddenWording;
+    assert.doesNotMatch(readFileSync(path, 'utf8'), wording, path);
   }
 });

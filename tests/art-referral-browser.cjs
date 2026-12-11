@@ -9,6 +9,8 @@ const assets = {
   '/': ['public/art-admissions.html', 'text/html; charset=utf-8'],
   '/public/styles/art-referral.css': ['public/styles/art-referral.css', 'text/css'],
   '/public/js/art-referral.js': ['public/js/art-referral.js', 'text/javascript'],
+  '/public/styles/site-contact.css': ['public/styles/site-contact.css', 'text/css'],
+  '/public/js/site-contact.js': ['public/js/site-contact.js', 'text/javascript'],
   '/public/shared/assets/wechat-contact-qr.png': ['public/shared/assets/wechat-contact-qr.png', 'image/png'],
   '/favicon.svg': ['favicon.svg', 'image/svg+xml']
 };
@@ -95,6 +97,7 @@ async function main() {
     await page.getByRole('heading', { name: '你的阶段目标' }).waitFor();
     assert.deepEqual(calls.find(call => call.action === 'diagnose').input, { subjects: ['hist', 'geo', 'politics'], currentScore: 350, targetScore: 520 });
     assert.match(await page.locator('[data-plan]').innerText(), /350 → 520 分[\s\S]*120 天[\s\S]*60 天/);
+    assert.equal(await page.locator('[data-lead]').getByLabel('目标总分（选填）').inputValue(), '520');
 
     const trial = page.locator('[data-trial]');
     await trial.getByLabel('试做学科').selectOption('geo');
@@ -109,6 +112,11 @@ async function main() {
     await trial.getByRole('heading', { name: /答对 \d \/ 3 题/ }).waitFor();
     await trial.getByText('查看四维解析').first().click();
     assert.equal(await trial.locator('.funnel-dimension:visible h4').count(), 4);
+    const reopened = page.waitForResponse(response => response.url().endsWith(prefix + 'trial'));
+    await trial.getByRole('button', { name: '开始试做' }).click();
+    assert.equal((await (await reopened).json()).result.items.length, 3);
+    await trial.getByRole('heading', { name: /答对 \d \/ 3 题/ }).waitFor();
+    assert.equal(await trial.getByRole('button', { name: '交卷看解析' }).count(), 0);
 
     await trial.getByRole('button', { name: '2 张背诵卡' }).click();
     await trial.getByRole('button', { name: '开始翻卡' }).click();
@@ -134,6 +142,14 @@ async function main() {
     assert.equal(shared.searchParams.get('ref'), 'T_BROWSER');
     assert.equal(shared.hash, '#trial');
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()), shared.href);
+    await page.getByRole('button', { name: '推荐给其他艺考家长' }).click();
+    await page.getByText('分享链接已复制。').waitFor();
+    const shareToParent = new URL(await page.locator('[data-share-url]').inputValue());
+    assert.equal(shareToParent.hash, '');
+    assert.equal(shareToParent.searchParams.get('via'), shared.searchParams.get('via'));
+    await page.getByRole('button', { name: '复制咨询信息' }).click();
+    await page.getByText('咨询信息已复制。').waitFor();
+    assert.match(await page.evaluate(() => navigator.clipboard.readText()), /18986280310.*百步亭现代城一区商铺/);
 
     const friend = await browser.newPage({ viewport: { width: 320, height: 780 } });
     await install(friend);

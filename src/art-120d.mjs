@@ -822,22 +822,26 @@ async function submittedQuiz(db, studentId, today, url) {
 }
 
 async function requireReviewScope(db, studentId, attemptId) {
+  await rejectOtherArtQuiz(db, studentId, QUIZ_COURSE);
   const current = await getActiveQuiz(db, QUIZ_COURSE, studentId);
-  const reviewingCurrent = current?.attemptId === attemptId && current.result;
-  await rejectOtherArtQuiz(db, studentId, reviewingCurrent ? QUIZ_COURSE : undefined);
+  if (current && (current.attemptId !== attemptId || !current.result)) {
+    throw Object.assign(new Error('当前正在闭卷，请先提交或退出本次答卷。'), {
+      code: 'quiz_in_progress', status: 409, activeQuiz: publicQuiz(current)
+    });
+  }
 }
 
-async function reviewedResult(db, env, studentId, result, waitUntil) {
+async function reviewedResult(db, env, studentId, result, waitUntil, requestDatabase) {
   const items = await augmentArt120dReview(db, env, result.items, waitUntil);
-  await requireReviewScope(db, studentId, result.attemptId);
+  await requireReviewScope(requestDatabase(), studentId, result.attemptId);
   return { ...result, items };
 }
 
-async function reviewedWrongGroups(db, env, studentId, startDate, today, waitUntil) {
+async function reviewedWrongGroups(db, env, studentId, startDate, today, waitUntil, requestDatabase) {
   const review = await reviewGroups(db, studentId, startDate, today);
   const items = await augmentArt120dReview(db, env, review.groups.flatMap(group => group.items), waitUntil);
   const byId = new Map(items.map(item => [item.id, item]));
-  await rejectOtherArtQuiz(db, studentId);
+  await rejectOtherArtQuiz(requestDatabase(), studentId);
   return { ...review, groups: review.groups.map(group => ({
     ...group, items: group.items.map(item => byId.get(item.id))
   })) };
@@ -849,15 +853,43 @@ function enforceLearningDate(startDate, today, dayIndex) {
   }
 }
 
-function questionTopics(rows, details) {
+function requestedStudyDay(url, startDate, today) {
+  if (url.searchParams.has('day')) return validatedDay(url.searchParams.get('day'));
+  if (getIsoWeekday(today) === 1) invalid('rest_day', '今天安排错题复盘。', 409);
+  const dayIndex = artStudyDayAt(startDate, today);
+  if (!dayIndex || dayIndex > DAYS) invalid('day_not_open', '今天没有基础题训练。', 409);
+  return dayIndex;
+}
+
+function questionTopics(rows, details, { preferReady = false } = {}) {
   const topics = new Map();
   for (const row of rows) {
-    const links = details?.get(row.question_id)?.links;
-    const weight = (links?.linked_guides.length ?? 0) * 4 + (links?.linked_cards.length ?? 0);
+    const entry = details?.get(row.question_id);
+    const links = entry?.links;
+    const weight = (preferReady && entry?.detail ? 16 : 0) +
+      (links?.linked_guides.length ?? 0) * 4 + (links?.linked_cards.length ?? 0);
     const key = row.subject_key + '\0' + row.module;
     if (!topics.has(key) || topics.get(key).weight < weight) topics.set(key, { row, links, weight });
   }
   return [...topics.values()];
+}
+
+async function learningTopic(db, { row, links }, includeExample = false) {
+  const { subject_key: subjectKey, module, question_id: id, sequence } = row;
+  const cardLinks = links?.linked_cards ?? [];
+  const guideLink = links?.linked_guides[0];
+  const context = [module, row.stem, ...cardLinks.map(card => card.title)].join(' ');
+  const guide = guideLink && await loadArt120dKnowledgePreview(db, subjectKey, 'guide',
+    guideLink.id, guideLink.title, context, { includeExample });
+  const studyGuide = guide ? { ...guide } : null;
+  if (studyGuide) delete studyGuide.example;
+  const studyCards = studyGuide ? [] : (await Promise.all(cardLinks.map(card =>
+    loadArt120dKnowledgePreview(db, subjectKey, 'card', card.id, card.title)))).filter(Boolean);
+  const example = includeExample ? guide?.example ?? art120dAuthoredStudyExample(subjectKey, module) : null;
+  const name = module.split(/[·•｜|]/u).at(-1).trim().replace(/^考点\s*\d+\s*/u, '');
+  return { subjectKey, id, sequence, module, topic: (name.length >= 2 ? name : studyGuide?.title || studyCards[0]?.title || module)
+    || SUBJECT_LABELS.get(subjectKey), studyGuide, studyCards, example,
+    detail_analysis_links: links ?? { linked_cards: [], linked_guides: [] } };
 }
 
 async function pastLearningExamples(db, studentId, dayIndex, topics) {
@@ -902,23 +934,7 @@ async function learningDay(db, env, actor, startDate, today, dayIndex, subjects,
   const rows = results.filter(row => subjects.some(subject => subject.key === row.subject_key));
   const details = await readArt120dDetails(db, rows.map(row => row.question_id));
   const topics = questionTopics(rows, details);
-  const learned = await Promise.all(topics.map(async ({ row, links }) => {
-    const { subject_key: subjectKey, module, question_id: id, sequence } = row;
-    const cardLinks = links?.linked_cards ?? [];
-    const guideLink = links?.linked_guides[0];
-    const context = [module, row.stem, ...cardLinks.map(card => card.title)].join(' ');
-    const guide = guideLink && await loadArt120dKnowledgePreview(db, subjectKey, 'guide',
-      guideLink.id, guideLink.title, context, { includeExample: true });
-    const studyGuide = guide ? { ...guide } : null;
-    if (studyGuide) delete studyGuide.example;
-    const studyCards = studyGuide ? [] : (await Promise.all(cardLinks.map(card =>
-      loadArt120dKnowledgePreview(db, subjectKey, 'card', card.id, card.title)))).filter(Boolean);
-    const example = guide?.example ?? art120dAuthoredStudyExample(subjectKey, module);
-    const name = module.split(/[·•｜|]/u).at(-1).trim().replace(/^考点\s*\d+\s*/u, '');
-    return { subjectKey, id, sequence, module, topic: (name.length >= 2 ? name : studyGuide?.title || studyCards[0]?.title || module)
-      || SUBJECT_LABELS.get(subjectKey), studyGuide, studyCards, example,
-      detail_analysis_links: links ?? { linked_cards: [], linked_guides: [] } };
-  }));
+  const learned = await Promise.all(topics.map(topic => learningTopic(db, topic, true)));
   if (details) {
     const previous = await pastLearningExamples(db, actor.studentId, dayIndex, topics.filter((_, index) => !learned[index].example));
     for (const item of learned) item.example ??= previous.get(item.subjectKey + '\0' + item.module) ?? null;
@@ -930,6 +946,44 @@ async function learningDay(db, env, actor, startDate, today, dayIndex, subjects,
     const items = learned.filter(item => item.subjectKey === subject.key);
     return items.length ? [{ ...subject, items }] : [];
   }) };
+}
+
+function studyQuestionResponse(row) {
+  const question = questionResponse(row, true);
+  const query = new URLSearchParams({ stage: 'study-guide', day: row.day_index, subject: row.subject_key });
+  const solutionImages = question.solutionImages.map(url => url ? `${url}?${query}` : '');
+  return { ...question, solutionImages, answer_image_url: solutionImages.find(Boolean) ?? null };
+}
+
+async function studyGuideDay(db, env, actor, startDate, today, dayIndex, subjects, requestedSubject, waitUntil, requestDatabase) {
+  enforceLearningDate(startDate, today, dayIndex);
+  await rejectOtherArtQuiz(db, actor.studentId);
+  const [questions, progress] = await db.batch([
+    dayQuestions(db, dayIndex, true), dayProgress(db, actor.studentId, dayIndex)
+  ]);
+  const day = dayOverview(startDate, today, dayIndex, subjects, questions.results, progress.results);
+  const groups = day.subjects.filter(group => group.rows.length && (!requestedSubject || requestedSubject === group.key));
+  const rows = groups.flatMap(group => group.rows);
+  const items = await augmentArt120dReview(db, env, rows.map(studyQuestionResponse), waitUntil, undefined, { waitForMissing: true });
+  const byId = new Map(items.map(item => [item.id, item]));
+  const topics = questionTopics(rows, new Map(items.map(item => {
+    const detail = item.detail_analysis_json;
+    const knowledge = detail || item.detail_analysis_links;
+    const links = knowledge && { linked_cards: knowledge.linked_cards, linked_guides: knowledge.linked_guides };
+    return [item.id, { detail, links }];
+  })), { preferReady: true });
+  const microGuides = await Promise.all(topics.map(async topic => {
+    const guide = await learningTopic(db, topic);
+    const detail = byId.get(guide.id).detail_analysis_json ??
+      art120dAuthoredStudyExample(guide.subjectKey, guide.module)?.workedExampleAnalysis;
+    return { ...guide, points: detail ? [detail.formula_or_model, ...detail.prerequisite_basics] : [] };
+  }));
+  await rejectOtherArtQuiz(requestDatabase(), actor.studentId);
+  return { ...day, subjects: groups.map(({ rows, ...group }) => ({
+    ...group,
+    items: rows.map(row => byId.get(row.question_id)),
+    microGuides: microGuides.filter(guide => guide.subjectKey === group.key)
+  })) };
 }
 
 async function knowledgePreview(db, studentId, today, url, { startDate, checkSubject, requestDatabase }) {
@@ -978,13 +1032,21 @@ async function knowledgePreview(db, studentId, today, url, { startDate, checkSub
   const context = [itemContext.module, itemContext.stem, ...links.linked_cards.map(card => card.title)].join(' ');
   const preview = await loadArt120dKnowledgePreview(db, subjectKey, type, id, link.title, context);
   if (learning) await rejectOtherArtQuiz(requestDatabase(), studentId);
-  else await requireReviewScope(db, studentId, attemptId);
+  else await requireReviewScope(requestDatabase(), studentId, attemptId);
   if (!preview) invalid('knowledge_preview_not_found', '这条知识资料暂不可预览。', 404);
   return preview;
 }
 
-async function authorizePicture(db, actor, filename) {
+async function authorizePicture(db, actor, filename, studyScope) {
   const student = actor.role === 'student';
+  if (studyScope) {
+    await rejectOtherArtQuiz(db, actor.studentId);
+    const answer = await db.prepare(`SELECT 1 FROM art_120d_questions
+      WHERE day_index=? AND subject_key=? AND instr(solution_images,?)>0 LIMIT 1`)
+      .bind(studyScope.dayIndex, studyScope.subjectKey, filename).first();
+    if (!answer) invalid('image_not_found', '没有找到本次学习的答案配图。', 404);
+    return 'answer';
+  }
   const active = student ? await getActiveQuiz(db, QUIZ_COURSE, actor.studentId) : null;
   if (student) await rejectOtherArtQuiz(db, actor.studentId, active?.course);
 
@@ -1035,10 +1097,11 @@ export async function handleArt120d(request, env, url, services, today = default
   const imageAction = action.startsWith('images/');
   const allowed = imageAction ? ['GET', 'HEAD'] : METHODS.get(action);
   if (!allowed) return reply({ error: 'route_not_found' }, 404);
-  if (!allowed.includes(request.method)) return reply({ error: 'method_not_allowed' }, 405, { Allow: allowed.join(', ') });
+  if (!allowed.includes(request.method)) return reply({ error: 'method_not_allowed' }, 405,
+    { ...PRIVATE_HEADERS, Allow: allowed.join(', ') });
   if (((request.method === 'POST' || action === 'quiz') && !sameOrigin(request, url)) ||
     request.headers.get('Sec-Fetch-Site') === 'cross-site') {
-    return reply({ error: 'origin_not_allowed' }, 403);
+    return reply({ error: 'origin_not_allowed' }, 403, PRIVATE_HEADERS);
   }
   try {
     const requestDatabase = () => env.DB?.withSession ? env.DB.withSession('first-primary') : env.DB;
@@ -1047,14 +1110,28 @@ export async function handleArt120d(request, env, url, services, today = default
     const actor = await authorize(request, env, url, db, action, services);
     const release = await db.prepare('SELECT id FROM art_120d_release WHERE id=1').first();
     if (!release) return reply({ error: 'curriculum_unavailable', message: '训练资料正在准备，请稍后打开。' }, 503, PRIVATE_HEADERS);
+    const studyImage = imageAction && url.searchParams.get('stage') === 'study-guide';
+    const needsEnrollment = actor.role === 'student' && (!imageAction || studyImage);
+    const startDate = needsEnrollment ? await ensureArtEnrollment(db, actor.studentId, today, QUIZ_COURSE) : null;
+    const selected = needsEnrollment ? await getStudentArtSubjectOverride(db, actor.studentId) : null;
+    const subjects = selected ? SUBJECTS.filter(({ key }) => selected.includes(SELECTION_KEYS[key] || key)) : SUBJECTS;
+    const checkSubject = key => {
+      if (!subjects.some(subject => subject.key === key)) invalid('art_subject_not_enrolled', '该科目不在当前选科范围内。', 403);
+    };
     if (imageAction) {
       const filename = action.slice('images/'.length);
       if (!PICTURE.test(filename)) return reply({ error: 'image_not_found' }, 404, PRIVATE_HEADERS);
-      const kind = await authorizePicture(requestDatabase(), actor, filename);
+      let studyScope = null;
+      if (studyImage && actor.role === 'student') {
+        studyScope = quizTarget(url);
+        enforceLearningDate(startDate, today, studyScope.dayIndex);
+        checkSubject(studyScope.subjectKey);
+      }
+      const kind = await authorizePicture(requestDatabase(), actor, filename, studyScope);
       const response = await servePicture(request, env, filename, kind, reply);
       if (actor.role !== 'student') return response;
       try {
-        if (kind !== await authorizePicture(requestDatabase(), actor, filename)) {
+        if (kind !== await authorizePicture(requestDatabase(), actor, filename, studyScope)) {
           invalid('image_not_found', '这张配图暂时无法读取，请重试。', 404);
         }
         return response;
@@ -1063,12 +1140,6 @@ export async function handleArt120d(request, env, url, services, today = default
         throw error;
       }
     }
-    const startDate = actor.role === 'student' ? await ensureArtEnrollment(db, actor.studentId, today, QUIZ_COURSE) : null;
-    const selected = actor.role === 'student' ? await getStudentArtSubjectOverride(db, actor.studentId) : null;
-    const subjects = selected ? SUBJECTS.filter(({ key }) => selected.includes(SELECTION_KEYS[key] || key)) : SUBJECTS;
-    const checkSubject = key => {
-      if (!subjects.some(subject => subject.key === key)) invalid('art_subject_not_enrolled', '该科目不在当前选科范围内。', 403);
-    };
     if (action === 'calendar') return reply(await calendar(db, actor.studentId, startDate, today, subjects), 200, PRIVATE_HEADERS);
     if (action === 'quiz') {
       const target = quizTarget(url);
@@ -1079,11 +1150,18 @@ export async function handleArt120d(request, env, url, services, today = default
     if (action === 'quiz/active') return reply(await activeQuizResponse(db, actor.studentId), 200, PRIVATE_HEADERS);
     if (action === 'result') {
       const result = await submittedQuiz(db, actor.studentId, today, url);
-      return reply(await reviewedResult(db, env, actor.studentId, result, waitUntil), 200, PRIVATE_HEADERS);
+      return reply(await reviewedResult(db, env, actor.studentId, result, waitUntil, requestDatabase), 200, PRIVATE_HEADERS);
     }
     if (action === 'learn') {
       const dayIndex = validatedDay(url.searchParams.get('day'));
       return reply(await learningDay(db, env, actor, startDate, today, dayIndex, subjects, waitUntil, requestDatabase),
+        200, PRIVATE_HEADERS);
+    }
+    if (action === 'study-guide') {
+      const dayIndex = requestedStudyDay(url, startDate, today);
+      const subject = url.searchParams.get('subject');
+      if (subject !== null) checkSubject(subject);
+      return reply(await studyGuideDay(db, env, actor, startDate, today, dayIndex, subjects, subject, waitUntil, requestDatabase),
         200, PRIVATE_HEADERS);
     }
     if (action === 'knowledge-preview') {
@@ -1095,18 +1173,18 @@ export async function handleArt120d(request, env, url, services, today = default
       const showSolution = action === 'solutions';
       if (actor.role === 'student' && showSolution) await rejectOtherArtQuiz(db, actor.studentId);
       const result = await studyDay(db, actor, startDate, today, dayIndex, showSolution, subjects);
-      if (actor.role === 'student' && showSolution) await rejectOtherArtQuiz(db, actor.studentId);
+      if (actor.role === 'student' && showSolution) await rejectOtherArtQuiz(requestDatabase(), actor.studentId);
       return reply(result, 200, PRIVATE_HEADERS);
     }
     if (action === 'submit') {
       const input = await readJsonBody(request, QUIZ_INPUT_BYTES);
       const result = await submitQuiz(request, env, db, actor.studentId, today, input, services);
-      return reply(await reviewedResult(db, env, actor.studentId, result, waitUntil), 200, PRIVATE_HEADERS);
+      return reply(await reviewedResult(db, env, actor.studentId, result, waitUntil, requestDatabase), 200, PRIVATE_HEADERS);
     }
     if (action === 'self-score') {
       const input = await readJsonBody(request, 256 * 1024);
       const result = await selfScoreQuiz(db, actor.studentId, today, input);
-      return reply(await reviewedResult(db, env, actor.studentId, result, waitUntil), 200, PRIVATE_HEADERS);
+      return reply(await reviewedResult(db, env, actor.studentId, result, waitUntil, requestDatabase), 200, PRIVATE_HEADERS);
     }
     if (action === 'quiz/abandon') {
       const input = await readJsonBody(request, 4096);
@@ -1117,7 +1195,7 @@ export async function handleArt120d(request, env, url, services, today = default
       if (url.searchParams.get('summary') === '1') {
         return reply(await reviewSummary(db, actor.studentId, today), 200, PRIVATE_HEADERS);
       }
-      return reply(await reviewedWrongGroups(db, env, actor.studentId, startDate, today, waitUntil), 200, PRIVATE_HEADERS);
+      return reply(await reviewedWrongGroups(db, env, actor.studentId, startDate, today, waitUntil, requestDatabase), 200, PRIVATE_HEADERS);
     }
     if (action === 'handwriting') invalid('quiz_required', '请进入闭卷闯关，手写作答随答卷统一提交。', 409);
     if (!services.trustedPaperGrader) invalid('teacher_paper_required', '纸卷成绩由授课老师回填，请提交闭卷答卷。', 403);

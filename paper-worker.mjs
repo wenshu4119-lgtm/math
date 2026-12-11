@@ -10537,6 +10537,7 @@ const worker = {
     const unified = await handleUnifiedAccountApi(request, env, url, { resolveAccessIdentity, getSessionAccount, readJsonBody,
       reply, sameOrigin, verifyStudentAdminCode, invalidateWorkerReadCache });
     if (unified) return unified;
+    if (url.pathname === '/api/art/120d/study-guide') url.pathname = ART_120D_API_PREFIX + 'study-guide';
     const closedQuiz = /^\/api\/art\/(100d|120d)\/(quiz(?:\/(?:active|abandon))?|submit|result)$/.exec(url.pathname);
     if (closedQuiz) {
       const prefix = closedQuiz[1] === '100d' ? ART_100D_API_PREFIX : ART_120D_API_PREFIX;

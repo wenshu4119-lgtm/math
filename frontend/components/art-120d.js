@@ -187,6 +187,8 @@
     ui.studyGroups = null;
     ui.studyMarks = null;
     ui.dialog.querySelector('[data-body]').replaceChildren();
+    ui.dialog.querySelector('[data-study-footer]').replaceChildren();
+    updateStudyProgress(ui);
   }
 
   function studyGuideRequest(params, signal) {
@@ -206,7 +208,9 @@
         const day = await (taskCache ? taskCache.read(path + dayRoute) : request(dayRoute, null, controller.signal));
         if (!current()) return;
         ui.studyGroups = day.subjects.filter(group => group.items.length).map(({ key, label }) => ({ key, label }));
-        ui.groupKey = day.subjects.find(group => group.items.length && group.progress?.light === 'pending')?.key || ui.studyGroups[0]?.key || '';
+        if (!ui.studyGroups.some(group => group.key === ui.groupKey)) {
+          ui.groupKey = day.subjects.find(group => group.items.length && group.progress?.light === 'pending')?.key || ui.studyGroups[0]?.key || '';
+        }
         renderPanel(ui);
       }
       if (ui.groupKey) {
@@ -238,8 +242,11 @@
       try {
         const result = await studyGuideRequest(params, signal);
         if (!current()) return;
-        const updated = new Map(result.subjects.find(group => group.key === ui.groupKey)?.items.map(item => [item.id, item]));
-        for (const item of activeGroup(ui).items) {
+        const nextGroup = result.subjects.find(group => group.key === ui.groupKey);
+        const group = activeGroup(ui);
+        if (!nextGroup || !group) return;
+        const updated = new Map(nextGroup.items.map(item => [item.id, item]));
+        for (const item of group.items) {
           const newer = updated.get(item.id);
           if (item.detail_analysis_status !== 'pending' || !newer || newer.detail_analysis_status === 'pending') continue;
           Object.assign(item, newer);
@@ -252,6 +259,12 @@
             target.innerHTML = detailContents(item);
             renderMath(target);
           }
+        }
+        if (JSON.stringify(group.microGuides) !== JSON.stringify(nextGroup.microGuides)) {
+          group.microGuides = nextGroup.microGuides;
+          const guide = ui.dialog.querySelector('[data-study-micro-guide]');
+          guide.innerHTML = microGuideMarkup(group);
+          renderMath(guide);
         }
         updateStudyRetry(ui);
       } catch { /* The loaded question and answer remain available while an explanation is generated. */ }
@@ -642,50 +655,74 @@
       <div class="art100d-content">${esc(material.content)}</div>`;
   }
 
-  function studyExample(example, index) {
-    if (!example) return '';
-    const answer = example.teacherContent ?? example.answer;
-    const images = example.solutionImages || (example.answer_image_url ? [example.answer_image_url] : []);
-    const source = sourceParts(images, { explanation: true });
-    const reference = source.text(Array.isArray(answer) ? answer.join('；') : answer);
-    const analysis = source.text(example.analysis);
-    return `<section class="art120d-study-example"><h4>典例四维精讲</h4>${questionContent({ sequence: index + 1, ...example }, index)}
-      ${reference || analysis || images.length ? `<div class="art120d-answer art100d-content">${reference ? `<p><strong>答案</strong> ${reference}</p>` : ''}
-        ${analysis ? `<p>${analysis}</p>` : ''}${source.remaining()}</div>` : ''}
-      ${detailContents(example, true)}</section>`;
+  function microGuideMarkup(group) {
+    const seen = new Set();
+    const entries = (group.microGuides || []).flatMap(guide => {
+      const sources = guide.studyGuide ? [guide.studyGuide] : guide.studyCards || [];
+      return guide.points?.length ? [{ ...sources[0], title: sources[0]?.title || guide.topic || group.label, points: guide.points }] : sources;
+    }).filter(entry => {
+      const key = entry.id || entry.title;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+    if (!entries.length) return '';
+    return `<section class="art120d-study-material" aria-labelledby="art120d-micro-guide"><h3 id="art120d-micro-guide">
+      ${icon('book-open')} 今日微讲义</h3>${entries.map(entry => `<div><h4>${esc(entry.title)}</h4>${entry.points?.length ?
+        `<ul>${entry.points.map(point => `<li class="art100d-content">${esc(point)}</li>`).join('')}</ul>` : studyMaterial(entry, true)}</div>`).join('')}</section>`;
   }
 
-  function studyTopic(ui, group, item, index) {
-    const guide = item.studyGuide;
-    const linked = item.detail_analysis_links || {};
-    const cards = linked.linked_cards || [];
-    const guides = linked.linked_guides || [];
-    const exampleDetail = item.example?.workedExampleAnalysis || item.example?.detail_analysis_json;
-    const mentioned = new Set((exampleDetail?.prerequisite_basics || []).map(value => value.replace(/\s+/g, '')));
-    const tags = [...cards.map(link => knowledgeTag('card', link, mentioned.has(link.title.replace(/\s+/g, '')) ? '前置基础' : '关联背诵卡')),
-      ...guides.map(link => knowledgeTag('guide', link, guide?.id === link.id && guide.stage === 'junior' ? '前置基础' : '关联讲义'))];
-    return `<article class="art120d-study-topic" ${detailScope(item.id, { dayIndex: ui.day, subjectKey: group.key, learn: true })}>
-      <h3>${esc(item.topic || item.module || item.chapter || group.label)}</h3>
-      ${guide ? `<section class="art120d-study-material"><h4>${icon('book-open')} ${esc(guide.title)}</h4>${studyMaterial(guide, true)}</section>` :
-        (item.studyCards || []).map(card => `<section class="art120d-study-material"><h4>${icon('book-open')} ${esc(card.title)}</h4>${studyMaterial(card, false)}</section>`).join('')}
-      ${tags.length ? `<div class="art120d-knowledge-tags" aria-label="知识关联">${tags.join('')}</div>` : ''}
-      ${studyExample(item.example, index)}</article>`;
+  function readStudyMarks(ui, group) {
+    const key = `art-120d:learned:${ui.view.owner}:${ui.data.scheduledDate}:${ui.day}:${group.key}`;
+    if (ui.studyMarks?.key !== key) {
+      let stored;
+      try { stored = JSON.parse(localStorage.getItem(key)); } catch { /* Keep the marks in memory if storage is unavailable. */ }
+      const saved = new Set(Array.isArray(stored) ? stored : []);
+      ui.studyMarks = { key, ids: new Set(group.items.filter(item => saved.has(item.id)).map(item => item.id)) };
+    }
+    return ui.studyMarks.ids;
+  }
+
+  function updateStudyProgress(ui, group) {
+    const progress = ui.dialog.querySelector('[data-study-progress]');
+    progress.hidden = !group?.items.length;
+    progress.textContent = progress.hidden ? '' : `已学懂 ${ui.studyMarks.ids.size}/${group.items.length} 题`;
+  }
+
+  function updateStudyRetry(ui) {
+    const retry = ui.dialog.querySelector('[data-study-retry-details]');
+    if (retry) retry.hidden = !activeGroup(ui)?.items.some(item => ['pending', 'unavailable'].includes(item.detail_analysis_status));
+  }
+
+  function studyQuestion(ui, group, item, index, studied) {
+    const reference = referenceContent(item);
+    return `<li class="art120d-study-question art120d-question">
+      <h3>第 ${esc(item.sequence ?? index + 1)} 题</h3>${questionContent(item, index)}
+      ${reference ? `<section class="art120d-study-reference"><h4>标准答案</h4>${reference}</section>` : ''}
+      ${detailPanel(item, { dayIndex: ui.day, subjectKey: group.key, learn: true })}
+      <div class="art120d-study-mark">${button(studied ? '已看懂' : '标记已看懂',
+        `data-study-mark="${esc(item.id)}" aria-label="标记已看懂" aria-pressed="${studied}"`)}</div></li>`;
   }
 
   function studyPanel(ui, body) {
     const group = activeGroup(ui);
-    if (!group?.items.length) {
-      body.innerHTML = `<p>今日暂无考点。</p><div class="art120d-study-footer">
-        ${button('开始今日闭卷训练', 'data-start-training', true)}</div>`;
-      return;
-    }
-    ui.groupKey = group.key;
-    const subjects = ui.data.subjects.filter(entry => entry.items.length).map(entry =>
-      button(esc(entry.label), `data-group="${esc(entry.key)}" aria-pressed="${entry === group}"`)).join('');
-    body.innerHTML = `<div class="art100d-subjects" role="group" aria-label="今日考点学科">${subjects}</div>
-      <div class="art120d-study-topics">${group.items.map((item, i) => studyTopic(ui, group, item, i)).join('')}</div>
-      <div class="art120d-study-footer">${button('学懂了，开始今日闭卷训练', 'data-start-training', true)}</div>`;
+    const subjects = (ui.studyGroups || []).map(entry =>
+      button(esc(entry.label), `data-group="${esc(entry.key)}" aria-pressed="${entry.key === ui.groupKey}"`)).join('');
+    const focusedSubject = body.contains(document.activeElement) && document.activeElement.dataset.group;
+    const skeleton = '<div class="student-task-skeleton" role="status" aria-label="读取逐题详解"><span></span><span></span></div>';
+    const marks = group ? readStudyMarks(ui, group) : null;
+    const panel = group?.items.length ? `<div data-study-micro-guide>${microGuideMarkup(group)}</div><ol class="art120d-study-questions">
+      ${group.items.map((item, i) => studyQuestion(ui, group, item, i, marks.has(item.id))).join('')}</ol>
+      <div data-study-retry-details hidden>${button('重新读取未完成的详解', 'data-retry')}</div>` : ui.pending ? skeleton :
+      ui.studyGroups?.length || !ui.studyGroups ? button('重新读取', 'data-retry') : '<p>今日暂无基础题。</p>';
+    body.innerHTML = `${subjects ? `<div class="art100d-subjects" role="group" aria-label="逐题详解科目">${subjects}</div>` : ''}${panel}`;
+    const footer = ui.dialog.querySelector('[data-study-footer]');
+    footer.hidden = !group?.items.length || !ui.data.canGrade;
+    footer.innerHTML = footer.hidden ? '' : button(`${icon('play', 18)} 我已学懂，开始闭卷过关`, 'data-start-training', true);
+    updateStudyProgress(ui, group);
+    updateStudyRetry(ui);
     renderMath(body);
+    if (focusedSubject) [...body.querySelectorAll('[data-group]')].find(control => control.dataset.group === focusedSubject)?.focus({ preventScroll: true });
   }
 
   function renderPanel(ui) {
@@ -694,14 +731,17 @@
     const current = ui.view.calendar.current;
     const day = ui.pane === 'day';
     const review = ui.pane === 'review';
-    if (ui.view.compact) ui.dialog.querySelector('h2').textContent = ui.pane === 'learn' ? '今日考点精学' : review ? '错题复盘' : '闭卷训练';
+    ui.dialog.toggleAttribute('data-study-pane', ui.pane === 'learn');
+    if (ui.view.compact) ui.dialog.querySelector('h2').textContent = ui.pane === 'learn' ? '今日逐题详解' : review ? '错题复盘' : '闭卷过关';
     if (ui.pane === 'learn') {
       ui.dialog.querySelector('[data-caption]').textContent = `Day ${ui.day}`;
-      if (ui.data) studyPanel(ui, body);
-      else body.innerHTML = ui.pending ? '<div class="student-task-skeleton" role="status" aria-label="读取今日考点"><span></span><span></span></div>' :
-        button('重新读取', 'data-retry');
+      studyPanel(ui, body);
       return;
     }
+    const footer = ui.dialog.querySelector('[data-study-footer]');
+    footer.hidden = true;
+    footer.replaceChildren();
+    updateStudyProgress(ui);
     const slot = day ? ui.view.calendar.calendar.find(row => row.dayIndex === ui.day) : current;
     ui.dialog.querySelector('[data-caption]').textContent = day ? `Day ${ui.day} · ${slot?.date || ''}` :
       review ? '红灯逐题重刷 · 黄灯错题后续复测' : 'Day 1–120 训练安排';
@@ -752,13 +792,12 @@
     const controls = group.items.length ? `<div class="art100d-actions" aria-label="作答方式">${Object.entries(modes).map(([mode, label]) =>
       button(label, `data-mode="${mode}" aria-pressed="${ui.mode === mode}"`)).join('')}</div>` : '';
     const list = paper ? `<ol class="art100d-item-list">${group.items.map((item, index) => paperQuestionMarkup(ui, group, item, index)).join('')}</ol>` : '';
-    const recordedWrong = review ? group.items.filter(item => item.detail_analysis_json || item.detail_analysis_links ||
-      item.detail_analysis_status === 'pending' || item.teacherContent || item.answer || item.analysis ||
-      item.solutionImages?.length || item.answer_image_url) : [];
-    const refreshWrongDetails = recordedWrong.some(item => item.detail_analysis_status === 'pending') ?
+    const recordedWrong = review ? group.items : [];
+    const refreshWrongDetails = recordedWrong.some(item => ['pending', 'unavailable'].includes(item.detail_analysis_status)) ?
       button('重新读取错题详解', 'data-retry-review-details') : '';
     const wrongList = `<ol class="art100d-item-list">${recordedWrong.map((item, index) => `<li class="art100d-item art120d-question">
-        <h4>第 ${esc(item.sequence)} 题</h4>${questionContent(item, index)}${renderReference(item, group)}</li>`).join('')}</ol>
+        <h4>第 ${esc(item.sequence)} 题</h4>${questionContent(item, index)}
+        <details open class="art120d-review-details"><summary>四维详解与知识关联</summary>${renderReference(item, group)}</details></li>`).join('')}</ol>
       ${refreshWrongDetails}`;
     const wrongDetails = recordedWrong.length ? ui.view.compact ? `<div data-review-detail-list>${wrongList}</div>` :
       `<details data-review-detail-list><summary>查看错题详解</summary>${wrongList}</details>` : '';
@@ -795,9 +834,21 @@
     if (control.hasAttribute('data-close')) { ui.dialog.close(); return; }
     if (control.hasAttribute('data-start-training')) {
       const selected = activeGroup(ui);
-      ui.dialog.querySelector('[data-body]').replaceChildren();
-      await loadPane(ui, 'day', ui.day, { keepGroup: Boolean(selected) });
-      ui.dialog.querySelector('[data-open-quiz]')?.focus();
+      if (selected?.items.length && ui.data?.canGrade) openQuiz(ui, selected,
+        selected.progress?.light === 'pending' ? 'initial' : 'full_retry', ui.opener);
+      return;
+    }
+    if (control.hasAttribute('data-study-mark')) {
+      const group = activeGroup(ui);
+      if (!group) return;
+      const { key, ids } = ui.studyMarks;
+      const questionId = control.dataset.studyMark;
+      const understood = !ids.delete(questionId);
+      if (understood) ids.add(questionId);
+      try { localStorage.setItem(key, JSON.stringify([...ids])); } catch { /* The current view still tracks marks. */ }
+      control.textContent = understood ? '已看懂' : '标记已看懂';
+      control.setAttribute('aria-pressed', String(understood));
+      updateStudyProgress(ui, group);
       return;
     }
     if (control.hasAttribute('data-open-weekly')) {
@@ -811,13 +862,19 @@
     } else if (data.pane) {
       await loadPane(ui, data.pane);
     } else if (control.hasAttribute('data-retry')) {
-      await loadPane(ui, ui.pane);
+      await loadPane(ui, ui.pane, ui.day, { keepGroup: ui.pane === 'learn' });
     } else if (control.hasAttribute('data-retry-review-details')) {
       await loadPane(ui, 'review', ui.day, { keepGroup: true });
       const details = ui.dialog.querySelector('[data-review-detail-list]');
       if (details) {
         if (details.matches('details')) details.open = true;
         details.querySelector('summary, button')?.focus();
+      }
+    } else if (ui.pane === 'learn' && data.group) {
+      if (ui.groupKey !== data.group) {
+        ui.groupKey = data.group;
+        ui.dialog.querySelector('[data-body]').scrollTop = 0;
+        await loadPane(ui, 'learn', ui.day, { keepGroup: true });
       }
     } else if (data.mode || data.group) {
       if (data.mode) ui.mode = data.mode;
@@ -853,20 +910,30 @@
 
   function openQuiz(ui, group, action, opener) {
     const review = ui.pane === 'review';
+    const study = ui.pane === 'learn';
     const dayIndex = review ? group.dayIndex : ui.day;
     const subjectKey = review ? group.subjectKey : group.key;
+    const subjectLabel = group.label;
     const options = action === 'wrong-result' ? { result: true, resultFilter: 'wrong', attemptId: group.attemptId } :
       action === 'result' ? { result: true } : { mode: action };
-    const opened = launchQuiz(ui.view, { dayIndex, subjectKey, subjectLabel: group.label },
+    if (study || review) discardLearning(ui);
+    const opened = launchQuiz(ui.view, { dayIndex, subjectKey, subjectLabel },
       options, async () => {
         if (ui.view.compact) cache()?.invalidate(path);
+        if (study) {
+          await loadCalendar(ui.view);
+          if (views.get(ui.view.host) === ui.view && !ui.view.dialog?.open) openDialog(ui.view, 'day', opener, subjectKey);
+          return;
+        }
         if (!ui.dialog.open) return;
         void loadCalendar(ui.view);
         await loadPane(ui, review ? 'review' : 'day', dayIndex, { keepGroup: true });
       }, opener, ui.mode);
-    if (opened) {
-      knowledgePreviews.get(ui.dialog)?.close(false);
-      ui.dialog.querySelector('[data-review-detail-list]')?.remove();
+    if (study && opened) {
+      ui.handoff = true;
+      ui.dialog.close();
+    } else if ((study || review) && !opened) {
+      void loadPane(ui, ui.pane, ui.day, { keepGroup: true });
     }
     return opened;
   }

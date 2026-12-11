@@ -108,6 +108,7 @@ a:active { scale:.98; }
   .contact p { color:var(--site-muted); }
   .contact figure { text-align:center; }
   .contact img { display:block; margin-bottom:6px; padding:7px; }
+  .funnel-contact-details { flex:1 1 26rem; min-width:0; }
   @media (max-width:760px) {
     .wide-only { display:none!important; }
     .cards { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
@@ -118,8 +119,10 @@ a:active { scale:.98; }
     .schedule-list li:nth-last-child(2) { border-bottom:1px solid var(--site-border); }
   }
   </style>
-  <link rel="stylesheet" href="/public/styles/art-referral.css?v=sha256-4537e14b4b16be0242ac">
+  <link rel="stylesheet" href="/public/styles/art-referral.css?v=sha256-e53a51edd1d57cb81d4f">
+  <link rel="stylesheet" href="/public/styles/site-contact.css?v=sha256-2a86ba53d080091735b3">
   <script src="/public/js/art-referral.js?v=sha256-af10e86d540a2f2c575d" defer></script>
+  <script src="/public/js/site-contact.js?v=sha256-cca3289d1ce1c17d847b" defer></script>
 </head>
 <body>
   <a class="skip" href="#main">跳到主要内容</a>
@@ -288,23 +291,26 @@ a:active { scale:.98; }
         <div class="actions" data-lead-handout hidden><a class="button secondary" href="/api/public/referrals/handout" target="_blank" rel="noopener"><svg class="funnel-icon" aria-hidden="true"><use href="#art-book"/></svg>领取《艺考高频母题精编》</a></div>
       </form>
       <div class="contact funnel-contact">
-      <div>
-        <h3>联系许老师</h3>
-        <p>武汉市 · 百步亭现代城一区商铺</p>
-        <div class="actions">
-          <a class="button secondary" href="tel:18986280310"><svg class="funnel-icon" aria-hidden="true"><use href="#art-phone"/></svg>18986280310</a>
-          <button type="button" class="button secondary" data-copy-contact>复制咨询信息</button>
+        <div class="funnel-contact-details">
+          <div class="contact-line">
+            <h3>武汉百步亭</h3>
+            <a class="button secondary contact-phone" href="tel:18986280310" data-contact-phone><svg class="funnel-icon" aria-hidden="true" focusable="false"><use href="#art-phone"/></svg><span>许老师，18986280310（微信同号）</span></a>
+          </div>
+          <p>武汉市 · 百步亭现代城一区商铺</p>
+          <div class="actions">
+            <button type="button" class="button secondary" data-copy-contact>复制咨询信息</button>
+          </div>
+          <p class="funnel-status" role="status" data-contact-status></p>
+          <label class="funnel-contact-copy" data-contact-fallback hidden>咨询信息<textarea rows="2" readonly>许老师，18986280310（微信同号） · 武汉市百步亭现代城一区商铺</textarea></label>
         </div>
-        <p class="funnel-status" role="status" data-contact-status></p>
-        <label class="funnel-contact-copy" data-contact-fallback hidden>咨询信息<textarea rows="2" readonly>许老师 · 18986280310 · 武汉市百步亭现代城一区商铺</textarea></label>
-      </div>
-      <figure>
-        <img class="surface" src="/public/shared/assets/wechat-contact-qr.png?v=sha256-9ee76344e5cc89a67286" width="148" height="148" alt="授课老师微信咨询二维码" loading="lazy" decoding="async">
-        <figcaption>微信扫码咨询</figcaption>
-      </figure>
+        <figure>
+          <img class="surface" src="/public/shared/assets/wechat-contact-qr.png?v=sha256-9ee76344e5cc89a67286" width="148" height="148" alt="授课老师微信咨询二维码" loading="lazy" decoding="async">
+          <figcaption>微信扫码咨询</figcaption>
+        </figure>
       </div>
     </section>
   </main>
   <footer class="site-foot"><div class="wrap foot-row"><strong>考点消灯 · 艺考文化课</strong><a href="https://mrxu.uk/">访问主站</a></div></footer>
+  <div class="contact-toast" data-contact-toast role="status"></div>
 </body>
 </html>

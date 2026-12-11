@@ -1,0 +1,50 @@
+.contact-line {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px 18px;
+}
+
+.contact-line :is(h2, h3) { margin: 0; }
+
+.button.contact-phone {
+  max-width: 100%;
+  min-width: 0;
+  border-radius: 999px;
+  background: #fff;
+  white-space: normal;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.contact-toast {
+  position: fixed;
+  z-index: 10;
+  inset-inline: 12px;
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  width: fit-content;
+  max-width: calc(100% - 24px);
+  margin-inline: auto;
+  padding: 9px 14px;
+  border-radius: 12px;
+  background: #242427;
+  color: #fff;
+  font-size: .9rem;
+  text-align: center;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+.contact-toast:empty {
+  opacity: 0;
+}
+
+.contact-clipboard {
+  position: fixed;
+  inset: 0 auto auto 0;
+  width: 1px;
+  height: 1px;
+  font-size: 16px;
+  opacity: 0;
+}

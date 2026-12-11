@@ -93,14 +93,14 @@ a:active { scale:.98; }
   .tile:hover { border-color:var(--site-green); }
   .tile-sign { display:grid; place-items:center; width:52px; height:52px; border-radius:16px; background:var(--lamp-bg); color:var(--lamp-ink); flex:none; }
   .tile > svg { margin-inline-start:auto; color:var(--site-muted); }
-  .contact-line { display:flex; justify-content:space-between; gap:18px; align-items:center; flex-wrap:wrap; }
-  .contact-line h2 { margin:0; }
   @media (max-width:760px) {
     .lamp-grid li { min-height:65px; }
     .tiles { grid-template-columns:1fr; }
     .tile { min-height:72px; padding:12px; }
   }
   </style>
+  <link rel="stylesheet" href="/public/styles/site-contact.css?v=sha256-2a86ba53d080091735b3">
+  <script src="/public/js/site-contact.js?v=sha256-cca3289d1ce1c17d847b" defer></script>
   <script>
     // The server cannot see fragments. Preserve old hash-routed workspace links.
     if (location.hash && !['#main', '#learning-logic', '#catalog-preview', '#enrollment', '#contact'].includes(location.hash)) {
@@ -159,9 +159,10 @@ a:active { scale:.98; }
     </section>
     <section class="section contact-line" id="contact" aria-labelledby="contact-title">
       <h2 id="contact-title">武汉百步亭</h2>
-      <a class="button secondary" href="tel:18986280310"><svg aria-hidden="true" focusable="false" class="site-icon" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.832 16.568a1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 6.392 6.384" /></svg>联系老师</a>
+      <a class="button secondary contact-phone" href="tel:18986280310" data-contact-phone><svg aria-hidden="true" focusable="false" class="site-icon" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.832 16.568a1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 6.392 6.384" /></svg><span>许老师，18986280310（微信同号）</span></a>
     </section>
   </main>
-  <footer class="site-foot"><div class="wrap foot-row"><span>考点消灯 · 武汉</span><details><summary>服务与隐私</summary><p>解析、作答与下载按账号授权开放。未成年学员须征得监护人同意，上传试卷前请遮挡个人信息。查阅、更正或删除学习档案可联系 <a href="tel:18986280310">189 8628 0310</a>。</p></details><a href="/teacher">教师工作台</a><a href="/admin">教务控制台</a></div></footer>
+  <footer class="site-foot"><div class="wrap foot-row"><span>考点消灯 · 武汉</span><details><summary>服务与隐私</summary><p>解析、作答与下载按账号授权开放。未成年学员须征得监护人同意，上传试卷前请遮挡个人信息。查阅、更正或删除学习档案可联系 <a href="tel:18986280310" data-contact-phone>许老师，18986280310（微信同号）</a>。</p></details><a href="/teacher">教师工作台</a><a href="/admin">教务控制台</a></div></footer>
+  <div class="contact-toast" data-contact-toast role="status"></div>
 </body>
 </html>

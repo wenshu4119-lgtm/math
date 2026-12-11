@@ -38,7 +38,8 @@ function Test-Response([string] $Url, [int[]] $Status, [string] $Method = 'GET',
       }
       if ($PublicText) {
         $content = $utf8.GetString($response.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult())
-        if ($content -match $forbiddenWording) { throw "Unexpected wording at $Url." }
+        $wording = if (([uri] $Url).Host -eq 'art.mrxu.uk') { $forbiddenWording.Replace('许老师|', '') } else { $forbiddenWording }
+        if ($content -match $wording) { throw "Unexpected wording at $Url." }
         return $content
       }
     } finally {

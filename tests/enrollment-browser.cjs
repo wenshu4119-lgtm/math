@@ -321,7 +321,7 @@ const recognizedItems = [{ itemId:'choice-21', questionNumber: '21', stemText: '
   artPage.on('pageerror', error => errors.push(error.message));
   const artRequests = [];
   artPage.on('request', request => artRequests.push(new URL(request.url()).pathname));
-  for (const width of [320, 1280]) {
+  for (const width of [320, 390, 1280]) {
     await artPage.setViewportSize({ width, height: 800 });
     const response = await artPage.goto('https://art.mrxu.uk/');
     assert.equal(response.status(), 200);
@@ -335,7 +335,14 @@ const recognizedItems = [{ itemId:'choice-21', questionNumber: '21', stemText: '
     await artPage.getByRole('link', { name: '咨询', exact: true }).click();
     assert.equal(new URL(artPage.url()).hash, '#contact');
     await artPage.waitForFunction(() => document.querySelector('#contact img').naturalWidth > 0);
-    assert.equal(await artPage.locator('a[href="tel:18986280310"]').count(), 1);
+    const phone = artPage.locator('a[href="tel:18986280310"]');
+    assert.equal(await phone.innerText(), '许老师，18986280310（微信同号）');
+    if (width === 390) {
+      const location = await artPage.getByRole('heading', { name: '武汉百步亭' }).boundingBox();
+      const contact = await phone.boundingBox();
+      assert.equal(contact.x, location.x);
+      assert.ok(contact.y >= location.y + location.height);
+    }
     assert.equal(await artPage.locator('[data-diagnose], [data-lead]').count(), 2);
     assert.equal(await artPage.locator('#catalog-content, #upload-dialog, #v2Art100dRoot, #v2Art120dRoot').count(), 0);
     assert.deepEqual(await artPage.locator('a[href^="https:"]').evaluateAll(links => links.map(link => link.getAttribute('href'))),
@@ -346,10 +353,11 @@ const recognizedItems = [{ itemId:'choice-21', questionNumber: '21', stemText: '
         overflow: document.documentElement.scrollWidth > innerWidth };
     });
     assert.equal(layout.overflow, false, 'art admissions viewport overflow at ' + width + 'px');
-    assert.equal(width === 320 ? layout.stacked : layout.sideBySide, true);
+    assert.equal(width < 760 ? layout.stacked : layout.sideBySide, true);
   }
   assert.ok(artRequests.every(path => ['/', '/favicon.svg', '/public/shared/assets/wechat-contact-qr.png',
-    '/public/styles/art-referral.css', '/public/js/art-referral.js', '/frontend/components/site-icons.js', '/api/public/referrals/session'].includes(path)));
+    '/public/styles/art-referral.css', '/public/js/art-referral.js', '/public/styles/site-contact.css',
+    '/public/js/site-contact.js', '/frontend/components/site-icons.js', '/api/public/referrals/session'].includes(path)));
   await artPage.getByRole('link', { name: '登录', exact: true }).click();
   assert.equal(artPage.url(), 'https://mrxu.uk/login?track=art');
   const legacyPath = '/student?task=art-120d&day=60';
@@ -372,7 +380,7 @@ const recognizedItems = [{ itemId:'choice-21', questionNumber: '21', stemText: '
   await page.getByRole('button', { name:'关闭试卷诊断' }).click();
   assert.equal(await page.locator('.dtqa-paper-dialog').isVisible(), false);
   assert.deepEqual(errors, []);
-  console.log('Playwright: standalone art admissions at 320/1280px, main-site redirects, junior and senior enrollment, WeChat downloads, diagnostics, booking, and DeepTutor passed');
+  console.log('Playwright: standalone art admissions at 320/390/1280px, main-site redirects, junior and senior enrollment, WeChat downloads, diagnostics, booking, and DeepTutor passed');
  } finally {
   await browser.close();
  }

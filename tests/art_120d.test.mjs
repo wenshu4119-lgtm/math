@@ -804,9 +804,10 @@ test('the study guide scopes standard answers and linked cards to learning, then
       assert.equal(Object.hasOwn(item, key), false, key);
     }
   }
-  for (const locked of [route, preview, imageRoute, 'result?day=1&subject=cn']) {
+  for (const locked of [route, preview, imageRoute]) {
     assert.equal((await request(locked)).response.status, 409, locked);
   }
+  assert.equal((await request('result?day=1&subject=cn')).response.status, 404);
   const { data: result } = await request('submit', { body: { attemptId: quiz.attemptId, answers: { 'cn-1-1': 'B' } } });
   assert.deepEqual(result.wrongIds, ['cn-1-1']);
   assert.equal(result.items[0].answer, 'A');
@@ -842,6 +843,36 @@ test('a cold study guide generates once and retains the validated result in D1',
   assert.equal(stored.source_hash.length, 64);
   assert.deepEqual((await request(route)).data, first.data);
   assert.equal(modelCalls, 1);
+});
+
+test('a quiz opened during study generation blocks the pending response', { timeout: 5000 }, async () => {
+  const { env, publish, request, sqlite } = fixture();
+  publish();
+  sqlite.exec(`INSERT INTO art_120d_explanations(question_id,linked_cards_json,linked_guides_json)
+    VALUES ('cn-1-1','[]','[]');`);
+  const modelStarted = Promise.withResolvers();
+  const modelFinished = Promise.withResolvers();
+  Object.assign(env, {
+    PAPER_AI_ENABLED: 'true', CF_AI_PLAN_TYPE: 'free', CF_AI_DAILY_FREE_NEURONS: '10000',
+    AI: { async run() {
+      modelStarted.resolve();
+      await modelFinished.promise;
+      return { response: JSON.stringify(finalAction(testedDetail, '保留题设讨论的转折关系。结论：选 A。')) };
+    } }
+  });
+
+  const studying = request('study-guide?day=1&subject=cn');
+  try {
+    const event = await Promise.race([modelStarted.promise.then(() => 'generating'), studying.then(() => 'returned')]);
+    assert.equal(event, 'generating');
+    assert.equal((await request('quiz?day=1&subject=cn')).response.status, 200);
+  } finally {
+    modelFinished.resolve();
+  }
+  const blocked = await studying;
+  assert.equal(blocked.response.status, 409);
+  assert.equal(blocked.data.error, 'quiz_in_progress');
+  assert.equal(Object.hasOwn(blocked.data, 'subjects'), false);
 });
 
 test('first learning schedules uncached analysis and keeps it out of the learning response', async () => {

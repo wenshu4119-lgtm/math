@@ -49,6 +49,7 @@ async function main() {
       const redResult = { attemptId: 'training-red', light: 'red', correct: 0, wrong: 1, total: 1,
         items: [{ ...trainingResult.items[0], correct: false, parts: [{ submitted: 'A', expected: 'B', correct: false }] }] };
       let trainingSubmitted = false;
+      let mathStudyReads = 0;
       const progress = { light: 'pending', total: 1, correct: 0, wrongIds: [], version: 0 };
       const group = { key: 'math', subjectKey: 'math', label: '数学', progress, dayIndex: 5 };
       const board = item => ({ dayIndex: 5, canGrade: true, scheduledDate: today, subjects: [{ ...group, items: [item] }] });
@@ -77,20 +78,26 @@ async function main() {
         getSessionAuth: () => window.artAccount,
         getAccessCode: () => '', getRole: () => window.artAccount?.role,
         escapeHtml: value => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;'),
-        async requestJson(path, { body } = {}) {
+        async requestJson(path, { body, cache } = {}) {
           const url = new URL(path, location.href === 'about:blank' ? 'https://local.test' : location.href);
           const route = url.pathname;
-          window.requests.push({ route, search: url.search, body });
+          window.requests.push({ route, search: url.search, body, cache });
           if (route === '/api/v1/art-study-cycle/status') return { cycle };
           if (route.endsWith('/art-100d/enroll') || route.endsWith('/art-120d/calendar')) return calendar;
           if (route.endsWith('/quiz/active')) return { activeQuiz: null };
           if (route.endsWith('/art-100d/day')) return board(url.searchParams.get('stage') === 'recite' ?
             { ...card, frontContent: card.content, frontImages: [], content: '二倍的 3 是 6' } : card);
-          if (route.endsWith('/art-120d/learn')) return { dayIndex: 5, subjects: [{ key: 'math', label: '数学', items: [{
-            id: training.id, topic: '实数大小比较', detail_analysis_links: explanation,
-            studyGuide: { id: 'guide-section-2.2', title: '实数微讲义', stage: 'senior', content: '若 $a-b>0$，则 $a>b$。' },
-            example: { id: 'separate-example', sequence: 1, stem: '比较 2 和 4 的大小。', workedExampleAnalysis: explanation }
-          }] }] };
+          if (route === '/api/art/120d/study-guide') {
+            if (url.searchParams.get('subject') === 'geo') return { ...board(training), subjects: [{ ...geography,
+              items: geography.items.map(item => ({ ...item, ...readyDetail, answer: 'A' })) }] };
+            mathStudyReads++;
+            return { ...board(training), subjects: [{ ...group, items: [
+              { ...training, ...readyDetail, answer: 'B' },
+              { ...written, ...(mathStudyReads > 1 ? readyDetail : { detail_analysis_status: 'pending' }),
+                answer: '差为 2。', answer_image_url: answerImage }
+            ], microGuides: [{ topic: '实数大小比较', points: ['若 $a-b>0$，则 $a>b$。'],
+              studyGuide: { id: 'guide-section-2.2', title: '实数微讲义' } }] }] };
+          }
           if (route.endsWith('/art-120d/day')) {
             const daily = board(window.compactFixture ? { ...training, images: [image] } : training);
             return { ...daily, subjects: [...daily.subjects, geography] };
@@ -165,6 +172,7 @@ async function main() {
       }
       window.mountCycle = () => MingshiV2Components.ArtStudyCycle.mount(document.querySelector('#v2ArtCycleRoot'), state, artAccount);
       window.mountCompact = () => {
+        trainingSubmitted = false;
         const host = document.querySelector('#v2ArtCycleRoot');
         const root = document.querySelector('#compact-today');
         document.querySelector('#v2AppShell').setAttribute('data-student-today', '');
@@ -346,6 +354,7 @@ async function main() {
     for (const path of ['frontend/components/site-icons.js', 'frontend/components/student-today.js']) await page.addScriptTag({ path });
     let imageRequests = 0;
     await page.route('https://student.test/api/v1/art-120d/images/*.webp', route => {
+      if (route.request().url().endsWith(`${'b'.repeat(64)}.webp`)) return route.fallback();
       imageRequests++;
       return route.fulfill({ contentType: 'image/webp', body: imageData });
     });
@@ -385,41 +394,74 @@ async function main() {
     await knowledge.getByRole('button', { name: '翻到背面' }).click();
     await knowledge.getByText('二倍的 3 是 6').waitFor();
     await knowledge.getByRole('button', { name: '标记已学' }).click();
-    await knowledge.getByRole('button', { name: '学完了，进入闭卷过关' }).click();
+    await knowledge.getByRole('button', { name: '我已学完，开始闭卷过关' }).click();
     await page.getByRole('button', { name: '开始闭卷作答', exact: true }).waitFor();
     assert.equal(await knowledge.getByText('二倍的 3 是 6').count(), 0);
     assert.equal(await page.evaluate(() => requests.filter(request => request.route.endsWith('/art-100d/day')).length), 2);
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => document.activeElement.matches('[data-today-step="read"]'));
     await reciteCard.click();
-    await knowledge.getByRole('button', { name: '学完了，进入闭卷过关' }).waitFor();
+    await knowledge.getByRole('button', { name: '我已学完，开始闭卷过关' }).waitFor();
     await knowledge.getByRole('button', { name: '关闭', exact: true }).click();
 
-    await page.getByRole('button', { name: '先学讲义', exact: true }).click();
+    assert.deepEqual(await artCards.nth(1).locator('.student-today-card-actions button').allTextContents()
+      .then(labels => labels.map(label => label.trim())), ['先学详解', '闭卷过关']);
+    await artCards.nth(1).getByRole('button', { name: '周考' }).waitFor();
+    await page.getByRole('button', { name: '先学详解', exact: true }).click();
     const trainingDialog = page.locator('dialog.art120d-dialog');
-    await trainingDialog.getByRole('heading', { name: '今日考点精学' }).waitFor();
+    await trainingDialog.getByRole('heading', { name: '今日逐题详解' }).waitFor();
+    await trainingDialog.getByRole('heading', { name: '今日微讲义' }).waitFor();
     await trainingDialog.getByRole('heading', { name: '实数微讲义' }).waitFor();
-    await trainingDialog.getByText('比较 2 和 4 的大小。').waitFor();
-    await trainingDialog.getByRole('heading', { name: '一句话破题' }).waitFor();
-    await trainingDialog.getByRole('button', { name: '关联讲义：第2.2节' }).click();
-    await guidePreview.locator('[data-knowledge-content]').getByText(/原文/).waitFor();
+    await trainingDialog.getByText('哪一个数字最大？').waitFor();
+    await trainingDialog.getByText('说明 3 比 1 大的原因。').waitFor();
+    const firstQuestion = trainingDialog.locator('.art120d-study-question').first();
+    assert.equal(await firstQuestion.locator('[data-detail-dimension]').count(), 4);
+    const secondQuestion = trainingDialog.locator('.art120d-study-question').nth(1);
+    await secondQuestion.locator('img[data-answer-image]').scrollIntoViewIfNeeded();
+    await page.waitForFunction(() => [...document.querySelectorAll('dialog.art120d-dialog img[data-answer-image]')].some(image => image.naturalWidth > 0));
+    await secondQuestion.locator('[data-detail-dimension="step_by_step"]').waitFor();
+    await firstQuestion.getByRole('button', { name: '关联背诵卡：基本不等式' }).click();
+    const studyPreview = trainingDialog.getByRole('region', { name: '基本不等式', exact: true });
+    await studyPreview.locator('[data-knowledge-content]').getByText(/原文/).waitFor();
     assert.equal(await page.evaluate(() => new URLSearchParams(requests.findLast(item => item.route.endsWith('art-120d/knowledge-preview')).search)
       .get('stage')), 'learn');
-    await guidePreview.getByRole('button', { name: '关闭预览' }).click();
-    await trainingDialog.getByRole('button', { name: '学懂了，开始今日闭卷训练' }).click();
-    assert.equal(await trainingDialog.getByText('比较 2 和 4 的大小。').count(), 0);
-    await trainingDialog.getByRole('button', { name: '查看纸卷' }).click();
-    const cachedImage = trainingDialog.getByRole('img', { name: '原题图第 1 段' });
+    await studyPreview.getByRole('button', { name: '关闭预览' }).click();
+    await firstQuestion.getByRole('button', { name: '标记已看懂' }).click();
+    await trainingDialog.getByText('已学懂 1/2 题').waitFor();
+    const cta = trainingDialog.getByRole('button', { name: '我已学懂，开始闭卷过关' });
+    assert.equal(await cta.evaluate(element => element.getBoundingClientRect().bottom <= innerHeight), true);
+    await trainingDialog.getByRole('button', { name: '地理', exact: true }).click();
+    await trainingDialog.getByText('根据等高线判断坡度。').waitFor();
+    await trainingDialog.getByRole('button', { name: '数学', exact: true }).click();
+    await trainingDialog.getByText('已学懂 1/2 题').waitFor();
+    await cta.click();
+    await trainingDialog.waitFor({ state: 'detached' });
+    await closed.getByRole('checkbox', { name: 'B. 3' }).waitFor();
+    assert.equal(await page.locator('[data-knowledge-preview], [data-detail-dimension], img[data-answer-image]').count(), 0);
+    const cachedImage = closed.getByRole('img', { name: '原题图第 1 段' });
     await cachedImage.waitFor();
     assert.match(await cachedImage.getAttribute('src'), /^blob:/);
     assert.equal(await page.evaluate(() => requests.filter(request => request.route.endsWith('/art-120d/day')).length), 1);
+    assert.deepEqual(await page.evaluate(() => requests.filter(request => request.route.endsWith('/study-guide'))
+      .map(request => [new URLSearchParams(request.search).get('subject'), request.cache])),
+    [['math', 'no-store'], ['math', 'no-store'], ['geo', 'no-store'], ['math', 'no-store']]);
     assert.equal(imageRequests, 1);
+    await closed.getByRole('checkbox', { name: 'B. 3' }).check();
+    await closed.getByRole('textbox', { name: '第 2 题作答' }).fill('差为 2');
+    await closed.getByRole('button', { name: '提交答卷并查看对错' }).click();
+    await closed.getByText('标准答案', { exact: true }).first().waitFor();
+    await closed.getByRole('button', { name: '完成主观题核对并出分' }).click();
+    await closed.getByText('绿灯 · 已过关').waitFor();
+    await closed.getByRole('button', { name: '返回今日任务' }).click();
     await trainingDialog.getByRole('button', { name: '关闭', exact: true }).click();
 
     await page.getByRole('button', { name: '错题复盘', exact: true }).click();
     await trainingDialog.getByRole('button', { name: '重测消灯' }).waitFor();
     assert.equal(await page.evaluate(() => requests.filter(request => request.route.endsWith('/art-120d/review') && !request.search).length), 1);
     assert.equal(await trainingDialog.locator('[data-detail-dimension]:visible').count(), 4);
+    await trainingDialog.getByText('四维详解与知识关联', { exact: true }).click();
+    assert.equal(await trainingDialog.locator('[data-detail-dimension]:visible').count(), 0);
+    await trainingDialog.getByText('四维详解与知识关联', { exact: true }).click();
     await trainingDialog.getByRole('button', { name: '关联背诵卡：基本不等式' }).click();
     const drawerPreview = trainingDialog.getByRole('region', { name: '基本不等式', exact: true });
     await drawerPreview.locator('[data-knowledge-content]').getByText(/原文/).waitFor();

@@ -39,4 +39,10 @@ test('主域和三个招生域名根路径通过同一个 Worker 返回各自页
 
   assert.deepEqual(requests.slice(1), ['/public/enrollment/', '/public/enrollment/',
     '/public/enrollment/', '/public/enrollment/', '/public/art-admissions', '/public/art-admissions']);
+
+  for (const asset of ['/public/styles/site-contact.css', '/public/js/site-contact.js']) {
+    const response = await worker.fetch(new Request('https://art.mrxu.uk' + asset), env);
+    assert.equal(response.status, 200);
+    assert.equal(requests.at(-1), asset);
+  }
 });

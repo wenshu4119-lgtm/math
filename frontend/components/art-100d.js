@@ -327,7 +327,7 @@
         ${button('下一张' + icon('chevron-right'), `data-study-move="1" ${last ? 'disabled' : ''}`)}
       </div>
       <div class="art100d-study-footer">
-        ${learned.size === cards.length && ui.data.canGrade ? button('学完了，进入闭卷过关', 'data-study-test', true) :
+        ${learned.size === cards.length && ui.data.canGrade ? button('我已学完，开始闭卷过关', 'data-study-test', true) :
           button(studied ? '已学' : last ? '标记已学' : '已学，下一张', `data-study-mark ${studied ? 'disabled' : ''}`, true)}
       </div></section>`;
   }
