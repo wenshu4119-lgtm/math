@@ -1,0 +1,304 @@
+import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { ensureBackupKey, encryptArchive, verifyArchive } from './backup-crypto.mjs';
+import { resolveWranglerBin } from './lib/wrangler-bin.mjs';
+import { canPublish } from './lib/backup-public-policy.mjs';
+
+const scriptDir = path.dirname(fileURLToPath(import.meta.url));
+const project = path.dirname(scriptDir);
+const runtime = path.join(project, '.backup');
+const state = path.join(runtime, 'encrypted');
+const latest = path.join(state, 'latest.json');
+const lockPath = path.join(state, 'run.lock');
+const batchPattern = /^[0-9]{8}T[0-9]{9}Z$/;
+const projectPaths = [
+  'parsed_output', 'q_images', 'geometry_handout', 'pilot-output', 'pilot-gaokao-en', 'research', 'migrations',
+  'scratch/kb_junior5_rebuild', 'scratch/art100d-v2-prod-stage',
+];
+const operationalPaths = [
+  'scripts/backup-all.mjs', 'scripts/backup-all.ps1', 'scripts/backup_all.ps1',
+  'scripts/backup-crypto.mjs', 'scripts/backup-r2.mjs', 'scripts/backup-drive.mjs',
+  'scripts/backup-d1.py', 'scripts/backup_git.mjs', 'scripts/backup_hostodo_password.py',
+  'scripts/install_backup_task.ps1', 'scripts/backup_task.vbs', 'scripts/lib/wrangler-bin.mjs',
+  'scripts/lib/backup-public-policy.mjs',
+];
+const env = { ...process.env, CI: 'true', WRANGLER_SEND_METRICS: 'false', GIT_TERMINAL_PROMPT: '0' };
+delete env.BACKUP_ENCRYPTION_KEY;
+
+function log(message) {
+  const line = '[' + new Date().toISOString() + '] ' + message;
+  console.log(line);
+  fs.appendFileSync(path.join(state, 'backup.log'), line + '\n');
+}
+
+function command(program, args, { label = path.basename(program), timeout = 1_800_000, codes = [0], capture = true } = {}) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(program, args, { cwd: project, env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    const output = [];
+    let length = 0;
+    let expired = false;
+    const timer = setTimeout(() => { expired = true; child.kill(); }, timeout);
+    child.stdout.on('data', bytes => {
+      if (!capture) return;
+      length += bytes.length;
+      if (length <= 2_000_000) output.push(bytes);
+    });
+    // Commands can print configuration and provider paths in errors. Keep raw stderr out of receipts.
+    child.stderr.resume();
+    child.once('error', error => {
+      clearTimeout(timer);
+      reject(new Error(label + ' could not start (' + error.code + ')'));
+    });
+    child.once('close', (code, signal) => {
+      clearTimeout(timer);
+      if (expired) return reject(new Error(label + ' timed out'));
+      if (!codes.includes(code)) return reject(new Error(label + ' failed (' + (code ?? signal) + ')'));
+      if (length > 2_000_000) return reject(new Error(label + ' produced an unexpected amount of output'));
+      resolve(Buffer.concat(output).toString('utf8').trim());
+    });
+  });
+}
+
+const node = (args, options) => command(process.execPath, args, options);
+const wrangler = (args, options) => node([resolveWranglerBin(project), ...args], options);
+const python = (args, options) => command('python', args, options);
+const tar = (args, options) => command(path.join(process.env.SystemRoot, 'System32', 'tar.exe'), args, options);
+
+function readJson(file) {
+  return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null;
+}
+
+function save(report) {
+  const next = latest + '.' + process.pid + '.new';
+  fs.writeFileSync(next, JSON.stringify(report, null, 2) + '\n', { mode: 0o600 });
+  fs.renameSync(next, latest);
+}
+
+function plainDirectory(directory) {
+  const info = fs.lstatSync(directory);
+  if (!info.isDirectory() || info.isSymbolicLink()) throw new Error('Unsafe backup runtime directory');
+}
+
+function acquireLock() {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const fd = fs.openSync(lockPath, 'wx', 0o600);
+      try { fs.writeFileSync(fd, String(process.pid)); } finally { fs.closeSync(fd); }
+      return true;
+    } catch (error) {
+      if (error.code !== 'EEXIST') throw error;
+      const owner = Number(fs.readFileSync(lockPath, 'utf8'));
+      if (!Number.isInteger(owner) || owner <= 0) return false;
+      try { process.kill(owner, 0); return false; } catch (probe) {
+        if (probe.code !== 'ESRCH') return false;
+        fs.rmSync(lockPath, { force: true });
+      }
+    }
+  }
+  return false;
+}
+
+function localSourcePaths() {
+  const native = [...projectPaths, ...operationalPaths];
+  function addPrivateFiles(directory, recursive) {
+    for (const item of fs.readdirSync(path.join(project, directory), { withFileTypes: true })) {
+      const file = directory ? directory + '/' + item.name : item.name;
+      if (item.isDirectory() && recursive && !['__pycache__', 'node_modules', '.git'].includes(item.name)) {
+        addPrivateFiles(file, true);
+      }
+      if (item.isFile() && !/\.(?:log|pyc|example)$/i.test(item.name) && !canPublish(file, { has: () => true })) {
+        native.push(file);
+      }
+    }
+  }
+  addPrivateFiles('', false);
+  for (const directory of ['src', 'scripts', 'public', 'tests', 'frontend', 'brochure', 'platform-ui']) {
+    addPrivateFiles(directory, true);
+  }
+  return [...new Set(native)].filter(file => {
+    const item = fs.lstatSync(path.join(project, file), { throwIfNoEntry: false });
+    return item && !item.isSymbolicLink() && (item.isFile() || item.isDirectory());
+  }).sort();
+}
+
+async function digest(file) {
+  const hash = createHash('sha256');
+  let bytes = 0;
+  for await (const data of fs.createReadStream(file)) { hash.update(data); bytes += data.length; }
+  return { path: file, name: path.basename(file), bytes, sha256: hash.digest('hex') };
+}
+
+async function prepareArchive(batchId, directory, report) {
+  const stage = path.join(directory, 'local-plaintext');
+  fs.mkdirSync(stage, { mode: 0o700 });
+  try {
+    const password = await ensureBackupKey(path.join(project, '.env'));
+    const d1 = path.join(stage, 'd1');
+    fs.mkdirSync(d1);
+    const sql = path.join(d1, 'mingshi-planning-db.sql');
+    log('Exporting current remote D1 database');
+    await wrangler(['d1', 'export', 'mingshi-planning-db', '--remote', '--skip-confirmation', '--output', sql],
+      { label: 'Remote D1 export' });
+    if (!fs.statSync(sql).size) throw new Error('Remote D1 SQL export is empty');
+    const snapshot = path.join(d1, 'key-tables.sqlite3');
+    const stats = JSON.parse(await python([path.join(scriptDir, 'backup-d1.py'), sql, snapshot], { label: 'D1 restore and key-table snapshot' }));
+    const scope = localSourcePaths();
+    if (!scope.includes('.env') || !scope.includes('parsed_output') || !scope.includes('q_images')) {
+      throw new Error('Required private source directories or .env are unavailable');
+    }
+    const sourceTar = path.join(stage, 'project.tar.gz');
+    const companion = path.join(path.dirname(project), 'lesson-mrxu-uk');
+    const companionFiles = ['wrangler.jsonc', 'worker.mjs'].filter(file => fs.lstatSync(
+      path.join(companion, file), { throwIfNoEntry: false })?.isFile());
+    const args = ['-czf', sourceTar, '--exclude=__pycache__', '--exclude=node_modules', '-C', stage, 'd1'];
+    const recovery = path.join(stage, 'recovery');
+    fs.mkdirSync(recovery);
+    if (companionFiles.length) {
+      const lesson = path.join(recovery, 'lesson-mrxu-uk');
+      fs.mkdirSync(lesson);
+      for (const name of companionFiles) fs.copyFileSync(path.join(companion, name), path.join(lesson, name));
+    }
+    fs.writeFileSync(path.join(recovery, 'inventory.json'), JSON.stringify({
+      batchId, database: 'mingshi-planning-db', ...stats, paths: scope, companionFiles,
+      note: 'The full D1 SQL retains schema. The separate SQLite snapshot contains copies of selected key tables.',
+    }, null, 2) + '\n');
+    args.push('recovery', '-C', project, ...scope);
+    log('Compressing private files and the validated D1 snapshot');
+    await tar(args, { label: 'Private tar compression' });
+    // Reading through gzip and listing all members detects truncation before encryption.
+    await tar(['-tzf', sourceTar], { label: 'Private tar integrity check', capture: false });
+    const archive = path.join(directory, 'mrxu-backup-' + batchId + '.tar.gz.enc');
+    await encryptArchive(sourceTar, archive, password);
+    await verifyArchive(archive, password);
+    const sealed = await digest(archive);
+    const sidecarPath = archive + '.sha256';
+    fs.writeFileSync(sidecarPath, sealed.sha256 + '  ' + sealed.name + '\n', { flag: 'wx', mode: 0o600 });
+    const sidecar = await digest(sidecarPath);
+    report.d1 = { database: 'mingshi-planning-db', sqlBytes: fs.statSync(sql).size, ...stats };
+    report.artifacts = [sealed, sidecar].map(({ path: _localPath, ...file }) => file);
+    log('Local AES-256-GCM authentication and SHA-256 verified (' + sealed.bytes + ' bytes)');
+    save(report);
+    return [sealed, sidecar];
+  } finally {
+    fs.rmSync(stage, { recursive: true, force: true });
+  }
+}
+
+async function main() {
+  const [trigger = 'Manual', option] = process.argv.slice(2);
+  if (!['Manual', 'Hook', 'Scheduled'].includes(trigger) || option && !['Fresh', 'Resume'].includes(option)) {
+    throw new Error('Expected Manual, Hook or Scheduled, optionally followed by Fresh or Resume');
+  }
+  await command('git', ['check-ignore', '--quiet', '--no-index', '--', '.backup/'], { label: 'Git backup runtime isolation check' });
+  if (await command('git', ['ls-files', '--', '.backup/'], { label: 'Git backup runtime tracked paths check' })) {
+    throw new Error('Backup runtime is tracked in Git');
+  }
+  fs.mkdirSync(runtime, { recursive: true, mode: 0o700 });
+  plainDirectory(runtime);
+  fs.mkdirSync(state, { mode: 0o700, recursive: true });
+  plainDirectory(state);
+  if (!acquireLock()) {
+    if (trigger === 'Manual') throw new Error('An encrypted backup run is already active');
+    return;
+  }
+  try {
+    const previous = readJson(latest);
+    const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(new Date());
+    if (trigger === 'Scheduled' && !option && previous?.complete && previous.day === day) return;
+    if (trigger === 'Hook' && !option && previous?.complete && previous.day === day) {
+      await publishGit();
+      return;
+    }
+    const resume = (option === 'Resume' || trigger !== 'Manual' && option !== 'Fresh')
+      && previous?.artifacts && !previous.complete && (option === 'Resume' || previous.day === day);
+    const batchId = resume ? previous.batchId : new Date().toISOString().replace(/[-:.]/g, '');
+    if (!batchPattern.test(batchId)) throw new Error('Invalid backup batch ID');
+    const directory = path.join(state, batchId);
+    fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
+    plainDirectory(directory);
+    const month = batchId.slice(0, 4) + '-' + batchId.slice(4, 6);
+    const report = resume ? previous : { batchId, day, trigger, month, complete: false, targets: {} };
+    log((resume ? 'Resuming ' : 'Starting ') + batchId);
+    save(report);
+
+    async function target(name, action) {
+      if (resume && report.targets[name]?.status === 'verified') return;
+      log(name + ' starting');
+      try {
+        report.targets[name] = { ...(await action()), status: 'verified', verifiedAt: new Date().toISOString() };
+        log(name + ' verified');
+      } catch (error) {
+        report.targets[name] = { status: 'failed', error: error.message };
+        log(name + ' failed: ' + error.message);
+      }
+      save(report);
+    }
+
+    let files;
+    try {
+      if (resume) {
+        const filename = 'mrxu-backup-' + batchId + '.tar.gz.enc';
+        files = await Promise.all([filename, filename + '.sha256'].map(name => digest(path.join(directory, name))));
+        if (files.some((file, i) => file.bytes !== report.artifacts[i]?.bytes || file.sha256 !== report.artifacts[i]?.sha256)) {
+          throw new Error('Local encrypted archive no longer matches the receipt');
+        }
+      } else {
+        files = await prepareArchive(batchId, directory, report);
+      }
+    } catch (error) {
+      report.archiveError = error.message;
+      for (const name of ['R2', 'Drive', 'VPS']) report.targets[name] = { status: 'blocked', error: 'Encrypted archive preparation failed' };
+      log('Encrypted archive preparation failed: ' + error.message);
+      await target('GitHub', publishGit);
+      save(report);
+      process.exitCode = 1;
+      return;
+    }
+    delete report.archiveError;
+    await Promise.all([
+      target('GitHub', publishGit),
+      target('R2', async () => {
+        const { publishR2 } = await import('./backup-r2.mjs');
+        return publishR2({ batchId, month, files, directory, wrangler, command });
+      }),
+      target('Drive', async () => {
+        const { publishDrive } = await import('./backup-drive.mjs');
+        return publishDrive({ batchId, month, files, directory });
+      }),
+      target('VPS', async () => {
+        const receipt = path.join(directory, 'vps-receipt.json');
+        await python([path.join(scriptDir, 'backup_hostodo_password.py'), '--encrypted', '--project-root', project,
+          '--run-id', batchId, '--receipt', receipt, ...files.map(item => item.path)], { label: 'Hostodo private SFTP upload and remote verification' });
+        const remote = readJson(receipt);
+        if (!remote || remote.Files.length !== files.length || files.some((file, i) =>
+          file.name !== remote.Files[i].Name || file.bytes !== remote.Files[i].Bytes || file.sha256 !== remote.Files[i].Sha256)) {
+          throw new Error('VPS receipt does not match the local encrypted backup');
+        }
+        return { path: 'encrypted/' + batchId, mode: 'SFTP and SSH SHA-256 readback', fileMode: '600',
+          directoryMode: '700', retentionDays: remote.RetentionDays, files: remote.Files };
+      }),
+    ]);
+    report.complete = ['GitHub', 'R2', 'Drive', 'VPS'].every(name => report.targets[name]?.status === 'verified');
+    report.finishedAt = new Date().toISOString();
+    save(report);
+    log((report.complete ? 'Completed ' : 'Incomplete ') + batchId);
+    if (!report.complete) process.exitCode = 1;
+  } finally {
+    fs.unlinkSync(lockPath);
+  }
+}
+
+async function publishGit() {
+  const result = JSON.parse(await node([path.join(scriptDir, 'backup_git.mjs'), 'Publish', project, runtime],
+    { label: 'GitHub public source audit and push' }));
+  if (!result.remoteVerified || result.scanFindings !== 0) throw new Error('GitHub audited ref could not be verified');
+  return result;
+}
+
+main().catch(error => {
+  console.error(error.message);
+  process.exitCode = 1;
+});

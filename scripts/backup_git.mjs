@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { backupEnvironmentTemplate, canPublish, isSafeRelative, publishedAssetExtensions } from './lib/backup-public-policy.mjs';
 
 const [mode, project, stateDirectory] = process.argv.slice(2);
 const remoteUrl = 'https://github.com/wenshu4119-lgtm/math.git';
@@ -13,21 +14,11 @@ const backupIdentity = {
   GIT_COMMITTER_EMAIL: '355157997+wenshu4119-lgtm@users.noreply.github.com',
 };
 const gitEnvironment = { ...process.env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' };
-for (const key of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_NAMESPACE', 'GIT_CONFIG_PARAMETERS']) {
+for (const key of ['GIT_DIR', 'GIT_COMMON_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_OBJECT_DIRECTORY',
+  'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_QUARANTINE_PATH', 'GIT_NAMESPACE', 'GIT_CONFIG_PARAMETERS', 'GIT_CONFIG_COUNT']) {
   delete gitEnvironment[key];
 }
 
-const sourceRoots = new Set(['src', 'frontend', 'tests', 'scripts', 'public', 'brochure', 'pilot-gaokao-en', 'platform-ui']);
-const sourceExtensions = new Set(['.mjs', '.js', '.cjs', '.ts', '.css', '.html', '.py', '.ps1', '.vbs', '.bat', '.sh', '.md', '.svg', '.license']);
-const sourceNames = new Set(['.gitignore', '.gitattributes', '.assetsignore', '_redirects', '.githooks/post-commit', 'public/manifest.json', 'package.json', 'package-lock.json', 'pnpm-lock.yaml', 'yarn.lock', 'license']);
-const publishedAssetRoots = new Set(['public', 'brochure', 'platform-ui', 'q_images']);
-const publishedAssetExtensions = new Set(['.png', '.jpg', '.jpeg', '.webp', '.ico', '.woff', '.woff2']);
-const privatePathPart = /secret|token|credential|(?:^|\/)(?:\.env(?:\.|$)|\.dev\.vars(?:\.|$)|\.backup(?:\.|\/|$)|wrangler\.(?:jsonc?|toml)$|id_ed25519(?:[_.-]|$))|\.(?:pem|key|p12|pfx|sql|db|sqlite3?|zip|gz|7z|tar|ndjson|csv|tsv)$/i;
-const privateDataPath = /(?:^|\/)(?:scratch|parsed_output|outputs?|migrations|research|en-expansion-data|mock|prototype-archive|data|datasets?|dumps?|snapshots?|archives?|receipts?|reports?)(?:\/|$)|(?:^|\/)(?:progress_|overnight_.*(?:_report|_pipeline)|politics_data_|seed_).*|(?:_snapshot|_archive|_source_baseline|_raw_data)\./i;
-// These packages ship private question and course content as executable literals
-// alongside the importer. Keep each package together in the private archives.
-const privateCoursePackage = /^scripts\/(?:(?:art-(?:chinese-qbank|compendium|foundation(?:-pack)?|history-geo-qbank|kickoff-knowledge)|en-expansion-data|hubei-real-exam-pack|junior-(?:lang-complete|rollout|stem-complete|stem-finals)|kb-(?:humanities|stem)|knowledge-hub|node-min10-backfill|senior-stem-complete|stem-and-warmup-pack)\/|(?:junior-math-topics-|ml-karma-seed_|kb-jiaocaibang-complete|kb-73books-jiaocaibang))/i;
-const privateDeploymentPath = /(?:^|\/)(?:wrangler-release\.ps1|wrangler\.jsonc?|wrangler\.toml|live-integration-test\.mjs)$/i;
 const scannerHash = '17157e2ee8b76fc8b1d8bee607a250e34b8a8023c8bc81822d4b5ee4d78fcb7c';
 
 // These literals are used only by the named local unit-test fixtures. Any new
@@ -56,11 +47,12 @@ function sha256(value) {
   return createHash('sha256').update(value).digest('hex');
 }
 
-function run(executable, args, { env = gitEnvironment, input, codes = [0], label = executable } = {}) {
+function run(executable, args, { env = gitEnvironment, input, stdio, codes = [0], label = executable } = {}) {
   const result = spawnSync(executable, args, {
     cwd: project,
     env,
     input,
+    stdio,
     maxBuffer: 160 * 1024 * 1024,
     windowsHide: true,
   });
@@ -80,26 +72,8 @@ function splitPaths(buffer) {
   return buffer.toString('utf8').split('\0').filter(Boolean);
 }
 
-function isSafeRelative(file) {
-  return !!file && !file.includes('\\') && !/[\x00-\x1f\x7f\ufffd]/u.test(file)
-    && !file.split('/').some(part => !part || part === '.' || part === '..' || part.toLowerCase() === '.git');
-}
-
-function canPublish(file, previouslyPublic, consultPublicAssets = true) {
-  if (!isSafeRelative(file) || privatePathPart.test(file) || privateDataPath.test(file)
-    || privateDeploymentPath.test(file) || privateCoursePackage.test(file)) return false;
-  const name = file.toLowerCase();
-  const parts = name.split('/');
-  const ext = path.posix.extname(name);
-  if (sourceNames.has(name) || /^scripts\/(?:art_100d|art_120d)_requirements\.txt$/.test(name)) return true;
-  if (ext === '.md' && parts.length === 1) return true;
-  if (sourceExtensions.has(ext) && (parts.length === 1 || sourceRoots.has(parts[0]))) return true;
-  return consultPublicAssets && publishedAssetRoots.has(parts[0])
-    && publishedAssetExtensions.has(ext) && previouslyPublic.has(file);
-}
-
-function parseTree(tree) {
-  const entries = splitPaths(git(['ls-tree', '-r', '-z', tree])).map(record => {
+function parseTree(tree, env = gitEnvironment) {
+  const entries = splitPaths(git(['ls-tree', '-r', '-z', tree], { env })).map(record => {
     const tab = record.indexOf('\t');
     const [mode, type, oid] = record.slice(0, tab).split(' ');
     return { mode, type, oid, file: record.slice(tab + 1) };
@@ -118,7 +92,7 @@ function parseIndex() {
 
 function readPrivateValues() {
   const envFile = /^(?:\.env(?:\..+)?|\.dev\.vars(?:\..+)?|\.backup\.env)$/i;
-  const privateKey = /secret|api_?key|token|password|passwd|passphrase|credential|private.?key|authorization|ssec_key|(?:access|canary|admin)_code|^hostodo_/i;
+  const privateKey = /secret|api_?key|encryption_?key|token|password|passwd|passphrase|credential|private.?key|authorization|ssec_key|(?:access|canary|admin)_code|^hostodo_/i;
   const useValue = value => value.length >= 8 && !/^(?:example|placeholder|your[-_]|changeme|replace[-_]|xx+|\.\.\.)/i.test(value);
   const values = new Set();
   for (const file of fs.readdirSync(project, { withFileTypes: true })) {
@@ -141,22 +115,13 @@ function readPrivateValues() {
   return [...values].map(value => Buffer.from(value));
 }
 
-function writeAuditSnapshot(entries, destination, privateValues, publicAssets) {
-  for (const entry of entries.values()) {
-    if (!canPublish(entry.file, publicAssets) || entry.type !== 'blob' || !/^100(?:644|755)$/.test(entry.mode)) {
-      throw new Error('A forbidden path or Git entry type made it into the audit tree.');
-    }
-    const publishedAsset = publishedAssetExtensions.has(path.posix.extname(entry.file.toLowerCase()));
-    if (publishedAsset && publicAssets.get(entry.file)?.oid !== entry.oid) {
-      throw new Error(`A binary asset changed since its last verified public version: ${entry.file}`);
-    }
-  }
+function readBlobs(entries, env) {
   const uniqueEntries = [...new Set([...entries.values()].map(entry => entry.oid))];
   const blobContents = new Map();
   // Keep individual batch sizes bounded even for repositories with years of public assets.
   for (let start = 0; start < uniqueEntries.length; start += 48) {
     const batch = uniqueEntries.slice(start, start + 48);
-    const result = git(['cat-file', '--batch'], { input: `${batch.join('\n')}\n` });
+    const result = git(['cat-file', '--batch'], { env, input: `${batch.join('\n')}\n` });
     let offset = 0;
     for (const oid of batch) {
       const end = result.indexOf(10, offset);
@@ -169,6 +134,29 @@ function writeAuditSnapshot(entries, destination, privateValues, publicAssets) {
       offset += blob.length + 1;
     }
   }
+  return blobContents;
+}
+
+function describeSnapshot(entries, blobs) {
+  const manifest = [...entries.keys()].sort().map(file => {
+    const { oid, mode } = entries.get(file);
+    const blob = blobs.get(oid);
+    return { file, mode, bytes: blob.length, sha256: sha256(blob) };
+  });
+  return { bytes: manifest.reduce((total, entry) => total + entry.bytes, 0), manifestSha256: sha256(JSON.stringify(manifest)) };
+}
+
+function writeAuditSnapshot(entries, destination, privateValues, publicAssets, env) {
+  for (const entry of entries.values()) {
+    if (!canPublish(entry.file, publicAssets) || entry.type !== 'blob' || !/^100(?:644|755)$/.test(entry.mode)) {
+      throw new Error('A forbidden path or Git entry type made it into the audit tree.');
+    }
+    const publishedAsset = publishedAssetExtensions.has(path.posix.extname(entry.file.toLowerCase()));
+    if (publishedAsset && publicAssets.get(entry.file)?.oid !== entry.oid) {
+      throw new Error(`A binary asset changed since its last verified public version: ${entry.file}`);
+    }
+  }
+  const blobContents = readBlobs(entries, env);
   const literalFindings = [];
   const suspiciousText = /(?:-----BEGIN [\w ]*PRIVATE KEY-----|\b(?:password|passwd|passphrase|clientSecret|apiKey|accessToken|newPassword)\s*["']?\s*[:=]\s*["']([^"'\r\n]{10,})["'])/gi;
   for (const { oid, file } of entries.values()) {
@@ -187,7 +175,14 @@ function writeAuditSnapshot(entries, destination, privateValues, publicAssets) {
       literalFindings.push({ file, rule: 'binary-content-in-source-path' });
       continue;
     }
-    for (const match of blob.toString('utf8').matchAll(suspiciousText)) {
+    const body = blob.toString('utf8');
+    if (file === backupEnvironmentTemplate && !body.split(/\r?\n/).every(line =>
+      !line || /^[A-Z][A-Z0-9_]*=$/.test(line) || line === '# Copy the settings you need into the local .env file.'
+      || line === '# The backup generates its encryption key in .env on the first run.')) {
+      literalFindings.push({ file, rule: 'environment-template-value' });
+      continue;
+    }
+    for (const match of body.matchAll(suspiciousText)) {
       if (match[1] && /^(?:\$\{|\*+$|\[redacted\]$)/i.test(match[1])) continue;
       if (match[1] && localTestFixtureHashes.get(file)?.includes(sha256(match[1]))) continue;
       literalFindings.push({ file, rule: 'literal-credential' });
@@ -197,7 +192,7 @@ function writeAuditSnapshot(entries, destination, privateValues, publicAssets) {
     fs.mkdirSync(path.dirname(target), { recursive: true });
     fs.writeFileSync(target, blob);
   }
-  return literalFindings;
+  return { literalFindings, ...describeSnapshot(entries, blobContents) };
 }
 
 function scanSnapshot(scanner, auditHome, destination, suffix) {
@@ -232,12 +227,45 @@ function scanSnapshot(scanner, auditHome, destination, suffix) {
   });
 }
 
-function checkFiles(entries, scanner, auditHome, name, privateValues, publicAssets) {
-  if (!entries.size) return [];
+function checkFiles(entries, scanner, auditHome, name, privateValues, publicAssets, env = gitEnvironment) {
+  if (!entries.size) return { findings: [], bytes: 0, manifestSha256: sha256('[]') };
   const directory = path.join(auditHome, name);
   fs.mkdirSync(directory);
-  const literalFindings = writeAuditSnapshot(entries, directory, privateValues, publicAssets);
-  return [...literalFindings, ...scanSnapshot(scanner, auditHome, directory, name)];
+  const { literalFindings, ...details } = writeAuditSnapshot(entries, directory, privateValues, publicAssets, env);
+  return { ...details, findings: [...literalFindings, ...scanSnapshot(scanner, auditHome, directory, name)] };
+}
+
+function persistAuditedTree(tree, auditHome, isolatedEnv) {
+  const pack = path.join(auditHome, 'approved.pack');
+  const writeFd = fs.openSync(pack, 'wx');
+  try {
+    git(['pack-objects', '--stdout', '--revs'], { env: isolatedEnv, input: `${tree}\n`, stdio: ['pipe', writeFd, 'pipe'] });
+  } finally {
+    fs.closeSync(writeFd);
+  }
+  const readFd = fs.openSync(pack, 'r');
+  try {
+    git(['unpack-objects', '-q'], { stdio: [readFd, 'pipe', 'pipe'] });
+  } finally {
+    fs.closeSync(readFd);
+  }
+  if (gitText(['cat-file', '-t', tree]) !== 'tree') throw new Error('The audited tree could not be installed in Git.');
+}
+
+function verifyRemoteSnapshot(commit, receipt, auditHome) {
+  const repository = path.join(auditHome, 'remote.git');
+  git(['init', '--bare', repository]);
+  const env = { ...gitEnvironment, GIT_DIR: repository };
+  git(['fetch', '--depth=1', '--no-tags', remoteUrl, publicRef], { env });
+  if (gitText(['rev-parse', 'FETCH_HEAD'], { env }) !== commit
+    || gitText(['rev-parse', 'FETCH_HEAD^{tree}'], { env }) !== receipt.tree) {
+    throw new Error('The downloaded GitHub snapshot does not match the audited commit.');
+  }
+  const entries = parseTree(receipt.tree, env);
+  const snapshot = describeSnapshot(entries, readBlobs(entries, env));
+  if (entries.size !== receipt.paths || snapshot.bytes !== receipt.bytes || snapshot.manifestSha256 !== receipt.manifestSha256) {
+    throw new Error('The downloaded GitHub files do not match the audited size and SHA-256 manifest.');
+  }
 }
 
 function verifiedRemoteTip() {
@@ -283,25 +311,33 @@ function main() {
   });
   const auditHome = fs.mkdtempSync(path.join(localPrivate, 'git-audit-'));
   try {
-    const indexEnv = { ...gitEnvironment, GIT_INDEX_FILE: path.join(auditHome, 'index') };
+    const objectDirectory = path.join(auditHome, 'objects');
+    fs.mkdirSync(objectDirectory);
+    const indexEnv = {
+      ...gitEnvironment,
+      GIT_INDEX_FILE: path.join(auditHome, 'index'),
+      GIT_OBJECT_DIRECTORY: objectDirectory,
+      GIT_ALTERNATE_OBJECT_DIRECTORIES: gitText(['rev-parse', '--path-format=absolute', '--git-path', 'objects']),
+    };
     git(['read-tree', '--empty'], { env: indexEnv });
     const paths = Buffer.from(`${candidate.join('\0')}\0`);
-    git(['--literal-pathspecs', 'add', '-f', '--pathspec-from-file=-', '--pathspec-file-nul'], { label: 'building the isolated Git index', env: indexEnv, input: paths });
+    if (!candidate.length) throw new Error('The public Git allowlist produced an empty snapshot.');
+    git(['--literal-pathspecs', 'add', '--pathspec-from-file=-', '--pathspec-file-nul'], { label: 'building the isolated Git index', env: indexEnv, input: paths });
     const tree = gitText(['write-tree'], { env: indexEnv });
-    const entries = parseTree(tree);
+    const entries = parseTree(tree, indexEnv);
     const privateValues = readPrivateValues();
     const staged = new Map(stagedPaths.filter(eligible).map(file => [file, tracked.get(file)]));
-    const findings = [
-      ...checkFiles(entries, scanner, auditHome, 'candidate', privateValues, publicAssets),
-      ...checkFiles(staged, scanner, auditHome, 'staged', privateValues, publicAssets),
-    ];
+    const snapshot = checkFiles(entries, scanner, auditHome, 'candidate', privateValues, publicAssets, indexEnv);
+    const findings = [...snapshot.findings, ...checkFiles(staged, scanner, auditHome, 'staged', privateValues, publicAssets).findings];
     if (findings.length) {
       for (const finding of findings.slice(0, 30)) {
         process.stderr.write(`${finding.rule} in ${finding.file}${finding.line ? ` line ${finding.line}` : ''}\n`);
       }
       throw new Error(`Public Git backup blocked by ${findings.length} credential or unexpected-content finding(s).`);
     }
-    const receipt = { branch: publicRef.slice('refs/heads/'.length), tree, paths: entries.size, scannedStaged: staged.size, excludedTracked, excludedStaged, scanFindings: 0 };
+    const receipt = { branch: publicRef.slice('refs/heads/'.length), tree, paths: entries.size,
+      bytes: snapshot.bytes, manifestSha256: snapshot.manifestSha256,
+      scannedStaged: staged.size, excludedTracked, excludedStaged, scanFindings: 0 };
     if (mode === 'Check') return receipt;
 
     const remote = verifiedRemoteTip();
@@ -317,6 +353,7 @@ function main() {
       throw new Error('GitHub backup has advanced independently.');
     }
     if (!commit || gitText(['rev-parse', `${commit}^{tree}`]) !== tree) {
+      persistAuditedTree(tree, auditHome, indexEnv);
       const parents = commit ? ['-p', commit] : [];
       const parent = commit;
       commit = gitText(['commit-tree', tree, ...parents, '-m', 'Back up audited public project source'], {
@@ -330,7 +367,8 @@ function main() {
     if (commit !== local) git(['update-ref', publicRef, commit, local || '0'.repeat(40)]);
     if (commit !== remote) git(['push', '--porcelain', '--no-verify', 'origin', `${commit}:${publicRef}`]);
     if (verifiedRemoteTip() !== commit) throw new Error('GitHub ref verification did not match the audited commit.');
-    return { ...receipt, commit, remoteVerified: true };
+    verifyRemoteSnapshot(commit, receipt, auditHome);
+    return { ...receipt, commit, remoteVerified: true, remoteManifestVerified: true };
   } finally {
     fs.rmSync(auditHome, { force: true, recursive: true });
   }

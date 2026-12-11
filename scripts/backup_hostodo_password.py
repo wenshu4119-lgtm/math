@@ -108,11 +108,15 @@ def describe_archive(file):
     return {"Name": file.name, "Bytes": file.stat().st_size, "Sha256": sha256}
 
 
-def verify_archives(client, folder, descriptions):
+def verify_archives(client, folder, descriptions, *, private=False):
     names = " ".join(shlex.quote(item["Name"]) for item in descriptions)
     command = (
-        f"cd {shlex.quote(folder)}; for file in {names}; do "
+        f"cd {shlex.quote(folder)}; "
+        + ('test "$(stat -c %a .)" = 700; ' if private else '')
+        + f"for file in {names}; do "
         'test -f "$file"; test ! -L "$file"; '
+        + ('test "$(stat -c %a -- "$file")" = 600; ' if private else '')
+        +
         'size=$(stat -c %s -- "$file"); sha=$(sha256sum -- "$file"); '
         'printf "%s\\t%s\\t%s\\n" "$file" "$size" "${sha%% *}"; done'
     )
@@ -122,12 +126,22 @@ def verify_archives(client, folder, descriptions):
         raise RuntimeError("Hostodo archive names, lengths, or SHA-256 checksums differ")
 
 
-def upload(client, root, run_id, archives, descriptions):
+def upload(client, root, run_id, archives, descriptions, *, encrypted=False):
     import paramiko
 
     destination = f"{root}/{run_id}"
     staging = f"{root}/.upload-{run_id}-{uuid.uuid4().hex}"
     root_arg, destination_arg, staging_arg = map(shlex.quote, (root, destination, staging))
+    retention_minutes = 30 * 24 * 60 if encrypted else 14 * 24 * 60
+    cleanup = (
+        f"find {root_arg} -regextype posix-extended -mindepth 1 -maxdepth 1 -type d "
+        f"-regex '.*/[0-9]{{8}}T[0-9]{{9}}Z' ! -name {shlex.quote(run_id)} -mmin +{retention_minutes} "
+        "-execdir sh -c "
+        "'for folder do if test -f \"$folder/.hostodo-backup-run\"; "
+        "then rm -rf -- \"$folder\" || exit; fi; done' sh {} +"
+    )
+    if encrypted:
+        execute(client, f"umask 077; test ! -L {root_arg}; mkdir -p -- {root_arg}; chmod 700 -- {root_arg}; " + cleanup)
     status = execute(client, (
         f"umask 077; test ! -L {root_arg}; mkdir -p -- {root_arg}; chmod 700 -- {root_arg}; "
         f"if test -d {destination_arg} && test ! -L {destination_arg} && "
@@ -136,7 +150,7 @@ def upload(client, root, run_id, archives, descriptions):
         f"mkdir -- {staging_arg}; printf staged; fi"
     ))
     if status == "existing":
-        verify_archives(client, destination, descriptions)
+        verify_archives(client, destination, descriptions, private=encrypted)
     elif status == "staged":
         try:
             df_row = execute(client, f"df -Pk -- {root_arg}").splitlines()[-1].split()
@@ -173,19 +187,17 @@ def upload(client, root, run_id, archives, descriptions):
             except Exception:
                 print("Hostodo could not clean up the incomplete staging directory", file=sys.stderr)
             raise
+        if encrypted:
+            verify_archives(client, destination, descriptions, private=True)
     else:
         raise RuntimeError("Hostodo did not confirm a private upload location")
 
-    execute(client, (
-        f"find {root_arg} -regextype posix-extended -mindepth 1 -maxdepth 1 -type d "
-        "-regex '.*/[0-9]{8}T[0-9]{9}Z' -mmin +20160 -execdir sh -c "
-        "'for folder do if test -f \"$folder/.hostodo-backup-run\"; "
-        "then rm -rf -- \"$folder\" || exit; fi; done' sh {} +"
-    ))
-    return {"RemotePath": destination, "Files": descriptions}
+    if not encrypted:
+        execute(client, cleanup)
+    return {"RemotePath": destination, "Files": descriptions, "RetentionDays": retention_minutes // 1440}
 
 
-def publish(project, settings, run_id, archives):
+def publish(project, settings, run_id, archives, *, encrypted=False):
     dependencies = project / ".backup" / "tools" / "python"
     if not (dependencies / "paramiko").is_dir():
         raise RuntimeError("The project-local Paramiko dependency is unavailable")
@@ -194,7 +206,11 @@ def publish(project, settings, run_id, archives):
 
     if not RUN_ID_PATTERN.fullmatch(run_id):
         raise ValueError("Invalid Hostodo backup run ID")
-    if len(archives) != 4 or len({archive.name.casefold() for archive in archives}) != 4:
+    if encrypted:
+        expected = f"mrxu-backup-{run_id}.tar.gz.enc"
+        if sorted(archive.name for archive in archives) != [expected, expected + ".sha256"]:
+            raise ValueError("Hostodo requires the encrypted archive and its SHA-256 sidecar")
+    elif len(archives) != 4 or len({archive.name.casefold() for archive in archives}) != 4:
         raise ValueError("Hostodo requires four uniquely named archives")
 
     root = settings["HOSTODO_REMOTE_ROOT"].rstrip("/")
@@ -203,6 +219,8 @@ def publish(project, settings, run_id, archives):
         not re.fullmatch(r"[A-Za-z0-9_-]+", part) for part in root_path.parts[1:]
     ):
         raise ValueError("Invalid Hostodo backup directory")
+    if encrypted:
+        root += "/encrypted"
 
     server = settings["HOSTODO_HOST"]
     user = settings["HOSTODO_USER"]
@@ -212,22 +230,26 @@ def publish(project, settings, run_id, archives):
     if host_type != "ssh-ed25519":
         raise ValueError("Hostodo host pin must use Ed25519")
     host_key = paramiko.Ed25519Key(data=base64.b64decode(encoded_key, validate=True))
-    password_data = base64.b64decode(settings[PASSWORD_FIELD], validate=True)
     descriptions = [describe_archive(archive) for archive in archives]
 
     with paramiko.SSHClient() as client:
         client.get_host_keys().add(host_label, host_key.get_name(), host_key)
         client.set_missing_host_key_policy(paramiko.RejectPolicy())
-        password = current_user_dpapi(password_data, decrypt=True).decode("utf-8")
+        options = dict(allow_agent=False, look_for_keys=False, timeout=15, auth_timeout=15, banner_timeout=15)
+        key_path = Path(settings.get("HOSTODO_KEY_PATH", ""))
         try:
-            client.connect(
-                server, port, user, password=password, allow_agent=False, look_for_keys=False,
-                timeout=15, auth_timeout=15, banner_timeout=15,
-            )
-        finally:
-            del password
+            if not encrypted or not key_path.is_file():
+                raise paramiko.AuthenticationException("No dedicated key selected")
+            client.connect(server, port, user, key_filename=str(key_path), **options)
+        except paramiko.AuthenticationException:
+            password_data = base64.b64decode(settings[PASSWORD_FIELD], validate=True)
+            password = current_user_dpapi(password_data, decrypt=True).decode("utf-8")
+            try:
+                client.connect(server, port, user, password=password, **options)
+            finally:
+                del password
         client.get_transport().set_keepalive(20)
-        return upload(client, root, run_id, archives, descriptions)
+        return upload(client, root, run_id, archives, descriptions, encrypted=encrypted)
 
 
 def main():
@@ -238,6 +260,7 @@ def main():
     modes.add_argument("--forget-password", action="store_true")
     parser.add_argument("--run-id")
     parser.add_argument("--receipt", type=Path)
+    parser.add_argument("--encrypted", action="store_true")
     parser.add_argument("archives", nargs="*", type=Path)
     args = parser.parse_args()
     settings_file = args.project_root / ".backup.env"
@@ -265,9 +288,9 @@ def run(args, parser, settings_file, settings):
     else:
         if not args.run_id or not args.receipt:
             parser.error("A run ID and receipt path are required")
-        if PASSWORD_FIELD not in settings:
+        if PASSWORD_FIELD not in settings and not args.encrypted:
             raise RuntimeError("No Windows-protected Hostodo password is configured")
-        receipt = publish(args.project_root, settings, args.run_id, args.archives)
+        receipt = publish(args.project_root, settings, args.run_id, args.archives, encrypted=args.encrypted)
         args.receipt.write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
 
 
