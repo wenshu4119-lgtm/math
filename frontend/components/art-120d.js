@@ -6,13 +6,15 @@
   const path = '/api/v1/art-120d/';
   const esc = value => api().escapeHtml(value);
   const views = new WeakMap();
+  const detailLoads = new WeakMap();
+  const refreshedDetails = new WeakMap();
   const lights = {
     pending: '灰灯 · 未测', green: '绿灯 · 已过关', yellow: '黄灯 · 待复测',
     red: '红灯 · 需重刷', unassigned: '本日无题'
   };
   const modes = { online: '在线作答', pen: '平板手写', paper: '查看纸卷' };
-  const request = (route, body) => api().requestJson(path + route, {
-    ...(body ? { method: 'POST', body, timeoutMs: route === 'submit' ? 120000 : 60000 } : {}), upgradeOnLocked: false
+  const request = (route, body, signal) => api().requestJson(path + route, {
+    ...(body ? { method: 'POST', body, timeoutMs: route === 'submit' ? 120000 : 60000 } : {}), signal, upgradeOnLocked: false
   });
   const button = (label, attributes, primary = false) =>
     `<button type="button" class="v2-btn v2-btn-sm${primary ? ' v2-btn-primary' : ''}" ${attributes}>${label}</button>`;
@@ -305,17 +307,157 @@
       ${wrong && ui.pane === 'day' ? '<span class="art100d-badge is-red">上次错题</span>' : ''}</div>
       ${questionContent(item, index)}</li>`;
   }
-  function renderReference(item) {
+  function renderReference(item, result) {
+    const detail = detailPanel(item, result, refreshedDetails.get(result)?.get(item.id));
     const images = item.solutionImages?.length ? item.solutionImages : item.answer_image_url ? [item.answer_image_url] : [];
     const answerText = Array.isArray(item.teacherContent) ? item.teacherContent.join('；') : item.teacherContent;
-    if (!item.analysis && !images.length && !answerText) return '';
+    if (!item.analysis && !images.length && !answerText) return detail;
     const source = sourceParts(images, { explanation: true, questionNumber: item.sequence });
     const answer = source.text(answerText);
     const analysis = source.text(item.analysis);
     return `<details open><summary>教师版答案解析</summary><div class="art120d-answer">
       ${answer ? `<p class="art100d-content"><strong>答案</strong> ${answer}</p>` : ''}
       ${analysis ? `<p class="art100d-content"><strong>解析</strong> ${analysis}</p>` : ''}
-      ${source.remaining()}</div></details>`;
+      ${source.remaining()}</div></details>${detail}`;
+  }
+
+  function detailPanel(item, scope, content = item) {
+    return `<div data-detail-question="${esc(item.id)}" data-detail-attempt="${esc(scope.attemptId || '')}"
+      data-detail-day="${esc(scope.dayIndex || '')}" data-detail-subject="${esc(scope.subjectKey || '')}">${detailContents(content)}</div>`;
+  }
+
+  function knowledgeTag(kind, link, prefix) {
+    return `<button type="button" class="art120d-knowledge-tag" data-detail-link="${kind}" data-link-id="${esc(link.id)}"
+      data-link-title="${esc(link.title)}" aria-haspopup="dialog">${prefix}：${esc(link.title)}</button>`;
+  }
+
+  function detailContents(item) {
+    const detail = item.detail_analysis_json;
+    const links = detail || item.detail_analysis_links || {};
+    const cards = links.linked_cards || [];
+    const guides = links.linked_guides || [];
+    const basics = (detail?.prerequisite_basics || []).map(title => {
+      const card = cards.find(link => link.title.replace(/\s+/g, '') === title.replace(/\s+/g, ''));
+      return card ? knowledgeTag('card', card, '前置基础') : `<span class="art120d-knowledge-tag">前置基础：${esc(title)}</span>`;
+    });
+    const tags = [...cards.map(link => knowledgeTag('card', link, '关联背诵卡')),
+      ...guides.map(link => knowledgeTag('guide', link, '关联讲义')), ...basics];
+    const connection = tags.length ? `<h5>知识关联直通车</h5><div class="art120d-knowledge-tags">${tags.join('')}</div>` : '';
+    const pending = item.detail_analysis_status === 'pending' ? '<p role="status">详解准备中，可先查看教师版答案与解析。</p>' : '';
+    if (!detail) return pending || connection ? `<section class="art120d-detail">${pending}${connection}</section>` : '';
+    return `<section class="art120d-detail"><h4>零基础详解与知识关联</h4>
+      <div class="art120d-detail-hook"><strong>一句话破题</strong><p class="art100d-content">${esc(detail.hook_line)}</p></div>
+      <div class="art120d-detail-model"><h5>公式 / 模型卡</h5><p class="art100d-content">${esc(detail.formula_or_model)}</p></div>
+      <h5>保姆级步骤</h5><ol class="art120d-detail-steps">${detail.step_by_step.map(step => `<li>
+        <div><h6>${esc(step.step_title)}</h6><p class="art100d-content">${esc(step.action)}</p>
+        ${step.pitfall ? `<p class="art120d-detail-pitfall art100d-content"><strong>易错点</strong> ${esc(step.pitfall)}</p>` : ''}</div></li>`).join('')}</ol>
+      ${connection}</section>`;
+  }
+
+  function readQuizResult(course, attemptId) {
+    const params = new URLSearchParams({ day: course.dayIndex, subject: course.subjectKey, attemptId });
+    return request(`result?${params}`);
+  }
+
+  function updateDetailPanels(root, result, latest, readyOnly = false) {
+    if (latest?.attemptId !== result.attemptId || !Array.isArray(latest.items)) return;
+    const patches = refreshedDetails.get(result) || new Map();
+    refreshedDetails.set(result, patches);
+    const latestItems = new Map(latest.items.map(item => [item.id, item]));
+    const panels = new Map([...root.querySelectorAll('[data-detail-question]')]
+      .filter(panel => panel.dataset.detailAttempt === result.attemptId)
+      .map(panel => [panel.dataset.detailQuestion, panel]));
+    for (const item of result.items) {
+      const previous = patches.get(item.id) || item;
+      const updated = latestItems.get(item.id);
+      if (previous.detail_analysis_json || !updated ||
+          (!updated.detail_analysis_json && (readyOnly || previous.detail_analysis_status !== 'pending' ||
+            updated.detail_analysis_status !== 'unavailable'))) continue;
+      const detail = { detail_analysis_json: updated.detail_analysis_json, detail_analysis_status: updated.detail_analysis_status,
+        detail_analysis_links: updated.detail_analysis_links || previous.detail_analysis_links };
+      patches.set(item.id, detail);
+      const panel = panels.get(item.id);
+      if (panel) {
+        panel.innerHTML = detailContents(detail);
+        if (detail.detail_analysis_json) renderMath(panel);
+      }
+    }
+  }
+
+  function prefetchPendingDetails(root, result, course, warmResponse) {
+    if (detailLoads.get(root)?.result === result) return;
+    const load = { result };
+    detailLoads.set(root, load);
+    if (!result.attemptId) return;
+    const stillOpen = () => root.closest('dialog')?.open && detailLoads.get(root) === load &&
+      !root.querySelector('[data-quiz-fields]');
+    if (warmResponse) void warmResponse.then(latest => {
+      if (stillOpen()) updateDetailPanels(root, result, latest, true);
+    });
+    const hasPending = () => result.items.some(item =>
+      (refreshedDetails.get(result)?.get(item.id) || item).detail_analysis_status === 'pending');
+    const delays = [800, 1800, 3500, 6500, 10000];
+    const poll = async () => {
+      if (!stillOpen() || !hasPending()) return;
+      try {
+        const latest = await readQuizResult(course, result.attemptId);
+        if (stillOpen()) updateDetailPanels(root, result, latest);
+      } catch { /* The original submitted result remains usable while details load. */ }
+      if (delays.length && stillOpen() && hasPending()) setTimeout(poll, delays.shift());
+    };
+    if (hasPending()) setTimeout(poll, delays.shift());
+  }
+
+  function openKnowledgePreview(control) {
+    const parent = control.closest('dialog');
+    const detail = control.closest('[data-detail-question]');
+    const { detailAttempt, detailQuestion, detailDay, detailSubject } = detail.dataset;
+    const { detailLink, linkId, linkTitle } = control.dataset;
+    const tagLabel = control.textContent;
+    const dialog = document.createElement('dialog');
+    const controller = new AbortController();
+    dialog.className = 'art120d-knowledge-preview no-print';
+    dialog.setAttribute('aria-labelledby', 'art120d-knowledge-preview-title');
+    dialog.innerHTML = `<header><h2 id="art120d-knowledge-preview-title">${esc(linkTitle)}</h2>
+      ${button('关闭预览', 'data-close-knowledge autofocus')}</header><div class="art120d-knowledge-body">
+      <p role="status">正在读取原文…</p><div data-knowledge-content></div></div>`;
+    const closeWithParent = () => dialog.close();
+    parent.addEventListener('close', closeWithParent, { once: true });
+    dialog.addEventListener('close', () => {
+      controller.abort();
+      dialog.remove();
+      parent.removeEventListener('close', closeWithParent);
+      if (!parent.open) return;
+      const restore = control.isConnected ? control : [...detail.querySelectorAll('[data-detail-link]')]
+        .find(tag => tag.dataset.linkId === linkId && tag.textContent === tagLabel);
+      restore?.focus({ preventScroll: true });
+    });
+    dialog.onclick = event => {
+      event.stopPropagation();
+      if (event.target.closest('[data-close-knowledge]')) dialog.close();
+    };
+    parent.append(dialog);
+    dialog.showModal();
+    const status = dialog.querySelector('[role="status"]');
+    const params = new URLSearchParams({ questionId: detailQuestion, type: detailLink, id: linkId });
+    if (detailAttempt) params.set('attemptId', detailAttempt);
+    else {
+      params.set('day', detailDay);
+      params.set('subject', detailSubject);
+    }
+    void request(`knowledge-preview?${params}`, null, controller.signal).then(preview => {
+      if (!dialog.open) return;
+      if (!preview?.content) throw new Error('暂时无法读取关联知识原文。');
+      dialog.querySelector('h2').textContent = preview.title || linkTitle;
+      const content = dialog.querySelector('[data-knowledge-content]');
+      const level = preview.stage === 'junior' ? '初中前置' : preview.stage === 'senior' ? '高中讲义' : '';
+      const source = [...new Set([level, preview.textbookRef, preview.chapter])]
+        .filter(value => value && value !== preview.title).join(' · ');
+      content.innerHTML = `${source ? `<p class="art100d-meta">${esc(source)}</p>` : ''}
+        <div class="art100d-content">${esc(preview.content)}</div>`;
+      status.textContent = '';
+      renderMath(content);
+    }).catch(() => { if (dialog.open) status.textContent = '暂时无法读取关联知识原文，请稍后重试。'; });
   }
 
   function renderMath(root, attempt = 0) {
@@ -384,6 +526,10 @@
     const controls = group.items.length ? `<div class="art100d-actions" aria-label="作答方式">${Object.entries(modes).map(([mode, label]) =>
       button(label, `data-mode="${mode}" aria-pressed="${ui.mode === mode}"`)).join('')}</div>` : '';
     const list = paper ? `<ol class="art100d-item-list">${group.items.map((item, index) => paperQuestionMarkup(ui, group, item, index)).join('')}</ol>` : '';
+    const recordedWrong = review && !group.attemptId ? group.items.filter(item => item.detail_analysis_json || item.detail_analysis_links) : [];
+    const wrongDetails = recordedWrong.length ? `<details data-review-detail-list><summary>查看错题详解</summary>
+      <ol class="art100d-item-list">${recordedWrong.map((item, index) => `<li class="art100d-item art120d-question">
+        <h4>第 ${esc(item.sequence)} 题</h4>${questionContent(item, index)}${detailPanel(item, group)}</li>`).join('')}</ol></details>` : '';
     const quizMode = review ? 'wrong_only' : group.progress.light === 'pending' ? 'initial' : 'full_retry';
     let note = '';
     if (!group.items.length) note = '本科本日无分配题目。';
@@ -394,8 +540,9 @@
     return `<section class="art100d-group"><h3>${review ? `Day ${esc(group.dayIndex)} · ` : ''}${esc(group.label)}
       ${review && group.thisWeek ? '<span class="art100d-badge">本周复盘</span>' : ''}</h3>
       ${note ? `<p class="art100d-meta">${note}</p>` : ''}${controls}
-      ${list}
+      ${list}${wrongDetails}
       <div class="art100d-actions">
+        ${review && group.attemptId ? button('查看错题解析', 'data-open-quiz="wrong-result"') : ''}
         ${!paper && canStart ? button(quizMode === 'full_retry' ? '全科重新过关' : review ? '开始错题闭卷复测' : '开始闭卷作答',
           `data-open-quiz="${quizMode}"`, true) : ''}
         ${!paper && !review && group.progress.light !== 'pending' && group.items.length ? button('查看过关结果', 'data-open-quiz="result"') : ''}
@@ -435,19 +582,37 @@
       openQuiz(ui, group, data.openQuiz, control);
     } else if (control.hasAttribute('data-scan-zoom')) {
       zoomScan(control);
+    } else if (control.hasAttribute('data-detail-link')) {
+      openKnowledgePreview(control);
     } else if (data.print === 'student') {
       await printDay(ui);
     }
   }
 
   function launchQuiz(view, course, options, onReturn, opener, inputMode = 'online') {
+    let warm;
+    const submitAndWarm = (route, body) => {
+      const response = request(route, body);
+      if (route === 'submit' && body?.attemptId) {
+        warm = { attemptId: body.attemptId, response: readQuizResult(course, body.attemptId).catch(() => null) };
+      }
+      return response;
+    };
     return window.MingshiV2Components.ArtQuiz?.open({
       course: '120d', owner: view.owner, title: '120 天高考基础题', unit: '题', ...course, opener, inputMode, onReturn,
-      submitInk: true, request, renderMath, renderQuestion: questionContent, renderReference, showAllResults: true,
+      submitInk: true, request: submitAndWarm, renderMath, renderQuestion: questionContent, renderReference, showAllResults: true,
+      onResultRendered: (root, result) => {
+        const warmResponse = warm?.attemptId === result.attemptId ? warm.response : null;
+        warm = null;
+        prefetchPendingDetails(root, result, course, warmResponse);
+      },
       readAnswer: element => element.querySelector('[data-typed]')?.value ??
         [...element.querySelectorAll('[data-option]:checked')].map(option => option.value).join(''),
       selfScore: (attemptId, wrongIds) => request('self-score', { attemptId, wrongIds }),
-      handleQuestionAction: control => { if (control.hasAttribute('data-scan-zoom')) zoomScan(control); }
+      handleQuestionAction: control => {
+        if (control.hasAttribute('data-scan-zoom')) zoomScan(control);
+        else if (control.hasAttribute('data-detail-link')) openKnowledgePreview(control);
+      }
     }, options);
   }
 
@@ -455,13 +620,17 @@
     const review = ui.pane === 'review';
     const dayIndex = review ? group.dayIndex : ui.day;
     const subjectKey = review ? group.subjectKey : group.key;
-    return launchQuiz(ui.view, { dayIndex, subjectKey, subjectLabel: group.label },
-      action === 'result' ? { result: true } : { mode: action }, async () => {
+    const options = action === 'wrong-result' ? { result: true, resultFilter: 'wrong', attemptId: group.attemptId } :
+      action === 'result' ? { result: true } : { mode: action };
+    const opened = launchQuiz(ui.view, { dayIndex, subjectKey, subjectLabel: group.label },
+      options, async () => {
         if (ui.view.compact) cache()?.invalidate(path);
         if (!ui.dialog.open) return;
         void loadCalendar(ui.view);
         await loadPane(ui, review ? 'review' : 'day', dayIndex, { keepGroup: true });
       }, opener, ui.mode);
+    if (opened && !options.result) ui.dialog.querySelector('[data-review-detail-list]')?.remove();
+    return opened;
   }
 
   async function resumeQuiz(view) {

@@ -33,11 +33,21 @@ async function main() {
       const answerImage = `/api/v1/art-120d/images/${'b'.repeat(64)}.webp`;
       const training = { id: 't', sequence: 1, stem: '哪一个数字最大？', options: ['A. 1', 'B. 3'], gradingMode: 'choice' };
       const written = { id: 't2', sequence: 2, stem: '说明 3 比 1 大的原因。', gradingMode: 'rubric', question_image_url: image };
+      const explanation = { hook_line: '先比较两个数，差为正数说明被减数更大。', formula_or_model: '当 $a-b>0$ 时，$a>b$。',
+        step_by_step: [{ step_title: '写出差', action: '计算 $3-1=2$。', pitfall: '减法的顺序会改变正负。' },
+          { step_title: '比较正负', action: '差 $2>0$，所以 $3>1$。', pitfall: '' }],
+        prerequisite_basics: ['完全平方公式'], linked_cards: [{ id: 'art-100d:demo', title: '基本不等式' },
+          { id: 'art-100d:pre', title: '完全平方公式' }], linked_guides: [{ id: 'guide-section-2.2', title: '第2.2节' }] };
+      const readyDetail = { detail_analysis_status: 'ready', detail_analysis_json: explanation };
+      const detailReady = new Promise(resolve => window.releaseDetail = resolve);
+      const submissionAccepted = new Promise(resolve => window.acceptTraining = resolve);
       const trainingAttempt = { attemptId: 'training', dayIndex: 5, subjectKey: 'math', mode: 'initial' };
       const trainingResult = { attemptId: 'training', light: 'pending', correct: 1, wrong: 0, total: 2, canSelfScore: true,
-        items: [{ ...training, correct: true, graded: true, parts: [{ submitted: 'B', expected: 'B', correct: true }] },
-          { ...written, graded: false, teacherContent: '差为 2。', analysis: '3 减 1 得 2。', answer_image_url: answerImage,
+        items: [{ ...training, ...readyDetail, correct: true, graded: true, parts: [{ submitted: 'B', expected: 'B', correct: true }] },
+          { ...written, detail_analysis_status: 'pending', graded: false, teacherContent: '差为 2。', analysis: '3 减 1 得 2。', answer_image_url: answerImage,
             parts: [{ submitted: '差为 2', expected: '差为 2。', correct: null }] }] };
+      const redResult = { attemptId: 'training-red', light: 'red', correct: 0, wrong: 1, total: 1,
+        items: [{ ...trainingResult.items[0], correct: false, parts: [{ submitted: 'A', expected: 'B', correct: false }] }] };
       let trainingSubmitted = false;
       const progress = { light: 'pending', total: 1, correct: 0, wrongIds: [], version: 0 };
       const group = { key: 'math', subjectKey: 'math', label: '数学', progress, dayIndex: 5 };
@@ -58,6 +68,11 @@ async function main() {
       window.weekFixture = weekly;
       window.MingshiV2Store = { getState: () => state, getStageOverviewStats: () => ({ green: 2, yellow: 1, red: 1, gray: 10 }) };
       window.MingshiV2App = { renderMath() {} };
+      window.renderMathInElement = root => {
+        for (const formula of root.querySelectorAll('.art120d-detail-model p, [data-knowledge-content] .art100d-content')) {
+          if (formula.textContent.includes('$')) formula.dataset.renderMathCalled = 'true';
+        }
+      };
       window.MingshiV2Api = {
         getSessionAuth: () => window.artAccount,
         getAccessCode: () => '', getRole: () => window.artAccount?.role,
@@ -75,6 +90,9 @@ async function main() {
             return { ...daily, subjects: [...daily.subjects, geography] };
           }
           if (route.endsWith('/art-120d/quiz')) {
+            if (url.searchParams.get('mode') === 'wrong_only') {
+              return { ...trainingAttempt, attemptId: 'training-retry', mode: 'wrong_only', items: [training] };
+            }
             if (url.searchParams.get('subject') === 'geo') {
               return { ...trainingAttempt, attemptId: 'pen', subjectKey: 'geo', items: [written] };
             }
@@ -83,17 +101,35 @@ async function main() {
           if (route.endsWith('/art-120d/submit')) {
             if (body.attemptId === 'pen') {
               return { ...trainingResult, attemptId: 'pen', correct: 0, total: 1,
-                items: [{ ...trainingResult.items[1], parts: [{ submitted: '手写作答', expected: '差为 2。', correct: null }] }] };
+                items: [{ ...trainingResult.items[1], detail_analysis_status: 'unavailable',
+                  parts: [{ submitted: '手写作答', expected: '差为 2。', correct: null }] }] };
             }
+            await submissionAccepted;
             trainingSubmitted = true;
-            return trainingResult;
+            return structuredClone(trainingResult);
           }
-          if (route.endsWith('/art-120d/result')) return trainingResult;
+          if (route.endsWith('/art-120d/result')) {
+            if (url.searchParams.get('attemptId') === 'training-red') return structuredClone(redResult);
+            if (!trainingSubmitted) throw Object.assign(new Error('交卷后才能查看'), { status: 404 });
+            await detailReady;
+            return { ...structuredClone(trainingResult), items: trainingResult.items.map(item => ({ ...item, ...readyDetail })) };
+          }
+          if (route.endsWith('/art-120d/knowledge-preview')) {
+            assertTrainingSubmitted();
+            const id = url.searchParams.get('id');
+            const link = [...explanation.linked_cards, ...explanation.linked_guides].find(item => item.id === id);
+            if (link) return { ...link, chapter: '校本资料', stage: 'junior', textbookRef: '九年级上册',
+              content: '原文 $a-b>0$。<script>throw new Error("本行只应作文本")</script>' };
+          }
           if (route.endsWith('/art-120d/self-score')) return { ...trainingResult, light: 'green', correct: 2, canSelfScore: false,
             items: trainingResult.items.map(item => ({ ...item, correct: true, graded: true })) };
           if (route.endsWith('/art-120d/quiz/abandon')) return { ok: true };
           if (route.endsWith('/art-100d/review')) return { groups: [] };
-          if (route.endsWith('/art-120d/review')) return { groups: [{ ...group, items: [training] }], canGrade: true };
+          if (route.endsWith('/art-120d/review')) return { groups: [{ ...group, attemptId: 'training-red',
+            progress: { ...progress, light: 'red' }, items: [training] },
+          { ...group, key: 'cn', label: '语文', subjectKey: 'cn', progress: { ...progress, light: 'red' },
+            items: [{ ...written, stem: '找出段落的中心句。', detail_analysis_status: 'unavailable',
+              detail_analysis_links: { linked_guides: explanation.linked_guides } }] }], canGrade: true };
           if (route.endsWith('/art-100d/quiz')) return { attemptId: 'recite', items: [card] };
           if (route.endsWith('/art-100d/submit')) return dailyReport;
           if (route.endsWith('/art-weekly/calendar')) return { today, currentWeek: 1, weeks: [weekly] };
@@ -112,6 +148,9 @@ async function main() {
           throw new Error('Unexpected request ' + path);
         }
       };
+      function assertTrainingSubmitted() {
+        if (!trainingSubmitted) throw new Error('Protected detail requested before durable submission');
+      }
       window.mountCycle = () => MingshiV2Components.ArtStudyCycle.mount(document.querySelector('#v2ArtCycleRoot'), state, artAccount);
       window.mountCompact = () => {
         const host = document.querySelector('#v2ArtCycleRoot');
@@ -166,12 +205,52 @@ async function main() {
     await closed.getByRole('img', { name: '原题图第 1 段' }).waitFor();
     assert.equal(await closed.getByText('标准答案').count(), 0);
     assert.equal(answerImageRequests, 0);
+    assert.equal(await closed.locator('[data-detail-question]').count(), 0);
+    assert.equal(await page.evaluate(() => requests.filter(item => /art-120d\/(?:result|knowledge-preview)$/.test(item.route)).length), 0);
     await closed.getByRole('button', { name: '提交答卷并查看对错' }).click();
+    await page.waitForFunction(() => requests.some(item => item.route.endsWith('/art-120d/result')));
+    assert.deepEqual(await page.evaluate(() => {
+      const exchanged = requests.filter(item => /art-120d\/(?:submit|result)$/.test(item.route));
+      return exchanged.map(item => [item.route.split('/').at(-1), item.body?.attemptId || new URLSearchParams(item.search).get('attemptId')]);
+    }), [['submit', 'training'], ['result', 'training']]);
+    assert.equal(await closed.locator('[data-detail-question]').count(), 0);
+    assert.equal(await closed.locator('[data-quiz-status][data-error]').count(), 0);
+    await page.evaluate(() => acceptTraining());
     const answerCrop = closed.getByRole('img', { name: '标准答案图第 1 段' });
     await answerCrop.scrollIntoViewIfNeeded();
     await page.waitForFunction(() => [...document.images].some(img => img.alt === '标准答案图第 1 段' && img.naturalWidth > 0));
     assert.equal(answerImageRequests, 1);
     await closed.getByText('3 减 1 得 2。', { exact: false }).waitFor();
+    await closed.getByRole('heading', { name: '零基础详解与知识关联' }).waitFor();
+    await closed.locator('.art120d-detail-model [data-render-math-called]').waitFor();
+    await closed.getByText('详解准备中，可先查看教师版答案与解析。').waitFor();
+    const selfCheck = closed.getByRole('checkbox', { name: '本题有错' });
+    await selfCheck.check();
+    await page.evaluate(() => releaseDetail());
+    await page.waitForFunction(() => document.querySelectorAll('.art120d-detail h4').length === 2);
+    assert.equal(await selfCheck.isChecked(), true);
+    await selfCheck.uncheck();
+    const detailCard = closed.locator('.art120d-detail').first();
+    const cardTag = detailCard.getByRole('button', { name: '关联背诵卡：基本不等式' });
+    await cardTag.focus();
+    await page.keyboard.press('Enter');
+    const preview = page.getByRole('dialog', { name: '基本不等式', exact: true });
+    await preview.getByText(/原文.*本行只应作文本/).waitFor();
+    await preview.locator('[data-render-math-called]').waitFor();
+    assert.equal(await preview.locator('script').count(), 0);
+    assert.equal(new URL(page.url()).pathname, '/');
+    await page.keyboard.press('Escape');
+    await preview.waitFor({ state: 'hidden' });
+    assert.equal(await cardTag.evaluate(element => element === document.activeElement), true);
+    await detailCard.getByRole('button', { name: '关联讲义：第2.2节' }).click();
+    const guidePreview = page.getByRole('dialog', { name: '第2.2节', exact: true });
+    await guidePreview.getByText(/原文/).waitFor();
+    await guidePreview.getByText('初中前置 · 九年级上册 · 校本资料').waitFor();
+    await guidePreview.getByRole('button', { name: '关闭预览' }).click();
+    await detailCard.getByRole('button', { name: '前置基础：完全平方公式' }).click();
+    const basicsPreview = page.getByRole('dialog', { name: '完全平方公式', exact: true });
+    await basicsPreview.getByText(/原文/).waitFor();
+    await basicsPreview.getByRole('button', { name: '关闭预览' }).click();
     await closed.getByRole('button', { name: '返回今日任务' }).click();
     await daily.getByRole('button', { name: '开始闭卷作答', exact: true }).click();
     await closed.getByRole('button', { name: '完成主观题核对并出分' }).click();
@@ -259,7 +338,7 @@ async function main() {
     assert.equal(await page.locator('.student-today-lights li').count(), 4);
     assert.equal(await page.locator('[data-today-step]').count(), 3);
     assert.equal(await page.locator('#compact-today nav, #compact-today p').count(), 0);
-    await page.waitForFunction(() => document.querySelector('[data-today-metric="review"]').textContent === '1');
+    await page.waitForFunction(() => document.querySelector('[data-today-metric="review"]').textContent === '2');
     await page.waitForFunction(() => !document.querySelector('[data-today-metric="practice"]').hasAttribute('data-pending'));
     assert.equal(await page.evaluate(() => requests.filter(request => request.route.endsWith('/quiz')).length), 0);
     assert.equal(imageRequests, 1);
@@ -285,6 +364,24 @@ async function main() {
     await page.getByRole('button', { name: '错题复盘 开始', exact: true }).click();
     await trainingDialog.getByRole('button', { name: '开始错题闭卷复测' }).waitFor();
     assert.equal(await page.evaluate(() => requests.filter(request => request.route.endsWith('/art-120d/review')).length), 1);
+    await trainingDialog.getByRole('button', { name: '查看错题解析' }).click();
+    await closed.getByText('红灯 · 需重测').waitFor();
+    assert.equal(await closed.getByRole('button', { name: '只看错题（1）' }).getAttribute('aria-pressed'), 'true');
+    await closed.getByRole('heading', { name: '零基础详解与知识关联' }).waitFor();
+    await closed.getByRole('button', { name: '仅重测本次错题（1 题）' }).click();
+    await closed.getByRole('checkbox', { name: 'B. 3' }).waitFor();
+    assert.equal(await closed.locator('[data-detail-question]').count(), 0);
+    assert.equal(await page.evaluate(() => new URLSearchParams(requests.filter(item => item.route.endsWith('art-120d/quiz')).at(-1).search)
+      .get('attemptId')), 'training-red');
+    await closed.getByRole('button', { name: '放弃作答' }).click();
+    await trainingDialog.getByRole('button', { name: /语文/ }).click();
+    await trainingDialog.getByText('查看错题详解', { exact: true }).click();
+    await trainingDialog.getByRole('button', { name: '关联讲义：第2.2节' }).click();
+    await guidePreview.getByText(/原文/).waitFor();
+    const recordedPreview = await page.evaluate(() => Object.fromEntries(new URLSearchParams(requests
+      .filter(item => item.route.endsWith('art-120d/knowledge-preview')).at(-1).search)));
+    assert.deepEqual(recordedPreview, { day: '5', subject: 'cn', questionId: 't2', type: 'guide', id: 'guide-section-2.2' });
+    await guidePreview.getByRole('button', { name: '关闭预览' }).click();
     await trainingDialog.getByRole('button', { name: '关闭', exact: true }).click();
     assert.equal(await page.locator('.student-today-grid').evaluate(root => getComputedStyle(root).gridTemplateColumns.split(' ').length), 1);
     if (process.env.ENROLLMENT_AXE_PATH) {

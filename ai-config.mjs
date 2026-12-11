@@ -418,6 +418,24 @@ export const TASK_ROUTES = Object.freeze({
     maxAttempts: 4,
     maxRequestCostUsd: 0.50
   }),
+  art_120d_detail: Object.freeze({
+    taskType: 'art_120d_detail',
+    description: '120 天基础题交卷后的结构化精讲',
+    requiresVision: true,
+    requiresTools: false,
+    primaryModel: 'gpt-6-luna',
+    reasoningEffort: 'low',
+    escalateTo: Object.freeze([]),
+    astraEligible: false,
+    cfFallbacks: Object.freeze(['@cf/mistralai/mistral-small-3.1-24b-instruct']),
+    cacheable: false,
+    cacheScope: 'private',
+    cacheTtlSeconds: 0,
+    outputTokenLimit: 1300,
+    timeoutMs: 22000,
+    maxAttempts: 1,
+    maxRequestCostUsd: 0.08
+  }),
   question_solve_complex: Object.freeze({
     taskType: 'question_solve_complex',
     description: '全科复杂题严谨求解与分步精讲',

@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { ART_120D_API_PREFIX, handleArt120d, scoreQuizQuestions } from '../src/art-120d.mjs';
+import { buildStoredExplanationForQuestion, loadArt120dDetailReferences, validateArt120dDetail,
+  validateGeneratedArt120dDetail } from '../src/art-120d-explanations.mjs';
 
 const start = '2026-12-08';
 const monday = '2026-12-14';
@@ -17,6 +19,7 @@ function fixture() {
   sqlite.exec(migration);
   sqlite.exec(readFileSync(new URL('../migrations/20261210_art_100d_universal.sql', import.meta.url), 'utf8'));
   sqlite.exec(readFileSync(new URL('../migrations/20261210_art_closed_quiz.sql', import.meta.url), 'utf8'));
+  sqlite.exec(readFileSync(new URL('../migrations/20261211_art_120d_explanations.sql', import.meta.url), 'utf8'));
   const insert = sqlite.prepare('INSERT INTO art_120d_questions (question_id, subject_key, day_index, sequence,' +
     ' module, stem, options, answer, analysis, images, grading_mode) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
   for (const subject of subjects) {
@@ -85,12 +88,12 @@ function fixture() {
     }
   };
   async function request(route, { id = 'student', today = start, body, method = body ? 'POST' : 'GET', headers = {},
-    trustedPaperGrader = true } = {}) {
+    trustedPaperGrader = true, waitUntil } = {}) {
     const url = new URL('https://mrxu.uk' + ART_120D_API_PREFIX + route);
     const req = new Request(url, {
       method, body: body ? JSON.stringify(body) : undefined, headers: { ...(id ? { 'X-Identity': id } : {}), ...headers }
     });
-    const response = await handleArt120d(req, env, url, { ...services, trustedPaperGrader }, today);
+    const response = await handleArt120d(req, env, url, { ...services, trustedPaperGrader, waitUntil }, today);
     const data = response.headers.get('Content-Type')?.includes('json') ? await response.json() : null;
     return { response, data };
   }
@@ -521,4 +524,201 @@ test('an earlier paper backfill cannot write progress after a quiz opens before 
   assert.equal(legacy.data.error, 'quiz_in_progress');
   assert.equal(sqlite.prepare('SELECT COUNT(*) AS total FROM art_120d_progress').get().total, 0);
   assert.equal((await request('quiz/active')).data.activeQuiz.attemptId, quiz.data.attemptId);
+});
+
+const testedDetail = {
+  hook_line: '先找文章中的转折词，再看观点怎么变。',
+  formula_or_model: '用转折词前后两处材料归纳作者的主要观点。',
+  step_by_step: [
+    { step_title: '找转折', action: '对照题干在材料中圈出转折词。', pitfall: '不能仅凭最后一句作答。' },
+    { step_title: '归纳依据', action: '用自己的话总结前后观点，保留转折因果。', pitfall: '不要把例子写成全文观点。' }
+  ],
+  prerequisite_basics: ['转折复句']
+};
+
+function finalAction(detail, action) {
+  return { ...detail, step_by_step: detail.step_by_step.map((step, index) =>
+    index === detail.step_by_step.length - 1 ? { ...step, action } : step) };
+}
+
+test('reference reader tests WebP signatures without interpreting the binary RIFF length as UTF-8', async () => {
+  const bytes = new Uint8Array(241620);
+  bytes.set([0x52, 0x49, 0x46, 0x46, 0xcc, 0xaf, 0x03, 0x00, 0x57, 0x45, 0x42, 0x50]);
+  const row = { options: '[]', answer: 'A', analysis: '', source: '{}', module: '', stem: '题干 {{image:1}}',
+    images: JSON.stringify(['art-120d/' + image]), solution_images: '[]' };
+  const bucket = { get: async () => ({ size: bytes.length, arrayBuffer: async () => bytes.buffer }) };
+  const references = await loadArt120dDetailReferences({ DOWNLOADS_BUCKET: bucket }, row);
+  assert.match(references[0].images[0], /^data:image\/webp;base64,UklGRsyvAwBXRUJQ/);
+});
+
+test('detail accepts one complete fenced JSON object and rejects broken fields or ambiguous outputs', () => {
+  const block = '\x60\x60\x60json\n' + JSON.stringify(testedDetail) + '\n\x60\x60\x60';
+  assert.deepEqual(validateArt120dDetail('参考结构如下。\n' + block + '\n请逐项核对。').value, testedDetail);
+  assert.deepEqual(validateArt120dDetail(block + '\n' + block).reasons, ['detail_invalid_json']);
+  assert.deepEqual(validateArt120dDetail({ ...testedDetail, formula_or_model: '公式 $x+\x0crac{1}{2}$' }).reasons,
+    ['detail_invalid_formula_or_model']);
+  assert.deepEqual(validateArt120dDetail({ ...testedDetail, reference_unreadable: true }).reasons, ['detail_source_unreadable']);
+});
+
+test('new explanations reject generic teaching and require the complete authoritative choice in the last step', () => {
+  const row = { subject_key: 'biology', grading_mode: 'choice', answer: 'A、C' };
+  const concrete = { ...testedDetail, hook_line: '看到酵母先找细胞核，再和细菌对照。' };
+  const one = finalAction(concrete, '酵母和霉菌有细胞核。结论：选 A。');
+  const other = finalAction(concrete, '酵母和霉菌有细胞核。结论：选 B、C。');
+  const complete = finalAction(concrete, '酵母和霉菌都有成形的细胞核。结论：选 C、A。');
+  assert.deepEqual(validateGeneratedArt120dDetail(one, row).reasons, ['detail_choice_conclusion_mismatch']);
+  assert.deepEqual(validateGeneratedArt120dDetail(other, row).reasons, ['detail_choice_conclusion_mismatch']);
+  assert.equal(validateGeneratedArt120dDetail(complete, row).ok, true);
+  const generic = finalAction({ ...concrete, hook_line: '微生物的分类，你真的了解吗？' },
+    '验证每种微生物的分类结果，确保没有遗漏或错误。结论：选 A、C。');
+  assert.deepEqual(validateGeneratedArt120dDetail(generic, row).reasons, ['detail_generic_hook', 'detail_generic_action']);
+  assert.equal(validateArt120dDetail(generic).ok, true);
+  const emptyChem = finalAction({ ...concrete, hook_line: '化学变化和物理变化的区别很关键！' },
+    '找出不涉及化学变化的选项。结论：选 A、C。');
+  assert.deepEqual(validateGeneratedArt120dDetail(emptyChem, row).reasons, ['detail_generic_hook', 'detail_generic_action']);
+  assert.equal(validateGeneratedArt120dDetail({ ...complete, hook_line: '凌家滩文化和红山文化的玉器有啥秘密？' }, row).ok, false);
+});
+
+test('an unambiguously numbered English crop must conclude with every answer in the right order', () => {
+  const row = { subject_key: 'en', grading_mode: 'rubric', module: '话题1生活与成长 · 汉译英',
+    source: '{"analysis_scope":"question"}', analysis: '{{image:1}}\n1.carried;through 2.lookingforward t0' };
+  const partial = finalAction(testedDetail, '过去式从题干动词确定。结论：第1小题填 carried、through。');
+  const wrong = finalAction(testedDetail, '识别固定搭配。结论：第1小题填 carried、through；第2小题填 look forward to。');
+  const merged = finalAction(testedDetail, '识别固定搭配。结论：第1小题填 carried through；第2小题填 looking forward to。');
+  const complete = finalAction(testedDetail, '用动词当谓语并匹配持续状态。结论：第1小题填 carried、through；第2小题填 looking forward to。');
+  assert.deepEqual(validateGeneratedArt120dDetail(partial, row).reasons, ['detail_english_conclusion_incomplete']);
+  assert.deepEqual(validateGeneratedArt120dDetail(wrong, row).reasons, ['detail_english_conclusion_incomplete']);
+  assert.deepEqual(validateGeneratedArt120dDetail(merged, row).reasons, ['detail_english_conclusion_incomplete']);
+  assert.equal(validateGeneratedArt120dDetail(complete, row).ok, true);
+  assert.equal(validateGeneratedArt120dDetail(partial, { ...row, source: '{"analysis_scope":"module"}' }).ok, true);
+});
+
+test('detail and verified knowledge previews are limited to the owner after submission and during eligible wrong review', async () => {
+  const { publish, request, sqlite } = fixture();
+  publish();
+  sqlite.exec(`CREATE TABLE knowledge_base (kb_id TEXT,subject_key TEXT,title TEXT,textbook_ref TEXT,
+    plain_definition TEXT,formula_or_template TEXT)`);
+  sqlite.exec(`INSERT INTO knowledge_base VALUES
+    ('turn','cn','转折复句','语文语法','前句和后句语意逆转。','虽然 A，但是 B。'),
+    ('unrelated','cn','并列复句','语文语法','前句和后句意义并列。','一方面 A，另一方面 B。')`);
+  sqlite.prepare(`INSERT INTO art_120d_explanations (question_id,detail_analysis_json,linked_cards_json,linked_guides_json)
+    VALUES (?,?,?,'[]')`).run('cn-1-1', JSON.stringify(testedDetail), '[{"id":"legacy:turn","title":"转折复句"}]');
+  const { data: quiz } = await request('quiz?day=1&subject=cn');
+  const route = `knowledge-preview?attemptId=${quiz.attemptId}&questionId=cn-1-1&type=card&id=legacy:turn`;
+  assert.ok(!Object.hasOwn(quiz.items[0], 'detail_analysis_json'));
+  assert.ok(!Object.hasOwn((await request('quiz/active')).data.activeQuiz.items[0], 'detail_analysis_json'));
+  assert.ok(!Object.hasOwn((await request('day?day=1')).data.subjects[0].items[0], 'detail_analysis_json'));
+  assert.equal((await request(route)).response.status, 409);
+  const { data: result } = await request('submit', { body: { attemptId: quiz.attemptId, answers: { 'cn-1-1': 'B' } } });
+  assert.equal(result.items[0].detail_analysis_status, 'ready');
+  assert.equal(result.items[0].detail_analysis_json.hook_line, testedDetail.hook_line);
+  assert.deepEqual(result.items[0].detail_analysis_json.linked_cards, [{ id: 'legacy:turn', title: '转折复句' }]);
+  assert.equal((await request(route, { id: '' })).response.status, 401);
+  assert.equal((await request(route, { id: 'other-student' })).response.status, 404);
+  assert.equal((await request(route.replace('legacy:turn', 'legacy:unrelated'))).response.status, 404);
+  assert.equal((await request(route.replace('cn-1-1', 'cn-2-1'))).response.status, 404);
+  const preview = await request(route);
+  assert.equal(preview.response.headers.get('Cache-Control'), 'private, no-store');
+  assert.match(preview.data.content, /虽然 A，但是 B/);
+  assert.equal(preview.data.subject, 'cn');
+  const wrong = (await request('review')).data.groups[0];
+  assert.equal(wrong.attemptId, quiz.attemptId);
+  assert.equal(wrong.items[0].detail_analysis_status, 'ready');
+  assert.equal((await request('knowledge-preview?day=1&subject=cn&questionId=cn-1-1&type=card&id=legacy:turn')).response.status, 200);
+  sqlite.prepare('UPDATE art_120d_explanations SET detail_analysis_json=NULL WHERE question_id=?').run('cn-1-1');
+  const withoutDetail = (await request('result?day=1&subject=cn')).data.items[0];
+  assert.equal(withoutDetail.detail_analysis_status, 'unavailable');
+  assert.deepEqual(withoutDetail.detail_analysis_links.linked_cards, [{ id: 'legacy:turn', title: '转折复句' }]);
+  assert.equal((await request(route)).response.status, 200);
+  await request('quiz?day=1&subject=cn&mode=wrong_only');
+  assert.equal((await request(route)).response.status, 409);
+  assert.equal((await request('review')).response.status, 409);
+});
+
+test('submission returns while a single leased generation runs and a later review reads its permanent result', async () => {
+  const { env, publish, request, sqlite } = fixture();
+  publish();
+  sqlite.prepare(`INSERT INTO art_120d_explanations(question_id,linked_cards_json,linked_guides_json)
+    VALUES ('cn-1-1','[]','[]')`).run();
+  const enteredModel = Promise.withResolvers();
+  const finishModel = Promise.withResolvers();
+  const jobs = [];
+  let modelCalls = 0;
+  Object.assign(env, {
+    PAPER_AI_ENABLED: 'true', CF_AI_PLAN_TYPE: 'free', CF_AI_DAILY_FREE_NEURONS: '10000',
+    AI: { async run() {
+      modelCalls++;
+      enteredModel.resolve();
+      await finishModel.promise;
+      return { response: JSON.stringify(finalAction(testedDetail, '保留题设讨论的转折关系。结论：选 A。')) };
+    } }
+  });
+  const waitUntil = task => jobs.push(task);
+  const { data: quiz } = await request('quiz?day=1&subject=cn', { waitUntil });
+  assert.equal(jobs.length, 0);
+  const { data: submitted } = await request('submit', { waitUntil, body: { attemptId: quiz.attemptId, answers: {} } });
+  assert.equal(submitted.items[0].detail_analysis_status, 'pending');
+  assert.equal(submitted.items[0].answer, 'A');
+  await enteredModel.promise;
+  assert.equal(jobs.length, 1);
+  assert.equal((await request('result?day=1&subject=cn', { waitUntil })).data.items[0].detail_analysis_status, 'pending');
+  assert.equal(jobs.length, 1);
+  finishModel.resolve();
+  await Promise.all(jobs);
+  const { data: ready } = await request('result?day=1&subject=cn', { waitUntil });
+  assert.equal(ready.items[0].detail_analysis_status, 'ready');
+  assert.equal(ready.items[0].detail_analysis_json.step_by_step[1].step_title, '归纳依据');
+  assert.equal(modelCalls, 1);
+  assert.equal(sqlite.prepare('SELECT length(source_hash) n FROM art_120d_explanations').get().n, 64);
+  assert.ok(!Object.hasOwn(JSON.parse(sqlite.prepare('SELECT result_json FROM art_quiz_attempts').get().result_json).items[0],
+    'detail_analysis_json'));
+  assert.equal(validateArt120dDetail({ ...testedDetail, hook_line: '长'.repeat(36) }).ok, false);
+  assert.equal(validateArt120dDetail({ ...testedDetail, step_by_step: testedDetail.step_by_step.slice(0, 1) }).ok, false);
+});
+
+test('a failed generation keeps original review available and suppresses immediate duplicate charges', async () => {
+  const { env, publish, request, sqlite } = fixture();
+  publish();
+  sqlite.prepare(`INSERT INTO art_120d_explanations(question_id,linked_cards_json,linked_guides_json)
+    VALUES ('cn-1-1','[]','[]')`).run();
+  let modelCalls = 0;
+  Object.assign(env, {
+    PAPER_AI_ENABLED: 'true', CF_AI_PLAN_TYPE: 'free', CF_AI_DAILY_FREE_NEURONS: '10000',
+    AI: { async run() {
+      modelCalls++;
+      return { response: JSON.stringify({ reference_unreadable: true }) };
+    } }
+  });
+  const jobs = [];
+  const waitUntil = task => jobs.push(task);
+  const { data: quiz } = await request('quiz?day=1&subject=cn', { waitUntil });
+  const submitted = await request('submit', { waitUntil, body: { attemptId: quiz.attemptId, answers: {} } });
+  assert.equal(submitted.response.status, 200);
+  await Promise.all(jobs);
+  const { data: review } = await request('result?day=1&subject=cn', { waitUntil });
+  assert.equal(review.items[0].detail_analysis_status, 'unavailable');
+  assert.equal(review.items[0].detail_analysis_json, null);
+  assert.equal(review.items[0].answer, 'A');
+  assert.equal(review.items[0].analysis, '标准解析');
+  assert.equal(modelCalls, 1);
+  assert.equal(jobs.length, 1);
+  const failure = sqlite.prepare('SELECT failure_count,lease_until,retry_after FROM art_120d_explanations').get();
+  assert.equal(failure.failure_count, 1);
+  assert.equal(failure.lease_until, null);
+  assert.ok(failure.retry_after > Date.now() / 1000);
+});
+
+test('bulk generation gets a quota rejection code without invoking the model', async () => {
+  const { env, publish, sqlite } = fixture();
+  publish();
+  sqlite.prepare(`INSERT INTO art_120d_explanations(question_id,linked_cards_json,linked_guides_json)
+    VALUES ('cn-1-1','[]','[]')`).run();
+  let modelCalls = 0;
+  Object.assign(env, {
+    PAPER_AI_ENABLED: 'true', CF_AI_PLAN_TYPE: 'free', CF_AI_DAILY_FREE_NEURONS: '0',
+    AI: { async run() { modelCalls++; return { response: '{}' }; } }
+  });
+  assert.deepEqual(await buildStoredExplanationForQuestion(env.DB, env, 'cn-1-1'),
+    { questionId: 'cn-1-1', status: 'failed', reason: 'quota_rejected' });
+  assert.equal(modelCalls, 0);
 });

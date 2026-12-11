@@ -241,6 +241,7 @@ import { getStudentBlindOverview, guardActiveBlindQuestions, runStudentBlindPrac
 import { ART_FOUNDATION_SUBJECTS, findKnowledgeCards, listStudentFoundation, resolveKnowledgeNode } from './art-foundation.mjs';
 import { ART_100D_API_PREFIX, handleArt100d } from './src/art-100d.mjs';
 import { ART_120D_API_PREFIX, handleArt120d } from './src/art-120d.mjs';
+import { ART_120D_EXPLANATION_BUILD_PATH, handleArt120dExplanationBuild } from './src/art-120d-explanation-build.mjs';
 import { ART_MOCK_API_PREFIX, ADMIN_ART_MOCK_API_PREFIX, handleArtMock } from './src/art-mock.mjs';
 import { ART_STUDY_CYCLE_API, handleArtStudyCycle } from './src/art-study-cycle.mjs';
 import { ART_WEEKLY_API_PREFIX, ADMIN_ART_WEEKLY_API_PREFIX, handleArtWeekly } from './src/art-weekly-exams.mjs';
@@ -10539,9 +10540,12 @@ const worker = {
     if (url.pathname.startsWith(ART_100D_API_PREFIX)) {
       return handleArt100d(request, env, url, { resolveAccessIdentity, loadSceneAccount, readJsonBody, reply, sameOrigin, decodeImage });
     }
+    if (url.pathname === ART_120D_EXPLANATION_BUILD_PATH) {
+      return handleArt120dExplanationBuild(request, env, url, { sameOrigin, reply, readJsonBody });
+    }
     if (url.pathname.startsWith(ART_120D_API_PREFIX)) {
       return handleArt120d(request, env, url, { resolveAccessIdentity, loadSceneAccount, sameOrigin, reply,
-        readJsonBody, decodeImage, validateHandwritingGrade });
+        readJsonBody, decodeImage, validateHandwritingGrade, waitUntil: ctx?.waitUntil ? work => ctx.waitUntil(work) : undefined });
     }
     if (url.pathname === ART_STUDY_CYCLE_API) {
       try {

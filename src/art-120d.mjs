@@ -7,6 +7,7 @@ import {
 } from './art-quiz-session.mjs';
 import { ensureArtEnrollment } from './art-study-cycle.mjs';
 import { rejectOtherArtQuiz } from './art-study-locks.mjs';
+import { augmentArt120dReview, loadArt120dKnowledgePreview, readArt120dDetails } from './art-120d-explanations.mjs';
 
 export const ART_120D_API_PREFIX = '/api/v1/art-120d/';
 export { scoreQuizQuestions };
@@ -28,7 +29,8 @@ const SELECTION_KEYS = { physics: 'phys', chemistry: 'chem', biology: 'bio' };
 const METHODS = new Map([
   ['calendar', ['GET']], ['day', ['GET']], ['solutions', ['GET']], ['grade', ['POST']],
   ['review', ['GET', 'POST']], ['handwriting', ['POST']], ['quiz', ['GET']],
-  ['quiz/active', ['GET']], ['quiz/abandon', ['POST']], ['submit', ['POST']], ['self-score', ['POST']], ['result', ['GET']]
+  ['quiz/active', ['GET']], ['quiz/abandon', ['POST']], ['submit', ['POST']], ['self-score', ['POST']], ['result', ['GET']],
+  ['knowledge-preview', ['GET']]
 ]);
 const QUIZ_COURSE = '120d';
 const PICTURE = /^[0-9a-f]{64}\.webp$/;
@@ -301,7 +303,8 @@ async function reviewGroups(db, studentId, startDate, today) {
     if (!groups.has(key)) {
       groups.set(key, { dayIndex: row.day_index, subjectKey: row.subject_key, label: SUBJECT_LABELS.get(row.subject_key),
         scheduledDate: scheduledDate(startDate, row.day_index), week: weekFor(row.day_index),
-        thisWeek: row.last_attempt_on >= weekStart, progress: progressResponse(row), items: [] });
+        thisWeek: row.last_attempt_on >= weekStart, progress: progressResponse(row),
+        attemptId: row.last_submission_json ? JSON.parse(row.last_submission_json)?.attemptId ?? null : null, items: [] });
     }
     groups.get(key).items.push(questionResponse(row));
   }
@@ -800,6 +803,68 @@ async function submittedQuiz(db, studentId, today, url) {
   return submitted.result;
 }
 
+async function requireReviewScope(db, studentId, attemptId) {
+  const current = await getActiveQuiz(db, QUIZ_COURSE, studentId);
+  const reviewingCurrent = current?.attemptId === attemptId && current.result;
+  await rejectOtherArtQuiz(db, studentId, reviewingCurrent ? QUIZ_COURSE : undefined);
+}
+
+async function reviewedResult(db, env, studentId, result, waitUntil) {
+  const items = await augmentArt120dReview(db, env, result.items, waitUntil);
+  await requireReviewScope(db, studentId, result.attemptId);
+  return { ...result, items };
+}
+
+async function reviewedWrongGroups(db, env, studentId, startDate, today, waitUntil) {
+  const review = await reviewGroups(db, studentId, startDate, today);
+  const items = await augmentArt120dReview(db, env, review.groups.flatMap(group => group.items), waitUntil);
+  const byId = new Map(items.map(item => [item.id, item]));
+  await rejectOtherArtQuiz(db, studentId);
+  return { ...review, groups: review.groups.map(group => ({
+    ...group, items: group.items.map(item => byId.get(item.id))
+  })) };
+}
+
+async function knowledgePreview(db, studentId, today, url) {
+  const requestedAttempt = url.searchParams.get('attemptId');
+  const attemptId = requestedAttempt === null ? null : checkedAttemptId(requestedAttempt);
+  const questionId = url.searchParams.get('questionId');
+  const id = url.searchParams.get('id');
+  const type = url.searchParams.get('type');
+  if (!questionId || !id || questionId.length > 256 || id.length > 256 || !['card', 'guide'].includes(type)) {
+    invalid('invalid_knowledge_preview', '请选择本题关联的知识点卡或教辅。');
+  }
+  await requireReviewScope(db, studentId, attemptId);
+  let subjectKey;
+  let itemContext;
+  if (attemptId) {
+    const attempt = await getQuizAttempt(db, QUIZ_COURSE, studentId, attemptId);
+    itemContext = attempt?.result?.items.find(item => item.id === questionId);
+    if (!itemContext) {
+      invalid('knowledge_preview_not_found', '交卷后才能预览本题关联的知识点。', 404);
+    }
+    subjectKey = attempt.subjectKey;
+  } else {
+    const target = quizTarget(url);
+    const progress = await progressGroup(db, studentId, target).first();
+    if (!dueForReview(progress, today) || !JSON.parse(progress.wrong_ids).includes(questionId)) {
+      invalid('knowledge_preview_not_found', '仅可预览已进入复测的错题关联知识点。', 404);
+    }
+    subjectKey = target.subjectKey;
+    itemContext = await db.prepare('SELECT module, stem FROM art_120d_questions WHERE question_id=? AND subject_key=? AND day_index=?')
+      .bind(questionId, subjectKey, target.dayIndex).first();
+    if (!itemContext) invalid('knowledge_preview_not_found', '没有找到本次复测的题目。', 404);
+  }
+  const links = (await readArt120dDetails(db, [questionId]))?.get(questionId)?.links;
+  const link = links?.[type === 'card' ? 'linked_cards' : 'linked_guides'].find(candidate => candidate.id === id);
+  if (!link) invalid('knowledge_preview_not_found', '没有找到本题关联的知识点。', 404);
+  const context = [itemContext.module, itemContext.stem, ...links.linked_cards.map(card => card.title)].join(' ');
+  const preview = await loadArt120dKnowledgePreview(db, subjectKey, type, id, link.title, context);
+  await requireReviewScope(db, studentId, attemptId);
+  if (!preview) invalid('knowledge_preview_not_found', '这条知识资料暂不可预览。', 404);
+  return preview;
+}
+
 async function restrictQuizSolutions(db, studentId, filename) {
   const active = await getActiveQuiz(db, QUIZ_COURSE, studentId);
   await rejectOtherArtQuiz(db, studentId, active?.course);
@@ -837,7 +902,7 @@ async function servePicture(request, env, filename, answer, reply) {
 
 export async function handleArt120d(request, env, url, services, today = defaultTodayShanghaiIso()) {
   const action = url.pathname.slice(ART_120D_API_PREFIX.length);
-  const { reply, sameOrigin, readJsonBody } = services;
+  const { reply, sameOrigin, readJsonBody, waitUntil } = services;
   const imageAction = action.startsWith('images/');
   const allowed = imageAction ? ['GET', 'HEAD'] : METHODS.get(action);
   if (!allowed) return reply({ error: 'route_not_found' }, 404);
@@ -886,7 +951,11 @@ export async function handleArt120d(request, env, url, services, today = default
       return reply(await startQuiz(db, actor.studentId, startDate, today, url), 200, PRIVATE_HEADERS);
     }
     if (action === 'quiz/active') return reply(await activeQuizResponse(db, actor.studentId), 200, PRIVATE_HEADERS);
-    if (action === 'result') return reply(await submittedQuiz(db, actor.studentId, today, url), 200, PRIVATE_HEADERS);
+    if (action === 'result') {
+      const result = await submittedQuiz(db, actor.studentId, today, url);
+      return reply(await reviewedResult(db, env, actor.studentId, result, waitUntil), 200, PRIVATE_HEADERS);
+    }
+    if (action === 'knowledge-preview') return reply(await knowledgePreview(db, actor.studentId, today, url), 200, PRIVATE_HEADERS);
     if (action === 'day' || action === 'solutions') {
       const dayIndex = validatedDay(url.searchParams.get('day'));
       const showSolution = action === 'solutions';
@@ -897,11 +966,13 @@ export async function handleArt120d(request, env, url, services, today = default
     }
     if (action === 'submit') {
       const input = await readJsonBody(request, QUIZ_INPUT_BYTES);
-      return reply(await submitQuiz(request, env, db, actor.studentId, today, input, services), 200, PRIVATE_HEADERS);
+      const result = await submitQuiz(request, env, db, actor.studentId, today, input, services);
+      return reply(await reviewedResult(db, env, actor.studentId, result, waitUntil), 200, PRIVATE_HEADERS);
     }
     if (action === 'self-score') {
       const input = await readJsonBody(request, 256 * 1024);
-      return reply(await selfScoreQuiz(db, actor.studentId, today, input), 200, PRIVATE_HEADERS);
+      const result = await selfScoreQuiz(db, actor.studentId, today, input);
+      return reply(await reviewedResult(db, env, actor.studentId, result, waitUntil), 200, PRIVATE_HEADERS);
     }
     if (action === 'quiz/abandon') {
       const input = await readJsonBody(request, 4096);
@@ -909,7 +980,7 @@ export async function handleArt120d(request, env, url, services, today = default
     }
     await rejectOtherArtQuiz(db, actor.studentId);
     if (action === 'review' && request.method === 'GET') {
-      return reply(await reviewGroups(db, actor.studentId, startDate, today), 200, PRIVATE_HEADERS);
+      return reply(await reviewedWrongGroups(db, env, actor.studentId, startDate, today, waitUntil), 200, PRIVATE_HEADERS);
     }
     if (action === 'handwriting') invalid('quiz_required', '请进入闭卷闯关，手写作答随答卷统一提交。', 409);
     if (!services.trustedPaperGrader) invalid('teacher_paper_required', '纸卷成绩由授课老师回填，请提交闭卷答卷。', 403);

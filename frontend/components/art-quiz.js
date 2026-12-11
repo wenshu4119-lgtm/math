@@ -31,11 +31,11 @@
     try { sessionStorage.removeItem(storageKey(state.config, attempt)); } catch {}
   }
 
-  function open(config, { mode = 'initial', result = false, attemptId, activeQuiz } = {}) {
+  function open(config, { mode = 'initial', result = false, resultFilter, attemptId, activeQuiz } = {}) {
     if (current?.dialog.open) return false;
     const dialog = document.createElement('dialog');
     const opener = config.opener || document.activeElement;
-    const state = { config, dialog, attempt: activeQuiz?.submitted ? null : activeQuiz || null, result: null, filter: 'wrong', busy: false, pads: [], selfWrong: new Set(),
+    const state = { config, dialog, attempt: activeQuiz?.submitted ? null : activeQuiz || null, result: null, resultFilter, filter: 'wrong', busy: false, pads: [], selfWrong: new Set(),
       mode: activeQuiz?.mode || mode };
     if (activeQuiz?.submitted) clearRememberedMode(state, activeQuiz);
     else if (activeQuiz) {
@@ -298,7 +298,9 @@
     state.attempt = null;
     state.result = result;
     state.selfWrong.clear();
-    state.filter = !state.config.showAllResults && result.wrong > 0 && !result.items.some(item => item.graded === false) ? 'wrong' : 'all';
+    state.filter = state.resultFilter ||
+      (!state.config.showAllResults && result.wrong > 0 && !result.items.some(item => item.graded === false) ? 'wrong' : 'all');
+    state.resultFilter = null;
     destroyPads(state);
     status(state);
     renderResult(state);
@@ -341,7 +343,7 @@
         <li class="art-quiz-item"><h3>第 ${esc(item.sequence ?? index + 1)} ${config.unit}
           <span class="art-quiz-result-flag ${item.graded === false ? '' : item.correct ? 'is-correct' : 'is-wrong'}">${item.graded === false ? '待核对' : item.correct ? '正确' : '错误'}</span>
           <small>${esc(item.chapter || item.module || '')}</small></h3>
-          ${config.renderQuestion(item, index, false)}${answerMarkup(item, ink?.[item.id])}${config.renderReference(item)}
+          ${config.renderQuestion(item, index, false)}${answerMarkup(item, ink?.[item.id])}${config.renderReference(item, result)}
           ${canSelfScore && item.graded === false ? `<label><input type="checkbox" data-quiz-self-wrong="${esc(item.id)}"
             ${state.selfWrong.has(item.id) ? 'checked' : ''}> 本题有错</label>` : ''}</li>`).join('')}</ol>` : '<p>此筛选下没有题目。</p>'}
       <footer class="art-quiz-actions art-quiz-footer">
@@ -355,6 +357,7 @@
       else state.selfWrong.delete(control.dataset.quizSelfWrong);
     });
     renderContent(state);
+    config.onResultRendered?.(targetBody(state), result);
   }
 
   async function selfScore(state, control) {
