@@ -14,6 +14,38 @@ const requestTimeout = 15 * 60 * 1000;
 const manifestFormat = 'mrxu-backup-r2-parts-v1';
 const streamOptions = { highWaterMark: 1024 * 1024 };
 
+export async function ensureR2Bucket(wrangler, bucket = defaultBucket) {
+  if (!/^[a-z0-9][a-z0-9-]+[a-z0-9]$/.test(bucket)) throw new Error('Invalid backup bucket name.');
+  const run = (args, label) => wrangler(['r2', 'bucket', ...args], { label, timeout: 120_000 });
+  const list = await run(['list'], 'List Cloudflare R2 buckets');
+  const names = [...list.matchAll(/^name:\s+([a-z0-9-]+)\s*$/gm)].map(match => match[1]);
+  if (!names.includes(bucket)) await run(['create', bucket], 'Create the private R2 backup bucket');
+
+  const [devUrl, domains] = await Promise.all([
+    run(['dev-url', 'get', bucket], 'Check the R2 development URL'),
+    run(['domain', 'list', bucket], 'Check custom domains on the R2 bucket'),
+  ]);
+  if (!/Public access via the r2\.dev URL is disabled\./i.test(devUrl)
+    || !/There are no custom domains connected to this bucket\./i.test(domains)) {
+    throw new Error('R2 privacy could not be verified. Check the bucket public access settings.');
+  }
+
+  const name = 'backup-expire-30d';
+  const listRules = () => run(['lifecycle', 'list', bucket], 'Read the R2 lifecycle policy');
+  const findRule = output => output.split(/(?=^name:\s)/m).find(rule => rule.split(/\r?\n/)[0]?.trim().endsWith(' ' + name));
+  let rule = findRule(await listRules());
+  if (!rule) {
+    await run(['lifecycle', 'add', bucket, name, 'backups/', '--expire-days', '30', '--force'],
+      'Set 30-day retention for encrypted R2 backups');
+    rule = findRule(await listRules());
+  }
+  if (!rule || !/^enabled:\s+Yes\s*$/mi.test(rule) || !/^prefix:\s+backups\/\s*$/mi.test(rule)
+    || !/^action:\s+Expire objects after 30 days\s*$/mi.test(rule)) {
+    throw new Error('The R2 backup lifecycle policy does not match the configured 30-day retention.');
+  }
+  return { privateBucket: true, retentionDays: 30 };
+}
+
 function assertFileRecord(file) {
   if (!file || typeof file.name !== 'string' || !/^[a-z0-9][a-z0-9._-]*$/i.test(file.name) ||
       !Number.isSafeInteger(file.bytes) || file.bytes < 0 || !/^[a-f0-9]{64}$/.test(file.sha256)) {

@@ -209,7 +209,9 @@ async function main() {
     const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(new Date());
     if (trigger === 'Scheduled' && !option && previous?.complete && previous.day === day) return;
     if (trigger === 'Hook' && !option && previous?.complete && previous.day === day) {
-      await publishGit();
+      previous.targets.GitHub = { ...await publishGit(), status: 'verified', verifiedAt: new Date().toISOString() };
+      save(previous);
+      log('GitHub public source verified for ' + previous.batchId);
       return;
     }
     const resume = (option === 'Resume' || trigger !== 'Manual' && option !== 'Fresh')
@@ -261,8 +263,9 @@ async function main() {
     await Promise.all([
       target('GitHub', publishGit),
       target('R2', async () => {
-        const { publishR2 } = await import('./backup-r2.mjs');
-        return publishR2({ batchId, month, files, directory, wrangler, command });
+        const { ensureR2Bucket, publishR2 } = await import('./backup-r2.mjs');
+        const settings = await ensureR2Bucket(wrangler);
+        return { ...settings, ...await publishR2({ batchId, month, files, directory, wrangler }) };
       }),
       target('Drive', async () => {
         const { publishDrive } = await import('./backup-drive.mjs');
