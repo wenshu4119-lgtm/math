@@ -113,6 +113,16 @@ export async function getArtCycle(db, studentId, today, { enroll = false } = {})
   return { ...artCycleAt(startDate, today), start100d: start100d ?? startDate, start120d: start120d ?? startDate };
 }
 
+async function hasConvertedTrial(db, accountId) {
+  if (!accountId) return false;
+  try {
+    return Boolean(await db.prepare('SELECT 1 FROM guest_trial_sessions WHERE account_id=?').bind(accountId).first());
+  } catch (error) {
+    if (/no such table: guest_trial_sessions/u.test(String(error.message))) return false;
+    throw error;
+  }
+}
+
 export async function handleArtStudyCycle(request, env, url, { resolveAccessIdentity, loadSceneAccount, reply },
   today = defaultTodayShanghaiIso()) {
   if (request.method !== 'GET') return reply({ error: 'method_not_allowed' }, 405, { ...PRIVATE, Allow: 'GET' });
@@ -127,5 +137,9 @@ export async function handleArtStudyCycle(request, env, url, { resolveAccessIden
   if (!hasArtAccess && account?.learnerCategory !== 'art_full' && account?.stage !== 'art_culture') {
     return reply({ error: 'art_scene_required' }, 403, PRIVATE);
   }
-  return reply({ ok: true, cycle: await getArtCycle(env.DB, actor.studentId, today, { enroll: true }) }, 200, PRIVATE);
+  const [cycle, hasTrialProgress] = await Promise.all([
+    getArtCycle(env.DB, actor.studentId, today, { enroll: true }),
+    hasConvertedTrial(env.DB, actor.accountId)
+  ]);
+  return reply({ ok: true, cycle, hasTrialProgress }, 200, PRIVATE);
 }

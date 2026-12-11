@@ -88,22 +88,29 @@ test('production coverage audit counts only usable details and identifies invali
   assert.ok(used.flags.some(entry => entry.reasons.includes('invalid_linked_guides_json')));
 });
 
-test('bulk builder checkpoints each response, stops on provider authorization and skips completed rows on resume', async t => {
+test('bulk builder resumes from its checkpoint and retries temporary build outages without retrying authorization failures', async t => {
   const workDir = await mkdtemp(join(tmpdir(),'art120d-build-test-'));
   t.after(() => rm(workDir,{recursive:true,force:true}));
   const questions = Array.from({length:4},(_,i) => ({...question,question_id:'q-0' + i,sequence:i+1}));
   await writeFile(join(workDir,'art120d-corpus-actual.json'),JSON.stringify({questions,artCards:[],legacyCards:[],guides:[]}));
   const requested = [];
   let blocked = true;
+  let temporaryOutage = true;
   const server = createServer(async (request,response) => {
     assert.equal(request.headers.authorization,'Bearer fake-test-build-token');
     let body = '';
     for await (const chunk of request) body += chunk;
     const { questionIds:[questionId] } = JSON.parse(body);
     requested.push(questionId);
+    response.setHeader('Content-Type','application/json');
+    if (questionId === 'q-02' && temporaryOutage) {
+      temporaryOutage = false;
+      response.statusCode = 503;
+      response.end(JSON.stringify({error:'build_unavailable'}));
+      return;
+    }
     const result = {questionId,status:'ready'};
     if (blocked && questionId === 'q-01') Object.assign(result,{status:'pending',error:'auth_or_permission'});
-    response.setHeader('Content-Type','application/json');
     response.end(JSON.stringify({results:[result]}));
   });
   await new Promise(resolve => server.listen(0,'127.0.0.1',resolve));
@@ -115,7 +122,7 @@ test('bulk builder checkpoints each response, stops on provider authorization an
   assert.deepEqual(requested,['q-00','q-01']);
   blocked = false;
   await run();
-  assert.deepEqual(requested,['q-00','q-01','q-01','q-02','q-03']);
+  assert.deepEqual(requested,['q-00','q-01','q-01','q-02','q-02','q-03']);
   const receipt = JSON.parse(await readFile(join(workDir,'art120d-generation-receipt.json'),'utf8'));
   assert.deepEqual(receipt.statusCounts,{ready:4,pending:0,unavailable:0,unattempted:0});
 });

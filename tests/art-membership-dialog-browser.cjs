@@ -54,6 +54,31 @@ async function main() {
     await publicDialog.getByRole('heading', { name: '免费体验版', exact: true }).first().waitFor();
     assert.equal(await publicDialog.locator('.membership-plan').count(), 3);
     assert.equal(await publicDialog.locator('.membership-lock-note').count(), 1);
+    await publicDialog.getByRole('button', { name: '关闭会员窗口' }).click();
+    await publicDialog.waitFor({ state: 'detached' });
+
+    await page.setViewportSize({ width: 320, height: 690 });
+    await page.addStyleTag({ path: 'public/shared/trial-access.css' });
+    await page.addScriptTag({ path: 'public/shared/trial-access.js' });
+    await page.evaluate(() => {
+      window.member.membershipStatus = 'free';
+      window.grants = [];
+      Object.defineProperty(navigator, 'clipboard', { value: { async writeText(text) { window.copied = text; } } });
+      window.MingshiV2App = { openMembership: options => window.MingshiV2Modules.ModuleMember.open(options) };
+      window.MrxuTrialAccess.openForError({ status: 403, data: { code: 'TRIAL_EXHAUSTED', subject: '数学' } }, { trackBand: 'senior' });
+    });
+    const upgrade = page.locator('dialog.trial-upgrade-dialog');
+    await upgrade.getByText(/您已完成【数学】免费体验/).waitFor();
+    assert.equal(await upgrade.locator('.membership-plan, [data-membership-filters], [data-trial-login]').count(), 0);
+    assert.match(await upgrade.innerText(), /许老师，18986280310（微信同号）/);
+    assert.equal(await upgrade.evaluate(node => getComputedStyle(node).backgroundColor), 'rgb(250, 249, 246)');
+    assert.ok((await upgrade.boundingBox()).width <= 320);
+    await upgrade.getByRole('button', { name: '复制许老师联系方式' }).click();
+    await upgrade.getByText('已复制许老师的联系方式。').waitFor();
+    assert.equal(await page.evaluate(() => window.copied), '18986280310');
+    await upgrade.getByRole('button', { name: '兑换激活码' }).click();
+    await publicDialog.getByLabel('会员激活码').waitFor();
+    await page.waitForFunction(() => document.activeElement?.name === 'code');
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

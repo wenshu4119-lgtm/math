@@ -47,6 +47,19 @@ test('短句和填空要求完整核心内容，指定依次填空时保留顺�
   assert.equal(gradeSmartFields(['赤壁之战'], ['赤壁之战', '三国鼎立']).correct, false);
 });
 
+test('文科提取有编号的得分点，兼容短句常见表述并核验谓语和否定', () => {
+  const rubric = '①加快交通建设，完善路网②增加就业机会③提升生产效率④促进对外开放⑤改善居民生活';
+  const given = '答首先促进对外开放；然后提高了生产效率；改善居民生活增加就业机会';
+  const options = { subject: 'geo', questionType: '简答' };
+  assert.equal(gradeAnswerSmart(given, rubric, options).correct, true);
+  assert.equal(gradeAnswerSmart(given.replace('然后提高了', '并未有效提高'), rubric, options).correct, false);
+  const short = '赤壁之战奠定了三国鼎立的基础';
+  assert.equal(gradeAnswerSmart('由此可见赤壁之战奠定三国鼎立基础', short, { subject: 'hist' }).correct, true);
+  assert.equal(gradeAnswerSmart('赤壁之战三国鼎立基础', short, { subject: 'hist' }).correct, false);
+  assert.equal(gradeAnswerSmart('三国鼎立奠定赤壁之战基础', short, { subject: 'hist' }).correct, false);
+  assert.equal(gradeAnswerSmart('选择方案②弃用方案①', '选择方案①，弃用方案②', options).correct, false);
+});
+
 test('英语忽略大小写、多余空格和撇号，固定搭配与拼写仍须正确', () => {
   const options = { subject: 'en', questionType: '填空' };
   for (const value of ["I DON’T,  take part in it!", "I doN't take\ttake part in it".replace('\ttake', '  '), 'i dont take part in it']) {
@@ -84,6 +97,22 @@ test('理科符号归一化保留负号、科学量纲、化学下标和数学�
     ['x2', 'x²', { ...math, juniorMath: true }], ['CO', 'Co', { subject: 'chem' }],
     ['x>2', 'x≥2', math]
   ]) assert.equal(gradeAnswerSmart(given, expected, options).correct, false, given + ' / ' + expected);
+});
+
+test('理科漏写公式间逗号仍可过关，明确要求过程时核验关键步骤', () => {
+  const answer = '先代入速度公式 v=v0+at，因此 v=5m/s。';
+  const options = { subject: 'phys', prompt: '写出关键计算过程。' };
+  for (const given of ['（v=v0+at） v=5m/s', 'v=v0+atv=5m/s', 'v=v0+at，v=5m/s']) {
+    assert.equal(gradeAnswerSmart(given, answer, options).correct, true, given);
+  }
+  const result = gradeAnswerSmart('v=5m/s', answer, options);
+  assert.equal(result.correct, false);
+  assert.match(result.feedback, /关键步骤/);
+  assert.equal(gradeAnswerSmart('v=v0-atv=5m/s', answer, options).correct, false);
+  assert.equal(gradeAnswerSmart('（3.14）', '3.14', { subject: 'math' }).correct, true);
+  assert.equal(gradeAnswerSmart('（2+3）*4', '2+3*4', { subject: 'math' }).correct, false);
+  assert.equal(gradeAnswerSmart('【（H₂O）】', 'H2O', { subject: 'chemistry' }).correct, true);
+  assert.equal(gradeAnswerSmart('PH', 'pH', { subject: 'chemistry' }).correct, false);
 });
 
 test('选项兼容全角、顺序与分隔符，拒绝重复或无效选项', () => {

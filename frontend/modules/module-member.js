@@ -54,19 +54,18 @@
     </div>`;
   }
 
-  function renderForm(root, { feature, message, trackBand, studentId, trialSubject, redeem, onActivated, onLogin } = {}) {
+  function renderForm(root, { feature, message, trackBand, studentId, redeem, onActivated, onLogin } = {}) {
     const account = api().getSessionAuth();
     const internalArt = isInternalArt(account);
     const canRedeem = ['student', 'parent'].includes(account?.role);
-    const trial = trialSubject && window.MrxuTrialAccess;
     let filter = Object.hasOwn(bands, trackBand) ? trackBand : 'all';
     let activeStudentId = studentId || '';
     let data;
     let sequence = 0;
     let selectionCode = '';
     root.innerHTML = `
-      ${trial ? trial.actions(trialSubject) : !internalArt && (message || feature) ? `<p class="membership-lock-note" role="status">${esc(message || `「${feature}」需要开通相应学习权益。`)}</p>` : ''}
-      ${!trial || canRedeem ? `<section class="membership-redemption" aria-label="兑换激活码"${trial ? ' hidden' : ''}>
+      ${!internalArt && (message || feature) ? `<p class="membership-lock-note" role="status">${esc(message || `「${feature}」需要开通相应学习权益。`)}</p>` : ''}
+      <section class="membership-redemption" aria-label="兑换激活码">
         <div data-current-benefits></div>
         ${canRedeem ? `<form class="membership-form" data-membership-form>
           ${account.role === 'parent' ? '<label>开通学员<select class="v2-select" name="studentId" required disabled><option value="">正在读取绑定学员…</option></select></label>' : ''}
@@ -79,8 +78,8 @@
           </fieldset>
           <button type="submit" class="v2-btn v2-btn-primary"${account.role === 'parent' ? ' disabled' : ''}>兑换激活码</button>
         </form><p class="account-feedback" data-membership-status role="status"></p>` : !account ? '<button type="button" class="v2-btn v2-btn-primary" data-membership-login>登录后兑换激活码</button>' : ''}
-        ${internalArt || trial ? '' : '<button type="button" class="account-text-button" data-membership-contact>联系线下报名 / 咨询</button>'}
-      </section>` : ''}
+        ${internalArt ? '' : '<button type="button" class="account-text-button" data-membership-contact>联系线下报名 / 咨询</button>'}
+      </section>
       ${internalArt ? '' : `<div class="membership-filters" role="group" aria-label="按学段筛选套餐" data-membership-filters>${Object.entries(bands).map(([value, label]) =>
         `<button type="button" class="v2-btn v2-btn-sm" data-plan-filter="${value}" aria-pressed="${value === filter}">${label}</button>`).join('')}</div>
       <div data-membership-catalog><p role="status">正在读取会员套餐…</p></div>`}`;
@@ -88,23 +87,7 @@
     const login = root.querySelector('[data-membership-login]');
     if (login) login.onclick = () => { onLogin?.(); app()?.openLogin(); };
     const form = root.querySelector('[data-membership-form]');
-    const focusRedemption = () => {
-      if (form) {
-        form.closest('.membership-redemption').hidden = false;
-        form.elements.code.focus();
-      } else {
-        onLogin?.();
-        app()?.openRedemptionLogin();
-      }
-    };
-    if (trial) trial.bind(root, {
-      onLogin: () => {
-        if (!account) { onLogin?.(); app()?.openLogin(); }
-        else app()?.toast('当前账号已登录，可直接兑换激活码。');
-      },
-      onRedeem: focusRedemption
-    });
-    if (redeem && form) requestAnimationFrame(focusRedemption);
+    if (redeem && form) requestAnimationFrame(() => form.elements.code.focus());
     const status = root.querySelector('[data-membership-status]');
     const catalog = root.querySelector('[data-membership-catalog]');
     const filters = root.querySelector('[data-membership-filters]');
@@ -280,16 +263,23 @@
   }
 
   function open(options = {}) {
-    const existing = document.querySelector('dialog[data-membership-dialog]');
-    if (existing?.open) return;
+    if (options.trialSubject && window.MrxuTrialAccess) {
+      const signedIn = Boolean(api().getSessionAuth());
+      window.MrxuTrialAccess.open(options.trialSubject, {
+        trackBand: options.trackBand, signedIn,
+        onLogin: () => app()?.openLogin(),
+        onRedeem: () => signedIn ? open({ trackBand: options.trackBand, studentId: options.studentId, redeem: true }) : app()?.openRedemptionLogin()
+      });
+      return;
+    }
+    if (document.querySelector('dialog.membership-catalog-dialog[open]')) return;
     const dialog = document.createElement('dialog');
     dialog.className = 'account-dialog membership-catalog-dialog no-print';
     dialog.dataset.membershipDialog = '';
-    if (options.trialSubject) dialog.dataset.membershipTrial = '';
     dialog.setAttribute('aria-labelledby', 'membershipDialogTitle');
-    dialog.innerHTML = `<header class="${options.trialSubject ? 'trial-upgrade-head' : 'account-dialog-head'}">
+    dialog.innerHTML = `<header class="account-dialog-head">
       <h2 id="membershipDialogTitle">${heading(api().getSessionAuth())}</h2>
-      <button type="button" class="account-dismiss" data-membership-close aria-label="关闭会员窗口">${options.trialSubject && window.MrxuIcons?.icon('x', 20) || '×'}</button>
+      <button type="button" class="account-dismiss" data-membership-close aria-label="关闭会员窗口">×</button>
     </header><div class="membership-catalog-body" data-membership-body></div>`;
     dialog.querySelector('[data-membership-close]').onclick = () => dialog.close();
     dialog.addEventListener('close', () => dialog.remove(), { once: true });

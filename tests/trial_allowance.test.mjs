@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
+import { ART_FOUNDATION_SUBJECTS } from '../art-foundation.mjs';
+import { SUBJECT_ORDER } from '../manual-catalog.mjs';
 import { checkTrialAllowance, withTrialAllowance } from '../src/trial-allowance.mjs';
 
 const NOW = Date.parse('2026-12-11T09:00:00+08:00');
@@ -135,6 +137,32 @@ test('free membership stores claims in D1 across devices and keeps scopes separa
     'senior:数学:exam_diagnose': 'first',
     'junior:物理:question_analysis': 'JP203'
   });
+});
+
+test('every supported stage, subject and module keeps one full reusable item for each visitor and free account', async t => {
+  const { env } = fixture(t);
+  const modules = ['question_analysis', 'knowledge_card', 'study_guide', 'exam_diagnose'];
+  const stages = {
+    ...SUBJECT_ORDER,
+    art: SUBJECT_ORDER.senior.filter(subject => ART_FOUNDATION_SUBJECTS.includes(subject.key))
+  };
+  const guestCookie = browserCookie(await get(env));
+  for (const identity of [{ cookie: guestCookie }, { accountId: ACCOUNT }]) {
+    for (const [stage, subjects] of Object.entries(stages)) {
+      for (const { key, short } of subjects) {
+        for (const module of modules) {
+          const options = { ...identity, stage, subject: key, module };
+          for (let view = 0; view < 2; view++) {
+            const opened = await get(env, options);
+            assert.equal(opened.status, 200, `${stage}:${key}:${module}`);
+            assert.equal(opened.headers.get('X-Mrxu-Trial'), '1');
+            assert.equal((await opened.json()).explanation, '完整解析');
+          }
+          await exhausted(await get(env, { ...options, itemId: 'Q102' }), short, module);
+        }
+      }
+    }
+  }
 });
 
 test('art stage names and junior politics aliases map to the same stored scopes', async t => {

@@ -389,10 +389,11 @@ const recognizedItems = [{ itemId:'choice-21', questionNumber: '21', stemText: '
     assert.equal(layout.overflow, false, 'art admissions viewport overflow at ' + width + 'px');
     assert.equal(width < 760 ? layout.stacked : layout.sideBySide, true);
   }
-  assert.ok(artRequests.every(path => ['/', '/favicon.svg', '/public/shared/assets/wechat-contact-qr.png',
+  const extraArtRequests = artRequests.filter(path => !['/admissions', '/favicon.svg', '/public/shared/assets/wechat-contact-qr.png',
     '/public/styles/art-referral.css', '/public/js/art-referral.js', '/public/styles/site-contact.css',
     '/public/js/site-contact.js', '/frontend/components/site-icons.js', '/api/public/referrals/session',
-    '/public/shared/trial-access.css', '/public/shared/trial-access.js', '/public/js/art-trial-library.js', '/api/v1/art-100d/trial'].includes(path)));
+    '/public/shared/trial-access.css', '/public/shared/trial-access.js', '/public/js/art-trial-library.js', '/api/v1/art-100d/trial'].includes(path));
+  assert.deepEqual(extraArtRequests, []);
   await artPage.getByRole('link', { name: '登录', exact: true }).click();
   assert.equal(new URL(artPage.url()).pathname, '/login');
   assert.equal(new URL(artPage.url()).searchParams.get('track'), 'art');

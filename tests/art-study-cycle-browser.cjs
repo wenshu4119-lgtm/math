@@ -82,7 +82,7 @@ async function main() {
           const url = new URL(path, location.href === 'about:blank' ? 'https://local.test' : location.href);
           const route = url.pathname;
           window.requests.push({ route, search: url.search, body, cache });
-          if (route === '/api/v1/art-study-cycle/status') return { cycle };
+          if (route === '/api/v1/art-study-cycle/status') return { cycle, hasTrialProgress: true };
           if (route.endsWith('/art-100d/enroll') || route.endsWith('/art-120d/calendar')) return calendar;
           if (route.endsWith('/quiz/active')) return { activeQuiz: null };
           if (route.endsWith('/art-100d/day')) return board(url.searchParams.get('stage') === 'recite' ?
@@ -380,6 +380,9 @@ async function main() {
       assert.equal(rows[0], rows[1]);
     }
     await page.waitForFunction(() => document.querySelector('[data-today-metric="review"]').textContent === '2');
+    const trialProgress = artCards.nth(2).getByRole('link', { name: '3 天体验记录' });
+    await trialProgress.waitFor();
+    assert.equal(await trialProgress.getAttribute('href'), '/art');
     await page.waitForFunction(() => !document.querySelector('[data-today-metric="practice"]').hasAttribute('data-pending'));
     assert.equal(await page.evaluate(() => requests.filter(request => request.route.endsWith('/quiz')).length), 0);
     assert.equal(imageRequests, 1);

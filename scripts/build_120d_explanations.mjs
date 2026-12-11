@@ -3,6 +3,7 @@ import { execFile } from 'node:child_process';
 import { appendFile, mkdir, open, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify, parseArgs } from 'node:util';
 import { resolveWranglerBin } from './lib/wrangler-bin.mjs';
 import { art120dCorpusCandidates, normalizeArt120dSubject, prepareArt120dKnowledge, selectArt120dLinks } from '../src/art-120d-knowledge.mjs';
@@ -18,6 +19,8 @@ const productionBuildUrl = 'https://mrxu.uk' + ART_120D_EXPLANATION_BUILD_PATH;
 const validQuestionId = value => typeof value === 'string' && /^[A-Za-z0-9_.:-]{1,150}$/u.test(value);
 const generationStatuses = new Set(['ready', 'pending', 'unavailable']);
 const circuitErrors = /auth|permission|quota|insufficient|budget|billing|rate_limit|provider_unavailable|service_unavailable|invalid_build_grant/iu;
+const retryableD1Error = /7429|overloaded|gateway timeout|service unavailable|ECONNRESET|ETIMEDOUT/iu;
+const retryableBuildError = new Set(['build_unavailable', 'build_transport_failed']);
 const query = promisify(execFile);
 const sourceQueries = {
   questions: 'SELECT question_id,subject_key,day_index,sequence,module,stem,options,answer,analysis,images,solution_images,grading_mode,source FROM art_120d_questions ORDER BY question_id',
@@ -34,21 +37,27 @@ const sourceCounts = `SELECT (SELECT count(*) FROM art_120d_questions) AS questi
   (SELECT count(*) FROM art_100d_items) AS artCards, (SELECT count(*) FROM knowledge_base) AS legacyCards,
   (SELECT count(*) FROM knowledge_textbook_lesson_guides) AS guides`;
 
-async function runD1Command(sql, action) {
+async function runD1Command(sql, action, retry = false) {
   const args = [resolveWranglerBin(project), 'd1', 'execute', database, '--remote', '--json', '--command', sql];
-  let stdout;
-  try {
-    ({ stdout } = await query(process.execPath,args,{ cwd: project, maxBuffer: 32 * 1024 * 1024 }));
-  } catch (error) {
-    throw new Error('Wrangler production ' + action + ' failed (' + error.code + '). Check Wrangler login and D1 access.');
+  const delays = retry ? [0, 4000, 12000] : [0];
+  for (const [attempt, delay] of delays.entries()) {
+    if (delay) await sleep(delay);
+    let stdout;
+    try {
+      ({ stdout } = await query(process.execPath,args,{ cwd: project, maxBuffer: 32 * 1024 * 1024 }));
+    } catch (error) {
+      const diagnostic = [error.code, error.stdout, error.stderr].join(' ');
+      if (attempt + 1 < delays.length && retryableD1Error.test(diagnostic)) continue;
+      throw new Error('Wrangler production ' + action + ' failed (' + error.code + '). Check Wrangler login and D1 access.');
+    }
+    const [response] = JSON.parse(stdout);
+    if (!response?.success || !Array.isArray(response.results)) throw new Error('Invalid D1 ' + action + ' receipt');
+    return response;
   }
-  const [response] = JSON.parse(stdout);
-  if (!response?.success || !Array.isArray(response.results)) throw new Error('Invalid D1 ' + action + ' receipt');
-  return response;
 }
 
 async function d1Select(sql) {
-  const response = await runD1Command(sql, 'read');
+  const response = await runD1Command(sql, 'read', true);
   if (response.meta?.changed_db) throw new Error('The corpus export must be read-only');
   return response.results;
 }
@@ -347,7 +356,7 @@ async function provisionBuildGrant() {
   const token = randomBytes(32).toString('base64url');
   const digest = createHash('sha256').update(token).digest('hex');
   const release = async () => {
-    await runD1Command('DELETE FROM art_120d_explanation_build_grant WHERE id=1 AND token_sha256=' + quote(digest), 'grant revocation');
+    await runD1Command('DELETE FROM art_120d_explanation_build_grant WHERE id=1 AND token_sha256=' + quote(digest), 'grant revocation', true);
   };
   try {
     const grant = await runD1Command(`INSERT INTO art_120d_explanation_build_grant (id,token_sha256,expires_at)
@@ -417,7 +426,14 @@ async function runGeneration(workDir, corpus, values) {
     async function work() {
       while (!stopped && cursor < requests.length) {
         const ids = requests[cursor++];
-        const {results,circuit} = await sendBuild(url,token,ids);
+        let response = await sendBuild(url,token,ids);
+        for (const delay of [5000, 12000]) {
+          if (stopped || !retryableBuildError.has(response.circuit)) break;
+          await sleep(delay);
+          if (stopped) break;
+          response = await sendBuild(url,token,ids);
+        }
+        const { results, circuit } = response;
         const now = new Date().toISOString();
         if (circuit && !stopped) stopped = circuit;
         recentFailures = results.some(result => result.status === 'ready') ? 0 : recentFailures + 1;

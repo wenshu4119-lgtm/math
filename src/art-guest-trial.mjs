@@ -1,6 +1,7 @@
 import * as defaultContent from './art-guest-trial-content.mjs';
 import { activeArtReferralCode, readArtReferralVisitor } from './art-referrals.mjs';
 import { cookieSession, sessionCookie } from './unified-account-api.mjs';
+import { rejectOtherArtQuiz } from './art-study-locks.mjs';
 import { registerAccount } from '../unified-account-store.mjs';
 
 const PREFIX = '/api/art/guest-trial/';
@@ -10,6 +11,7 @@ const DAY = 86_400_000;
 const ATTRIBUTION_DAYS = 90;
 const HOSTS = new Set(['art.mrxu.uk', 'mrxu.uk', 'localhost', '127.0.0.1']);
 const DAILY = { recitation: 6, foundation: 9 };
+const INITIAL_UNSTARTED_POINTS = 1861;
 const EXAMS = new Set(['recitation', 'foundation', 'review', 'weekly', 'mock']);
 const ACTIONS = new Set(['session', 'subjects', 'study', 'learned', 'start', 'submit', 'cancel']);
 const DEFAULT_SUBJECTS = ['hist', 'geo', 'politics'];
@@ -17,6 +19,8 @@ const REQUIRED_SUBJECTS = ['cn', 'math', 'en'];
 const ELECTIVES = ['geo', 'politics', 'chem', 'bio'];
 const PRIVATE = { 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer' };
 const encoder = new TextEncoder();
+// The exact expiry timestamp still belongs to the 72-hour trial.
+const hasExpired = (row, now) => now > row.expires_at;
 const trialIdValid = value => typeof value === 'string' && /^[a-f0-9]{32}$/.test(value);
 const validRecovery = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
 const hex = bytes => Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('');
@@ -162,7 +166,7 @@ function getProgress(row) {
 
 function currentDay(row, progress, now) {
   if (row.account_id) return Math.min(3, (progress.registeredDay || progress.lastDay) + Math.max(0, Math.floor((now - row.registered_at) / DAY)));
-  if (now > row.expires_at) return progress.lastDay;
+  if (hasExpired(row, now)) return progress.lastDay;
   return Math.max(1, Math.min(3, 1 + Math.floor((now - row.started_at) / DAY)));
 }
 
@@ -172,7 +176,7 @@ function dayKey(row, day) {
 
 function state(row, now, actor, progress = getProgress(row)) {
   const day = currentDay(row, progress, now);
-  const counts = { green: 0, yellow: 0, red: 0, gray: 1861 };
+  const counts = { green: 0, yellow: 0, red: 0, gray: INITIAL_UNSTARTED_POINTS };
   for (const value of Object.values(progress.lights)) {
     counts[value]++;
     counts.gray--;
@@ -181,7 +185,7 @@ function state(row, now, actor, progress = getProgress(row)) {
   return {
     trialId: row.trial_id, visitorId: row.visitor_id, channelCode: row.channel_code,
     selectedSubjects: JSON.parse(row.selected_subjects), startedAt: row.started_at, expiresAt: row.expires_at, serverNow: now,
-    status: row.account_id ? 'registered' : now > row.expires_at ? 'expired' : 'active', day, lights: counts,
+    status: row.account_id ? 'registered' : hasExpired(row, now) ? 'expired' : 'active', day, lights: counts,
     tasks: Object.fromEntries(Object.entries(DAILY).map(([kind, total]) => [kind,
       { passed: daily[kind]?.passed || 0, total, learned: !!daily[kind]?.learned }])),
     wrongCount: Object.keys(progress.wrong).length, wrongCardCount: Object.values(progress.wrong).filter(item => item.kind === 'recitation').length,
@@ -195,6 +199,13 @@ function requireNoAttempt(progress) {
   if (progress.active) fail(409, 'ASSESSMENT_IN_PROGRESS', '请先交卷或退出正在进行的闭卷检测。', {
     attemptId: progress.active.id, kind: progress.active.kind
   });
+}
+
+async function checkGuestStudyAccess(db, row, actor) {
+  const latest = await byTrial(db, row.trial_id);
+  if (!latest) fail(401, 'TRIAL_SESSION_REQUIRED', '请重新打开体验页。');
+  requireNoAttempt(getProgress(latest));
+  if (actor?.studentId) await rejectOtherArtQuiz(db, actor.studentId, 'guest');
 }
 
 function updateProgress(db, row, progress) {
@@ -257,7 +268,7 @@ async function loadPacket(content, db, row, day) {
   return content.loadArtGuestTrialPacket(db, { selectedSubjects: JSON.parse(row.selected_subjects), day });
 }
 
-async function serveMedia(request, env, db, row, day, progress, path, content) {
+async function serveMedia(request, env, db, row, day, progress, path, content, actor) {
   const match = /^media\/([A-Za-z0-9_.:-]{1,120})\/(prompt|solution)\/([1-9]\d?)$/.exec(path);
   if (!match) return new Response(null, { status: 404, headers: PRIVATE });
   const [, itemId, side, index] = match;
@@ -286,6 +297,14 @@ async function serveMedia(request, env, db, row, day, progress, path, content) {
   }
   const object = await env[media.bucket]?.get(media.key);
   if (!object) return new Response(null, { status: 404, headers: PRIVATE });
+  if (side === 'solution') {
+    try {
+      await checkGuestStudyAccess(db, row, actor);
+    } catch (error) {
+      await object.body?.cancel?.();
+      throw error;
+    }
+  }
   return new Response(request.method === 'HEAD' ? null : object.body, { headers: { ...PRIVATE,
     'Content-Type': 'image/webp', 'X-Content-Type-Options': 'nosniff' } });
 }
@@ -314,7 +333,10 @@ async function runAction(action, body, db, row, now, actor, content) {
   if (action === 'submit' || action === 'cancel') {
     if (!trialIdValid(body.attemptId)) fail(400, 'invalid_attempt', '请重新打开这次检测。');
     const attempt = await byAttempt(db, row, body.attemptId);
-    if (attempt?.status === 'submitted' && action === 'submit' && !progress.active) return payload({ result: JSON.parse(attempt.result_json) });
+    if (attempt?.status === 'submitted' && action === 'submit' && !progress.active) {
+      await checkGuestStudyAccess(db, row, actor);
+      return payload({ result: JSON.parse(attempt.result_json) });
+    }
     if (attempt?.status === 'canceled' && action === 'cancel' && !progress.active) return payload();
     if (attempt?.status !== 'open' || progress.active?.id !== body.attemptId) fail(404, 'invalid_attempt', '请重新打开这次检测。');
     const { items, day: attemptDay, dayKey: attemptDayKey } = JSON.parse(attempt.items_json);
@@ -339,11 +361,16 @@ async function runAction(action, body, db, row, now, actor, content) {
     }
     if (!dailyKind) {
       const wrong = Object.values(progress.wrong).filter(item => kind !== 'wrong-cards' || item.kind === 'recitation');
-      return payload({ items: content.guestStudyItems(await loadWrongItems(db, row, wrong)) });
+      const items = content.guestStudyItems(await loadWrongItems(db, row, wrong));
+      await checkGuestStudyAccess(db, row, actor);
+      return payload({ items });
     }
     const packet = await loadPacket(content, db, row, day);
-    if (action === 'study') return payload({ items: content.guestStudyItems(packet[kind]),
-      ...(kind === 'foundation' && { handout: packet.handout || [] }) });
+    if (action === 'study') {
+      await checkGuestStudyAccess(db, row, actor);
+      return payload({ items: content.guestStudyItems(packet[kind]),
+        ...(kind === 'foundation' && { handout: packet.handout || [] }) });
+    }
     const daily = progress.days[key] ||= {};
     if (!daily[kind]?.learned) {
       daily[kind] = { ...daily[kind], learned: true };
@@ -410,7 +437,7 @@ export async function handleArtGuestTrial(request, env, url, services) {
       cookieId !== row.trial_id && !row.account_id ? { 'Set-Cookie': await trialCookie(env, url, row.trial_id) } : {});
     if (action === 'register') {
       if (row.account_id) return reply({ state: state(row, now, actor) });
-      if (now <= row.expires_at) fail(409, 'TRIAL_STILL_ACTIVE', '体验仍可使用，到期后可注册。');
+      if (!hasExpired(row, now)) fail(409, 'TRIAL_STILL_ACTIVE', '体验仍可使用，到期后可注册。');
       const body = await readBody();
       const phone = typeof body.phone === 'string' ? body.phone.trim() : '';
       const studentName = typeof body.studentName === 'string' ? body.studentName.trim() : '';
@@ -424,12 +451,13 @@ export async function handleArtGuestTrial(request, env, url, services) {
       const registered = await byTrial(db, row.trial_id);
       return reply({ state: state(registered, now, result.identity) }, 201, { 'Set-Cookie': sessionCookie(url, result.token) });
     }
-    if (!row.account_id && now > row.expires_at) fail(403, 'TRIAL_3D_EXPIRED', '3 天免登录体验已结束，请用手机号注册继续使用',
+    if (!row.account_id && hasExpired(row, now)) fail(403, 'TRIAL_3D_EXPIRED', '3 天免登录体验已结束，请用手机号注册继续使用',
       { state: state(row, now, actor) });
     if (media) {
       const progress = getProgress(row);
-      return await serveMedia(request, env, db, row, currentDay(row, progress, now), progress, action, content);
+      return await serveMedia(request, env, db, row, currentDay(row, progress, now), progress, action, content, actor);
     }
+    if (actor?.studentId && ['start', 'submit'].includes(action)) await rejectOtherArtQuiz(db, actor.studentId, 'guest');
     return reply(await runAction(action, await readBody(), db, row, now, actor, content));
   } catch (error) {
     if (error.status) return reply({ code: error.code || 'invalid_request', message: error.message, ...error.extra }, error.status);

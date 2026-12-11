@@ -152,8 +152,12 @@
       }
       return;
     }
-    const remainder = ms > 48 * 3600000 ? '剩余 3 天' : `剩余 ${Math.ceil(ms / 3600000)} 小时`;
-    countdown.textContent = `免登录体验 · ${remainder}`;
+    const minutes = Math.ceil(ms / 60000);
+    const days = Math.floor(minutes / 1440);
+    const hours = Math.floor(minutes / 60) % 24;
+    const remainder = days ? `${days} 天${hours ? ` ${hours} 小时` : ''}` :
+      hours ? `${hours} 小时 ${minutes % 60} 分钟` : `${minutes} 分钟`;
+    countdown.textContent = `${days ? '免登录体验 · ' : ''}剩余 ${remainder}`;
   }
 
   function errorText(error) {
@@ -710,10 +714,18 @@
       const copy = node('textarea', 'clipboard-fallback');
       copy.value = phoneNumber;
       copy.readOnly = true;
+      const previousFocus = document.activeElement;
       (dialog.open ? dialog : document.body).append(copy);
-      copy.select();
       let copied = false;
-      try { copied = document.execCommand('copy'); } finally { copy.remove(); }
+      try {
+        copy.select();
+        copied = document.execCommand('copy');
+      } catch {
+        // Keep the number available for manual copying and dialing.
+      } finally {
+        copy.remove();
+        previousFocus?.focus({ preventScroll: true });
+      }
       if (!copied) {
         showToast('可长按复制号码 18986280310，或点击电话图标拨打。');
         return;

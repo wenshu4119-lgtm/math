@@ -150,9 +150,10 @@
 .student-today-card[data-art-task][data-tone="green"] { --tone: #3e604f; --tone-bg: #dce9df; }
 .student-today-card[data-art-task][data-tone="yellow"] { --tone: #774811; --tone-bg: #f9e7c9; }
 .student-today-action svg { color: var(--tone); }
-.student-today-card-tools { display: flex; gap: 8px; padding: 0 22px 18px; }
+.student-today-card-tools { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 22px 18px; }
 .student-today-card-tools[hidden] { display: none; }
 .student-today-tool { padding-inline: 10px; }
+a.student-today-tool { text-decoration: none; }
 .student-today-tool:hover, .student-today-signout:hover { background: var(--site-gray-bg, #f2f2f7); }
 
 .student-today-dialog {

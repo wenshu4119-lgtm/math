@@ -5,6 +5,9 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { handleArtGuestTrial } from '../src/art-guest-trial.mjs';
 import { handleArtReferral } from '../src/art-referrals.mjs';
+import { abandonQuiz, openQuiz } from '../src/art-quiz-session.mjs';
+import { rejectOtherArtQuiz } from '../src/art-study-locks.mjs';
+import { handleArtStudyCycle } from '../src/art-study-cycle.mjs';
 import { resolveAccountSession } from '../unified-account-store.mjs';
 
 const trial = '/api/art/guest-trial/';
@@ -26,7 +29,7 @@ function fixture(t) {
   for (const file of [
     '20261204_four_role_accounts', '20261216_unified_accounts', '20261211_art_referrals', '20261211_free_signup_origin',
     '20261210_art_100d_universal', '20261210_art_120d_foundation', '20261211_art_120d_explanations',
-    '20261211_art_guest_trial'
+    '20261210_art_closed_quiz', '20261211_art_guest_trial', '20261211_art_guest_trial_exact_expiry'
   ]) sqlite.exec(read(`migrations/${file}.sql`));
   sqlite.exec(`INSERT INTO referral_channels(id,channel_code,teacher_name,org_name)
     VALUES ('teacher-a','T_FIRST','验收老师甲','验收画室甲'),('teacher-b','T_NEXT','验收老师乙','验收画室乙')`);
@@ -110,7 +113,13 @@ function fixture(t) {
     assert.equal(response.status, 200);
     return (await response.json()).channel.stats;
   }
-  return { sqlite, DB, request, get, referralStats, now: time => { currentTime = time; } };
+  async function formalCycle(identity) {
+    const url = new URL('/api/v1/art-study-cycle/status', main);
+    return handleArtStudyCycle(new Request(url), env, url, {
+      ...services, resolveAccessIdentity: async () => identity
+    }, '2026-12-11');
+  }
+  return { sqlite, DB, request, get, referralStats, formalCycle, now: time => { currentTime = time; } };
 }
 
 function assertClosed(items) {
@@ -285,7 +294,7 @@ test('keeps each of the three card assessments closed, grades server-side, and q
 });
 
 test('enforces the millisecond expiry boundary and registers a unique mainland phone with the entire trial', async t => {
-  const { request, sqlite, DB, now, referralStats } = fixture(t);
+  const { request, get, sqlite, DB, now, referralStats, formalCycle } = fixture(t);
   const session = await request('session', { ref: 'T_FIRST' });
   const started = assertState(session, 'active');
   const call = callWith(request, session.cookie);
@@ -314,6 +323,9 @@ test('enforces the millisecond expiry boundary and registers a unique mainland p
     assert.equal(blocked.status, 403, action);
     assert.equal(blocked.data.code, 'TRIAL_3D_EXPIRED', action);
   }
+  const blockedMedia = await get(`${trial}media/local_figure_choice/prompt/1`, session.cookie);
+  assert.equal(blockedMedia.status, 403);
+  assert.equal((await blockedMedia.json()).code, 'TRIAL_3D_EXPIRED');
   for (const invalid of [
     { phone: '' }, { phone: '12345678901' }, { phone: '1390000012' }, { phone: '139000001281' },
     { studentName: '' }, { password: '12345' }, { selectedSubjects: ['hist', 'geo', 'geo'] }
@@ -339,9 +351,26 @@ test('enforces the millisecond expiry boundary and registers a unique mainland p
   const signedIn = registered.rawCookies.find(cookie => cookie.startsWith('mrxu_session='));
   assert.ok(signedIn);
   const sessionToken = signedIn.split(';')[0].split('=')[1];
-  assert.equal((await resolveAccountSession(DB, sessionToken))?.accountId, user.id);
+  const identity = await resolveAccountSession(DB, sessionToken);
+  assert.equal(identity?.accountId, user.id);
   const accountOnly = assertState(await request('session', {}, { cookie: signedIn.split(';')[0], host: art }), 'registered');
   assert.equal(accountOnly.trialId, started.trialId);
+  const formal = await formalCycle(identity);
+  assert.equal(formal.status, 200);
+  assert.equal((await formal.json()).hasTrialProgress, true);
+  assert.equal((await (await formalCycle({ ...identity, accountId: 'another-account' })).json()).hasTrialProgress, false);
+
+  const signedCall = callWith(request, signedIn.split(';')[0]);
+  const guestQuiz = await signedCall('start', { kind: 'review' });
+  assertClosed(guestQuiz.data.items);
+  await assert.rejects(rejectOtherArtQuiz(DB, user.student_id), { code: 'quiz_in_progress' });
+  await signedCall('cancel', { attemptId: guestQuiz.data.attemptId });
+  const formalQuiz = await openQuiz(DB, { course: '100d', studentId: user.student_id,
+    dayIndex: 1, subjectKey: 'cn', mode: 'initial', itemIds: ['local_cn_1'], progressVersion: 0 });
+  assert.equal((await signedCall('study', { kind: 'review' })).data.code, 'quiz_in_progress');
+  assert.equal((await signedCall('start', { kind: 'review' })).data.code, 'quiz_in_progress');
+  await abandonQuiz(DB, '100d', user.student_id, formalQuiz.attemptId);
+  assertState(await signedCall('study', { kind: 'review' }), 'registered');
 
   const funnel = await referralStats('T_FIRST');
   assert.equal(funnel.trial_3d_visit, 1);

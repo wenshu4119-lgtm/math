@@ -2,7 +2,7 @@ const SUPERSCRIPT = '⁺⁻⁰¹²³⁴⁵⁶⁷⁸⁹';
 const SUBSCRIPT = '₀₁₂₃₄₅₆₇₈₉';
 const RELATION = /([=<>≤≥≠≈∈∉→])/u;
 const DELIMITER = /[\n,，、。;；!?！？:：]/u;
-const CONCLUSION = /(?:因此|所以|综上(?:所述)?|最终(?:结果|答案)?|故(?:得|有)?(?=[\s$A-Za-z\d])|最后(?:求得|可得)?)/gu;
+const CONCLUSION = /(?:因此|所以|综上(?:所述)?|最终(?:结果|答案)?|结论\s*[:：]|故(?:得|有)?(?=[\s$A-Za-z\d])|最后(?:求得|可得)?)/gu;
 const BRIDGES = /(?:参考答案|标准答案|答案|求得|解得|算得|得到|可得|代入(?:计算)?|由题意|则有|可知|答|解)[:：]?/gu;
 const CONTRADICTION = /不正确|不等于|不成立|不是|错误|不对|无解|不存在|\b(?:not|incorrect|wrong)\b/iu;
 const DIRECTION = /向[东南西北内外上下左右]|(?:顺|逆)时针|(?:正|反)向/gu;
@@ -67,13 +67,14 @@ function scienceSource(value, subject) {
 export function normalizeScienceAnswer(value, { subject } = {}) {
   let normalized = scienceSource(value, subject).replace(/^\s*(?:(?:参考|标准)?答案|答)\s*[:：]\s*/u, '')
     .replace(/\$/gu, '')
-    .replace(/(?:[.!](?=$|\s)|[“”"‘《》])/gu, '')
+    .replace(/(?:[.!](?=$|\s)|[“”"‘《》〈〉「」『』【】])/gu, '')
     .replace(/(?<=\p{Script=Han})[-*\s]+(?=\p{Script=Han})/gu, '')
     .replace(/(?<=[\p{Script=Han}])[,.!?;:、。；：！？]+|[,.!?;:、。；：！？]+(?=[\p{Script=Han}])|[,.!?;:、。；：！？]+$/gu, '')
     // A space inside a number or between adjacent variables is significant.
     .replace(/(?<=\d)\s+(?=\.?\d)|(?<=[A-Za-z])\s+(?=[A-Za-z])/gu, '\u001f')
     .replace(/(?<=[\d)\]}%°])\s+(?=[\p{Script=Greek}A-Za-z][\p{Script=Greek}A-Za-z0-9_′]*\s*[=<>≤≥≠≈])/gu, '\u001f')
     .replace(/\s/gu, '');
+  normalized = unwrapExpression(normalized);
   if (math(subject)) normalized = normalized.toLowerCase();
   return normalized;
 }
@@ -97,13 +98,47 @@ function formulaChunks(source) {
   return chunks;
 }
 
-function expressions(value, subject) {
+function unwrapExpression(value) {
+  const containsRelation = RELATION.test(value);
+  const atom = /^\(+([^()]+)\)+$/u.exec(value)?.[1] ?? '';
+  if (!containsRelation && !LABEL.test(atom) && !/^\(+[+\-√]?(?:\d|\.\d)[^,，]*\)$/u.test(value)) return value;
+  let text = value;
+  const wrapped = containsRelation ? /^(?:\(.*\)|\[.*\]|\{.*\})$/u : /^\(.*\)$/u;
+  while (wrapped.test(text)) {
+    let depth = 0;
+    const endsEarly = [...text].some((char, index) => {
+      if ('([{'.includes(char)) depth++;
+      else if (')]}'.includes(char)) depth--;
+      return depth === 0 && index < text.length - 1;
+    });
+    if (endsEarly) break;
+    text = text.slice(1, -1);
+  }
+  return text;
+}
+
+function splitKnownAssignments(text, knownAssignments) {
+  if (!knownAssignments.length || text.includes(' ')) return [text];
+  const matches = [];
+  let remaining = text;
+  // A missing delimiter can be recovered only through a complete match of
+  // named assignments already present in the reference or its worked steps.
+  while (remaining) {
+    const match = knownAssignments.find(assignment => remaining.startsWith(assignment));
+    if (!match) return [text];
+    matches.push(match);
+    remaining = remaining.slice(match.length);
+  }
+  return matches.length > 1 ? matches : [text];
+}
+
+function expressions(value, subject, knownAssignments = []) {
   let source = scienceSource(value, subject).replace(/\(\d+(?:\.\d+)?分\)/gu, '')
     .replace(/(^|\n)\s*(?:\(\d+\)|第\d+[步题])\s*/gu, '$1')
     .replace(CONCLUSION, '\u001e')
     .replace(BRIDGES, ' ')
     .replace(/\$/gu, ' ')
-    .replace(/[“”"‘《》]/gu, '')
+    .replace(/[“”"‘《》〈〉「」『』【】]/gu, '')
     .replace(/(?<=\d)(?:平方|立方)?(?:千米|厘米|毫米|米|小时|分钟|秒|牛顿|千克|克|焦耳|瓦特|伏特|安培|帕斯卡|摩尔|毫升|升)/gu,
       unit => UNIT_SYMBOLS.get(unit) ?? (UNIT_SYMBOLS.get(unit.slice(2)) ?? unit) + (unit.startsWith('平方') ? '^2' : '^3'));
   if (math(subject)) source = source.toLowerCase();
@@ -124,9 +159,9 @@ function expressions(value, subject) {
       // Whitespace may substitute for punctuation between assignments, but keep the
       // spaces within a single expression (such as x = 2 m/s).
       const subparts = part.split(/(?<=[\d\p{L})\]}%°])\s+(?=(?:[\p{Script=Greek}A-Za-z][\p{Script=Greek}A-Za-z0-9_′]*\s*[=<>≤≥≠≈]|\d|\.\d))/gu);
-      for (const entry of subparts) {
-        const text = entry.trim().replace(/\s*([=<>≤≥≠≈∈∉→^*/+()-])\s*/gu, '$1')
-          .replace(/(?<=\d)\s+(?=[\p{L}°])/gu, '');
+      const normalized = subparts.map(entry => unwrapExpression(entry.trim().replace(/\s*([=<>≤≥≠≈∈∉→^*/+()-])\s*/gu, '$1')
+        .replace(/(?<=\d)\s+(?=[\p{L}°])/gu, '')));
+      for (const text of normalized.flatMap(entry => splitKnownAssignments(entry, knownAssignments))) {
         if (!SCIENCE_ATOM.test(text)) {
           continue;
         }
@@ -285,12 +320,16 @@ function trueArithmetic(point) {
     && new Set(values.filter(value => value.unit).map(value => comparableUnit(value.unit))).size <= 1;
 }
 
-export function gradeScienceAnswer(answer, expected, { subject, stepByStep, allowUnitless = false } = {}) {
+export function gradeScienceAnswer(answer, expected, { subject, stepByStep, allowUnitless = false, requireSteps = false } = {}) {
   const reference = expressions(expected, subject);
   if (!reference.expressions.length) return null;
   const referencePoints = points(reference.expressions);
   const stepExplanations = (Array.isArray(stepByStep) ? stepByStep.slice(0, 24) : []).map(step =>
     expressions(typeof step === 'string' ? step : step?.action ?? step?.expression ?? step?.result, subject));
+  const knownExpressions = [...reference.expressions, ...stepExplanations.flatMap(step => step.expressions)];
+  const knownAssignments = [...new Set(knownExpressions.filter(expression =>
+    !expression.invalid && expression.parts.length > 2 && LABEL.test(expression.parts[0])).map(expression => expression.text))]
+    .sort((left, right) => right.length - left.length);
   const stepPoints = stepExplanations.flatMap(step => points(step.expressions));
   const allRequired = referencePoints.filter(point => !point.label || point.terminal);
   const afterConclusion = allRequired.filter(point => point.final);
@@ -298,7 +337,7 @@ export function gradeScienceAnswer(answer, expected, { subject, stepByStep, allo
   const required = finalPoints.filter(point => !point.label || !finalPoints.some(other =>
     other.label === point.label && other !== point && evaluate(measurement(point.value).value) === null
       && evaluate(measurement(other.value).value) !== null));
-  const submission = expressions(answer, subject);
+  const submission = expressions(answer, subject, knownAssignments);
   const submitted = points(submission.expressions);
   const allowBare = required.length === 1;
   const options = { numeric: !chemistry(subject), allowUnitless: allowUnitless && allowBare && math(subject) };
@@ -321,6 +360,12 @@ export function gradeScienceAnswer(answer, expected, { subject, stepByStep, allo
   const missingProse = simpleCount ? [] : requiredProse.filter(part => !actualProse.includes(flattenProse([part]))).map(part => part.text);
   missingPoints.push(...missingProse);
   const known = [...referencePoints, ...stepPoints];
+  const intermediate = requireSteps ? known.filter(point =>
+    (point.label || point.relation || point.arithmetic) && !required.some(target => samePoint(point, target, finalOptions))) : [];
+  if (intermediate.length && !submitted.some(point => intermediate.some(step => samePoint(point, step, options))
+    || (trueArithmetic(point) && new Set(point.arithmetic).size > 1))) {
+    missingPoints.push('关键步骤 ' + intermediate[0].text);
+  }
   const conflict = submitted.find(point => {
     if (point.arithmetic && !trueArithmetic(point)) return true;
     if (known.some(target => samePoint(point, target, { ...options, allowBare: !point.label }))) return false;
@@ -338,7 +383,7 @@ export function gradeScienceAnswer(answer, expected, { subject, stepByStep, allo
   const wrongDirection = directions.length > 0 && [...String(answer).matchAll(DIRECTION)].some(match => !directions.includes(match[0]));
   const negative = (CONTRADICTION.test(answer) && !CONTRADICTION.test(expected)) || wrongDirection;
   if (negative && !missingPoints.length) missingPoints.push(...required.map(point => point.text));
-  if (missingPoints.length && stepPoints.length && !missingProse.length) {
+  if (!intermediate.length && missingPoints.length && stepPoints.length && !missingProse.length) {
     const missingStep = stepPoints.find(step => !submitted.some(point => samePoint(point, step, options)));
     if (missingStep) missingPoints.push(missingStep.text);
   }

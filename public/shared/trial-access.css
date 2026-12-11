@@ -19,11 +19,11 @@
 .trial-upgrade-notice > svg,
 .trial-upgrade-actions svg { flex: none; }
 
-.trial-upgrade-dialog,
-.account-dialog.membership-catalog-dialog[data-membership-trial] {
+.trial-upgrade-dialog {
   box-sizing: border-box;
-  width: min(55rem, calc(100% - 1.5rem));
+  width: min(34rem, calc(100% - 1.5rem));
   max-height: calc(100dvh - 1.5rem);
+  margin: auto;
   padding: clamp(1rem, 4vw, 2rem);
   border: 1px solid #e6e4dc;
   border-radius: clamp(18px, 4vw, 26px);
@@ -33,10 +33,7 @@
   box-shadow: 0 24px 70px #2028202b;
 }
 
-.trial-upgrade-dialog { max-width: 34rem; margin: auto; }
-
-.trial-upgrade-dialog::backdrop,
-.account-dialog.membership-catalog-dialog[data-membership-trial]::backdrop {
+.trial-upgrade-dialog::backdrop {
   background: #252b265e;
   backdrop-filter: blur(5px);
 }
@@ -100,18 +97,11 @@
   cursor: pointer;
 }
 
-.trial-upgrade-actions [data-trial-login] { background: #3d5745; color: #fff; border-color: #3d5745; }
+.trial-upgrade-actions > button:first-child { background: #3d5745; color: #fff; border-color: #3d5745; }
 .trial-upgrade-actions .trial-contact { border-radius: 2rem; }
 .trial-copy-status { margin: .3rem 0; color: #354d3b; font-size: .84rem; }
 .trial-copy-status:empty { display: none; }
 .trial-copy-status textarea { max-width: 100%; }
-
-[data-membership-trial] .membership-redemption,
-[data-membership-trial] .membership-plan { border-color: #e6e4dc; background: #fff; }
-[data-membership-trial] .membership-plan-featured { box-shadow: inset 0 3px #819484; }
-[data-membership-trial] .membership-redemption { margin-top: .8rem; }
-[data-membership-trial] .membership-badge { background: #eef2eb; color: #354d3b; }
-[data-membership-trial] .membership-filters button[aria-pressed='true'] { background: #3d5745; border-color: #3d5745; }
 
 @media (max-width: 600px) {
   .trial-upgrade-actions > button { flex: 1 1 0; }

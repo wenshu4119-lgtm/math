@@ -48,8 +48,8 @@ test('主域和三个招生域名根路径通过同一个 Worker 返回各自页
     assert.match(response.headers.get('Content-Type'), /text\/html/, url);
     const text = await response.text();
     assert.match(text, /<title>艺考生文化课消灯过关<\/title>/, url);
-    assert.match(text, /武汉百步亭<\/h2>[\s\S]*?href="tel:18986280310" data-contact-phone>[\s\S]*?许老师，18986280310（微信同号）/, url);
-    assert.match(text, /<script src="\/public\/js\/site-contact\.js\?v=sha256-[0-9a-f]+" defer>/, url);
+    assert.match(text, /<footer[^>]*id="page-contact"[\s\S]*?data-copy-phone>[\s\S]*?许老师 · 18986280310（微信同号）[\s\S]*?href="tel:18986280310"/, url);
+    assert.match(text, /<script src="\/public\/js\/art-guest-trial\.js\?v=sha256-[0-9a-f]+" defer>/, url);
     assert.equal(requests.at(-1), '/public/art-guest-trial');
     const head = await worker.fetch(new Request(url, { method: 'HEAD' }), env);
     assert.equal(head.status, 200, url);

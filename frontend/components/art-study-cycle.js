@@ -50,8 +50,9 @@
     updateTools('practice', view.practiceCalendar?.current?.week && !view.practiceCalendar.current.finished ? toolButton('weekly', '周考', 'trophy') : '');
     const phase = view.cycle?.phase;
     const secondRound = phase === 'round2' || phase === 'complete';
+    const trialProgress = view.hasTrialProgress ? '<a class="student-today-tool" href="/art">3 天体验记录</a>' : '';
     updateTools('review', (view.recitationCalendar ? toolButton('recitation-review', '错卡', 'book-open') : '') +
-      (phase ? toolButton('exam', secondRound ? '模考' : '摸底', 'shield-check') : ''));
+      (phase ? toolButton('exam', secondRound ? '模考' : '摸底', 'shield-check') : '') + trialProgress);
   }
 
   function warmCourse(view, key, calendar) {
@@ -183,6 +184,7 @@
     void mock.api().requestJson('/api/v1/art-study-cycle/status', { upgradeOnLocked: false }).then(data => {
       if (todayViews.get(host) !== view) return;
       view.cycle = data.cycle;
+      view.hasTrialProgress = data.hasTrialProgress === true;
       drawToday(view);
     }).catch(() => {});
     return view.public;
