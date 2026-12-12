@@ -437,4 +437,19 @@ test('全黄仍可结课，自动与手动共用一条次日复练，更正保�
   assert.equal(before.evidence.events.find(e=>e.sampleSize===2).denominator,200);
   const correction=scores(90,'teacher-revise-green');
   assert.equal((await post('acceptance',correction)).status,409);
-  const fixed={...correction
+  const fixed={...correction,confirmCorrection:true,correctionReason:'核对两道题的步骤分'};
+  assert.equal((await post('acceptance',fixed)).status,200);
+  assert.equal((await post('acceptance',fixed)).status,200);
+  assert.equal(entries().length,0);
+  assert.equal((await preview()).nodes[0].nextLight,'green');
+  const green=await report();
+  assert.equal(green.weeklyGains.greenCount,1);
+  assert.notEqual(green.tokens.weekly,before.tokens.weekly);
+  assert.equal(sqlite.prepare('SELECT count(*) n FROM lesson_grade_corrections').get().n,1);
+  assert.equal(sqlite.prepare("SELECT count(*) n FROM user_question_logs WHERE is_correct=1").get().n,2);
+  const red=await post('acceptance',{...scores(0,'teacher-revise-red'),confirmCorrection:true,correctionReason:'收回误录分数'});
+  assert.equal(red.status,200);
+  assert.equal((await preview()).nodes[0].nextLight,'red');
+  assert.equal((await report()).weeklyGains.greenCount,0);
+  assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM lesson_grade_corrections').get().n,2);
+});

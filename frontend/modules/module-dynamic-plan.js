@@ -1235,12 +1235,13 @@
     return `<li class="dyn-delivery-lesson" data-dynamic-lesson="${esc(lesson.lessonId)}">
       <div><time>${esc(lesson.date || '待排日期')}</time><h4>${esc(title)}</h4>
         ${topics.length ? `<p>${esc(topics.join('、'))}</p>` : ''}
-        ${lesson.teacherName ? `<small>授课老师 ${esc(lesson.teacherName)}</small>` : ''}
+        <small>${esc(lesson.lessonId)}　${esc(lesson.fulfilment || (finished?'完成':'待约'))}</small>
+        ${lesson.teacherName ? `<small>授课老师 ${esc(lesson.teacherName)} · ${esc(lesson.startTime)}–${esc(lesson.endTime)}</small>` : ''}
         ${finished ? '<span class="dyn-status-pill">已完成</span>' : ''}</div>
       <div class="dyn-actions">
         <button type="button" class="v2-btn v2-btn-sm" data-dynamic-lesson-preview="${index}">预览讲义</button>
         <button type="button" class="v2-btn v2-btn-sm" data-dynamic-lesson-docx="${index}">下载 Word 讲义</button>
-        ${!finished && canWrite(view.state) ? `<button type="button" class="v2-btn v2-btn-sm v2-btn-primary" data-dynamic-lesson-complete="${index}"${view.completingLesson ? ' disabled' : ''}>确认已听课</button>` : ''}
+        ${!finished && canWrite(view.state) ? `<button type="button" class="v2-btn v2-btn-sm v2-btn-primary" data-dynamic-lesson-complete="${index}"${view.completingLesson || !lesson.bookingVersion || !(Date.parse(lesson.date+'T'+lesson.endTime+':00+08:00')<=Date.now()) ? ' disabled' : ''}>确认已听课</button>` : ''}
       </div></li>`;
   }
 
@@ -1598,11 +1599,13 @@
     if (view.completingLesson || !canWrite(view.state)) return;
     const original = view.plan;
     const lane = writePlanFor(view, lesson.subjectKey);
+    if (!lesson.bookingVersion || !await window.MrxuDialogs.ask({title:'确认已听完本课？',accept:'记录本节课',
+      detail:lesson.teacherName+' · '+lesson.date+' '+lesson.startTime+'–'+lesson.endTime+'。完成记录将增加 1 节，共 120 分钟。'})) return;
     view.completingLesson = true;
     view.deliveryMessage = '正在记录听课…';
     drawDashboard(view);
     try {
-      const result = await post('lesson-complete', lessonPayload(view, lesson));
+      const result = await post('lesson-complete', {...lessonPayload(view,lesson),confirmUsage:true,bookingVersion:lesson.bookingVersion});
       await acceptProgressResult(view, result, lane === original);
       view.deliveryMessage = '已记录本节课的听课进度。';
     } catch (error) { view.deliveryMessage = error.message || '听课记录暂未保存。'; }

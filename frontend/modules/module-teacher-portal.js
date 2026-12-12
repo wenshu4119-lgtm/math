@@ -103,7 +103,7 @@
     if (!lessons.length) return '<p>当前没有已保存的课次。</p>';
     return '<ul class="teacher-list">' + lessons.map(lesson => '<li><div><strong>' + esc(lesson.date) + (lesson.startTime ? ' ' + esc(lesson.startTime) + '–' + esc(lesson.endTime) : '') + ' · '
       + esc(subjects[lesson.subjectKey] || lesson.subjectKey) + ' · 第 ' + esc(lesson.lessonNumber) + ' 节</strong><span>'
-      + esc(lesson.studentAlias || '') + (lesson.topics?.length ? '｜' + esc(lesson.topics.slice(0,3).join('、')) : '') + '</span></div>'
+      + esc(lesson.studentAlias || '') + ' · ' + esc(lesson.lessonId) + (lesson.topics?.length ? '｜' + esc(lesson.topics.slice(0,3).join('、')) : '') + '</span></div>'
       + '<div class="teacher-actions"><span class="teacher-status ' + (lesson.status === 'done' ? 'green">已授课' : 'gray">待授课') + '</span>'
       + tool('打开课次','lesson','data-student="' + esc(lesson.studentId) + '" data-lesson="' + esc(lesson.lessonId) + '"') + '</div></li>').join('') + '</ul>';
   }
@@ -164,7 +164,8 @@
       <label>课后学情简评 <input class="v2-input" name="comment" minlength="1" maxlength="240" placeholder="写一句家长能看懂的课后小结" required></label>
       <div class="teacher-actions">${quickComments.map((comment, index) =>
         `<button class="v2-btn v2-btn-sm" type="button" data-quick-comment="${index}">${esc(comment)}</button>`).join('')}</div>
-      <button type="submit" class="v2-btn v2-btn-primary" data-staff-icon="check">确认结课并同步家长</button>
+      <p class="booking-note">${esc(panel.usage?.message || '请先打开本课，核对预约信息。')}</p>
+      <button type="submit" class="v2-btn v2-btn-primary" data-staff-icon="check" ${panel.usage?.eligible || panel.usage?.done ? '' : 'disabled'}>确认结课并同步家长</button>
       <p role="status"></p></form>`;
   }
 
@@ -195,13 +196,16 @@
       event.preventDefault();
       const button = form.querySelector('button[type=submit]');
       if (view.savingGrade || button.disabled || !form.reportValidity()) return;
+      if (panel.usage?.eligible && !await window.MrxuDialogs.ask({title:'确认结课并同步家长？',accept:'结课并发送反馈',
+        detail:panel.studentId+' · '+panel.usage.message+' '+form.elements.comment.value})) return;
+      if (!form.isConnected || !isCurrent(view)) return;
       const sequence = view.sequence;
       const controls = [...form.querySelectorAll('button,input')];
       view.savingGrade = true;
       controls.forEach(control => { control.disabled = true; });
       try {
         const response = await request('lesson/close-lights', { studentId: panel.studentId, lessonId: panel.lessonId,
-          sourceToken: panel.sourceToken, comment: form.elements.comment.value,
+          sourceToken: panel.sourceToken,confirmUsage:true,bookingVersion:panel.usage?.version,comment: form.elements.comment.value,
           outcomes: nodes.map(item => ({ nodeId: item.dataset.closeNode, nextLight: item.dataset.light })) });
         if (!isCurrent(view) || sequence !== view.sequence) return;
         rememberGradeDrafts(view);
@@ -312,8 +316,8 @@
     return '<div class="teacher-actions">' + tool('返回排课表','close')
       + tool('下载教师版 .docx','word')
       + (panel.artKickoff ? tool('导出艺考首课讲义','art-kickoff') : '')
-      + (lesson.status === 'done' ? '<span class="teacher-status green">已确认授课</span>' : panel.closeLights ? '' : tool('确认已授课','complete')) + '</div>'
-      + '<p>' + esc(handout.date) + (lesson.startTime ? ' ' + esc(lesson.startTime) + '–' + esc(lesson.endTime) + ' · 讲义署名 ' + esc(lesson.signature || lesson.teacherName) : '') + ' · 120 分钟 · ' + esc(handout.displayName) + '</p>' + deliveryMarkup(panel,view) + closureMarkup(panel.closeLights)
+      + (lesson.status === 'done' ? '<span class="teacher-status green">已确认授课</span>' : panel.closeLights && !panel.closeLights.saved ? '' : tool('确认已授课','complete',panel.usage?.eligible?'':'disabled')) + '</div>'
+      + '<p>' + esc(handout.date) + (lesson.startTime ? ' ' + esc(lesson.startTime) + '–' + esc(lesson.endTime) + ' · 讲义署名 ' + esc(lesson.signature || lesson.teacherName) : '') + ' · 120 分钟 · ' + esc(handout.displayName) + ' · 课次 ' + esc(view.lessonId) + '</p>' + deliveryMarkup(panel,view) + closureMarkup(panel.closeLights)
       + (handout.warmupQuestions?.length ? '<details><summary>课前 15 分钟 · 初中关联知识补充</summary><ol>' + handout.warmupQuestions.map(question =>
         '<li><p>' + esc(question.stem) + '</p><details><summary>答案与讲评</summary><p>' + esc(question.answer) + '</p><p>' + esc(question.analysis) + '</p></details></li>').join('') + '</ol></details>' : '')
       + '<div class="teacher-stack">' + handout.units.map(unit => {
@@ -642,7 +646,8 @@
     view.savingGrade = true;
     button.disabled = true;
     try {
-      const data = await request('lesson/complete',{ studentId:view.selected,lessonId:view.lessonId });
+      if (!panel.usage?.eligible || !await window.MrxuDialogs.ask({title:'确认本节课已完成？',detail:panel.usage.message,accept:'确认课时'})) return;
+      const data = await request('lesson/complete',{ studentId:view.selected,lessonId:view.lessonId,confirmUsage:true,bookingVersion:panel.usage.version });
       if (view.panel !== panel || !isCurrent(view)) return;
       syncCompletedLesson(view, data);
       await refreshClosure(view, panel);
