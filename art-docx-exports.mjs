@@ -1717,7 +1717,7 @@ export function buildScoreLessonHandoutDocx({ handout = {} } = {}) {
     if (unit.motherMissing) missing('本节未绑定可用的已审核母题，按上方教材定位和概念材料讲解。');
     if (unit.nineDimensionMissing) missing('部分母题未存完整九维，以下展示题库已存的原始解析。');
     unit.motherQuestions.forEach((question, index) => appendQuestionBlock(doc, question, index + 1, {
-      showAnswer: !handout.questionsOnly, showDeepStudy: !handout.questionsOnly, showHandwritingSpace: !!handout.questionsOnly, showVariantSolution: teacher
+      showAnswer: true, showDeepStudy: true, showHandwritingSpace: false, showVariantSolution: teacher
     }));
     unit.inClassVariants.forEach((question, index) => appendQuestionBlock(doc, question, unit.motherQuestions.length + index + 1, { isConsolidation: true }));
   }

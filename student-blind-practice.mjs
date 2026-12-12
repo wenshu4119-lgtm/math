@@ -1,4 +1,3 @@
-import { guardLessonAnswers } from './src/lesson-answer-guard.mjs';
 import { blindScore, gradedBlindScores } from './src/blind-scores.mjs';
 import { QBANK_USABLE_SQL } from './qbank-library.mjs';
 import { gradeQbankAnswer, isArtFoundationQuestion, isQbankObjective } from './qbank-practice.mjs';
@@ -89,7 +88,6 @@ export async function getStudentBlindOverview(db, { studentId, permits, now = ne
 export async function guardActiveBlindQuestions(db, studentId, ids) {
   const requested = ids.filter(id => typeof id === 'string');
   if (!requested.length) return;
-  await guardLessonAnswers(db, studentId, requested);
   const active = await db.prepare(`SELECT 1 AS active FROM student_blind_mastery b
     LEFT JOIN student_manual_progress p ON p.student_id=b.student_id AND p.node_id=b.node_id
     JOIN json_each(b.question_ids_json) q

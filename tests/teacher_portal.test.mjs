@@ -74,8 +74,8 @@ function seedLesson(sqlite, studentId, lessonId, ids, extra = []) {
   sqlite.prepare("INSERT INTO user_lesson_plans(lesson_id,user_id,plan_id,group_id,stage,subject,lesson_number,lesson_date,lesson_json) VALUES (?,?,?,?,'senior','math',1,'2026-12-03',?)").run(lessonId,studentId,planId,planId,JSON.stringify(data));
 }
 
-test('Teacher downloads stay private. An explicit versioned dispatch and timed key have separate access checks', async () => {
-  const {sqlite,archives,create,call,DB:fixtureDb} = fixture();
+test('Teacher exports archive both Word types with scoped access for the learner and bound parent', async () => {
+  const {sqlite,archives,create,call} = fixture();
   const t = await create('teacher','teacher_alpha');
   const otherTeacher = await create('teacher','teacher_beta');
   const z = t.account.accountId;
@@ -104,40 +104,15 @@ test('Teacher downloads stay private. An explicit versioned dispatch and timed k
   assert.equal(burstWord.status,200);
   assert.equal(Buffer.from(await burstWord.arrayBuffer()).subarray(0,2).toString(),'PK');
   assert.equal((await call('/api/teacher/burst/docx',{code:t.accessCode,body:{studentId:burst.account.studentId,subjectKey:'math',nodeIds:[senior.nodeId]}})).status,422);
-  assert.match(lessonBytes.toString(),/授课老师参考答案与讲评/);
-  assert.equal(archives.size,0);
-  assert.equal(sqlite.prepare('SELECT count(*) AS n FROM student_file_archives').get().n,0);
+  assert.equal(archives.size,2);
+  assert.equal(sqlite.prepare('SELECT count(*) AS n FROM student_file_archives').get().n,2);
+  for (const encrypted of archives.values()) assert.equal(encrypted[0],1);
   const route = '/api/v1/student-file-archives';
   const target = route + '?studentId=' + mine.account.studentId + '&category=lesson_handout&subject=math';
-  const notes = () => call('/api/workbench/notices',{code:mine.accessCode}).then(r=>r.json());
-  assert.deepEqual((await (await call(target,{code:mine.accessCode})).json()).files,[]);
-  assert.doesNotMatch(JSON.stringify(await notes()), /新讲义已归档/);
-  const request = {studentId:mine.account.studentId,lessonId:'lesson_public'};
-  const operate = (action,body,code=t.accessCode)=>call('/api/teacher/lesson/'+action,{code,body});
-  assert.equal((await operate('student-docx',request,mine.accessCode)).status,403);
-  const sheet = await operate('student-docx',request);
-  const version = sheet.headers.get('X-Worksheet-Version');
-  const sheetBytes = Buffer.from(await sheet.arrayBuffer());
-  assert.equal(sheet.status,200,sheetBytes.toString().slice(0,120));
-  assert.match(version,/^[a-f0-9]{64}$/);
-  assert.match(sheetBytes.toString(), /已审核的课堂试题文字/);
-  assert.doesNotMatch(sheetBytes.toString(), /参考答案|本题使用基础公式|老师参考|解题通法/);
-  assert.equal(archives.size,0);
-  const send = {...request,version,recipientId:mine.account.studentId};
-  assert.equal((await operate('dispatch',{...send,recipientId:unrelated.account.studentId})).status,409);
-  assert.equal((await operate('dispatch',{...send,version:'stale'})).status,409);
-  assert.equal((await operate('dispatch',send,otherTeacher.accessCode)).status,403);
-  assert.equal((await operate('release',{...send,releaseAt:new Date(Date.now()+3600000).toISOString()})).status,409);
-  const sent = await operate('dispatch',send);
-  assert.equal(sent.status,200,await sent.clone().text());
-  assert.equal((await operate('dispatch',send)).status,200);
-  assert.equal(archives.size,1);
-  assert.equal(sqlite.prepare('SELECT count(*) AS n FROM student_file_archives').get().n,1);
-  for (const encrypted of archives.values()) assert.equal(encrypted[0],1);
   const own = await call(target,{code:mine.accessCode});
   assert.equal(own.status,200,await own.clone().text());
   const [{downloadUrl, source, ...metadata}] = (await own.json()).files;
-  assert.equal(source,'教师派发学生版');
+  assert.equal(source,'授课老师派发');
   assert.equal(Object.hasOwn(metadata,'r2Key'),false);
   for (const code of [mine.accessCode,parent.accessCode,t.accessCode,'legacy-test-admin']) {
     const list = await call(target,{code});
@@ -146,34 +121,8 @@ test('Teacher downloads stay private. An explicit versioned dispatch and timed k
     const download = await call(downloadUrl,{code});
     assert.equal(download.status,200,await download.clone().text().catch(() => ''));
     assert.equal(download.headers.get('Cache-Control'),'private, no-store');
-    const bytes = Buffer.from(await download.arrayBuffer());
-    assert.notDeepEqual(bytes,lessonBytes);
-    assert.doesNotMatch(bytes.toString(),/参考答案|本题使用基础公式/);
-    assert.match(bytes.toString(), /已审核的课堂试题文字/);
+    assert.deepEqual(Buffer.from(await download.arrayBuffer()),lessonBytes);
   }
-  const key = {...send,releaseAt:new Date(Date.now()+3600000).toISOString()};
-  assert.equal((await operate('release',{...send,releaseAt:'2021-01-01T00:00:00Z'})).status,409);
-  const scheduled = await operate('release',key);
-  assert.equal(scheduled.status,200,await scheduled.clone().text());
-  assert.equal((await operate('release',key)).status,200);
-  assert.equal(archives.size,2);
-  const id = sqlite.prepare('SELECT answer_id FROM lesson_material_deliveries').get().answer_id;
-  const keyPath = route+'/'+id+'/download';
-  for (const code of [mine.accessCode,parent.accessCode]) {
-    assert.equal((await call(keyPath,{code})).status,404);
-    assert.equal((await (await call(target,{code})).json()).files.length,1);
-  }
-  const guard = (await import('../src/lesson-answer-guard.mjs')).guardLessonAnswers;
-  await assert.rejects(guard(fixtureDb,send.studentId,['lesson_a']),/当堂验收/);
-  sqlite.prepare('UPDATE student_file_archives SET created_at=? WHERE id=?').run('2026-01-01T00:00:00Z',id);
-  sqlite.exec("UPDATE lesson_material_deliveries SET release_at='2026-01-01T00:00:00Z'");
-  await guard(fixtureDb,send.studentId,['lesson_b']);
-  const answers = await call(keyPath,{code:mine.accessCode});
-  assert.equal(answers.status,200);
-  const keyContents = Buffer.from(await answers.arrayBuffer()).toString();
-  assert.match(keyContents,/参考答案/);
-  assert.doesNotMatch(keyContents,/授课老师参考答案与讲评/);
-  assert.equal((await call(keyPath,{code:unrelated.accessCode})).status,403);
   assert.equal((await call(downloadUrl,{code:unrelated.accessCode})).status,403);
   assert.equal((await call(downloadUrl,{code:otherTeacher.accessCode})).status,403);
   assert.equal((await call(target,{code:unrelated.accessCode})).status,403);

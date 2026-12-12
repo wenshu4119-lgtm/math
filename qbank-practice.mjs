@@ -421,8 +421,6 @@ async function persistResults(db, userId, input, payloadDigest, grades, requireB
   return Number(done?.[0]?.meta?.changes || 0) === 1;
 }
 
-import { guardLessonAnswers } from './src/lesson-answer-guard.mjs';
-
 export async function submitQbankPractice(db, { userId, body, verifyHandwritingProof, allowedSubjects,allowedNodeIds,checkScope,statsByBankStage,artFoundationOnly,requireBlindRetest = false } = {}) {
   if (!userId) fail(401, 'login_required', '请登录后保存刷题记录。');
   const input = normalizeBody(body);
@@ -437,7 +435,6 @@ export async function submitQbankPractice(db, { userId, body, verifyHandwritingP
     if (reused.payload_hash !== digest) fail(409, 'submission_conflict', '此记录编号已保存了其他作答，请刷新后再试。');
   } else {
     const ids = input.mode === 'online' ? input.answers.map(answer => answer.questionId) : await resolvePaper(db, userId, input);
-    if (requireBlindRetest) await guardLessonAnswers(db, userId, ids);
     const questions = await selectedQuestions(db, ids, allowedSubjects, {includeStudy: input.mode === 'online',allowedNodeIds,checkScope,artFoundationOnly});
     const wrongIds = new Set(input.wrongQuestionIds || []);
     const grades = input.mode === 'online'
