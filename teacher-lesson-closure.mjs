@@ -1,3 +1,4 @@
+import {usageStatement,validBookingSql} from './src/lesson-fulfilment.mjs';
 import {ensureEvidence,evidenceWrite,classroomEvents} from './src/mastery-evidence.mjs';
 import { findManualNodeById } from './manual-catalog.mjs';
 
@@ -98,7 +99,7 @@ export function syncPractice(db,source,sourceId,now) {
   ];
 }
 
-export async function writeLessonClosure(db, { row, actor, guard, panel, input }) {
+export async function writeLessonClosure(db, { row, actor, guard, panel, input, usage }) {
   const comment = typeof input.comment === 'string' ? input.comment.trim() : '';
   if (!comment || [...comment].length > 240 || comment.includes('\u517c\u804c')) {
     fail(422, 'lesson_closure_comment_invalid', '请输入 1 至 240 字的课后简评，并使用平台规范称呼。');
@@ -125,11 +126,11 @@ export async function writeLessonClosure(db, { row, actor, guard, panel, input }
     db.prepare("INSERT INTO teacher_lesson_closures(closure_id,student_id,lesson_id,teacher_account_id,stage,subject_key,comment,outcomes_json,recorded_at) "
       + "SELECT ?,l.user_id,l.lesson_id,?,l.stage,l.subject,?,?,? FROM user_lesson_plans l JOIN user_subject_plans p "
       + "ON p.plan_id=l.plan_id AND p.user_id=l.user_id AND p.subject=l.subject "
-      + "WHERE l.user_id=? AND l.lesson_id=? AND l.minutes=120 AND l.status<>'cancelled' AND l.lesson_json=? AND " + guard
+      + "WHERE l.user_id=? AND l.lesson_id=? AND l.minutes=120 AND l.status=? AND l.lesson_json=? AND (? IS NULL OR "+validBookingSql+") AND " + guard
       + ` AND p.revision=? AND NOT EXISTS (
         SELECT 1 FROM json_each(?) j WHERE ${versionFor('l.user_id',"(j.value->>'$[0]')")} IS NOT (j.value->>'$[1]')
       ) ON CONFLICT(lesson_id) DO NOTHING`)
-      .bind(closureId, actor.accountId, comment, JSON.stringify(nodes), recordedAt, row.user_id, row.lesson_id, row.lesson_json,
+      .bind(closureId, actor.accountId, comment, JSON.stringify(nodes), recordedAt, row.user_id, row.lesson_id,row.status, row.lesson_json,usage?.version||null,usage?.version||null,
         actor.accountId, sourceVersion.revision, JSON.stringify(sourceVersion.nodes)),
     db.prepare(`WITH closure AS (${source})
       UPDATE user_lesson_plans AS l SET status='done',completed_at=COALESCE(l.completed_at,c.recorded_at),
@@ -155,6 +156,7 @@ export async function writeLessonClosure(db, { row, actor, guard, panel, input }
         status=CASE WHEN (nodes.node->>'$.nextLight')='red' THEN 'second_review' ELSE 'passed' END,
         updated_at=datetime(nodes.recorded_at)
       FROM nodes WHERE h.student_id=nodes.student_id AND h.node_id=nodes.node->>'$.nodeId'`).bind(closureId),
+    ...(usage?[usageStatement(db,usage,actor.accountId,recordedAt)]:[]),
     ...syncPractice(db,source,closureId,recordedAt),
     evidenceWrite(db,row.user_id,classroomEvents(actor.accountId,closureId,row,nodes,recordedAt).map((event,i)=>({
       ...event,items:[{id:row.lesson_id,judgement:nodes[i].nextLight}],source:'教师课堂点灯'

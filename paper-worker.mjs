@@ -1,3 +1,4 @@
+import { deliverySummary, completionCheck } from './src/lesson-fulfilment.mjs';
 // 考点消灯｜自主提分规划与学习效果检测系统 (mrxu.uk)
 // Cloudflare Worker 后端引擎：版权接口隔离 + 常量时间访问校验 + AI仅抽题干结构红线 + 三大业务引擎API
 // 严禁修改 wrangler.jsonc 项目名 muddy-wildflower-44b9；拍卷识图仅提取印刷题干结构。
@@ -5093,7 +5094,7 @@ async function handleApiV1(request, env, url, ctx) {
           .map(lane => ({...lane,decision:row.decision,signedAt:row.signed_at,displayName:row.display_name})));
         const { membership, ...studentView } = student;
         const appointments = identity?.sessionAccount ? await listLessonReservations(env.DB,identity,{studentId:student.studentId}) : null;
-        return reply({ ok:true,student:studentView,plans,lessons,parentReviews,appointments,summary:{lessonCount:lessons.length,
+        return reply({ ok:true,student:studentView,plans,lessons,parentReviews,appointments,summary:{...deliverySummary(lessons,appointments?.reservations),lessonCount:lessons.length,
           completedLessons:lessons.filter(lesson => lesson.status === 'done').length,
           nextLessonNumber:lessons.find(lesson => lesson.status !== 'done')?.lessonNumber || null} });
       }
@@ -5104,7 +5105,7 @@ async function handleApiV1(request, env, url, ctx) {
         const body = await readJsonBody(request,MAX_SMALL_JSON);
         const student = await lessonBoardStudent(env.DB,body?.studentId);
         const scope = enforceSceneScope(student,body.stage || student.stage,body.subject || body.subjectKey);
-        return serveScoreLesson(env,path,{ ...body,userId:student.studentId,studentAlias:student.displayAlias,
+        return serveScoreLesson(env,path,{ ...body,userId:student.studentId,studentAlias:student.displayAlias,actorId:identity.accountId,lessonReader:env.LESSON_BUSY,
           stage:scope.stage,subject:scope.subjectKey,allowedSubjects:student.allowedSubjects,admin:true });
       }
 
@@ -10128,7 +10129,7 @@ async function handleDynamicStudyPlan(request, env, url) {
       body.stage = stage;
       if (selectedSubject) body.subject = scope.subjectKey;
       const lessonRequest = { ...body,userId:actor.userId,studentAlias:actor.studentAlias,
-        subject:scope.subjectKey,allowedSubjects,admin:false };
+        subject:scope.subjectKey,allowedSubjects,admin:false,actorId:identity.accountId || actor.userId,lessonReader:env.LESSON_BUSY };
       if (url.pathname.startsWith('/api/plan/lesson-')) return serveScoreLesson(env,url.pathname,lessonRequest);
       if (url.pathname === '/api/plan/recitation') {
         const rows = await withExplicitRecitationFields(env.DB,await getAssignedPlanRecitations(env.DB,lessonRequest));
@@ -10431,7 +10432,9 @@ async function handleTeacherPortal(request, env, url) {
         await markTeacherLessonViewed(env.DB, actor, row);
         const [closeLights, latestOutcomes] = await Promise.all([readTeacherLessonClosure(env.DB, scoped),
           getTeacherLessonOutcomes(env.DB, studentId, lessonId)]);
-        return reply({ ok: true, handout, lesson: { lessonId, status: lesson.status, completedAt: lesson.completedAt,
+        const usage=await completionCheck(env.DB,row,{reader:env.LESSON_BUSY,teacherId:actor.accountId});
+        if (closeLights) closeLights.usage=usage;
+        return reply({ ok: true, usage, handout, lesson: { lessonId, status: lesson.status, completedAt: lesson.completedAt,
           startTime:lesson.startTime, endTime:lesson.endTime, teacherId:lesson.teacherId,
           teacherName:lesson.teacherName, signature:lesson.signature },
           artKickoff, closeLights, latestOutcomes, delivery: await deliveryState(env.DB, actor, scoped) });
@@ -10445,10 +10448,10 @@ async function handleTeacherPortal(request, env, url) {
   const { studentId, lessonId, subjectKey, nodeIds } = input;
   switch (route) {
     case 'POST /api/teacher/reviews': return reply(await applyTeacherReview(env,actor,input));
-    case 'POST /api/teacher/acceptance': return reply({ ok: true, ...(await recordTeacherAcceptance(env.DB, actor, input)) });
+    case 'POST /api/teacher/acceptance': return reply({ ok: true, ...(await recordTeacherAcceptance(env.DB, actor, input,env.LESSON_BUSY)) });
     case 'POST /api/teacher/feedback': return reply(await recordTeacherFeedback(env.DB, actor, input));
-    case 'POST /api/teacher/lesson/complete': return reply({ ok: true, ...(await confirmTeacherLesson(env.DB, actor, studentId, lessonId)) });
-    case 'POST /api/teacher/lesson/close-lights': return reply({ ok: true, closeLights: await closeTeacherLessonLights(env.DB, actor, input) });
+    case 'POST /api/teacher/lesson/complete': return reply({ ok: true, ...(await confirmTeacherLesson(env.DB, actor, studentId, lessonId,input,env.LESSON_BUSY)) });
+    case 'POST /api/teacher/lesson/close-lights': return reply({ ok: true, closeLights: await closeTeacherLessonLights(env.DB, actor, input,env.LESSON_BUSY) });
     case 'POST /api/teacher/lesson/student-docx':
     case 'POST /api/teacher/lesson/dispatch':
     case 'POST /api/teacher/lesson/release': {

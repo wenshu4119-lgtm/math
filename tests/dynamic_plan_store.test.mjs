@@ -433,6 +433,14 @@ test('逆算课次、真题与背诵按同一版本写入，课堂母题通过�
   await assert.rejects(getAssignedPlanRecitations(db,{...scope,itemIds:['unknown']}),{code:'recitation_not_assigned'});
   const lessonRequest = {...scope,lessonId:saved.delivery.lessons[0].lessonId,now:initialTime};
   await assert.rejects(getDynamicPlanLesson(db,{...lessonRequest,userId:'someone-else'}),{code:'lesson_plan_not_found'});
+  await assert.rejects(completeDynamicPlanLesson(db,lessonRequest),{code:'lesson_completion_blocked'});
+  sqlite.prepare(`INSERT INTO student_profiles(student_id,display_alias,stage,grade_label,enrollment_category,province,study_rhythm)
+    VALUES (?,'学习者','junior','初三','graduation_sprint','湖北','full_time')`).run(userId);
+  sqlite.prepare("INSERT INTO users(student_id,id,display_name,role) VALUES (?,'student_1','学生','student'),('teacher_1','staff_1','测试老师','teacher')").run(userId);
+  sqlite.exec("INSERT INTO teacher_student_assignments(id,teacher_id,student_id,subject_key,status,assigned_by,created_at) VALUES('link1','staff_1','student_1','math','active','staff_1','2026-12-01')");
+  const booking=sqlite.prepare(`INSERT INTO lesson_reservations(id,source,lesson_id,student_id,teacher_id,subject,lesson_date,start_minute,end_minute)
+    SELECT 'slot1','score',lesson_id,user_id,'staff_1',subject,lesson_date,510,630 FROM user_lesson_plans WHERE lesson_id=? RETURNING version,lesson_date`).get(lessonRequest.lessonId);
+  Object.assign(lessonRequest,{confirmUsage:true,bookingVersion:booking.version,now:booking.lesson_date+'T11:00:00+08:00'});
   const taught = await completeDynamicPlanLesson(db,{...lessonRequest,completedBy:'teacher'});
   assert.equal(taught.plan.deliveryProgress.completedLessons,1);
   assert.equal(taught.plan.revision,saved.revision+1);

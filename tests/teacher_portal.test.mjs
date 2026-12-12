@@ -48,13 +48,30 @@ function fixture() {
     put:async (key,bytes) => archives.set(key,bytes),delete:async key => archives.delete(key),
     get:async key => archives.has(key) ? {arrayBuffer:async () => new Response(archives.get(key)).arrayBuffer()} : null
   }};
-  const create = (role,loginName,extra={}) => writeRbacAccount(DB,{role:'admin'}, {role,loginName,displayName:loginName,...extra});
-  const call = (path,opts={}) => worker.fetch(new Request('https://mrxu.uk'+path,{
+  const names=new Map(),loggedIn=new Map();
+  const create = async(role,loginName,extra={}) => {
+    const saved=await writeRbacAccount(DB,{role:'admin'}, {role,loginName,displayName:loginName,...extra});
+    names.set(saved.accessCode,loginName);
+    return saved;
+  };
+  const call = async(path,opts={}) => {
+    // Backfilled identities must use the real unified session, never a retired access code.
+    const username=names.get(opts.code);
+    if (username && sqlite.prepare("SELECT 1 FROM users WHERE username=?").get(username)) {
+      if (!loggedIn.has(username)) {
+        const auth=await call('/api/auth/login',{body:{account:username,password:opts.code}});
+        assert.equal(auth.status,200,await auth.clone().text());
+        loggedIn.set(username,auth.headers.get('Set-Cookie').split(';')[0]);
+      }
+      opts={...opts,code:null,cookie:loggedIn.get(username)};
+    }
+    return worker.fetch(new Request('https://mrxu.uk'+path,{
     method:opts.body?'POST':'GET',
     headers:{...(opts.code?{'X-Paper-Access-Code':opts.code}:{}),...(opts.cookie?{Cookie:opts.cookie}:{}),
       ...(opts.body?{'Content-Type':'application/json',Origin:opts.origin||'https://mrxu.uk'}:{})},
     ...(opts.body?{body:JSON.stringify(opts.body)}:{})
   }),env);
+  };
   return { sqlite,DB,env,archives,create,call };
 }
 
@@ -72,6 +89,15 @@ function seedLesson(sqlite, studentId, lessonId, ids, extra = []) {
   sqlite.prepare("INSERT INTO user_subject_plans(plan_id,user_id,subject,stage,start_score,target_score,exam_date,daily_minutes,plan_json,started_at,created_at,updated_at) VALUES (?,?,'math','senior',20,90,'2027-06-07',120,?,'2026-12-01','2026-12-01','2026-12-01')").run(planId,studentId,JSON.stringify({startDate:'2026-12-01',studyMode:'full_time',maxScore:150,
     subjectPlan:{label:'数学'},delivery:{effectiveDays:180,course:{subjectKey:'math'}}}));
   sqlite.prepare("INSERT INTO user_lesson_plans(lesson_id,user_id,plan_id,group_id,stage,subject,lesson_number,lesson_date,lesson_json) VALUES (?,?,?,?,'senior','math',1,'2026-12-03',?)").run(lessonId,studentId,planId,planId,JSON.stringify(data));
+}
+
+function reserveLesson(sqlite,studentId,lessonId) {
+  sqlite.exec(load('../migrations/20261216_unified_accounts_backfill.sql'));
+  const booking=sqlite.prepare(`INSERT INTO lesson_reservations(id,source,student_id,teacher_id,lesson_id,subject,lesson_date,start_minute,end_minute)
+    SELECT 'slot_'||l.lesson_id,'score',l.user_id,a.teacher_id,l.lesson_id,l.subject,l.lesson_date,510,630
+    FROM user_lesson_plans l JOIN lesson_active_assignments a ON a.student_id=l.user_id AND a.subject=l.subject
+    WHERE l.user_id=? AND l.lesson_id=? RETURNING version`).get(studentId,lessonId);
+  return {bookingVersion:booking.version,confirmUsage:true};
 }
 
 test('Teacher downloads stay private. An explicit versioned dispatch and timed key have separate access checks', async () => {
@@ -222,9 +248,14 @@ test('Teacher confirmations grade exact two approved lesson IDs, are replay-safe
   const help = await call('/api/v1/combat/help-requests/my',{code:mine.accessCode});
   assert.equal(help.status,200);
   assert.equal((await help.json()).classroomLights[0].nextLight,'green');
-  const completed = await call('/api/teacher/lesson/complete',{code:t.accessCode,body:{studentId,lessonId:'lesson_1'}});
+  assert.equal((await call('/api/teacher/lesson/complete',{code:t.accessCode,body:{studentId,lessonId:'lesson_1'}})).status,409);
+  const usage=reserveLesson(sqlite,studentId,'lesson_1');
+  const completed = await call('/api/teacher/lesson/complete',{code:t.accessCode,body:{studentId,lessonId:'lesson_1',...usage}});
   assert.equal((await completed.json()).status,'done');
+  sqlite.prepare("UPDATE teacher_student_assignments SET status='completed' WHERE teacher_id=?").run(t.account.accountId);
   sqlite.prepare('UPDATE rbac_student_links SET teacher_account_id=? WHERE student_id=?').run(otherTeacher.account.accountId,studentId);
+  sqlite.prepare(`INSERT INTO teacher_student_assignments(id,teacher_id,student_id,subject_key,status,assigned_by,created_at)
+    VALUES ('switch',?,?,'math','active',?,'2026-12-04')`).run(otherTeacher.account.accountId,mine.account.accountId,otherTeacher.account.accountId);
   assert.equal((await call(route,{code:t.accessCode,body:{...body,submissionId:'submission-safe-3'}})).status,403);
   assert.equal((await call('/api/teacher/lesson/preview?studentId='+studentId+'&lessonId=lesson_1',{code:otherTeacher.accessCode})).status,200);
 });
@@ -259,7 +290,8 @@ test('批量结课同步家长战报，并仅把黄灯放入次日巩固题队�
 
   const comment = '核心模型已通，需强化独立演算';
   const route = '/api/teacher/lesson/close-lights';
-  const body = { studentId, lessonId, sourceToken: panel.sourceToken, comment,
+  const usage=reserveLesson(sqlite,studentId,lessonId);
+  const body = { studentId, lessonId,...usage, sourceToken: panel.sourceToken, comment,
     outcomes: nodeIds.map((nodeId, index) => ({ nodeId, nextLight: ['green', 'yellow', 'red'][index] })) };
   assert.equal((await call(route, { code: unrelatedTeacher.accessCode, body })).status, 403);
   assert.equal((await call(route, { code: learner.accessCode, body })).status, 403);
@@ -348,7 +380,7 @@ test('授课老师批量结课原子写入全部已验收考点，并且重试�
   seedQuestions(sqlite,'senior',senior,firstIds);
   seedQuestions(sqlite,'senior',second,secondIds);
   seedLesson(sqlite,studentId,'lesson_batch',firstIds,[[second,secondIds]]);
-  const body = {studentId,lessonId:'lesson_batch',submissionId:'batch-completion-fixture',completeLesson:true,outcomes:[
+  const body = {studentId,lessonId:'lesson_batch',...reserveLesson(sqlite,studentId,'lesson_batch'),submissionId:'batch-completion-fixture',completeLesson:true,outcomes:[
     {nodeId:senior.nodeId,questions:[{qId:firstIds[1],score:90},{qId:firstIds[2],score:94}]},
     {nodeId:second.nodeId,questions:[{qId:secondIds[1],score:60},{qId:secondIds[2],score:70}]}
   ]};
@@ -373,3 +405,36 @@ test('授课老师批量结课原子写入全部已验收考点，并且重试�
   assert.equal(logs(),4);
   assert.equal(sqlite.prepare('SELECT revision FROM user_subject_plans WHERE user_id=?').get(studentId).revision,2);
 });
+
+test('全黄仍可结课，自动与手动共用一条次日复练，更正保留原成绩并使旧周报回执失效',async()=>{
+  const {sqlite,create,call}=fixture();
+  const teacher=await create('teacher','yellow_teacher');
+  const parent=await create('parent','yellow_parent');
+  const child=await create('student','yellow_student',{userScene:'senior_full',teacherAccountId:teacher.account.accountId,parentAccountId:parent.account.accountId});
+  const studentId=child.account.studentId,lessonId='lesson_all_yellow';
+  const ids=['yellow_m','yellow_a','yellow_b'];
+  seedQuestions(sqlite,'senior',senior,ids);
+  seedLesson(sqlite,studentId,lessonId,ids);
+  const post=(route,body)=>call('/api/teacher/'+route,{code:teacher.accessCode,body:{studentId,lessonId,...body}});
+  const query=new URLSearchParams({studentId,lessonId});
+  const preview=async()=> (await (await call('/api/teacher/lesson/preview?'+query,{code:teacher.accessCode})).json()).closeLights;
+  const report=async()=> (await (await call('/api/parent/report?'+query,{code:parent.accessCode})).json()).report;
+  const scores=(score,submissionId)=>({submissionId,outcomes:[{nodeId:senior.nodeId,questions:ids.slice(1).map(qId=>({qId,score}))}]});
+  const entries=()=>sqlite.prepare('SELECT * FROM teacher_lesson_practice_queue WHERE student_id=? AND completed_at IS NULL').all(studentId);
+  const yellow=scores(80,'teacher-all-yellow');
+  for (let i=0;i<2;i++) assert.equal((await post('acceptance',yellow)).status,200);
+  assert.equal(entries().length,1);
+  const panel=await preview();
+  assert.equal(panel.nodes[0].nextLight,'yellow');
+  const close={...reserveLesson(sqlite,studentId,lessonId),sourceToken:panel.sourceToken,comment:'两题都能列式，明天独立复测。',outcomes:[{nodeId:senior.nodeId,nextLight:'yellow'}]};
+  const saved=await post('lesson/close-lights',close);
+  assert.equal(saved.status,200,await saved.clone().text());
+  assert.equal((await post('lesson/close-lights',close)).status,200);
+  assert.equal(entries().length,1);
+  const before=await report();
+  assert.equal(before.weeklyGains.yellowCount,1);
+  assert.equal(before.evidence.stableCount,0);
+  assert.equal(before.evidence.events.find(e=>e.sampleSize===2).denominator,200);
+  const correction=scores(90,'teacher-revise-green');
+  assert.equal((await post('acceptance',correction)).status,409);
+  const fixed={...correction

@@ -241,7 +241,7 @@
         ${history.map(event=>`<article><strong>${esc(event.label)} · ${esc(event.source)}</strong>
         <p>${esc(new Date(event.recordedAt).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false}))}　样本 ${Number(event.sampleSize)} 题 ·
           ${event.denominator?String(event.numerator)+'/'+event.denominator:'尚未计分'} · 核验人 ${esc(event.verifiedBy)}</p>
-        <ol>${event.items.map(q=>`<li>${esc(q.prompt || q.id)}<p>${q.score!==undefined?'得分 '+q.score+'/'+q.max:'原答　'+esc(q.given || '未作答')+' · '+(q.correct==null?'待核对':q.correct?'答对':'答错')}${q.unsure?' · 不确定':''}</p></li>`).join('')}</ol>
+        <ol>${event.items.map(q=>`<li>${esc(q.prompt || q.id)}<p>${q.judgement?'课堂点灯 · '+lightNames[q.judgement]:q.score!==undefined?'得分 '+q.score+'/'+q.max:'原答　'+esc(q.given || '未作答')+' · '+(q.correct==null?'待核对':q.correct?'答对':'答错')}${q.unsure?' · 不确定':''}</p></li>`).join('')}</ol>
         </article>`).join('')}</details>`).join('')}</section>`;
   }
 

@@ -148,7 +148,7 @@
 
 
   const closureTitle = '批量结课消灯';
-  const closureLights = { red: '未掌握', yellow: '课上已懂待练', green: '独立过关' };
+  const closureLights = { red: '未掌握', yellow: '课上已懂待练', green: '课堂验收通过' };
   const quickComments = ['核心模型已通，需强化独立演算', '能独立写出关键步骤，下次复查计算', '基础思路已理解，明天练习同类题'];
 
   function closureMarkup(panel) {
@@ -158,10 +158,9 @@
     if (panel.saved) return `<section class="teacher-close-lights">${heading}
       <p role="status">已结课并同步家长</p><p>${esc(panel.comment)}</p><ul class="teacher-list">${panel.nodes.map(node =>
         `<li><strong>${esc(node.nodeTitle)}</strong><span class="teacher-status ${node.nextLight}">${closureLights[node.nextLight]}</span></li>`).join('')}</ul></section>`;
-    if (!panel.nodes.length) return `<section class="teacher-close-lights">${heading}<p>这份讲义暂无待消灯红灯考点。</p></section>`;
     return `<form class="teacher-close-lights" data-teacher-close-lights>${heading}<ul class="teacher-list">${panel.nodes.map(node =>
-      `<li><strong>${esc(node.nodeTitle)}</strong><button type="button" class="teacher-status red"
-        data-close-node="${esc(node.nodeId)}" data-light="red" aria-label="${esc(node.nodeTitle)} · ${closureLights.red}">${closureLights.red}</button></li>`).join('')}</ul>
+      `<li><strong>${esc(node.nodeTitle)}</strong><button type="button" class="teacher-status ${node.nextLight}"
+        data-close-node="${esc(node.nodeId)}" data-light="${node.nextLight}" aria-label="${esc(node.nodeTitle)} · ${closureLights[node.nextLight]}">${closureLights[node.nextLight]}</button></li>`).join('')}</ul>
       <label>课后学情简评 <input class="v2-input" name="comment" minlength="1" maxlength="240" placeholder="写一句家长能看懂的课后小结" required></label>
       <div class="teacher-actions">${quickComments.map((comment, index) =>
         `<button class="v2-btn v2-btn-sm" type="button" data-quick-comment="${index}">${esc(comment)}</button>`).join('')}</div>
@@ -172,6 +171,10 @@
   function bindClosure(view, panel) {
     const form = view.root.querySelector('[data-teacher-close-lights]');
     if (!form || !panel) return;
+    const key=JSON.stringify(['lesson-comment',view.owner,panel.studentId,panel.lessonId]);
+    const draft=()=>{try {sessionStorage.setItem(key,form.elements.comment.value);}catch{}};
+    try {form.elements.comment.value=sessionStorage.getItem(key) || '';} catch {}
+    form.elements.comment.addEventListener('input',draft);
     const states = Object.keys(closureLights);
     const nodes = [...form.querySelectorAll('[data-close-node]')];
     for (const button of nodes) button.addEventListener('click', () => {
@@ -185,6 +188,7 @@
     });
     for (const button of form.querySelectorAll('[data-quick-comment]')) button.addEventListener('click', () => {
       form.elements.comment.value = quickComments[Number(button.dataset.quickComment)];
+      draft();
       form.elements.comment.focus();
     });
     form.addEventListener('submit', async event => {
@@ -201,6 +205,7 @@
           outcomes: nodes.map(item => ({ nodeId: item.dataset.closeNode, nextLight: item.dataset.light })) });
         if (!isCurrent(view) || sequence !== view.sequence) return;
         rememberGradeDrafts(view);
+        try {sessionStorage.removeItem(key);}catch{}
         if (view.panel?.closeLights === panel) view.panel.closeLights = response.closeLights;
         if (view.detail?.closeLights === panel || view.detail?.closeLights?.lessonId === panel.lessonId) view.detail.closeLights = response.closeLights;
         syncCompletedLesson(view, {
@@ -307,7 +312,7 @@
     return '<div class="teacher-actions">' + tool('返回排课表','close')
       + tool('下载教师版 .docx','word')
       + (panel.artKickoff ? tool('导出艺考首课讲义','art-kickoff') : '')
-      + (lesson.status === 'done' ? '<span class="teacher-status green">已确认授课</span>' : tool('确认已授课','complete')) + '</div>'
+      + (lesson.status === 'done' ? '<span class="teacher-status green">已确认授课</span>' : panel.closeLights ? '' : tool('确认已授课','complete')) + '</div>'
       + '<p>' + esc(handout.date) + (lesson.startTime ? ' ' + esc(lesson.startTime) + '–' + esc(lesson.endTime) + ' · 讲义署名 ' + esc(lesson.signature || lesson.teacherName) : '') + ' · 120 分钟 · ' + esc(handout.displayName) + '</p>' + deliveryMarkup(panel,view) + closureMarkup(panel.closeLights)
       + (handout.warmupQuestions?.length ? '<details><summary>课前 15 分钟 · 初中关联知识补充</summary><ol>' + handout.warmupQuestions.map(question =>
         '<li><p>' + esc(question.stem) + '</p><details><summary>答案与讲评</summary><p>' + esc(question.answer) + '</p><p>' + esc(question.analysis) + '</p></details></li>').join('') + '</ol></details>' : '')
@@ -324,8 +329,9 @@
               + '<input class="v2-input" type="number" min="0" max="100" step="1" required data-question="' + esc(question.qId) + '" aria-label="验收题 ' + (index+1) + ' 得分" placeholder="0–100"'
               + ' value="' + esc(draft?.[question.qId] ?? saved?.questions?.find(item => item.qId === question.qId)?.score ?? '') + '"></label>'
               + '<details><summary>查看授课参考</summary><p>' + esc(question.answer) + '</p><p>' + esc(question.analysis) + '</p></details>').join('')
-            + '<output data-grade-preview aria-live="polite"></output>'
-            + '<button type="submit" class="v2-btn v2-btn-primary v2-btn-sm" data-staff-icon="check">保存本考点验收</button></form>'
+            + '<output data-grade-preview aria-live="polite"></output><small>两题按原始总分判灯。单题 90–99 分为部分得分达标，低于 90 分保留复习记录。</small>'
+            + (lesson.status === 'done' ? '<label>更正原因<input class="v2-input" name="reason" maxlength="240" required></label>' : '')
+            + '<button type="submit" class="v2-btn v2-btn-primary v2-btn-sm" data-staff-icon="check">'+(lesson.status==='done'?'更正留痕':'保存本考点验收')+'</button></form>'
             : '<p>' + (unit.revisit ? '本考点为复讲巩固。' : '本考点缺少两道已绑定验收题。') + '</p>') + '</details>';
       }).join('') + '</div>';
   }
@@ -662,7 +668,7 @@
   }
 
   async function refreshClosure(view, panel) {
-    if (!panel.closeLights || panel.closeLights.saved) return;
+    if (!panel.closeLights) return;
     const query = new URLSearchParams({ studentId: view.selected, lessonId: view.lessonId });
     const { closeLights } = await request('lesson/preview?' + query).catch(() => ({}));
     if (view.panel !== panel || !isCurrent(view)) return;
@@ -697,7 +703,12 @@
     const button = form.querySelector('button[type=submit]');
     const questions = [...form.querySelectorAll('[data-question]')]
       .map(input => ({ qId:input.dataset.question, score:Number(input.value) }));
-    const key = JSON.stringify(questions);
+    const correcting=panel.lesson.status==='done';
+    const reason=form.elements.reason?.value.trim();
+    if (correcting && (!reason || !await window.MrxuDialogs.ask({title:'更正已结课成绩？',destructive:true,accept:'确认更正',
+      detail:panel.handout.displayName+' · '+panel.handout.title+'。更正后会更新学员灯盘、次日复练和家长报告，原成绩留档。原因　'+reason}) ||
+      view.panel!==panel || !form.isConnected)) return;
+    const key = JSON.stringify([questions,reason]);
     if (button.dataset.teacherGradeKey !== key) {
       button.dataset.teacherGradeKey = key;
       button.dataset.teacherSubmission = crypto.randomUUID();
@@ -706,13 +717,26 @@
     button.disabled = true;
     try {
       const data = await request('acceptance',{ studentId:view.selected,lessonId:view.lessonId,
-        submissionId:button.dataset.teacherSubmission, outcomes:[{ nodeId, questions }] });
+        submissionId:button.dataset.teacherSubmission, outcomes:[{ nodeId, questions }],
+        ...(correcting?{correctionReason:reason,confirmCorrection:true,closureVersion:panel.closeLights?.recordedAt}:{}) });
       if (view.panel !== panel || !isCurrent(view)) return;
       await refreshClosure(view, panel);
       if (view.panel !== panel || !isCurrent(view)) return;
       rememberGradeDrafts(view, nodeId);
       view.outcomes = {...view.outcomes,...Object.fromEntries(data.outcomes.map(row => [row.nodeId,row]))};
-      view.error = '已保存验收，本学员灯盘已更新。';
+      const changed=data.outcomes[0];
+      const lane=view.detail?.subjects.find(s=>s.key===panel.handout.subjectKey);
+      if (lane) {
+        const old=lane.redNodes.some(n=>n.nodeId===nodeId)?'red':null;
+        if (old && changed.nextLight!=='red') lane.redNodes=lane.redNodes.filter(n=>n.nodeId!==nodeId);
+        if (!old && changed.nextLight==='red') lane.redNodes.push({nodeId,title:changed.nodeTitle,chapterTitle:changed.chapterTitle,redSince:data.recordedAt});
+      }
+      const refreshed=await request(studentPath(view.selected)).catch(()=>null);
+      if (view.panel!==panel || !isCurrent(view)) return;
+      if (refreshed) view.detail=refreshed;
+      view.error = (correcting ? '已更正并保留原成绩。' : '已保存验收，本学员灯盘已更新。')+
+        (changed.nextLight==='yellow'?'已安排一条次日专项复练。':'');
+      window.dispatchEvent(new Event('mrxu-workbench-update'));
       draw(view);
     } catch (error) {
       if (view.panel === panel && isCurrent(view)) message(view,error.message);
