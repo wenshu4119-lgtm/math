@@ -1,3 +1,4 @@
+import { examSample } from './helpers/exam-samples.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
@@ -13,7 +14,7 @@ import {
 import { buildPaperDocument } from '../qbank-library.mjs';
 import worker from '../paper-worker.mjs';
 
-const BANK = JSON.parse(readFileSync(new URL('../output/exam-json/senior_english_full_bank.json', import.meta.url), 'utf8'));
+const BANK = examSample('senior_english_full_bank.json');
 const UI_SOURCE = readFileSync(new URL('../frontend/components/nine-dimensions.js', import.meta.url), 'utf8');
 const escapeHtml = v => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const win = { MingshiV2Api: { escapeHtml } };

@@ -18,6 +18,7 @@ const forbidden = new Set(['answer','expected','teacher_content','teacherContent
 
 function fixture(t) {
   const sql = new DatabaseSync(':memory:');
+  sql.exec(readFileSync(new URL('../migrations/20270104_art_study_progress.sql', import.meta.url), 'utf8'));
   t.after(() => sql.close());
   sql.exec(read('schema.sql'));
   sql.exec(read('paper-worker.mjs').match(/CREATE TABLE IF NOT EXISTS art_node_light_table .*?(?=`)/)[0]);
@@ -280,4 +281,17 @@ test('a formal scan-based question can await manual marking while the learner ca
   assert.equal(grade.status, 200, JSON.stringify(grade));
   assert.equal(grade.results[0].result.accuracy, 90);
   assert.deepEqual(grade.results[0].result.wrongIds, ['q-1']);
+});
+
+test('旧周测文本草稿按当前考卷校验版本并支持恢复', async t => {
+  const { ask } = fixture(t);
+  const target = { week: 1, subjectKey: 'math' };
+  const { exam } = await ask('a', student + 'start', target);
+  const answers = answersFor(exam.questions);
+  const draft = { attemptId: exam.id, inputMode: 'online', revision: 0, answers, strokes: {} };
+  assert.equal((await ask('a', student + 'quiz/draft', draft)).revision, 1);
+  const resumed = await ask('a', student + 'result?attemptId=' + exam.id);
+  assert.deepEqual(resumed.exam.draft.answers, answers);
+  assert.equal((await ask('a', student + 'submit', { attemptId: exam.id, answers })).error, 'draft_conflict');
+  assert.equal((await ask('a', student + 'submit', { attemptId: exam.id, answers, revision: 1 })).status, 200);
 });

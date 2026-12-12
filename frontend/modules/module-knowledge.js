@@ -1188,7 +1188,7 @@
     }
   }
 
-  async function handleAction(view, event) {
+  function handleAction(view, event) {
     const trigger = event.target.closest('[data-kb-action]');
     if (!trigger) return;
     const { kbAction: action, kbValue: value } = trigger.dataset;
@@ -1223,7 +1223,7 @@
         return void loadList(view);
       }
       case 'clear':
-        if (!await window.MrxuDialogs.confirmReset(trigger, 'knowledge') || !active(view)) return;
+        if (!active(view)) return;
         Object.assign(filters, { bookId: '', chapterId: '', nodeId: '', q: '', category: '', state: '' });
         view.search.value = '';
         view.search.focus();

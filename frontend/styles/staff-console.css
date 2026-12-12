@@ -263,6 +263,17 @@
 .staff-referrals .referral-status:not(:empty) { margin-block: 0 12px; }
 .staff-referrals .referral-table { min-inline-size: 690px; }
 .staff-referrals .referral-table-wrap { margin-block-end: 10px; }
+@media (max-width: 720px) {
+  .staff-referrals .referral-table-wrap::before {
+    content: '左右滑动表格，查看其余字段和操作';
+    position: sticky;
+    left: 0;
+    display: block;
+    padding-block: 6px;
+    font-size: .875rem;
+    color: var(--site-muted, #525257);
+  }
+}
 .staff-referrals .referral-table th { white-space: nowrap; }
 .staff-referrals .referral-table tbody th { white-space: normal; }
 .staff-referrals .referral-table [scope="row"] > :is(strong, code, .referral-secondary) { display: block; }

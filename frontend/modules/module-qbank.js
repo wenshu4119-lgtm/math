@@ -188,8 +188,8 @@
 
   function openLocked(feature, view, question) {
     const message = question?.membershipMessage || view?.membershipMessage;
-    if (message || question?.membershipLocked || view?.membershipLocked) {
-      return app()?.openMembership?.({ feature, message, trackBand: view.stage === 'art_culture' ? 'art' : view.stage });
+    if (message || question?.membershipLocked || view?.membershipLocked || (!view?.member && app()?.getSession?.())) {
+      return app()?.openMembership?.({ manual: true, feature, message, trackBand: view.stage === 'art_culture' ? 'art' : view.stage });
     }
     if (!window.guardPaidFeature) return app()?.openLogin?.();
     if (window.guardPaidFeature(feature)) {
@@ -301,7 +301,7 @@
     const page = Math.floor(view.offset / view.limit) + 1;
     root.innerHTML = `<section class="qb-panel" data-study-stage="${esc(view.stage)}" aria-label="题库实战中心">
       <div class="qb-head"><h2>题库实战中心</h2><div class="qb-actions">
-        ${canPractice(view) ? button('生成今日刷题战报', 'report', { disabled: !view.stats }) : !view.member ? button('登录记录练习', 'login') : ''}
+        ${canPractice(view) ? button('生成今日刷题战报', 'report', { disabled: !view.stats }) : !view.member ? button(app()?.getSession?.() ? '查看练习权益' : '登录记录练习', 'login') : ''}
       </div></div>
       <div data-qb-stats></div>
       ${view.planQuestionIds?.length || view.scopeLabel ? `<div class="qb-actions qb-message"><strong>${esc(view.scopeLabel || '定量计划题组')}${view.pending ? '' : ` · ${view.total} 道`}</strong>
@@ -396,7 +396,7 @@
       for (const row of view.rows) if (!addToSelection(view, row)) break;
       draw(view);
     });
-    bind(root, 'login', () => app()?.openLogin?.());
+    bind(root, 'login', () => app()?.getSession?.() ? openLocked('记录练习', view) : app()?.openLogin?.());
     bind(root, 'locked-export', () => openLocked('导出练习卷', view));
     bind(root, 'report', async () => {
       await loadStats(view);
@@ -1013,6 +1013,13 @@
     });
     const form = body.querySelector('form');
     const feedback = form.querySelector('[data-qb-feedback]');
+    const retryOne = document.createElement('button');
+    retryOne.type = 'button';
+    retryOne.className = 'v2-btn';
+    retryOne.dataset.qbRetryOne = '';
+    retryOne.hidden = true;
+    retryOne.onclick = () => { if (pendingOne) void gradeCard(cards[pendingOne.index]); };
+    feedback.after(retryOne);
     let pendingSubmission = null;
     let submitting = false;
     let pendingOne = null;
@@ -1073,6 +1080,8 @@
       }
       pendingOne ||= { index, body: submitBody(crypto.randomUUID(), [answer]) };
       submitting = true;
+      retryOne.hidden = true;
+      feedback.textContent = '';
       status.textContent = '正在核对…';
       card.disabled = true;
       try {
@@ -1087,11 +1096,17 @@
           if (result.greenPulse) status.classList.add('wyj-green-pulse');
         }
       } catch (error) {
-        if (error.status >= 400 && error.status < 500 && error.status !== 409) {
+        if (error.status >= 400 && error.status < 500 && error.status !== 408) {
           pendingOne = null;
           card.disabled = false;
+          feedback.textContent = error.status === 409 ? '提交编号冲突，已保留作答，请重新提交。' : error.message;
+        } else {
+          retryOne.textContent = '重试第 ' + (index + 1) + ' 题';
+          retryOne.hidden = false;
+          feedback.textContent = '第 ' + (index + 1) + ' 题尚未确认是否提交成功。重试将使用同一提交编号。';
+          retryOne.focus();
         }
-        status.textContent = error.message || '提交失败，请按 Enter 重试。';
+        status.textContent = error.message || '提交失败，请重试。';
       } finally { submitting = false; }
     }
 
@@ -1101,7 +1116,12 @@
 
     form.addEventListener('submit', async event => {
       event.preventDefault();
-      if (submitting || pendingOne) return;
+      if (submitting) return;
+      if (pendingOne) {
+        const index = pendingOne.index;
+        await gradeCard(cards[index]);
+        if (!graded.has(questions[index].qId) || !form.isConnected || graded.size === questions.length || !dialog.open) return;
+      }
       const values = new FormData(form);
       const answers = questions.flatMap((question, index) => graded.has(question.qId) ? [] : [{ question, answer: answerFor(values, question, index) }]);
       if (!pendingSubmission && answers.some(({ answer, question }) => !ready(answer, question))) {
@@ -1120,7 +1140,7 @@
         record(payload, previousLights);
         showResults();
       } catch (error) {
-        if (error.status >= 400 && error.status < 500 && error.status !== 409) {
+        if (error.status >= 400 && error.status < 500 && error.status !== 408) {
           pendingSubmission = null;
           submissionId = crypto.randomUUID();
           cards.forEach((card, index) => { card.disabled = graded.has(questions[index].qId); });

@@ -17,7 +17,9 @@ const { chromium } = require(process.env.ENROLLMENT_PLAYWRIGHT_MODULE || 'playwr
         const slot = {id:'s',version:'rev',teacherId:'a',teacherName:'王老师',subjectKey:'math',date:'2026-12-15',
           lessonId:'one',startTime:'08:30',endTime:'10:30',signature:'教研组'};
         const board={student:{studentId:'stu',displayAlias:'学员甲'},appointments:{ok:true,
-          assignments:[slot,{...slot,teacherId:'b',teacherName:'李老师'}],reservations:[slot],unavailable:[]}};
+          assignments:[slot,{...slot,teacherId:'b',teacherName:'李老师'}],reservations:[slot],fullTime:true,
+          teacherBusy:[{teacherId:'a',date:slot.date,startTime:'10:30',endTime:'12:30'}],
+          unavailable:[{teacherId:'a',weekday:2,startTime:'14:00',endTime:'15:30'}]}};
         window.MrxuReservations.mount(document.querySelector('[data-lesson-booking]'), {
           board, lesson:{lessonId:'one',date:slot.date,lessonNumber:1},subjectKey:'math',subjectLabel:'数学',
           isCurrent:()=>true, refresh:()=>{}
@@ -25,6 +27,21 @@ const { chromium } = require(process.env.ENROLLMENT_PLAYWRIGHT_MODULE || 'playwr
         document.querySelector('dialog').showModal();
       });
       const form=page.locator('[data-appointment]');
+      const submit = form.locator('button[type=submit]');
+      const preflight = form.locator('[data-booking-check]');
+      assert.match(await preflight.innerText(),/相邻连堂/);
+      assert.equal(await submit.isEnabled(),true);
+      await form.locator('[name=startTime]').fill('08:31');
+      assert.match(await preflight.innerText(),/老师.*已有课程/);
+      assert.equal(await submit.isDisabled(),true);
+      await form.locator('[name=startTime]').fill('13:30');
+      assert.match(await preflight.innerText(),/老师不可用/);
+      assert.equal(await submit.isDisabled(),true);
+      await form.evaluate(element=>element.dispatchEvent(new Event('submit',{cancelable:true})));
+      assert.equal(await page.evaluate(()=>calls.length),0);
+      await form.locator('[name=startTime]').fill('15:30');
+      assert.equal(await submit.isEnabled(),true);
+      assert.equal(await page.locator('[data-block] button').isDisabled(),true);
       await form.locator('select').selectOption('b');
       assert.equal(await form.locator('[name=signature]').inputValue(),'李老师');
       await form.locator('[name=startTime]').fill('10:00');

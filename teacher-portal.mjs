@@ -138,11 +138,13 @@ export async function loadTeacherStudent(db, actor, studentId) {
   const subjects = Object.entries(FULL_MANUAL_CATALOG[bankStage(stage)] || {}).filter(([key]) => !allowedSubjects || allowedSubjects.includes(key))
     .map(([key, subject]) => {
       const counts = { red: 0, yellow: 0, green: 0, gray: 0 };
+      let deferred = 0;
       const reds = [];
       for (const node of subject.flatNodes) {
         const prior = evidence.get(node.nodeId);
         const locked = bySubject.has(key) ? bySubject.get(key).has(node.nodeId) : prior?.strategicLocked || isNodeStrategicLockedGray(node, account.targetScoreTier);
-        const light = !locked && ['red','yellow','green'].includes(prior?.after) ? prior.after : 'gray';
+        if (locked) { deferred++; continue; }
+        const light = ['red','yellow','green'].includes(prior?.after) ? prior.after : 'gray';
         counts[light]++;
         if (light === 'red') reds.push({ nodeId: node.nodeId, title: node.title, chapterTitle: node.chapterTitle, redSince: prior?.redSince });
       }
@@ -152,7 +154,7 @@ export async function loadTeacherStudent(db, actor, studentId) {
         if (!node || node.stage !== bankStage(stage) || node.subjectKey !== key) return [];
         return [{ nodeId:node.nodeId, title:node.title, chapterTitle:node.chapterTitle }];
       });
-      return { key, label: subject.label, counts, redNodes: reds.slice(0, 40), burstOptions };
+      return { key, label: subject.label, counts, deferred, redNodes: reds.slice(0, 40), burstOptions };
     });
   const date = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Shanghai' });
   const latestLesson = await db.prepare("SELECT l.*,p.revision AS plan_revision FROM user_lesson_plans l JOIN user_subject_plans p ON "

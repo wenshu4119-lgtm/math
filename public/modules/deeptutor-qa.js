@@ -1,6 +1,6 @@
+import { MAX_PHOTO_BYTES, prepareUploadPhoto, readImageData } from '../shared/photo-upload.mjs?v=sha256-ea152690d8fe26a7ddad';
 const BASE = '/api/v1/deeptutor';
 const OCR_ENDPOINT = '/api/v1/vision/ocr';
-const MAX_PHOTO_BYTES = 4 * 1024 * 1024;
 const HISTORY_PAGE_SIZE = 40;
 const STAGES = { senior: '高中全脱产', junior: '初中关联知识补充' };
 const SUBJECTS = {
@@ -450,56 +450,6 @@ function requestError(data, status) {
   return error;
 }
 
-async function prepareImage(file, type) {
-  if (file.size > 20 * 1024 * 1024) throw new Error('请将图片裁剪为 20 MB 以内。');
-  let image;
-  try {
-    image = await createImageBitmap(file);
-  } catch {
-    throw new Error('无法读取图片，请重新拍摄或选择其他图片。');
-  }
-  const canvas = node('canvas');
-  function draw(maxSize) {
-    const scale = Math.min(1, maxSize / Math.max(image.width, image.height));
-    canvas.width = Math.max(1, Math.round(image.width * scale));
-    canvas.height = Math.max(1, Math.round(image.height * scale));
-    const context = canvas.getContext('2d', { alpha: false });
-    context.fillStyle = '#fff';
-    context.fillRect(0, 0, canvas.width, canvas.height);
-    context.drawImage(image, 0, 0, canvas.width, canvas.height);
-  }
-
-  try {
-    let upload = file.type === type ? file : new File([file], file.name, { type });
-    if (file.size > MAX_PHOTO_BYTES || Math.max(image.width, image.height) > 2200) {
-      draw(2200);
-      upload = null;
-      for (const quality of [0.88, 0.7, 0.5]) {
-        const jpeg = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', quality));
-        if (jpeg && jpeg.size <= MAX_PHOTO_BYTES) {
-          upload = new File([jpeg], file.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' });
-          break;
-        }
-      }
-      if (!upload) throw new Error('图片过大，请裁剪到单道题后重新上传。');
-    }
-    draw(144);
-    const thumbnail = canvas.toDataURL('image/jpeg', 0.55);
-    return { upload, thumbnail: thumbnail.length <= 12 * 1024 ? thumbnail : '' };
-  } finally {
-    image.close();
-  }
-}
-
-async function readImageData(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result);
-    reader.onerror = () => reject(new Error('无法读取图片，请重新选择。'));
-    reader.readAsDataURL(file);
-  });
-}
-
 function multipart(fields, entries, includeThumbnails = false) {
   const body = new FormData();
   for (const [key, value] of Object.entries(fields)) body.append(key, String(value));
@@ -775,6 +725,7 @@ export function mountDeepTutorQA(root, { context, onProgress, onLogin, onUpgrade
     updateControls();
   }
 
+  let photoQueue = Promise.resolve();
   async function parseEntry(entry) {
     const controller = new AbortController();
     entry.controller?.abort();
@@ -786,7 +737,15 @@ export function mountDeepTutorQA(root, { context, onProgress, onLogin, onUpgrade
     try {
       entry.upload ||= entry.file;
       if (entry.kind === 'image' && !entry.prepared) {
-        Object.assign(entry, await prepareImage(entry.file, entry.mimeType));
+        // Avoid holding five full-resolution bitmaps in a phone's memory.
+        const prepared = photoQueue.then(() => {
+          signal.throwIfAborted();
+          return prepareUploadPhoto(entry.file, { thumbnail: true });
+        });
+        photoQueue = prepared.then(() => {}, () => {});
+        const image = await prepared;
+        if (signal.aborted) return;
+        Object.assign(entry, image);
         entry.prepared = true;
       }
       if (signal.aborted) return;

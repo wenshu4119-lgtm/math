@@ -83,8 +83,8 @@ test('五科核心必背合集 870 条结构、排除听力与零违规词校验
 });
 
 test('完整背诵版与挖空默写版 .docx 二进制结构、编号 1:1 对齐、页眉与勾选栏校验', () => {
-  const fullPath = path.join(ROOT, 'output', 'word-exports', '艺考生五科核心必背合集（完整背诵版）.docx');
-  const blankPath = path.join(ROOT, 'output', 'word-exports', '艺考生五科核心必背合集（挖空默写版）.docx');
+  const fullPath = path.join(ROOT, 'tests', 'fixtures', 'word-exports', '艺考生五科核心必背合集（完整背诵版）.docx');
+  const blankPath = path.join(ROOT, 'tests', 'fixtures', 'word-exports', '艺考生五科核心必背合集（挖空默写版）.docx');
   assert.ok(fs.existsSync(fullPath), 'full docx missing');
   assert.ok(fs.existsSync(blankPath), 'blank docx missing');
 

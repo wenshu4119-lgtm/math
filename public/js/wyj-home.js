@@ -69,7 +69,7 @@
         <div class="wyj-home-actions">${registrationControl(account)}<a href="/qbank" class="wyj-home-button" id="v2PublicQbankBtn">浏览全科题库</a></div>
         <div class="wyj-home-actions wyj-home-diagnosis" aria-label="入学诊断">
           <a href="/exam-photo-diagnosis">拍卷诊断</a>
-          <a href="/exam-photo-diagnosis?quick=1">3 分钟快速摸底</a>
+          <a href="/exam-photo-diagnosis?quick=1">3 分钟五题摸底</a>
         </div>
       </div>
       <section class="wyj-card wyj-home-card wyj-home-demo" aria-labelledby="v2LandingLightDemo">
@@ -135,7 +135,7 @@
       <div><p class="wyj-home-eyebrow">武汉 · 线下服务中心</p><h2 id="wyjContactTitle">线下学习咨询</h2>
         <p>授课老师和家长一起核对薄弱考点、目标分及可用时间。</p><address>百步亭现代城一区商铺 · <a href="tel:18986280310">18986280310</a></address>
         <div class="wyj-home-actions"><a href="/#contact" class="wyj-home-button primary" data-offline-enrollment>联系线下报名</a>
-          <a href="/#/guest_landing/quick-test" class="wyj-home-button" data-v2-home-quick>开始 3 分钟极速摸底</a></div>
+          <a href="/#/guest_landing/quick-test" class="wyj-home-button" data-v2-home-quick>开始自主快测</a></div>
       </div>
       <details class="wyj-home-scenes"><summary>浏览五类教学安排</summary><div>${sceneMarkup}</div></details>
     </section>`;
@@ -233,9 +233,7 @@
     root.querySelector('[data-home-clear]')?.addEventListener('click', event => {
       if (event.currentTarget.dataset.cleared !== 'true') setDemo(root, true);
     });
-    root.querySelector('[data-home-reset]')?.addEventListener('click', async event => {
-      if (await window.MrxuDialogs.confirmReset(event.currentTarget, 'example')) setDemo(root, false);
-    });
+    root.querySelector('[data-home-reset]')?.addEventListener('click', () => setDemo(root, false));
     root.querySelector('[data-v2-home-quick]')?.addEventListener('click', event => {
       if (!plainClick(event)) return;
       event.preventDefault();

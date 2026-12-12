@@ -2,6 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
+  <script defer src="/public/shared/request-deadline.js?v=sha256-8927243c342695c07fa7"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#FAF9F6">
   <link rel="manifest" href="/public/manifest.json">
@@ -29,7 +30,7 @@
     if (/^\/(?:student|teacher|admin)\/?$/.test(location.pathname)) document.documentElement.dataset.workspaceEntry = '';
   </script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css" media="print" onload="this.media='all'" crossorigin="anonymous" referrerpolicy="no-referrer">
-  <link rel="stylesheet" href="/frontend/styles/app-v2.css?v=sha256-43156614b30952b84a1b">
+  <link rel="stylesheet" href="/frontend/styles/app-v2.css?v=sha256-e46ef58587ae7098e0bf">
   <link rel="stylesheet" href="/frontend/styles/scene-workspaces.css?v=sha256-332925d7a1b8318c8904">
   <link rel="stylesheet" href="/frontend/styles/workspace-shell.css?v=sha256-474cf16fa503bd388b1b">
   <link rel="stylesheet" href="/frontend/styles/qbank.css?v=sha256-6ae43f79cb424b3e50cf">
@@ -40,8 +41,8 @@
   <link rel="stylesheet" href="/frontend/styles/scene-planning.css?v=sha256-cc30662206c7df2e0e09">
   <link rel="stylesheet" href="/frontend/styles/scene-study.css?v=sha256-08055b8cf3226419920c">
   <link rel="stylesheet" href="/frontend/styles/nine-dimensions.css?v=sha256-92eb0847973e1f84c3bd">
-  <link rel="stylesheet" href="/frontend/styles/family-report.css?v=sha256-3aba58b88c242972ec72">
-  <link rel="stylesheet" href="/frontend/styles/role-accounts.css?v=sha256-6c0e389ee68d00fb4651">
+  <link rel="stylesheet" href="/frontend/styles/family-report.css?v=sha256-caab8e0ddae91935a6b2">
+  <link rel="stylesheet" href="/frontend/styles/role-accounts.css?v=sha256-b7bb6328abc3f4a77288">
   <link rel="stylesheet" href="/frontend/styles/family-binding.css?v=sha256-6b6e18bc063932bf23c1">
   <link rel="stylesheet" href="/frontend/styles/teacher-portal.css?v=sha256-9a76da6fec33d06f3881">
   <link rel="stylesheet" href="/frontend/styles/art-foundation.css?v=sha256-bec5f0edd28ecddfc6a2">
@@ -65,11 +66,12 @@
   <link rel="stylesheet" href="/public/shared/trial-access.css?v=sha256-68c55b4c4c3fe66cf119">
   <link rel="stylesheet" href="/frontend/styles/workbench-notices-archive.css?v=sha256-c173d6ce67236061fea6">
   <link rel="stylesheet" href="/frontend/styles/site-design.css?v=sha256-1c365beb3f07279c4fbb">
-  <link rel="stylesheet" href="/frontend/styles/staff-console.css?v=sha256-363560d1258099a80607">
+  <link rel="stylesheet" href="/frontend/styles/staff-console.css?v=sha256-4f5267274814b1747a78">
   <link rel="stylesheet" href="/frontend/styles/student-today.css?v=sha256-980e6370976e09638561">
   <link rel="stylesheet" href="/frontend/styles/student-handouts.css?v=sha256-db162e200805308a7aba">
   <link rel="stylesheet" href="/frontend/styles/unified-nav.css?v=sha256-290f8752504d83a7863a">
   <link rel="stylesheet" href="/frontend/styles/unified-student.css?v=sha256-f8d1c9a7a15790cf78c1">
+  <script type="module" src="/public/shared/password-policy.mjs?v=sha256-54234f945278ad3164ae"></script>
 </head>
 <body>
   <!-- 顶部全局 Word (.docx) 导出成功提示条（与 downloads-center.js 互通） -->
@@ -161,7 +163,7 @@
             <label>年级<select class="v2-select" name="gradeLabel" required disabled><option value="">请选择年级</option></select></label>
             <div class="account-register-cascade" data-register-subjects inert>
               <div><fieldset class="account-register-subjects">
-              <legend>选科（可多选）</legend>
+              <legend>选科（可多选，也可稍后填写）</legend>
               <div class="account-subject-options">
                 <label><input type="checkbox" name="subjectKeys" value="cn" disabled><span>语文</span></label>
                 <label><input type="checkbox" name="subjectKeys" value="math" disabled><span>数学</span></label>
@@ -179,7 +181,7 @@
         </div>
       </fieldset>
       <label>11位手机号<input class="v2-input" name="phone" type="tel" inputmode="numeric" required maxlength="11" pattern="1[3-9][0-9]{9}" autocomplete="tel-national"></label>
-      <label>密码<input class="v2-input" name="password" type="password" required minlength="8" maxlength="128" autocomplete="new-password"></label>
+      <label>密码<input class="v2-input" name="password" type="password" required minlength="8" maxlength="128" autocomplete="new-password"><small>至少 8 位，须含英文字母和数字</small></label>
       <button type="submit" class="v2-btn v2-btn-primary">创建账号</button>
     </form>
     <p class="account-feedback" data-account-feedback role="status" hidden></p>
@@ -195,7 +197,7 @@
       <label>称呼<input class="v2-input" name="displayName" required maxlength="50" autocomplete="nickname"></label>
       <label>账号<input class="v2-input" name="username" required minlength="3" maxlength="48" pattern="[a-zA-Z0-9][a-zA-Z0-9_.\-]{2,47}" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
       <label>手机号（选填）<input class="v2-input" name="phone" type="tel" maxlength="20" autocomplete="tel"></label>
-      <label>密码<input class="v2-input" name="password" type="password" required minlength="10" maxlength="128" autocomplete="new-password"></label>
+      <label>密码<input class="v2-input" name="password" type="password" required minlength="8" maxlength="128" autocomplete="new-password"><small>至少 8 位，须含英文字母和数字</small></label>
       <label>孩子学段<select class="v2-select" name="gradeBand"><option value="junior">初中</option><option value="senior">高中</option><option value="art">艺考生文化课</option></select></label>
       <label>孩子称呼（选填）<input class="v2-input" name="studentDisplayName" maxlength="50"></label>
       <button type="submit" class="v2-btn v2-btn-primary">创建家长账号</button>
@@ -282,10 +284,11 @@
   </div>
 
   <!-- 既有公共能力脚本（防误触手写板 & R2 下载中心） -->
-  <script src="/frontend/components/site-icons.js?v=sha256-c5ce6607e40af432da11" defer></script>
-  <script src="/frontend/components/workspace-confirm.js?v=sha256-0120e7e261d30999c86d" defer></script>
+  <script src="/public/shared/accuracy-light.js?v=sha256-a2dc26cdd13aecae469b" defer></script>
+  <script src="/frontend/components/site-icons.js?v=sha256-98747eb9dda1ed19519c" defer></script>
+  <script src="/frontend/components/workspace-confirm.js?v=sha256-f6f2d79a88d4ac635f70" defer></script>
 
-  <script src="/public/shared/trial-access.js?v=sha256-b5df0be57191d5c8edaf" defer></script>
+  <script src="/public/shared/trial-access.js?v=sha256-d9c08cd71883f2b9dd0e" defer></script>
   <script src="/frontend/components/site-math.js?v=sha256-9b10afdc1899a2f11d26" defer></script>
   <script src="/frontend/components/staff-console.js?v=sha256-0387cedcc1b7020ab967" defer></script>
   <script src="/handwriting-pad.js?v=sha256-232c7b77245f59d38fdc" defer></script>
@@ -293,19 +296,19 @@
 
   <!-- 重构后的四大模块与实战升级前端脚本 -->
   <script src="/frontend/data/catalog-fallback.js?v=sha256-6f1eea773c54a3d3602e" defer></script>
-  <script src="/frontend/services/api-bridge.js?v=sha256-22c57e90da869e1a98af" defer></script>
+  <script src="/frontend/services/api-bridge.js?v=sha256-cc9182cc98ad9b2e443d" defer></script>
   <script type="module" src="/frontend/services/junior-math-answer.js?v=sha256-983d15ff220df958bd7f"></script>
-  <script src="/frontend/store/learning-store.js?v=sha256-2a52375ea21a0cac9c24" defer></script>
+  <script src="/frontend/store/learning-store.js?v=sha256-9850196221d650859185" defer></script>
   <script src="/public/js/wyj-home-plan.js?v=sha256-b184d6cc8a09f300992b" defer></script>
-  <script src="/public/js/wyj-home.js?v=sha256-a0e700c7ff2a47f79eae" defer></script>
+  <script src="/public/js/wyj-home.js?v=sha256-354d171a2e9ffd218b93" defer></script>
   <script src="/public/js/wyj-motion.js?v=sha256-8ece41b8c79ba33c4298" defer></script>
   <script src="/public/shared/research-updates.js?v=sha256-58ae438a36d6754d86bd" defer></script>
   <script src="/public/js/drill-shortcuts.js?v=sha256-94e88277b2a9fee93a26" defer></script>
   <script src="/public/shared/conversion-modals.js?v=sha256-203eae9e0322bca54a7e" defer></script>
   <script src="/public/shared/command-palette.js?v=sha256-84d1497e143ef403aaa4" defer></script>
   <script src="/public/shared/enrollment-attribution.js?v=sha256-5bbde3a2f232734460b0" defer></script>
-  <script src="/frontend/components/top-nav.js?v=sha256-ed775e112cb036f55c07" defer></script>
-  <script src="/frontend/components/status-bar.js?v=sha256-019b6d6c5eeba829ed5f" defer></script>
+  <script src="/frontend/components/top-nav.js?v=sha256-3820ed6608f0038c4094" defer></script>
+  <script src="/frontend/components/status-bar.js?v=sha256-c0706cbc8005c142d9c0" defer></script>
   <script src="/frontend/components/workbench-notices.js?v=sha256-1d2077c32994267c604f" defer></script>
   <script src="/frontend/components/student-file-archive.js?v=sha256-d81f6a356e0d9d08375d" defer></script>
   <script src="/frontend/components/answer-matrix.js?v=sha256-2a0338392f2779a3b346" defer></script>
@@ -314,52 +317,52 @@
   <script src="/frontend/components/nine-dimensions.js?v=sha256-97010a8bdc4948519e47" defer></script>
   <script src="/frontend/components/english-daily-pass.js?v=sha256-30da75b91227267604a9" defer></script>
   <script src="/frontend/components/art-foundation.js?v=sha256-f845c5755b5abd89bce0" defer></script>
-  <script src="/frontend/components/art-quiz.js?v=sha256-a6efca58ee3f562c9509" defer></script>
-  <script src="/frontend/components/art-100d.js?v=sha256-d824969482a880ee60bb" defer></script>
-  <script src="/frontend/components/art-120d.js?v=sha256-6ed3a86e98fd7f2ce35b" defer></script>
+  <script src="/frontend/components/art-quiz.js?v=sha256-1a5281a267145433559f" defer></script>
+  <script src="/frontend/components/art-100d.js?v=sha256-bdb57aaf139f9eca68ff" defer></script>
+  <script src="/frontend/components/art-120d.js?v=sha256-e1e7d2104c0bf510647a" defer></script>
   <script src="/frontend/components/art-mock.js?v=sha256-c80cacd219412cb44aca" defer></script>
   <script src="/frontend/components/art-mock-student.js?v=sha256-7628f66715a0338be698" defer></script>
-  <script src="/frontend/components/art-weekly.js?v=sha256-be8c62a55816b5531b74" defer></script>
+  <script src="/frontend/components/art-weekly.js?v=sha256-63eb10dad235061d05a3" defer></script>
   <script src="/frontend/components/art-gaokao-weekly.js?v=sha256-3b9ba58542af973d36aa" defer></script>
-  <script src="/frontend/components/art-study-cycle.js?v=sha256-609f0629227e4f91b0c8" defer></script>
-  <script src="/frontend/components/student-handouts.js?v=sha256-80d3f1bdd6f6c373d639" defer></script>
-  <script src="/frontend/components/student-today.js?v=sha256-13b70480bec7f8957859" defer></script>
+  <script src="/frontend/components/art-study-cycle.js?v=sha256-898e63c53dfc2c86ec1c" defer></script>
+  <script src="/frontend/components/student-handouts.js?v=sha256-2b2a28026f08778f7516" defer></script>
+  <script src="/frontend/components/student-today.js?v=sha256-9390fd4c782906ae5ff8" defer></script>
   <script src="/frontend/components/art-mock-staff.js?v=sha256-47f740d993b342569d4d" defer></script>
   <script src="/frontend/components/art-teaching.js?v=sha256-cd452d241bdcd6064409" defer></script>
-  <script src="/frontend/components/parent-study-report.js?v=sha256-b71480d876614c7cd031" defer></script>
+  <script src="/frontend/components/parent-study-report.js?v=sha256-6283254b8e79f5ba40c5" defer></script>
   <script src="/frontend/components/family-binding.js?v=sha256-dbf7f16bd46cacbca8f2" defer></script>
   <script src="/frontend/components/node-actions.js?v=sha256-98c5bb665b54db14f7f4" defer></script>
-  <script src="/frontend/modules/module1-lights.js?v=sha256-b03abb7330420b845b9e" defer></script>
-  <script src="/frontend/modules/module2-planner.js?v=sha256-057bc54b726e2778a478" defer></script>
-  <script src="/frontend/modules/module3-daily.js?v=sha256-256729daad1e620c6f3b" defer></script>
-  <script src="/frontend/modules/module4-exam.js?v=sha256-6d2fba5aa79b48f54daa" defer></script>
+  <script src="/frontend/modules/module1-lights.js?v=sha256-6a1989143094fbd5b771" defer></script>
+  <script src="/frontend/modules/module2-planner.js?v=sha256-986c5ac0f53988a3938a" defer></script>
+  <script src="/frontend/modules/module3-daily.js?v=sha256-e3304b294dc74d20716f" defer></script>
+  <script src="/frontend/modules/module4-exam.js?v=sha256-06f74cf700e27a911976" defer></script>
   <script src="/frontend/modules/module-acceptance.js?v=sha256-5504cbc6ec5f35a728bf" defer></script>
-  <script src="/frontend/modules/module-battle-report.js?v=sha256-3989b68befe438c86bd4" defer></script>
-  <script src="/frontend/modules/module-quick-test.js?v=sha256-20032a97dc60b73ddd95" defer></script>
+  <script src="/frontend/modules/module-battle-report.js?v=sha256-8c17ae075604dec96b49" defer></script>
+  <script src="/frontend/modules/module-quick-test.js?v=sha256-84d416a51b9c812c3e72" defer></script>
   <script src="/frontend/modules/module-member.js?v=sha256-cc12d921f9c65d60695c" defer></script>
   <script src="/public/shared/content-feedback.js?v=sha256-bd09a65449f06b2e5658" defer></script>
   <script src="/frontend/components/enrolled-subject-picker.js?v=sha256-37011bc87dce3aa04920" defer></script>
-  <script src="/frontend/components/admin-student-profile.js?v=sha256-0bc023d7a83693371383" defer></script>
-  <script src="/frontend/modules/module-admin-accounts.js?v=sha256-09a745c3ff9846a192be" defer></script>
+  <script src="/frontend/components/admin-student-profile.js?v=sha256-6dc4700016fc678dd654" defer></script>
+  <script src="/frontend/modules/module-admin-accounts.js?v=sha256-26afd3f794ac8a0c6f15" defer></script>
   <script src="/frontend/modules/module-admin-review.js?v=sha256-c545c16988592463c023" defer></script>
-  <script src="/frontend/modules/module-admin-direct-grant.js?v=sha256-60bd9a8a5fb44718a803" defer></script>
+  <script src="/frontend/modules/module-admin-direct-grant.js?v=sha256-f8d2b597bb4a953dbdd4" defer></script>
   <script src="/frontend/modules/module-admin-referrals.js?v=sha256-c57931bc3b9ee8fab986" defer></script>
-  <script src="/frontend/components/lesson-reservations.js?v=sha256-1996f8b2240eb0824df5" defer></script>
-  <script src="/frontend/modules/module-admin.js?v=sha256-81f7002295f58f209795" defer></script>
-  <script src="/frontend/modules/module-scene-foundation.js?v=sha256-0e2fa40bf5f329e2b8bd" defer></script>
+  <script src="/frontend/components/lesson-reservations.js?v=sha256-226b0c64b2bc4544191f" defer></script>
+  <script src="/frontend/modules/module-admin.js?v=sha256-511634070ca61fb9e2d6" defer></script>
+  <script src="/frontend/modules/module-scene-foundation.js?v=sha256-671ec71bb9466371d15d" defer></script>
   <script src="/frontend/modules/module-scene-planning.js?v=sha256-52fc2fe9b32ddc0d0578" defer></script>
-  <script src="/frontend/modules/module-scene-study.js?v=sha256-a4b5e1a5383d9ecb2e99" defer></script>
-  <script src="/frontend/modules/module-family-report.js?v=sha256-4ef03dbb6ee50abd9bf2" defer></script>
-  <script src="/frontend/modules/module-parent-portal.js?v=sha256-8f44488bb027f49bdaa4" defer></script>
-  <script src="/frontend/modules/module-teacher-portal.js?v=sha256-058cd3d2c242fd6f23ff" defer></script>
+  <script src="/frontend/modules/module-scene-study.js?v=sha256-db6e6a88235695064023" defer></script>
+  <script src="/frontend/modules/module-family-report.js?v=sha256-644220e783a4c4fd38f8" defer></script>
+  <script src="/frontend/modules/module-parent-portal.js?v=sha256-c92e9b028fa23e3d8db0" defer></script>
+  <script src="/frontend/modules/module-teacher-portal.js?v=sha256-d93f3433cb67ea3dad23" defer></script>
   <script src="/frontend/modules/module-scene-assessment.js?v=sha256-3ccdb841ea7f2ee621cc" defer></script>
   <script src="/frontend/modules/module-dynamic-plan.js?v=sha256-a21c33d2e36456cf8536" defer></script>
-  <script src="/frontend/modules/module-qbank.js?v=sha256-3c0ed21ad3060b0e8092" defer></script>
-  <script src="/frontend/modules/module-knowledge.js?v=sha256-ec12343142ea7379e10e" defer></script>
+  <script src="/frontend/modules/module-qbank.js?v=sha256-9d3365b9f1fd5058d5bd" defer></script>
+  <script src="/frontend/modules/module-knowledge.js?v=sha256-66fe22350f93bd4bd360" defer></script>
   <script src="/frontend/components/student-blind-practice.js?v=sha256-7d15a5f7e351b4a5177a" defer></script>
-  <script src="/frontend/modules/module-student-dashboard.js?v=sha256-ce897cacf0038ea4fe64" defer></script>
-  <script src="/frontend/modules/module-scene-workspaces.js?v=sha256-5cd30fc714b42777fd1b" defer></script>
-  <script src="/frontend/modules/module-deeptutor.js?v=sha256-c33eaaa584a5052858e9" defer></script>
-  <script src="/frontend/main.js?v=sha256-3cc9abd46ef5411e58fd" defer></script>
+  <script src="/frontend/modules/module-student-dashboard.js?v=sha256-52dc179585dae21fa2f6" defer></script>
+  <script src="/frontend/modules/module-scene-workspaces.js?v=sha256-4abded2ef6d4350a8299" defer></script>
+  <script src="/frontend/modules/module-deeptutor.js?v=sha256-823d1b4467094389efc0" defer></script>
+  <script src="/frontend/main.js?v=sha256-8292b15f506c0833dcd3" defer></script>
 </body>
 </html>

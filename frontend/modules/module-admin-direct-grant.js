@@ -45,18 +45,17 @@
 
   function showEditor(host, student, mode, plans, reload) {
     const dialog = host.querySelector('[data-direct-editor]');
-    const reset = mode === 'password';
+    if (mode === 'password') return window.MingshiV2Modules.ModuleAdminAccounts.openPassword(student);
     const selected = plans.find(plan => plan.planCode === student.planCode);
     dialog.innerHTML = `<form>
-      <h3 id="directEditorTitle">${reset ? '重置密码' : '追加单科或续期'}</h3>
+      <h3 id="directEditorTitle">追加单科或续期</h3>
       <p>${escape(student.displayName)} · ${escape(student.username)}</p>
-      ${reset ? '<label>新密码<input class="v2-input" name="password" type="password" required minlength="8" maxlength="128" autocomplete="new-password"></label>' : `
         ${picker().markup(student.band)}
         <p class="direct-grant-note">留空延长当前授权，选择学科可追加开通或续期该科。</p>
-        <label>有效天数<input class="v2-input" name="valid_days" type="number" min="1" max="1095" required value="${selected?.defaultDays || 90}"></label>`}
+        <label>有效天数<input class="v2-input" name="valid_days" type="number" min="1" max="1095" required value="${selected?.defaultDays || 90}"></label>
       <p class="direct-grant-status" role="status"></p>
       <div class="scene-actions"><button type="button" class="v2-btn" data-direct-cancel data-staff-icon="x">取消</button>
-      <button type="submit" class="v2-btn v2-btn-primary">${reset ? '重置密码' : '保存授权'}</button></div>
+      <button type="submit" class="v2-btn v2-btn-primary">保存授权</button></div>
     </form>`;
     const form = dialog.querySelector('form');
     picker().bind(form);
@@ -68,21 +67,12 @@
       if (button.disabled) return;
       button.disabled = true;
       try {
-        if (reset) {
-          if (!await window.MrxuDialogs.ask({
-            title: '重置密码？', detail: student.displayName + '（' + student.username + '）的原密码将失效。请妥善保管新密码。',
-            accept: '重置密码', destructive: true
-          }) || !dialog.open || !form.isConnected) return;
-          await post('/api/admin/accounts/reset-password', { accountId: student.accountId, newPassword: data.get('password') });
-          credential(host.querySelector('[data-direct-credential]'), student, data.get('password'), selected?.title, true);
-        } else {
           const subjects = data.getAll('allowed_subjects');
           const singlePlan = plans.find(plan => plan.trackBand === student.band && plan.scopeType === 'single_subject');
           await post(`${base}/${encodeURIComponent(student.accountId)}/append-grant`, {
             ...(subjects.length && singlePlan ? { plan_code: singlePlan.planCode } : {}),
             allowed_subjects: subjects, valid_days: Number(data.get('valid_days'))
           });
-        }
         dialog.close();
         reload();
       } catch (error) {
@@ -100,7 +90,7 @@
         <fieldset><legend>学员基础信息</legend><div class="direct-grant-grid">
           <label>学员姓名<input class="v2-input" name="student_name" required maxlength="50" autocomplete="off"></label>
           <label>登录账号或手机号<input class="v2-input" name="username" required minlength="3" maxlength="48" autocomplete="off"></label>
-          <label>初始密码<input class="v2-input" name="password" type="password" required minlength="8" maxlength="128" autocomplete="new-password"></label>
+          <label>初始密码<input class="v2-input" name="password" type="password" required minlength="8" maxlength="128" autocomplete="new-password" placeholder="至少 8 位，含英文字母和数字"></label>
           <label>学段<select class="v2-select" name="band">${Object.entries(bands).map(([key, label]) => option(key, label)).join('')}</select></label>
           <label>学习模式<select class="v2-select" name="study_mode"></select></label>
           <label>备注<input class="v2-input" name="remark" maxlength="300"></label>

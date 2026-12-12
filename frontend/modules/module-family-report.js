@@ -32,8 +32,8 @@
     return {
       title: '家长学情周报', alias: '演示学员', demo: true, week: { start: days[0].date, end: days[6].date },
       subjects: [
-        { label: '数学', counts: { green: 12, yellow: 4, red: 2, gray: 3, unstarted: 8 }, rate: 46, targetScore: 90 },
-        { label: '英语', counts: { green: 10, yellow: 5, red: 2, gray: 1, unstarted: 5 }, rate: 45, targetScore: 105 }
+        { label: '数学', counts: { green: 12, yellow: 4, red: 2, gray: 8 }, deferred: 3, rate: 46, targetScore: 90 },
+        { label: '英语', counts: { green: 10, yellow: 5, red: 2, gray: 5 }, deferred: 1, rate: 45, targetScore: 105 }
       ],
       days, lessonsScheduled: 8, lessonsCompleted: 4,
       weekLessons: [{ number: 4, subject: '数学', completedDate: day, minutes: 120, topics: ['一次函数的图像与性质'] }],
@@ -63,11 +63,12 @@
   }
 
   function lightsMarkup(report) {
-    const colors = [['green', '已掌握'], ['yellow', '待巩固'], ['red', '要重点练'], ['gray', '暂缓练习'], ['unstarted', '还没学']];
+    const colors = [['green', '已掌握'], ['yellow', '待巩固'], ['red', '要重点练'], ['gray', '未作答']];
     return `<section class="family-block"><h3>各科掌握情况</h3><div class="family-subjects">
       ${report.subjects.map(subject => `<article class="family-subject"><header><strong>${esc(subject.label)}</strong>
         <span>${subject.rate == null ? '暂无有效考点' : '过关 ' + subject.rate + '%'}${subject.targetScore == null ? '' : ' · 目标 ' + subject.targetScore + ' 分'}</span></header>
-        <div class="family-light-counts">${colors.map(([color, label]) => `<span><i data-family-light="${color}" aria-hidden="true"></i>${label} ${subject.counts[color]}</span>`).join('')}</div>
+        <div class="family-light-counts">${colors.map(([color, label]) => `<span><i data-family-light="${color}" aria-hidden="true"></i>${label} ${subject.counts[color]}</span>`).join('')}
+          <span>战略暂缓 ${subject.deferred || 0}</span></div>
         <progress value="${subject.rate || 0}" max="100" aria-label="${esc(subject.label)}过关率"></progress>
       </article>`).join('')}
     </div></section>`;
@@ -162,8 +163,8 @@
       { text: report.title, color: '#162d31', weight: 'bold', size: 55, gap: 0 },
       { text: reportSubtitle(report), color: '#506267', weight: 'normal', size: 30, gap: 14 },
       ...(progress.length ? block('本周进展和提分目标', progress) : []),
-      ...block('各科掌握情况', report.subjects.map(({ label, counts, rate }) =>
-        `${label} 已掌握 ${counts.green} · 待巩固 ${counts.yellow} · 要重点练 ${counts.red} · 暂缓 ${counts.gray} · 还没学 ${counts.unstarted}${rate == null ? '' : ' · 过关 ' + rate + '%'}`)),
+      ...block('各科掌握情况', report.subjects.map(({ label, counts, rate, deferred }) =>
+        `${label} 已掌握 ${counts.green} · 待巩固 ${counts.yellow} · 要重点练 ${counts.red} · 未作答 ${counts.gray} · 暂缓 ${deferred || 0}${rate == null ? '' : ' · 过关 ' + rate + '%'}`)),
       ...block('每天的学习任务完成了多少', report.days.map((day, index) => `${weekdays[index]} ${shortDate(day.date)}   ${day.future ? '未到' :
         day.rate == null ? '无安排' : day.rate + '%（' + day.completed + ' / ' + day.planned + '）'}`)),
       ...block('两小时面授课', [`累计已上 ${report.lessonsCompleted} / 已安排 ${report.lessonsScheduled} 次`,

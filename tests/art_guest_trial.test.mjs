@@ -27,6 +27,7 @@ const read = path => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8'
 
 function fixture(t) {
   const sqlite = new DatabaseSync(':memory:');
+  sqlite.exec(readFileSync(new URL('../migrations/20270104_art_study_progress.sql', import.meta.url), 'utf8'));
   t.after(() => sqlite.close());
   sqlite.exec(read('schema.sql'));
   for (const file of [

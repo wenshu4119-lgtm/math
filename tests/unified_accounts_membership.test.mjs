@@ -34,6 +34,7 @@ function fixture(t) {
   sql.exec(read('migrations/20261210_art_100d_universal.sql'));
   sql.exec(read('migrations/20261210_art_120d_foundation.sql'));
   sql.exec(read('migrations/20261210_art_closed_quiz.sql'));
+  sql.exec(read('migrations/20270104_art_study_progress.sql'));
   sql.exec(read('migrations/20261210_art_recitation_review.sql'));
   sql.exec(read('migrations/20261230_admin_student_settings.sql'));
   sql.exec(read('migrations/20261231_admin_student_access_expiry.sql'));
@@ -613,7 +614,7 @@ test('统一登录只有账号和密码，公开文案合规，英文学科题�
   assert.deepEqual([...login.matchAll(/<input\b[^>]+name="([^"]+)"/gi)].map(match => match[1]).sort(), ['identifier', 'password']);
   assert.doesNotMatch(login, /<select\b|name="role"|专属访问码/);
   assert.doesNotMatch(html, /accessCodeLogin|data-account-legacy/);
-  const published = ['index.html', 'app.js', 'art-sprint-ui.js', 'public/enrollment/index.html', 'public/enrollment/enrollment.js',
+  const published = ['index.html', 'tests/prototype-archive/app.js', 'tests/prototype-archive/art-sprint-ui.js', 'public/enrollment/index.html', 'public/enrollment/enrollment.js',
     'public/js/wyj-home.js', 'brochure/index.html', 'brochure/brochure-data.js', 'src/enrollment-page.mjs'];
   for (const path of published) assert.doesNotMatch(read(path), /兼职|许老师|高考中全脱产|初中衔接/, path);
   assert.match(published.map(read).join('\n'), /高中全脱产/);
@@ -1235,4 +1236,70 @@ test('workbench notices follow live assignments, cabinet and expiry with four-ro
     WHERE id=? OR username='notice-parent'`).run(shortly, accountId);
   const familyExpiry = (await notices(parent)).notices.filter(item => item.target.kind === 'membership');
   assert.deepEqual(familyExpiry.map(item => item.target), [{ kind: 'membership', studentId }]);
+});
+
+test('管理员改密验证旧密码、更新本次 Cookie、撤销其他设备并原子记录审计', async t => {
+  const { call, login, sql } = fixture(t);
+  const [first, other] = await Promise.all([login('suite-admin',adminPassword),login('suite-admin',adminPassword)]);
+  const change = (body, cookie=first.cookie) => call('/api/admin/password',{cookie,body});
+  const next = 'NewPwd73';
+  for (const bad of ['12345678','password','Passw12','1A'+'文'.repeat(90)]) {
+    const rejected = await change({currentPassword:adminPassword,newPassword:bad});
+    assert.equal(rejected.json.error,'invalid_password');
+  }
+  assert.equal((await change({currentPassword:'wrong',newPassword:next})).json.error,'current_password_required');
+  assert.equal((await change({currentPassword:adminPassword,newPassword:next,confirmPassword:next+'x'})).json.error,'password_mismatch');
+  assert.equal((await call('/api/admin/accounts/reset-password',{cookie:first.cookie,body:{accountId:adminId,newPassword:next}})).res.status,403);
+  assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM account_sessions').get().n,2);
+  const results = await Promise.all([first,other].map(v=>change({currentPassword:adminPassword,newPassword:next,confirmPassword:next},v.cookie)));
+  const ok = results.filter(v=>v.res.ok);
+  assert.equal(ok.length,1);
+  assert.match(ok[0].setCookie[0],/HttpOnly.*SameSite=Lax.*Secure/);
+  assert.deepEqual(ok[0].json,{ok:true});
+  assert.match(ok[0].res.headers.get('Cache-Control'),/no-store/);
+  for (const {cookie} of [first,other]) assert.equal((await call('/api/auth/session',{cookie})).res.status,401);
+  successful(await call('/api/auth/session',{cookie:ok[0].cookie}));
+  assert.equal((await login('suite-admin',adminPassword)).res.status,401);
+  successful(await login('suite-admin',next));
+  const rows=sql.prepare('SELECT action,actor_id,target_id FROM account_audit_log').all();
+  assert.deepEqual(rows.map(r=>[r.action,r.actor_id,r.target_id]),[['password_changed',adminId,adminId]]);
+});
+
+test('重置学生、教师、家长及直属子管理员密码，禁止反向越权，旧密码与 Cookie 失效', async t => {
+  const { call, login, register, sql } = fixture(t);
+  const admin = await login('suite-admin',adminPassword);
+  const setup = async (name,role) => {
+    const result = await register('student',name);
+    successful(result);
+    const id=result.json.accountId;
+    sql.prepare('UPDATE users SET role=?,created_by=? WHERE id=?').run(role,adminId,id);
+    return id;
+  };
+  const reset = (cookie,accountId,newPassword) => call('/api/admin/accounts/reset-password',{cookie,body:{accountId,newPassword}});
+  for (const role of ['student','teacher','parent','admin']) {
+    const username = 'reset-'+role;
+    const accountId = await setup(username,role);
+    const old=await login(username);
+    successful(old);
+    assert.equal((await reset(old.cookie,adminId,'Strong19')).res.status,403);
+    const fresh='ResetPwd9'+role;
+    assert.equal((await reset(admin.cookie,accountId,'abcdefgh')).res.status,400);
+    assert.equal((await reset(admin.cookie,accountId,password)).res.status,400);
+    assert.deepEqual(successful(await reset(admin.cookie,accountId,fresh)),{ok:true});
+    assert.equal((await call('/api/auth/session',{cookie:old.cookie})).res.status,401);
+    assert.equal((await login(username)).res.status,401);
+    successful(await login(username,fresh));
+  }
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM account_audit_log WHERE action='password_reset'").get().n,4);
+  successful(await call('/api/auth/session',{cookie:admin.cookie}));
+});
+
+test('失效 Cookie 进入教务登录保留角色，注册和改密共用八位字母数字规则',async t=>{
+  const {call,register}=fixture(t);
+  for (const cookie of ['mrxu_session=bad','mrxu_session='+'a'.repeat(64)]) {
+    const result=await call('/admin',{cookie});
+    assert.equal(result.res.headers.get('location'),origin+'/login?role=admin');
+  }
+  for (const value of ['12345678','abcdefgh','abc1234']) assert.equal((await register('student','short-test',{body:{password:value}})).json.error,'invalid_password');
+  successful(await register('student','short-test',{body:{password:'Test1234'}}));
 });

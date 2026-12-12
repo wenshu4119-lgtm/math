@@ -2802,7 +2802,7 @@ export async function submitStubbornPassAttempt(db, {
   origPassed = false,
   variantPassed = false,
   isNextDayRetest = false,
-  attemptDate = '',
+  eventId,
   teacherNote = undefined
 } = {}) {
   if (!db || !profileRow?.profile_id || !wrongId) {
@@ -2813,11 +2813,28 @@ export async function submitStubbornPassAttempt(db, {
   ).bind(wrongId, profileRow.profile_id).first();
   if (!row) throw new Error('未找到对应错题档案记录。');
 
-  const today = (attemptDate || defaultTodayShanghaiIso()).slice(0, 10);
+  const today = defaultTodayShanghaiIso();
   const mmdd = today.slice(5, 10);
   const hist = safeParseJsonArray(row.history_json);
   const nextNote = teacherNote !== undefined ? String(teacherNote || '').trim().slice(0, 1000) : (row.teacher_note || '');
 
+  if (eventId !== undefined && (typeof eventId !== 'string' || !/^[a-zA-Z0-9_.:-]{1,120}$/.test(eventId))) {
+    throw new Error('核验事件编号无效。');
+  }
+  const conflict = message => Object.assign(new Error(message), { status: 409 });
+  const outcome = [origPassed, variantPassed, isNextDayRetest].map(Number).join('');
+  const eventKey = eventId || 'legacy:' + today + ':' + outcome;
+  const duplicate = hist.find(event => event.eventId === eventKey);
+  if (duplicate) {
+    if (duplicate.outcome !== outcome) throw conflict('该核验编号已经用于其他作答。');
+    return { roundCompleted: duplicate.roundCompleted, replayed: true, updatedEntry: {
+      ...row, wrongId, passStreak: Number(row.pass_streak || 0), history: hist
+    } };
+  }
+  if (row.status === 'cleared') throw conflict('该错题已通过复测，请刷新。');
+  if (Number(row.pass_streak) === 1 && row.next_retest_date && today < row.next_retest_date) {
+    throw conflict(`第 1 轮已过关，正式复测于 ${row.next_retest_date} 开放。当堂订正不计分。`);
+  }
   let nextStatus = row.status || 'stubborn';
   let nextStreak = Number(row.pass_streak || 0);
   let r1Orig = Number(row.round1_orig_passed || 0);
@@ -2856,9 +2873,6 @@ export async function submitStubbornPassAttempt(db, {
     });
   } else {
     // 第2轮：次日复测再次通过 -> 连续2轮过关，正式移出死磕专区！
-    if (!isNextDayRetest && nextRetest && today < nextRetest) {
-      throw new Error(`第1轮已过关，需于次日（${nextRetest}）或确认「次日复测通过」完成第2轮复测，方可移出死磕专区。`);
-    }
     nextStreak = 2;
     nextStatus = 'cleared';
     roundCompleted = 'round2_cleared';
@@ -2869,18 +2883,20 @@ export async function submitStubbornPassAttempt(db, {
     });
   }
 
-  await db.prepare(
+  Object.assign(hist.at(-1), { eventId: eventKey, outcome, roundCompleted, day: today });
+  const saved = await db.prepare(
     `UPDATE art_wrong_book
      SET wrong_count = ?, pass_streak = ?, status = ?,
          round1_orig_passed = ?, round1_variant_passed = ?, round1_passed_date = ?, next_retest_date = ?,
          last_wrong_date = ?, teacher_note = ?, history_json = ?, updated_at = datetime('now')
-     WHERE wrong_id = ?`
+     WHERE wrong_id = ? AND profile_id = ? AND history_json = ? AND status = ? AND teacher_note IS ?`
   ).bind(
     nextWrongCnt, nextStreak, nextStatus,
     r1Orig, r1Var, r1Date, nextRetest,
     lastWrong, nextNote, JSON.stringify(hist),
-    wrongId
+    wrongId, profileRow.profile_id, row.history_json, row.status, row.teacher_note
   ).run();
+  if (!saved.meta?.changes) throw conflict('核验记录已在其他设备变更，请刷新后核对。');
 
   let autoUnlockedGreenNode = false;
   if (nextStatus === 'cleared' && row.manual_node_id) {

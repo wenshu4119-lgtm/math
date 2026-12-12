@@ -8,6 +8,7 @@
     scope: '',
     targetedSubject: 'math',
     targetedCount: 8,
+    requestId: 0,
     targetedMode: 'matrix', // matrix | handwriting
     activePaper: null,      // { title, stage, subjectKey, questions }
     examAnswers: {},
@@ -33,21 +34,23 @@
     localUi.hwControllers.clear();
   }
 
-  async function buildTargetedPaper(stage, subjectKey, count) {
+  async function buildTargetedPaper(stage, subjectKey, count, requestId, baseline) {
     const scope = localUi.scope;
     const store = window.MingshiV2Store;
     const state = store.getState();
     const allNodes = store.getAllNodesForStage(stage, subjectKey);
     const emergency = store.isExamEmergencyMode?.() === true;
     const coveredNodes = allNodes.filter(n => {
-      const light = store.getNodeLightInfo(n.nodeId).light;
+      const { light, lockedGray } = store.getNodeLightInfo(n.nodeId, n);
+      if (lockedGray) return false;
       return emergency ? ['red', 'yellow'].includes(light) : ['red','yellow','green'].includes(light);
     });
-    if (emergency && !coveredNodes.length) {
+    if (!coveredNodes.length && (emergency || !baseline)) {
       localUi.activePaper = null;
       window.MingshiV2App.toast('该学科没有待练红黄灯。', 'warn');
       return;
     }
+    const title = coveredNodes.length ? '靶向检测卷' : '自选摸底卷';
     const sourceNodes = coveredNodes.length ? coveredNodes
       : allNodes.filter(n => !store.getNodeLightInfo(n.nodeId).lockedGray).slice(0, 6);
     const eligibleNodes = new Set(sourceNodes.map(node => node.nodeId));
@@ -66,16 +69,16 @@
     // 错题也要重新从题库取回，避免把旧缓存里的样题带进正式检测。
     const exam = await window.MingshiV2Api.assembleTargetedExam({
       stage, subjectKey, nodeIds:[...eligibleNodes], wrongIds, count,
-      examTitle:`${store.getSubjectShortLabel(stage, subjectKey)}阶段靶向检测卷`
+      examTitle:`${store.getSubjectShortLabel(stage, subjectKey)}${title}`
     });
-    if (scope !== localUi.scope || store.getState().studentId !== state.studentId || subjectKey !== localUi.targetedSubject) return;
+    if (requestId !== localUi.requestId || scope !== localUi.scope || store.getState().studentId !== state.studentId || subjectKey !== localUi.targetedSubject) return;
     for (const q of exam?.questions || []) add(q);
     for (const node of sourceNodes.slice(0, count + 4)) {
-      if (questions.length >= count || scope !== localUi.scope || store.getState().studentId !== state.studentId) break;
+      if (questions.length >= count || requestId !== localUi.requestId || scope !== localUi.scope || store.getState().studentId !== state.studentId) break;
       const fetched = await window.MingshiV2Api.fetchNodeQuestions(stage, subjectKey, node.nodeId, node.title, count - questions.length);
       for (const q of fetched) if (q.manualNodeId === node.nodeId) add(q);
     }
-    if (scope !== localUi.scope || store.getState().studentId !== state.studentId || subjectKey !== localUi.targetedSubject) return;
+    if (requestId !== localUi.requestId || scope !== localUi.scope || store.getState().studentId !== state.studentId || subjectKey !== localUi.targetedSubject) return;
     localUi.examAnswers = {};
     localUi.activePaper = null;
     localUi.noQuestions = !questions.length;
@@ -85,7 +88,7 @@
     }
     localUi.activePaper = {
       attemptId:crypto.randomUUID(), stage, subjectKey, questions,
-      title:`${store.getSubjectShortLabel(stage, subjectKey)}靶向检测卷（含 ${questions.filter(q => wrongIds.includes(q.qId)).length} 道错题）`
+      title:`${store.getSubjectShortLabel(stage, subjectKey)}${title}（含 ${questions.filter(q => wrongIds.includes(q.qId)).length} 道错题）`
     };
   }
 
@@ -260,8 +263,7 @@
       const lossRate = 100 - Number(nc.examAccuracy || 0);
       const barPct = Math.max(8, lossRate);
       const hits = nc.total - nc.wrong;
-      const color = !nc.total ? 'var(--light-gray)' : hits * 10 >= nc.total * 9 ? 'var(--light-green)' :
-        hits * 10 >= nc.total * 8 ? 'var(--light-yellow)' : 'var(--light-red)';
+      const color = 'var(--light-' + globalThis.MrxuAccuracy.accuracyLight(hits, nc.total) + ')';
       return `
         <div class="v2-bar-row">
           <div style="font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(nc.nodeTitle)}">${esc(nc.nodeTitle)}</div>
@@ -562,9 +564,13 @@
     }
 
     const emergency = store.isExamEmergencyMode?.() === true;
-    const needsReview = item => ['red', 'yellow'].includes(store.getNodeLightInfo(item.nodeId).light);
+    const needsReview = item => {
+      const info = store.getNodeLightInfo(item.nodeId);
+      return !info.lockedGray && ['red', 'yellow'].includes(info.light);
+    };
     const coveredNodes = store.getAllNodesForStage(state.stage, localUi.targetedSubject)
-      .filter(n => emergency ? needsReview(n) : ['red','yellow','green'].includes(store.getNodeLightInfo(n.nodeId).light));
+      .filter(n => emergency ? needsReview(n) : !store.getNodeLightInfo(n.nodeId, n).lockedGray &&
+        ['red','yellow','green'].includes(store.getNodeLightInfo(n.nodeId, n).light));
     const pendingWrong = (state.wrongBank || [])
       .filter(w => w.stage === state.stage && w.subjectKey === localUi.targetedSubject && !w.resolved && (!emergency || needsReview(w)));
 
@@ -705,13 +711,13 @@
       }).join('') : '';
       tabBodyHtml = `
         <section class="v2-card">
-          <h3 class="v2-card-title">入口一：靶向组卷检测（仅考已学考点 + 高优先级错题）</h3>
+          <h3 class="v2-card-title">${coveredNodes.length || emergency ? '靶向组卷检测（已学考点与高优先级错题）' : '尚无已学考点，可先学习或自选摸底'}</h3>
           <p style="margin:0 0 12px;font-size:14.5px;color:var(--text-sub);">
             ${emergency ? '考前急救 · 当前学科待练红黄灯' : '当前学科已覆盖非灰灯考点'} <strong>${coveredNodes.length}</strong> 个，未消错题 <strong style="color:var(--light-red);">${pendingWrong.length}</strong> 道。
           </p>
 
           <div class="v2-filter-row">
-            <select id="m4TargetSubjSelect" class="v2-select" style="width:170px;">
+            <select id="m4TargetSubjSelect" ${localUi.injectedPaper ? 'disabled' : ''} class="v2-select" style="width:170px;">
               ${subjects.map(s => `<option value="${esc(s.key)}" ${s.key === localUi.targetedSubject ? 'selected' : ''}>${esc(s.label)}</option>`).join('')}
             </select>
             <select id="m4TargetCountSelect" class="v2-select" style="width:140px;">
@@ -720,7 +726,7 @@
               <option value="12" ${localUi.targetedCount === 12 ? 'selected' : ''}>12 题综合卷</option>
             </select>
             ${localUi.noQuestions ? '<span role="status">该考点暂无可用真题</span>' : ''}
-            ${paper && (!paper.reviewGrades || localUi.injectedPaper) ? '' : `<button type="button" class="v2-btn v2-btn-primary" id="m4GeneratePaperBtn">${localUi.noQuestions ? '重试' : paper ? '重新组卷' : '生成靶向检测卷'}</button>`}
+            ${paper && (!paper.reviewGrades || localUi.injectedPaper) ? '' : `<button type="button" class="v2-btn v2-btn-primary" id="m4GeneratePaperBtn">${localUi.noQuestions ? '重试' : paper ? '重新组卷' : !coveredNodes.length && !emergency ? '自选摸底（未学考点）' : '生成靶向检测卷'}</button>`}
           </div>
 
           ${paper ? `
@@ -856,7 +862,18 @@
 
     // 入口一事件绑定
     rootEl.querySelector('#m4TargetSubjSelect')?.addEventListener('change', ev => {
+      if (ev.target.value === localUi.targetedSubject) return;
+      if (localUi.savingPaper || (currentPaper && !currentPaper.reviewGrades &&
+          !window.confirm('切换学科会清空本卷未提交的答案和笔迹。确定切换吗？'))) {
+        ev.target.value = localUi.targetedSubject;
+        return;
+      }
+      localUi.requestId++;
+      destroyPads();
       localUi.targetedSubject = ev.target.value;
+      localUi.activePaper = null;
+      localUi.examAnswers = {};
+      localUi.noQuestions = false;
       rerender();
     });
     rootEl.querySelector('#m4TargetCountSelect')?.addEventListener('change', ev => {
@@ -866,9 +883,10 @@
       const button = event.currentTarget;
       button.disabled = true;
       button.textContent = '正在组卷…';
-      try { await buildTargetedPaper(state.stage, localUi.targetedSubject, localUi.targetedCount); }
-      catch (error) { window.MingshiV2App.toast(error.message || '组卷失败，请重试。', 'warn'); }
-      if (scope === localUi.scope && rootEl.isConnected) rerender();
+      const requestId = ++localUi.requestId;
+      try { await buildTargetedPaper(state.stage, localUi.targetedSubject, localUi.targetedCount, requestId, !emergency && !coveredNodes.length); }
+      catch (error) { if (requestId === localUi.requestId) window.MingshiV2App.toast(error.message || '组卷失败，请重试。', 'warn'); }
+      if (requestId === localUi.requestId && scope === localUi.scope && rootEl.isConnected) rerender();
     });
 
     rootEl.querySelectorAll('[data-m4-tmode]').forEach(btn => {
@@ -1037,16 +1055,24 @@
     rootEl.querySelector('#m4ConsentCheck')?.addEventListener('change', ev => {
       localUi.uploadConsent = ev.target.checked;
     });
-    rootEl.querySelector('#m4PaperFileInput')?.addEventListener('change', ev => {
+    rootEl.querySelector('#m4PaperFileInput')?.addEventListener('change', async ev => {
       const file = ev.target.files?.[0];
       if (!file) return;
-      const reader = new FileReader();
-      reader.onload = () => {
-        if (localUi.scope !== scope || !rootEl.isConnected) return;
-        localUi.uploadImageDataUrl = String(reader.result || '');
-        rerender();
-      };
-      reader.readAsDataURL(file);
+      const input = ev.target;
+      input.disabled = true;
+      localUi.uploadImageDataUrl = '';
+      try {
+        const { prepareUploadPhoto, readImageData } = await import('/public/shared/photo-upload.mjs?v=sha256-ea152690d8fe26a7ddad');
+        const { upload } = await prepareUploadPhoto(file);
+        const dataUrl = await readImageData(upload);
+        if (localUi.scope !== scope || !input.isConnected) return;
+        localUi.uploadImageDataUrl = dataUrl;
+        localUi.parsedPaper = null;
+      } catch (error) {
+        if (input.isConnected) window.MingshiV2App?.toast?.(error.message || '照片处理失败，请重试。', 'warn');
+      } finally {
+        if (localUi.scope === scope && input.isConnected) rerender();
+      }
     });
 
     rootEl.querySelector('#m4LoadDemoPaperBtn')?.addEventListener('click', () => {

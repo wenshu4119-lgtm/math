@@ -2,6 +2,7 @@
 <html lang="zh-CN" class="art-guest-trial" data-site="art">
 <head>
   <meta charset="utf-8">
+  <script defer src="/public/shared/request-deadline.js?v=sha256-8927243c342695c07fa7"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#FAF9F6">
   <meta name="description" content="艺考生文化课三天免登录体验，先学知识卡和基础题详解，再闭卷检测、复盘错题。">
@@ -10,7 +11,7 @@
   <link rel="icon" href="/favicon.svg?v=sha256-bda22e94b8e5e7049c74">
   <link rel="stylesheet" href="/public/styles/art-guest-trial.css?v=sha256-a44a0b76af06b114b063">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
-  <link rel="stylesheet" href="/frontend/styles/app-v2.css?v=sha256-43156614b30952b84a1b">
+  <link rel="stylesheet" href="/frontend/styles/app-v2.css?v=sha256-e46ef58587ae7098e0bf">
   <link rel="stylesheet" href="/frontend/styles/site-design.css?v=sha256-1c365beb3f07279c4fbb">
   <link rel="stylesheet" href="/frontend/styles/art-quiz.css?v=sha256-aeac2611b6fc5e307f89">
   <link rel="stylesheet" href="/frontend/styles/art-100d.css?v=sha256-4f08dd02678077bf14ef">
@@ -20,21 +21,22 @@
   <link rel="stylesheet" href="/frontend/styles/art-gaokao-weekly.css?v=sha256-71d4cf2e8038f7faadbf">
   <link rel="stylesheet" href="/frontend/styles/student-today.css?v=sha256-980e6370976e09638561">
   <link rel="stylesheet" href="/public/styles/site-contact.css?v=sha256-4c88e36c2e4a2d236da3">
-  <script src="/frontend/components/site-icons.js?v=sha256-c5ce6607e40af432da11" defer></script>
+  <script src="/frontend/components/site-icons.js?v=sha256-98747eb9dda1ed19519c" defer></script>
   <script src="/frontend/components/site-math.js?v=sha256-9b10afdc1899a2f11d26" defer></script>
   <script src="/handwriting-pad.js?v=sha256-232c7b77245f59d38fdc" defer></script>
-  <script src="/frontend/services/api-bridge.js?v=sha256-22c57e90da869e1a98af" defer></script>
-  <script src="/frontend/components/art-quiz.js?v=sha256-a6efca58ee3f562c9509" defer></script>
-  <script src="/frontend/components/art-100d.js?v=sha256-d824969482a880ee60bb" defer></script>
-  <script src="/frontend/components/art-120d.js?v=sha256-6ed3a86e98fd7f2ce35b" defer></script>
+  <script src="/frontend/services/api-bridge.js?v=sha256-cc9182cc98ad9b2e443d" defer></script>
+  <script src="/frontend/components/art-quiz.js?v=sha256-1a5281a267145433559f" defer></script>
+  <script src="/frontend/components/art-100d.js?v=sha256-bdb57aaf139f9eca68ff" defer></script>
+  <script src="/frontend/components/art-120d.js?v=sha256-e1e7d2104c0bf510647a" defer></script>
   <script src="/frontend/components/art-mock.js?v=sha256-c80cacd219412cb44aca" defer></script>
   <script src="/frontend/components/art-mock-student.js?v=sha256-7628f66715a0338be698" defer></script>
-  <script src="/frontend/components/art-weekly.js?v=sha256-be8c62a55816b5531b74" defer></script>
+  <script src="/frontend/components/art-weekly.js?v=sha256-63eb10dad235061d05a3" defer></script>
   <script src="/frontend/components/art-gaokao-weekly.js?v=sha256-3b9ba58542af973d36aa" defer></script>
-  <script src="/frontend/components/art-study-cycle.js?v=sha256-609f0629227e4f91b0c8" defer></script>
-  <script src="/frontend/components/student-today.js?v=sha256-13b70480bec7f8957859" defer></script>
-  <script src="/public/js/art-guest-trial.js?v=sha256-651d0ebe8024e2e3ae4a" defer></script>
+  <script src="/frontend/components/art-study-cycle.js?v=sha256-898e63c53dfc2c86ec1c" defer></script>
+  <script src="/frontend/components/student-today.js?v=sha256-9390fd4c782906ae5ff8" defer></script>
+  <script src="/public/js/art-guest-trial.js?v=sha256-7d4f89f6055324908ecd" defer></script>
   <script src="/public/js/site-contact.js?v=sha256-cca3289d1ce1c17d847b" defer></script>
+  <script type="module" src="/public/shared/password-policy.mjs?v=sha256-54234f945278ad3164ae"></script>
 </head>
 <body>
   <header class="page-header page-width">
@@ -78,7 +80,8 @@
     </section>
     <section class="console" id="trial-record-dashboard" aria-labelledby="console-title" hidden>
       <div class="console-heading"><h2 id="console-title">3 天体验记录</h2><a class="text-button trial-section-link" id="trial-course" href="?" hidden>返回今日任务</a></div>
-      <dl class="lamp-stats" aria-label="考点灯态">
+      <p>按旧体验记录中的考点统计，与课程日历中的学科任务分开计算。</p>
+      <dl class="lamp-stats" aria-label="体验记录考点灯态">
         <div class="stat surface sage"><dt><i></i>已过关</dt><dd data-stat="green">—</dd></div>
         <div class="stat surface amber"><dt><i></i>待巩固</dt><dd data-stat="yellow">—</dd></div>
         <div class="stat surface red"><dt><i></i>待消灯</dt><dd data-stat="red">—</dd></div>

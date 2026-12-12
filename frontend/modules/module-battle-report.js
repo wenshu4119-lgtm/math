@@ -39,6 +39,7 @@
 
     for (const t of completedToday) {
       const info = store.getNodeLightInfo(t.nodeId);
+      if (info.lockedGray) continue;
       if (info.light === 'green' || info.light === 'yellow') {
         clearedNodes.push({
           nodeId: t.nodeId,
@@ -55,6 +56,7 @@
     const remainingFocusTips = [];
     for (const nd of allNodes) {
       const info = store.getNodeLightInfo(nd.nodeId, nd);
+      if (info.lockedGray) continue;
       if (info.light === 'green' && clearedNodes.length < 8 && !clearedNodes.some(x => x.nodeId === nd.nodeId)) {
         clearedNodes.push({
           nodeId: nd.nodeId,

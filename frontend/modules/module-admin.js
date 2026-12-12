@@ -75,7 +75,7 @@
     }
     manualEditor = host;
     host.innerHTML = skeleton('正在加载录入工作区', 2);
-    void import('/frontend/components/admin-manual-question.js?v=sha256-ed2dae3e3a5a10510e53').then(({ mountManualQuestion }) => {
+    void import('/frontend/components/admin-manual-question.js?v=sha256-60c91160b0bf39f2d5c9').then(({ mountManualQuestion }) => {
       if (host !== manualEditor) return;
       return mountManualQuestion(host, window.MingshiV2Api, () => void loadWorkbench(rootEl));
     }).catch(() => {
@@ -142,7 +142,7 @@
     void verifyJingjiangAccess().then(allowed => {
       if (!current()) return;
       if (!allowed) { failed('管理员权限暂不可用，请返回后重新登录或稍后重试。'); return; }
-      return import('/public/js/admin-senior-math-jingjiang.js?v=sha256-77b9d28a0d88fb717e36').then(module => {
+      return import('/public/js/admin-senior-math-jingjiang.js?v=sha256-14ed2e2160f3424546e2').then(module => {
         if (current()) entry.dispose = module.mountSeniorMathJingjiang(host, { api: window.MingshiV2Api, close });
       });
     }).catch(() => failed('讲义页面暂时无法加载，请返回后重试。'));
@@ -453,7 +453,7 @@
             const topics = lesson.topics || [];
             return `<tr data-adm-lesson="${id}"><th scope="row">${esc(lesson.subjectLabel || subjects[lessonSubject(lesson)] || lessonSubject(lesson))} · 第 ${esc(lessonNumber(lesson))} 节</th>
               <td>${esc(lesson.date || '待安排')}${booked
-                ? '<br>' + esc(booked.startTime + '–' + booked.endTime) + '<br>' + esc(booked.teacherName) + ' · 署名 ' + esc(booked.signature || booked.teacherName)
+                ? '<br>' + esc(booked.startTime + '–' + booked.endTime) + '<br>已绑定 ' + esc(booked.teacherName) + ' · 讲义署名 ' + esc(booked.signature || booked.teacherName)
                 : completed ? '' : '<br>时段待预约'}</td><td>${esc(topics.map(topic => topic.nodeTitle || topic.nodeId).join('、') || '见讲义')}</td>
               <td><span class="v2-badge ${completed ? 'green' : lesson.status === 'overdue' ? 'red' : lesson === next ? 'yellow' : 'gray'}">${completed ? '已完成' : lesson === next ? '当前待上' : '待上课'}${!completed && lesson.status === 'overdue' ? ' · 逾期' : ''}</span></td>
               <td><div class="v2-filter-row">
@@ -1067,7 +1067,8 @@
               `).join('')}
             </div>
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-              <input id="admTeacherNameInput" class="v2-input" style="width:140px;" value="${esc(localUi.teacherName)}" placeholder="授课老师姓名">
+              <label>讲义署名 <input id="admTeacherNameInput" class="v2-input" style="width:140px;" value="${esc(localUi.teacherName)}" placeholder="仅用于讲义"></label>
+              <small>署名不会修改教师绑定。请在账号管理中分配授课老师。</small>
               <button type="button" class="v2-btn v2-btn-primary" id="admDispatchHandoutBtn" ${selectedCnt === 0 ? 'disabled' : ''}>
                 勾选考点 (${selectedCnt}) ➔ 一键生成《面授攻坚讲义》
               </button>
@@ -1185,6 +1186,7 @@
 
     rootEl.innerHTML = `<div class="staff-admin" data-admin-panel>
       <header class="staff-admin-head"><h1>教务工作台</h1><div class="staff-tools" role="group" aria-label="教务操作">
+        <button type="button" class="v2-btn" data-admin-password data-staff-icon="key-round">修改管理员密码</button>
         <button type="button" class="v2-btn" data-admin-errata data-staff-icon="file-pen-line">教研内容勘误待处理 <span class="shell-light-stat">—</span></button>
         <button type="button" class="v2-btn" data-admin-reload data-staff-icon="refresh-cw" data-staff-tool ${localUi.workbenchLoading ? 'disabled' : ''}>更新待办</button>
       </div></header>
@@ -1197,6 +1199,7 @@
 
     bindJingjiangEntry(rootEl);
     window.ContentFeedback?.mountAdmin(rootEl.querySelector('[data-admin-errata]'));
+    rootEl.querySelector('[data-admin-password]')?.addEventListener('click', () => window.MingshiV2Modules.ModuleAdminAccounts.openPassword());
     rootEl.querySelector('[data-admin-reload]')?.addEventListener('click', () => void loadWorkbench(rootEl));
     rootEl.querySelectorAll('[data-admin-queue]').forEach(button => button.addEventListener('click', () => openQueue(rootEl, button.dataset.adminQueue, button)));
     const artMock = window.MingshiV2Components?.ArtMock;

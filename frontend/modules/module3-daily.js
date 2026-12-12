@@ -187,15 +187,13 @@
       (sc.matrixQuestions || []).filter(m => m.defaultWrong).map(m => m.qId)
     ));
 
-    const totalM = (sc.matrixQuestions || []).length || 3;
+    const totalM = (sc.matrixQuestions || []).length;
     const wrongItems = (sc.matrixQuestions || []).filter(m => wrongSet.has(m.qId));
     const rightCount = Math.max(0, totalM - wrongItems.length);
-    const groupAcc = Math.round((rightCount / totalM) * 100);
-    const nextLightBadge = rightCount * 10 >= totalM * 9
-      ? '<span class="v2-badge green">绿灯（已过关 ≥90%）</span>'
-      : (rightCount * 10 >= totalM * 8
-        ? '<span class="v2-badge yellow">黄灯（待巩固 80% 至不足 90%）</span>'
-        : '<span class="v2-badge red">红灯（仍需巩固）</span>');
+    const groupAcc = totalM ? Number((100 * rightCount / totalM).toFixed(2)) : '—';
+    const light = globalThis.MrxuAccuracy.accuracyLight(rightCount, totalM);
+    const description = { green:'绿灯（已过关 ≥90%）', yellow:'黄灯（待巩固 80% 至不足 90%）', red:'红灯（仍需巩固）', gray:'灰灯（未作答）' };
+    const nextLightBadge = `<span class="v2-badge ${light}">${description[light]}</span>`;
 
     const tabsHtml = showcases.map(item => `
       <button type="button"
@@ -445,8 +443,7 @@
     containerEl.querySelector('#v2ScJumpLightsBtn')?.addEventListener('click', () => store.setActiveModule('lights'));
     containerEl.querySelector('#v2ScJumpExamBtn')?.addEventListener('click', () => store.setActiveModule('exam'));
     containerEl.querySelector('#v2ScGoPlannerNowBtn')?.addEventListener('click', () => store.setActiveModule('planner'));
-    containerEl.querySelector('#v2ScStartRealBtn')?.addEventListener('click', async event => {
-      if (!await window.MrxuDialogs.confirmReset(event.currentTarget, 'plan')) return;
+    containerEl.querySelector('#v2ScStartRealBtn')?.addEventListener('click', () => {
       store.exitDemoMode({ targetModule: 'planner', preserveStage: true, restoreReal: false });
       window.MingshiV2App?.toast?.('已清空演示数据，请开启您的专属学习规划', 'success');
     });
@@ -625,8 +622,7 @@
       localUi.showEmptyRealShowcase = !localUi.showEmptyRealShowcase;
       rerender();
     });
-    rootEl.querySelector('#m3ExitDemoBtn')?.addEventListener('click', async event => {
-      if (!await window.MrxuDialogs.confirmReset(event.currentTarget, 'plan')) return;
+    rootEl.querySelector('#m3ExitDemoBtn')?.addEventListener('click', () => {
       store.exitDemoMode({ targetModule: 'planner', preserveStage: true, restoreReal: false });
       window.MingshiV2App?.toast?.('已清空演示数据，请开启您的专属学习规划', 'success');
     });

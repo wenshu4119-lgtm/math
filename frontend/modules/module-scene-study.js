@@ -336,7 +336,7 @@
       if (data.fallbackRequired) throw new Error(data.reason);
       const value = data.passed ? 'right' : 'wrong';
       const radio = root.querySelector(`input[value="${value}"]`);
-      if (radio) radio.checked = true;
+      if (radio && !radio.disabled) radio.checked = true;
       await onResult?.(value, question.subjectKey === 'math');
       writeStatus(status, data.feedback || (data.passed ? '核验通过。' : '答案未通过。'));
     });
@@ -497,18 +497,37 @@
             card.dataset.reviewSaved = '1';
           }
         };
-        for (const radio of radios) radio.addEventListener('change', async () => {
-          if (saving) return;
+        const submit = isD1 ? null : document.createElement('button');
+        const commit = async value => {
+          if (saving || card.dataset.reviewSaved === '1') return;
+          if (!value) return writeStatus(status, '请先选择本题结果。');
           saving = true;
+          if (submit) submit.disabled = true;
           radios.forEach(input => { input.disabled = true; });
           try {
-            await save(radio.value);
-            writeStatus(status, radio.value === 'right' ? '已保存本题做对。' : '已保存本题做错。');
+            await save(value);
+            writeStatus(status, value === 'right' ? '已保存本题做对。' : '已保存本题做错。');
           } catch (error) { writeStatus(status, error.message || '未能保存本题核验记录。'); }
-          finally { radios.forEach(input => { input.disabled = card.dataset.reviewSaved === '1'; }); saving = false; }
+          finally {
+            const saved = card.dataset.reviewSaved === '1';
+            radios.forEach(input => { input.disabled = saved; });
+            if (submit) submit.disabled = saved;
+            saving = false;
+          }
+        };
+        if (submit) {
+          submit.type = 'button';
+          submit.className = 'v2-btn v2-btn-primary';
+          submit.textContent = '确认本题核验结果';
+          submit.onclick = () => void commit(radios.find(input => input.checked)?.value);
+          status.before(submit);
+        }
+        for (const radio of radios) radio.addEventListener('change', () => {
+          if (isD1) void commit(radio.value);
+          else writeStatus(status, '可修改选择，确认后计入本次复盘。');
         });
         bindPracticeQuestion(card, profileId, sourceTask?.taskId, question,
-          (value, persistedMath) => save(value, isD1 && persistedMath), isD1);
+          isD1 ? (value, persistedMath) => save(value, persistedMath) : null, isD1);
       });
       renderMath(panel);
     }).catch(error => {

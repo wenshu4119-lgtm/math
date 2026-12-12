@@ -81,7 +81,7 @@
 .family-light-counts i[data-family-light="green"] { background: #16965a; }
 .family-light-counts i[data-family-light="yellow"] { background: #ca8505; }
 .family-light-counts i[data-family-light="red"] { background: #dc384f; }
-.family-light-counts i[data-family-light="unstarted"] { background: #e0e6e7; border: 1px solid #9da9af; }
+.family-light-counts i[data-family-light="gray"] { background: #e0e6e7; border: 1px solid #9da9af; }
 
 .family-subject progress {
   display: block;

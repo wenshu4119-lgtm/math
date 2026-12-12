@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 
 const project = new URL('../', import.meta.url);
 const documents = ['index.html', 'public/site-home.html', 'public/art-admissions.html', 'public/art-guest-trial.html', 'public/parent-learning.html',
-  'public/enrollment/index.html', 'xiaodeng-preview.html', 'public/offline-recitation.html', 'brochure/index.html'];
+  'public/enrollment/index.html', 'public/offline-recitation.html', 'brochure/index.html'];
 const revisions = new Map();
 const site = 'https://mrxu.uk';
 const check = process.argv.includes('--check');
@@ -31,10 +31,14 @@ function versionReference(reference) {
 
 // Resolve lazy stylesheet and module URLs before hashing their importers.
 for (const file of ['public/js/admin-senior-math-jingjiang.js', 'frontend/components/admin-manual-question.js',
-  'frontend/modules/module-qbank.js', 'frontend/modules/module-admin.js']) {
+  'frontend/modules/module-qbank.js', 'frontend/modules/module-admin.js',
+  'public/modules/deeptutor-qa.js', 'frontend/modules/module-deeptutor.js', 'public/enrollment/enrollment.js',
+  'frontend/modules/module-parent-portal.js', 'frontend/modules/module4-exam.js']) {
   const original = readFileSync(new URL(file, project), 'utf8');
-  const versioned = original.replace(/'(\/(?:public\/(?:styles|js)\/admin-senior-math-jingjiang\.(?:css|js)|frontend\/components\/admin-manual-question\.js|public\/shared\/manual-question\.mjs)(?:\?v=[^']+)?)'/g,
-    (_, reference) => "'" + versionReference(reference) + "'");
+  const versioned = original.replace(/'(\/(?:public\/(?:styles|js)\/admin-senior-math-jingjiang\.(?:css|js)|frontend\/components\/admin-manual-question\.js|public\/shared\/(?:manual-question|photo-upload)\.mjs|public\/modules\/deeptutor-qa\.js)(?:\?v=[^']+)?)'/g,
+    (_, reference) => "'" + versionReference(reference) + "'")
+    .replace(/'\.\.\/shared\/photo-upload\.mjs(?:\?v=[^']+)?'/g,
+      () => "'" + versionReference('/public/shared/photo-upload.mjs').replace(/^\/public\//, '../') + "'");
   save(file, versioned, original);
 }
 

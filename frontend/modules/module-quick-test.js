@@ -68,7 +68,7 @@
     const stats = { green: 0, yellow: 0, red: 0, gray: rawTotal - lockedGray - byNode.size, lockedGray, rawTotal };
     for (const attempts of byNode.values()) {
       const correct = attempts.filter(Boolean).length;
-      const light = correct * 10 >= attempts.length * 9 ? 'green' : correct * 10 >= attempts.length * 8 ? 'yellow' : 'red';
+      const light = globalThis.MrxuAccuracy.accuracyLight(correct, attempts.length);
       stats[light] += 1;
     }
     return stats;
@@ -102,7 +102,7 @@
         <h3 id="qtResultHeading">${esc(label)} · 专属四色灯盘</h3>
         <p class="v2-quiz-note">${results.length} 道题 · 本次正确率 ${score}%${assessment ? ` · 规划用快测估分 ${assessment.current} / ${assessment.max} 分` : ''}</p>
         <div class="v2-kpi-grid">${statsHtml}</div>
-        ${quiz.showProtection ? `<p class="v2-quiz-note">战略弃考灰灯保护：目标 ${quiz.targetScore} 分 · ${stats.lockedGray} 个考点已从 ${stats.rawTotal} 个考点的有效分母中剔除。</p>` : ''}
+        ${quiz.showProtection ? `<p class="v2-quiz-note">目标 ${quiz.targetScore} 分 · ${stats.rawTotal} 个考点中战略暂缓 ${stats.lockedGray} 个，不计入四色统计。</p>` : ''}
         <div class="v2-quiz-review">
           ${results.map((q, index) => `
             <details>
@@ -242,7 +242,7 @@
     root.innerHTML = `
       <section class="v2-quiz-start ${quiz.guest ? 'guest-landing-card' : ''} ${embedded ? 'foundation-quiz' : ''}" aria-labelledby="qtHeading">
         ${quiz.guest
-          ? '<h1 id="qtHeading">3 分钟极速摸底</h1>'
+          ? '<h1 id="qtHeading">自主快测</h1><p>题量按所选范围确定，结果用于本次练习。<a href="/exam-photo-diagnosis?quick=1">进入招生五题摸底</a></p>'
           : `<h2 id="qtHeading">${quiz.burst ? '15 分钟课前定位测' : embedded ? '15分钟自主快测' : '学科摸底快测'}</h2>`}
         <p>${quiz.guest ? '选一门学科做 6 道题，查看已掌握和需要复习的考点。' : quiz.burst ? '选定本科目，计时检测本次需要攻克的红灯考点。' : '选一门学科，检测已掌握和需要复习的考点。'}</p>
         <form id="qtStartForm">
@@ -261,7 +261,7 @@
             </select></label>`}
           </fieldset>
           <div class="v2-quiz-start-actions">
-            <button type="submit" class="v2-btn v2-btn-primary" id="qtStartBtn" ${busy || !available.length ? 'disabled' : ''}>${quiz.loading ? '正在选题…' : quiz.guest ? '开始 3 分钟极速摸底' : quiz.burst ? '开始 15 分钟定位测' : '开始快测'}</button>
+            <button type="submit" class="v2-btn v2-btn-primary" id="qtStartBtn" ${busy || !available.length ? 'disabled' : ''}>${quiz.loading ? '正在选题…' : quiz.guest ? '开始自主快测' : quiz.burst ? '开始 15 分钟定位测' : '开始快测'}</button>
             ${quiz.guest ? '' : '<button type="button" class="v2-btn" id="qtBackBtn">返回测灯盘定位</button>'}
           </div>
         </form>

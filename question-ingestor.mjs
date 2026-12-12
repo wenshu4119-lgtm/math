@@ -1147,7 +1147,7 @@ export async function splitAndClassifyDocument({
 }
 
 // ==================== 2. 三级防重：【全库一键深度查重清理】 ====================
-export async function runDeepBankDeduplication(db) {
+export async function runDeepBankDeduplication(db, { previewOnly = false } = {}) {
   if (!db) {
     return { scannedCount: 0, exactRemovedCount: 0, variantMarkedCount: 0, details: [] };
   }
@@ -1224,8 +1224,10 @@ export async function runDeepBankDeduplication(db) {
     });
   }
 
-  for (let i = 0; i < updateStmts.length; i += 60) {
-    await db.batch(updateStmts.slice(i, i + 60));
+  if (!previewOnly) {
+    for (let i = 0; i < updateStmts.length; i += 60) {
+      await db.batch(updateStmts.slice(i, i + 60));
+    }
   }
 
   return {

@@ -172,26 +172,13 @@ export async function applyTargetScoreTierLock(db, {
         difficultyLevel: r.difficulty_level,
         sortOrder: r.sort_order
       }, tier);
-      if (locked) {
-        lockedCount += 1;
-        stmts.push(
-          db.prepare(
-            `UPDATE art_node_light_table
-             SET locked_gray = 1, current_light = 'locked_gray', strategy_tag = '战略弃考(免考保护)', updated_at = datetime('now')
-             WHERE profile_id = ? AND node_id = ?`
-          ).bind(resolvedPid, r.node_id)
-        );
-      } else {
-        effectiveTotal += 1;
-        const restoreLight = r.current_light === 'locked_gray' ? (r.initial_light || 'yellow') : r.current_light;
-        stmts.push(
-          db.prepare(
-            `UPDATE art_node_light_table
-             SET locked_gray = 0, current_light = ?, updated_at = datetime('now')
-             WHERE profile_id = ? AND node_id = ?`
-          ).bind(restoreLight, resolvedPid, r.node_id)
-        );
-      }
+      if (locked) lockedCount++;
+      else effectiveTotal++;
+      // Never replace a grade, its source or its timestamp when only the plan
+      // changes. Older rows with no retained measured light remain ungraded.
+      stmts.push(db.prepare(`UPDATE art_node_light_table SET locked_gray = ?,
+        current_light = CASE WHEN current_light='locked_gray' THEN 'gray' ELSE current_light END
+        WHERE profile_id = ? AND node_id = ?`).bind(locked ? 1 : 0, resolvedPid, r.node_id));
     }
     if (stmts.length) {
       for (let i = 0; i < stmts.length; i += 80) {
@@ -1442,7 +1429,7 @@ export async function loadReportProgress(db, studentId, stage, userScene, stored
       subjectKey: row.subject_key,
       strategicLocked: Boolean(row.locked_gray && usesLegacyTier(findManualNodeById(row.node_id))),
       before: 'gray',
-      after: row.locked_gray ? 'gray' : row.current_light,
+      after: ['red','yellow','green'].includes(row.current_light) ? row.current_light : 'gray',
       redSince: row.red_since_at || row.updated_at,
       transitionAt: row.cleared_at || row.updated_at,
       changes: []
@@ -1452,9 +1439,9 @@ export async function loadReportProgress(db, studentId, stage, userScene, stored
     const node = findManualNodeById(nodeId);
     if (!rec || !node || node.stage !== bankStage || (userScene === 'full_time' && progress.has(nodeId))) continue;
     const locked = usesLegacyTier(node) && isNodeStrategicLockedGray(node, workspace.targetScoreTier || 400);
-    const changes = locked ? [] : (changesByNode.get(nodeId) || []);
-    const after = locked ? 'gray' : workspaceNodeLight(rec, workspace.thresholds || {});
-    const before = locked ? 'gray' : (changes[0]?.beforeLight || rec.baselineLight || after);
+    const changes = changesByNode.get(nodeId) || [];
+    const after = workspaceNodeLight(rec);
+    const before = changes[0]?.beforeLight || after;
     progress.set(nodeId, {
       nodeId,
       title: node.title,
@@ -1463,7 +1450,7 @@ export async function loadReportProgress(db, studentId, stage, userScene, stored
       before,
       after,
       redSince: rec.redSinceAt || (after === 'red' ? rec.lastUpdatedAt : null),
-      transitionAt: rec.lastUpdatedAt,
+      transitionAt: rec.attempts > 0 ? rec.lastUpdatedAt : null,
       changes
     });
   }
@@ -1568,7 +1555,7 @@ export async function buildSceneBattleReport(db, {
   studentId, studentAlias, userScene = 'online_member', learnerCategory = '', subjectKey = 'all', period = 'stage', stage, studyPlanForecast = []
 } = {}) {
   const { profile, progress } = await loadReportProgress(db, studentId, stage, userScene);
-  const nodes = progress.filter(row => subjectKey === 'all' || row.subjectKey === subjectKey);
+  const nodes = progress.filter(row => !row.strategicLocked && (subjectKey === 'all' || row.subjectKey === subjectKey));
   if (learnerCategory === 'zhongkao_full') {
     const tracked = new Set(nodes.map(node => node.nodeId));
     for (const [key, subject] of Object.entries(getPublicCatalogPayload().junior || {})) {

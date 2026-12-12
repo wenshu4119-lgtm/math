@@ -94,12 +94,12 @@
       const { node, chapters } = candidate;
       const label = groupedBridgeNames[node.bridge.label] || node.bridge.label;
       const priority = chapters.some(chapter => redChapters.has(chapter));
-      const actual = store.getNodeLightInfo(node.nodeId, node).light;
+      const { light: actual, lockedGray } = store.getNodeLightInfo(node.nodeId, node);
       const light = Object.hasOwn(bridgeLights, actual) ? actual : 'gray';
       if (!byTopic.has(label)) byTopic.set(label, { label, priority: false, members: [] });
       const topic = byTopic.get(label);
       topic.priority ||= priority;
-      topic.members.push({ node, priority, light, label: actual === 'locked_gray' ? '灰灯 · 暂缓' : bridgeLights[light] });
+      topic.members.push({ node, priority, light, label: bridgeLights[light] + (lockedGray ? ' · 暂缓' : '') });
     }
     for (const topic of byTopic.values()) {
       topic.members.sort((a, b) => Number(b.priority) - Number(a.priority) || bridgeLightRank[a.light] - bridgeLightRank[b.light]);
@@ -287,7 +287,7 @@
                 <span class="v2-badge ${esc(info.light)}">${esc(LIGHT_TEXT[info.light] || info.label)}</span>
                 <span class="v2-badge blue">${esc(nd.subjectLabel)}</span>
                 <span class="v2-badge gray">${esc(nd.difficultyTag || '基础')}</span>
-                ${info.badgeNote ? `<span class="v2-badge ${info.examVeto ? 'red' : 'green'}">${esc(info.badgeNote)}</span>` : ''}
+                ${info.badgeNote ? `<span class="v2-badge blue">${esc(info.badgeNote)}</span>` : ''}
               </div>
               <h3 id="v2NodeDetailTitle" style="margin:0;font-size:19px;font-weight:800;">${esc(nd.title)}</h3>
               <div style="font-size:13.5px;color:var(--text-muted);margin-top:4px;">所属章节：${esc(nd.chapterTitle)}</div>
@@ -396,7 +396,7 @@
             aria-label="${esc(`${title} · ${tag} · ${LIGHT_TEXT[info.light] || info.label} · 考点操作`)}">
           <span class="lights-node-name">${esc(title)}</span>
           <span class="lights-difficulty">${esc(tag)}</span>
-          <span class="lights-dot" data-light="${esc(info.lockedGray ? 'gray' : info.light)}" aria-hidden="true"></span>
+          <span class="lights-dot" data-light="${esc(info.light)}" aria-hidden="true"></span>
         </button>
         ${!guestCatalog && knowledge?.canRead(state, node) ?
           `<button type="button" class="art-knowledge-link" data-m1-knowledge>${knowledge.knowledgeLabel}</button>` : ''}
@@ -487,9 +487,7 @@
           </details>` : ''}
         </details>`;
     }).join('') || '<div class="lights-empty"><p>当前筛选条件下暂无匹配考点。</p><button class="v2-btn v2-btn-sm" type="button" id="m1ClearFiltersBtn">重置筛选</button></div>';
-    listEl.querySelector('#m1ClearFiltersBtn')?.addEventListener('click', async event => {
-      if (await window.MrxuDialogs.confirmReset(event.currentTarget, 'lights')) onReset();
-    });
+    listEl.querySelector('#m1ClearFiltersBtn')?.addEventListener('click', onReset);
     listEl.querySelectorAll('[data-m1-card]').forEach(container => {
       bindNodePopup(container, cardItems.get(container.dataset.m1Card), state, guestCatalog);
     });

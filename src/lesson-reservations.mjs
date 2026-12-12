@@ -65,13 +65,22 @@ const blocksFor = `SELECT b.id,b.version,b.teacher_id AS teacherId,b.blocked_dat
   FROM lesson_teacher_unavailable b
   WHERE b.teacher_id IN (SELECT teacher_id FROM lesson_active_assignments WHERE student_id=?)
   ORDER BY b.teacher_id,b.blocked_date,b.weekday,b.start_minute`;
+// The booking drawer needs times, never the other learners' IDs or details.
+// Include future and past dates because a weekly block also covers existing slots.
+const otherBookingsFor = `SELECT teacher_id AS teacherId,lesson_date AS date,
+    start_minute AS startMinute,end_minute AS endMinute FROM lesson_reservations
+  WHERE teacher_id IN (SELECT teacher_id FROM lesson_active_assignments WHERE student_id=?1)
+    AND student_id<>?1 ORDER BY teacher_id,lesson_date,start_minute`;
+const fullTimeFor = `SELECT 1 FROM student_profiles s JOIN users u ON u.student_id=s.student_id
+  WHERE s.student_id=? AND (s.study_rhythm='full_time' OR u.user_scene IN ('senior_full','art_full','zhongkao_full'))`;
 
 export async function listLessonReservations(db, actor, input = {}) {
   requireAdmin(actor);
   const studentId = id(input.studentId);
-  const [links, slots, blocks] = await db.batch([assignmentsFor, bookingsFor, blocksFor].map(sql =>
+  const [links, slots, blocks, other, fullTime] = await db.batch([assignmentsFor, bookingsFor, blocksFor, otherBookingsFor, fullTimeFor].map(sql =>
     db.prepare(sql).bind(studentId)));
   return { ok: true, assignments: links.results || [], reservations: (slots.results || []).map(withTime),
+    teacherBusy: (other.results || []).map(withTime), fullTime: Boolean(fullTime.results?.length),
     unavailable: (blocks.results || []).map(withTime) };
 }
 

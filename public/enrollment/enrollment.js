@@ -6,7 +6,6 @@
   const DIAGNOSIS_COOKIE = 'mrxu_enrollment_diag';
   const DEVICE_COOKIE = 'mrxu_enrollment_device';
   const MAX_IMAGES = 3;
-  const MAX_PHOTO_SIDE = 2200;
   const CATALOG_LIMIT = 12;
   const RECOGNITION_TIMEOUT_MS = 115_000;
   const HANDOUT_TIMEOUT_MS = 35_000;
@@ -107,7 +106,15 @@
   const mainLink = byId('main-site-link');
   const registrationLink = byId('registration-link');
   mainLink.href = registrationLink.href = registerUrl();
-  if (diagnosisView) mainLink.target = registrationLink.target = '_top';
+  if (diagnosisView) {
+    mainLink.target = registrationLink.target = '_top';
+    document.querySelector('.diagnosis-return').hidden = window.top !== window.self;
+    const actions = byId('diagnosis');
+    const upload = actions.querySelector('[data-open-upload]');
+    actions.prepend(upload);
+    upload.classList.replace('button-secondary', 'button-primary');
+    actions.querySelector('[data-open-quick-assessment]').classList.replace('button-primary', 'button-secondary');
+  }
   window.EnrollmentConversion?.setRegistrationUrl?.(() => registrationLink.href);
 
   const switcher = document.querySelector('.track-switcher');
@@ -702,7 +709,11 @@
       const preview = element('img');
       preview.src = entry.url;
       preview.alt = `试卷照片 ${index + 1}`;
-      card.append(preview, button('移除', 'button button-small button-secondary', () => {
+      card.append(preview, button('移除', 'button button-small button-secondary', async () => {
+        if (!await window.MrxuDialogs.ask({
+          title: '移除第 ' + (index + 1) + ' 张试卷照片？', destructive: true, accept: '确认移除',
+          detail: '这张照片将从本次诊断中移除，保留另外 ' + (images.length - 1) + ' 张。本机相册中的原图不受影响。'
+        }) || !card.isConnected || images[index] !== entry) return;
         URL.revokeObjectURL(entry.url);
         images.splice(index, 1);
         resetFailedAttempt();
@@ -730,26 +741,6 @@
     renderSelectedImages();
     showUploadStatus(valid.length !== files.length ? '请选择有效的试卷照片。' : `已选 ${images.length} 张照片。`);
   }));
-
-  async function prepareImage(entry) {
-    if (entry.prepared) return entry.prepared;
-    const { file, url } = entry;
-    const image = await loadImage(url).catch(() => {
-      throw Object.assign(new Error('无法读取试卷照片'), { code: 'unreadable_image' });
-    });
-    const scale = Math.min(1, MAX_PHOTO_SIDE / Math.max(image.naturalWidth, image.naturalHeight));
-    const canvas = element('canvas');
-    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
-    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
-    const context = canvas.getContext('2d', { alpha: false });
-    context.fillStyle = '#fff';
-    context.fillRect(0, 0, canvas.width, canvas.height);
-    context.drawImage(image, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.85));
-    if (!blob) throw Object.assign(new Error('无法压缩试卷照片'), { code: 'unreadable_image' });
-    entry.prepared = new File([blob], file.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' });
-    return entry.prepared;
-  }
 
   const lightLabels = { red: '亮红灯', yellow: '待巩固', green: '已掌握', gray: '未评估' };
   const lightOrder = Object.keys(lightLabels);
@@ -1237,7 +1228,9 @@
     const stopProgress = startUploadProgress();
     let failed = false;
     try {
-      const prepared = await Promise.all(images.map(prepareImage));
+      const { prepareUploadPhoto } = await import('/public/shared/photo-upload.mjs?v=sha256-ea152690d8fe26a7ddad');
+      // Decode one full-resolution photo at a time. Keep the exact bytes for retry.
+      for (const entry of images) entry.prepared ||= (await prepareUploadPhoto(entry.file)).upload;
       const form = new FormData();
       form.set('subdomain', track);
       form.set('deviceFingerprint', deviceFingerprint);
@@ -1245,7 +1238,7 @@
       form.set('requestId', attemptId);
       if (uploadSubject.value) form.set('subjectKey', uploadSubject.value);
       if (uploadFocus.value.trim()) form.set('focusQuestions', uploadFocus.value.trim());
-      prepared.forEach(file => form.append('images', file));
+      images.forEach(entry => form.append('images', entry.prepared));
       const payload = await request('diagnose', { method: 'POST', body: form, timeoutMs: RECOGNITION_TIMEOUT_MS });
       await renderDiagnosis(payload);
       for (const { url } of images) URL.revokeObjectURL(url);

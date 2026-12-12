@@ -41,7 +41,7 @@
   function redNodes(state, subject = 'all') {
     return store().getAllNodesForStage(state.stage, subject)
       .map(node => ({ ...node, light: store().getNodeLightInfo(node.nodeId, node), questionCount: store().getNodeQuestionCount(node.nodeId) }))
-      .filter(node => node.light.light === 'red')
+      .filter(node => !node.light.lockedGray && node.light.light === 'red')
       .sort((a, b) => Number(Boolean(b.examHot || b.highFrequency)) - Number(Boolean(a.examHot || a.highFrequency))
         || b.questionCount - a.questionCount
         || b.light.wrongBankCount - a.light.wrongBankCount);

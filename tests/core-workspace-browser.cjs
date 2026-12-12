@@ -262,7 +262,8 @@ async function run(browser,width) {
   } finally { await page.context().close(); close(); }
 }
 
-(async()=>{
+module.exports = { fixture, origin, asset, password };
+if (require.main === module) (async()=>{
   const browser=await chromium.launch({executablePath:process.env.ENROLLMENT_CHROMIUM_PATH});
   try { for (const width of [1440,390]) await run(browser,width); }
   finally { await browser.close(); }

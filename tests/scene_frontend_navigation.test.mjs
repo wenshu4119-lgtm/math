@@ -186,14 +186,16 @@ test('各工作台共用唯一四步导航，四色数量、课次和总提分�
   const primary = root.innerHTML.match(/<nav[^>]*data-workspace-steps[^>]*>([\s\S]*?)<\/nav>/)[1];
   assert.deepEqual(Array.from(primary.matchAll(/data-v2-nav="([^"]+)"/g), match => match[1]), ['planner', 'lights', 'daily', 'exam']);
   assert.match(primary, /data-v2-nav="daily"[^>]*aria-current="step"/);
-  assert.match(root.innerHTML, /战略弃考灰锁<\/span> <strong>2<\/strong>/);
+  assert.match(root.innerHTML, /data-v2-status-jump="locked_gray">战略暂缓 2<\/button>/);
+  assert.match(root.innerHTML, /未作答灰灯<\/span> <strong>4<\/strong>/);
   assert.match(root.innerHTML, /4 已排 \/ 1 已上/);
   assert.match(root.innerHTML, /<progress max="100" value="40"/);
   assert.match(root.innerHTML, /data-v2-nav="qbank"/);
   for (const activeModule of ['dashboard', 'knowledge', 'deeptutor']) {
     StatusBar.render(root, { stage: 'junior', sceneCategory: 'junior_burst', activeScene: 'weekend_burst', activeModule });
     assert.match(root.innerHTML, /data-workspace-status/);
-    assert.match(root.innerHTML, /灰灯<\/span> <strong>6<\/strong>/);
+    assert.match(root.innerHTML, /未作答灰灯<\/span> <strong>4<\/strong>/);
+    assert.match(root.innerHTML, /战略暂缓 2<\/button>/);
     assert.doesNotMatch(root.innerHTML, /data-workspace-steps/);
   }
 });

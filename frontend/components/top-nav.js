@@ -189,7 +189,7 @@
       <div class="shell-account-options">
         ${workspace ? `<div class="shell-account-full">${fullName}</div>` : ''}
         ${workspace && account.role !== 'parent' ? '<button type="button" data-compact-downloads>我的下载</button>' : ''}
-        ${isAdmin ? '<button type="button" id="v2OpenAdminBtn">教务派单与后台总控</button>' : ''}
+        ${isAdmin ? '<button type="button" id="v2OpenAdminBtn">教务派单与后台总控</button><button type="button" data-account-password>修改管理员密码</button>' : ''}
         ${account.role === 'student' && !window.MingshiV2Api.getArtLearningScope?.(account)?.internal ? '<button type="button" data-v2-nav="member">会员权益</button>' : ''}
         ${isolated ? '' : '<button type="button" id="v2OpenThresholdBtn">工作台设置</button>'}
         ${studentHeader ? '<button type="button" data-v2-nav="deeptutor">DeepTutor 答疑</button>' : ''}
@@ -307,6 +307,10 @@
       });
     }
     const menu = root.querySelector('.shell-account');
+    root.querySelector('[data-account-password]')?.addEventListener('click', () => {
+      menu.open = false;
+      window.MingshiV2Modules.ModuleAdminAccounts.openPassword();
+    });
     for (const dropdown of root.querySelectorAll('.shell-account, .shell-scenes-menu')) {
       dropdown.addEventListener('keydown', event => {
         if (event.key === 'Escape' && dropdown.open) {

@@ -124,3 +124,19 @@
 .admin-student-delete-warning { overflow-wrap: anywhere; }
 .admin-student-profile .v2-btn-danger:enabled { background: var(--site-red); color: #fff; border-color: var(--site-red); }
 .admin-student-profile .v2-btn-danger:enabled:hover { background: #802f2c; }
+
+.account-password .password-owner, .account-password [data-receipt]:not([hidden]) {
+  background: var(--site-canvas-alt, #fbfaf6);
+  border: 1px solid var(--site-line, #dedbd4);
+  padding: 12px 14px;
+  border-radius: var(--site-radius-sm, 8px);
+  overflow-wrap: anywhere;
+}
+.account-password .password-field { display: grid; gap: 6px; min-width: 0; }
+.account-password .password-field > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.account-password [data-receipt]:not([hidden]) { display: grid; gap: 12px; }
+.account-password :is(h3, [data-receipt] p) { margin: 0; }
+.account-password input { min-width: 0; width: 100%; box-sizing: border-box; }
+.account-password :is(input, .v2-btn) { min-height: 44px; }
+.account-password small { color: var(--site-text-secondary, #59564e); }
+.account-password [data-receipt] input { font: 16px ui-monospace, monospace; }

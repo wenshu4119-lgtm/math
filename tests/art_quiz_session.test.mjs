@@ -12,6 +12,7 @@ const allGrades = wrong => ids.map(id => ({
 
 function fixture(t) {
   const sql = new DatabaseSync(':memory:');
+  sql.exec(readFileSync(new URL('../migrations/20270104_art_study_progress.sql', import.meta.url), 'utf8'));
   t.after(() => sql.close());
   sql.exec('PRAGMA foreign_keys=ON;');
   for (const path of ['20261210_art_100d_universal.sql', '20261210_art_120d_foundation.sql']) {

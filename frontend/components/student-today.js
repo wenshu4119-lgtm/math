@@ -118,6 +118,7 @@
         aria-controls="studentLightResults" aria-expanded="false">${content}${icon('chevron-down', 16)}</button>` : content}</li>`;
     });
     return `<ul class="student-today-lights" aria-label="${anonymous ? '科目任务进度' : '四色消灯'}">${items.join('')}</ul>
+      ${anonymous ? '<small>按课程日历统计，每科每天的背诵或基础训练各计一项。</small>' : '<small data-strategic-count hidden></small>'}
       ${enrolled ? `<section id="studentLightResults" aria-labelledby="studentLightHeading" hidden>
         <header><h2 id="studentLightHeading"></h2>
           <input type="search" data-light-search aria-label="搜索筛选结果" placeholder="搜索学科、章节或考点">
@@ -145,7 +146,7 @@
     const list = panel.querySelector('[data-light-list]');
     list.innerHTML = matches.length
       ? matches.slice(start, start + size).map(point => `<div><small>${esc(point.group)}</small>
-        <strong>${esc(point.title)}</strong>${point.locked ? '<small>已锁定</small>' : ''}</div>`).join('')
+        <strong>${esc(point.title)}</strong>${point.baseline ? '<small>已登记基线评估</small>' : ''}</div>`).join('')
       : `<p>${term ? '没有匹配的考点，试试其他关键词。' : '此状态下暂无考点。'}</p>`;
     panel.querySelector('footer').hidden = pages < 2;
     panel.querySelector('[data-light-position]').textContent = pages ? `${ui.page + 1} / ${pages}` : '';
@@ -170,16 +171,16 @@
       ui.points = null;
       return;
     }
-    // Match the overview's subject scope and its original sort order, including protected gray points.
+    // Match the overview's subject scope and exclude strategically deferred points.
     ui.points = [];
     const { state } = ui;
     store().getAllNodesForStage(state.stage, lightSubject(state)).forEach((point, sortOrder) => {
-      const { light } = store().getNodeLightInfo(point.nodeId, { ...point, sortOrder });
-      const locked = light === 'locked_gray';
-      if ((locked ? 'gray' : light) !== color) return;
+      const { light, lockedGray, baseline } = store().getNodeLightInfo(point.nodeId, { ...point, sortOrder });
+
+      if (lockedGray || light !== color) return;
       const group = [point.subjectLabel, point.chapterTitle].filter(Boolean).join(' · ');
       const title = point.title || point.nodeId;
-      ui.points.push({ group, title, locked, text: `${group} ${title}`.toLowerCase() });
+      ui.points.push({ group, title, baseline, text: `${group} ${title}`.toLowerCase() });
     });
     input.oninput = () => { ui.page = 0; renderLightPage(ui); };
     renderLightPage(ui);
@@ -190,15 +191,15 @@
     ['review', '错题复盘', 'rotate-ccw', 'red', '待消']
   ];
   // The card names all 366 source files. The catalog shows its actual lesson count after pairing editions.
-  const handouts = ['handouts', '高中数学精品', 'library-big', 'indigo', '已完成'];
+  const handouts = ['handouts', '高中数学精品', 'library-big', 'indigo', '已作答'];
   const handoutEntries = {
     handouts: 'browse', 'handouts-practice': 'practice',
     'handouts-catalog': 'catalog', 'handouts-wrong': 'wrong'
   };
 
   const artActions = {
-    recitation: [['read', '先学卡片', 'book-open'], ['recitation', '闭卷检测', 'play']],
-    practice: [['study', '先学详解', 'book-open'], ['practice', '闭卷过关', 'play']],
+    recitation: [['read', '先学卡片', 'book-open'], ['recitation', '直接检测', 'play']],
+    practice: [['study', '先学详解', 'book-open'], ['practice', '直接检测', 'play']],
     review: [['review', '错题复盘', 'rotate-ccw']]
   };
 
@@ -218,7 +219,8 @@
         ${math ? `<small class="student-lesson-subtitle">高中数学 · 183讲</small></div>
           <details class="student-handout-count"><summary class="student-handout-subtitle" title="高中数学 · 366份精讲（含教师版和学生版）">高中数学 · 366份精讲</summary>
           <div><strong>学生目录 · 183讲</strong>
-          <p>每讲含学生版和教师版各一份，目录按讲次合并展示。</p></div></details>` : ''}
+          <p>正式学生账号均可选学，高中数学以外的学段和科目无需完成。</p>
+          <p>每讲含学生版和教师版各一份，目录按讲次合并展示。已作答包含错题，精讲错题按最后一次结果单独统计。</p></div></details>` : ''}
         <span class="student-today-metric" id="student-${key}-metric" data-today-metric="${key}" data-pending title="${metric}"></span>
         <div class="student-today-card-actions">${actions.map(([action, label, symbol], index) => `
           <button type="button" class="student-today-action" ${index === 0 ? 'data-primary-action' : ''} data-today-step="${action}"
@@ -231,9 +233,29 @@
   function setMetric(root, key, value) {
     const element = root.querySelector(`[data-today-metric="${key}"]`);
     if (!element) return;
+    element.dataset.metricTitle ??= element.title;
+    element.title = typeof value === 'string' && /[\u3400-\u9fff]/.test(value) ? '' : element.dataset.metricTitle;
     const next = value == null ? '' : String(value);
     if (element.textContent !== next) element.textContent = next;
     element.toggleAttribute('data-pending', value == null);
+  }
+
+  function metricRetry(ui, key) {
+    setMetric(ui.root, key, '');
+    const target = ui.root.querySelector(`[data-today-metric="${key}"]`);
+    if (!target) return;
+    target.title = '';
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.className = 'v2-btn v2-btn-sm';
+    retry.textContent = '读取失败，重试';
+    retry.onclick = () => {
+      if (ui !== home) return;
+      setMetric(ui.root, key, null);
+      if (key === 'handouts') void refreshHandouts(ui);
+      else refreshOrdinary(ui, true);
+    };
+    target.replaceChildren(retry);
   }
 
   function toolButton(key, label, glyph) {
@@ -254,14 +276,27 @@
         label.textContent = '（' + documents.length + '讲）';
         catalog.append(label);
       }
-      let completed = 0, total = 0;
+      let completed = 0, total = 0, wrong = 0, correct = 0;
       for (const doc of documents) {
         completed += doc.completedCount;
+        wrong += doc.wrongCount || 0;
+        correct += doc.correctCount || 0;
         total += doc.questionCount;
       }
-      setMetric(ui.root, 'handouts', total ? `${completed}/${total}` : '—');
-    } catch {
-      if (home === ui && ui.handoutRequest === request) setMetric(ui.root, 'handouts', '—');
+      const link = ui.root.querySelector('[data-today-tool="handouts-wrong"]');
+      if (link) {
+        const label = link.querySelector('[data-wrong-count]') || document.createElement('span');
+        label.dataset.wrongCount = '';
+        label.textContent = wrong ? '（' + wrong + '）' : '';
+        link.append(label);
+      }
+      const metric = ui.root.querySelector('[data-today-metric="handouts"]');
+      if (metric) metric.title = '本批已作答 ' + completed + ' 题，最近答对 ' + correct + ' 题，错题 ' + wrong + ' 题';
+      setMetric(ui.root, 'handouts', total ? `${completed}/${total}` : '暂无内容');
+    } catch (error) {
+      if (home !== ui || ui.handoutRequest !== request || request.signal.aborted) return;
+      if ([402,403].includes(error.status)) setMetric(ui.root, 'handouts', '未开通');
+      else metricRetry(ui, 'handouts');
     }
   }
 
@@ -302,7 +337,12 @@
     dialog.innerHTML = `<header><h2 id="student-task-title">${title}</h2><button type="button" data-task-close>${icon('chevron-left', 24)}返回</button></header><div data-task-content></div>`;
     const target = dialog.querySelector('[data-task-content]');
     dialog.querySelector('[data-task-close]').onclick = () => dialog.close();
-    dialog.onclose = () => { dialog.remove(); opener.focus({ preventScroll: true }); };
+    dialog.onclose = () => {
+      dialog.remove();
+      if (home !== ui) return;
+      opener.focus({ preventScroll: true });
+      if (key === 'practice' || key === 'recitation') refreshOrdinary(ui, true);
+    };
     document.body.append(dialog);
     ui.dialog = dialog;
     dialog.showModal();
@@ -319,6 +359,19 @@
   function refreshOrdinary(ui, fresh = false) {
     const { state, root } = ui;
     const date = store().todayShanghaiIso();
+    const free = api().getSessionAuth()?.membershipStatus === 'free';
+    // Count submitted targeted exams, including server-synced revisions only once.
+    const shanghai = new Intl.DateTimeFormat('sv-SE', { timeZone:'Asia/Shanghai' });
+    const attempts = new Map();
+    for (const report of state.examReports || []) {
+      if (report.stage !== state.stage || report.type !== 'targeted' || report.isArtDemoReport ||
+          (state.activeScene === 'weekend_burst' && report.subjectKey !== state.selectedSubject)) continue;
+      const time = Date.parse(report.createdAt);
+      if (Number.isFinite(time) && shanghai.format(time) === date) {
+        attempts.set(report.attemptId || report.reportId, Number(report.totalQuestions) || 0);
+      }
+    }
+    setMetric(root, 'practice', free ? '诊断体验' : [...attempts.values()].reduce((sum, n) => sum + n, 0));
     if (ui.metricsDate === date && !fresh) return;
     ui.metricsDate = date;
     idle(() => {
@@ -326,13 +379,16 @@
       const request = (path, apply) => void read(path, { fresh }).then(data => {
         if (home === ui) apply(data);
       }).catch(() => { if (home === ui) apply(null); });
-      if (api().getSessionAuth()?.membershipStatus === 'free') setMetric(root, 'recitation', '—');
-      else request(recitationQueue(date), data => {
-        setMetric(root, 'recitation', data?.ok ? `${data.passed}/${data.total}` : '—');
-      });
-      request(`/api/qbank/stats?${new URLSearchParams({ stage: state.stage })}`, data => {
-        setMetric(root, 'practice', data ? Number(data.stats?.today) || 0 : '—');
-      });
+      if (free) setMetric(root, 'recitation', '体验');
+      else {
+        if (!state.scenePreview && api().hasPremiumAccess?.() && window.MingshiOfflineRecitation) {
+          void window.MingshiOfflineRecitation.load({ refresh: fresh }).catch(() => {});
+        }
+        request(recitationQueue(date), data => {
+          if (data?.ok) setMetric(root, 'recitation', `${data.passed}/${data.total}`);
+          else metricRetry(ui, 'recitation');
+        });
+      }
       if (!navigator.connection?.saveData) {
         void window.MingshiV2Modules.ModuleSceneStudy?.prefetchTodayRecitation(ui.state, {
           subjectKey: state.activeScene === 'weekend_burst' ? state.selectedSubject : undefined
@@ -423,8 +479,13 @@
       const stats = store().getStageOverviewStats(state.stage, lightSubject(state));
       for (const [color] of lights) {
         const control = root.querySelector(`[data-light-count="${color}"]`);
-        const count = (Number(stats[color]) || 0) + (color === 'gray' ? Number(stats.lockedGray) || 0 : 0);
+        const count = Number(stats[color]) || 0;
         if (control.textContent !== String(count)) control.textContent = count;
+      }
+      const deferred = root.querySelector('[data-strategic-count]');
+      if (deferred) {
+        deferred.hidden = !stats.lockedGray;
+        deferred.textContent = stats.lockedGray ? `战略暂缓 ${stats.lockedGray} 个，未计入四色统计` : '';
       }
       if (home.light) filterLights(home, home.light);
     }

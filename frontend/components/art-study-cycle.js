@@ -162,10 +162,7 @@
         const values = calendars.map(calendar => calendar?.lights?.[color]);
         return [color, values.every(Number.isFinite) ? values[0] + values[1] : null];
       }));
-      if (Number.isFinite(view.trialPointTotal)) {
-        const started = (counts.green ?? 0) + (counts.yellow ?? 0) + (counts.red ?? 0);
-        counts.gray = Math.max(0, view.trialPointTotal - started);
-      }
+      // Calendar lights measure subject-days. Keep the legacy trial's point counts on its own page.
       for (const output of root.querySelectorAll('[data-light-count]')) {
         output.textContent = counts[output.dataset.lightCount] ?? '—';
       }
@@ -192,7 +189,10 @@
     const phase = view.cycle?.phase;
     const secondRound = phase === 'round2' || phase === 'complete';
     const trialProgress = view.hasTrialProgress ? '<a class="student-today-tool" href="/art">3 天体验记录</a>' : '';
-    updateTools('review', (view.recitationCalendar ? toolButton('recitation-review', '错卡', 'book-open') : '') +
+    updateTools('review', (view.recitationCalendar ? toolButton('recitation-review',
+      Number.isFinite(reviews[0]) ? '背诵错卡 ' + reviews[0] : '背诵错卡', 'book-open') : '') +
+      (view.practiceCalendar ? toolButton('practice-review',
+        Number.isFinite(reviews[1]) ? '基础错题 ' + reviews[1] : '基础错题', 'clipboard-check') : '') +
       (phase ? toolButton('exam', secondRound ? '模考' : '摸底', 'shield-check') : '') + trialProgress);
   }
 
@@ -261,6 +261,10 @@
       case 'study': return openCourse(view, 'practice', 'learn', opener);
       case 'recitation-review': return openCourse(view, 'recitation', 'review', opener);
       case 'review':
+        if (reviewSize(view.recitationReview) > 0 && !(reviewSize(view.practiceReview) > 0)) {
+          return openCourse(view, 'recitation', 'review', opener);
+        }
+        return openCourse(view, 'practice', 'review', opener);
       case 'practice-review': return openCourse(view, 'practice', 'review', opener);
       case 'weekly': {
         const week = view.practiceCalendar?.current?.week;
@@ -295,16 +299,17 @@
     components.ArtWeekly?.syncOwner(owner);
     if (!allowed) return null;
     const view = { host, owner, date, recitation, training, anonymousCourse: account.anonymousCourse,
-      trialPointTotal: account.trialPointTotal, warmGeneration: { recitation: 0, practice: 0 } };
+      warmGeneration: { recitation: 0, practice: 0 } };
     view.public = {
       draw(root) {
         view.root = root;
         drawToday(view);
         const task = new URLSearchParams(location.search).get('task');
-        if (!view.openedFromLink && task === 'art-120d' && view.practiceCalendar) {
+        const target = task === 'art-100d' ? 'recitation' : task === 'art-120d' ? 'practice' : '';
+        if (target && !view.openedFromLink && view[target + 'Calendar']) {
           view.openedFromLink = true;
-          const opener = root.querySelector('[data-today-step="practice"]');
-          openCourse(view, 'practice', 'day', opener);
+          const opener = root.querySelector(target === 'recitation' ? '[data-today-step="read"]' : '[data-today-step="practice"]');
+          openCourse(view, target, target === 'recitation' ? 'recite' : 'day', opener);
         }
       },
       open: (action, opener) => openToday(view, action, opener),

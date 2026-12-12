@@ -203,7 +203,7 @@ async function verifyReader(page, handouts) {
   await dialog.locator('.sh-search input').fill('空间向量');
   await dialog.locator('[data-handout-doc=doc2]').click();
   await question(6).getByRole('textbox').fill('0');
-  await dialog.getByRole('button', { name: '暂离（保留当前位置与进度）' }).click();
+  await dialog.getByRole('button', { name: '暂离（保留当前位置与未交草稿）' }).click();
   await dialog.waitFor({ state: 'detached' });
   await page.locator('[data-today-step=handouts]').click();
   await question(6).getByRole('textbox').waitFor();

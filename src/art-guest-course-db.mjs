@@ -2,7 +2,7 @@
 // for each trial. Every student-owned table resolves to the sandbox schema.
 const sandboxTables = new Set([
   'users', 'student_profiles', 'rbac_accounts', 'rbac_student_links', 'student_manual_progress',
-  'art_student_profiles', 'art_daily_tasks', 'art_recitation_logs', 'art_node_light_table', 'art_wrong_book',
+  'art_study_marks', 'art_quiz_drafts', 'art_student_profiles', 'art_daily_tasks', 'art_recitation_logs', 'art_node_light_table', 'art_wrong_book',
   'art_100d_enrollments', 'art_100d_progress', 'art_100d_review_items', 'art_100d_review_progress',
   'art_100d_review_attempts', 'art_120d_enrollments', 'art_120d_progress', 'art_quiz_attempts',
   'art_weekly_exams', 'art_weekly_exam_items', 'art_gaokao_weekly_attempts', 'art_gaokao_weekly_wrongs',

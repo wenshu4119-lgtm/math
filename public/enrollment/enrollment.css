@@ -366,7 +366,8 @@ details > summary { cursor: pointer; }
 .selected-images:empty { display: none; }
 .image-preview { position: relative; min-width: 0; margin: 0; border: 1px solid var(--line); border-radius: var(--site-radius-sm); background: var(--background); }
 .image-preview img { display: block; width: 100%; aspect-ratio: 1 / 1; border-radius: .5rem; object-fit: contain; }
-.image-preview button { position: absolute; top: .2rem; right: .2rem; min-width: 2rem; min-height: 2rem; border: 1px solid var(--line); border-radius: .4rem; background: var(--surface); color: var(--muted); }
+.image-preview .button { display: block; width: 100%; min-width: 0; min-height: 44px; padding: 6px 4px; border: 0; border-top: 1px solid var(--line); border-radius: 0 0 5px 5px; background: white; color: var(--site-red); }
+.image-preview .button:hover { background: var(--site-red-bg); }
 .upload-form .section-status { margin: 0; }
 
 .track-switcher { position: relative; flex: none; }
@@ -440,6 +441,8 @@ details > summary { cursor: pointer; }
 [data-enrollment-view="diagnosis"] :is(.site-header, .site-footer, .mobile-actions, .skip-link, .research-updates,
   .track-scope, .art-score, #hero-title, #catalog, #question-bank) { display: none; }
 [data-enrollment-view="diagnosis"] .hero { display: grid; margin-block: 1rem; padding-block: 0; }
+.diagnosis-return:not([hidden]) { position: sticky; top: 0; z-index: 3; background: var(--site-paper, #faf9f6); }
+.diagnosis-return a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; color: var(--ink); }
 [data-enrollment-view="diagnosis"] .paper-diagnosis-heading { display: block; font-size: clamp(1.35rem, 4vw, 1.85rem); }
 .quick-assessment-dialog { width: min(41rem, calc(100% - 1.5rem)); }
 .quick-assessment-header { display: flex; align-items: start; justify-content: space-between; gap: .65rem; margin-bottom: 1rem; }

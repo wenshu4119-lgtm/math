@@ -556,7 +556,7 @@ export function buildEnglishLessonHandoutDocx(stageNo = 1, rows = []) {
     rows: [
       ['00–20 分钟', '词句反刍抽测', '抽测上一阶辐射词汇与主干翻译，核验错词消灯'],
       ['20–90 分钟', `${ladder.focusType}核心技法`, '三步实战路径 + 真题母题精讲 + 四维主题辐射词网扩展'],
-      ['90–120 分钟', '当堂限时验收', '真题语篇全真计时 + 授课老师红笔点拨（≥80%转绿）']
+      ['90–120 分钟', '当堂限时验收', '真题语篇全真计时 + 授课老师红笔点拨（≥90%转绿）']
     ],
     colWidthsPct: [22, 28, 50],
     headerFill: '1B365D'
@@ -570,7 +570,7 @@ export function buildEnglishLessonHandoutDocx(stageNo = 1, rows = []) {
   }
   doc.addSignatureRow([
     { title: '验收题得分', line: '____ / ____ 分' },
-    { title: '灯色判定', line: '□转绿(≥80%)  □复盘(<80%)' },
+    { title: '灯色判定', line: '□绿灯(≥90%)  □黄灯(80%至不足90%)  □红灯(<80%)  □灰灯(未作答)' },
     { title: '授课老师签核', line: '____________' }
   ]);
   return {

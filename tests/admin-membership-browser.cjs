@@ -171,12 +171,15 @@ async function main() {
     await editor.getByRole('button', { name: '保存授权' }).click();
     await page.locator('[data-direct-rows]').getByText('数学、英语、物理、化学').waitFor();
     await page.locator('[data-direct-password=direct-account]').click();
-    await editor.locator('[name=password]').fill('New-local-2026!');
-    await editor.getByRole('button', { name: '重置密码' }).click();
+    const passwordDialog = page.locator('dialog.account-password[open]');
+    await passwordDialog.locator('[name=newPassword]').fill('New-local-2026!');
+    await passwordDialog.getByRole('button', { name: '重置密码' }).click();
     const passwordCheck = page.locator('dialog.site-confirm[open]');
     await passwordCheck.getByRole('button', { name:'继续确认' }).click();
     await passwordCheck.getByRole('button', { name:'重置密码' }).click();
-    await page.locator('[data-direct-credential]').getByText('New-local-2026!').waitFor();
+    await passwordDialog.locator('[data-copy-password]').click();
+    assert.equal(await page.evaluate(() => window.copiedDirectCredential), 'New-local-2026!');
+    await passwordDialog.locator('[data-done]').click();
     const [, , , , directGrant, appendGrant, reset] = await page.evaluate(() => window.adminWrites.map(entry => entry.body));
     assert.deepEqual(directGrant.allowed_subjects, ['math','en','phys']);
     assert.equal(directGrant.teacher_id, 'math-teacher');

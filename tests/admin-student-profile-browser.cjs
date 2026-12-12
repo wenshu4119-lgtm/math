@@ -92,6 +92,15 @@ async function main() {
     await edit.getByLabel('访问码有效期至').fill('2027-06-01');
     await edit.getByRole('button', { name: '重新生成' }).click();
     await edit.getByRole('button', { name: '保存资料' }).click();
+    const codeImpact = page.locator('dialog.site-confirm[open]:not([data-final])');
+    const codeFinal = page.locator('dialog.site-confirm[open][data-final]');
+    await codeImpact.getByText(/艺考测试学员.*原访问码将失效/).waitFor();
+    await codeImpact.getByRole('button', { name: '继续确认' }).click();
+    await codeFinal.getByRole('button', { name: '取消' }).click();
+    assert.deepEqual(await page.evaluate(() => window.profileWrites), []);
+    await edit.getByRole('button', { name: '保存资料' }).click();
+    await codeImpact.getByRole('button', { name: '继续确认' }).click();
+    await codeFinal.getByRole('button', { name: '确认变更访问码' }).click();
     assert.equal(await edit.getByLabel('已生成新访问码').inputValue(), 'generated-Test_Access01');
     assert.deepEqual(await page.evaluate(() => window.profileWrites), [{ method: 'PUT', body: {
       name: '已更名艺考学员', start_date: '2026-12-01', baseline_score: 245.5, access_code_expires_at: '2027-06-01',

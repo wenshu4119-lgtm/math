@@ -213,7 +213,6 @@
     courseAccount = {
       role: 'student', accountId: next.trialId, studentId: 'guest-art:' + next.trialId,
       stage: courseState.stage, gradeBand: 'art', enrolledSubjects: subjects, anonymousCourse: true,
-      trialPointTotal: Object.values(next.lights).reduce((sum, count) => sum + count, 0),
     };
     learning.hidden = false;
     courseView = components.ArtStudyCycle.mountToday(cycleRoot, courseState, courseAccount);
@@ -263,7 +262,7 @@
     statusPill.dataset.status = state.status;
     if (registered) return;
     const ms = state.expiresAt - offsetAt - (performance.now() - offsetClock);
-    if (state.status === 'expired' || ms <= 0) {
+    if (state.status === 'expired' || ms < 0) {
       countdown.textContent = '免登录体验已结束';
       statusPill.dataset.status = 'expired';
       activityButtons.forEach(button => { button.disabled = true; });
@@ -271,7 +270,7 @@
       showRegistration();
       return;
     }
-    const minutes = Math.ceil(ms / 60000);
+    const minutes = Math.max(1, Math.ceil(ms / 60000));
     const days = Math.floor(minutes / 1440);
     const hours = Math.floor(minutes / 60) % 24;
     const remainder = days ? `${days} 天${hours ? ` ${hours} 小时` : ''}` :
@@ -287,14 +286,13 @@
   }
 
   async function api(route, body) {
-    const response = await fetch(route.startsWith('/') ? route : apiRoot + route, {
+    const { response, data: payload } = await window.MrxuRequest.fetchJson(route.startsWith('/') ? route : apiRoot + route, {
       method: 'POST',
       credentials: 'same-origin',
       cache: 'no-store',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
-    });
-    const payload = await response.json().catch(() => ({}));
+    }, route === 'session' ? 15000 : 30000);
     setState(payload.state);
     const code = payload.code || payload.error;
     if (code === 'TRIAL_3D_EXPIRED' || payload.state?.status === 'expired' && route === 'session') {
@@ -326,8 +324,8 @@
       if (result?.state?.status === 'registered' && ['register', 'login'].includes(view)) closeView();
       if (result && !result.state) throw new Error('暂时无法读取体验进度。');
       connectionStatus.hidden = true;
-    } catch {
-      connectionStatus.textContent = '暂时无法连接，请重试。';
+    } catch (error) {
+      connectionStatus.textContent = error.code === 'request_timeout' ? '读取体验进度超时，请重试。' : '暂时无法连接，请重试。';
       connectionStatus.hidden = false;
       reconnect.hidden = false;
     } finally {
@@ -478,7 +476,7 @@
     form.id = 'trial-registration';
     phoneField(form);
     field(form, '学生姓名', 'studentName', { type: 'text', autoComplete: 'name', maxLength: 40 });
-    field(form, '登录密码', 'password', { type: 'password', autoComplete: 'new-password', minLength: 6, maxLength: 128, placeholder: '至少 6 位' });
+    field(form, '登录密码', 'password', { type: 'password', autoComplete: 'new-password', minLength: 8, maxLength: 128, placeholder: '至少 8 位，含英文字母和数字' });
     subjectsFields(form, state?.selectedSubjects || defaultSubjects);
     const submit = makeButton('注册并继续学习', 'register');
     submit.type = 'submit';
@@ -489,8 +487,8 @@
       const phone = String(fields.get('phone')).trim();
       const studentName = String(fields.get('studentName')).trim();
       const password = String(fields.get('password'));
-      if (!phonePattern.test(phone) || !studentName || password.length < 6) {
-        setError('请填写有效手机号、学生姓名和至少 6 位登录密码。');
+      if (!phonePattern.test(phone) || !studentName) {
+        setError('请填写有效手机号和学生姓名。');
         return;
       }
       const selectedSubjects = chosenSubjects(form);

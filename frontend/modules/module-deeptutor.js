@@ -4,7 +4,7 @@
   const app = () => window.MingshiV2App;
   const api = () => window.MingshiV2Api;
   const account = () => app()?.getSession();
-  const assets = '/public/modules/deeptutor-qa.js?v=20261203_chat_workbench';
+  const assets = '/public/modules/deeptutor-qa.js?v=sha256-e4dac8598b8b5d2170bc';
   const staffMounts = new WeakMap();
   let workspace = null;
   let nextContext;

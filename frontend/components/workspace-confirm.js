@@ -1,5 +1,5 @@
-// Search filters, single pen strokes and unsaved demos are explicitly single-step.
-// Only named operations that clear work should enter the confirmation flow.
+// Page-owned resets are confirmed by MrxuDialogs.confirmReset in their action handlers.
+// Guard the remaining bulk clear actions here. An ordinary undo is one step.
 // Cloud operations use their own resource-specific confirmation and validation.
 (() => {
   'use strict';

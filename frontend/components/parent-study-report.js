@@ -68,10 +68,9 @@
   }
 
   async function request(path, options) {
-    const response = await fetch(path.startsWith('/') ? path : base + path, {
+    const { response, data: json } = await window.MrxuRequest.fetchJson(path.startsWith('/') ? path : base + path, {
       credentials: 'same-origin', cache: 'no-store', referrerPolicy: 'no-referrer', ...options
-    });
-    const json = await response.json().catch(() => ({}));
+    }, 20000);
     if (!response.ok || json.ok === false) {
       throw Object.assign(new Error(json.message || '报告暂时无法读取。'), { status: response.status, code: json.error });
     }
@@ -481,8 +480,7 @@
       <div class="study-parent-score-grid"><div class="study-parent-score-labels"><span>科目</span><span>得分 / 满分</span><span>较上周</span><span>状态</span></div>
       ${exam.subjects.map(item => {
         const status = examStatuses[item.status] || (number(item.score) ? '已出分' : '待开考');
-        const light = !number(item.score) || !(item.max > 0) ? 'gray' :
-            item.score * 10 >= item.max * 9 ? 'green' : item.score * 10 >= item.max * 8 ? 'yellow' : 'red';
+        const light = globalThis.MrxuAccuracy.accuracyLight(item.score, item.max);
         return `<div class="study-parent-score-row"><strong>${esc(nameOf(item))}</strong><span><b>${num(item.score)}</b><small> / ${num(item.max)}</small></span><span class="${item.delta > 0 ? 'rising' : item.delta < 0 ? 'falling' : ''}" title="${number(item.previousScore) ? `上周 ${num(item.previousScore)} 分` : '暂无可比成绩'}">${delta(item.delta)}</span>${lamp(light,status)}</div>`;
       }).join('')}</div></section>`;
   }
@@ -593,7 +591,7 @@
     const total = tasks.reduce((sum, task) => sum + count(task.completed), 0);
     const correct = tasks.reduce((sum, task) => sum + Math.min(count(task.completed),
       number(task.correct) ? task.correct : Math.max(0, count(task.completed) - count(task.wrong))), 0);
-    const light = !total ? 'gray' : correct * 10 >= total * 9 ? 'green' : correct * 10 >= total * 8 ? 'yellow' : 'red';
+    const light = globalThis.MrxuAccuracy.accuracyLight(correct, total);
     return { planned, completed, light };
   }
 
@@ -616,8 +614,7 @@
     const remaining = corrections.reduce((total, item) => total + count(item.wrong), 0);
     const correctionsPresent = Boolean(remaining || reviewed.length || corrections.some(item => item.reviewed));
     const reviewedCount = reviewed.filter(item => item.complete).length;
-    const reviewLight = !reviewed.length ? 'gray' : reviewedCount * 10 >= reviewed.length * 9 ? 'green' :
-      reviewedCount * 10 >= reviewed.length * 8 ? 'yellow' : 'red';
+    const reviewLight = globalThis.MrxuAccuracy.accuracyLight(reviewedCount, reviewed.length);
     const completed = task => task.planned ? '已完成 ' + num(task.completed) + ' 项，共 ' + num(task.planned) + ' 项' : '暂无任务';
     return `<div class="report-panel">
       <section class="report-hero study-parent-card" aria-label="今日进度">
@@ -643,8 +640,7 @@
         <thead><tr><th scope="col">科目</th><th scope="col">得分</th><th scope="col">较上周</th><th scope="col">状态</th></tr></thead>
         <tbody>${exam.subjects.map(item => {
           const status = examStatuses[item.status] || (number(item.score) ? '已出分' : '待开考');
-          const light = !number(item.score) || !(item.max > 0) ? 'gray' :
-            item.score * 10 >= item.max * 9 ? 'green' : item.score * 10 >= item.max * 8 ? 'yellow' : 'red';
+          const light = globalThis.MrxuAccuracy.accuracyLight(item.score, item.max);
           return `<tr><th scope="row">${esc(nameOf(item))}</th><td><strong>${num(item.score)}</strong> <span>/ ${num(item.max)}</span></td>
             <td class="${item.delta > 0 ? 'rising' : item.delta < 0 ? 'falling' : ''}">${delta(item.delta)}</td><td>${lamp(light, status)}</td></tr>`;
         }).join('')}</tbody>

@@ -17,7 +17,7 @@ $internalPaths = @(
   '/parsed_output/art_120d_preview.json',
   '/parsed_output/basic_120d_mismatch.json'
 )
-$forbiddenWording = '兼职|许老师|高中全日制|高中脱产|初中知识补充|初中衔接'
+$forbiddenWording = '兼职|高中全日制|高中脱产|初中知识补充|初中衔接'
 $utf8 = [Text.UTF8Encoding]::new($false, $true)
 $handler = [Net.Http.HttpClientHandler]::new()
 $handler.AllowAutoRedirect = $false
@@ -38,8 +38,7 @@ function Test-Response([string] $Url, [int[]] $Status, [string] $Method = 'GET',
       }
       if ($PublicText) {
         $content = $utf8.GetString($response.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult())
-        $wording = if (([uri] $Url).Host -eq 'art.mrxu.uk') { $forbiddenWording.Replace('许老师|', '') } else { $forbiddenWording }
-        if ($content -match $wording) { throw "Unexpected wording at $Url." }
+        if ($content -match $forbiddenWording) { throw "Unexpected wording at $Url." }
         return $content
       }
     } finally {

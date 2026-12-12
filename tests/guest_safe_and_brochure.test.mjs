@@ -173,7 +173,7 @@ test('24面出版级A4白皮书 + 真实D1六科母题 + 双矢量QR + 首页入
   const dlJs = fs.readFileSync(path.join(cwd, 'downloads-center.js'), 'utf8');
   assert.ok(dlJs.includes('guardGuestExport') && dlJs.includes('18986280310'));
 
-  const artUiJs = fs.readFileSync(path.join(cwd, 'art-sprint-ui.js'), 'utf8');
+  const artUiJs = fs.readFileSync(path.join(cwd, 'tests/prototype-archive/art-sprint-ui.js'), 'utf8');
   assert.ok(artUiJs.includes('blockIfGuestExport') && artUiJs.includes('data-art-deep-library'));
 
   // 校验 D1 提取的 14 面样本数据与公式健康度 + 浅天蓝主题 + 真实微信二维码 + 520分目标与新24面顺序
@@ -377,8 +377,8 @@ test('按学科动态切换题型筛选（英语6类 / 史地政选择与非选�
 
   // 4. 前端 art-sprint-ui.js & app.js 动态下拉逻辑检查（VM + 源码校验）
   const cwd = process.cwd();
-  const artUiJs = fs.readFileSync(path.join(cwd, 'art-sprint-ui.js'), 'utf8');
-  const appJs = fs.readFileSync(path.join(cwd, 'app.js'), 'utf8');
+  const artUiJs = fs.readFileSync(path.join(cwd, 'tests/prototype-archive/art-sprint-ui.js'), 'utf8');
+  const appJs = fs.readFileSync(path.join(cwd, 'tests/prototype-archive/app.js'), 'utf8');
   assert.ok(artUiJs.includes('getMotherTypeOptionsForSubject') && artUiJs.includes('renderMotherTypeOptions'));
   assert.ok(appJs.includes('getNodeBankTypeOptions') && appJs.includes('renderNodeBankTypeOptions'));
 

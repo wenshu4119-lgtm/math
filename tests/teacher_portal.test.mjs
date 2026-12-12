@@ -261,7 +261,9 @@ test('Teacher demo grades locally without accessing role APIs', () => {
   const form = {reportValidity:()=>true,elements:{first:{valueAsNumber:90},second:{valueAsNumber:80}},querySelector:()=>outcome};
   const root = {querySelector:()=>form};
   const window = {MingshiV2Api:{requestJson(){throw Error('demo should not contact API');}}};
-  vm.runInNewContext(load('../frontend/modules/module-teacher-portal.js'),{window});
+  const context = vm.createContext({window});
+  vm.runInContext(load('../public/shared/accuracy-light.js'),context);
+  vm.runInContext(load('../frontend/modules/module-teacher-portal.js'),context);
   window.MingshiV2Modules.ModuleTeacherPortal.render(root,{demo:true});
   assert.match(root.innerHTML,/data-teacher-demo/);
   assert.match(root.innerHTML,/课堂验收/);

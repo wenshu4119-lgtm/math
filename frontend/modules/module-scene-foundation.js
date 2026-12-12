@@ -217,7 +217,7 @@
       <div class="foundation-method-panel" id="foundationMethodPanel" ${ui.method ? '' : 'hidden'}></div>
       <p class="foundation-denominator" role="status">
         <span>${juniorMath ? '初中数学 · ' : ''}已绿 ${stats.green} / 有效考点 ${stats.total}</span>
-        ${strategicProtection && !juniorMath ? `<span>战略弃考灰灯锁定 ${stats.lockedGray} 个，已从分母剔除。</span>` : ''}
+        ${strategicProtection && !juniorMath ? `<span>战略暂缓 ${stats.lockedGray} 个，已从分母剔除。</span>` : ''}
       </p>
       <div data-foundation-lights></div>
       ${options.renderExtra ? '<div data-foundation-extra></div>' : ''}

@@ -445,6 +445,7 @@
   }
 
   function workspaceEntry() {
+    if (session?.role === 'admin' && new URLSearchParams(location.search).get('jingjiang') === '1') return '/admin?jingjiang=1#/admin';
     if (session?.role !== 'student' || session.trial) return session.redirectTo;
     const query = new URLSearchParams(location.search);
     const task = query.get('task');
@@ -960,10 +961,32 @@
     });
 
     bindAuthModal();
+    window.addEventListener('mrxu-session-expired', event => {
+      if (api.getSessionAuth()) return;
+      const role = event.detail?.role;
+      const query = new URLSearchParams();
+      if (workspaceRoles.has(role)) query.set('role', role);
+      if (role === 'admin' && new URLSearchParams(location.search).get('jingjiang') === '1') query.set('jingjiang', '1');
+      window.location.replace('/login' + (query.size ? '?' + query : ''));
+    });
     const entryPath = window.location.pathname.replace(/\/$/, '');
     const entryMode = new URLSearchParams(window.location.search).get('mode') ||
       (entryPath === '/login' || entryPath === '/register' ? entryPath.slice(1) : '');
-    session = await api.restoreSessionAuth().catch(() => null);
+    try {
+      session = await api.restoreSessionAuth();
+    } catch (error) {
+      if (error.status !== 401) {
+        const target = $('v2ModuleRoot');
+        target.innerHTML = '<section class="workbench-card" role="alert"><h2>暂时无法确认登录状态</h2>' +
+          '<p>请检查网络连接后重试。原有登录信息已保留。</p>' +
+          '<button type="button" class="v2-btn v2-btn-primary" data-session-retry>重新连接</button></section>';
+        const retry = target.querySelector('[data-session-retry]');
+        retry.onclick = () => window.location.reload();
+        retry.focus();
+        return;
+      }
+      session = null;
+    }
     if (session?.role === 'parent' && entryPath !== '/parent') return window.location.replace(parentEntry());
     if (session?.role === 'parent') {
       // The parent portal consumes the original query once, after the bound children have loaded.

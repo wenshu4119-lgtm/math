@@ -2018,3 +2018,7 @@ body .wyj-home [data-home-reset] { text-decoration: underline; text-underline-of
   #v2M3DemoShowcaseCard .v2-tab-pill { flex: 1 1 15rem; font-size: .875rem; }
   #m4ExportSampleWordBtn { width: 100%; }
 }
+
+@media (max-width: 700px) {
+  .mq-space [data-mq-action]:is([data-mq-action="remove"], [data-mq-action="drop"], [data-mq-action="add"]) { min-height: 44px; font-size: .875rem; }
+}

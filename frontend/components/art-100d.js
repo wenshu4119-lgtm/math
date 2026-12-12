@@ -159,6 +159,7 @@
       const data = ui.data || await (shared ? shared.read(path + route) : request(route));
       if (!ui.dialog.open || id !== ui.requestId) return;
       ui.data = data;
+      if (stage === 'recite') ui.studyKey = '';
       ui.pending = false;
       if (previousGroup) {
         const match = activeGroups(ui)?.findIndex(entry => (entry.subjectKey || entry.key) === (previousGroup.subjectKey || previousGroup.key) &&
@@ -292,9 +293,7 @@
     const key = `art-100d:learned:${ui.view.owner}:${ui.data.scheduledDate}:${ui.selection}`;
     if (ui.studyKey === key) return ui.studyLearned;
     ui.studyKey = key;
-    let ids;
-    try { ids = JSON.parse(localStorage.getItem(key)); } catch { /* The drawer can track marks in memory. */ }
-    const saved = new Set(Array.isArray(ids) ? ids : []);
+    const saved = new Set(ui.data.subjects.flatMap(group => group.learnedIds || []));
     ui.studyLearned = new Set(cards.filter(({ item }) => saved.has(item.id)).map(({ item }) => item.id));
     const firstUnlearned = cards.findIndex(({ item }) => !ui.studyLearned.has(item.id));
     ui.studyIndex = Math.max(0, firstUnlearned);
@@ -413,14 +412,14 @@
         ${recite || paper ? `<ol class="art100d-item-list">${group.items.map(item => itemMarkup(ui, item)).join('')}</ol>` : quizButtons}
         ${!recite && day && !waiting && ['red', 'yellow'].includes(group.progress?.light) ? `<div class="art100d-actions">${button('进入错题复盘', 'data-open-review', true)}</div>` : ''}
         ${!recite && day && !ui.data.canGrade ? '<p class="art100d-meta">当天及之后的过关日可提交，周一安排错题复盘。</p>' : ''}</section>` : '';
-      body.innerHTML = `${tabs}${day && ui.data.sealed ? '<p class="art100d-badge is-green" role="status">六科全绿 · 通关印章已点亮</p>' : ''}${legend}${print}
-        ${groups.length ? `<div class="art100d-subjects" role="group" aria-label="${day ? '今日六科' : '错题复盘科目'}">${subjectButtons}</div>${groupMarkup}` : '<p>当前没有待复盘的红灯或黄灯错题。</p>'}`;
+      body.innerHTML = `${tabs}${day && ui.data.sealed ? `<p class="art100d-badge is-green" role="status">今日 ${groups.length} 科全绿 · 通关印章已点亮</p>` : ''}${legend}${print}
+        ${groups.length ? `<div class="art100d-subjects" role="group" aria-label="${day ? '今日背诵科目' : '错题复盘科目'}">${subjectButtons}</div>${groupMarkup}` : day ? '<p>当前选科暂无对应的背诵任务。</p>' : '<p>当前没有待复盘的红灯或黄灯错题。</p>'}`;
       renderMath(body);
     }
     if (focus) body.querySelector('[data-group], [data-calendar-day], [data-open-calendar]')?.focus({ preventScroll: true });
   }
 
-  function handleClick(ui, event) {
+  async function handleClick(ui, event) {
     const target = event.target.closest('button');
     if (!target) return;
     if (target.hasAttribute('data-art100d-close')) return ui.dialog.close();
@@ -435,8 +434,20 @@
     }
     if (target.hasAttribute('data-study-mark')) {
       const cards = studyCards(ui);
-      ui.studyLearned.add(cards[ui.studyIndex].item.id);
-      try { localStorage.setItem(ui.studyKey, JSON.stringify([...ui.studyLearned])); } catch { /* In-memory marks remain available. */ }
+      const { item, group } = cards[ui.studyIndex];
+      const key = ui.studyKey;
+      target.disabled = true;
+      try {
+        await request('/study-mark', { dayIndex: ui.selection, subjectKey: group.key, itemId: item.id, learned: true });
+        if (!ui.dialog.open || key !== ui.studyKey || ui.stage !== 'recite') return;
+        ui.studyLearned.add(item.id);
+        status(ui, '学习进度已同步。');
+        if (cards[ui.studyIndex]?.item.id !== item.id) return renderDialog(ui);
+      } catch (error) {
+        target.disabled = false;
+        status(ui, error.message || '学习进度未保存，请重试。', true);
+        return;
+      }
       const unfinished = cards.findIndex(({ item }, index) => index > ui.studyIndex && !ui.studyLearned.has(item.id));
       const next = unfinished >= 0 ? unfinished : cards.findIndex(({ item }) => !ui.studyLearned.has(item.id));
       if (next >= 0) return moveStudyCard(ui, next - ui.studyIndex);

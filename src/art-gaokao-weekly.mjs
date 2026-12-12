@@ -1,3 +1,4 @@
+import { rejectOtherArtQuiz } from './art-study-locks.mjs';
 import { membershipAllows } from './membership-api.mjs';
 import { requireRoleStudent } from '../rbac-account-store.mjs';
 import { classroomLightForRate } from '../teacher-classroom-store.mjs';
@@ -199,6 +200,8 @@ async function startWeekly(db, student, cycle, body) {
   permitSubject(student, subjectKey);
   const existing = await db.prepare(`SELECT * FROM art_gaokao_weekly_attempts
     WHERE student_id=? AND week_index=? AND subject_key=?`).bind(student.studentId, week, subjectKey).first();
+  if (existing?.status === 'active') return attemptView(existing);
+  await rejectOtherArtQuiz(db, student.studentId, '', cycle.today);
   if (existing) return attemptView(existing);
   const target = { ...windowFor(cycle, week), subjectKey };
   validWindow(target, cycle.today);
@@ -463,11 +466,13 @@ export async function handleArtGaokaoWeekly(request, env, url, services, today =
           ? await calendar(db, student, cycle, weekNumber(url.searchParams.get('week') || Math.min(cycle.week, 20)), weeklySubject(url.searchParams.get('availability')))
           : await startWeekly(db, student, cycle, await jsonBody(request));
       } else if (operation === 'wrong-book') {
+        await rejectOtherArtQuiz(db, student.studentId, '', today);
         payload = await wrongBook(db, student);
       } else {
         const body = request.method === 'POST' ? await jsonBody(request) : {};
         const row = await attemptFor(db, body.attemptId || url.searchParams.get('id') || url.searchParams.get('attemptId'), student.studentId);
         permitEntitlement(student, row.subject_key);
+        if (row.status !== 'active') await rejectOtherArtQuiz(db, student.studentId, '', today);
         if (operation === 'images') return protectedPicture(request, env, row, url).catch(error => {
           if (!error.status) throw error;
           return reply({ error: error.code, message: error.message }, error.status, PRIVATE);
@@ -480,6 +485,9 @@ export async function handleArtGaokaoWeekly(request, env, url, services, today =
     if (payload instanceof Response) return payload;
     return reply(payload, 200, PRIVATE);
   } catch (error) {
+    if (!error.status && /quiz_in_progress/.test(error.message)) {
+      return reply({ error: 'quiz_in_progress', message: '请先完成另一份闭卷答卷。' }, 409, PRIVATE);
+    }
     if (!error.status) throw error;
     return reply({ error: error.code, message: error.message, ...error.details }, error.status, PRIVATE);
   }

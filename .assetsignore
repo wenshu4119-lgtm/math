@@ -41,6 +41,7 @@ package-lock.json
 !public/shared/grade-answer-smart.mjs
 !public/shared/manual-question.mjs
 !public/shared/smart-grade-science.mjs
+!public/shared/photo-upload.mjs
 platform-ui/
 research/
 scratch/
@@ -61,3 +62,5 @@ progress_*.json
 
 # Private original senior mathematics documents
 /data/senior-math-jingjiang/
+
+!public/shared/password-policy.mjs

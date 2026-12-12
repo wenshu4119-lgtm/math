@@ -198,6 +198,16 @@
         }
         saving = true;
         closeButton.disabled = submit.disabled = true;
+        if (!remove && (body.access_code || body.regenerate_access_code || body.access_code_expires_at)) {
+          const accepted = await window.MrxuDialogs.ask({
+            title: '变更学员访问码？',
+            detail: student.name + '（' + studentId + '）的' +
+              (body.access_code || body.regenerate_access_code ? '原访问码将失效' : '访问码有效期将更改') +
+              '，已通过访问码登录的设备可能需要重新登录。保存后请向学员核对新凭证及有效期。',
+            accept: '确认变更访问码', destructive: true
+          });
+          if (!accepted || !isCurrent() || !form.isConnected) return;
+        }
         const result = await api().requestJson(endpoint, { method: remove ? 'DELETE' : 'PUT', body, timeoutMs: remove ? 65000 : 15000 });
         if (!isCurrent()) return dialog.close();
 

@@ -1,8 +1,13 @@
-// Compare raw counts. Percentages rounded for display never participate in grading.
-export function accuracyLight(correct, total) {
-  if (!Number.isFinite(correct) || !Number.isFinite(total) || total <= 0 || correct < 0 || correct > total) return 'gray';
-  return correct * 10 >= total * 9 ? 'green' : correct * 10 >= total * 8 ? 'yellow' : 'red';
-}
+import '../public/shared/accuracy-light.js';
+const { accuracyLight, scale, green, yellow } = globalThis.MrxuAccuracy;
+export { accuracyLight };
+
+// The qbank upsert has to aggregate latest answers and determine the light
+// inside a single D1 transaction. Only fixed SQL field names are used here.
+export const masteryLightSql = `CASE
+  WHEN graded IS NULL OR graded<=0 OR mastered IS NULL OR mastered<0 OR mastered>graded THEN 'gray'
+  WHEN mastered * ${scale} >= graded * ${green} THEN 'green'
+  WHEN mastered * ${scale} >= graded * ${yellow} THEN 'yellow' ELSE 'red' END`;
 
 export function practiceLight(record) {
   return accuracyLight(Number(record?.correct || 0), Number(record?.attempts || 0));

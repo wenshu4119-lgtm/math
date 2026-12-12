@@ -293,6 +293,12 @@ test('3 & 4. 游客全链路闭环（建档排期 → 水合SVG与微练卡 → 
   assert.equal(gradeRes1.json.redLightTriggered, true);
   assert.ok(gradeRes1.json.remedyPack.remedyQuestionIds.length > 0);
   assert.equal(gradeRes1.json.task.status, 'red_light_pending');
+  assert.equal((await callApi(env, '/api/v1/art-sprint/tasks/grade', {
+    method: 'POST', body: { taskId: day1.taskId, wrongQIds: [...wrongIdsDay1].reverse() }
+  })).status, 200);
+  assert.equal((await callApi(env, '/api/v1/art-sprint/tasks/grade', {
+    method: 'POST', body: { taskId: day1.taskId, wrongQIds: [] }
+  })).status, 409);
 
   // 6) 执行【选项 A：拉长周期保目标】
   const decARes = await callApi(env, '/api/v1/art-sprint/tasks/red-light-decision', {

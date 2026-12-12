@@ -1,3 +1,5 @@
+import { attachDraft, attachStudyMarks, checkReplay, draftGuard, markStudyItem, saveDraft, staleDraft, submissionDigest } from './art-study-progress.mjs';
+import { accuracyLight } from './accuracy-light.mjs';
 import { addDaysIso, defaultTodayShanghaiIso, diffDaysIso, getIsoWeekday } from '../art-sprint-engine.mjs';
 import { AiServiceError, createAiService } from '../ai-service.mjs';
 import { gradeAnswerSmart, SMART_PASS_HINT } from '../public/shared/grade-answer-smart.mjs';
@@ -32,7 +34,7 @@ const SELECTION_KEYS = { physics: 'phys', chemistry: 'chem', biology: 'bio' };
 const METHODS = new Map([
   ['calendar', ['GET']], ['day', ['GET']], ['solutions', ['GET']], ['grade', ['POST']],
   ['review', ['GET', 'POST']], ['handwriting', ['POST']], ['quiz', ['GET']],
-  ['quiz/active', ['GET']], ['quiz/abandon', ['POST']], ['submit', ['POST']], ['self-score', ['POST']], ['result', ['GET']],
+  ['study-mark', ['POST']], ['quiz/draft', ['POST']], ['quiz/active', ['GET']], ['quiz/abandon', ['POST']], ['submit', ['POST']], ['self-score', ['POST']], ['result', ['GET']],
   ['learn', ['GET']], ['study-guide', ['GET']], ['knowledge-preview', ['GET']]
 ]);
 const QUIZ_COURSE = '120d';
@@ -116,10 +118,7 @@ async function inputHash(input) {
 }
 
 function gradeLight(total, wrongCount) {
-  const correct = total - wrongCount;
-  if (correct * 10 >= total * 9) return 'green';
-  if (correct * 10 >= total * 8) return 'yellow';
-  return 'red';
+  return accuracyLight(total - wrongCount, total);
 }
 
 function progressResponse(row, count = 0) {
@@ -714,7 +713,7 @@ async function startQuiz(db, studentId, startDate, today, url) {
   const [progress, { results: allRows }] = await Promise.all([
     progressGroup(db, studentId, target).first(), quizQuestions(db, target)
   ]);
-  if (active) return quizResponse(active, allRows);
+  if (active) return attachDraft(db, studentId, QUIZ_COURSE, quizResponse(active, allRows));
   if (!allRows.length) invalid('no_items', '该科当天没有可提交的练习。', 409);
   if (mode === 'initial') verifyAttemptWindow(progress, { ...target, version: 0 }, startDate, today);
   if (mode !== 'initial' && !progress) invalid('retry_not_available', '交卷获得结果后可以重做。', 409);
@@ -729,14 +728,14 @@ async function startQuiz(db, studentId, startDate, today, url) {
   const attempt = await openQuiz(db, {
     course: QUIZ_COURSE, studentId, ...target, mode, itemIds, progressVersion: progress?.version ?? 0
   });
-  return quizResponse(attempt, allRows);
+  return attachDraft(db, studentId, QUIZ_COURSE, quizResponse(attempt, allRows));
 }
 
 async function activeQuizResponse(db, studentId) {
   const attempt = await getActiveQuiz(db, QUIZ_COURSE, studentId);
   if (!attempt) return { activeQuiz: null };
   const { results } = await quizQuestions(db, attempt);
-  return { activeQuiz: quizResponse(attempt, results) };
+  return { activeQuiz: await attachDraft(db, studentId, QUIZ_COURSE, quizResponse(attempt, results)) };
 }
 
 function carriedQuizResult(row, previousItem, priorWrongIds) {
@@ -760,7 +759,7 @@ function pendingQuizResult(attempt, items) {
 async function commitScores(db, attempt, today, items) {
   return commitQuiz(db, {
     attempt, allItemIds: items.map(row => row.id), day: today, items,
-    reviewOpenOn: addDaysIso(today, 1)
+    answerDigest: attempt.result?.answerDigest, reviewOpenOn: addDaysIso(today, 1)
   });
 }
 
@@ -772,6 +771,8 @@ async function answerSubmission(db, attempt, today) {
 async function submitQuiz(request, env, db, studentId, today, input, services) {
   const attempt = await getQuizAttempt(db, QUIZ_COURSE, studentId, checkedAttemptId(input?.attemptId));
   if (!attempt) invalid('quiz_not_found', '未找到本次闯关。', 404);
+  const answerDigest = await submissionDigest(input);
+  if (attempt.result) checkReplay(attempt.result, answerDigest);
   if (attempt.state === 'abandoned') invalid('quiz_not_active', '本次闯关已退出，请重新开卷。', 409);
   if (attempt.state === 'submitted') {
     await rejectOtherArtQuiz(db, studentId);
@@ -800,21 +801,33 @@ async function submitQuiz(request, env, db, studentId, today, input, services) {
   }
   // Freeze the answer sheet before returning any reference answers. This row
   // stays active until scoring finishes, so a reload cannot reopen it for editing.
-  const result = pendingQuizResult(attempt, items);
+  const result = { ...pendingQuizResult(attempt, items), answerDigest };
+  // Retain only the pupil's own pending handwriting until the sheet is reviewed.
+  for (const item of items) {
+    if (item.graded === false && input.handwritingImages?.[item.id]) item.reviewInk = input.handwritingImages[item.id];
+  }
+  const frozen = JSON.stringify(result);
+  if (new TextEncoder().encode(frozen).length > 1_800_000) {
+    invalid('review_too_large', '答卷过大，请精简笔迹后重试。作答仍保留在当前页面。', 413);
+  }
+  const guard = draftGuard(QUIZ_COURSE, studentId, attempt.attemptId, input.revision);
   const staged = await db.prepare(`UPDATE art_quiz_attempts SET result_json = ? WHERE attempt_id = ?
-    AND state = 'active' AND result_json IS NULL`).bind(JSON.stringify(result), attempt.attemptId).run();
+    AND state = 'active' AND result_json IS NULL ${guard.sql}`).bind(frozen, attempt.attemptId, ...guard.params).run();
   if (staged.meta.changes) return answerSubmission(db, { ...attempt, result }, today);
   const current = await getQuizAttempt(db, QUIZ_COURSE, studentId, attempt.attemptId);
-  if (current?.result) return answerSubmission(db, current, today);
+  if (current?.result) {
+    checkReplay(current.result, answerDigest);
+    return answerSubmission(db, current, today);
+  }
+  if (current?.state === 'active') staleDraft();
   invalid('quiz_not_active', '本次闯关已退出，请重新开卷。', 409);
 }
 
-export function processReviewsComplete(items, { wrongIds = [], processRight = [] }) {
-  const pending = new Set(items.filter(item => item.graded === false && item.parts?.some(part => part.pendingReview))
-    .map(item => item.id));
-  if (!Array.isArray(processRight) || new Set(processRight).size !== processRight.length ||
-      processRight.some(id => !pending.has(id) || wrongIds.includes(id))) return false;
-  return [...pending].every(id => wrongIds.includes(id) || processRight.includes(id));
+export function processReviewsComplete(items, { wrongIds = [], processRight = [], rightIds = processRight }) {
+  const pending = new Set(items.filter(item => item.graded === false).map(item => item.id));
+  if (!Array.isArray(rightIds) || !Array.isArray(wrongIds)) return false;
+  const marked = [...wrongIds, ...rightIds];
+  return new Set(marked).size === marked.length && marked.length === pending.size && marked.every(id => pending.has(id));
 }
 
 export function reviewedQuizPart(part, correct) {
@@ -837,13 +850,14 @@ async function selfScoreQuiz(db, studentId, today, input) {
     invalid('invalid_wrong_ids', '只能勾选本次已交卷、待核对的主观题。');
   }
   if (!processReviewsComplete(attempt.result.items, input)) {
-    invalid('process_review_required', '请逐题核对待评过程后再出分。');
+    invalid('process_review_required', '请逐题选择正确或有误，核对全部主观题和过程后再出分。');
   }
   const wrong = new Set(wrongIds);
   const items = attempt.result.items.map(item => {
     if (item.graded !== false) return item;
     const correct = !wrong.has(item.id);
-    return { ...item, graded: true, correct, parts: item.parts.map(part => reviewedQuizPart(part, correct)) };
+    const { reviewInk, ...reviewed } = item;
+    return { ...reviewed, graded: true, reviewSource: 'student', correct, parts: item.parts.map(part => reviewedQuizPart(part, correct)) };
   });
   return commitScores(db, attempt, today, items);
 }
@@ -1035,11 +1049,11 @@ async function studyGuideDay(db, env, actor, startDate, today, dayIndex, subject
     return { ...guide, points: detail ? [detail.formula_or_model, ...detail.prerequisite_basics] : [] };
   }));
   await rejectOtherArtQuiz(requestDatabase(), actor.studentId);
-  return { ...day, subjects: groups.map(({ rows, ...group }) => ({
+  return attachStudyMarks(db, QUIZ_COURSE, actor.studentId, { ...day, subjects: groups.map(({ rows, ...group }) => ({
     ...group,
     items: rows.map(row => byId.get(row.question_id)),
     microGuides: microGuides.filter(guide => guide.subjectKey === group.key)
-  })) };
+  })) });
 }
 
 async function knowledgePreview(db, studentId, today, url, { startDate, checkSubject, requestDatabase }) {
@@ -1275,6 +1289,22 @@ export async function handleArt120d(request, env, url, services, today = default
       const dayIndex = validatedDay(url.searchParams.get('day'));
       return reply(await learningDay(db, env, actor, startDate, today, dayIndex, subjects, waitUntil, requestDatabase),
         200, PRIVATE_HEADERS);
+    }
+    if (action === 'quiz/draft') {
+      const input = await readJsonBody(request, 1_500_000);
+      const attempt = await getQuizAttempt(db, QUIZ_COURSE, actor.studentId, checkedAttemptId(input?.attemptId));
+      return reply(await saveDraft(db, actor.studentId, QUIZ_COURSE, attempt, input), 200, PRIVATE_HEADERS);
+    }
+    if (action === 'study-mark') {
+      const input = await readJsonBody(request, 4096);
+      const dayIndex = validatedDay(input?.dayIndex);
+      checkSubject(input.subjectKey);
+      enforceLearningDate(startDate, today, dayIndex);
+      await rejectOtherArtQuiz(db, actor.studentId);
+      const item = typeof input.itemId === 'string' && await db.prepare(`SELECT question_id AS id FROM art_120d_questions
+        WHERE day_index=? AND subject_key=? AND question_id=?`).bind(dayIndex, input.subjectKey, input.itemId).first();
+      const group = { key: input.subjectKey, items: item ? [item] : [] };
+      return reply(await markStudyItem(db, QUIZ_COURSE, actor.studentId, dayIndex, group, input), 200, PRIVATE_HEADERS);
     }
     if (action === 'study-guide') {
       const dayIndex = requestedStudyDay(url, startDate, today);

@@ -11,7 +11,7 @@ import { listQuickEnrollmentBookings } from './enrollment-quick-assessment.mjs';
 import { isDeepTutorStaffRead } from './deeptutor-qa-api.mjs';
 import { isContentFeedbackPath } from './content-feedback.mjs';
 import { appendDirectStudentGrant, directGrantStudent, enrollUnifiedStudent, listDirectStudents,
-  resetStudentBindCode } from '../unified-account-store.mjs';
+  resetStudentBindCode, rotateAccountPassword } from '../unified-account-store.mjs';
 import { getAdminStudentProfile, updateAdminStudentProfile } from './admin-student-profile.mjs';
 import { deleteAdminStudent } from './admin-student-delete.mjs';
 import { activeArtReferralCode } from './art-referrals.mjs';
@@ -91,6 +91,7 @@ export async function guardWorkspace(request, env, url) {
   const adminSignInShell = role === 'admin' && url.pathname === '/admin' && url.origin === mainHost && session === undefined;
   if (role && !identity && !adminSignInShell) {
     const target = new URL('/login', mainHost);
+    if (role === 'admin') target.searchParams.set('role', 'admin');
     if (taskEntry) target.searchParams.set('task', artTask);
     preserveIntent(target, role);
     return redirect(target.href);
@@ -106,6 +107,7 @@ export async function guardWorkspace(request, env, url) {
   const headers = new Headers(asset.headers);
   headers.set('Cache-Control', authPage ? 'no-store, no-cache, must-revalidate' : 'private, no-store');
   if (authPage && !identity && session !== undefined && url.hostname === 'mrxu.uk') {
+    headers.append('Set-Cookie', sessionCookie(url, '', 0));
     // A stale host-only cookie would shadow the new shared domain cookie after sign-in.
     headers.append('Set-Cookie', `${SESSION_COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax; Secure`);
   }
@@ -259,14 +261,14 @@ async function handleAdmin(request, env, url, services) {
     if (path === '/api/admin/accounts/status' && input.accountId) {
       return reply(await writeUnifiedAccount(env.DB, identity, { accountId: input.accountId, status: input.status, active: input.active }), 200, PRIVATE);
     }
-    if (path === '/api/admin/accounts/reset-password' && input.accountId) {
-      return reply(await writeUnifiedAccount(env.DB, identity, { accountId: input.accountId, password: input.password ?? input.newPassword,
-        currentPassword: input.currentPassword }), 200, PRIVATE);
-    }
-    if (path === '/api/admin/password') {
-      if (!input.currentPassword || !(input.newPassword || input.password)) return reply({ error: 'password_required' }, 400);
-      return reply(await writeUnifiedAccount(env.DB, identity, { accountId: identity.accountId,
-        currentPassword: input.currentPassword, password: input.newPassword || input.password }));
+    if (path === '/api/admin/accounts/reset-password' || path === '/api/admin/password') {
+      const self = path === '/api/admin/password';
+      const limited = await rateLimitAccount(request, env, self ? 'change-own' : 'reset-other', reply, identity.accountId);
+      if (limited) return limited;
+      const token = (request.headers.get('Cookie') || '').split(';').map(value => value.trim())
+        .find(value => value.startsWith(SESSION_COOKIE + '='))?.slice(SESSION_COOKIE.length + 1);
+      const fresh = await rotateAccountPassword(env.DB, identity, input, token, self);
+      return reply({ ok: true }, 200, fresh ? { ...PRIVATE, 'Set-Cookie': sessionCookie(url, fresh) } : PRIVATE);
     }
   }
   return reply({ error: 'admin_route_not_found' }, 404);

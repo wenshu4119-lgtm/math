@@ -32,7 +32,7 @@
 
   function activeQuiz(exam) {
     if (!exam) return null;
-    return { attemptId: exam.id, items: (exam.questions || []).map(normalizeQuestion) };
+    return { attemptId: exam.id, draft: exam.draft, items: (exam.questions || []).map(normalizeQuestion) };
   }
 
   function safeImage(value) {
@@ -116,6 +116,7 @@
       if (route.startsWith('result?')) {
         return normalizedResult(await request('result?attemptId=' + encodeURIComponent(subject.attemptId)));
       }
+      if (route === 'quiz/draft') return request(route, body);
       if (route === 'quiz/abandon') return request('abandon', body);
       return normalizedResult(await request(route, body));
     };
@@ -130,8 +131,8 @@
       course: 'weekly', owner: api().getSessionAuth()?.studentId, title: '本周所学周测', unit: '题',
       periodLabel: `第 ${week} 教学周${practice ? ' · 本周随练' : ''}`, subjectLabel: mock().subjectName(subjectKey),
       dayIndex: week, subjectKey, opener, inputMode: 'online', request: read, startAttempt,
-      selfScore: async (attemptId, wrongIds, processRight = []) => normalizedResult(await request('self-score',
-        { attemptId, wrongIds, ...(processRight.length ? { processRight } : {}) })),
+      selfScore: async (attemptId, wrongIds, rightIds = []) => normalizedResult(await request('self-score',
+        { attemptId, wrongIds, rightIds })),
       renderQuestion, readAnswer, renderReference, renderMath: mock().math, loadImages: mock().authenticateImages,
       onReturn: () => ui.element.open && load(ui, week)
     }, { result, attemptId: subject.attemptId });

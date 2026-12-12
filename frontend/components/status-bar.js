@@ -19,8 +19,8 @@
         <p>未做为灰灯。正确率低于 80% 为红灯，达到 80% 且低于 90% 为黄灯，达到 90% 为绿灯。灯色按原始得分计算。</p>
       </section>
       <section class="shell-settings-section">
-        <h3>战略弃考灰灯</h3>
-        <p>未学考点显示灰灯。根据目标分屏蔽的超纲考点可在章节底部展开查看，计算有效考点数时会剔除这部分考点。</p>
+        <h3>战略暂缓与基线评估</h3>
+        <p>暂缓考点可在章节底部展开，保留实测灯色，暂不计入有效总数。章节自评和分数基线只作计划参考。</p>
       </section>
     </form>`;
     dialog.querySelector('#v2ThresholdCloseBtn').addEventListener('click', () => dialog.close());
@@ -41,7 +41,7 @@
       ['green', '已过关绿灯', stats.green],
       ['yellow', '待巩固黄灯', stats.yellow],
       ['red', '薄弱红灯', stats.red],
-      persistent ? ['gray', '灰灯', stats.gray + stats.lockedGray] : ['locked_gray', '战略弃考灰锁', stats.lockedGray]
+      ['gray', '未作答灰灯', stats.gray]
     ];
     const count = value => Math.max(0, Math.round(Number(value) || 0));
     const score = value => Math.round(Number(value) || 0);
@@ -49,10 +49,11 @@
     const percent = hasPlan ? Math.max(0, Math.min(100, score(delivery.progressPercent))) : 0;
     return `<div class="shell-status-lights" aria-label="${scopeLabel}四色灯盘">
       ${colors.map(([key, label, value]) => `<button type="button" class="shell-light-stat" data-v2-status-jump="${key}" title="${label}">
-        <span class="v2-dot ${key === 'locked_gray' ? 'gray' : key}${key === 'green' && cleared ? ' wyj-green-pulse' : ''}" aria-hidden="true"></span>
+        <span class="v2-dot ${key}${key === 'green' && cleared ? ' wyj-green-pulse' : ''}" aria-hidden="true"></span>
         <span>${label}</span> <strong>${count(value)}</strong>
       </button>`).join('')}
     </div>
+    ${stats.lockedGray ? `<button type="button" class="shell-light-stat" data-v2-status-jump="locked_gray">战略暂缓 ${count(stats.lockedGray)}</button>` : ''}
     <div class="shell-status-delivery">
       <span class="shell-lesson-count">2h 面授 <strong>${count(delivery?.scheduled)} 已排 / ${count(delivery?.completed)} 已上</strong></span>
       <div class="shell-score-progress">

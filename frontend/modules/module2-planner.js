@@ -195,7 +195,7 @@
             </div>`}
           </div>
           <${selfOnly ? 'details' : 'div'} ${selfOnly ? 'class="foundation-self-chapters"' : 'style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;"'}>
-            ${selfOnly ? `<summary>查看${esc(s.label)}章节</summary>` : '<span style="font-size:13px;color:var(--text-muted);">直接勾选已掌握章节（直亮绿灯）：</span>'}
+            ${selfOnly ? `<summary>查看${esc(s.label)}章节</summary>` : '<span style="font-size:13px;color:var(--text-muted);">勾选已掌握章节，作为自评参考。灯色按实际作答计算。</span>'}
             ${chaps.map(ch => `
               <label style="font-size:13px;background:#F8FAFC;border:1px solid var(--border-main);padding:4px 10px;border-radius:999px;cursor:pointer;">
                 <input type="checkbox" data-base-chap="${esc(ch.chapterId)}" style="margin-right:4px;" ${mastered.has(ch.chapterId) ? 'checked' : ''}>${esc(ch.title)}
@@ -256,7 +256,7 @@
       });
       localUi.showBaselineForm = false;
       onApplied?.({ subjectScores, masteredChapterIds });
-      window.MingshiV2App?.toast?.(selfOnly ? `已登记 ${res.updatedCount} 个考点的自评结果。` : `初始定级完成：已点亮 ${res.updatedCount} 个考点并生成今日任务规划`, 'success');
+      window.MingshiV2App?.toast?.(selfOnly ? `已登记 ${res.updatedCount} 个考点的自评结果。` : `已登记 ${res.updatedCount} 个考点的基线评估，并生成今日任务规划。`, 'success');
     });
   }
 
@@ -568,7 +568,7 @@
       <section class="v2-card" style="border:1px solid var(--site-border);background:var(--site-surface);">
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;">
           <div>
-            <span class="v2-badge blue">零基础降维保护 · 战略弃考（灰灯锁定）</span>
+            <span class="v2-badge blue">战略暂缓 · 保留实测灯色</span>
             <h3 style="margin:6px 0 4px;font-size:17.5px;font-weight:800;">设定当前阶段目标分段（自动屏蔽超纲压轴考点）</h3>
             <p style="margin:0;font-size:14px;color:var(--brand-primary);font-weight:700;">
               已为你屏蔽超纲压轴考点（当前共屏蔽 <strong>${overview.lockedGray || 0}</strong> 个，有效总灯数 <strong>${overview.total}</strong> 个），只需攻克核心抢分红灯即可达标
@@ -641,8 +641,8 @@
       });
     });
 
-    rootEl.querySelector('#m2ClearDemoRealBtn')?.addEventListener('click', async event => {
-      if (!await window.MrxuDialogs.confirmReset(event.currentTarget, 'plan') || !store.isDemoMode?.()) return;
+    rootEl.querySelector('#m2ClearDemoRealBtn')?.addEventListener('click', () => {
+      if (!store.isDemoMode?.()) return;
       store.exitDemoMode({ targetModule: 'planner', preserveStage: true });
       window.MingshiV2App?.toast?.('已清空演示数据，请选择定级方式建立您的真实灯盘', 'success');
     });

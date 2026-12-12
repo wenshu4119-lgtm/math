@@ -1,3 +1,5 @@
+import { attachDraft, checkReplay, draftGuard, saveDraft, staleDraft, submissionDigest } from './art-study-progress.mjs';
+import { rejectOtherArtQuiz } from './art-study-locks.mjs';
 import { addDaysIso, defaultTodayShanghaiIso, getIsoWeekday } from '../art-sprint-engine.mjs';
 import { requireRoleStudent } from '../rbac-account-store.mjs';
 import { classroomLightForRate } from '../teacher-classroom-store.mjs';
@@ -15,7 +17,7 @@ const SUBJECT_NAMES = new Map(Object.entries(FOUNDATION_NAMES).map(([canonical, 
 const SUBJECT_TITLES = { cn: '语文', math: '数学', en: '英语', hist: '历史', geo: '地理', politics: '政治', phys: '物理', chem: '化学', bio: '生物' };
 const PRIVATE = { 'Cache-Control': 'private, no-store' };
 const METHODS = {
-  student: { calendar: ['GET'], start: ['POST'], submit: ['POST'], 'self-score': ['POST'], result: ['GET'],
+  student: { 'quiz/draft': ['POST'], calendar: ['GET'], start: ['POST'], submit: ['POST'], 'self-score': ['POST'], result: ['GET'],
     retry: ['POST'], abandon: ['POST'], images: ['GET', 'HEAD'] },
   staff: { paper: ['POST'], grade: ['POST'], images: ['GET', 'HEAD'] }
 };
@@ -207,6 +209,12 @@ function examPayload(exam, staff = false) {
   };
 }
 
+async function studentExamPayload(db, exam) {
+  const payload = examPayload(exam);
+  if (exam.status === 'active') await attachDraft(db, exam.student_id, 'weekly', payload.exam);
+  return payload;
+}
+
 function activeExam(db, studentId) {
   return db.prepare("SELECT * FROM art_weekly_exams WHERE student_id=? AND status='active'").bind(studentId).first();
 }
@@ -247,11 +255,8 @@ async function createOfficial(db, studentId, cycle, target) {
   return officialExam(db, studentId, target.week, target.subjectKey);
 }
 
-async function rejectDailyQuiz(db, studentId) {
-  if (await db.prepare(`SELECT 1 WHERE EXISTS (SELECT 1 FROM art_quiz_attempts WHERE student_id=? AND state='active')
-    OR EXISTS (SELECT 1 FROM art_100d_review_attempts WHERE student_id=? AND state='active')`).bind(studentId, studentId).first()) {
-    fail('quiz_in_progress', '请先交卷或退出上一个闭卷测验。', 409);
-  }
+function rejectDailyQuiz(db, studentId) {
+  return rejectOtherArtQuiz(db, studentId, 'weekly');
 }
 
 async function openExam(db, studentId, cycle, input, allowedSubjects) {
@@ -506,14 +511,14 @@ function gradeEffects(db, token, grader) {
   ];
 }
 
-function writeGrade(db, { exam, result, grader, mode = exam.mode, allowedStatus = exam.status }) {
+function writeGrade(db, { exam, result, grader, mode = exam.mode, allowedStatus = exam.status, guard = { sql: '', params: [] } }) {
   const token = crypto.randomUUID();
   const stamp = now();
   const status = result.pendingCount ? 'awaiting_review' : 'graded';
   return [
     db.prepare(`UPDATE art_weekly_exams SET result_json=?,status=?,mode=?,submitted_at=COALESCE(submitted_at,?),graded_at=?,write_token=?
-      WHERE exam_id=? AND student_id=? AND status=?`).bind(JSON.stringify(result), status, mode, stamp,
-      status === 'graded' ? stamp : null, token, exam.exam_id, exam.student_id, allowedStatus),
+      WHERE exam_id=? AND student_id=? AND status=? ${guard.sql}`).bind(JSON.stringify(result), status, mode, stamp,
+      status === 'graded' ? stamp : null, token, exam.exam_id, exam.student_id, allowedStatus, ...guard.params),
     ...gradeEffects(db, token, grader)
   ];
 }
@@ -527,15 +532,23 @@ async function priorRetryMarks(db, exam) {
 async function submitExam(request, env, db, studentId, input, services, allowedSubjects) {
   const exam = await loadExam(db, input?.attemptId, studentId);
   checkSubject(allowedSubjects, exam.subject_key);
-  if (['graded', 'awaiting_review'].includes(exam.status)) return exam;
+  const digest = await submissionDigest(input);
+  if (['graded', 'awaiting_review'].includes(exam.status)) {
+    checkReplay(parse(exam.result_json, {}), digest);
+    return exam;
+  }
   if (exam.status !== 'active') fail('weekly_exam_closed', '请先打开本次闭卷周测。', 409);
   const questions = parse(exam.question_snapshot_json, []);
   const attempted = new Set(parse(exam.attempt_items_json, []));
   const marks = await scoreOnline(request, env, exam, questions.filter(question => attempted.has(question.id)),
     input, services, await priorRetryMarks(db, exam));
   const result = responseSummary(exam, questions, marks);
-  const [write] = await db.batch(writeGrade(db, { exam, result, grader: 'art-weekly' }));
+  result.answerDigest = digest;
+  const guard = draftGuard('weekly', studentId, exam.exam_id, input.revision);
+  const [write] = await db.batch(writeGrade(db, { exam, result, grader: 'art-weekly', guard }));
   const updated = await loadExam(db, exam.exam_id, studentId);
+  if (!write.meta?.changes && updated.status === 'active') staleDraft();
+  checkReplay(parse(updated.result_json, {}), digest);
   if (!write.meta?.changes && !['graded','awaiting_review'].includes(updated.status)) {
     fail('weekly_exam_closed', '这次周测已结束，请重新打开。', 409);
   }
@@ -580,8 +593,8 @@ function markedItems(input, eligible) {
 function reviewMarks(exam, input) {
   const pending = parse(exam.result_json, {}).items;
   const points = markedItems(input, pending.filter(item => !item.graded));
-  if (exam.practice && !processReviewsComplete(pending, input)) {
-    fail('process_review_required', '请逐题核对待评过程后再出分。');
+  if (exam.practice && (!processReviewsComplete(pending, input) || Object.keys(input.deductions ?? {}).length)) {
+    fail('process_review_required', '请逐题核对全部主观题和作答过程后再出分。');
   }
   return new Map(pending.map(mark => {
     if (mark.graded) return [mark.id, mark];
@@ -597,6 +610,8 @@ async function finishReview(db, studentId, input, allowedSubjects) {
   if (exam.status === 'graded') return exam;
   if (exam.status !== 'awaiting_review') fail('weekly_review_required', '请先交卷。', 409);
   const result = responseSummary(exam, parse(exam.question_snapshot_json, []), reviewMarks(exam, input));
+  result.answerDigest = parse(exam.result_json, {}).answerDigest;
+  result.reviewSource = 'student';
   await db.batch(writeGrade(db, { exam, result, grader: 'art-weekly-self-review' }));
   return loadExam(db, exam.exam_id, studentId);
 }
@@ -762,7 +777,14 @@ export async function handleArtWeekly(request, env, url, services, today = defau
       if (action === 'images') return await serveWeeklyImage(request, env, url, db, exam);
       if (['graded','awaiting_review'].includes(exam.status)) await rejectOtherActive(db, exam);
       if (!['active','awaiting_review','graded'].includes(exam.status)) fail('weekly_exam_closed', '请先打开答卷。', 409);
-      return reply(examPayload(exam), 200, PRIVATE);
+      return reply(await studentExamPayload(db, exam), 200, PRIVATE);
+    }
+    if (action === 'quiz/draft') {
+      const input = await services.readJsonBody(request, 1_500_000);
+      const row = await loadExam(db, input?.attemptId, studentId);
+      checkSubject(subjects, row.subject_key);
+      const attempt = { state: row.status, itemIds: parse(row.attempt_items_json, []), attemptId: row.exam_id };
+      return reply(await saveDraft(db, studentId, 'weekly', attempt, input), 200, PRIVATE);
     }
     const cycle = await getArtCycle(db, studentId, today, { enroll: true });
     if (action === 'calendar') return reply(await weeklyCalendar(db, student, cycle), 200, PRIVATE);
@@ -779,7 +801,7 @@ export async function handleArtWeekly(request, env, url, services, today = defau
       case 'retry': exam = await retryExam(db, studentId, cycle, input, subjects); break;
     }
     if (['graded','awaiting_review'].includes(exam.status)) await rejectOtherActive(db, exam);
-    return reply(examPayload(exam), 200, PRIVATE);
+    return reply(await studentExamPayload(db, exam), 200, PRIVATE);
   } catch (error) {
     if (error instanceof SyntaxError) return reply({ error: 'invalid_json' }, 400, PRIVATE);
     if (!error.status && /\bquiz_in_progress\b/.test(error.message)) {

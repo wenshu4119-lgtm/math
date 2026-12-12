@@ -1,3 +1,4 @@
+import { examSample } from './helpers/exam-samples.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -109,7 +110,7 @@ test('paper-worker E2E: Gaokao English node counts, multi-filter, listening isol
   assert.equal(boot0.status, 200);
 
   // Seed all 25 upgraded senior English passage groups + 1 listening trap row + 1 senior history row
-  const bank = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'output', 'exam-json', 'senior_english_full_bank.json'), 'utf8'));
+  const bank = examSample('senior_english_full_bank.json');
   const insertStmt = sqlite.prepare(`
     INSERT INTO question_bank (
       q_id, stage, subject_key, manual_node_id, difficulty, question_type,

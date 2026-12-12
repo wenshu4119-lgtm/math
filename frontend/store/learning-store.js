@@ -966,36 +966,31 @@
   }
 
   function getNodeLightInfo(nodeId, nodeObj = null) {
+    const resolved = nodeObj || findNodeById(nodeId);
+    const measured = measuredNodeInfo(nodeId);
+    const lockedGray = Boolean(resolved && isNodeLockedGray(resolved, state.targetScoreTier));
+    const record = state.nodeStats[nodeId];
+    const baseline = record?.baselineType || (record?.source === 'baseline_manual' ? 'manual'
+      : record?.baselineLight || record?.source === 'baseline_score' ? 'score' : '');
+    if (!lockedGray && !baseline) return measured;
+    // A planning decision can exclude an item from assignments and the
+    // effective denominator. It must never erase or award a measured result.
+    return { ...measured, lockedGray, baseline, needTeacher: !lockedGray && measured.needTeacher,
+      badgeNote: [lockedGray && '战略暂缓（不计入计划）',
+        baseline && (baseline === 'manual' ? '章节自评' : '基线评估'), measured.badgeNote].filter(Boolean).join(' · ') };
+  }
+
+  function measuredNodeInfo(nodeId) {
     const rec = state.nodeStats[nodeId];
     const helpRec = state.teacherHelpMap?.[nodeId] || null;
     const needTeacher = Boolean(helpRec?.needTeacher);
     const teacherHelpTags = Array.isArray(helpRec?.reasonTags) ? helpRec.reasonTags : [];
     const reviewQueueStatus = helpRec?.status || 'none';
-    const resolvedNode = nodeObj || findNodeById(nodeId);
-
-    if (resolvedNode && isNodeLockedGray(resolvedNode, state.targetScoreTier)) {
-      return {
-        light: 'locked_gray',
-        label: '战略弃考',
-        accuracy: null,
-        attempts: 0,
-        wrong: 0,
-        wrongBankCount: 0,
-        examVeto: false,
-        examDirectGreen: false,
-        needTeacher: false,
-        teacherHelpTags: [],
-        reviewQueueStatus: 'none',
-        lockedGray: true,
-        badgeNote: '免考保护 · 已剔除分母'
-      };
-    }
-
-    const { greenMin, yellowMin } = DEFAULT_THRESHOLDS;
+    const lastAttempt = rec?.attempts > 0 ? eventTime(rec.lastUpdatedAt) : 0;
     const qbank = state.qbankNodeProgress?.[nodeId];
     const classroom = classroomLightsOwner === state.studentId ? classroomLights.get(nodeId) : null;
     const blind = studentBlindEnabled() && studentBlindOwner === state.studentId ? studentBlindLights.get(nodeId) : null;
-    if (classroom && eventTime(classroom.recordedAt) >= Math.max(eventTime(blind?.updatedAt), eventTime(qbank?.lastAttemptAt), eventTime(rec?.lastUpdatedAt))) {
+    if (classroom && eventTime(classroom.recordedAt) >= Math.max(eventTime(blind?.updatedAt), eventTime(qbank?.lastAttemptAt), lastAttempt)) {
       const light = classroom.nextLight;
       return { light, label:{ green:'已过关', yellow:'待巩固', red:'薄弱红灯' }[light], accuracy:classroom.accuracy,
         attempts:qbank?.attempts || rec?.attempts || 0, wrong:qbank?.wrong || rec?.wrong || 0,
@@ -1003,16 +998,19 @@
         needTeacher:light === 'red' && needTeacher,teacherHelpTags,reviewQueueStatus,lockedGray:false,badgeNote:'授课老师课堂验收' };
     }
     // A pending blind retest is a separate review state, never a score override.
-    if (blind?.total > 0 && eventTime(blind.updatedAt) >= Math.max(eventTime(qbank?.lastAttemptAt), eventTime(rec?.lastUpdatedAt))) {
-      const light = blind.light;
+    if (blind?.total > 0 && eventTime(blind.updatedAt) >= Math.max(eventTime(qbank?.lastAttemptAt), lastAttempt)) {
+      const light = globalThis.MrxuAccuracy.accuracyLight(blind.correct, blind.total);
       return { light, label:{ green:'独立过关', yellow:'待巩固', red:'薄弱红灯' }[light],
         accuracy:100 * blind.correct / blind.total, attempts:blind.total, wrong:blind.total - blind.correct,
         wrongBankCount:getWrongCountForNode(nodeId), examVeto:false, examDirectGreen:false,
         needTeacher:light === 'red' && needTeacher, teacherHelpTags, reviewQueueStatus, lockedGray:false,
         badgeNote:light === 'green' ? '变式盲测已通过' : '变式盲测待巩固' };
     }
-    if (qbank && eventTime(qbank.lastAttemptAt) >= eventTime(rec?.lastUpdatedAt)) {
-      const light = qbank.attempts ? (qbank.masteryAccuracy >= 90 ? 'green' : qbank.masteryAccuracy >= 80 ? 'yellow' : 'red') : 'gray';
+    if (qbank?.attempts > 0 && eventTime(qbank.lastAttemptAt) >= lastAttempt) {
+      // The server grades the latest answer per distinct question. Cumulative
+      // attempts include retries and cannot reconstruct that denominator.
+      const light = ['green','yellow','red'].includes(qbank.light) ? qbank.light
+        : globalThis.MrxuAccuracy.accuracyLight(qbank.correct, qbank.attempts);
       return {
         light, label: { green: '已过关', yellow: '待巩固', red: '薄弱红灯' }[light],
         accuracy: Number(qbank.masteryAccuracy ?? (qbank.correct / Math.max(1, qbank.attempts) * 100)),
@@ -1048,15 +1046,8 @@
     const wrongBankCount = getWrongCountForNode(nodeId);
 
     if (attempts > 0 && acc !== null) {
-      let light = 'red';
-      let label = '薄弱红灯';
-      if (correct * 100 >= attempts * greenMin) {
-        light = 'green';
-        label = '已过关';
-      } else if (correct * 100 >= attempts * yellowMin) {
-        light = 'yellow';
-        label = '待巩固';
-      }
+      const light = globalThis.MrxuAccuracy.accuracyLight(correct, attempts);
+      const label = { green:'已过关', yellow:'待巩固', red:'薄弱红灯', gray:'未作答' }[light];
       return {
         light,
         label,
@@ -1107,7 +1098,7 @@
     };
     nodes.forEach((nd, idx) => {
       const info = getNodeLightInfo(nd.nodeId, { ...nd, sortOrder: idx });
-      if (info.light === 'locked_gray') {
+      if (info.lockedGray) {
         counts.lockedGray += 1;
         return;
       }
@@ -1471,35 +1462,14 @@
       const scoreCfg = scores[s.key];
       const nodes = getAllNodesForStage(state.stage, s.key);
       if (!scoreCfg && !nodes.some(n => masteredSet.has(n.chapterId))) continue;
-      const cur = Number(scoreCfg?.current || 0);
-      const max = Math.max(1, Number(scoreCfg?.max || s.maxScore || 100));
-      const pct = (cur / max) * 100;
-
-      nodes.forEach((nd, idx) => {
+      nodes.forEach(nd => {
+        const manual = masteredSet.has(nd.chapterId);
+        if (!manual && (!scoreCfg || scoreCfg.current === '' || scoreCfg.current == null)) return;
         const rec = ensureNodeRecord(nd.nodeId);
-        if (masteredSet.has(nd.chapterId)) {
-          rec.baselineLight = 'green';
-          rec.source = 'baseline_manual';
-          rec.lastUpdatedAt = now;
-          updatedCount += 1;
-          return;
-        }
-        if (scoreCfg && scoreCfg.current !== '' && scoreCfg.current != null) {
-          let light = 'red';
-          if (pct >= 88) {
-            light = nd.difficultyTag === '培优' ? 'yellow' : 'green';
-          } else if (pct >= 72) {
-            light = nd.difficultyTag === '基础' ? 'green' : (nd.difficultyTag === '培优' ? 'red' : 'yellow');
-          } else if (pct >= 55) {
-            light = idx % 3 === 0 ? 'yellow' : 'red';
-          } else {
-            light = 'red';
-          }
-          rec.baselineLight = light;
-          rec.source = 'baseline_score';
-          rec.lastUpdatedAt = now;
-          updatedCount += 1;
-        }
+        rec.baselineType = manual ? 'manual' : 'score';
+        rec.baselineAt = now;
+        rec.baselineLight = null;
+        updatedCount += 1;
       });
     }
 
@@ -1592,7 +1562,7 @@
       }
 
       return { node: nd, info, score, priority, reason };
-    });
+    }).filter(item => !item.info.lockedGray);
 
     const reds = scored.filter(x => x.info.light === 'red').sort((a, b) => b.score - a.score);
     const yellows = scored.filter(x => x.info.light === 'yellow').sort((a, b) => b.score - a.score);

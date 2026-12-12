@@ -52,6 +52,7 @@
       <p class="art-quiz-status" data-quiz-status role="status"></p></div><div data-quiz-exit></div></header>
       <div class="art-quiz-body" data-quiz-body></div>`;
     dialog.onclose = () => {
+      clearTimeout(state.draftTimer);
       destroyPads(state);
       clearMedia(state);
       window.removeEventListener('beforeunload', preventUnload);
@@ -78,6 +79,9 @@
     document.body.append(dialog);
     dialog.showModal();
     window.addEventListener('beforeunload', preventUnload);
+    const saveOnHide = () => { if (document.hidden) flushDraft(state); };
+    document.addEventListener('visibilitychange', saveOnHide);
+    dialog.addEventListener('close', () => document.removeEventListener('visibilitychange', saveOnHide), { once: true });
     if (activeQuiz?.submitted) void viewResult(state, activeQuiz.attemptId);
     else if (activeQuiz) renderAttempt(state);
     else if (result) void viewResult(state, attemptId);
@@ -152,9 +156,81 @@
     return Array.isArray(value) ? value.length > 0 && value.every(part => part.trim()) : !!value.trim();
   }
 
-  function updateProgress(state, control) {
+  function draftSnapshot(state) {
+    const { config, attempt } = state;
+    const answers = Object.create(null);
+    const strokes = Object.create(null);
+    for (const row of state.dialog.querySelectorAll('[data-quiz-question]')) {
+      const item = attempt.items[Number(row.dataset.quizQuestion)];
+      const pad = row.querySelector('canvas')?.__hwController;
+      if (pad && !pad.isEmpty()) {
+        strokes[item.id] = pad.getStrokes().map(line => line.points.map(({ x, y, w }) =>
+          [x, y, w || 2].map(n => Math.round(n * 10000) / 10000)));
+      }
+      if (config.inputMode !== 'pen' || !config.submitInk) answers[item.id] = config.readAnswer(row, item);
+    }
+    return { attemptId: attempt.attemptId, inputMode: config.inputMode, revision: state.revision, answers, strokes };
+  }
+
+  function restoreDraft(state) {
+    const draft = state.attempt.draft;
+    state.revision = draft?.revision || 0;
+    state.dirty = false;
+    if (!draft) return;
+    for (const row of state.dialog.querySelectorAll('[data-quiz-question]')) {
+      const item = state.attempt.items[Number(row.dataset.quizQuestion)];
+      const pen = row.querySelector('canvas')?.__hwController;
+      const strokes = draft.strokes?.[item.id];
+      if (pen && Array.isArray(strokes)) pen.setStrokes(strokes.map(line => ({
+        points: line.map(([x, y, w]) => ({ x, y, w }))
+      })));
+      const answer = draft.answers?.[item.id];
+      if (typeof answer === 'string' || Array.isArray(answer)) {
+        row.querySelectorAll('input,textarea').forEach((input, index) => {
+          if (['checkbox', 'radio'].includes(input.type)) input.checked = answer.includes(input.value);
+          else input.value = Array.isArray(answer) ? answer[index] || '' : answer;
+        });
+      }
+      updateProgress(state, row, false);
+    }
+    status(state, '已恢复草稿 · ' + new Date(draft.savedAt).toLocaleString('zh-CN'));
+  }
+
+  async function syncDraft(state) {
+    clearTimeout(state.draftTimer);
+    if (state.saving) await state.saving;
+    if (!state.attempt || !state.dirty || !state.dialog.open) return;
+    const snapshot = draftSnapshot(state);
+    state.dirty = false;
+    state.saving = (async () => {
+      try {
+        const data = await state.config.request('quiz/draft', snapshot);
+        if (!Number.isInteger(data?.revision)) throw new Error('草稿同步未完成。');
+        state.revision = data.revision;
+        status(state, '草稿已同步 · ' + new Date(data.savedAt).toLocaleTimeString('zh-CN'));
+      } catch (error) {
+        state.dirty = true;
+        throw error;
+      } finally {
+        state.saving = null;
+      }
+    })();
+    await state.saving;
+  }
+
+  function flushDraft(state) {
+    if (state.busy || !state.attempt) return;
+    void syncDraft(state).catch(error => status(state, error.message || '草稿未同步，请检查网络后重试。', true));
+  }
+
+  function updateProgress(state, control, changed = true) {
     const row = control.closest('[data-quiz-question]');
     if (!row || !state.attempt || !row.isConnected) return;
+    if (changed) {
+      state.dirty = true;
+      clearTimeout(state.draftTimer);
+      state.draftTimer = setTimeout(() => flushDraft(state), 420);
+    }
     const item = state.attempt.items[Number(row.dataset.quizQuestion)];
     const pen = state.config.inputMode === 'pen' && state.config.submitInk;
     const pad = pen && row.querySelector('canvas')?.__hwController;
@@ -168,6 +244,7 @@
 
   function renderAttempt(state) {
     const { attempt, config } = state;
+    if (attempt.draft?.inputMode) config.inputMode = attempt.draft.inputMode;
     const usePen = config.inputMode === 'pen';
     const sendInk = usePen && config.submitInk;
     const guide = sendInk ? config.penGuide || '逐题手写作答，提交整份答卷后查看对错。' :
@@ -192,6 +269,7 @@
         status(state, '手写板没有载入，请放弃本次作答后重新打开。', true);
       }
     }
+    restoreDraft(state);
     renderContent(state);
     exitButton(state);
     state.dialog.querySelector('[data-quiz-question]')?.scrollIntoView({ block: 'nearest' });
@@ -313,6 +391,11 @@
     fields.disabled = true;
     status(state, '正在提交整份答卷…');
     try {
+      clearTimeout(state.draftTimer);
+      // Submission itself protects the current revision. It must remain
+      // possible when the latest edit is larger than the draft-size budget.
+      if (state.saving) await state.saving;
+      if (state.revision) collected.body.revision = state.revision;
       const result = await state.config.request('submit', collected.body);
       if (state.dialog.open) {
         state.submittedInk = collected.body.handwritingImages &&
@@ -320,7 +403,13 @@
         showResult(state, result);
       }
     } catch (error) {
-      if (state.dialog.open) status(state, error.message || '提交失败，作答已保留。', true);
+      if (state.dialog.open) {
+        status(state, error.message || '提交失败，作答已保留。', true);
+        if (error.status === 409) {
+          const exit = state.dialog.querySelector('[data-quiz-exit]');
+          exit.insertAdjacentHTML('beforebegin', button('返回任务核对记录', 'return'));
+        }
+      }
     } finally {
       state.busy = false;
       fields.disabled = false;
@@ -357,7 +446,7 @@
     state.attempt = null;
     state.result = result;
     state.selfWrong.clear();
-    state.processRight = new Set();
+    state.selfRight = new Set();
     state.filter = state.resultFilter ||
       (!state.config.showAllResults && result.wrong > 0 && !result.items.some(item => item.graded === false) ? 'wrong' : 'all');
     state.resultFilter = null;
@@ -387,13 +476,12 @@
   }
 
   function selfControls(state, item) {
-    if (!needsProcessReview(item)) return `<label><input type="checkbox" data-quiz-self-wrong="${esc(item.id)}"
-      ${state.selfWrong.has(item.id) ? 'checked' : ''}> 本题有错</label>`;
-    return `<label>核对推导
-      <select data-quiz-process="${esc(item.id)}">
-        <option value="">请选择过程核对结果</option>
-        <option value="right" ${state.processRight.has(item.id) ? 'selected' : ''}>过程完整且正确</option>
-        <option value="wrong" ${state.selfWrong.has(item.id) ? 'selected' : ''}>过程缺失或有误</option>
+    const process = needsProcessReview(item);
+    return `<label>${process ? '核对推导' : '核对作答'}
+      <select class="v2-select" data-quiz-process="${esc(item.id)}">
+        <option value="">未核对</option>
+        <option value="right" ${state.selfRight.has(item.id) ? 'selected' : ''}>${process ? '过程完整且正确' : '正确'}</option>
+        <option value="wrong" ${state.selfWrong.has(item.id) ? 'selected' : ''}>${process ? '过程缺失或有误' : '有误'}</option>
       </select></label>`;
   }
 
@@ -425,7 +513,7 @@
         <li class="art-quiz-item"><h3>第 ${esc(item.sequence ?? index + 1)} ${config.unit}
           <span class="art-quiz-result-flag ${item.graded === false ? '' : item.correct ? 'is-correct' : 'is-wrong'}">${item.graded === false ? '待核对' : item.correct ? '正确' : '错误'}</span>
           <small>${esc(item.chapter || item.module || '')}</small></h3>
-          ${config.renderQuestion(item, index, false)}${answerMarkup(item, ink?.[item.id])}${config.renderReference(item, result)}
+          ${config.renderQuestion(item, index, false)}${answerMarkup(item, item.reviewInk || ink?.[item.id])}${config.renderReference(item, result)}
           ${canSelfScore && item.graded === false ? selfControls(state, item) : ''}</li>`).join('')}</ol>` : '<p class="art-quiz-empty">' + (filter === 'wrong' ? '暂无错题。可切换到「全部明细」查看每题反馈。' : '此筛选下没有题目，试试「全部明细」。') + '</p>'}
       <footer class="art-quiz-actions art-quiz-footer">
         ${canSelfScore ? button('完成主观题核对并出分', 'self-score', { primary: true }) : pending.length ? '' :
@@ -437,13 +525,9 @@
     targetBody(state).querySelectorAll('[data-quiz-process]').forEach(control => control.onchange = () => {
       const id = control.dataset.quizProcess;
       state.selfWrong.delete(id);
-      state.processRight.delete(id);
-      if (control.value === 'right') state.processRight.add(id);
+      state.selfRight.delete(id);
+      if (control.value === 'right') state.selfRight.add(id);
       if (control.value === 'wrong') state.selfWrong.add(id);
-    });
-    targetBody(state).querySelectorAll('[data-quiz-self-wrong]').forEach(control => control.onchange = () => {
-      if (control.checked) state.selfWrong.add(control.dataset.quizSelfWrong);
-      else state.selfWrong.delete(control.dataset.quizSelfWrong);
     });
     renderContent(state);
     config.onResultRendered?.(targetBody(state), result);
@@ -469,22 +553,22 @@
   }
 
   async function selfScore(state, control) {
-    const unchecked = state.result.items.find(item => needsProcessReview(item) &&
-      !state.processRight.has(item.id) && !state.selfWrong.has(item.id));
+    const unchecked = state.result.items.find(item => item.graded === false &&
+      !state.selfRight.has(item.id) && !state.selfWrong.has(item.id));
     if (unchecked) {
       state.filter = 'all';
       renderResult(state);
-      status(state, '请逐题核对待评过程后再出分。', true);
+      status(state, '还有题目未核对，请逐题选择正确或有误。', true);
       [...targetBody(state).querySelectorAll('[data-quiz-process]')].find(el => el.dataset.quizProcess === unchecked.id)?.focus();
       return;
     }
-    if (!window.confirm('请确认已逐题对照标准答案。过程题按所选结果计分，其余未勾选有错的待核对题会计为正确。')) return;
+    if (!window.confirm('请确认已逐题核对，系统将按所选结果计分。')) return;
     state.busy = true;
     exitButton(state);
     control.disabled = true;
     status(state, '正在提交核对结果…');
     try {
-      const result = await state.config.selfScore(state.result.attemptId, [...state.selfWrong], [...state.processRight]);
+      const result = await state.config.selfScore(state.result.attemptId, [...state.selfWrong], [...state.selfRight]);
       if (state.dialog.open) showResult(state, result);
     } catch (error) {
       if (state.dialog.open) status(state, error.message || '核对结果暂时无法保存。', true);

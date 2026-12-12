@@ -339,6 +339,14 @@ test('端到端 R2+D1 下载归档闭环：全类型 .docx 生成、跨用户隔
   assert.equal(unavailable.status, 503);
   assert.equal((await unavailable.json()).error, 'archive_delete_failed');
   assert.ok(bucket._store.has(delTarget.r2Key));
+  // A storage adapter may resolve delete without removing the object.
+  bucket.head = async key => bucket._store.has(key) ? { key } : null;
+  bucket.delete = async () => {};
+  const delayed = await worker.fetch(new Request('https://mrxu.uk' + delTarget.downloadUrl, {
+    method: 'DELETE', headers: authHdr
+  }), env);
+  assert.equal(delayed.status, 503);
+  assert.equal((await delayed.json()).error, 'archive_delete_pending');
   bucket.delete = deleteObject;
   const retained = await worker.fetch(new Request('https://mrxu.uk' + delTarget.downloadUrl, { headers: authHdr }), env);
   assert.equal(retained.status, 200, 'R2 failure must preserve the D1 index for retry');

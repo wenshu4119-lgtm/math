@@ -17,6 +17,7 @@ const subjects = ['cn', 'math', 'en', 'physics', 'chemistry', 'biology', 'hist',
 
 function fixture() {
   const sqlite = new DatabaseSync(':memory:');
+  sqlite.exec(readFileSync(new URL('../migrations/20270104_art_study_progress.sql', import.meta.url), 'utf8'));
   const migration = readFileSync(new URL('../migrations/20261210_art_120d_foundation.sql', import.meta.url), 'utf8');
   sqlite.exec(migration);
   sqlite.exec(migration);
@@ -495,7 +496,8 @@ test('Day 3 subjective submission unlocks only its protected solutions and can b
   assert.deepEqual((await request(resultRoute)).data, pending);
   assert.deepEqual((await request('quiz/active')).data.activeQuiz,
     { attemptId, dayIndex: 3, subjectKey: 'cn', mode: 'initial', submitted: true });
-  assert.deepEqual((await request('submit', { body: { attemptId, answers: { [questionId]: '不可修改' } } })).data, pending);
+  assert.equal((await request('submit', { body: { attemptId, answers: { [questionId]: '不可修改' } } })).data.error, 'submission_conflict');
+  assert.deepEqual((await request(resultRoute)).data, pending);
   assert.equal((await request('quiz/abandon', { body: { attemptId } })).data.error, 'quiz_already_submitted');
   assert.equal((await selfScore(['physics-3-1'])).data.error, 'invalid_wrong_ids');
   assert.equal(sqlite.prepare('SELECT COUNT(*) count FROM art_120d_progress').get().count, 0);
@@ -515,7 +517,14 @@ test('Day 3 subjective submission unlocks only its protected solutions and can b
     handwritingImages: { [questionId]: 'data:image/png;base64,iVBORw0KGgo=' } } })).data;
   assert.equal(hand.items[0].parts[0].submitted, '手写作答');
   assert.equal(hand.items[0].graded, false);
-  assert.equal((await request('self-score', { today: retryDay, body: { attemptId: retry.attemptId, wrongIds: [] } })).data.light, 'green');
+  const restored = await request('result?day=3&subject=cn&attemptId=' + retry.attemptId, { today: retryDay });
+  assert.equal(restored.data.items[0].reviewInk, 'data:image/png;base64,iVBORw0KGgo=');
+  const review = rightIds => request('self-score', { today: retryDay, body: { attemptId: retry.attemptId, wrongIds: [], rightIds } });
+  assert.equal((await review([])).data.error, 'process_review_required');
+  const graded = (await review([questionId])).data;
+  assert.equal(graded.light, 'green');
+  assert.equal(graded.items[0].reviewSource, 'student');
+  assert.equal(Object.hasOwn(graded.items[0], 'reviewInk'), false);
 });
 
 test('closed training grades a text rubric and reports scoring phrases', async () => {
@@ -570,7 +579,9 @@ test('closed training self-reviews manually verified subjective answers without 
   assert.deepEqual(pending.items[0].solutionImages, []);
   assert.equal(pending.items[0].answer_image_url, null);
 
-  const scored = await request('self-score', { body: { attemptId: quiz.attemptId, wrongIds: [] } });
+  const unchecked = await request('self-score', { body: { attemptId: quiz.attemptId, wrongIds: [] } });
+  assert.equal(unchecked.data.error, 'process_review_required');
+  const scored = await request('self-score', { body: { attemptId: quiz.attemptId, wrongIds: [], rightIds: [questionId] } });
   assert.equal(scored.response.status, 200);
   assert.equal(scored.data.items[0].graded, true);
   assert.equal(scored.data.items[0].correct, true);
@@ -1145,4 +1156,34 @@ test('bulk generation gets a quota rejection code without invoking the model', a
   assert.deepEqual(await buildStoredExplanationForQuestion(env.DB, env, 'cn-1-1'),
     { questionId: 'cn-1-1', status: 'failed', reason: 'quota_rejected' });
   assert.equal(modelCalls, 0);
+});
+
+test('120 天学习记录按人隔离，草稿拒绝旧版本和越卷写入，提交重放有明确结果', async () => {
+  const { publish, request } = fixture();
+  publish();
+  const mark = { dayIndex: 1, subjectKey: 'cn', itemId: 'cn-1-1', learned: true };
+  assert.equal((await request('study-mark', { body: mark })).response.status, 200);
+  assert.equal((await request('study-mark', { body: { ...mark, dayIndex: 2 } })).response.status, 409);
+  const guide = 'study-guide?day=1&subject=cn';
+  assert.deepEqual((await request(guide)).data.subjects[0].learnedIds, ['cn-1-1']);
+  assert.deepEqual((await request(guide, { id: 'student-2' })).data.subjects[0].learnedIds, []);
+  const { attemptId } = (await request('quiz?day=1&subject=cn')).data;
+  assert.equal((await request('study-mark', { body: mark })).data.error, 'quiz_in_progress');
+  const answers = { 'cn-1-1': 'A' };
+  const draft = { attemptId, inputMode: 'online', revision: 0, answers, strokes: {} };
+  const post = (fields, id) => request('quiz/draft', { id, body: { ...draft, ...fields } });
+  assert.equal((await post({}, 'student-2')).response.status, 409);
+  assert.equal((await post({ answers: { 'cn-2-1': 'A' } })).response.status, 400);
+  assert.equal((await post({})).data.revision, 1);
+  assert.equal((await post({})).data.error, 'draft_conflict');
+  const resumed = (await request('quiz/active')).data.activeQuiz;
+  assert.deepEqual(resumed.draft.answers, answers);
+  assert.ok(!Object.hasOwn(resumed.items[0], 'answer'));
+  const submit = (revision, value = 'A') => request('submit', { body: { attemptId, revision, answers: { 'cn-1-1': value } } });
+  assert.equal((await submit(0)).data.error, 'draft_conflict');
+  const accepted = (await submit(1)).data;
+  assert.equal(accepted.light, 'green');
+  assert.deepEqual((await submit(1)).data, accepted);
+  assert.equal((await submit(1, 'B')).data.error, 'submission_conflict');
+  assert.equal((await post({ revision: 1 })).response.status, 409);
 });

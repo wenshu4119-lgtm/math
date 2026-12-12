@@ -30,7 +30,8 @@ test('体验成功标记完整内容，只有活跃内容请求收到 TRIAL_EXHA
   });
   const first = await api.requestJson('/api/qbank/question?item=first', { upgradeOnLocked: false });
   assert.equal(first.question.answer, '完整答案');
-  assert.match(trial.badge(first.trial), /本科首项完整开放/);
+  assert.match(trial.badge(first.trial), /各学段、各学科的每个模块均可完整体验首项/);
+  assert.match(trial.notice('数学'), /原内容可再次查看，其他模块的体验名额独立计算/);
   assert.equal(prompts.length, 0);
   await assert.rejects(api.requestJson('/api/qbank/question?item=second', { upgradeOnLocked: false }), error => {
     assert.equal(error.code, 'TRIAL_EXHAUSTED');

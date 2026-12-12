@@ -132,7 +132,26 @@
     return true;
   }
 
+  let checkingSession;
+  async function recheckSession(owner) {
+    if (checkingSession?.owner === owner) return checkingSession.promise;
+    const code = getAdminAccessCode();
+    const probe = code
+      ? requestJson('/api/v1/auth/status', { credentials: 'omit', timeoutMs: 8000 })
+      : requestJson('/api/auth/session', { publicPreview: true, timeoutMs: 8000 });
+    const promise = probe.then(data => code ? data.verified === false : data.authenticated === false,
+      error => error.status === 401).then(expired => {
+      if (!expired || owner !== accountSession || code !== getAdminAccessCode()) return;
+      window.MingshiOfflineRecitation?.forget();
+      setSessionAuth('');
+      window.dispatchEvent(new CustomEvent('mrxu-session-expired', { detail: { role: owner.role } }));
+    }).finally(() => { if (checkingSession?.owner === owner) checkingSession = null; });
+    checkingSession = { owner, promise };
+    return promise;
+  }
+
   async function requestJson(url, opts = {}) {
+    const owner = accountSession;
     const timeoutMs = Number(opts.timeoutMs || 15000);
     const controller = typeof AbortController === 'function' ? new AbortController() : null;
     const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
@@ -149,13 +168,20 @@
         ...(opts.body ? { body: formBody ? opts.body : JSON.stringify(opts.body) } : {}),
         ...(signal ? { signal } : {})
       });
-      const data = await res.json().catch(() => ({}));
+      const data = await res.json().catch(error => {
+        if (res.ok && (signal?.aborted || ['/api/auth/session', '/api/v1/auth/status'].includes(url))) throw error;
+        return {};
+      });
       if (!res.ok) {
         const err = new Error(data.message || (data.code === 'TRIAL_EXHAUSTED'
           ? window.MrxuTrialAccess?.notice(data.subject) : data.error) || `请求失败 (${res.status})`);
         err.status = res.status;
         err.code = data.code || data.error || '';
         err.data = data;
+        if (res.status === 401 && owner && owner === accountSession && !opts.publicPreview &&
+            !/^\/api\/(?:v1\/)?auth\//.test(url) && url !== '/api/admin/password') {
+          void recheckSession(owner);
+        }
         if (res.status === 403 && err.code !== 'TRIAL_EXHAUSTED' && opts.upgradeOnLocked !== false) {
           openMembershipForError(data, { includeFree: opts.upgradeOnLocked === true });
         }

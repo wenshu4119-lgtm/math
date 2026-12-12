@@ -358,7 +358,11 @@ function createEditor(target, api, onChanged, { gradeManualAnswer, splitManualMa
   }
 
   async function removeImage(slot) {
-    if (!await window.MrxuDialogs.ask({ title: '删除这张配图？', detail: '仅移除本次录入的临时配图。', accept: '删除配图' })) return;
+    const image = draft.images[slot];
+    if (!image || !await window.MrxuDialogs.ask({
+      title: '删除这张配图？', destructive: true, accept: '删除配图',
+      detail: '将移除当前草稿的' + (slot === 'stem' ? '题目' : '解析') + '配图。其他图片和本机原图不受影响，恢复需要重新上传。'
+    }) || !root.isConnected || draft.images[slot] !== image) return;
     await api.manualQuestion('removeImage', { target, requestId: draft.requestId, runId: draft.runId, slot, image: draft.images[slot] });
     delete draft.images[slot];
     delete urls[slot];
@@ -501,7 +505,7 @@ function createEditor(target, api, onChanged, { gradeManualAnswer, splitManualMa
     upload(slot, file);
   });
 
-  root.addEventListener('click', event => {
+  root.addEventListener('click', async event => {
     const btn = event.target.closest('button');
     if (!btn || busy) return;
     const { mqAction: action, mqSymbol: symbol } = btn.dataset;
@@ -524,6 +528,12 @@ function createEditor(target, api, onChanged, { gradeManualAnswer, splitManualMa
         const list = isChoice(draft.type) ? draft.options : draft.answers;
         if (action === 'add') list.push('');
         else {
+          const choice = isChoice(draft.type);
+          const label = choice ? '选项 ' + letters[list.length - 1] : '第 ' + list.length + ' 行答案';
+          if (!await window.MrxuDialogs.ask({
+            title: '移除' + label + '？', accept: '确认移除', destructive: true,
+            detail: '将从当前草稿移除' + label + (choice ? '及对应的正确答案标记。' : '。') + '其他内容不变。'
+          }) || !btn.isConnected || busy || list !== (isChoice(draft.type) ? draft.options : draft.answers)) return;
           list.pop();
           if (isChoice(draft.type)) draft.answers = draft.answers.filter(key => letters.indexOf(key) < list.length);
         }

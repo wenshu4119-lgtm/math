@@ -17,6 +17,7 @@ const teacherImageUrl = 'https://mrxu.uk' + ART_100D_API_PREFIX + 'images/' + te
 
 function fixture() {
   const sqlite = new DatabaseSync(':memory:');
+  sqlite.exec(readFileSync(new URL('../migrations/20270104_art_study_progress.sql', import.meta.url), 'utf8'));
   const migration = readFileSync(new URL('../migrations/20261210_art_100d_universal.sql', import.meta.url), 'utf8');
   sqlite.exec(migration);
   sqlite.exec(migration);
@@ -513,4 +514,23 @@ test('final handwritten submission transcribes ordered blanks without exposing s
     assert.match(JSON.stringify(payload.messages), /本卡有 2 空/);
     assert.doesNotMatch(JSON.stringify(payload.messages), /第一处保密答案|第二处保密答案|标准答案/);
   }
+});
+
+test('背诵学习标记与手写草稿支持换设备恢复，不含教师版内容', async () => {
+  const { request } = fixture();
+  await request('enroll', { body: {} });
+  const mark = { dayIndex: 1, subjectKey: 'cn', itemId: 'cn-1-1', learned: true };
+  assert.equal((await request('study-mark', { body: mark })).response.status, 200);
+  const day = (await request('day?day=1&stage=recite')).data;
+  assert.deepEqual(day.subjects[0].learnedIds, ['cn-1-1']);
+  const { attemptId } = (await request('quiz?day=1&subject=cn')).data;
+  const strokes = { 'cn-1-1': [[[0.1, 0.3, 2], [0.2, 0.7, 3]]] };
+  const draft = { attemptId, inputMode: 'pen', revision: 0, answers: {}, strokes };
+  assert.equal((await request('quiz/draft', { body: draft })).data.revision, 1);
+  const resumed = (await request('quiz/active')).data.activeQuiz;
+  assert.deepEqual(resumed.draft.strokes, strokes);
+  assert.ok(!JSON.stringify(resumed).includes('标准答案'));
+  assert.equal((await request('quiz/draft', { body: draft })).data.error, 'draft_conflict');
+  assert.equal((await request('quiz/abandon', { body: { attemptId } })).response.status, 200);
+  assert.equal((await request('quiz/draft', { body: { ...draft, revision: 1 } })).response.status, 409);
 });

@@ -1,3 +1,4 @@
+import { validPassword, passwordHint } from '../public/shared/password-policy.mjs';
 import { getStudentArtSubjectOverride } from './admin-student-profile.mjs';
 
 const encoder = new TextEncoder();
@@ -119,10 +120,12 @@ async function rateLimit(env, request, scope, key) {
   }
 }
 
-async function newSession(db, accountId) {
+async function newSession(db, accountId, expectedHash) {
   const accessCode = studentSessionPrefix + randomHex(32);
-  const statement = db.prepare('INSERT INTO student_login_sessions (token_hash,account_id,expires_at) VALUES (?,?,?)')
-    .bind(await hash('student-session', accessCode), accountId, new Date(Date.now() + 7 * day).toISOString());
+  const statement = db.prepare(`INSERT INTO student_login_sessions (token_hash,account_id,expires_at)
+    SELECT ?,c.account_id,? FROM student_registration_credentials c JOIN rbac_accounts a ON a.account_id=c.account_id
+    WHERE c.account_id=? AND a.active=1 AND c.password_hash=?`)
+    .bind(await hash('student-session', accessCode), new Date(Date.now() + 7 * day).toISOString(), accountId, expectedHash);
   return { accessCode, statement };
 }
 
@@ -216,8 +219,8 @@ async function createRegisteredStudent(db, input) {
   if (!usernamePattern.test(loginName) || !displayName || [...displayName].length > 50 || /[\u0000-\u001f]/.test(displayName)) {
     fail(400, 'invalid_account_name', '账号名须为 3–48 位字母、数字或 ._-，昵称须为 1–50 个字符。');
   }
-  if (typeof input.password !== 'string' || input.password.length < 10 || input.password.length > 128) {
-    fail(400, 'invalid_password', '请设置 10–128 位密码。');
+  if (!validPassword(input.password)) {
+    fail(400, 'invalid_password', passwordHint);
   }
   const stage = ['junior', 'senior', 'art_culture'].includes(input.stage) ? input.stage : 'senior';
   const gradeLabel = { junior: '初中', senior: '高中', art_culture: '艺考文化课' }[stage];
@@ -225,7 +228,8 @@ async function createRegisteredStudent(db, input) {
   const studentId = 'stu_' + randomHex(16);
   const salt = randomHex(16);
   const now = new Date().toISOString();
-  const [digest, session] = await Promise.all([passwordHash(input.password, salt), newSession(db, accountId)]);
+  const digest = await passwordHash(input.password, salt);
+  const session = await newSession(db, accountId, digest);
   try {
     await db.batch([
       db.prepare(`INSERT INTO student_profiles
@@ -258,12 +262,13 @@ async function loginRegisteredStudent(db, input) {
   if (!constantTimeEqual(digest, row?.password_hash || '0'.repeat(64)) || !row) {
     fail(401, 'invalid_credentials', '账号或密码错误。');
   }
-  const session = await newSession(db, row.account_id);
-  await db.batch([
+  const session = await newSession(db, row.account_id, digest);
+  const [, inserted] = await db.batch([
     db.prepare('DELETE FROM student_login_sessions WHERE account_id=? AND expires_at<=?')
       .bind(row.account_id, new Date().toISOString()),
     session.statement
   ]);
+  if (!inserted.meta?.changes) fail(401, 'invalid_credentials', '账号或密码错误。');
   return { accessCode: session.accessCode, identity: registeredIdentity(row) };
 }
 

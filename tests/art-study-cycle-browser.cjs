@@ -51,7 +51,7 @@ async function main() {
       let trainingSubmitted = false;
       let mathStudyReads = 0;
       const progress = { light: 'pending', total: 1, correct: 0, wrongIds: [], version: 0 };
-      const group = { key: 'math', subjectKey: 'math', label: '数学', progress, dayIndex: 5 };
+      const group = { learnedIds: [], key: 'math', subjectKey: 'math', label: '数学', progress, dayIndex: 5 };
       const board = item => ({ dayIndex: 5, canGrade: true, scheduledDate: today, subjects: [{ ...group, items: [item] }] });
       const geography = { ...group, key: 'geo', subjectKey: 'geo', label: '地理', items: [
         { id: 'geo-day-5', sequence: 2, stem: '根据等高线判断坡度。', options: ['A. 甲', 'B. 乙'], gradingMode: 'choice' }
@@ -87,6 +87,12 @@ async function main() {
           }
           if (route === '/api/v1/art-study-cycle/status') return { cycle, hasTrialProgress: true };
           if (route.endsWith('/art-100d/enroll') || route.endsWith('/art-120d/calendar')) return calendar;
+          if (route.endsWith('/study-mark')) {
+            group.learnedIds = group.learnedIds.filter(key => key !== body.itemId);
+            if (body.learned) group.learnedIds.push(body.itemId);
+            return { itemId: body.itemId, learned: body.learned };
+          }
+          if (route.endsWith('/quiz/draft')) return { revision: body.revision + 1, savedAt: new Date().toISOString() };
           if (route.endsWith('/quiz/active')) return { activeQuiz: null };
           if (route.endsWith('/art-100d/day')) return board(url.searchParams.get('stage') === 'recite' ?
             { ...card, frontContent: card.content, frontImages: [], content: '二倍的 3 是 6' } : card);
@@ -260,12 +266,15 @@ async function main() {
     await closed.locator('.art120d-detail-model [data-render-math-called]').waitFor();
     await closed.getByText('详解准备中，可先查看教师版答案与解析。').waitFor();
     await page.waitForFunction(() => requests.some(item => item.route.endsWith('/art-120d/result')));
-    const selfCheck = closed.getByRole('checkbox', { name: '本题有错' });
-    await selfCheck.check();
+    const selfCheck = closed.getByRole('combobox', { name: '核对作答' });
+    assert.equal(await selfCheck.inputValue(), '');
+    await closed.getByRole('button', { name: '完成主观题核对并出分' }).click();
+    await closed.getByText('还有题目未核对，请逐题选择正确或有误。').waitFor();
+    await selfCheck.selectOption('wrong');
     await page.evaluate(() => releaseDetail());
     await page.waitForFunction(() => document.querySelectorAll('.art120d-detail h4').length === 2);
-    assert.equal(await selfCheck.isChecked(), true);
-    await selfCheck.uncheck();
+    assert.equal(await selfCheck.inputValue(), 'wrong');
+    await selfCheck.selectOption('right');
     const detailCard = closed.locator('.art120d-detail').first();
     assert.deepEqual(await detailCard.locator('[data-detail-dimension] h5').allTextContents(),
       ['一句话破题', '公式 / 模型 / 答题模板卡', '2–4 步拆解', '前置基础补漏']);
@@ -296,10 +305,12 @@ async function main() {
     await basicsPreview.getByRole('button', { name: '关闭预览' }).click();
     await closed.getByRole('button', { name: '返回今日任务' }).click();
     await daily.getByRole('button', { name: '开始闭卷作答', exact: true }).click();
+    assert.equal(await selfCheck.inputValue(), '');
+    await selfCheck.selectOption('right');
     await closed.getByRole('button', { name: '完成主观题核对并出分' }).click();
     await closed.getByText('绿灯 · 已过关').waitFor();
     assert.deepEqual(await page.evaluate(() => requests.find(item => item.route.endsWith('art-120d/self-score')).body),
-      { attemptId: 'training', wrongIds: [] });
+      { attemptId: 'training', wrongIds: [], rightIds: ['t2'] });
     await closed.getByRole('button', { name: '返回今日任务' }).click();
     await daily.getByRole('button', { name: /^地理 / }).click();
     await daily.getByRole('button', { name: '查看纸卷' }).click();
@@ -423,7 +434,7 @@ async function main() {
     await knowledge.getByRole('button', { name: '关闭', exact: true }).click();
 
     assert.deepEqual(await artCards.nth(1).locator('.student-today-card-actions button').allTextContents()
-      .then(labels => labels.map(label => label.trim())), ['先学详解', '闭卷过关']);
+      .then(labels => labels.map(label => label.trim())), ['先学详解', '直接检测']);
     await artCards.nth(1).getByRole('button', { name: '周考' }).waitFor();
     await page.getByRole('button', { name: '先学详解', exact: true }).click();
     const trainingDialog = page.locator('dialog.art120d-dialog');
@@ -446,7 +457,7 @@ async function main() {
     await studyPreview.getByRole('button', { name: '关闭预览' }).click();
     await firstQuestion.getByRole('button', { name: '标记已看懂' }).click();
     await trainingDialog.getByText('已学懂 1/2 题').waitFor();
-    const cta = trainingDialog.getByRole('button', { name: '我已学懂，开始闭卷过关' });
+    const cta = trainingDialog.getByRole('button', { name: '直接检测（还有未学题目）' });
     assert.equal(await cta.evaluate(element => element.getBoundingClientRect().bottom <= innerHeight), true);
     await trainingDialog.getByRole('button', { name: '地理', exact: true }).click();
     await trainingDialog.getByText('根据等高线判断坡度。').waitFor();
@@ -479,6 +490,7 @@ async function main() {
     await confirmQuiz.getByRole('button', { name: '确认交卷' }).click();
     await closed.getByText('标准答案', { exact: true }).first().waitFor();
     assert.equal(await submitCount(), beforeSubmit + 1);
+    await selfCheck.selectOption('right');
     await closed.getByRole('button', { name: '完成主观题核对并出分' }).click();
     await closed.getByText('绿灯 · 已过关').waitFor();
     await closed.getByRole('button', { name: '返回今日任务' }).click();

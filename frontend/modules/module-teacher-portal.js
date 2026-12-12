@@ -71,6 +71,11 @@
       && (session.accountId || session.studentId) === view.owner;
   }
 
+  function gradePreview(earned) {
+    const light = globalThis.MrxuAccuracy.accuracyLight(earned, 200);
+    return `${earned / 2}% · ${{ green:'绿灯', yellow:'黄灯', red:'红灯', gray:'灰灯' }[light]}`;
+  }
+
   function renderDemo(root) {
     current = null;
     root.innerHTML = '<div class="teacher-portal" data-teacher-demo><header><h1>授课老师 · 全流程演示</h1>'
@@ -89,9 +94,7 @@
       event.preventDefault();
       if (!form.reportValidity()) return;
       const earned = form.elements.first.valueAsNumber + form.elements.second.valueAsNumber;
-      const mean = earned / 2;
-      const light = earned >= 90 * 2 ? '绿灯' : earned >= 80 * 2 ? '黄灯' : '红灯';
-      form.querySelector('[data-teacher-demo-outcome]').textContent = `演示结果 ${mean}% · ${light}`;
+      form.querySelector('[data-teacher-demo-outcome]').textContent = '演示结果 ' + gradePreview(earned);
     };
   }
 
@@ -121,6 +124,7 @@
       return '<details class="teacher-subject" data-teacher-subject="' + esc(subject.key) + '"' + (open ? ' open' : '') + '><summary><strong>'
         + esc(subjects[subject.key] || subject.label || subject.key) + '</strong><span class="teacher-status-row">'
         + Object.entries(colours).map(([color, label]) => '<span class="teacher-status '+color+'">' + label + ' ' + Number(subject.counts[color] || 0) + '</span>').join('')
+        + (subject.deferred ? '<small>战略暂缓 ' + Number(subject.deferred) + '</small>' : '')
         + '</span></summary><div class="teacher-lightbar" aria-hidden="true">'
         + Object.keys(colours).map(color => '<span class="' + color + '" style="inline-size:' + (count ? (Number(subject.counts[color]) || 0) / count * 100 : 0) + '%"></span>').join('')
         + '</div>' + (redRows.length ? '<ul class="teacher-list teacher-reds">' + redRows.map(node => '<li><div><strong>' + esc(node.title) + '</strong><span>' + esc(node.chapterTitle) + '</span></div>'
@@ -244,6 +248,7 @@
               + '<input class="v2-input" type="number" min="0" max="100" step="1" required data-question="' + esc(question.qId) + '" aria-label="验收题 ' + (index+1) + ' 得分" placeholder="0–100"'
               + ' value="' + esc(draft?.[question.qId] ?? saved?.questions?.find(item => item.qId === question.qId)?.score ?? '') + '"></label>'
               + '<details><summary>查看授课参考</summary><p>' + esc(question.answer) + '</p><p>' + esc(question.analysis) + '</p></details>').join('')
+            + '<output data-grade-preview aria-live="polite"></output>'
             + '<button type="submit" class="v2-btn v2-btn-primary v2-btn-sm" data-staff-icon="check">保存本考点验收</button></form>'
             : '<p>' + (unit.revisit ? '本考点为复讲巩固。' : '本考点缺少两道已绑定验收题。') + '</p>') + '</details>';
       }).join('') + '</div>';
@@ -378,10 +383,19 @@
     invoke(view,'burst',button => download(view,button,'burst/docx',{studentId:view.selected,subjectKey:button.dataset.subject,nodeIds:[button.dataset.node]},'单科靶向爆破讲义.docx'));
     invoke(view,'complete',button => confirmLesson(view,button));
     bindClosure(view, panel?.closeLights || detail?.closeLights);
-    view.root.querySelectorAll('form[data-teacher-grade]').forEach(form => form.addEventListener('submit', event => {
-      event.preventDefault();
-      saveGrade(view,form);
-    }));
+    view.root.querySelectorAll('form[data-teacher-grade]').forEach(form => {
+      const inputs = [...form.querySelectorAll('[data-question]')];
+      const preview = () => {
+        form.querySelector('[data-grade-preview]').textContent = inputs.length === 2 && inputs.every(input => input.validity.valid)
+          ? '预览 ' + gradePreview(inputs[0].valueAsNumber + inputs[1].valueAsNumber) : '请填写两题得分';
+      };
+      form.addEventListener('input', preview);
+      preview();
+      form.addEventListener('submit', event => {
+        event.preventDefault();
+        saveGrade(view,form);
+      });
+    });
     const feedback = view.root.querySelector('[data-teacher-feedback]');
     if (feedback) feedback.onsubmit = async event => {
       event.preventDefault();

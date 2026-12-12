@@ -1,3 +1,4 @@
+import { validPassword, passwordHint } from './public/shared/password-policy.mjs';
 import { configureLearnerCategory, LEARNER_CATEGORIES, sceneAccount, sceneCategory } from './scene-routing.mjs';
 import { prepareInitialStudyPlan } from './dynamic-plan-store.mjs';
 import { directMembershipSubjects, listDirectMembershipSubscriptions, prepareDirectMembership } from './src/membership-api.mjs';
@@ -18,7 +19,7 @@ const PHONE = /^1[3-9]\d{9}$/;
 const USERNAME = /^[a-z0-9][a-z0-9_.-]{2,47}$/;
 const MEMBERSHIP_PLANS = Object.freeze({ term: '学期靶向消灯卡', exam: '中高考冲刺全包卡' });
 
-const accountFields = `id, student_id, role, username, phone, display_name, status, grade_band,
+const accountFields = `id, student_id, role, username, phone, display_name, status, grade_band, created_by,
   membership_status, membership_expires_at, created_at, updated_at, teaching_subjects_json, bind_code`;
 const accountSql = `SELECT ${accountFields} FROM users`;
 
@@ -54,10 +55,8 @@ async function passwordDigest(password, salt, hexSalt = false) {
   return hex(new Uint8Array(value));
 }
 
-async function newPassword(value, minimum = 8) {
-  if (typeof value !== 'string' || [...value].length < minimum || ENCODER.encode(value).length > 256) {
-    fail(400, 'invalid_password', `请输入至少 ${minimum} 个字符的密码，最多 256 字节。`);
-  }
+async function newPassword(value) {
+  if (!validPassword(value)) fail(400, 'invalid_password', passwordHint);
   const salt = randomHex(16);
   return `pbkdf2-sha256:${salt}:${await passwordDigest(value, salt)}`;
 }
@@ -308,7 +307,7 @@ export async function registerAccount(db, input = {}, options = {}) {
         (requestedBand !== 'senior' && subjectKeys.length)) fail(400, 'invalid_subjects', '请选择高中科目。');
   }
   const profile = studentForm ? { displayName: input.displayName, phone: input.phone } : input;
-  const account = { ...normalizeAccount(profile), role, id: newId('acct_'), passwordHash: await newPassword(input.password, artTrial ? 6 : 8) };
+  const account = { ...normalizeAccount(profile), role, id: newId('acct_'), passwordHash: await newPassword(input.password) };
   const time = now();
   if (role === 'parent' && input.registrationForm === 'parent-bind') {
     // Reject stale codes before registration. /api/parent/bind rechecks the code and grants
@@ -334,7 +333,7 @@ export async function registerAccount(db, input = {}, options = {}) {
   if (!GRADES.includes(gradeBand)) fail(400, 'invalid_grade_band', '请选择初中、高中或艺考文化课。');
   const childName = text(input.childDisplayName ?? input.studentDisplayName) || '我的孩子';
   if ([...childName].length > 50 || /[\u0000-\u001f\u007f]/.test(childName)) fail(400, 'invalid_child_name', '请输入有效的孩子姓名，最多 50 个字符。');
-  const childPassword = role === 'parent' ? randomHex(9) : '';
+  const childPassword = role === 'parent' ? 'Q7' + randomHex(9) : '';
   const child = role === 'parent'
     ? { id: newId('acct_'), role: 'student', phone: null, displayName: childName,
       passwordHash: await newPassword(childPassword), createdBy: account.id }
@@ -526,7 +525,8 @@ export async function listUnifiedAccounts(db, actor, filters = {}) {
     ORDER BY status,role,username LIMIT 31 OFFSET ?3`).bind(role, term, offset).all();
   const page = results.slice(0, 30);
   const expiries = await subscriptionExpiries(db, page.filter(row => row.role === 'student').map(row => row.id));
-  const accounts = page.map(row => publicAccount(withSubscriptionExpiry(row, expiries)));
+  const accounts = page.map(row => ({ ...publicAccount(withSubscriptionExpiry(row, expiries)),
+    ...(row.role === 'admin' ? { canResetPassword: row.id !== actor.accountId && row.created_by === actor.accountId } : {}) }));
   const accountIds = JSON.stringify(accounts.map(account => account.accountId));
   const { results: links = [] } = await db.prepare(`SELECT l.parent_id,l.student_id,l.relation_label,p.display_name AS parent_name,
     s.display_name AS student_name,s.student_id AS profile_id FROM parent_student_links l
@@ -778,6 +778,63 @@ export async function appendDirectStudentGrant(db, actor, id, input = {}) {
   return { ok: true, student: await directStudentView(db, student.accountId) };
 }
 
+// This endpoint is only for authenticated account sessions, never the shared access code.
+// A fresh random salt ties all effects in this D1 batch to the winning conditional UPDATE.
+export async function rotateAccountPassword(db, actor, input, sessionToken, self) {
+  requireActor(actor, ['admin']);
+  const id = self ? actor.accountId : text(input.accountId);
+  if (!TOKEN.test(sessionToken || '')) fail(401, 'login_required', '请先使用管理员账号登录。');
+  if (!ID.test(id)) fail(400, 'invalid_account_id', '请选择要重置的账号。');
+  if (!self && id === actor.accountId) fail(403, 'self_reset_forbidden', '请使用「修改管理员密码」并验证原密码。');
+  const password = input.newPassword ?? input.password;
+  if (!validPassword(password)) fail(400, 'invalid_password', passwordHint);
+  if (input.confirmPassword != null && input.confirmPassword !== password) fail(400, 'password_mismatch', '两次输入的新密码不一致。');
+  const row = await db.prepare('SELECT id,role,created_by,password_hash FROM users WHERE id=?').bind(id).first();
+  if (!row) fail(404, 'account_not_found', '指定账号不存在。');
+  if (row.role === 'admin' && !self && row.created_by !== actor.accountId) {
+    fail(403, 'admin_account_locked', '只能重置本人创建的子管理员账号。');
+  }
+  if (self) {
+    const current = input.currentPassword;
+    if (typeof current !== 'string' || !current || ENCODER.encode(current).length > 256 || !await passwordMatches(current, row.password_hash)) {
+      fail(400, 'current_password_required', '当前原密码不正确，请重新输入。');
+    }
+    if (current === password) fail(400, 'password_unchanged', '新密码不能与原密码相同。');
+  } else if (await passwordMatches(password, row.password_hash)) {
+    fail(400, 'password_unchanged', '请使用与原密码不同的新密码。');
+  }
+  const next = await newPassword(password);
+  const sessionHash = await hash('account-session:' + sessionToken);
+  const time = now();
+  const changed = 'EXISTS (SELECT 1 FROM users WHERE id=? AND password_hash=?)';
+  const statements = [
+    db.prepare(`UPDATE users SET password_hash=?,updated_at=? WHERE id=? AND password_hash IS ? AND role=?
+      AND (role<>'admin' OR id=? OR created_by=?)
+      AND EXISTS (SELECT 1 FROM account_sessions s JOIN users a ON s.account_id=a.id
+        WHERE s.token_hash=? AND s.account_id=? AND s.expires_at>? AND a.role='admin' AND a.status='active')`)
+      .bind(next, time, id, row.password_hash, row.role, actor.accountId, actor.accountId, sessionHash, actor.accountId, time),
+    db.prepare(`UPDATE rbac_accounts SET credential_hash=?,updated_at=? WHERE account_id=? AND ${changed}`)
+      .bind(randomHex(32), time, id, id, next),
+    db.prepare(`DELETE FROM account_sessions WHERE account_id=? AND ${changed}`).bind(id, id, next),
+    db.prepare(`INSERT INTO account_audit_log(id,actor_id,action,target_id,created_at) SELECT ?,?,?,?,? WHERE ${changed}`)
+      .bind(newId('audit_'), actor.accountId, self ? 'password_changed' : 'password_reset', id, time, id, next)
+  ];
+  if (row.role === 'student') {
+    // Older membership logins use a separate PBKDF2 record with a binary salt.
+    const salt = randomHex(16);
+    statements.push(
+      db.prepare(`UPDATE student_registration_credentials SET password_salt=?,password_hash=? WHERE account_id=? AND ${changed}`)
+        .bind(salt, await passwordDigest(password, salt, true), id, id, next),
+      db.prepare(`DELETE FROM student_login_sessions WHERE account_id=? AND ${changed}`).bind(id, id, next)
+    );
+  }
+  const fresh = self ? await newSession(db, id, time, next) : null;
+  if (fresh) statements.push(fresh.statement);
+  const [update] = await db.batch(statements);
+  if (!changes(update)) fail(409, 'account_changed', '账号或会话已变更，请重新登录后核对。');
+  return fresh?.token;
+}
+
 export async function writeUnifiedAccount(db, actor, input = {}) {
   requireActor(actor, ['admin']);
   const id = text(input.accountId || input.id);
@@ -805,25 +862,18 @@ export async function writeUnifiedAccount(db, actor, input = {}) {
   if (input.role && input.role !== row.role) fail(400, 'account_role_immutable', '账号角色已锁定。');
   const status = input.status ?? (typeof input.active === 'boolean' ? (input.active ? 'active' : 'disabled') : row.status);
   if (!['active', 'disabled'].includes(status)) fail(400, 'invalid_account_state', '请选择启用或停用。');
-  if (row.role === 'admin') {
-    if (id !== actor.accountId || status !== row.status) fail(403, 'admin_account_locked', '管理员主账号已锁定。');
-    const current = typeof input.currentPassword === 'string' ? input.currentPassword : '';
-    if (!password || ENCODER.encode(current).length > 256 || !await passwordMatches(current, row.password_hash)) {
-      fail(400, 'current_password_required', '请输入正确的当前密码。');
-    }
-  }
-  if (password == null && row.status === status) return { ok: true, account: publicAccount(row) };
-  const hashed = password == null ? null : await newPassword(password);
-  const statements = [db.prepare(`UPDATE users SET status=?,password_hash=COALESCE(?,password_hash),updated_at=? WHERE id=?`)
-    .bind(status, hashed, time, id),
-    db.prepare(`UPDATE rbac_accounts SET active=?,credential_hash=COALESCE(?,credential_hash),updated_at=? WHERE account_id=?`)
-      .bind(status === 'active' ? 1 : 0, hashed ? randomHex(32) : null, time, id)];
-  if (hashed || status === 'disabled') {
+  if (row.role === 'admin') fail(403, 'admin_account_locked', '管理员账号不可停用，请使用专用密码入口。');
+  if (password != null) fail(400, 'reset_endpoint_required', '请使用「修改/重置密码」入口。');
+  if (row.status === status) return { ok: true, account: publicAccount(row) };
+  const statements = [
+    db.prepare('UPDATE users SET status=?,updated_at=? WHERE id=?').bind(status, time, id),
+    db.prepare('UPDATE rbac_accounts SET active=?,updated_at=? WHERE account_id=?').bind(status === 'active' ? 1 : 0, time, id)
+  ];
+  if (status === 'disabled') {
     statements.push(db.prepare('DELETE FROM account_sessions WHERE account_id=?').bind(id));
     if (row.role === 'student') statements.push(db.prepare('DELETE FROM student_login_sessions WHERE account_id=?').bind(id));
   }
-  if (hashed) statements.push(audit(db, actor.accountId, 'password_reset', id, time));
-  if (row.status !== status) statements.push(audit(db, actor.accountId, status === 'active' ? 'account_enabled' : 'account_disabled', id, time));
+  statements.push(audit(db, actor.accountId, status === 'active' ? 'account_enabled' : 'account_disabled', id, time));
   await db.batch(statements);
   const saved = await db.prepare(`${accountSql} WHERE id=?`).bind(id).first();
   return { ok: true, account: publicAccount(saved) };

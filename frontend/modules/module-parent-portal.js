@@ -313,14 +313,14 @@
     root.addEventListener('toggle', () => { if (root.open && !list.childNodes.length) void load(); });
     const form = root.querySelector('[data-parent-upload]');
     if (!form) return;
+    let attemptId, prepared;
+    form.onchange = () => { attemptId = undefined; prepared = undefined; };
     form.onsubmit = async event => {
       event.preventDefault();
       if (busy) return;
-      const submit = form.querySelector('button');
       const files = [...form.elements.images.files];
-      if (files.length > 5 || files.some(file => file.size > 4 * 1024 * 1024) ||
-        files.reduce((total, file) => total + file.size, 0) > 10 * 1024 * 1024) {
-        feedback.textContent = '请选择最多 5 张照片，单张不超过 4 MB，总计不超过 10 MB。';
+      if (!files.length || files.length > 3) {
+        feedback.textContent = '请选择 1 至 3 张试卷照片。';
         return;
       }
       const body = new FormData(form);
@@ -332,18 +332,31 @@
         localStorage.setItem(fingerprintKey, fingerprint);
       } catch { fingerprint = crypto.randomUUID().replaceAll('-', ''); }
       body.set('deviceFingerprint', fingerprint);
-      submit.disabled = true;
+      const fields = [...form.elements].filter(input => !input.disabled);
+      fields.forEach(input => { input.disabled = true; });
       busy = true;
-      feedback.textContent = '正在识别试卷，请稍候…';
+      feedback.textContent = '正在压缩试卷照片…';
       try {
+        const { prepareUploadPhoto } = await import('/public/shared/photo-upload.mjs?v=sha256-ea152690d8fe26a7ddad');
+        prepared ||= [];
+        body.delete('images');
+        for (const [index, file] of files.entries()) {
+          prepared[index] ||= (await prepareUploadPhoto(file)).upload;
+          body.append('images', prepared[index]);
+        }
+        if (!form.isConnected) return;
+        attemptId ||= crypto.randomUUID();
+        body.set('requestId', attemptId);
+        feedback.textContent = '正在识别试卷，请稍候…';
         await api().requestJson(path + '/upload?' + params, { method: 'POST', body, timeoutMs: 180000 });
         window.dispatchEvent?.(new Event('mrxu-workbench-update'));
         form.reset();
+        attemptId = prepared = undefined;
         busy = false;
         await load();
         if (!feedback.textContent) feedback.textContent = '诊断已保存。';
       } catch (error) { feedback.textContent = error.message; }
-      finally { busy = false; submit.disabled = false; }
+      finally { busy = false; fields.forEach(input => { input.disabled = false; }); }
     };
   }
 
@@ -353,7 +366,7 @@
       <summary>拍卷诊断与试用提高讲义</summary>
       ${parent ? `<form class="account-form" data-parent-upload>
         ${knownGrade ? '' : '<label>孩子学段<select class="v2-select" name="subdomain"><option value="junior">初中</option><option value="senior">高中</option><option value="art">艺考文化课</option></select></label>'}
-        <label>试卷照片（最多 5 张）<input class="v2-input" type="file" name="images" accept="image/jpeg,image/png,image/webp" multiple required></label>
+        <label>试卷照片（最多 3 张，上传前自动压缩）<input class="v2-input" type="file" name="images" accept="image/jpeg,image/png,image/webp" multiple required></label>
         <p>上传前请遮挡姓名、考号和学校信息。</p>
         <button type="submit" class="v2-btn v2-btn-primary">上传照片并诊断</button></form>` : ''}
       <p role="status" data-diagnosis-feedback></p><div class="account-diagnosis-list" data-diagnosis-rows></div></details>`;

@@ -63,9 +63,10 @@
 
   function practiceNodes(state) {
     const subject = state.activeScene === 'weekend_burst' ? state.selectedSubject : 'all';
-    return store().getAllNodesForStage(state.stage, subject).map(node =>
-      ({ node, light: store().getNodeLightInfo(node.nodeId, node).light })
-    ).filter(({ light }) => light === 'red' || light === 'yellow')
+    return store().getAllNodesForStage(state.stage, subject).map(node => {
+      const { light, lockedGray } = store().getNodeLightInfo(node.nodeId, node);
+      return { node, light, lockedGray };
+    }).filter(({ light, lockedGray }) => !lockedGray && (light === 'red' || light === 'yellow'))
       .sort((left, right) => lightPriority[left.light] - lightPriority[right.light]);
   }
 
@@ -212,7 +213,8 @@
       <p>${esc(node.subjectLabel)} · ${esc(node.chapterTitle)}</p></div>
       <button type="button" class="v2-btn" data-wyj-drawer-close autofocus>关闭</button></header>
       <p><span class="workbench-node-badge" data-student-drawer-light><i class="v2-dot ${progress.light === 'locked_gray' ? 'gray' : esc(progress.light)}"></i>${esc(lightLabels[progress.light])}</span>
-      ${progress.accuracy == null ? '尚无正确率记录' : `累计正确率 ${Number(progress.accuracy)}%`}</p>
+      ${progress.accuracy == null ? '尚无正确率记录' : `正确率 ${Number(Number(progress.accuracy).toFixed(2))}%`}</p>
+      ${progress.badgeNote ? `<p>${esc(progress.badgeNote)}</p>` : ''}
       <div class="workbench-actions"><a class="v2-btn" href="/knowledge?${esc(query.toString())}">查看关联知识卡</a>
       ${progress.lockedGray || state.scenePreview ? '' : `<button type="button" class="v2-btn v2-btn-primary" data-student-start-node>${canBlind ? '查看原题与变式盲测' : '开始考点练习'}</button>`}</div>
       <p role="status" data-student-drawer-status></p><div data-student-practice-body></div>`;
@@ -354,20 +356,21 @@
     const emergency = store().isExamEmergencyMode?.() === true;
     const nodes = store().getAllNodesForStage(state.stage, subject).map((data, sortOrder) => {
       const node = { ...data, sortOrder };
-      return { node, light: store().getNodeLightInfo(node.nodeId, node).light };
-    }).filter(({ light }) => !emergency || light === 'red' || light === 'yellow')
+      const { light, lockedGray, baseline } = store().getNodeLightInfo(node.nodeId, node);
+      return { node, light, lockedGray, baseline };
+    }).filter(({ light, lockedGray }) => !emergency || (!lockedGray && (light === 'red' || light === 'yellow')))
       .sort((left, right) => lightPriority[left.light] - lightPriority[right.light]);
     const byId = new Map(nodes.map(({ node }) => [node.nodeId, node]));
     const matrix = root.querySelector('[data-student-matrix]');
     const options = root.querySelectorAll('[data-student-light]');
     function draw() {
       for (const button of options) button.setAttribute('aria-pressed', String(button.dataset.studentLight === ui.light));
-      const filtered = nodes.filter(({ light }) => ui.light === 'all' || light === ui.light || (light === 'locked_gray' && ui.light === 'gray'));
+      const filtered = nodes.filter(({ light, lockedGray }) => ui.light === 'all' || (!lockedGray && light === ui.light));
       const pages = Math.max(1, Math.ceil(filtered.length / 12));
       ui.page = Math.min(ui.page, pages - 1);
       matrix.innerHTML = filtered.length ? `<div class="workbench-node-grid" data-wyj-reveal>
-        ${filtered.slice(ui.page * 12, (ui.page + 1) * 12).map(({ node, light }) => `<button type="button" class="workbench-node" data-student-node="${esc(node.nodeId)}">
-          <strong>${esc(node.title)}</strong><small>${esc(node.subjectLabel)} · ${esc(node.chapterTitle)}</small>
+        ${filtered.slice(ui.page * 12, (ui.page + 1) * 12).map(({ node, light, lockedGray, baseline }) => `<button type="button" class="workbench-node" data-student-node="${esc(node.nodeId)}">
+          <strong>${esc(node.title)}</strong><small>${esc(node.subjectLabel)} · ${esc(node.chapterTitle)}${lockedGray ? ' · 战略暂缓' : ''}${baseline ? ' · 已登记基线' : ''}</small>
           <span class="workbench-node-badge"><i class="v2-dot ${light === 'locked_gray' ? 'gray' : esc(light)}" aria-hidden="true"></i>${esc(lightLabels[light])}</span></button>`).join('')}
         </div><div class="workbench-page-nav"><button type="button" class="v2-btn v2-btn-sm" data-student-page="-1"${ui.page === 0 ? ' disabled' : ''}>上一页</button>
         <span aria-live="polite">第 ${ui.page + 1} / ${pages} 页 · 共 ${filtered.length} 个考点</span>
@@ -404,7 +407,7 @@
     const review = locked ? '待完成核验' : state.lastRuminationDate === today ? '今日核验已通过' : `昨日待复习 ${wrong} 题`;
     const emergencyDate = store().getExamEmergencyDate?.();
     const emergency = store().isExamEmergencyMode?.() === true;
-    const colors = [['gray', '灰灯', stats.gray + stats.lockedGray], ['red', '红灯', stats.red], ['yellow', '黄灯', stats.yellow], ['green', '绿灯', stats.green]]
+    const colors = [['gray', '灰灯', stats.gray], ['red', '红灯', stats.red], ['yellow', '黄灯', stats.yellow], ['green', '绿灯', stats.green]]
       .filter(([light]) => !emergency || light === 'red' || light === 'yellow');
     const actions = [
       ['recitation', '① 今日挖空背诵过关', state.scenePreview ? '演示背诵入口' : ui.recitationLabel, '开始挖空背诵'],
@@ -436,6 +439,7 @@
       ${showArchives && account.studentId === state.studentId ? '<section class="workbench-card" data-student-review-queue></section>' : ''}
       <section class="workbench-card workbench-subjects" aria-label="四色消灯状态与学科资源">
         <h2>四色考点灯盘</h2>
+        ${!emergency && stats.lockedGray ? `<p>战略暂缓 ${stats.lockedGray} 个，保留实测结果，未计入四色统计。</p>` : ''}
         <div class="workbench-status-row workbench-node-filters" data-wyj-pill role="group" aria-label="筛选考点灯色">
           <button type="button" class="shell-light-stat" data-student-light="all">${emergency ? '全部红黄灯' : '全部考点'}</button>${colors.map(([color, label, count]) =>
           `<button type="button" class="shell-light-stat" data-student-light="${color}"><i class="v2-dot ${color}" aria-hidden="true"></i>${label} <strong>${count}</strong></button>`).join('')}</div>

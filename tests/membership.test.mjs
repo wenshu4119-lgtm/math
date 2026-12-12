@@ -1,3 +1,4 @@
+const accountTestSecret = 'A9' + crypto.randomUUID();
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -73,7 +74,7 @@ function setup() {
   }
   async function signup(name) {
     const result = await request('/api/v1/auth/register', { body: {
-      loginName: name, password: 'not-a-password-for-production', displayName: '会员测试学员', stage: 'junior'
+      loginName: name, password: accountTestSecret, displayName: '会员测试学员', stage: 'junior'
     } });
     assert.equal(result.status, 201, JSON.stringify(result.data));
     return result.data;
@@ -137,7 +138,7 @@ test('免费注册学员可完整体验首项，兑换激活码后同步解锁�
     body: { loginName: learner.loginName, password: 'wrong password' }
   })).status, 401);
   const login = await request('/api/v1/auth/login', {
-    body: { loginName: learner.loginName, password: 'not-a-password-for-production' }
+    body: { loginName: learner.loginName, password: accountTestSecret }
   });
   assert.equal(login.status, 200);
   assert.equal(login.data.accountId, learner.accountId);
@@ -201,7 +202,7 @@ test('六级套餐与单科激活在学员、绑定家长和管理员之间同�
     ['free', 'senior_single', 'junior_single', 'art_single', 'all_subject_term', 'sprint_vip']);
   const admin = (path, body, code = adminCode) => request(membership + '/admin' + path, { code, body });
   const registration = await request('/api/auth/register', { body: {
-    role: 'parent', username: 'scope-parent', password: 'member-fixture-password',
+    role: 'parent', username: 'scope-parent', password: accountTestSecret,
     displayName: '会员家长', childDisplayName: '高中学员', gradeBand: 'senior'
   } });
   assert.equal(registration.status, 201, JSON.stringify(registration.data));
@@ -309,7 +310,7 @@ test('多科激活码固定和自选均记录逐科订阅，老式未限科全�
   const { db, request } = setup();
   async function student(username) {
     const result = await request('/api/auth/register', {
-      body: { role: 'student', username, displayName: '高中权益测试', password: 'membership-fixture-password', gradeBand: 'senior' }
+      body: { role: 'student', username, displayName: '高中权益测试', password: accountTestSecret, gradeBand: 'senior' }
     });
     assert.equal(result.status, 201, JSON.stringify(result.data));
     return { Cookie: result.cookie };
@@ -365,14 +366,14 @@ test('多科激活码固定和自选均记录逐科订阅，老式未限科全�
 
 test('全程套卡也可按七门科目直开，初始规划、作答门禁与追加共用逐科授权', async () => {
   const { db, env, request } = setup();
-  await bootstrapAdminAccount(env.DB, { username: 'direct-admin', password: 'member-test-admin-strong' });
+  await bootstrapAdminAccount(env.DB, { username: 'direct-admin', password: accountTestSecret });
   const administrator = await request('/api/auth/login', {
-    body: { username: 'direct-admin', password: 'member-test-admin-strong' }
+    body: { username: 'direct-admin', password: accountTestSecret }
   });
   const headers = { Cookie: administrator.cookie };
   const initialSubjects = ['cn', 'math', 'english', 'physics', 'chemistry', 'biology', 'history'];
   const creation = await request('/api/admin/students/direct-grant', { headers, body: {
-    student_name: '多科直开测试', username: 'seven-subjects', password: 'member-test-seven-strong',
+    student_name: '多科直开测试', username: 'seven-subjects', password: accountTestSecret,
     band: 'senior', study_mode: 'senior_full', plan_code: 'sprint_vip', valid_days: 35,
     allowed_subjects: initialSubjects, current_score: 345, target_score: 475
   } });
@@ -383,7 +384,7 @@ test('全程套卡也可按七门科目直开，初始规划、作答门禁与�
   assert.ok(student.subscriptions.every(g => g.scopeType === 'full_sprint' && g.allowedSubject));
   assert.equal(db.prepare('SELECT count(*) AS count FROM user_subject_plans WHERE user_id=?').get(student.studentId).count, 7);
   const learner = await request('/api/auth/login', {
-    body: { username: 'seven-subjects', password: 'member-test-seven-strong' }
+    body: { username: 'seven-subjects', password: accountTestSecret }
   });
   assert.equal(learner.status, 200, JSON.stringify(learner.data));
   assert.deepEqual(learner.data.enrolledSubjects, ['cn','math','en','phys','chem','bio','hist']);
@@ -402,7 +403,7 @@ test('有艺考六科权益的旧高中工作台可以加载艺考进度，仍�
   const { db, request } = setup();
   const registration = await request('/api/auth/register', { body: {
     role: 'student', username: 'legacy-art-plan', displayName: '艺考权益测试',
-    password: 'membership-fixture-password', gradeBand: 'art'
+    password: accountTestSecret, gradeBand: 'art'
   } });
   assert.equal(registration.status, 201, JSON.stringify(registration.data));
   const headers = { Cookie: registration.cookie };

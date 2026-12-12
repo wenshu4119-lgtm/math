@@ -1,3 +1,4 @@
+import { masteryLightSql } from './src/accuracy-light.mjs';
 import { gradeAnswerSmart } from './public/shared/grade-answer-smart.mjs';
 import { gradeManualAnswer } from './public/shared/manual-question.mjs';
 import { findManualNodeById } from './manual-catalog.mjs';
@@ -400,9 +401,7 @@ async function persistResults(db, userId, input, payloadDigest, grades, requireB
           SUM(CASE WHEN rn=1 THEN 1 ELSE 0 END) graded
         FROM ranked GROUP BY user_id,node_id
       ), colors AS (
-        SELECT a.*,100.0 * mastered / graded AS mastery, CASE
-          WHEN mastered * 10 >= graded * 9 THEN 'green'
-          WHEN mastered * 10 >= graded * 8 THEN 'yellow' ELSE 'red' END light
+        SELECT a.*,100.0 * mastered / graded AS mastery, ${masteryLightSql} light
         FROM aggregation a
       )
       INSERT INTO user_qbank_node_progress (user_id,node_id,stage,subject,attempts,correct,wrong,light,mastery_accuracy,first_green_at,last_green_at,last_attempt_at)

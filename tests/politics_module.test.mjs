@@ -1,3 +1,4 @@
+import { examSample } from './helpers/exam-samples.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -108,7 +109,7 @@ test('High School Politics catalog structure & 7 unified textbooks mapping', () 
 });
 
 test('Politics 5-module flagship quality gate validates 2025 Hubei sample + Batch 1 (80 total, 24/24 chapters) & rejects incomplete payloads', () => {
-  const sample = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'output', 'exam-json', 'senior_politics_sample1_2025_hubei.json'), 'utf8'));
+  const sample = examSample('senior_politics_sample1_2025_hubei.json');
   assert.equal(sample.total, 20);
   assert.equal(sample.items.length, 20);
 
@@ -121,7 +122,7 @@ test('Politics 5-module flagship quality gate validates 2025 Hubei sample + Batc
     assert.ok(rich.study.recitationSummary.length >= 2);
   }
 
-  const batch1 = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'output', 'exam-json', 'senior_politics_batch1_3papers.json'), 'utf8'));
+  const batch1 = examSample('senior_politics_batch1_3papers.json');
   assert.equal(batch1.totalNew, 60);
   assert.equal(batch1.totalWithSample1, 80);
   assert.equal(batch1.totalChapters, 24);
@@ -138,7 +139,7 @@ test('Politics 5-module flagship quality gate validates 2025 Hubei sample + Batc
     assert.ok(rich.study.recitationSummary.length >= 2);
   }
 
-  const batch2 = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'output', 'exam-json', 'senior_politics_batch2_3papers.json'), 'utf8'));
+  const batch2 = examSample('senior_politics_batch2_3papers.json');
   assert.equal(batch2.totalNew, 68);
   assert.equal(batch2.existingCount, 80);
   assert.equal(batch2.totalAll, 148);
@@ -241,7 +242,7 @@ test('paper-worker E2E: High School Politics sample counts, multi-filter, unrevi
   const boot0 = await callApi(env, '/api/v1/bootstrap');
   assert.equal(boot0.status, 200);
 
-  const sample = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'output', 'exam-json', 'senior_politics_sample1_2025_hubei.json'), 'utf8'));
+  const sample = examSample('senior_politics_sample1_2025_hubei.json');
   const insertStmt = sqlite.prepare(`
     INSERT INTO question_bank (
       q_id, stage, subject_key, manual_node_id, difficulty, question_type,

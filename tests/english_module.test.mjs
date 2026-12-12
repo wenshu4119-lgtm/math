@@ -1,3 +1,4 @@
+import { examSample } from './helpers/exam-samples.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -63,8 +64,7 @@ test('senior English node mapping & virtual overview nodes work without listenin
 });
 
 test('all 25 senior English passage groups keep intact passages, 5-dim analysis, and 6-dim vocab', () => {
-  const bankPath = path.join(ROOT_DIR, 'output', 'exam-json', 'senior_english_full_bank.json');
-  const bank = JSON.parse(fs.readFileSync(bankPath, 'utf8'));
+  const bank = examSample('senior_english_full_bank.json');
   assert.equal(bank.length, 25);
 
   const years = new Set(bank.map(r => r.paper_year));

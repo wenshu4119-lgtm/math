@@ -42,9 +42,11 @@ async function main() {
     const identity = { id:'student-in-test', alias:'小林' };
     const staticAssets = [
       ['/parent','public/parent-learning.html','text/html'],
+      ['/public/shared/request-deadline.js','public/shared/request-deadline.js','text/javascript'],
       ['/frontend/styles/site-design.css','frontend/styles/site-design.css','text/css'],
       ['/frontend/styles/parent-study-report.css','frontend/styles/parent-study-report.css','text/css'],
       ['/frontend/components/site-icons.js','frontend/components/site-icons.js','text/javascript'],
+      ['/public/shared/accuracy-light.js','public/shared/accuracy-light.js','text/javascript'],
       ['/frontend/components/parent-study-report.js','frontend/components/parent-study-report.js','text/javascript'],
       ['/public/js/parent-learning-boot.js','public/js/parent-learning-boot.js','text/javascript']
     ];

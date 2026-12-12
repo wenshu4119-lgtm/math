@@ -218,6 +218,7 @@
         const data = await studyGuideRequest(params, controller.signal);
         if (!current()) return;
         ui.data = data;
+        ui.studyMarks = null;
         pollStudyDetails(ui, params, controller.signal, current);
       }
       ui.pending = false;
@@ -436,7 +437,7 @@
     if (!reference) return detail;
     return `<details open><summary>教师版答案解析</summary>${reference}</details>
       ${item.graded === false && result.canSelfScore !== false ?
-        '<p class="art-quiz-meta">请对照标准答案和解析核对本题。若作答有错，在下方勾选「本题有错」。</p>' : ''}
+        '<p class="art-quiz-meta">请对照标准答案和解析核对本题。请逐题选择「正确」或「有误」，未核对的题目暂不计分。</p>' : ''}
       ${detail}`;
   }
 
@@ -676,9 +677,7 @@
   function readStudyMarks(ui, group) {
     const key = `art-120d:learned:${ui.view.owner}:${ui.data.scheduledDate}:${ui.day}:${group.key}`;
     if (ui.studyMarks?.key !== key) {
-      let stored;
-      try { stored = JSON.parse(localStorage.getItem(key)); } catch { /* Keep the marks in memory if storage is unavailable. */ }
-      const saved = new Set(Array.isArray(stored) ? stored : []);
+      const saved = new Set(group.learnedIds || []);
       ui.studyMarks = { key, ids: new Set(group.items.filter(item => saved.has(item.id)).map(item => item.id)) };
     }
     return ui.studyMarks.ids;
@@ -687,6 +686,11 @@
   function updateStudyProgress(ui, group) {
     const progress = ui.dialog.querySelector('[data-study-progress]');
     progress.hidden = !group?.items.length;
+    const start = ui.dialog.querySelector('[data-start-training]');
+    if (start && group) {
+      const complete = ui.studyMarks.ids.size === group.items.length;
+      start.innerHTML = icon('play', 18) + (complete ? ' 我已学懂，开始闭卷过关' : ' 直接检测（还有未学题目）');
+    }
     progress.textContent = progress.hidden ? '' : `已学懂 ${ui.studyMarks.ids.size}/${group.items.length} 题`;
   }
 
@@ -851,9 +855,20 @@
       if (!group) return;
       const { key, ids } = ui.studyMarks;
       const questionId = control.dataset.studyMark;
-      const understood = !ids.delete(questionId);
-      if (understood) ids.add(questionId);
-      try { localStorage.setItem(key, JSON.stringify([...ids])); } catch { /* The current view still tracks marks. */ }
+      const understood = !ids.has(questionId);
+      control.disabled = true;
+      try {
+        await request('study-mark', { dayIndex: ui.day, subjectKey: group.key, itemId: questionId, learned: understood });
+        if (!ui.dialog.open || ui.studyMarks?.key !== key) return;
+        if (understood) ids.add(questionId);
+        else ids.delete(questionId);
+        status(ui, '学习进度已同步。');
+      } catch (error) {
+        status(ui, error.message || '学习进度未保存，请重试。', true);
+        return;
+      } finally {
+        control.disabled = false;
+      }
       control.textContent = understood ? '已看懂' : '标记已看懂';
       control.setAttribute('aria-pressed', String(understood));
       updateStudyProgress(ui, group);
@@ -908,8 +923,8 @@
       onResultRendered: (root, result) => refreshPendingDetails(root, result, course),
       readAnswer: element => element.querySelector('[data-typed]')?.value ??
         [...element.querySelectorAll('[data-option]:checked')].map(option => option.value).join(''),
-      selfScore: (attemptId, wrongIds, processRight = []) => request('self-score',
-        { attemptId, wrongIds, ...(processRight.length ? { processRight } : {}) }),
+      selfScore: (attemptId, wrongIds, rightIds = []) => request('self-score',
+        { attemptId, wrongIds, rightIds }),
       handleQuestionAction: control => {
         if (control.hasAttribute('data-scan-zoom')) zoomScan(control);
         else if (control.hasAttribute('data-detail-link')) openKnowledgePreview(control);

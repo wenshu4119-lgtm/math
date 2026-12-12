@@ -55,19 +55,42 @@ async function verify(page) {
     return count;
   });
   assert.equal(clicks, 8);
-  const resetFlow = await page.evaluate(async () => {
-    const button = document.querySelector('#draft button');
-    const results = [];
-    for (const kind of ['lights', 'knowledge', 'example', 'plan']) {
-      const result = window.MrxuDialogs.confirmReset(button, kind);
-      if (document.querySelector('dialog[open]')) throw Error('Extra confirmation for ' + kind);
-      results.push(await result);
-    }
-    button.remove();
-    results.push(await window.MrxuDialogs.confirmReset(button, 'plan'));
-    return results;
-  });
-  assert.deepEqual(resetFlow, [true, true, true, true, false]);
+  // A legacy caller's viewOnly flag cannot bypass an explicit reset.
+  for (const kind of ['lights', 'knowledge', 'example', 'plan']) {
+    await page.evaluate(operation => {
+      const control = document.querySelector('#draft button');
+      window.resetChoice = window.MrxuDialogs.confirmReset(control, operation, { viewOnly: true });
+    }, kind);
+    await first.getByRole('button', { name: '继续确认' }).click();
+    await final.getByRole('button', { name: '取消' }).click();
+    assert.equal(await page.evaluate(() => window.resetChoice), false);
+  }
+  // Only the mounted control owns these resets. Check both cancellation points and the final approval.
+  const beginReset = kind => page.evaluate(operation => {
+    const control = document.querySelector('#draft button');
+    window.resetChoice = window.MrxuDialogs.confirmReset(control, operation);
+  }, kind);
+  for (const kind of ['lights', 'knowledge', 'example', 'plan']) {
+    await beginReset(kind);
+    await first.getByRole('button', { name: '取消' }).click();
+    assert.equal(await page.evaluate(() => window.resetChoice), false);
+    await beginReset(kind);
+    const detail = await first.locator('p').innerText();
+    assert.ok(detail.length >= 12);
+    await first.getByRole('button', { name: '继续确认' }).click();
+    assert.equal(await final.locator('p').innerText(), detail);
+    await final.getByRole('button', { name: '取消' }).click();
+    assert.equal(await page.evaluate(() => window.resetChoice), false);
+    await beginReset(kind);
+    await first.getByRole('button', { name: '继续确认' }).click();
+    await final.locator('[data-accept]').click();
+    assert.equal(await page.evaluate(() => window.resetChoice), true);
+  }
+  await beginReset('plan');
+  await first.getByRole('button', { name: '继续确认' }).click();
+  await page.locator('#draft button').evaluate(button => button.remove());
+  await final.locator('[data-accept]').click();
+  assert.equal(await page.evaluate(() => window.resetChoice), false);
   assert.equal(await page.locator('dialog[open]').count(), 0);
   await page.evaluate(() => {
     window.choice = MrxuDialogs.replaceSchedule('学员甲', [

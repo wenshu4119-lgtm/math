@@ -341,7 +341,10 @@ export function mountSeniorMathJingjiang(host, { api, close }) {
       const key = element('p', { class: 'jm-answer-key jm-rich' }, element('strong', {}, '参考答案 '));
       const answer = current.answer;
       const delimiter = current.answerMode === 'ordered' ? '；' : current.answerMode === 'alternatives' ? ' 或 ' : '、';
-      addRich(key, Array.isArray(answer) && answer.every(item => typeof item === 'string') ? answer.join(delimiter) : answer, katex, signal);
+      const display = Array.isArray(answer) && !answer.some(item => item?.type)
+        ? answer.map((item, index) => (current.answerMode === 'ordered' ? '第 ' + (index + 1) + ' 空 ' : '') +
+          (item?.answer ?? item)).join(delimiter) : answer;
+      addRich(key, display, katex, signal);
       body.append(key);
       for (const panel of current.explanation || []) {
         const content = element('div', { class: 'jm-rich' });

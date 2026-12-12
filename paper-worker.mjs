@@ -2631,7 +2631,14 @@ async function handleApiV1(request, env, url, ctx) {
 
       const questionIds = safeParseJsonArray(taskRow.question_ids_json);
       const coreMotherQIds = safeParseJsonArray(taskRow.core_mother_q_ids_json);
-      const wrongQIds = Array.isArray(body.wrongQIds) ? body.wrongQIds : [];
+      if (!Array.isArray(body.wrongQIds) || body.wrongQIds.some(id => !questionIds.includes(id))) {
+        return reply({ error: 'invalid_wrong_ids', message: '请核对本次题单和错题编号。' }, 400);
+      }
+      const wrongQIds = [...new Set(body.wrongQIds)];
+      const sameGrade = row => row?.graded_at && JSON.stringify(safeParseJsonArray(row.wrong_q_ids_json).sort()) ===
+        JSON.stringify([...wrongQIds].sort());
+      const conflict = () => reply({ error: 'task_grade_conflict', message: '该任务已经回填或题单已更新，请刷新后核对。' }, 409);
+      if (taskRow.graded_at && !sameGrade(taskRow)) return conflict();
 
       const grading = evaluateDailyGrading({
         questionIds,
@@ -2647,16 +2654,10 @@ async function handleApiV1(request, env, url, ctx) {
         : [];
       const prepStatus = wrongQuestions.length ? 'pending_lecture' : 'none';
 
-      if (wrongQuestions.length) {
-        await deriveErrorRecitationForWrongQuestions(env.DB, {
-          profileId: profRow.profile_id,
-          wrongQuestions
-        }).catch(() => {});
-      }
-
+      let write;
       if (grading.redLightTriggered) {
         remedyPack = await buildRemedyPack(env.DB, { wrongQuestions, profile: profRow });
-        await env.DB.prepare(
+        write = await env.DB.prepare(
           `UPDATE art_daily_tasks
            SET status = 'red_light_pending',
                wrong_q_ids_json = ?,
@@ -2668,17 +2669,17 @@ async function handleApiV1(request, env, url, ctx) {
                teacher_prep_status = ?,
                graded_at = datetime('now'),
                updated_at = datetime('now')
-           WHERE task_id = ?`
+           WHERE task_id = ? AND graded_at IS NULL AND question_ids_json = ?`
         ).bind(
           JSON.stringify(grading.wrongQIds),
           grading.accuracyRate,
           grading.redLightReason,
           JSON.stringify(remedyPack),
           prepStatus,
-          taskId
+          taskId, taskRow.question_ids_json
         ).run();
       } else {
-        await env.DB.prepare(
+        write = await env.DB.prepare(
           `UPDATE art_daily_tasks
            SET status = 'graded',
                wrong_q_ids_json = ?,
@@ -2690,14 +2691,28 @@ async function handleApiV1(request, env, url, ctx) {
                teacher_prep_status = ?,
                graded_at = datetime('now'),
                updated_at = datetime('now')
-           WHERE task_id = ?`
+           WHERE task_id = ? AND graded_at IS NULL AND question_ids_json = ?`
         ).bind(
           JSON.stringify(grading.wrongQIds),
           grading.accuracyRate,
           prepStatus,
-          taskId
+          taskId, taskRow.question_ids_json
         ).run();
-        await recalculateProfileMetrics(env.DB, profRow.profile_id);
+
+      }
+
+      if (!write.meta?.changes) {
+        const latest = await env.DB.prepare('SELECT * FROM art_daily_tasks WHERE task_id=?').bind(taskId).first();
+        if (!sameGrade(latest) || latest.question_ids_json !== taskRow.question_ids_json) return conflict();
+        remedyPack = JSON.parse(latest.remedy_pack_json || '{}');
+      } else {
+        if (!grading.redLightTriggered) await recalculateProfileMetrics(env.DB, profRow.profile_id);
+        if (wrongQuestions.length) {
+          await deriveErrorRecitationForWrongQuestions(env.DB, {
+            profileId: profRow.profile_id,
+            wrongQuestions
+          }).catch(() => {});
+        }
       }
 
       const [updatedProf, updatedTask, catalogProgress] = await Promise.all([
@@ -3142,13 +3157,13 @@ async function handleApiV1(request, env, url, ctx) {
           origPassed: Boolean(body.origPassed),
           variantPassed: Boolean(body.variantPassed),
           isNextDayRetest: Boolean(body.isNextDayRetest),
-          attemptDate: String(body.attemptDate || '').trim(),
+          eventId: body.eventId,
           teacherNote: body.teacherNote
         });
         const wrongBook = await getWrongBookAndStubbornZone(env.DB, { profileRow: profRow });
         return reply({ ok: true, ...res, wrongBook });
       } catch (err) {
-        return reply({ error: 'stubborn_attempt_failed', message: err.message }, 400);
+        return reply({ error: 'stubborn_attempt_failed', message: err.message }, err.status || 400);
       }
     }
 
@@ -4419,12 +4434,17 @@ async function handleApiV1(request, env, url, ctx) {
       if (request.method === 'DELETE') {
         if (row.r2_key) {
           if (!env.DOWNLOADS_BUCKET) return reply({ error: 'r2_not_configured', message: '云端存储不可用，已保留下载记录。' }, 503);
-          try { await env.DOWNLOADS_BUCKET.delete(row.r2_key); }
+          try {
+            await env.DOWNLOADS_BUCKET.delete(row.r2_key);
+            if (env.DOWNLOADS_BUCKET.head && await env.DOWNLOADS_BUCKET.head(row.r2_key)) {
+              return reply({ error: 'archive_delete_pending', message: '云端文件尚未清理完成，已保留下载记录，请重试。' }, 503);
+            }
+          }
           catch { return reply({ error: 'archive_delete_failed', message: '未能删除云端文件，已保留下载记录，请重试。' }, 503); }
         }
         await env.DB.prepare(
-          `DELETE FROM user_download_files WHERE file_id = ? AND user_id = ?`
-        ).bind(fileId, userId).run();
+          `DELETE FROM user_download_files WHERE file_id = ? AND user_id = ? AND r2_key = ?`
+        ).bind(fileId, userId, row.r2_key).run();
         return reply({ ok: true, deleted: true, fileId });
       }
     }
@@ -6469,7 +6489,6 @@ async function loadManualNodeQuestionCounts(db, stageFilter = '', subjectFilter 
     const studentId = accessRole !== 'admin' && !accessIdentity.shared ? accessIdentity.studentId
       : String(body.studentId || ws.studentId || `stu_${Date.now().toString(36)}`).trim().slice(0, 64);
     const alias = String(p.studentName || '新学员').trim().slice(0, 40);
-    const thresholds = DEFAULT_TRAFFIC_THRESHOLDS;
 
     if (ws.v2State && typeof ws.v2State === 'object' && !Array.isArray(ws.v2State)) {
       const assigned = accessRole === 'admin' ? null : await loadSceneAccount(env.DB,accessIdentity.studentId);
@@ -6508,194 +6527,8 @@ async function loadManualNodeQuestionCounts(db, stageFilter = '', subjectFilter 
       return reply({ saved: true, studentId, savedAt: new Date().toISOString() });
     }
 
-    if (env.RBAC_STRICT_ACCOUNTS === 'true' && accessRole === 'student' && !accessIdentity.shared) {
-      return reply({ error: 'role_not_allowed', message: '当前账号的考点进度由学习记录与独立验收更新。' }, 403);
-    }
-    const cleanWsSnapshot = {
-      ...ws,
-      studentId,
-      profile: p,
-      thresholds
-    };
-
-    await env.DB.prepare(
-      `INSERT INTO student_profiles (
-        student_id, display_alias, access_role, stage, grade_label, enrollment_category,
-        sprint_sub_type, growth_sub_type, province, city, subject_track,
-        art_formula_preset, art_culture_weight, art_major_weight, art_major_score, art_major_max,
-        target_school_name, target_cutoff_score, local_max_score, baseline_score, required_culture_target,
-        advance_span_weeks, target_difficulty, target_mastery_level, study_rhythm,
-        custom_cycle_days, available_hours_per_day, cleared_red_count, tasks_json,
-        admin_commentary, workspace_state_json, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
-      ON CONFLICT(student_id) DO UPDATE SET
-        display_alias = excluded.display_alias,
-        access_role = excluded.access_role,
-        stage = excluded.stage,
-        grade_label = excluded.grade_label,
-        enrollment_category = excluded.enrollment_category,
-        sprint_sub_type = excluded.sprint_sub_type,
-        growth_sub_type = excluded.growth_sub_type,
-        province = excluded.province,
-        city = excluded.city,
-        subject_track = excluded.subject_track,
-        art_formula_preset = excluded.art_formula_preset,
-        art_culture_weight = excluded.art_culture_weight,
-        art_major_weight = excluded.art_major_weight,
-        art_major_score = excluded.art_major_score,
-        art_major_max = excluded.art_major_max,
-        target_school_name = excluded.target_school_name,
-        target_cutoff_score = excluded.target_cutoff_score,
-        local_max_score = excluded.local_max_score,
-        baseline_score = excluded.baseline_score,
-        required_culture_target = excluded.required_culture_target,
-        advance_span_weeks = excluded.advance_span_weeks,
-        target_difficulty = excluded.target_difficulty,
-        target_mastery_level = excluded.target_mastery_level,
-        study_rhythm = excluded.study_rhythm,
-        custom_cycle_days = excluded.custom_cycle_days,
-        available_hours_per_day = excluded.available_hours_per_day,
-        cleared_red_count = excluded.cleared_red_count,
-        tasks_json = excluded.tasks_json,
-        admin_commentary = excluded.admin_commentary,
-        workspace_state_json = CASE WHEN excluded.access_role <> 'admin' AND json_valid(student_profiles.workspace_state_json)
-          AND json_type(student_profiles.workspace_state_json,'$.v2State')='object'
-          THEN json_set(excluded.workspace_state_json,'$.v2State',json_extract(student_profiles.workspace_state_json,'$.v2State'))
-          ELSE excluded.workspace_state_json END,
-        updated_at = datetime('now')`
-    ).bind(
-      studentId,
-      alias,
-      accessRole === 'admin' ? 'admin' : 'student',
-      p.stage === 'senior' ? 'senior' : 'junior',
-      String(p.grade || '九年级（初三冲刺）'),
-      p.enrollmentCategory === 'sync_growth' ? 'sync_growth' : 'graduation_sprint',
-      p.sprintSubType || null,
-      p.growthSubType || null,
-      String(p.province || '湖北省'),
-      String(p.city || ''),
-      String(p.track || '物理类'),
-      p.artFormulaPreset || 'province_default',
-      Number(p.artCultureWeight ?? 0.5),
-      Number(p.artMajorWeight ?? 0.5),
-      Number(p.artMajorScore ?? 0),
-      Number(p.artMajorMax ?? 300),
-      String(p.targetSchoolName || ''),
-      Number(p.targetCutoffScore ?? 0),
-      Number(p.localMaxScore ?? 680),
-      Number(p.baselineScore ?? 0),
-      Number(ws.artCalculation?.requiredCultureTarget ?? ws.plan?.effectiveTargetScore ?? p.targetCutoffScore ?? 0),
-      Number(p.advanceSpanWeeks ?? 0),
-      String(p.targetDifficulty || '中等'),
-      String(p.targetMasteryLevel || '良好'),
-      p.studyRhythm === 'part_time' ? 'part_time' : 'full_time',
-      Number(p.customCycleDays ?? 1),
-      Number(p.availableHoursPerDay ?? 6),
-      Number(ws.clearedRedCount ?? 0),
-      JSON.stringify(ws.tasks || []),
-      String(ws.adminPolishedCommentary || ''),
-      JSON.stringify(cleanWsSnapshot)
-    ).run();
-
-    // 同步过关进度明细（仅存有记录的节点，支持大批量分块写入）
-    const progMap = ws.progress || {};
-    const progEntries = Object.entries(progMap).filter(([, v]) =>
-      v && ((Number(v.completed_count) || 0) > 0 || (Number(v.wrong_count) || 0) > 0 || (Number(v.explained_count) || 0) > 0 || (Number(v.planned_count) || 5) !== 5)
-    );
-    await env.DB.prepare('DELETE FROM student_manual_progress WHERE student_id = ?').bind(studentId).run();
-    for (let i = 0; i < progEntries.length; i += 60) {
-      const slice = progEntries.slice(i, i + 60);
-      const batchStmts = slice.map(([nodeId, rawVal]) => {
-        const ev = computeTrafficLight(rawVal, thresholds);
-        return env.DB.prepare(
-          `INSERT INTO student_manual_progress (
-            progress_id, student_id, node_id, planned_count, completed_count,
-            wrong_count, explained_count, is_passed, consecutive_wrong,
-            error_rate, light_status, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`
-        ).bind(
-          `pr_${studentId}_${nodeId}`,
-          studentId,
-          nodeId,
-          ev.planned_count,
-          ev.completed_count,
-          ev.wrong_count,
-          ev.explained_count,
-          ev.is_passed ? 1 : 0,
-          ev.consecutive_wrong,
-          ev.error_rate,
-          ev.light_status
-        );
-      });
-      await env.DB.batch(batchStmts);
-    }
-
-    // 同步家长考分记录
-    const scores = Array.isArray(ws.examScores) ? ws.examScores : [];
-    await env.DB.prepare('DELETE FROM school_exam_scores WHERE student_id = ?').bind(studentId).run();
-    if (scores.length > 0) {
-      const scoreStmts = scores.slice(0, 80).map((s, idx) => env.DB.prepare(
-        `INSERT INTO school_exam_scores (
-          score_id, student_id, exam_type, exam_name, exam_date,
-          subject_key, score_obtained, max_score, target_score, rank_note, entered_by_role
-        ) VALUES (?, ?, ?, ?, ?, 'total', ?, ?, ?, ?, ?)`
-      ).bind(
-        `sc_${studentId}_${idx}_${Date.now().toString(36)}`,
-        studentId,
-        String(s.examType || '月考'),
-        String(s.examName || '阶段考'),
-        String(s.examDate || new Date().toISOString().slice(0, 10)),
-        Number(s.totalScore || 0),
-        Number(s.maxScore || p.localMaxScore || 680),
-        Number(ws.plan?.effectiveTargetScore || p.targetCutoffScore || 0),
-        String(s.rankNote || ''),
-        accessRole === 'admin' ? 'admin' : 'student'
-      ));
-      await env.DB.batch(scoreStmts);
-    }
-
-    // 同步规划书润色评语与阈值配置
-    const autoComm = generateMasterCommentary({ profile: p, stats: {}, plan: ws.plan || {} });
-    await env.DB.prepare(
-      `INSERT INTO planning_reports (
-        report_id, student_id, report_title, radar_metrics_json,
-        battle_summary_json, auto_commentary, admin_polished_commentary, seal_label, signature_teacher, updated_at
-      ) VALUES (?, ?, ?, '{}', '{}', ?, ?, ?, '规划导师', datetime('now'))
-      ON CONFLICT(report_id) DO UPDATE SET
-        auto_commentary = excluded.auto_commentary,
-        admin_polished_commentary = excluded.admin_polished_commentary,
-        updated_at = datetime('now')`
-    ).bind(
-      `rep_${studentId}`,
-      studentId,
-      STUDIO_META.reportTitle,
-      autoComm,
-      String(ws.adminPolishedCommentary || ''),
-      STUDIO_META.sealText
-    ).run();
-
-    await env.DB.prepare(
-      `INSERT INTO sys_config_thresholds (config_key, red_error_rate, yellow_error_rate, red_consecutive_wrong, watermark_text, updated_at)
-       VALUES ('default', ?, ?, ?, ?, datetime('now'))
-       ON CONFLICT(config_key) DO UPDATE SET
-         red_error_rate = excluded.red_error_rate,
-         yellow_error_rate = excluded.yellow_error_rate,
-         red_consecutive_wrong = excluded.red_consecutive_wrong,
-         updated_at = datetime('now')`
-    ).bind(
-      Number(thresholds.redErrorRate ?? 0.4),
-      Number(thresholds.yellowErrorRate ?? 0.15),
-      Number(thresholds.redConsecutiveWrong ?? 2),
-      STUDIO_META.watermarkText
-    ).run();
-
-    return reply({
-      saved: true,
-      studentId,
-      savedAt: new Date().toISOString(),
-      progressCount: progEntries.length,
-      scoresCount: scores.length
-    });
+    // The retired snapshot writer cleared progress and scores whenever either field was omitted.
+    return reply({ error: 'legacy_profile_read_only', message: '旧版档案仅供查询。请刷新工作台后使用新版档案保存。' }, 410);
   }
 
   if (path === '/api/v1/cloud/student' && request.method === 'DELETE') {
@@ -7909,8 +7742,9 @@ async function loadManualNodeQuestionCounts(db, stageFilter = '', subjectFilter 
   if (path === '/api/v1/admin/deep-dedup-clean' && request.method === 'POST') {
     if (!env.DB) return reply({ error: 'd1_not_configured' }, 503);
     await ensureD1Tables(env.DB);
-    const report = await runDeepBankDeduplication(env.DB);
-    return reply(report);
+    // Retired clients had a one-click mass update. Keep impact inspection read-only.
+    const report = await runDeepBankDeduplication(env.DB, { previewOnly: true });
+    return reply({ ...report, previewOnly: true, message: '旧版批量去重仅提供影响预览，未修改题库。' });
   }
 
   // 逐题 Top-15 检索 + 统一 AI 服务精选接口（供批量入库与全量重打标脚本调用）
@@ -8068,15 +7902,8 @@ async function loadManualNodeQuestionCounts(db, stageFilter = '', subjectFilter 
     });
   }
 
-  if (path === '/api/v1/admin/question-delete' && request.method === 'POST') {
-    if (!env.DB) return reply({ error: 'd1_not_configured' }, 503);
-    await ensureD1Tables(env.DB);
-    const body = await readJsonBody(request);
-    const qId = String(body.qId || '').trim();
-    if (!qId) return reply({ error: 'missing_q_id' }, 400);
-    if (qId.startsWith('manual_')) return reply({ error: 'manual_confirmation_required', message: '请在手动录入回执中双重确认删除。' }, 409);
-    await env.DB.prepare('DELETE FROM question_bank WHERE q_id = ?').bind(qId).run();
-    return reply({ deleted: true, qId });
+  if (request.method === 'POST' && ['/api/v1/admin/question-delete', '/api/v1/admin/kb-delete'].includes(path)) {
+    return reply({ error: 'legacy_delete_retired', message: '旧版题目与讲义删除入口已停用。手动录入的试题请在录入回执中核对后删除。' }, 410);
   }
 
   if (path === '/api/v1/admin/subject-kb-docs' && request.method === 'GET') {
@@ -8113,16 +7940,6 @@ async function loadManualNodeQuestionCounts(db, stageFilter = '', subjectFilter 
     });
 
     return reply({ stage, subjectKey, total: items.length, items });
-  }
-
-  if (path === '/api/v1/admin/kb-delete' && request.method === 'POST') {
-    if (!env.DB) return reply({ error: 'd1_not_configured' }, 503);
-    await ensureD1Tables(env.DB);
-    const body = await readJsonBody(request);
-    const docId = String(body.docId || '').trim();
-    if (!docId) return reply({ error: 'missing_doc_id' }, 400);
-    await env.DB.prepare('DELETE FROM knowledge_base_docs WHERE doc_id = ?').bind(docId).run();
-    return reply({ deleted: true, docId });
   }
 
   // 图片型公式网格表视觉 OCR -> 标准 LaTeX（经统一 AI 服务保留图片调用）
@@ -10728,11 +10545,6 @@ const worker = {
         return reply({ error: 'content_feedback_unavailable', message: '笔记与反馈服务暂不可用，请稍后重试。' }, 503);
       }
     }
-    if (isR2BackupApiPath(url.pathname)) return handleR2BackupApi(request, env, url, { resolveAccessIdentity, reply });
-    if (url.pathname === '/api/student/review-queue') {
-      return handleStudentReviewQueue(request, env, url, { resolveAccessIdentity, reply });
-    }
-
     if (url.pathname === '/api/student/blind-practice') {
       try {
         return await handleStudentBlindPractice(request, env, url);

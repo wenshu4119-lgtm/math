@@ -51,7 +51,7 @@ test('the v3 final module must occur once, in order and with substantive content
 });
 
 test('the actual web renderer displays six or seven sections and leaves formula delimiters intact', () => {
-  const app = fs.readFileSync(new URL('../app.js', import.meta.url),'utf8');
+  const app = fs.readFileSync(new URL('./prototype-archive/app.js', import.meta.url),'utf8');
   const start = app.indexOf('  function escapeHtml(');
   const end = app.indexOf('  function explanationForCanvas(',start);
   assert.ok(start>=0 && end>start);

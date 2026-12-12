@@ -2,7 +2,7 @@
   'use strict';
 
   const phone = '18986280310';
-  const caption = '免费体验名额 · 本科首项完整开放，满意后再开通全库';
+  const caption = '免费体验名额 · 各学段、各学科的每个模块均可完整体验首项';
   const icon = name => window.MrxuIcons?.icon(name, 17) || '';
   const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -13,7 +13,7 @@
   }
 
   function notice(subject) {
-    return `您已完成【${subject || '本学科'}】免费体验，开通权益解锁全科全量母题与解析`;
+    return `您已完成【${subject || '本学科'}】免费体验中的本模块首项。原内容可再次查看，其他模块的体验名额独立计算。`;
   }
 
   function actions(subject, signedIn = false) {

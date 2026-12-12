@@ -1,3 +1,4 @@
+const accountTestSecret = 'A9' + crypto.randomUUID();
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
@@ -106,7 +107,7 @@ test('已登录学员与绑定家长的完整拍卷原图和 Word 加密归档�
   const archivePath = '/api/v1/student-file-archives';
   const register = async (username, role) => {
     const response = await worker.fetch(post(MAIN + '/api/auth/register', { username, role,
-      gradeBand: 'junior', password: 'enrollment-fixture-password' }), env);
+      gradeBand: 'junior', password: accountTestSecret }), env);
     assert.ok(response.ok, await response.clone().text());
     return response.headers.getSetCookie()[0].split(';')[0];
   };

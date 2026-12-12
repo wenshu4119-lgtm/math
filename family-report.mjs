@@ -110,16 +110,18 @@ function subjectProgress(stage, subjects, lanes, reportProgress, targetScoreTier
   return subjects.map(subject => {
     const plan = planBySubject.get(subject.key);
     const skipped = new Set(plan?.strategicSkipNodeIds || []);
-    const counts = { green: 0, yellow: 0, red: 0, gray: 0, unstarted: 0 };
+    const counts = { green: 0, yellow: 0, red: 0, gray: 0 };
+    let deferred = 0;
     const nodes = catalog[bankStage(stage)]?.[subject.key]?.chapters?.flatMap(chapter => chapter.items || []) || [];
     for (const node of nodes) {
       const evidence = lights.get(node.nodeId);
       const locked = plan ? skipped.has(node.nodeId) : evidence?.strategicLocked || isNodeStrategicLockedGray(node, targetScoreTier);
       const light = evidence?.after;
-      counts[locked ? 'gray' : ['green', 'yellow', 'red'].includes(light) ? light : 'unstarted'] += 1;
+      if (locked) deferred++;
+      else counts[['green', 'yellow', 'red'].includes(light) ? light : 'gray']++;
     }
-    return { key: subject.key, label: subject.short, counts, effectiveNodes: nodes.length - counts.gray,
-      rate: nodes.length > counts.gray ? whole(100 * counts.green / (nodes.length - counts.gray)) : null,
+    return { key: subject.key, label: subject.short, counts, deferred, effectiveNodes: nodes.length - deferred,
+      rate: nodes.length > deferred ? whole(100 * counts.green / (nodes.length - deferred)) : null,
       targetScore: plan ? whole(plan.targetScore) : null };
   });
 }
@@ -398,9 +400,9 @@ export function buildFamilyReportDocx(report) {
   doc.addHeading(1, REPORT_TITLE);
   doc.addParagraph(`${report.alias} · ${report.category || '学习工作台'} · ${report.week.start} 至 ${report.week.end}`);
   doc.addHeading(2, '各科消灯进度');
-  doc.addTable({ headers: ['学科', '绿灯', '黄灯', '红灯', '战略弃考', '未学', '过关率', '目标分'],
-    rows: report.subjects.map(({ label, counts, rate, targetScore }) => [label, counts.green, counts.yellow,
-      counts.red, counts.gray, counts.unstarted, rate == null ? '—' : `${rate}%`, targetScore ?? '—']) });
+  doc.addTable({ headers: ['学科', '绿灯', '黄灯', '红灯', '灰灯（未作答）', '战略暂缓', '过关率', '目标分'],
+    rows: report.subjects.map(({ label, counts, deferred, rate, targetScore }) => [label, counts.green, counts.yellow,
+      counts.red, counts.gray, deferred, rate == null ? '—' : `${rate}%`, targetScore ?? '—']) });
   doc.addHeading(2, '本周每日达标率');
   doc.addTable({ headers: ['日期', '完成 / 安排', '达标率'],
     rows: report.days.map(day => [day.date, day.future ? '未到' : `${day.completed} / ${day.planned}`,

@@ -1,3 +1,5 @@
+import { checkReplay, draftGuard, staleDraft } from './art-study-progress.mjs';
+import { accuracyLight } from './accuracy-light.mjs';
 import { addDaysIso } from '../art-sprint-engine.mjs';
 
 const COURSES = Object.freeze({
@@ -122,18 +124,12 @@ export async function abandonQuiz(db, course, studentId, attemptId) {
   return { ok: true };
 }
 
-function lightFor(correct, total) {
-  if (correct * 10 >= total * 9) return 'green';
-  if (correct * 10 >= total * 8) return 'yellow';
-  return 'red';
-}
-
 async function digest(value) {
   const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
   return Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
-export async function commitQuiz(db, { attempt, allItemIds, day, reviewOpenOn, items }) {
+export async function commitQuiz(db, { attempt, allItemIds, day, reviewOpenOn, items, answerDigest, revision }) {
   const { attemptId, course, studentId, dayIndex, subjectKey, mode, progressVersion } = attempt;
   if (attempt.state === 'submitted') return attempt.result;
   if (attempt.state !== 'active') throw failure('quiz_closed', '这份答卷已经退出，请重新开始。');
@@ -147,8 +143,9 @@ export async function commitQuiz(db, { attempt, allItemIds, day, reviewOpenOn, i
   const wrongIds = items.filter(item => !item.correct).map(item => item.id);
   const correct = total - wrongIds.length;
   const attemptCount = progressVersion + 1;
-  const light = lightFor(correct, total);
+  const light = accuracyLight(correct, total);
   const snapshot = {
+    ...(answerDigest ? { answerDigest } : {}),
     attemptId, dayIndex, subjectKey, mode, attemptCount, correct, wrong: wrongIds.length, total, light, wrongIds, items
   };
   const resultJson = JSON.stringify(snapshot);
@@ -164,6 +161,8 @@ export async function commitQuiz(db, { attempt, allItemIds, day, reviewOpenOn, i
   const catalogOwner = tables.personal ? 'AND student_id = ?' : '';
   const catalogParams = tables.personal ? [studentId] : [];
 
+  // 120d freezes the submission under its own version guard before self-review.
+  const guard = course === '120d' ? { sql: '', params: [] } : draftGuard(course, studentId, attemptId, revision);
   const writeProgress = db.prepare(`INSERT INTO ${tables.progress}
     (student_id, day_index, subject_key, total, wrong_ids, light, version, graded_on, last_attempt_on,
      attempt_count, last_submission_json, wrong_item_ids_json${optionalColumns})
@@ -173,14 +172,14 @@ export async function commitQuiz(db, { attempt, allItemIds, day, reviewOpenOn, i
       AND (SELECT json_group_array(card_id) FROM (
         SELECT ${tables.itemId} AS card_id FROM ${tables.catalog}
         WHERE day_index = ? AND subject_key = ? ${catalogOwner} ORDER BY sequence
-      )) = ?
+      )) = ? ${guard.sql}
     ON CONFLICT(student_id, day_index, subject_key) DO UPDATE SET
       total = excluded.total, wrong_ids = excluded.wrong_ids, light = excluded.light, version = excluded.version,
       graded_on = excluded.graded_on, last_attempt_on = excluded.last_attempt_on, attempt_count = excluded.attempt_count,
       last_submission_json = excluded.last_submission_json, wrong_item_ids_json = excluded.wrong_item_ids_json${optionalUpdate}`)
     .bind(studentId, dayIndex, subjectKey, total, wrongJson, light, attemptCount, day, day, attemptCount,
       lastSubmission, wrongJson, ...optionalValues, attemptId, course, studentId, studentId, dayIndex, subjectKey,
-      progressVersion, dayIndex, subjectKey, ...catalogParams, JSON.stringify(allItemIds));
+      progressVersion, dayIndex, subjectKey, ...catalogParams, JSON.stringify(allItemIds), ...guard.params);
   const finish = db.prepare(`UPDATE ${tables.attempts} SET state = 'submitted', result_json = ?, submitted_at = datetime('now')
     WHERE attempt_id = ? AND state = 'active'
       AND EXISTS (SELECT 1 FROM ${tables.progress} WHERE student_id = ? AND day_index = ? AND subject_key = ?
@@ -190,7 +189,8 @@ export async function commitQuiz(db, { attempt, allItemIds, day, reviewOpenOn, i
   const [, saved] = await db.batch([writeProgress, finish]);
   if (saved.meta.changes) return snapshot;
   const latest = await getQuizAttempt(db, course, studentId, attemptId);
-  if (latest?.state === 'submitted') return latest.result;
+  if (latest?.state === 'submitted') return checkReplay(latest.result, answerDigest);
   if (latest?.state === 'abandoned') throw failure('quiz_closed', '这份答卷已经退出，请重新开始。');
+  if (revision !== undefined) staleDraft();
   throw failure('quiz_changed', '题目或成绩已更新，请退出并重新开始过关。');
 }

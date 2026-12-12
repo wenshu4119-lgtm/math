@@ -15,7 +15,7 @@
   const enabled = row => row.status ? row.status === 'active' : Boolean(row.active);
   const options = values => Object.entries(values).map(([key, label]) => `<option value="${key}">${label}</option>`).join('');
   const password = (name = 'password', label = '初始密码') =>
-    `<label>${label}<input name="${name}" class="v2-input" type="password" minlength="10" maxlength="128" autocomplete="new-password" required></label>`;
+    `<label>${label}<input name="${name}" class="v2-input" type="password" minlength="8" maxlength="128" autocomplete="new-password" required placeholder="至少 8 位，含英文字母和数字"></label>`;
   const bands = { junior: '中考冲刺', senior: '高中冲刺', art: '艺考文化课', all: '全部学段' };
   const scopes = { free: '免费体验', single_subject: '单科学习', all_subjects: '学段全科', full_sprint: '全脱产 / 冲刺' };
   const picker = () => window.MingshiEnrolledSubjects;
@@ -310,9 +310,18 @@
     const form = root.querySelector('[data-grant-membership]');
     if (form) {
       bindPlanSelector(form, available, { band: student.gradeBand || (student.stage === 'art_culture' ? 'art' : student.stage) });
-      form.onsubmit = event => {
+      form.onsubmit = async event => {
         event.preventDefault();
         const fields = membershipFormFields(form);
+        const current = subscriptions.find(entry => entry.subscriptionId === fields.replacesSubscriptionId);
+        if (current) {
+          const next = available.find(plan => planCode(plan) === fields.planCode);
+          if (!await window.MrxuDialogs.ask({ destructive: true, title: '替换现有会员权益？',
+            detail: (student.displayName || student.displayAlias || student.studentId) + ' 的“' + current.title +
+              '”（有效至 ' + formatDate(current.expiresAt) + '）将立即失效，改为“' + (next?.title || fields.planCode) +
+              '”。如需保留原权益，请取消并选择叠加开通。',
+            accept: '替换权益' }) || !form.isConnected) return;
+        }
         void save(form.querySelector('[type=submit]'), { ...fields, durationDays: fields.durationDays ? Number(fields.durationDays) : undefined }, '会员权益已保存。');
       };
     }
@@ -346,7 +355,7 @@
     return `<label>${label}姓名<input name="${prefix}DisplayName" class="v2-input" maxlength="50" required></label>
       <label>${label}登录账号<input name="${prefix}Username" class="v2-input" minlength="3" maxlength="48" autocomplete="off" required></label>
       <label>${label}手机号（选填）<input name="${prefix}Phone" type="tel" class="v2-input" maxlength="20"></label>
-      <label>${label}初始密码<input name="${prefix}Password" type="password" class="v2-input" minlength="8" maxlength="128" autocomplete="new-password" required></label>`;
+      <label>${label}初始密码<input name="${prefix}Password" type="password" class="v2-input" minlength="8" maxlength="128" autocomplete="new-password" required placeholder="至少 8 位，含英文字母和数字"></label>`;
   }
 
   function renderEnrollment(root, onCreated) {
@@ -421,9 +430,6 @@
       if (submit.disabled) return;
       submit.disabled = true;
       try {
-        if (action === '重置密码' && (!await window.MrxuDialogs.ask({
-          title, detail: '本次操作会使该账号原密码失效。请确认已经核对账号和新密码。', accept: '重置密码', destructive: true
-        }) || !node.open)) return;
         await onSave(Object.fromEntries(new FormData(form)));
         node.close();
       } catch (error) { node.querySelector('[role=status]').textContent = error.message; }
@@ -434,11 +440,136 @@
     return node;
   }
 
+  function generatedPassword() {
+    // Rejection sampling keeps all characters equally likely.
+    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@%+-_';
+    for (;;) {
+      const value = Array.from(crypto.getRandomValues(new Uint8Array(40)))
+        .filter(n => n < 256 - 256 % alphabet.length).slice(0, 20)
+        .map(n => alphabet[n % alphabet.length]).join('');
+      if (value.length === 20 && /[A-Z]/.test(value) && /[a-z]/.test(value) && /\d/.test(value) && /[^\w]/.test(value)) return value;
+    }
+  }
+
+  function openPassword(target = null) {
+    const account = api().getSessionAuth();
+    if (account?.role !== 'admin') return;
+    if (!account.accountId) {
+      window.MingshiV2App.toast('访问码没有个人密码，请先退出并用管理员账号和密码登录。', 'warn');
+      return;
+    }
+    const self = !target;
+    const owner = target || account;
+    const label = (owner.displayName || roles[owner.role] || '学员') + '（' + (owner.username || owner.loginName || id(owner)) + '）';
+    const title = self ? '修改管理员密码' : '修改/重置密码';
+    const node = document.createElement('dialog');
+    node.className = 'account-dialog account-password no-print';
+    node.setAttribute('aria-label', title);
+    const field = (name, caption) => `<div class="password-field">
+      <label for="ap-${name}">${caption}</label><div>
+      <input id="ap-${name}" class="v2-input" name="${name}" type="password" required
+        ${name === 'currentPassword' ? 'autocomplete="current-password" maxlength="256"' : 'autocomplete="new-password" minlength="8" maxlength="128"'}>
+      <button type="button" class="v2-btn" data-reveal="${caption}" aria-label="显示${caption}">显示</button></div></div>`;
+    node.innerHTML = `<header class="account-dialog-head"><h2>${title}</h2>
+      <button class="account-dismiss" type="button" aria-label="关闭">×</button></header>
+      <p class="password-owner">${esc(label)}</p>
+      <form class="account-form">
+        ${self ? field('currentPassword', '当前原密码') : ''}
+        ${field('newPassword', '新密码')}
+        <small>8–128 位，须含英文字母和数字，最多 256 字节。</small>
+        ${self ? field('confirmPassword', '确认新密码') : '<button type="button" class="v2-btn" data-generate>一键生成高强度随机密码</button>'}
+        <button type="submit" class="v2-btn v2-btn-primary">${self ? '修改密码' : '重置密码'}</button>
+      </form><div data-receipt hidden></div><p class="account-feedback" role="status" aria-live="polite"></p>`;
+    const form = node.querySelector('form');
+    const feedback = node.querySelector('[role=status]');
+    const submit = form.querySelector('[type=submit]');
+    const receipt = node.querySelector('[data-receipt]');
+    const close = () => { if (!submit.disabled) node.close(); };
+    node.querySelector('.account-dismiss').onclick = close;
+    node.addEventListener('cancel', e => { if (submit.disabled) e.preventDefault(); });
+    node.addEventListener('close', () => {
+      form.reset();
+      receipt.replaceChildren();
+      node.remove();
+      window.removeEventListener('pagehide', clear);
+    }, { once: true });
+    function clear() { form.reset(); receipt.replaceChildren(); node.close(); }
+    window.addEventListener('pagehide', clear);
+    function reveal(button, visible) {
+      button.previousElementSibling.type = visible ? 'text' : 'password';
+      button.textContent = visible ? '隐藏' : '显示';
+      button.setAttribute('aria-label', button.textContent + button.dataset.reveal);
+    }
+    for (const button of form.querySelectorAll('[data-reveal]')) {
+      button.onclick = () => reveal(button, button.previousElementSibling.type === 'password');
+    }
+    form.querySelector('[data-generate]')?.addEventListener('click', () => {
+      const input = form.elements.newPassword;
+      input.value = generatedPassword();
+      input.setCustomValidity('');
+      reveal(input.nextElementSibling, true);
+      feedback.textContent = '已生成 20 位随机密码，确认提交后生效。';
+    });
+    form.onsubmit = async event => {
+      event.preventDefault();
+      if (submit.disabled) return;
+      const fields = Object.fromEntries(new FormData(form));
+      if (self && fields.newPassword !== fields.confirmPassword) {
+        feedback.textContent = '两次输入的新密码不一致。';
+        form.elements.confirmPassword.focus();
+        return;
+      }
+      if (self && fields.currentPassword === fields.newPassword) {
+        feedback.textContent = '新密码不能与原密码相同。';
+        return;
+      }
+      submit.disabled = true;
+      feedback.textContent = '';
+      try {
+        const detail = label + (self ? ' 的其他设备将退出登录，本设备继续登录。' : ' 的旧密码和现有登录会话将立即失效。');
+        if (!await window.MrxuDialogs.ask({ title: title + '？', detail,
+          accept: self ? '确认修改密码' : '重置密码', destructive: true }) || !node.open) return;
+        if (api().getSessionAuth()?.accountId !== account.accountId) throw new Error('当前账号已变更，请重新登录。');
+        if (self) await post('password', fields);
+        else await post('accounts/reset-password', { accountId: id(owner), newPassword: fields.newPassword });
+        if (!node.open) return;
+        form.reset();
+        form.remove();
+        receipt.hidden = false;
+        receipt.innerHTML = `<h3>${self ? '管理员密码已修改' : '密码已重置'}</h3>
+          <p>${self ? '本设备已保持登录，其他设备需用新密码登录。' : '原密码和旧会话已失效。请安全转交新密码，关闭后将不再显示。'}</p>
+          ${self ? '' : '<input class="v2-input" aria-label="新密码回执" readonly autocomplete="off"><button type="button" class="v2-btn v2-btn-primary" data-copy-password>一键复制新密码</button>'}
+          <button type="button" class="v2-btn" data-done>完成</button>`;
+        if (!self) {
+          const input = receipt.querySelector('input');
+          input.value = fields.newPassword;
+          receipt.querySelector('[data-copy-password]').onclick = async () => {
+            try {
+              await navigator.clipboard.writeText(input.value);
+              feedback.textContent = '新密码已复制。';
+            } catch {
+              input.focus();
+              input.select();
+              feedback.textContent = '请手动复制已选中的新密码。';
+            }
+          };
+        }
+        receipt.querySelector('[data-done]').onclick = close;
+        receipt.querySelector('button').focus();
+      } catch (error) {
+        feedback.textContent = error.message || '暂时无法修改，请稍后重试。';
+      } finally { submit.disabled = false; }
+    };
+    document.body.append(node);
+    node.showModal();
+    form.querySelector('input').focus();
+  }
+
   function render(root, onProfileSaved) {
     const account = api().getSessionAuth();
     if (!root || account?.role !== 'admin') return;
     root.innerHTML = `<section class="workbench-card account-admin-tools">
-      <div class="workbench-page-head"><h2>人员与家庭关系</h2>
+      <div class="workbench-page-head"><h2>账号与安全 · 人员与家庭关系</h2>
         <div class="scene-actions"><button type="button" class="v2-btn v2-btn-primary" data-create-teacher data-staff-icon="plus">新增授课老师账号</button>
         <button type="button" class="v2-btn" data-change-admin-password data-staff-icon="key-round">修改管理员密码</button></div></div>
       <form class="v2-filter-row" data-account-search><input type="search" class="v2-input" name="query" placeholder="姓名、账号或手机号" aria-label="搜索账号">
@@ -488,10 +619,10 @@
             <td>${esc(row.username || row.loginName)}${row.phone ? `<br>${esc(row.phone)}` : ''}</td><td>${esc(roles[row.role] || row.role)}</td>
             <td>${esc(memberships[row.membershipStatus] || '—')}</td><td>${describeLinks(row)}</td>
             <td data-account-family-code>${row.role === 'student' ? '未生成' : '—'}</td>
-            <td>${row.role === 'admin' ? '主账号' : `<button type="button" class="v2-btn v2-btn-sm" data-account-status="${esc(id(row))}" data-staff-icon="${enabled(row) ? 'lock' : 'check'}" data-staff-tool data-staff-tone="${enabled(row) ? 'warning' : 'success'}">${enabled(row) ? '停用' : '启用'}</button>
+            <td>${row.role === 'admin' ? (id(row) === account.accountId ? '当前账号' : row.canResetPassword ? `<button type="button" class="v2-btn v2-btn-sm" data-account-reset="${esc(id(row))}">修改/重置密码</button>` : '受保护的管理员') : `<button type="button" class="v2-btn v2-btn-sm" data-account-status="${esc(id(row))}" data-staff-icon="${enabled(row) ? 'lock' : 'check'}" data-staff-tool data-staff-tone="${enabled(row) ? 'warning' : 'success'}">${enabled(row) ? '停用' : '启用'}</button>
               ${row.role === 'student' ? `<button type="button" class="v2-btn v2-btn-sm" data-account-membership="${esc(id(row))}" data-staff-icon="shield-check" data-staff-tool>会员权益</button>
                 ${studentProfile()?.actions(id(row)) || ''}` : ''}
-              <button type="button" class="v2-btn v2-btn-sm" data-account-reset="${esc(id(row))}" data-staff-icon="key-round" data-staff-tool>重置密码</button>`}</td></tr>`).join('')}</tbody></table>` : '<p>未找到账号。</p>';
+              <button type="button" class="v2-btn v2-btn-sm" data-account-reset="${esc(id(row))}" data-staff-icon="key-round" data-staff-tool>修改/重置密码</button>`}</td></tr>`).join('')}</tbody></table>` : '<p>未找到账号。</p>';
         table.querySelectorAll('[data-account-family-code]').forEach((cell, index) => {
           if (accounts[index].role === 'student' && enabled(accounts[index])) family()?.renderRow(cell, accounts[index]);
           else if (accounts[index].role === 'student' && family()?.codeOf(accounts[index])) cell.textContent = family().codeOf(accounts[index]) + '（账号停用）';
@@ -539,14 +670,7 @@
         message.textContent = '授课老师账号已创建。';
         await load();
       });
-    root.querySelector('[data-change-admin-password]').onclick = () => dialog('修改管理员密码',
-      `<label>当前密码<input class="v2-input" name="currentPassword" type="password" autocomplete="current-password" required></label>${password('newPassword', '新密码')}`,
-      '修改密码', async fields => {
-        await post('password', fields);
-        window.MingshiV2App.toast('管理员密码已更新，请重新登录。', 'success');
-        await window.MingshiV2App.signOut();
-        window.MingshiV2App.openLogin();
-      });
+    root.querySelector('[data-change-admin-password]').onclick = () => openPassword();
     table.onclick = async event => {
       const button = event.target.closest('[data-account-reset], [data-account-status], [data-account-membership]');
       if (!button) return;
@@ -554,10 +678,7 @@
       if (!row) return;
       if (button.hasAttribute('data-account-membership')) return openStudentMembership(row, button);
       if (button.hasAttribute('data-account-reset')) {
-        return dialog('重置密码 · ' + row.displayName, password('newPassword', '新密码'), '重置密码', async fields => {
-          await post('accounts/reset-password', { accountId: id(row), ...fields });
-          message.textContent = '密码已重置。';
-        });
+        return openPassword(row);
       }
       const disable = enabled(row);
       if (disable && !await window.MrxuDialogs.ask({ title: '停用账号？',
@@ -591,7 +712,7 @@
 
   window.MingshiV2Modules = window.MingshiV2Modules || {};
   window.MingshiV2Modules.ModuleAdminAccounts = {
-    render, renderMembership, renderStudentMembership, openStudentMembership, renderEnrollment, parentLinkMarkup, bindParentLink
+    openPassword, render, renderMembership, renderStudentMembership, openStudentMembership, renderEnrollment, parentLinkMarkup, bindParentLink
   };
 })();
 

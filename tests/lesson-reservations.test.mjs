@@ -47,6 +47,17 @@ function fixture(t) {
 const other = { studentId:'s2',lessonId:'L2' };
 const chinese = { teacherId:'tB',lessonId:'L3' };
 const adjacent = { startTime:'10:30',endTime:'12:30' };
+test('课次抽屉按教师取跨学员占用，不返回其他学员、课次或署名信息', async t=>{
+  const {save, read} = fixture(t);
+  await save(other);
+  const summary = await read();
+  assert.equal(summary.fullTime, true);
+  assert.deepEqual(summary.teacherBusy,[{teacherId:'tA',date,startTime:'08:30',endTime:'10:30'}]);
+  await save(chinese);
+  const otherSummary = await read('s2');
+  assert.equal(otherSummary.fullTime,false);
+  assert.deepEqual(otherSummary.teacherBusy,[]);
+});
 test('排课只接受正式管理员，按用户账号关联档案学号，教师同名和讲义署名不会改派',async t=>{
   const {db,read,save}=fixture(t);
   await assert.rejects(listLessonReservations(db,{...actor,role:'teacher'},{studentId:'s1'}),{status:403});

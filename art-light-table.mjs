@@ -105,7 +105,7 @@ export function buildPlannedSlotLabel(task, subjectKey, { nodeLight = 'yellow', 
 
 export function formatLightNodeRow(r) {
   if (!r) return null;
-  const light = r.current_light || 'yellow';
+  const light = ['red','yellow','green'].includes(r.current_light) ? r.current_light : 'gray';
   return {
     profileId: r.profile_id,
     nodeId: r.node_id,
@@ -119,6 +119,7 @@ export function formatLightNodeRow(r) {
     initialGrade: r.initial_grade || 'B',
     initialLight: r.initial_light || 'yellow',
     currentLight: light,
+    strategicLocked: Boolean(r.locked_gray || r.current_light === 'locked_gray'),
     lightIcon: LIGHT_ICONS[light] || '🟡',
     strategyTag: r.strategy_tag || '强化抢分',
     plannedTaskId: r.planned_task_id || '',

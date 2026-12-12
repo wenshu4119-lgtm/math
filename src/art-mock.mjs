@@ -207,7 +207,11 @@ async function startAttempt(db, student, body) {
   const purpose = assignment?.purpose || body.purpose || 'stage';
   const existing = await db.prepare(`SELECT attempt_id FROM art_mock_attempts WHERE student_id=? AND paper_id=?
     AND assignment_id IS ? AND purpose=?`).bind(...ids, requestedId, purpose).first();
-  if (existing) return loadAttempt(db, student.studentId, existing.attempt_id);
+  if (existing) {
+    const current = await loadAttempt(db, student.studentId, existing.attempt_id);
+    if (current.status !== 'in_progress') await rejectOtherArtQuiz(db, student.studentId);
+    return current;
+  }
   if (purpose === 'stage') {
     const cycle = await getArtCycle(db, student.studentId, shanghaiDate());
     if (cycle.phase !== 'round2') fail('round_two_required', '阶段真题模考在二轮第 121–180 学习日开放。', 409);
@@ -604,6 +608,7 @@ async function serveImage(request, env, url, services) {
     const row = await loadAttempt(env.DB, student.studentId, attemptId);
     paper = JSON.parse(row.snapshot);
     solutions = row.status !== 'in_progress';
+    if (solutions) await rejectOtherArtQuiz(env.DB, student.studentId);
   }
   if (paper.id !== id || !canSeeAsset(paper, key, solutions)) fail('image_not_found', '找不到这张卷面图片。', 404);
   const bucket = env.DOWNLOADS_BUCKET;
@@ -680,6 +685,7 @@ async function studentRoute(db, student, route, params, input) {
     return { attempts: rows.map(row => attemptView(row, row, false)) };
   }
   const row = await loadAttempt(db, student.studentId, id);
+  if (row.status !== 'in_progress') await rejectOtherArtQuiz(db, student.studentId);
   if (action === 'save' || action === 'submit') return attemptResponse(await saveOrSubmit(db, student, row, action, input));
   if (action === 'self-score') return attemptResponse(await selfScore(db, student, row, input));
   return attemptResponse(row);
@@ -753,6 +759,9 @@ export async function handleArtMock(request, env, url, services) {
     return reply({ ok: true, ...data }, 200, PRIVATE);
   } catch (error) {
     if (error instanceof SyntaxError) return reply({ error: 'payload_invalid', message: '数据格式无效。' }, 400, PRIVATE);
+    if (!error.status && /quiz_in_progress/.test(error.message)) {
+      return reply({ error: 'quiz_in_progress', message: '请完成或退出当前闭卷答卷。' }, 409, PRIVATE);
+    }
     if (error.status) return reply({ error: error.code || error.message, message: error.message }, error.status, PRIVATE);
     console.error('art mock request failed', error?.name || 'Error', String(error?.message || '').split(':')[0]);
     return reply({ error: 'art_mock_unavailable', message: '真题模考暂不可用，请稍后重试。' }, 503, PRIVATE);
