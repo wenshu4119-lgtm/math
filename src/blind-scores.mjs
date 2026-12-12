@@ -8,13 +8,12 @@ export function blindScore(row) {
   if (!row.submitted_at || !total) return null;
   return { nodeId: row.node_id, stage: row.stage, subjectKey: row.subject_key,
     light: accuracyLight(correct, total), correct, total, updatedAt: row.submitted_at,
-    stable:!!row.passed_at && total>=2, passedAt: row.passed_at || '' };
+    passedAt: row.passed_at || '' };
 }
 
 export async function gradedBlindScores(db, studentId) {
   try {
-    const { results } = await db.prepare(`SELECT b.node_id,b.stage,b.subject_key,
-        CASE WHEN a.submitted_at=b.authority_updated_at AND b.authority_light='green' THEN a.submitted_at ELSE b.passed_at END AS passed_at,
+    const { results } = await db.prepare(`SELECT b.node_id,b.stage,b.subject_key,b.passed_at,
         a.correct_count,json_array_length(a.question_ids_json) AS total,a.submitted_at
       FROM student_blind_mastery b
       JOIN student_blind_attempts a ON a.student_id=b.student_id AND a.node_id=b.node_id
@@ -27,7 +26,6 @@ export async function gradedBlindScores(db, studentId) {
     const scores = new Map();
     for (const row of results || []) {
       const score = blindScore(row);
-      if (score?.light==='green' && !score.stable) continue;
       if (score && !scores.has(row.node_id)) scores.set(row.node_id, score);
     }
     return [...scores.values()];

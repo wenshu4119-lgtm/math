@@ -222,25 +222,10 @@ const recognizedItems = [{ itemId:'choice-21', questionNumber: '21', stemText: '
   await page.locator('dialog.mrxu-conversion button[aria-label="关闭弹窗"]').click();
   await page.locator('#try-sample').click();
   await page.waitForSelector('#diagnosis-results');
-  await page.waitForFunction(()=>document.querySelector('#result-title').getBoundingClientRect().top>=
-    document.querySelector('.site-header').getBoundingClientRect().bottom+8);
   assert.equal(await page.locator('.diagnosis-metric').count(), 4);
   assert.equal(await page.locator('.trial-solution').getAttribute('open'), null);
   await page.locator('.trial-solution summary').click();
   assert.equal(await page.locator('.trial-solution svg').isVisible(), true);
-  const openImage=page.locator('.trial-solution .figure-expand');
-  await openImage.scrollIntoViewIfNeeded();
-  const anchor=await page.evaluate(()=>scrollY);
-  await openImage.click();
-  const reader=page.locator('[data-figure-reader]');
-  await reader.getByRole('button',{name:'放大',exact:true}).click();
-  assert.equal(await reader.locator('[data-reset]').textContent(),'150%');
-  await reader.getByRole('button',{name:'横屏旋转'}).click();
-  await page.keyboard.press('Escape');
-  await reader.waitFor({state:'detached'});
-  assert.equal(await openImage.evaluate(node=>node===document.activeElement),true);
-  assert.ok(Math.abs(await page.evaluate(()=>scrollY)-anchor)<2);
-
   await page.locator('#download-handout').click();
   const wechatGuide = page.locator('dialog.wechat-doc-download');
   await wechatGuide.getByRole('heading', { name:'在默认浏览器中保存文档' }).waitFor();
@@ -422,18 +407,12 @@ const recognizedItems = [{ itemId:'choice-21', questionNumber: '21', stemText: '
       return { stacked: score.top >= copy.bottom, sideBySide: score.left >= copy.right,
         overflow: document.documentElement.scrollWidth > innerWidth };
     });
-    await artPage.locator('[data-diagnose] [name="primarySubject"]').selectOption('hist');
-    await artPage.locator('[data-diagnose] [name="electiveOne"]').selectOption('geo');
-    await artPage.locator('[data-diagnose] [name="electiveTwo"]').selectOption('politics');
-    assert.match(await artPage.locator('[data-admission-load]').textContent(),/第 37 天.*56 卡、611 空/);
-    await artPage.locator('[data-diagnose] [name="primarySubject"]').selectOption('phys');
-    assert.doesNotMatch(await artPage.locator('[data-admission-load]').textContent(),/611 空/);
     assert.equal(layout.overflow, false, 'art admissions viewport overflow at ' + width + 'px');
     assert.equal(width < 760 ? layout.stacked : layout.sideBySide, true);
   }
   const extraArtRequests = artRequests.filter(path => !['/admissions', '/favicon.svg', '/public/shared/assets/wechat-contact-qr.png',
     '/public/styles/art-referral.css', '/public/js/art-referral.js', '/public/styles/site-contact.css', '/frontend/styles/site-design.css',
-    '/public/js/site-contact.js', '/frontend/components/site-icons.js', '/api/public/referrals/session','/public/shared/art-workload.js',
+    '/public/js/site-contact.js', '/frontend/components/site-icons.js', '/api/public/referrals/session',
     '/public/shared/trial-access.css', '/public/shared/trial-access.js', '/public/js/art-trial-library.js', '/api/v1/art-100d/trial'].includes(path));
   assert.deepEqual(extraArtRequests, []);
   await artPage.getByRole('link', { name: '登录', exact: true }).click();

@@ -532,13 +532,12 @@
 
   function renderResult(ui) {
     const { attempt, paper } = ui;
-    const awaiting = attempt.status === 'submitted' && !attempt.selfAssessed;
+    const awaiting = attempt.status === 'submitted';
     const written = ui.questions.filter(q => q.needsSelfScore === true || !autoScore(q));
     const pending = new Set(attempt.pendingQuestionIds || written.map(q => q.id));
-    ui.status(attempt.selfAssessed ? '学生自评已保存，等待教师复核。自评不会更改正式成绩或灯色。' :
-      awaiting ? '已交卷，请对照参考答案逐题自评。' : (attempt.gradeSource || '自动核验')+' · 成绩已出分。');
+    ui.status(awaiting ? '已交卷，请对照参考答案填写待自评题的实得分。' : '成绩已出分。');
     ui.body.innerHTML = `<div class="art-mock-exam-head"><div><h3>${esc(paper.title)}</h3>
-      <p>${esc(paperMeta(paper))}</p></div><div><strong>${attempt.score == null ? '待核对' : fmt(attempt.score)+' / '+fmt(attempt.totalPoints || paper.totalPoints)+' 分'}</strong>
+      <p>${esc(paperMeta(paper))}</p></div><div><strong>${fmt(attempt.score ?? 0)} / ${fmt(attempt.totalPoints || paper.totalPoints)} 分</strong>
       ${awaiting ? '<span>（当前已判分）</span>' : ''}</div></div>
       ${button(ui.weekly ? '返回全科周考' : '返回我的考试', 'data-mock-back')}
       <form class="art-mock-result-list" data-mock-result>${ui.questions.map(q => {

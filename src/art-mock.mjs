@@ -163,9 +163,7 @@ function attemptView(row, paper, detail = true) {
     id: row.attempt_id, paperId: row.paper_id, assignmentId: row.assignment_id, purpose: row.purpose, mode: row.mode,
     title: paper.title, year: paper.year, region: paper.region, subject: paper.subject, status: row.status,
     startedAt: row.started_at, deadlineAt: row.deadline_at, submittedAt: row.submitted_at, gradedAt: row.graded_at,
-    totalPoints: row.total_points, score: row.graded_by === 'student_self' ? null : row.score,
-    gradeSource: row.graded_by === 'student_self' ? '学生自评' : row.graded_by === 'automatic' ? '自动核验' : row.graded_by ? '教师复核' : '待核对',
-    selfAssessed: row.graded_by === 'student_self'
+    totalPoints: row.total_points, score: row.score
   };
   if (!detail) return base;
   const answers = parsed(row.answers_json, {});
@@ -294,28 +292,17 @@ async function selfScore(db, student, row, body) {
   if (row.status !== 'submitted') fail('submit_first', '先交卷，再核对主观题。', 409);
   const paper = JSON.parse(row.snapshot);
   const result = selfResult(paper, parsed(row.scores_json, {}), body.scores);
-  if (row.graded_by === 'student_self') return row;
-  await db.prepare(`UPDATE art_mock_attempts SET scores_json=?,graded_by='student_self',revision=revision+1
-    WHERE attempt_id=? AND revision=? AND status='submitted' AND graded_by IS NULL`)
-    .bind(JSON.stringify(result.scores),row.attempt_id,row.revision).run();
-  return loadAttempt(db, student.studentId, row.attempt_id);
-}
-
-export async function verifyMockAttempt(db, studentId, teacher, attemptId, scores) {
-  const row = await loadAttempt(db, studentId, attemptId);
-  const paper = JSON.parse(row.snapshot);
-  if (row.status !== 'submitted' || paper.subject !== teacher.subject) fail('mock_review_conflict','试卷已复核或科目不符。',409);
-  const result = selfResult(paper, parsed(row.scores_json,{}), scores);
   const token = freshId();
-  const [change] = await db.batch([
+  const now = nowIso();
+  await db.batch([
     db.prepare(`UPDATE art_mock_attempts SET status='graded',score=?,scores_json=?,nodes_json=?,graded_at=?,
-      graded_by=?,revision=revision+1,write_token=? WHERE attempt_id=? AND revision=? AND status='submitted'`)
-      .bind(result.score,JSON.stringify(result.scores),JSON.stringify(result.nodes),nowIso(),teacher.id,
-        token,row.attempt_id,row.revision),
+      graded_by='student_self',profile_id=COALESCE(?,profile_id),revision=revision+1,write_token=?
+      WHERE attempt_id=? AND revision=? AND status='submitted'`)
+      .bind(result.score, JSON.stringify(result.scores), JSON.stringify(result.nodes), now, student.profileId,
+        token, row.attempt_id, row.revision),
     ...gradeEffects(db, token)
   ]);
-  if (!change.meta.changes) fail('mock_review_conflict','已被另一位老师复核，请重新读取。',409);
-  return { score:result.score, gradeSource:'教师复核' };
+  return loadAttempt(db, student.studentId, row.attempt_id);
 }
 
 function assignmentView(row, paper) {
@@ -647,7 +634,7 @@ async function serveImage(request, env, url, services) {
 }
 
 const catalogAttempt = `SELECT a.attempt_id,a.paper_id,a.assignment_id,a.purpose,a.mode,a.status,a.started_at,a.deadline_at,
-  a.submitted_at,a.graded_at,a.total_points,a.score,a.graded_by,
+  a.submitted_at,a.graded_at,a.total_points,a.score,
   COALESCE(a.paper_json,c.paper_json)->>'$.title' title,COALESCE(a.paper_json,c.paper_json)->>'$.year' year,
   COALESCE(a.paper_json,c.paper_json)->>'$.region' region,COALESCE(a.paper_json,c.paper_json)->>'$.subject' subject
   FROM art_mock_attempts a LEFT JOIN art_mock_assignments c ON c.assignment_id=a.assignment_id`;
@@ -670,7 +657,7 @@ async function studentRoute(db, student, route, params, input) {
   }
   if (resource === 'placement') {
     const rows = await readAll(db.prepare(`SELECT grades.* FROM (${catalogAttempt}
-      WHERE a.student_id=? AND a.status='graded' AND a.graded_by IS NOT 'student_self' AND a.purpose='placement') grades ORDER BY graded_at DESC,attempt_id DESC`)
+      WHERE a.student_id=? AND a.status='graded' AND a.purpose='placement') grades ORDER BY graded_at DESC,attempt_id DESC`)
       .bind(student.studentId));
     const result = new Map();
     for (const row of rows) if (student.subjectKeys.includes(row.subject) && !result.has(row.subject)) {

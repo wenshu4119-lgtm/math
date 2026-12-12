@@ -3,16 +3,11 @@
 
   const choices = [...document.querySelectorAll('.choices input[name="step"]')];
   const next = document.querySelector('[data-home-next]');
-  const actions = ['演示摸底', '演示练习', '演示复测', '免费做 5 题'];
+  const actions = ['开始摸底', '开始练习', '闭卷复测', '重新演示'];
   const current = () => choices.findIndex(input => input.checked);
   const update = () => { next.querySelector('span').textContent = actions[current()]; };
   choices.forEach(input => input.addEventListener('change', update));
-  next.addEventListener('click', () => {
-    if (current()===choices.length-1) {
-      const start=document.querySelector('[data-home-start]');
-      location.assign(start?.href.includes('quick=1')?start.href:'/exam-photo-diagnosis?quick=1');
-    } else choices[current()+1]?.click();
-  });
+  next.addEventListener('click', () => choices[(current() + 1) % choices.length].click());
   next.hidden = false;
   update();
 

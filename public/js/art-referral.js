@@ -119,22 +119,6 @@
     targetScore.setCustomValidity(targetScore.value && currentScore.value && Number(targetScore.value) < Number(currentScore.value) ? '目标总分不能低于当前总分。' : '');
   }
 
-  function updateLossSubjects() {
-    const fields=diagnoseForm.elements;
-    const keys=[...new Set(['cn','math','en',fields.primarySubject.value,fields.electiveOne.value,fields.electiveTwo.value].filter(k=>Object.hasOwn(subjectNames,k)))];
-    const old=fields.lossSubject.value;
-    const previous=new FormData(diagnoseForm);
-    fields.lossSubject.replaceChildren(...keys.map(key=>new Option(subjectNames[key],key)));
-    fields.lossSubject.value=keys.includes(old)?old:'math';
-    find('[data-loss-fields]').innerHTML=keys.map((key,i)=>`<label>${esc(subjectNames[key])}失分<input name="loss_${key}" type="number"
-      min="0" max="${i<3?150:100}" inputmode="numeric" step="1" value="${esc(previous.get('loss_'+key)||'')}"></label>`).join('');
-  }
-  updateLossSubjects();
-  diagnoseForm.addEventListener('change',event=>{
-    if (['primarySubject','electiveOne','electiveTwo'].includes(event.target.name)) updateLossSubjects();
-    planOutput.hidden=true;
-  });
-
   function scores(form) {
     const { primarySubject, electiveOne, electiveTwo, currentScore, targetScore } = form.elements;
     const hasPair = currentScore.value !== '' && targetScore.value !== '';
@@ -155,26 +139,14 @@
 
   function showPlan(plan, selection) {
     const labels = selection.subjects.map(subject => subjectNames[subject]);
-    const name=key=>esc(subjectNames[key]||'');
-    const header=`<div class="funnel-plan-head"><h3 data-plan-title tabindex="-1">你的阶段目标</h3>
-      <strong>${esc(plan.currentScore)} → ${esc(plan.targetScore)} 分</strong>
-      <span class="funnel-badge">差 ${esc(plan.gap)} 分</span></div><p>语文 · 数学 · 英语 · ${esc(labels.join(' · '))}</p>`;
-    if (!plan.tiers?.length) {
-      planOutput.innerHTML=header+'<p>课表暂未生成，请刷新后再试。</p>';
-    } else {
-      const focus=name(plan.focus);
-      planOutput.innerHTML=header+`<p>${plan.remainingDays} 个自然日，安排 ${plan.trainingDays} 天训练，留 ${plan.restDays} 天休整。优先补${focus}，重点是${esc(plan.emphasis)}。</p>
-        <div class="funnel-rounds" data-tiers>${plan.tiers.map((tier,i)=>`<details ${i===plan.recommended?'open':''}>
-          <summary>${esc(tier.name)} · 每天 ${tier.minutes} 分钟${i===plan.recommended?'（建议）':''}</summary>
-          <p>补前置 ${tier.phases[0]} 天，专项 ${tier.phases[1]} 天，复测 ${tier.phases[2]} 天。</p>
-          <p>${esc(tier.action)}</p>
-          <ol aria-label="每周训练安排">${tier.days.map(([a,b])=>`<li>${name(a)} ${Math.ceil(tier.minutes/2)} 分钟 · ${name(b)} ${Math.floor(tier.minutes/2)} 分钟</li>`).join('')}</ol>
-          <p>${esc(tier.pass)}</p>
-        </details>`).join('')}</div>
-        <p class="funnel-help">第 14 天用同难度新卷限时复评。记录各科失分、耗时和独立完成的题数，重新选档。目标分仅用于规划，不代表预测成绩。</p>
-        <div class="actions"><a class="button primary" href="#contact">预约试卷诊断</a><a class="button secondary" href="#trial">试做 3 道题</a></div>`;
-      try { sessionStorage.setItem('mrxu.explanation.mode',plan.foundation?'basic':'standard'); } catch {}
-    }
+    const rounds = Array.isArray(plan.rounds) ? plan.rounds : [];
+    const heading = '<h3 data-plan-title tabindex="-1">你的阶段目标</h3>';
+    planOutput.innerHTML = `<div class="funnel-plan-head">${heading}<strong>${esc(plan.currentScore)} → ${esc(plan.targetScore)} 分</strong>
+      <span class="funnel-badge">差 ${esc(plan.gap)} 分</span></div><p>语文 · 数学 · 英语 · ${esc(labels.join(' · '))}</p>
+      <ol class="funnel-rounds" aria-label="阶段目标">${rounds.map((round, index) => `<li><span>第 ${index + 1} 阶段 · ${esc(round.days)} 天</span>
+        <strong>${esc(round.score)} 分</strong><span>计划增加 ${esc(round.gain)} 分</span></li>`).join('')}</ol>
+      <p class="funnel-help">阶段分数用于排课和复测，后续以试卷诊断和练习结果调整。</p>
+      <div class="actions"><a class="button primary" href="#contact">预约试卷诊断</a><a class="button secondary" href="#trial">试做 3 道题</a></div>`;
     planOutput.hidden = false;
     planOutput.querySelector('[data-plan-title]').focus();
   }
@@ -183,11 +155,7 @@
     event.preventDefault();
     checkScores(diagnoseForm);
     if (!diagnoseForm.reportValidity()) return;
-    const {remainingDays,dailyMinutes,lossSubject,lossType}=diagnoseForm.elements;
-    const losses=Object.fromEntries([...new FormData(diagnoseForm)].filter(([k,v])=>k.startsWith('loss_')&&v!=='').map(([k,v])=>[k.slice(5),Number(v)]));
     const selection = scores(diagnoseForm);
-    Object.assign(selection,{remainingDays:Number(remainingDays.value), dailyMinutes:Number(dailyMinutes.value),
-      lossSubject:lossSubject.value,lossType:lossType.value,losses});
     void run(diagnoseForm.querySelector('button[type="submit"]'), planStatus, '正在整理阶段目标…', async () => {
       const { plan } = await request('diagnose', selection);
       if (!plan || !Array.isArray(plan.rounds)) throw new Error('暂时无法生成方案，请重试。');

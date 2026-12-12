@@ -862,22 +862,6 @@
   const saveDiagnosis = byId('save-diagnosis');
   let printDetails = [];
   let lastReport = null;
-  let sampleOrigin=null;
-  const hideSample=()=>{
-    if (!lastReport?.isSample) return;
-    const saved=sampleOrigin;
-    results.hidden=true;
-    lastReport=null;
-    sampleOrigin=null;
-    if (saved?.opener?.isConnected) saved.opener.focus({preventScroll:true});
-    requestAnimationFrame(()=>window.scrollTo({left:0,top:saved?.offset || 0,behavior:'instant'}));
-  };
-  byId('close-sample').onclick=byId('close-handout').onclick=hideSample;
-  document.addEventListener('keydown',event=>{
-    if (event.key==='Escape' && !event.defaultPrevented && !document.querySelector('dialog[open]') &&
-      lastReport?.isSample && !results.hidden) hideSample();
-  });
-
   let shareUrl = '';
   let currentHandout;
 
@@ -1172,15 +1156,7 @@
     }
     renderMath(results);
     byId('result-title').focus({ preventScroll: true });
-    byId('close-sample').hidden=byId('close-handout').hidden=!payload.sample;
-    const align=()=>{
-      const cover=Math.max(0,...[siteHeader,document.querySelector('.diagnosis-return')].filter(el=>el && !el.hidden)
-        .map(el=>el.getBoundingClientRect().height));
-      results.style.scrollMarginTop=(cover+18)+'px';
-      results.scrollIntoView({block:'start',behavior:'instant'});
-    };
-    align();
-    requestAnimationFrame(align);
+    results.scrollIntoView({ block: 'start' });
     if (nextHandout && currentHandout === nextHandout) void preloadHandout(nextHandout);
   }
 
@@ -1317,8 +1293,6 @@
   const sampleStatus = byId('sample-status');
   async function loadSample(status, subjectKey) {
     if (busy || samplePending) return;
-    sampleOrigin={opener:status===sampleStatus?sampleAction:failureSample,offset:window.scrollY};
-    handoutDetails.open=true;
     samplePending = true;
     sampleAction.disabled = failureSample.disabled = true;
     updateUploadForm();

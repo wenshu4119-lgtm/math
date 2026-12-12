@@ -128,13 +128,9 @@ export async function readScoreDelivery(db,userId,rows,dayRows,tasks,today) {
   const activeRows = rows.filter(row => parsed(row.plan_json,{}).delivery);
   if (!activeRows.length) return new Map();
   const ids = JSON.stringify(activeRows.map(row => row.plan_id));
-  const { results } = await db.prepare(`SELECT l.*,r.start_minute,r.end_minute,r.version booking_version,a.teacher_name
-    FROM user_lesson_plans l LEFT JOIN lesson_reservations r ON r.lesson_id=l.lesson_id AND r.student_id=l.user_id
-      AND r.subject=l.subject AND r.lesson_date=l.lesson_date
-    LEFT JOIN lesson_active_assignments a ON a.teacher_id=r.teacher_id AND a.student_id=r.student_id AND a.subject=r.subject
-    WHERE l.user_id=? AND l.plan_id IN (SELECT value FROM json_each(?)) AND l.status<>'cancelled'
-    ORDER BY l.lesson_date,l.lesson_number,l.lesson_id`).bind(userId,ids).all();
-  const clock=n=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
+  const { results } = await db.prepare(`SELECT * FROM user_lesson_plans
+    WHERE user_id=? AND plan_id IN (SELECT value FROM json_each(?)) AND status<>'cancelled'
+    ORDER BY lesson_date,lesson_number,lesson_id`).bind(userId,ids).all();
   const loaded = new Map();
   const checks = new Map(tasks.flatMap(task => (task.completedActivityIds || []).map(id => [task.taskId+'\n'+id,true])));
   const workBindings = [];
@@ -144,9 +140,6 @@ export async function readScoreDelivery(db,userId,rows,dayRows,tasks,today) {
     const lessons = (results || []).filter(lesson => lesson.plan_id === row.plan_id).map(entry => ({
       ...parsed(entry.lesson_json,{}),lessonId:entry.lesson_id,lessonNumber:entry.lesson_number,date:entry.lesson_date,
       planId:entry.plan_id,groupId:entry.group_id,stage:entry.stage,subjectKey:entry.subject,
-      fulfilment:entry.status==='done'?'完成':entry.teacher_name?'已约':'待约',
-      ...(entry.teacher_name ? {teacherName:entry.teacher_name,bookingVersion:entry.booking_version,
-        startTime:clock(entry.start_minute),endTime:clock(entry.end_minute)}:{}),
       status:entry.status === 'done' ? 'done' : entry.lesson_date < today ? 'overdue' : 'pending',completedAt:entry.completed_at
     }));
     const practice = unique(days.flatMap(day => (day.practice || []).flatMap(item => item.questionIds || [])));

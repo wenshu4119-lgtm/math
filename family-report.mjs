@@ -1,4 +1,3 @@
-import {readEvidence} from './src/mastery-evidence.mjs';
 import { isNodeStrategicLockedGray, loadReportProgress } from './combat-upgrade-engine.mjs';
 import { DocxDocument, sanitizeDocxFileName } from './docx-builder.mjs';
 import { getDynamicStudyPlan } from './dynamic-plan-store.mjs';
@@ -180,10 +179,9 @@ async function signatureHistory(db, scope, parentAccountId) {
 export async function loadFamilyReport(db, scope, now = Date.now()) {
   const { userId, stage, allowedSubjects, sceneMode, studentAlias, categoryLabel, targetScoreTier } = scope;
   const week = weekFor(now);
-  const [lanes, lessons, evidence] = await Promise.all([
+  const [lanes, lessons] = await Promise.all([
     getDynamicStudyPlan(db, { userId, stage, allowedSubjects, reconcile: false, now }).then(result => result.plans),
-    lessonRows(db, scope),
-    scope.viewOnly ? null : readEvidence(db,userId,{stage,allowedSubjects})
+    lessonRows(db, scope)
   ]);
   const lights = await loadReportProgress(db, userId, stage, sceneMode, null, lanes.map(lane => lane.subject));
   const subjects = subjectsFor(stage, allowedSubjects, lanes)
@@ -201,7 +199,7 @@ export async function loadFamilyReport(db, scope, now = Date.now()) {
   const recordedProgress = scope.viewOnly
     ? lights.progress.some(row => availableSubjects.has(row.subjectKey))
     : lights.progress.length > 0;
-  const hasLearningData = Boolean(evidence?.events?.length || lanes.length || recordedProgress || lessons.some(lesson => lesson.status === 'done'));
+  const hasLearningData = Boolean(lanes.length || recordedProgress || lessons.some(lesson => lesson.status === 'done'));
   const skipped = new Set(lanes.flatMap(lane => lane.strategicSkipNodeIds || []));
   const inWeek = time => {
     const date = dateAt(time);
@@ -223,8 +221,6 @@ export async function loadFamilyReport(db, scope, now = Date.now()) {
   const targetProgress = lanes.filter(lane => lane.targetScore > 0 && Number.isFinite(lane.progress?.actual?.estimatedScore))
     .map(lane => ({ subjectKey: lane.subject, subject: labels.get(lane.subject) || lane.subject,
       currentScore: lane.progress.actual.estimatedScore, targetScore: lane.targetScore, startScore: lane.startScore }));
-  // The receipt contains only an evidence digest. Raw answers stay behind the child's role check.
-  if (evidence?.events?.length) overview.evidenceVersion=await digest(evidence.events);
   const snapshots = { weekly: { id: await digest(overview), value: overview } };
   if (adjustments.length) snapshots.replan = { id: await digest(adjustments), value: adjustments };
   const entries = Object.values(snapshots);
@@ -239,7 +235,7 @@ export async function loadFamilyReport(db, scope, now = Date.now()) {
   }
   const weeklyGains = scope.parentAccountId ? await buildParentWeeklyGains(db, { userId, stage, progress: lights.progress,
     subjects: overview.subjects, lanes, now, today: week.today }) : undefined;
-  return { ...overview, evidence, adjustments, pendingReplan, completedLessons, acknowledgement, recentConfirmations, parentSignatureHistory, hasLearningData,
+  return { ...overview, adjustments, pendingReplan, completedLessons, acknowledgement, recentConfirmations, parentSignatureHistory, hasLearningData,
     ...(weeklyGains ? { weeklyGains } : {}),
     weeklyClearedRedCount, targetProgress,
     tokens: { ...(hasLearningData ? { weekly: snapshots.weekly.id } : {}), ...(snapshots.replan ? { replan: snapshots.replan.id } : {}) },

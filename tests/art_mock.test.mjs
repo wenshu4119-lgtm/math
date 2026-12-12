@@ -139,17 +139,9 @@ test('whole paper attempt snapshots, deadline, partial choices, self-score and a
   assert.equal((await ask('studentA', submitted.paper.answerPages[0])).status, 200);
   assert.equal((await ask('studentA', path + '/save', { answers: { single: 'B' } })).status, 409);
   const grade = await ask('studentA', path + '/self-score', { scores: { subjective: 8 } });
-  assert.equal(grade.attempt.score,null);
-  assert.equal(grade.attempt.gradeSource,'学生自评');
-  assert.deepEqual(grade.attempt.nodes,[]);
+  assert.equal(grade.attempt.score, 19);
+  assert.deepEqual(grade.attempt.nodes.map(n => [n.accuracy,n.nextLight]), [[100,'green'],[60,'red'],[80,'yellow']]);
   await ask('studentA', path + '/self-score', { scores: { subjective: 8 } });
-  assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM art_node_light_table').get().n,0);
-  const {verifyMockAttempt}=await import('../src/art-mock.mjs');
-  const teacher={id:'verified-teacher',subject:'math'};
-  const scored=await verifyMockAttempt(db,'sa',teacher,grade.attempt.id,{subjective:8});
-  assert.equal(scored.score,19);
-  assert.equal(scored.gradeSource,'教师复核');
-  await assert.rejects(verifyMockAttempt(db,'sa',teacher,grade.attempt.id,{subjective:9}),/复核/);
   assert.deepEqual(sqlite.prepare('SELECT current_light FROM art_node_light_table ORDER BY node_id').all().map(r => r.current_light),
     ['green','red','yellow']);
   assert.deepEqual(sqlite.prepare('SELECT wrong_count,status FROM art_wrong_book ORDER BY status').all()

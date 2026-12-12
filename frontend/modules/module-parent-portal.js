@@ -141,7 +141,7 @@
       <dl class="parent-gain-metrics">
         <div><dt>近 7 天独立过关</dt><dd>${Number(gains.greenCount)} 个</dd></div>
         <div><dt>课堂已懂待练</dt><dd>${Number(gains.yellowCount)} 个</dd></div>
-        <div><dt>当前绿灯占比</dt><dd>${Number(gains.cumulativeGreenPercent)}%</dd></div>
+        <div><dt>累计绿灯占比</dt><dd>${Number(gains.cumulativeGreenPercent)}%</dd></div>
       </dl>
       <div class="parent-lesson-comment"><strong>老师最新课后学情简评</strong>
         <p>${esc(gains.latestComment?.text || '老师提交结课简评后会显示在这里。')}</p>
@@ -227,24 +227,6 @@
     }
   }
 
-  function evidenceMarkup(report) {
-    const events=report.evidence?.events || [];
-    if (!events.length) return '<section class="workbench-card"><h3>掌握依据</h3><p>完成独立练习或课堂验收后，这里会显示原答、核验方式和复测进度。</p></section>';
-    const grouped=new Map();
-    for (const event of events) {
-      if (!grouped.has(event.nodeId)) grouped.set(event.nodeId,[]);
-      grouped.get(event.nodeId).push(event);
-    }
-    return `<section class="workbench-card family-evidence" data-mastery-evidence><h3>隔日独立通过 ${report.evidence.stableCount} 个考点</h3>
-      <p>绿灯表示当次正确率达到 90%。稳定掌握还需要另一天独立完成至少两道陌生题，且没有标记不确定。</p>
-      ${Array.from(grouped.values()).map(history=>`<details><summary>${esc(history[0].title)} · ${esc(history[0].status)}</summary>
-        ${history.map(event=>`<article><strong>${esc(event.label)} · ${esc(event.source)}</strong>
-        <p>${esc(new Date(event.recordedAt).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false}))}　样本 ${Number(event.sampleSize)} 题 ·
-          ${event.denominator?String(event.numerator)+'/'+event.denominator:'尚未计分'} · 核验人 ${esc(event.verifiedBy)}</p>
-        <ol>${event.items.map(q=>`<li>${esc(q.prompt || q.id)}<p>${q.judgement?'课堂点灯 · '+lightNames[q.judgement]:q.score!==undefined?'得分 '+q.score+'/'+q.max:'原答　'+esc(q.given || '未作答')+' · '+(q.correct==null?'待核对':q.correct?'答对':'答错')}${q.unsure?' · 不确定':''}</p></li>`).join('')}</ol>
-        </article>`).join('')}</details>`).join('')}</section>`;
-  }
-
   function reportMarkup(ui) {
     const report = ui.report;
     if (!report) return ui.busy ? '<p role="status">正在读取学情…</p>' : '';
@@ -252,7 +234,7 @@
       <div class="workbench-grid workbench-grid-two" data-wyj-reveal>${scoreSummary(report)}${recentScores(report)}</div>
       ${confirmationsMarkup(ui, report)}
       <p class="family-lesson-banner">两小时面授课 <strong>已上 ${report.lessonsCompleted} / 已安排 ${report.lessonsScheduled} 次</strong></p>
-      ${family().reportBody(report)}${evidenceMarkup(report)}${gradesMarkup(ui, report)}${lessonsMarkup(report)}
+      ${family().reportBody(report)}${gradesMarkup(ui, report)}${lessonsMarkup(report)}
       <div class="scene-actions">
         <button type="button" class="v2-btn v2-btn-primary" data-parent-png${report.hasLearningData ? '' : ' disabled'}>查看和保存战报长图</button>
         <button type="button" class="v2-btn" data-parent-print>打印周报</button>

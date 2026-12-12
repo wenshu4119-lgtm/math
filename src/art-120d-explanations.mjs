@@ -1,4 +1,3 @@
-import { trainingDetail } from './reviewed-curriculum.mjs';
 import { createAiService } from '../ai-service.mjs';
 import { loadPublishedKnowledgeLessons } from '../knowledge-lesson-guides.mjs';
 import { art120dCorpusCandidates, selectArt120dLinks } from './art-120d-knowledge.mjs';
@@ -237,8 +236,6 @@ function storedLinks(row) {
 }
 
 function storedDetail(row, links = storedLinks(row)) {
-  const correction=trainingDetail(row?.question_id);
-  if (correction) return { ...correction,...links };
   if (!row?.detail_analysis_json) return null;
   const validated = validateArt120dDetail(row.detail_analysis_json);
   if (!validated.ok) return null;

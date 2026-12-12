@@ -51,7 +51,7 @@ test('独立排课只读核对主站正式预约、艺考改课和禁排，仅�
 test('主站提交前双向核对，远端冲突、故障、异常响应都保留原预约，删除无需远端在线', async t => {
   const {db,read,save} = fixture(t);
   const [original]=(await save()).reservations;
-  const change = {action:'save', ...original, ...adjacent,confirmed:true};
+  const change = {action:'save', ...original, ...adjacent};
   for (const role of ['teacher','student']) {
     await assert.rejects(writeLessonReservation(db,actor,change,{check: async slots=>{
       assert.deepEqual(slots,[{date,start:630,end:750,teacherId:'tA',studentId:'s1'}]);
@@ -141,13 +141,12 @@ test('并发预约同一教师只成功一笔，相邻时段可排，同学员�
   await assert.rejects(save(chinese),{code:'lesson_student_conflict'});
   await save({...other,...adjacent});
   const old=(await read()).reservations[0];
-  await assert.rejects(save({...old,...adjacent}),{code:'lesson_confirmation_required'});
-  await assert.rejects(save({...old,...adjacent,confirmed:true}),{code:'lesson_teacher_conflict'});
+  await assert.rejects(save({...old,...adjacent}),{code:'lesson_teacher_conflict'});
   assert.deepEqual((await read()).reservations,[old]);
-  const row=(await save({...old,confirmed:true,startTime:'13:30',endTime:'15:30'})).reservations[0];
+  const row=(await save({...old,startTime:'13:30',endTime:'15:30'})).reservations[0];
   assert.equal(row.id,old.id);
   assert.notEqual(row.version,old.version);
-  await assert.rejects(save({...old,confirmed:true}),{code:'lesson_version_required'});
+  await assert.rejects(save(old),{code:'lesson_version_required'});
   await assert.rejects(save({...row,action:'remove'}),{code:'lesson_confirmation_required'});
   await assert.rejects(save({...old,action:'remove',confirmed:true}),{code:'lesson_version_required'});
   assert.equal((await save({...row,action:'remove',confirmed:true})).reservations.length,0);
@@ -259,10 +258,10 @@ test('已预约课次只给该教师，教务同步姓名，课表、通知和�
   assert.equal(Buffer.from(doc.bytes).subarray(0,2).toString(),'PK');
   await markTeacherLessonViewed(db,one,preview.row);
   assert.equal((await listUnviewedTeacherLessons(db,one)).some(byId),false);
-  const revised=(await save({...initial,...adjacent,confirmed:true})).reservations[0];
+  const revised=(await save({...initial,...adjacent})).reservations[0];
   await markTeacherLessonViewed(db,one,preview.row);
   assert.equal((await listUnviewedTeacherLessons(db,one)).some(byId),true);
-  await save({...revised,confirmed:true,teacherId:two.accountId,signature:''});
+  await save({...revised,teacherId:two.accountId,signature:''});
   await assert.rejects(teacherLessonWord(db,one,'s1','L1'),{status:403});
   assert.equal((await buildTeacherLesson(db,two,'s1','L1')).handout.teacherName,'任课1');
 });
@@ -275,7 +274,7 @@ test('禁排与停用在同一数据库判定，停用后释放本人占用，�
   sql.exec("UPDATE users SET status='disabled' WHERE id='tA'");
   assert.equal((await read()).assignments.some(row=>row.teacherId==='tA'),false);
   assert.equal((await read()).reservations.length,0);
-  await assert.rejects(save({...previous,confirmed:true,signature:'已失效'}),{code:'lesson_version_required'});
+  await assert.rejects(save({...previous,signature:'已失效'}),{code:'lesson_version_required'});
   await assert.rejects(save(adjacent),{code:'lesson_assignment_missing'});
   sql.exec("UPDATE users SET status='active' WHERE id='tA'");
   assert.equal((await read()).reservations.length,0);
@@ -338,52 +337,4 @@ test('正式管理员通过主 Worker 保存与删除时段，跨源和停用会
   assert.ok([401,403].includes((await status()).status));
   assert.ok([401,403].includes((await occupancy()).status));
   assert.equal((await read()).reservations.length,0);
-});
-
-test('主站候选与落库执行同一可用窗、单日例外和特批条件，特批保留操作人',async t=>{
-  const {save,read,db}=fixture(t);
-  const windows={'5':[{start:'20:30',end:'22:30'}]};
-  const result=await save({action:'availability',role:'student',windows});
-  const preview=await save({action:'preview',ranges:[{startTime:'08:30',endTime:'10:30'}]});
-  assert.equal(preview.conflicts[0].code,'student_outside_window');
-  await assert.rejects(save(),{code:'lesson_student_outside_window'});
-  await assert.rejects(save({override:true,confirmed:true,reason:' '}),{code:'lesson_student_outside_window'});
-  const exception=(await save({override:true,confirmed:true,reason:'家长与老师均确认补课'})).reservations[0];
-  assert.equal(exception.risk,true);
-  assert.equal(exception.approval.approvedBy,'admin');
-  assert.ok((await read()).reservations[0].risk);
-  await save({...exception,action:'remove',confirmed:true});
-  const ready=await save({action:'availability',role:'student',version:result.windows[0].version,confirmed:true,
-    windows:{...windows,[date]:[{start:'08:30',end:'10:30'}]}});
-  assert.equal(ready.windows.length,1);
-  assert.equal((await save()).reservations.length,1);
-  assert.equal((await readSchoolBusy(db,actor,{slots:[{studentId:'s1',date,start:810,end:930}]})).conflict.code,'student_outside_window');
-});
-
-test('正式课次计划 2 待约 1 已约 1 完成 0，未来与冲突拦截，消课幂等并可授权冲正',async t=>{
-  const {sql,db,save}=fixture(t);
-  const {lessonRegister,completionCheck,requireCompletion,reverseCompletion,usageStatement}=await import('../src/lesson-fulfilment.mjs');
-  sql.exec("UPDATE user_lesson_plans SET status='cancelled' WHERE lesson_id IN ('L3','L4')");
-  const read=()=>sql.prepare("SELECT * FROM user_lesson_plans WHERE lesson_id='L1'").get();
-  assert.equal((await completionCheck(db,read())).eligible,false);
-  const booking=(await save()).reservations[0];
-  assert.deepEqual((await lessonRegister(db,'s1')).summary,{planned:2,awaiting:1,reserved:1,completed:0});
-  const stamp=date+'T03:00:00.000Z';
-  const args={now:stamp,confirmed:true,expectedVersion:booking.version};
-  await assert.rejects(requireCompletion(db,read(),{...args,now:date+'T02:29:59.999Z'}),{code:'lesson_completion_blocked'});
-  await assert.rejects(requireCompletion(db,read(),{...args,reader:{check:async()=>({ok:true,conflict:{role:'student',index:0}})}}),{code:'lesson_completion_blocked'});
-  const info=await requireCompletion(db,read(),args);
-  assert.equal(info.after,1);
-  const {confirmTeacherLesson}=await import('../teacher-portal.mjs');
-  await assert.rejects(confirmTeacherLesson(db,{role:'student'},'s1','L1'),{status:403});
-  sql.prepare("UPDATE user_lesson_plans SET status='done',completed_at=? WHERE lesson_id='L1'").run(stamp);
-  await usageStatement(db,info,actor.accountId,stamp).run();
-  await usageStatement(db,info,actor.accountId,stamp).run();
-  assert.equal(sql.prepare("SELECT sum(delta_minutes) n FROM lesson_usage_events").get().n,120);
-  const input={studentId:'s1',lessonId:'L1',confirmed:true,completedAt:stamp,reason:'核对签到单后撤回误记'};
-  await assert.rejects(reverseCompletion(db,{...actor,role:'teacher'},input),{status:403});
-  assert.equal((await reverseCompletion(db,actor,input)).deltaMinutes,-120);
-  await assert.rejects(reverseCompletion(db,actor,input),{status:409});
-  assert.equal(read().status,'pending');
-  assert.equal(sql.prepare("SELECT sum(delta_minutes) n FROM lesson_usage_events").get().n,0);
 });

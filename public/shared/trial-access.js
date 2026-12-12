@@ -13,7 +13,7 @@
   }
 
   const moduleNames = Object.freeze({
-    question_analysis: '题目解析', knowledge_card: '知识卡', study_guide: '学习讲义', exam_diagnose: '试卷诊断', quick_assessment: '五题摸底'
+    question_analysis: '题目解析', knowledge_card: '知识卡', study_guide: '学习讲义', exam_diagnose: '试卷诊断'
   });
   function notice(subject, module) {
     const name = Object.hasOwn(moduleNames, module) ? '「' + moduleNames[module] + '」' : '本模块';

@@ -1,6 +1,5 @@
 const SITE = 'mrxu.uk';
-const ART_ASSETS = new Set(['/public/shared/figure-reader.js','/public/shared/art-workload.js','/frontend/styles/figure-reader.css',
-  '/public/shared/assets/wechat-contact-qr.png', '/favicon.svg',
+const ART_ASSETS = new Set(['/public/shared/assets/wechat-contact-qr.png', '/favicon.svg',
   '/public/styles/art-referral.css', '/public/js/art-referral.js', '/frontend/components/site-icons.js',
   '/public/shared/compact-header.js', '/public/shared/request-deadline.js', '/public/shared/password-policy.mjs',
   '/public/styles/site-contact.css', '/public/js/site-contact.js', '/public/shared/trial-access.js',

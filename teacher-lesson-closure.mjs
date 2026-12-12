@@ -1,5 +1,3 @@
-import {usageStatement,validBookingSql} from './src/lesson-fulfilment.mjs';
-import {ensureEvidence,evidenceWrite,classroomEvents} from './src/mastery-evidence.mjs';
 import { findManualNodeById } from './manual-catalog.mjs';
 
 const lights = new Set(['red', 'yellow', 'green']);
@@ -11,7 +9,7 @@ function fail(status, code, message) {
   throw Object.assign(new Error(message), { status, code });
 }
 
-export async function getSavedClosure(db, studentId, lessonId) {
+async function getSavedClosure(db, studentId, lessonId) {
   return db.prepare('SELECT * FROM teacher_lesson_closures WHERE student_id=? AND lesson_id=?')
     .bind(studentId, lessonId).first().catch(error => {
       if (missingClosures(error)) return null;
@@ -59,10 +57,10 @@ function lessonTargets(row, lesson, progress, strategicSkips) {
     const node = findManualNodeById(nodeId);
     const light = observed.get(nodeId);
     if (!node || node.nodeId !== nodeId || node.stage !== row.stage || node.subjectKey !== row.subject
-      || light?.strategicLocked || strategicSkips.has(nodeId)) return [];
-    return [{ nodeId, nodeTitle: node.title, chapterTitle: node.chapterTitle, beforeLight: light?.after || 'gray', nextLight: lights.has(light?.after) ? light.after : 'red',
+      || light?.after !== 'red' || light.strategicLocked || strategicSkips.has(nodeId)) return [];
+    return [{ nodeId, nodeTitle: node.title, chapterTitle: node.chapterTitle, beforeLight: 'red', nextLight: 'red',
       scoreGain: weights.get(nodeId) || 0 }];
-  }).sort((a, b) => b.scoreGain - a.scoreGain).slice(0, 60);
+  }).sort((a, b) => b.scoreGain - a.scoreGain).slice(0, 5);
 }
 
 export async function loadLessonClosure(db, studentId, row, lesson, progress, strategicSkips, versions, revision) {
@@ -77,36 +75,14 @@ export async function loadLessonClosure(db, studentId, row, lesson, progress, st
 const matchesSaved = (saved, comment, requested) => saved.comment === comment && saved.nodes.length === requested.size
   && saved.nodes.every(node => requested.get(node.nodeId) === node.nextLight);
 
-export const correctionSchema=`CREATE TABLE IF NOT EXISTS lesson_grade_corrections(
-  id TEXT PRIMARY KEY,student_id TEXT NOT NULL,teacher_id TEXT NOT NULL,lesson_id TEXT NOT NULL,reason TEXT NOT NULL,
-  before_json TEXT NOT NULL CHECK(json_valid(before_json)),after_json TEXT NOT NULL CHECK(json_valid(after_json)),recorded_at TEXT NOT NULL
-)`;
-
-// Only the statement that recorded the new assessment/closure may enqueue it.
-// A re-grade replaces that node's open work, including when the light is no longer yellow.
-export function syncPractice(db,source,sourceId,now) {
-  const nodes=`SELECT c.student_id,c.recorded_at,c.subject_key,c.stage,c.closure_id,j.value AS node
-    FROM (${source}) c,json_each(c.outcomes_json) j`;
-  return [
-    db.prepare(`WITH nodes AS (${nodes})
-      UPDATE teacher_lesson_practice_queue AS q SET completed_at=nodes.recorded_at FROM nodes
-      WHERE q.student_id=nodes.student_id AND q.node_id=nodes.node->>'$.nodeId' AND q.completed_at IS NULL`).bind(sourceId),
-    db.prepare(`WITH nodes AS (${nodes})
-      INSERT INTO teacher_lesson_practice_queue(student_id,node_id,subject_key,stage,due_date,closure_id)
-      SELECT student_id,node->>'$.nodeId',subject_key,stage,?,closure_id FROM nodes WHERE node->>'$.nextLight'='yellow'
-      ON CONFLICT(student_id,node_id,due_date) DO UPDATE SET closure_id=excluded.closure_id,completed_at=NULL`)
-      .bind(sourceId,tomorrow(new Date(now)))
-  ];
-}
-
-export async function writeLessonClosure(db, { row, actor, guard, panel, input, usage }) {
+export async function writeLessonClosure(db, { row, actor, guard, panel, input }) {
   const comment = typeof input.comment === 'string' ? input.comment.trim() : '';
   if (!comment || [...comment].length > 240 || comment.includes('\u517c\u804c')) {
     fail(422, 'lesson_closure_comment_invalid', '请输入 1 至 240 字的课后简评，并使用平台规范称呼。');
   }
   const rows = input.outcomes;
-  if (!Array.isArray(rows) || rows.length > 60 || rows.some(item => typeof item?.nodeId !== 'string' || !lights.has(item.nextLight))) {
-    fail(422, 'lesson_closure_outcomes_invalid', '请逐项核对本节课考点的状态。');
+  if (!Array.isArray(rows) || !rows.length || rows.length > 5 || rows.some(item => typeof item?.nodeId !== 'string' || !lights.has(item.nextLight))) {
+    fail(422, 'lesson_closure_outcomes_invalid', '请为本节课的红灯考点选择状态。');
   }
   const requested = new Map(rows.map(item => [item.nodeId, item.nextLight]));
   if (panel?.saved && matchesSaved(panel, comment, requested)) return panel;
@@ -119,18 +95,18 @@ export async function writeLessonClosure(db, { row, actor, guard, panel, input, 
   const closureId = 'closure_' + crypto.randomUUID().replaceAll('-', '');
   const now = new Date();
   const recordedAt = now.toISOString();
-  await ensureEvidence(db);
+  const dueDate = tomorrow(now);
   const source = 'SELECT * FROM teacher_lesson_closures WHERE closure_id=?';
   const nodesSql = "SELECT c.student_id,c.recorded_at,c.subject_key,c.stage,c.closure_id,j.value AS node FROM closure c,json_each(c.outcomes_json) j";
   const progress = await db.batch([
     db.prepare("INSERT INTO teacher_lesson_closures(closure_id,student_id,lesson_id,teacher_account_id,stage,subject_key,comment,outcomes_json,recorded_at) "
       + "SELECT ?,l.user_id,l.lesson_id,?,l.stage,l.subject,?,?,? FROM user_lesson_plans l JOIN user_subject_plans p "
       + "ON p.plan_id=l.plan_id AND p.user_id=l.user_id AND p.subject=l.subject "
-      + "WHERE l.user_id=? AND l.lesson_id=? AND l.minutes=120 AND l.status=? AND l.lesson_json=? AND (? IS NULL OR "+validBookingSql+") AND " + guard
+      + "WHERE l.user_id=? AND l.lesson_id=? AND l.minutes=120 AND l.status<>'cancelled' AND l.lesson_json=? AND " + guard
       + ` AND p.revision=? AND NOT EXISTS (
         SELECT 1 FROM json_each(?) j WHERE ${versionFor('l.user_id',"(j.value->>'$[0]')")} IS NOT (j.value->>'$[1]')
       ) ON CONFLICT(lesson_id) DO NOTHING`)
-      .bind(closureId, actor.accountId, comment, JSON.stringify(nodes), recordedAt, row.user_id, row.lesson_id,row.status, row.lesson_json,usage?.version||null,usage?.version||null,
+      .bind(closureId, actor.accountId, comment, JSON.stringify(nodes), recordedAt, row.user_id, row.lesson_id, row.lesson_json,
         actor.accountId, sourceVersion.revision, JSON.stringify(sourceVersion.nodes)),
     db.prepare(`WITH closure AS (${source})
       UPDATE user_lesson_plans AS l SET status='done',completed_at=COALESCE(l.completed_at,c.recorded_at),
@@ -156,11 +132,13 @@ export async function writeLessonClosure(db, { row, actor, guard, panel, input, 
         status=CASE WHEN (nodes.node->>'$.nextLight')='red' THEN 'second_review' ELSE 'passed' END,
         updated_at=datetime(nodes.recorded_at)
       FROM nodes WHERE h.student_id=nodes.student_id AND h.node_id=nodes.node->>'$.nodeId'`).bind(closureId),
-    ...(usage?[usageStatement(db,usage,actor.accountId,recordedAt)]:[]),
-    ...syncPractice(db,source,closureId,recordedAt),
-    evidenceWrite(db,row.user_id,classroomEvents(actor.accountId,closureId,row,nodes,recordedAt).map((event,i)=>({
-      ...event,items:[{id:row.lesson_id,judgement:nodes[i].nextLight}],source:'教师课堂点灯'
-    })),{sql:`EXISTS(${source})`,args:[closureId]})
+    db.prepare(`WITH closure AS (${source}), nodes AS (${nodesSql})
+      UPDATE teacher_lesson_practice_queue AS q SET completed_at=nodes.recorded_at FROM nodes
+      WHERE q.student_id=nodes.student_id AND q.node_id=nodes.node->>'$.nodeId' AND q.completed_at IS NULL`).bind(closureId),
+    db.prepare(`WITH closure AS (${source}), nodes AS (${nodesSql})
+      INSERT INTO teacher_lesson_practice_queue(student_id,node_id,subject_key,stage,due_date,closure_id)
+      SELECT student_id,node->>'$.nodeId',subject_key,stage,?,closure_id FROM nodes WHERE node->>'$.nextLight'='yellow'
+      ON CONFLICT(student_id,node_id,due_date) DO UPDATE SET closure_id=excluded.closure_id,completed_at=NULL`).bind(closureId, dueDate)
   ]);
   if (Number(progress[0]?.meta?.changes) > 0) return { ...panel, closureId, comment, nodes, recordedAt, saved: true };
   const saved = await getSavedClosure(db, row.user_id, row.lesson_id);

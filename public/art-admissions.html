@@ -108,9 +108,8 @@ a:active { scale:.98; }
   <link rel="stylesheet" href="/public/styles/art-referral.css?v=sha256-5ef3c95cbefabc36319c">
   <link rel="stylesheet" href="/public/styles/site-contact.css?v=sha256-4c88e36c2e4a2d236da3">
   <link rel="stylesheet" href="/public/shared/trial-access.css?v=sha256-68c55b4c4c3fe66cf119">
-  <script src="/public/shared/art-workload.js?v=sha256-0b69db016583f3be6ba2" defer></script>
-  <script src="/frontend/components/site-icons.js?v=sha256-9ca0d847135d964c88d4" defer></script>
-  <script src="/public/shared/trial-access.js?v=sha256-12d3c905a885b0d70ca5" defer></script>
+  <script src="/frontend/components/site-icons.js?v=sha256-fe8161cddb9ff5145b20" defer></script>
+  <script src="/public/shared/trial-access.js?v=sha256-c387b910aa38197a82d6" defer></script>
   <script src="/public/js/art-referral.js?v=sha256-e39c039523035aa84389" defer></script>
   <script src="/public/js/site-contact.js?v=sha256-cca3289d1ce1c17d847b" defer></script>
   <script src="/public/js/art-trial-library.js?v=sha256-c439f2de94d1dd6242bf" defer></script>
@@ -169,23 +168,9 @@ a:active { scale:.98; }
           </div>
           <p class="funnel-help">语数英各 150 分，其余三科各 100 分，总分 750 分。</p>
         </fieldset>
-        <details open class="funnel-help"><summary>按选科核对背诵量与时长</summary>
-          <p data-admission-load aria-live="polite"></p><p>先练核心必背，再选理解巩固和拓展拔高。每个小段最多 8 空，短练最多 3 段。</p>
-        </details>
         <div class="funnel-form-grid funnel-score-fields">
           <label>当前总分<input type="number" inputmode="numeric" min="0" max="750" step="1" name="currentScore" placeholder="如 350" required></label>
           <label>目标总分<input type="number" inputmode="numeric" min="0" max="750" step="1" name="targetScore" placeholder="如 520" required></label>
-          <label>还剩多少自然日<input type="number" name="remainingDays" min="60" max="150" value="120" required inputmode="numeric" aria-describedby="calendar-tip"></label>
-          <label>每天可用分钟<input type="number" name="dailyMinutes" min="30" max="300" value="90" required inputmode="numeric"></label>
-          <label>最想补的科目<select name="lossSubject"><option value="math">数学</option></select></label>
-          <label>主要失分原因<select name="lossType"><option value="foundation">基础不牢</option><option value="methods">方法不熟</option><option value="time">时间不够</option></select></label>
-        </div>
-        <p class="funnel-help" id="calendar-tip">适用于还剩 60 至 150 个自然日的考生。每周留 1 天休整，第 14 天用新题复评。</p>
-        <details class="funnel-fields"><summary>按最近一次试卷补充各科失分（选填）</summary>
-          <p class="funnel-help">填写各科满分减去该科实得分，未知项留空。排课先比较各科失分比例。</p>
-          <div class="funnel-form-grid" data-loss-fields></div>
-        </details>
-        <div class="funnel-help" data-plan-notice>先看建议课表，再决定是否调整训练强度。
         </div>
         <button class="button primary" type="submit"><svg class="funnel-icon" aria-hidden="true"><use href="#art-target"/></svg>生成专属消灯提分方案</button>
         <p class="funnel-status" role="status" data-diagnose-status></p>
@@ -235,7 +220,7 @@ a:active { scale:.98; }
     <section class="section" id="path" aria-labelledby="path-title">
       <h2 id="path-title">训练路径</h2>
       <ol class="funnel-phases" aria-label="180 天冲刺安排">
-        <li class="surface"><span>第 1–120 天</span><h3>基础过关</h3><p>先做 3 卡短练，再按选科分段巩固基础题</p></li>
+        <li class="surface"><span>第 1–120 天</span><h3>基础过关</h3><p>每日 6 张背诵卡 + 9 道基础母题</p></li>
         <li class="surface"><span>第 121–180 天</span><h3>真题冲刺</h3><p>限时套卷、错题重测与阶段模考</p></li>
       </ol>
       <ol class="cards">

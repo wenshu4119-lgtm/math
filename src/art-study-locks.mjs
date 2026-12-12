@@ -19,11 +19,6 @@ export async function rejectOtherArtQuiz(db, studentId, course = '', today = def
     JOIN guest_trial_sessions s ON s.account_id=u.id
     JOIN guest_trial_attempts a ON a.trial_id=s.trial_id AND a.status='open'
     WHERE u.student_id=? LIMIT 1`).bind(studentId).first());
-  if (course!=='guest' && !String(studentId).startsWith('guest_course_') && await compatible(db.prepare(`SELECT 1
-    FROM guest_trial_claims c JOIN users u ON u.id=c.account_id JOIN guest_trial_attempts a ON a.trial_id=c.trial_id
-    WHERE u.student_id=? AND a.status='open' LIMIT 1`).bind(studentId).first())) {
-    throw Object.assign(new Error('请先返回体验页完成已开始的闭卷。'),{status:409,code:'quiz_in_progress'});
-  }
   const [guestQuiz, weekly, gaokao, mock, ...attempts] = await Promise.all([
     guest,
     course === 'weekly' ? null : compatible(db.prepare("SELECT 1 FROM art_weekly_exams WHERE student_id=? AND status='active' LIMIT 1").bind(studentId).first()),

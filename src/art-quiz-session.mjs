@@ -77,7 +77,7 @@ export async function getSubmittedQuiz(db, course, studentId, { dayIndex, subjec
   const sql = `SELECT * FROM ${courseTables(course).attempts} WHERE course = ? AND student_id = ? AND day_index = ? AND subject_key = ? AND state = 'submitted'`;
   const query = attemptId
     ? db.prepare(sql + ' AND attempt_id = ?').bind(course, studentId, dayIndex, subjectKey, attemptId)
-    : db.prepare(sql + ` AND json_extract(result_json,'$.short') IS NOT 1 ORDER BY submitted_at DESC, progress_version DESC LIMIT 1`).bind(course, studentId, dayIndex, subjectKey);
+    : db.prepare(sql + ' ORDER BY submitted_at DESC, progress_version DESC LIMIT 1').bind(course, studentId, dayIndex, subjectKey);
   return rowToAttempt(await query.first());
 }
 
@@ -129,12 +129,10 @@ async function digest(value) {
   return Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
-export async function commitQuiz(db, { attempt, allItemIds, day, reviewOpenOn, items, answerDigest, revision, teacherReview }) {
+export async function commitQuiz(db, { attempt, allItemIds, day, reviewOpenOn, items, answerDigest, revision }) {
   const { attemptId, course, studentId, dayIndex, subjectKey, mode, progressVersion } = attempt;
-  const recheck = teacherReview && course === '120d' && attempt.state === 'submitted' && attempt.result?.awaitingTeacher;
-  if (attempt.state === 'submitted' && !recheck) return attempt.result;
-  const stateGuard = recheck ? "state='submitted' AND json_extract(result_json,'$.awaitingTeacher')=1" : "state='active'";
-  if (!recheck && attempt.state !== 'active') throw failure('quiz_closed', '这份答卷已经退出，请重新开始。');
+  if (attempt.state === 'submitted') return attempt.result;
+  if (attempt.state !== 'active') throw failure('quiz_closed', '这份答卷已经退出，请重新开始。');
   if (!allItemIds.length || items.length !== allItemIds.length || items.some((item, index) =>
     item.id !== allItemIds[index] || typeof item.correct !== 'boolean')) {
     throw failure('quiz_changed', '题目已更新，请退出并重新打开过关。');
@@ -148,7 +146,6 @@ export async function commitQuiz(db, { attempt, allItemIds, day, reviewOpenOn, i
   const light = accuracyLight(correct, total);
   const snapshot = {
     ...(answerDigest ? { answerDigest } : {}),
-    ...(recheck ? { reviewSource:'teacher', reviewedAt:new Date().toISOString(), reviewedBy:teacherReview } : {}),
     attemptId, dayIndex, subjectKey, mode, attemptCount, correct, wrong: wrongIds.length, total, light, wrongIds, items
   };
   const resultJson = JSON.stringify(snapshot);
@@ -170,7 +167,7 @@ export async function commitQuiz(db, { attempt, allItemIds, day, reviewOpenOn, i
     (student_id, day_index, subject_key, total, wrong_ids, light, version, graded_on, last_attempt_on,
      attempt_count, last_submission_json, wrong_item_ids_json${optionalColumns})
     SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?${optionalValues.map(() => ', ?').join('')}
-    WHERE EXISTS (SELECT 1 FROM ${tables.attempts} WHERE attempt_id = ? AND course = ? AND student_id = ? AND ${stateGuard})
+    WHERE EXISTS (SELECT 1 FROM ${tables.attempts} WHERE attempt_id = ? AND course = ? AND student_id = ? AND state = 'active')
       AND COALESCE((SELECT version FROM ${tables.progress} WHERE student_id = ? AND day_index = ? AND subject_key = ?), 0) = ?
       AND (SELECT json_group_array(card_id) FROM (
         SELECT ${tables.itemId} AS card_id FROM ${tables.catalog}
@@ -184,7 +181,7 @@ export async function commitQuiz(db, { attempt, allItemIds, day, reviewOpenOn, i
       lastSubmission, wrongJson, ...optionalValues, attemptId, course, studentId, studentId, dayIndex, subjectKey,
       progressVersion, dayIndex, subjectKey, ...catalogParams, JSON.stringify(allItemIds), ...guard.params);
   const finish = db.prepare(`UPDATE ${tables.attempts} SET state = 'submitted', result_json = ?, submitted_at = datetime('now')
-    WHERE attempt_id = ? AND ${stateGuard}
+    WHERE attempt_id = ? AND state = 'active'
       AND EXISTS (SELECT 1 FROM ${tables.progress} WHERE student_id = ? AND day_index = ? AND subject_key = ?
         AND version = ? AND json_extract(last_submission_json, '$.attemptId') = ?)`)
     .bind(resultJson, attemptId, studentId, dayIndex, subjectKey, attemptCount, attemptId);
@@ -192,7 +189,6 @@ export async function commitQuiz(db, { attempt, allItemIds, day, reviewOpenOn, i
   const [, saved] = await db.batch([writeProgress, finish]);
   if (saved.meta.changes) return snapshot;
   const latest = await getQuizAttempt(db, course, studentId, attemptId);
-  if (recheck) throw failure('quiz_changed','已有新成绩，不能覆盖，请刷新后查看。');
   if (latest?.state === 'submitted') return checkReplay(latest.result, answerDigest);
   if (latest?.state === 'abandoned') throw failure('quiz_closed', '这份答卷已经退出，请重新开始。');
   if (revision !== undefined) staleDraft();

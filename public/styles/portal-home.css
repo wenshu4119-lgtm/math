@@ -407,18 +407,3 @@ body:has(#plot-reader[open]) { overflow: hidden; }
   #plot-reader .formula span { display: block; }
   .plot-values { grid-template-columns: .9fr 1fr 1.65fr; }
 }
-#enrollment .actions {display:flex;align-items:center;flex-wrap:wrap;gap:8px 18px}
-#enrollment .actions [data-home-start] {min-height:50px;font-size:1.03rem;letter-spacing:.01em}
-#enrollment .actions [data-home-trial] {border:0;background:transparent;color:var(--site-accent);padding-inline:4px;text-decoration:underline;text-underline-offset:4px}
-.stage-guides {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:start;gap:16px;margin-top:16px;}
-.stage-guides details {background:var(--site-surface);border-top:2px solid var(--site-accent);padding:0 16px;}
-.stage-guides summary {min-height:52px;padding:14px 0;font-weight:650;cursor:pointer}
-.stage-guides details[open] {padding-bottom:16px}
-.stage-guides p {font-size:.95rem;margin:0 0 12px;line-height:1.75}
-.stage-guides a {color:var(--site-accent);text-decoration:underline;text-underline-offset:4px}
-#stage-guides {scroll-margin-top:72px}
-@media(max-width:700px) {
-  .stage-guides {grid-template-columns:1fr;gap:10px}
-  #enrollment .actions {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px}
-  #enrollment .actions [data-home-start] {padding-inline:8px;font-size:clamp(.9rem,3.9vw,1.04rem)}
-}

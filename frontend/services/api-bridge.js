@@ -173,10 +173,6 @@
         return {};
       });
       if (!res.ok) {
-        if (/^\/api\/(?:v1\/knowledge|qbank|v1\/questions)(?:\/|\?|$)/.test(url) &&
-            (res.status>=500 || /D1_ERROR|SQLITE_|no such table|database is locked|constraint failed|SELECT .+ FROM/i.test([data.message,data.error].join(' ')))) {
-          throw Object.assign(new Error('学习资料暂时无法读取，筛选条件已保留。请重试。'),{status:res.status,code:'library_unavailable'});
-        }
         const err = new Error(data.message || (data.code === 'TRIAL_EXHAUSTED'
           ? window.MrxuTrialAccess?.notice(data.subject, data.module) : data.error) || `请求失败 (${res.status})`);
         err.status = res.status;

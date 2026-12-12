@@ -167,7 +167,7 @@ test('guest course reuses enrollment, calendar, grading and weekly handlers acro
   sqlite.exec("INSERT INTO art_120d_release(id,question_count,subject_day_count) VALUES (1,120,120)");
   now(Date.parse('2026-12-08T09:00:00+08:00'));
   assert.equal((await course('100d/calendar')).status, 401);
-  const session = await request('begin');
+  const session = await request('session');
   const { cookie } = session;
   const call = async (action, options = {}) => {
     const response = await course(action, { cookie, ...options });
@@ -225,7 +225,7 @@ test('guest course reuses enrollment, calendar, grading and weekly handlers acro
   assert.equal((await call('120d/submit', { body: { attemptId: training.attemptId, answers: { local_figure_choice: 'B' } } })).light, 'green');
   assert.equal((await call('120d/calendar')).lights.green, 1);
 
-  const other = await request('begin');
+  const other = await request('session');
   assert.equal((await course('100d/result?' + subject + '&attemptId=' + retry.attemptId, { cookie: other.cookie })).status, 404);
   assert.equal((await course('100d/calendar', { cookie, origin: 'https://outside.test' })).status, 403);
   now(Date.parse('2026-12-11T09:00:00.000+08:00'));
@@ -264,7 +264,7 @@ test('passes the same recitation with or without punctuation on either host', as
   const expected = '交代背景，说明变化';
   sqlite.prepare('UPDATE art_100d_items SET answers=?, teacher_recite_content=? WHERE item_id=?')
     .run(JSON.stringify([expected]), expected, id);
-  const guest = await request('begin');
+  const guest = await request('session');
   const call = callWith(request, guest.cookie);
   assertState(await call('learned', { kind: 'recitation' }), 'active');
   for (const [text, host] of [[expected, art], ['交代背景说明变化', main], ['交代背景\n说明变化', art]]) {
@@ -286,7 +286,7 @@ test('passes the same recitation with or without punctuation on either host', as
 test('auto-starts exactly 72 hours and shares the first-touch teacher and via across hosts', async t => {
   const { request, sqlite, referralStats } = fixture(t);
   const recovery = 'c'.repeat(64);
-  const first = await request('begin', { ref: 'T_FIRST', recovery });
+  const first = await request('session', { ref: 'T_FIRST', recovery });
   const start = assertState(first, 'active');
   assert.equal(start.expiresAt - start.startedAt, life);
   assert.equal(start.channelCode, 'T_FIRST');
@@ -302,14 +302,14 @@ test('auto-starts exactly 72 hours and shares the first-touch teacher and via ac
   assert.equal(row.locked_until - start.startedAt, referralLife);
   assert.notEqual(row.recovery_hash, recovery);
 
-  const alternate = await request('begin', { ref: 'T_NEXT' }, { cookie: first.cookie, host: main });
+  const alternate = await request('session', { ref: 'T_NEXT' }, { cookie: first.cookie, host: main });
   assert.equal(assertState(alternate, 'active').trialId, start.trialId);
   assert.equal(alternate.data.state.channelCode, 'T_FIRST');
-  const recovered = await request('begin', { ref: 'T_NEXT', recovery });
+  const recovered = await request('session', { ref: 'T_NEXT', recovery });
   assert.equal(assertState(recovered, 'active').trialId, start.trialId);
   assert.equal(recovered.data.state.expiresAt, start.expiresAt);
   const [child, mismatched] = await Promise.all([
-    request('begin', { ref: 'T_FIRST', via: start.visitorId }), request('begin', { ref: 'T_NEXT', via: start.visitorId })
+    request('session', { ref: 'T_FIRST', via: start.visitorId }), request('session', { ref: 'T_NEXT', via: start.visitorId })
   ]);
   const visitor = sqlite.prepare('SELECT via_visitor_id, channel_code FROM guest_trial_sessions WHERE trial_id=?');
   assert.deepEqual({ ...visitor.get(assertState(child, 'active').trialId) }, { via_visitor_id: start.visitorId, channel_code: 'T_FIRST' });
@@ -325,7 +325,7 @@ test('auto-starts exactly 72 hours and shares the first-touch teacher and via ac
 
 test('keeps each of the three card assessments closed, grades server-side, and queues incorrect work', async t => {
   const { request, get } = fixture(t);
-  const anonymous = await request('begin');
+  const anonymous = await request('session');
   const call = callWith(request, anonymous.cookie);
   const beforeLearning = await call('start', { kind: 'recitation' });
   assert.ok(beforeLearning.status >= 400 && beforeLearning.status < 500);
@@ -348,7 +348,7 @@ test('keeps each of the three card assessments closed, grades server-side, and q
   assert.deepEqual(assertState(await call('learned', { kind: 'recitation' }), 'active').lights,
     { green: 0, yellow: 0, red: 0, gray: 1861 });
   assertState(await call('learned', { kind: 'foundation' }), 'active');
-  const sibling = await request('begin');
+  const sibling = await request('session');
 
   for (const kind of ['recitation', 'foundation', 'weekly', 'mock']) {
     const started = await call('start', { kind });
@@ -408,7 +408,7 @@ test('keeps each of the three card assessments closed, grades server-side, and q
 
 test('enforces the millisecond expiry boundary and registers a unique mainland phone with the entire trial', async t => {
   const { request, get, sqlite, DB, now, referralStats, formalCycle } = fixture(t);
-  const session = await request('begin', { ref: 'T_FIRST' });
+  const session = await request('session', { ref: 'T_FIRST' });
   const started = assertState(session, 'active');
   const call = callWith(request, session.cookie);
   await call('study', { kind: 'recitation' });
@@ -489,44 +489,9 @@ test('enforces the millisecond expiry boundary and registers a unique mainland p
   assert.equal(funnel.trial_3d_visit, 1);
   assert.equal(funnel.trial_3d_register, 1);
 
-  const second = await request('begin', { ref: 'T_FIRST' });
+  const second = await request('session', { ref: 'T_FIRST' });
   const other = assertState(second, 'active');
   now(other.expiresAt + 1);
   assert.equal((await request(registration, payload, { cookie: second.cookie })).status, 409);
   assert.equal(sqlite.prepare('SELECT count(*) AS n FROM users WHERE phone=?').get(payload.phone).n, 1);
-});
-
-test('打开试学页不创建记录，主动开始才计时，首次交卷后可注册并跨端取回原答卷',async t=>{
-  const {request,sqlite,now}=fixture(t);
-  const recovery='7'.repeat(64);
-  for (let i=0;i<2;i++) {
-    const preview=await request('session',{recovery});
-    assert.equal(preview.data.ready,true);
-    assert.equal(preview.cookie,'');
-    assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM guest_trial_sessions').get().n,0);
-  }
-  const instant=Date.parse('2026-12-12T13:15:00+08:00');
-  now(instant);
-  const started=await request('begin',{recovery});
-  const state=assertState(started,'active');
-  assert.equal(state.startedAt,instant);
-  assert.equal(state.expiresAt-instant,3*86400000);
-  const call=callWith(request,started.cookie);
-  const payload={confirmBind:true,phone:'13900000030',studentName:'试学甲',password,selectedSubjects:defaults};
-  assert.equal((await call(registration,payload)).data.code,'TRIAL_FIRST_SUBMISSION');
-  await call('learned',{kind:'recitation'});
-  const opened=await call('start',{kind:'recitation'});
-  const grade=await call('submit',{attemptId:opened.data.attemptId,answers:{}});
-  assert.equal(grade.status,200);
-  const created=await call(registration,payload);
-  const registered=assertState(created,'registered');
-  assert.equal(registered.trialId,state.trialId);
-  const account=created.rawCookies.find(cookie=>cookie.startsWith('mrxu_session=')).split(';')[0];
-  const restored=assertState(await request('session',{}, {cookie:account,host:main}),'registered');
-  assert.equal(restored.wrongCount,grade.data.state.wrongCount);
-  assert.equal(restored.startedAt,instant);
-  assert.equal((await call('session')).status,401);
-  assert.equal((await request('session',{recovery})).status,401);
-  assert.equal(sqlite.prepare('SELECT count(*) n FROM guest_trial_claims').get().n,1);
-  assert.equal((await request('begin',{bind:true},{cookie:account})).data.state.trialId,state.trialId);
 });

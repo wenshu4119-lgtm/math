@@ -97,15 +97,10 @@ async function main() {
     assert.equal(await diagnose.getByLabel('再选科目二').evaluate(field => field.validationMessage), '请选择两门不同的再选科目。');
     assert.equal(calls.filter(call => call.action === 'diagnose').length, 0);
     await diagnose.getByLabel('再选科目二').selectOption('politics');
-    await diagnose.getByLabel('还剩多少自然日').fill('90');
-    await diagnose.getByLabel('最想补的科目').selectOption('geo');
     await diagnose.getByRole('button', { name: '生成专属消灯提分方案' }).click();
     await page.getByRole('heading', { name: '你的阶段目标' }).waitFor();
-    assert.deepEqual(calls.find(call => call.action === 'diagnose').input, { subjects: ['hist', 'geo', 'politics'], currentScore: 350, targetScore: 520, remainingDays:90, dailyMinutes:90, lossSubject:'geo', lossType:'foundation',losses:{} });
-    assert.match(await page.locator('[data-plan]').innerText(), /350 → 520 分[\s\S]*90 个自然日[\s\S]*77 天训练[\s\S]*优先补地理/);
-    assert.equal(await page.locator('[data-tiers] details').count(),3);
-    assert.equal(await page.locator('[data-tiers] details[open] ol li').count(),6);
-    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+    assert.deepEqual(calls.find(call => call.action === 'diagnose').input, { subjects: ['hist', 'geo', 'politics'], currentScore: 350, targetScore: 520 });
+    assert.match(await page.locator('[data-plan]').innerText(), /350 → 520 分[\s\S]*120 天[\s\S]*60 天/);
     assert.equal(await page.locator('[data-lead]').getByLabel('目标总分（选填）').inputValue(), '520');
 
     const trial = page.locator('[data-trial]');

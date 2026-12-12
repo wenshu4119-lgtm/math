@@ -87,7 +87,6 @@ async function verifyGrid(page, width, columns) {
       titles: cards.map(card => card.querySelector('h2').innerText),
       columns: getComputedStyle(grid).gridTemplateColumns.split(' ').length,
       widths: cards.map(card => card.getBoundingClientRect().width),
-      baselines:cards.map(card=>card.querySelector('[data-primary-action]').getBoundingClientRect().top),
       heights: cards.map(card => card.getBoundingClientRect().height),
       rows: cards.map(card => card.getBoundingClientRect().top),
       styles: cards.map(card => {
@@ -105,7 +104,6 @@ async function verifyGrid(page, width, columns) {
   assert.equal(new Set(geometry.rows).size, 4 / columns);
   assert.ok(Math.max(...geometry.widths) - Math.min(...geometry.widths) < 1);
   if (columns === 4) assert.equal(new Set(geometry.heights).size, 1);
-  if (columns===4) assert.ok(Math.max(...geometry.baselines)-Math.min(...geometry.baselines)<2,JSON.stringify(geometry.baselines));
   assert.ok(geometry.overflow <= 1);
   assert.deepEqual(geometry.styles[0].slice(0, 2), ['rgb(255, 255, 255)', '1px']);
   for (const style of geometry.styles) assert.deepEqual(style, geometry.styles[0]);
@@ -277,7 +275,7 @@ async function verifyReader(page, handouts) {
   assert.deepEqual(await question(4).locator('[data-choice][aria-pressed=true]').allTextContents(), ['A', 'C']);
   await submit(5, 'check');
   await question(5).locator('[data-self=true]').click();
-  await question(5).locator('[data-result=check]').getByText(/待教师复核/).or(question(5).locator('[data-result=check]').filter({hasText:'待教师复核'})).first().waitFor();
+  await question(5).locator('[data-result=correct]').waitFor();
   await countRevealed(1);
   await page.keyboard.press('Escape');
   await dialog.waitFor({ state: 'detached' });
@@ -294,7 +292,6 @@ async function verifyReader(page, handouts) {
   await dialog.locator('[data-handout-start]').waitFor();
   await close();
   await page.locator('[data-today-metric=handouts]').filter({ hasText: '5/6' }).waitFor();
-  assert.match(await page.locator('[data-handout-breakdown]').textContent(),/1 题待教师复核/);
   assert.equal(handouts.prepare('SELECT count(*) AS n FROM senior_math_handout_progress').get().n, 0);
 }
 

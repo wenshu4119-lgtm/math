@@ -4,7 +4,7 @@ const BOOTSTRAP_AGE = 5;
 const IP_WINDOWS = [[600, 16], [86400, 48]];
 const HOSTS = new Set(['mrxu.uk', 'junior.mrxu.uk', 'senior.mrxu.uk', 'art.mrxu.uk']);
 const STAGES = new Set(['junior', 'senior', 'art']);
-const MODULES = new Set(['question_analysis', 'knowledge_card', 'study_guide', 'exam_diagnose', 'quick_assessment']);
+const MODULES = new Set(['question_analysis', 'knowledge_card', 'study_guide', 'exam_diagnose']);
 const SUBJECT_LABELS = new Map(Object.entries({
   cn: '语文', math: '数学', en: '英语', phys: '物理', chem: '化学', bio: '生物',
   politics: '政治', hist: '历史', geo: '地理'
@@ -125,11 +125,6 @@ async function newGuestVisitor(request, db, key, now) {
   return { id, expiresAt: expires - BOOTSTRAP_AGE + COOKIE_AGE };
 }
 
-// Previously the sample and five-question screen could use the real upload allowance.
-// Only these server-generated identifiers may be superseded, atomically, by a genuine report.
-const oldSample = (dimension,id) => dimension.endsWith(':exam_diagnose') &&
-  (id === 'photo-sample' || typeof id === 'string' && id.startsWith('quick-'));
-
 function guestClaim(db, visitor, dimension) {
   return db.prepare('SELECT item_id FROM trial_guest_usage WHERE visitor_id=? AND dimension=?')
     .bind(visitor.id, dimension);
@@ -138,11 +133,10 @@ function guestClaim(db, visitor, dimension) {
 async function claimForGuest(db, visitor, dimension, itemId) {
   const read = guestClaim(db, visitor, dimension);
   const existing = await read.first();
-  if (existing && !oldSample(dimension,existing.item_id)) return existing.item_id;
+  if (existing) return existing.item_id;
   const inserted = await db.prepare(`
     INSERT INTO trial_guest_usage (visitor_id, dimension, item_id, expires_at)
-    VALUES (?, ?, ?, ?) ON CONFLICT (visitor_id, dimension) DO UPDATE SET item_id=excluded.item_id,expires_at=excluded.expires_at
-    WHERE excluded.dimension LIKE '%:exam_diagnose' AND (trial_guest_usage.item_id='photo-sample' OR trial_guest_usage.item_id LIKE 'quick-%') RETURNING item_id`
+    VALUES (?, ?, ?, ?) ON CONFLICT (visitor_id, dimension) DO NOTHING RETURNING item_id`
   ).bind(visitor.id, dimension, itemId, visitor.expiresAt).first();
   return (inserted || await read.first())?.item_id;
 }
@@ -156,25 +150,23 @@ async function claimForAccount(db, account, visitor, dimension, itemId, now) {
   const path = '$."' + dimension + '"';
   const read = accountClaim(db, account, path);
   const existing = await read.first();
-  if (!existing || existing.item_id != null && !oldSample(dimension,existing.item_id)) return existing?.item_id;
+  if (!existing || existing.item_id != null) return existing?.item_id;
   const saved = await db.prepare(`
     UPDATE users SET trial_usage_json=json_set(trial_usage_json, ?, COALESCE(
-      (SELECT item_id FROM trial_guest_usage WHERE visitor_id=? AND dimension=? AND expires_at>?
-        AND NOT (dimension LIKE '%:exam_diagnose' AND (item_id='photo-sample' OR item_id LIKE 'quick-%'))), ?
+      (SELECT item_id FROM trial_guest_usage WHERE visitor_id=? AND dimension=? AND expires_at>?), ?
     ))
-    WHERE ` + account.column + `=? AND status='active' AND (json_type(trial_usage_json, ?) IS NULL OR (?=1 AND json_extract(trial_usage_json,?)=?))
+    WHERE ` + account.column + `=? AND status='active' AND json_type(trial_usage_json, ?) IS NULL
     RETURNING json_extract(trial_usage_json, ?) AS item_id`
-  ).bind(path, visitor.id, dimension, now, itemId, account.id, path,Number(oldSample(dimension,existing.item_id)),path,existing.item_id ?? null,path).first();
+  ).bind(path, visitor.id, dimension, now, itemId, account.id, path, path).first();
   return (saved || await read.first())?.item_id;
 }
 
 async function existingClaim(db, account, visitor, dimension) {
   if (account) {
     const record = await accountClaim(db, account, '$."' + dimension + '"').first();
-    if (record?.item_id != null && !oldSample(dimension,record.item_id)) return record.item_id;
+    if (record?.item_id != null) return record.item_id;
   }
-  const id = visitor ? (await guestClaim(db, visitor, dimension).first())?.item_id : null;
-  return oldSample(dimension,id) ? null : id;
+  return visitor ? (await guestClaim(db, visitor, dimension).first())?.item_id : null;
 }
 
 function exhausted(label, module, cookie = '') {

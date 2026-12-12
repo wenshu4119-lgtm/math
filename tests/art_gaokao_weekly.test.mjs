@@ -209,16 +209,16 @@ test('opens on Tuesday with a proper 19-question snapshot, persists drafts and o
   const scores = Object.fromEntries(paper.questions.filter(question => question.needsSelfScore).map(question => [question.id, 0]));
   const graded = await ask('a', student + 'self-score', { attemptId: attempt.id, scores }, monday);
   assert.equal(graded.status, 200, JSON.stringify(graded));
-  assert.equal(graded.attempt.status, 'submitted');
-  assert.equal(graded.attempt.gradeSource, '学生自评');
-  assert.equal(graded.attempt.score, null);
-  assert.deepEqual(graded.attempt.nodes,[]);
-  assert.equal((await ask('a', student + 'wrong-book')).questions.length, 0);
-  assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM art_wrong_book').get().n, 0);
+  assert.equal(graded.attempt.status, 'graded');
+  assert.equal(graded.attempt.score, 73);
+  assert.equal(graded.attempt.nodes[0].nextLight, 'red');
+  assert.equal(sqlite.prepare("SELECT current_light FROM art_node_light_table WHERE profile_id='pa' AND node_id='learned'").get().current_light, 'red');
+  assert.equal((await ask('a', student + 'wrong-book')).questions.length, 5);
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM art_wrong_book').get().n, 5);
 
   const reviewList = await ask('teacher', staff + 'list?studentId=learner-a&week=1');
   assert.equal(reviewList.status, 200, JSON.stringify(reviewList));
-  assert.equal(reviewList.attempts[0].score, null);
+  assert.equal(reviewList.attempts[0].score, 73);
   assert.equal((await ask('teacher', staff + 'list?studentId=learner-b&week=1')).status, 403);
   const all = Object.fromEntries(paper.questions.filter(question => question.needsSelfScore).map(question => [question.id, question.points]));
   const reviewed = await ask('teacher', staff + 'review', { studentId: 'learner-a', attemptId: attempt.id, scores: all }, week2);

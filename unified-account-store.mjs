@@ -1,4 +1,3 @@
-import { linkTrialStatements } from './src/trial-ownership.mjs';
 import { validPassword, passwordHint } from './public/shared/password-policy.mjs';
 import { configureLearnerCategory, LEARNER_CATEGORIES, sceneAccount, sceneCategory } from './scene-routing.mjs';
 import { prepareInitialStudyPlan } from './dynamic-plan-store.mjs';
@@ -351,11 +350,7 @@ export async function registerAccount(db, input = {}, options = {}) {
     statements.push(profileStatement(db, child, time), createAccountStatement(db, child, time), session.statement);
     if (studentForm) statements.push(db.prepare('UPDATE users SET origin_ref=?,subject_keys_json=? WHERE id=?')
       .bind(options.originRef ?? null, JSON.stringify([...new Set(subjectKeys)]), account.id));
-    if (artTrial?.early) {
-      statements.push(...linkTrialStatements(db,artTrial,account.id),
-        db.prepare(`UPDATE users SET origin_ref=(SELECT channel_code FROM guest_trial_sessions WHERE trial_id=?),
-          subject_keys_json=? WHERE id=?`).bind(artTrial.trialId,JSON.stringify(artTrial.subjectKeys),account.id));
-    } else if (artTrial) {
+    if (artTrial) {
       statements.push(db.prepare(`UPDATE guest_trial_sessions SET account_id=?,registered_at=?,selected_subjects=?,revision=revision+1,
         progress_json=json_set(progress_json,'$.registeredDay',COALESCE(json_extract(progress_json,'$.lastDay'),1)) WHERE trial_id=?`).bind(account.id, artTrial.now, JSON.stringify(artTrial.selectedSubjects), artTrial.trialId),
       db.prepare(`UPDATE users SET origin_ref=(SELECT channel_code FROM guest_trial_sessions WHERE account_id=?),
@@ -869,28 +864,17 @@ export async function writeUnifiedAccount(db, actor, input = {}) {
   if (!['active', 'disabled'].includes(status)) fail(400, 'invalid_account_state', '请选择启用或停用。');
   if (row.role === 'admin') fail(403, 'admin_account_locked', '管理员账号不可停用，请使用专用密码入口。');
   if (password != null) fail(400, 'reset_endpoint_required', '请使用「修改/重置密码」入口。');
-  if (status==='disabled' && (input.confirmed!==true || text(input.confirm_name)!==(row.display_name||row.username||id) ||
-      !['withdrawn','request','security','transfer'].includes(input.reason))) {
-    fail(400,'account_confirmation_required','请核对姓名、选择停用原因并完成两次确认。');
-  }
   if (row.status === status) return { ok: true, account: publicAccount(row) };
   const statements = [
-    db.prepare(`UPDATE users SET status=?,updated_at=? WHERE id=? AND status=? AND role=? AND
-      COALESCE(NULLIF(display_name,''),NULLIF(username,''),id)=? AND EXISTS(SELECT 1 FROM users a WHERE a.id=? AND a.status='active' AND a.role='admin')`)
-      .bind(status,time,id,row.status,row.role,row.display_name||row.username||id,actor.accountId),
-    db.prepare('UPDATE rbac_accounts SET active=?,updated_at=? WHERE account_id=? AND changes()=1').bind(status === 'active' ? 1 : 0, time, id)
+    db.prepare('UPDATE users SET status=?,updated_at=? WHERE id=?').bind(status, time, id),
+    db.prepare('UPDATE rbac_accounts SET active=?,updated_at=? WHERE account_id=?').bind(status === 'active' ? 1 : 0, time, id)
   ];
   if (status === 'disabled') {
-    const disabled=" AND EXISTS(SELECT 1 FROM users WHERE id=? AND status='disabled' AND updated_at=?)";
-    statements.push(db.prepare('DELETE FROM account_sessions WHERE account_id=?'+disabled).bind(id,id,time));
-    if (row.role === 'student') statements.push(db.prepare('DELETE FROM student_login_sessions WHERE account_id=?'+disabled).bind(id,id,time));
+    statements.push(db.prepare('DELETE FROM account_sessions WHERE account_id=?').bind(id));
+    if (row.role === 'student') statements.push(db.prepare('DELETE FROM student_login_sessions WHERE account_id=?').bind(id));
   }
-  const target=status==='disabled'?JSON.stringify({accountId:id,reason:input.reason}):id;
-  statements.push(db.prepare(`INSERT INTO account_audit_log(id,actor_id,action,target_id,created_at)
-    SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM users WHERE id=? AND status=? AND updated_at=?)`)
-    .bind(newId('audit_'),actor.accountId,status==='active'?'account_enabled':'account_disabled',target,time,id,status,time));
-  const [changed]=await db.batch(statements);
-  if (!changes(changed)) fail(409,'account_changed','账号状态或姓名已更改，请重新读取。');
+  statements.push(audit(db, actor.accountId, status === 'active' ? 'account_enabled' : 'account_disabled', id, time));
+  await db.batch(statements);
   const saved = await db.prepare(`${accountSql} WHERE id=?`).bind(id).first();
   return { ok: true, account: publicAccount(saved) };
 }

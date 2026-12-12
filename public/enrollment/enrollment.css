@@ -697,17 +697,3 @@ details > summary { cursor: pointer; }
   #catalog #catalog-content .enrollment-skeleton span::before { height: 12px; width: 62%; }
   #catalog #catalog-content .enrollment-skeleton span::after { width: 21%; }
 }
-#diagnosis-results [id$="-title"] { scroll-margin-top:calc(56px + 1.25rem);line-height:1.45 }
-#handout-content :is(.trial-text,li) {font-size:1rem;line-height:1.8;overflow-wrap:anywhere}
-#handout-content :is(svg,img) {max-width:100%;height:auto}
-@media screen and (max-width:680px) {
-  #trial-handout {padding:14px 12px;}
-  #trial-handout .handout-details {border:0;padding:0;border-radius:0;}
-  #trial-handout :is(.trial-exercise,.trial-topic,.trial-knowledge,.trial-solution) {padding-inline:0;border-inline:0;border-radius:0;background:none;}
-  #trial-handout .trial-topic {border:0;padding-block:8px;box-shadow:none}
-  #trial-handout .trial-knowledge {border-bottom:0}
-  #trial-handout .trial-solution {padding-block:8px}
-  #trial-handout summary {min-height:44px}
-  #handout-content .katex-display {max-width:100%; overflow-x:auto;overflow-y:hidden; padding-block:5px;}
-  #close-sample,#close-handout {min-height:44px}
-}

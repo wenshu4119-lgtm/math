@@ -258,21 +258,3 @@ test('corresponding paid entitlement bypasses storage, cookie checks and rate li
     }
   }
 });
-
-test('样卷和五题摸底与真卷分账，历史误占可恢复一次，不能覆盖已用的真卷', async t=>{
-  const {sql,env}=fixture(t);
-  const quick=await get(env,{module:'quick_assessment',itemId:'quick-first'});
-  const cookie=browserCookie(quick);
-  assert.equal(quick.status,200);
-  const old='senior:数学:exam_diagnose';
-  sql.prepare('INSERT INTO trial_guest_usage SELECT visitor_id,?,?,expires_at FROM trial_guest_usage LIMIT 1').run(old,'photo-sample');
-  assert.equal((await get(env,{module:'exam_diagnose',itemId:'real-1',cookie,peekOnly:true})).status,200);
-  const photo=await get(env,{module:'exam_diagnose',itemId:'real-1',cookie});
-  assert.equal(photo.status,200);
-  assert.equal((await get(env,{module:'exam_diagnose',itemId:'real-1',cookie})).status,200);
-  await exhausted(await get(env,{module:'exam_diagnose',itemId:'real-2',cookie}),'数学','exam_diagnose');
-  sql.prepare('UPDATE users SET trial_usage_json=? WHERE id=?').run(JSON.stringify({[old]:'quick-old'}),ACCOUNT);
-  const opts={module:'exam_diagnose',accountId:ACCOUNT,itemId:'account-real'};
-  assert.equal((await get(env,opts)).status,200);
-  await exhausted(await get(env,{...opts,itemId:'second'}),'数学','exam_diagnose');
-});

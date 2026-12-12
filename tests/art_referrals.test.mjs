@@ -92,9 +92,7 @@ test('referral links retain the school and every via hop; only admins can see or
   assert.equal(organic.data.originRef, null);
   assert.equal((await client('session', { ref: b }, organic.cookie)).data.originRef, b);
   const plan = await client('diagnose', { subjects, currentScore: 350, targetScore: 500 }, friend.cookie);
-  assert.equal(plan.data.plan.trainingDays,102);
-  assert.equal(plan.data.plan.rounds.reduce((sum,item)=>sum+item.days,0),102);
-  assert.deepEqual(plan.data.plan.tiers.map(t=>t.name),['保底','主攻','冲刺']);
+  assert.deepEqual(plan.data.plan.rounds, [{ days: 120, gain: 100, score: 450 }, { days: 60, gain: 50, score: 500 }]);
   const leadBody = { studentName: '临时试做同学', subjects, currentScore: 350, targetScore: 500, parentPhone: '19900000000', ref: b };
   const lead = await client('lead', leadBody, friend.cookie);
   assert.equal(lead.status, 200);

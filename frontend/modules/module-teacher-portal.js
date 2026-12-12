@@ -7,7 +7,6 @@
   const colours = { green:'过关', yellow:'待巩固', red:'薄弱', gray:'灰灯' };
   const base = '/api/teacher/';
   const actionIcons = {
-    worksheet:'file-down', dispatch:'send', release:'clock', 'today-send':'send',
     refresh: 'refresh-cw', lesson: 'folder-open', burst: 'file-down', close: 'x', word: 'file-down',
     complete: 'check', 'art-kickoff': 'file-down', 'today-word': 'file-down', 'today-grade': 'file-pen-line',
     'today-hotspots': 'circle-help', 'follow-up': 'users', 'art-teaching': 'graduation-cap', 'art-mock': 'clipboard-list'
@@ -103,7 +102,7 @@
     if (!lessons.length) return '<p>当前没有已保存的课次。</p>';
     return '<ul class="teacher-list">' + lessons.map(lesson => '<li><div><strong>' + esc(lesson.date) + (lesson.startTime ? ' ' + esc(lesson.startTime) + '–' + esc(lesson.endTime) : '') + ' · '
       + esc(subjects[lesson.subjectKey] || lesson.subjectKey) + ' · 第 ' + esc(lesson.lessonNumber) + ' 节</strong><span>'
-      + esc(lesson.studentAlias || '') + ' · ' + esc(lesson.lessonId) + (lesson.topics?.length ? '｜' + esc(lesson.topics.slice(0,3).join('、')) : '') + '</span></div>'
+      + esc(lesson.studentAlias || '') + (lesson.topics?.length ? '｜' + esc(lesson.topics.slice(0,3).join('、')) : '') + '</span></div>'
       + '<div class="teacher-actions"><span class="teacher-status ' + (lesson.status === 'done' ? 'green">已授课' : 'gray">待授课') + '</span>'
       + tool('打开课次','lesson','data-student="' + esc(lesson.studentId) + '" data-lesson="' + esc(lesson.lessonId) + '"') + '</div></li>').join('') + '</ul>';
   }
@@ -148,7 +147,7 @@
 
 
   const closureTitle = '批量结课消灯';
-  const closureLights = { red: '未掌握', yellow: '课上已懂待练', green: '课堂验收通过' };
+  const closureLights = { red: '未掌握', yellow: '课上已懂待练', green: '独立过关' };
   const quickComments = ['核心模型已通，需强化独立演算', '能独立写出关键步骤，下次复查计算', '基础思路已理解，明天练习同类题'];
 
   function closureMarkup(panel) {
@@ -158,24 +157,20 @@
     if (panel.saved) return `<section class="teacher-close-lights">${heading}
       <p role="status">已结课并同步家长</p><p>${esc(panel.comment)}</p><ul class="teacher-list">${panel.nodes.map(node =>
         `<li><strong>${esc(node.nodeTitle)}</strong><span class="teacher-status ${node.nextLight}">${closureLights[node.nextLight]}</span></li>`).join('')}</ul></section>`;
+    if (!panel.nodes.length) return `<section class="teacher-close-lights">${heading}<p>这份讲义暂无待消灯红灯考点。</p></section>`;
     return `<form class="teacher-close-lights" data-teacher-close-lights>${heading}<ul class="teacher-list">${panel.nodes.map(node =>
-      `<li><strong>${esc(node.nodeTitle)}</strong><button type="button" class="teacher-status ${node.nextLight}"
-        data-close-node="${esc(node.nodeId)}" data-light="${node.nextLight}" aria-label="${esc(node.nodeTitle)} · ${closureLights[node.nextLight]}">${closureLights[node.nextLight]}</button></li>`).join('')}</ul>
+      `<li><strong>${esc(node.nodeTitle)}</strong><button type="button" class="teacher-status red"
+        data-close-node="${esc(node.nodeId)}" data-light="red" aria-label="${esc(node.nodeTitle)} · ${closureLights.red}">${closureLights.red}</button></li>`).join('')}</ul>
       <label>课后学情简评 <input class="v2-input" name="comment" minlength="1" maxlength="240" placeholder="写一句家长能看懂的课后小结" required></label>
       <div class="teacher-actions">${quickComments.map((comment, index) =>
         `<button class="v2-btn v2-btn-sm" type="button" data-quick-comment="${index}">${esc(comment)}</button>`).join('')}</div>
-      <p class="booking-note">${esc(panel.usage?.message || '请先打开本课，核对预约信息。')}</p>
-      <button type="submit" class="v2-btn v2-btn-primary" data-staff-icon="check" ${panel.usage?.eligible || panel.usage?.done ? '' : 'disabled'}>确认结课并同步家长</button>
+      <button type="submit" class="v2-btn v2-btn-primary" data-staff-icon="check">确认结课并同步家长</button>
       <p role="status"></p></form>`;
   }
 
   function bindClosure(view, panel) {
     const form = view.root.querySelector('[data-teacher-close-lights]');
     if (!form || !panel) return;
-    const key=JSON.stringify(['lesson-comment',view.owner,panel.studentId,panel.lessonId]);
-    const draft=()=>{try {sessionStorage.setItem(key,form.elements.comment.value);}catch{}};
-    try {form.elements.comment.value=sessionStorage.getItem(key) || '';} catch {}
-    form.elements.comment.addEventListener('input',draft);
     const states = Object.keys(closureLights);
     const nodes = [...form.querySelectorAll('[data-close-node]')];
     for (const button of nodes) button.addEventListener('click', () => {
@@ -189,27 +184,22 @@
     });
     for (const button of form.querySelectorAll('[data-quick-comment]')) button.addEventListener('click', () => {
       form.elements.comment.value = quickComments[Number(button.dataset.quickComment)];
-      draft();
       form.elements.comment.focus();
     });
     form.addEventListener('submit', async event => {
       event.preventDefault();
       const button = form.querySelector('button[type=submit]');
       if (view.savingGrade || button.disabled || !form.reportValidity()) return;
-      if (panel.usage?.eligible && !await window.MrxuDialogs.ask({title:'确认结课并同步家长？',accept:'结课并发送反馈',
-        detail:panel.studentId+' · '+panel.usage.message+' '+form.elements.comment.value})) return;
-      if (!form.isConnected || !isCurrent(view)) return;
       const sequence = view.sequence;
       const controls = [...form.querySelectorAll('button,input')];
       view.savingGrade = true;
       controls.forEach(control => { control.disabled = true; });
       try {
         const response = await request('lesson/close-lights', { studentId: panel.studentId, lessonId: panel.lessonId,
-          sourceToken: panel.sourceToken,confirmUsage:true,bookingVersion:panel.usage?.version,comment: form.elements.comment.value,
+          sourceToken: panel.sourceToken, comment: form.elements.comment.value,
           outcomes: nodes.map(item => ({ nodeId: item.dataset.closeNode, nextLight: item.dataset.light })) });
         if (!isCurrent(view) || sequence !== view.sequence) return;
         rememberGradeDrafts(view);
-        try {sessionStorage.removeItem(key);}catch{}
         if (view.panel?.closeLights === panel) view.panel.closeLights = response.closeLights;
         if (view.detail?.closeLights === panel || view.detail?.closeLights?.lessonId === panel.lessonId) view.detail.closeLights = response.closeLights;
         syncCompletedLesson(view, {
@@ -234,90 +224,15 @@
     });
   }
 
-  function deliveryMarkup(panel,view) {
-    const { handout, delivery } = panel;
-    if (!delivery) return '';
-    const opened = delivery.releaseAt && new Date(delivery.releaseAt).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false});
-    return `<section class="teacher-delivery" data-delivery tabindex="-1" aria-label="学生讲义派发">
-      <strong>学生练习版</strong>
-      <p>仅含题目和演算区。下载教师版不会发送给学员。</p>
-      <div class="teacher-actions">${tool('生成无答案学生版','worksheet')}
-      <label><input type="checkbox" data-recipient ${delivery.sentAt ? 'disabled checked' : ''}> 收件人 ${esc(handout.displayName)}（${esc(view.selected)}）</label>
-      ${tool(delivery.sentAt?'已派发':'确认派发','dispatch','disabled')}</div>
-      ${delivery.count ? `<div class="teacher-actions"><label>开放验收答案（北京时间）
-        <input class="v2-input" type="datetime-local" data-release-time ${!delivery.sentAt || opened ? 'disabled':''}></label>
-        ${tool('定时开放验收答案','release','disabled')}</div>` : ''}
-      <p role="status" data-delivery-status>${opened ? '开放时间为 '+esc(opened) : delivery.sentAt ?
-        (delivery.count ? '已派发练习版。设置时间前，验收答案保持封存。' : '已派发。本课没有验收题。') : '请先生成并检查学生版，再核对收件人。'}</p>
-    </section>`;
-  }
-
-  function bindDelivery(view,panel) {
-    const root = view.root.querySelector('[data-delivery]');
-    if (!root) return;
-    const recipient = root.querySelector('[data-recipient]');
-    const field = root.querySelector('[data-release-time]');
-    const status = root.querySelector('[data-delivery-status]');
-    const send = root.querySelector('[data-teacher-action="dispatch"]');
-    const open = root.querySelector('[data-teacher-action="release"]');
-    const payload = {studentId:view.selected,lessonId:view.lessonId};
-    const fresh = () => isCurrent(view) && view.panel === panel && view.selected === payload.studentId && view.lessonId === payload.lessonId;
-    const update = () => {
-      const state = panel.delivery;
-      send.disabled = !recipient.checked || state.sentAt || panel.generatedVersion !== state.version || !!panel.dispatching;
-      if (field) field.disabled = !state.sentAt || !!state.releaseAt;
-      if (open) open.disabled = field.disabled || !field.value || !!panel.dispatching;
-    };
-    recipient.onchange = update;
-    if (field) field.oninput = update;
-    invoke(view,'worksheet',async button => {
-      const version = await download(view,button,'lesson/student-docx',payload,'课堂学生练习版.docx');
-      if (!fresh() || !version) return;
-      panel.generatedVersion = version;
-      status.textContent = version !== panel.delivery.version ? '本课内容已变更，请重新打开课次。' :
-        panel.delivery.sentAt ? '已下载，原派发安排不变。' : '请检查已下载的学生版，勾选收件人后即可派发。';
-      update();
-    });
-    const submit = async action => {
-      if (!fresh() || panel.dispatching || !recipient.checked) return;
-      const releaseAt = action === 'release' ? field.value + ':00+08:00' : undefined;
-      if (releaseAt && !(Date.parse(releaseAt)>Date.now())) {
-        status.textContent = '请选择晚于当前时间的开放时刻。';
-        return;
-      }
-      const name = panel.handout.displayName;
-      if (!(await window.MrxuDialogs.ask({title:releaseAt?'定时开放验收答案？':'派发学生练习版？',
-        detail:`收件人 ${name}（${payload.studentId}） · ${panel.handout.title}。` +
-          (releaseAt ? '北京时间 ' + field.value.replace('T',' ') + ' 开放。' : '只发送无答案练习版。'),
-        accept:releaseAt?'确认时间':'确认派发'})) || !fresh() || !recipient.checked) return;
-      panel.dispatching = true;
-      update();
-      try {
-        const result = await request('lesson/'+action,{...payload,recipientId:payload.studentId,version:panel.delivery.version,releaseAt});
-        if (!fresh()) return;
-        panel.delivery = result.delivery;
-        recipient.disabled = true;
-        send.textContent = '已派发';
-        status.textContent = releaseAt ? '验收答案将在北京时间 ' + field.value.replace('T',' ') + ' 开放。' :
-          '学生版已派发至 '+name+' 的档案柜。' + (field?'验收答案保持封存。':'');
-        window.dispatchEvent?.(new Event('mrxu-workbench-update'));
-      } catch (error) { status.textContent = error.message || '本次未收到派发回执，请刷新后核对。'; }
-      finally { panel.dispatching = false; update(); }
-    };
-    send.onclick=()=>submit('dispatch');
-    if (open) open.onclick=()=>submit('release');
-    update();
-  }
-
   function whenLesson(panel, view) {
     const { handout, lesson } = panel;
     const canGrade = unit => !unit.revisit && unit.acceptanceQuestions.length === 2
       && unit.acceptanceQuestions[0].qId !== unit.acceptanceQuestions[1].qId;
     return '<div class="teacher-actions">' + tool('返回排课表','close')
-      + tool('下载教师版 .docx','word')
+      + tool('下载两小时面授攻坚讲义','word')
       + (panel.artKickoff ? tool('导出艺考首课讲义','art-kickoff') : '')
-      + (lesson.status === 'done' ? '<span class="teacher-status green">已确认授课</span>' : panel.closeLights && !panel.closeLights.saved ? '' : tool('确认已授课','complete',panel.usage?.eligible?'':'disabled')) + '</div>'
-      + '<p>' + esc(handout.date) + (lesson.startTime ? ' ' + esc(lesson.startTime) + '–' + esc(lesson.endTime) + ' · 讲义署名 ' + esc(lesson.signature || lesson.teacherName) : '') + ' · 120 分钟 · ' + esc(handout.displayName) + ' · 课次 ' + esc(view.lessonId) + '</p>' + deliveryMarkup(panel,view) + closureMarkup(panel.closeLights)
+      + (lesson.status === 'done' ? '<span class="teacher-status green">已确认授课</span>' : tool('确认已授课','complete')) + '</div>'
+      + '<p>' + esc(handout.date) + (lesson.startTime ? ' ' + esc(lesson.startTime) + '–' + esc(lesson.endTime) + ' · 讲义署名 ' + esc(lesson.signature || lesson.teacherName) : '') + ' · 120 分钟 · ' + esc(handout.displayName) + '</p>' + closureMarkup(panel.closeLights)
       + (handout.warmupQuestions?.length ? '<details><summary>课前 15 分钟 · 初中关联知识补充</summary><ol>' + handout.warmupQuestions.map(question =>
         '<li><p>' + esc(question.stem) + '</p><details><summary>答案与讲评</summary><p>' + esc(question.answer) + '</p><p>' + esc(question.analysis) + '</p></details></li>').join('') + '</ol></details>' : '')
       + '<div class="teacher-stack">' + handout.units.map(unit => {
@@ -333,9 +248,8 @@
               + '<input class="v2-input" type="number" min="0" max="100" step="1" required data-question="' + esc(question.qId) + '" aria-label="验收题 ' + (index+1) + ' 得分" placeholder="0–100"'
               + ' value="' + esc(draft?.[question.qId] ?? saved?.questions?.find(item => item.qId === question.qId)?.score ?? '') + '"></label>'
               + '<details><summary>查看授课参考</summary><p>' + esc(question.answer) + '</p><p>' + esc(question.analysis) + '</p></details>').join('')
-            + '<output data-grade-preview aria-live="polite"></output><small>两题按原始总分判灯。单题 90–99 分为部分得分达标，低于 90 分保留复习记录。</small>'
-            + (lesson.status === 'done' ? '<label>更正原因<input class="v2-input" name="reason" maxlength="240" required></label>' : '')
-            + '<button type="submit" class="v2-btn v2-btn-primary v2-btn-sm" data-staff-icon="check">'+(lesson.status==='done'?'更正留痕':'保存本考点验收')+'</button></form>'
+            + '<output data-grade-preview aria-live="polite"></output>'
+            + '<button type="submit" class="v2-btn v2-btn-primary v2-btn-sm" data-staff-icon="check">保存本考点验收</button></form>'
             : '<p>' + (unit.revisit ? '本考点为复讲巩固。' : '本考点缺少两道已绑定验收题。') + '</p>') + '</details>';
       }).join('') + '</div>';
   }
@@ -360,8 +274,7 @@
           <td>${esc(subjects[lesson.subjectKey] || lesson.subjectKey)} · 第 ${esc(lesson.lessonNumber)} 节</td>
           <td>${esc(lesson.topics?.slice(0, 3).join('、') || '见讲义')}</td>
           <td><div class="teacher-actions" role="group" aria-label="${esc(lesson.studentAlias)}第 ${esc(lesson.lessonNumber)} 节操作">
-            ${tool('下载教师版 .docx', 'today-word', lessonAttrs(lesson))}
-            ${tool('派发学生版', 'today-send', lessonAttrs(lesson))}
+            ${tool('下载 2h 面授讲义 .docx', 'today-word', lessonAttrs(lesson))}
             ${tool('当堂闭卷验收录入', 'today-grade', lessonAttrs(lesson))}
             ${tool('查看 DeepTutor 卡壳点', 'today-hotspots', lessonAttrs(lesson))}</div></td>
         </tr>`).join('')}</tbody></table></div>`
@@ -406,78 +319,6 @@
       '<button class="v2-btn v2-btn-primary" type="submit" data-staff-icon="send">提交反馈</button><p role="status"></p></form>';
   }
 
-  function loadControl(detail) {
-    const allow = detail?.subjects?.filter(s=>['cn','math','en','hist','geo','politics'].includes(s.key))||[];
-    if (!allow.length || (detail.student?.sceneMode!=='art_full' && detail.student?.stage!=='art_culture' &&
-      !/艺考/.test(detail.student?.categoryLabel || ''))) return '';
-    return `<details class="teacher-card v2-card"><summary>按学员调整背诵量</summary>
-      <form class="teacher-stack" data-reduce-load>
-        <label>科目<select name="subject" class="v2-select">${allow.map(s=>`<option value="${esc(s.key)}">${esc(subjects[s.key])}</option>`).join('')}</select></label>
-        <label>课程日<input type="number" name="day" min="1" max="100" value="1" class="v2-input" required></label>
-        <label>必练小段数<input type="number" name="limit" min="1" max="12" value="3" class="v2-input" required></label>
-        <p>每段最多 8 空，其他段仍可自主选练。学员下次打开当天任务即可看到安排。</p>
-        <button class="v2-btn" type="button" data-lookup>查看当天负荷</button>
-        <button class="v2-btn v2-btn-primary" type="submit">保存减量安排</button><p role="status"></p>
-      </form></details>`;
-  }
-
-  function bindLoad(view,studentId) {
-    const form=view.root.querySelector('[data-reduce-load]');
-    if (!form) return;
-    const status=form.querySelector('[role=status]');
-    const refresh=async save=>{
-      const input={studentId,subjectKey:form.elements.subject.value,dayIndex:form.elements.day.value,limit:form.elements.limit.value};
-      const btn=form.querySelector('button[type=submit]');
-      btn.disabled=true;
-      try {
-        const data=await request(save?'art-load':'art-load?'+new URLSearchParams(input),save?input:undefined);
-        const load=data.workload;
-        status.textContent=(save?'已保存。':'')+`原量 ${load.cards} 卡、${load.blanks} 空，必练 ${load.required.count} 段、${load.required.blanks} 空，约 ${load.required.minutes} 分钟。`;
-      } catch(e) {status.textContent=e.message || '请重新核对任务。';}
-      finally {btn.disabled=false;}
-    };
-    form.onsubmit=e=>{e.preventDefault();void refresh(true);};
-    form.querySelector('[data-lookup]').onclick=()=>refresh(false);
-  }
-
-  async function loadReviews(view,studentId) {
-    const root=view.root.querySelector('[data-teacher-review]');
-    if (!root) return;
-    const valid=()=>isCurrent(view) && root.isConnected && view.selected===studentId;
-    try {
-      const data=await request('reviews?'+new URLSearchParams({studentId}));
-      if (!valid() || !data.items?.length) return;
-      root.innerHTML=card('待教师复核 · '+data.items.length+' 份',data.items.map((row,index)=>`
-        <details><summary>${esc(subjects[row.subject] || row.subject)} · ${esc(row.label)} · ${row.items.length} 题</summary>
-        <form data-review-index="${index}" class="teacher-stack">${row.items.map((q,k)=>`<section>
-          <h3>${k+1}. ${esc(q.prompt || q.id)}</h3><p>原答　${esc(q.submitted)}</p>
-          <p>参考　${esc(q.reference || '请对照原卷核对')}</p>
-          <label>核验得分（满分 ${q.max}）<input class="v2-input" type="number" min="0" max="${q.max}" step="${q.max===1 ? 1 : .5}" required name="${esc(q.id)}"></label>
-        </section>`).join('')}<button class="v2-btn v2-btn-primary" type="submit">确认复核并同步成绩</button><p role="status"></p></form></details>`).join(''));
-      window.MingshiV2App?.renderMath?.(root);
-      for (const form of root.querySelectorAll('form')) form.onsubmit=async event=>{
-        event.preventDefault();
-        if (!valid()) return;
-        const row=data.items[form.dataset.reviewIndex];
-        const scores=Object.fromEntries(Array.from(new FormData(form),([id,score])=>[id,Number(score)]));
-        const btn=form.querySelector('button');
-        btn.disabled=true;
-        try {
-          await request('reviews',{studentId,id:row.id,source:row.source,scores});
-          if (valid()) {
-            form.innerHTML='<p role="status">已复核，成绩已同步。</p>';
-            window.dispatchEvent(new Event('mrxu-workbench-update'));
-          }
-        } catch(error) { form.querySelector('[role=status]').textContent=error.message;btn.disabled=false; }
-      };
-    } catch {
-      if (valid()) {
-        root.innerHTML='<button type="button" class="v2-btn">复核清单暂不可用，重试</button>';
-        root.querySelector('button').onclick=()=>loadReviews(view,studentId);
-      }
-    }
-  }
-
   function draw(view) {
     if (!isCurrent(view)) return;
     const detail = view.detail;
@@ -493,12 +334,10 @@
       + tool('刷新工作台','refresh') + '</div></header><p data-teacher-message role="status">' + esc(view.error || '') + '</p>'
       + todayBoard(view) + '<div class="teacher-grid">' + card('我的名下学员', rosterMarkup(view) + (!panel && detail ? closureMarkup(detail.closeLights) : ''))
       + '<div class="teacher-stack" data-teacher-acceptance tabindex="-1">'
-      + content + (selectedStudent ? loadControl(detail)+'<div data-teacher-review></div><div data-workbench-archive></div><div data-teacher-pitfall-export></div><div data-teacher-deeptutor-hotspots></div>' : '') + '</div></div></div>';
+      + content + (selectedStudent ? '<div data-workbench-archive></div><div data-teacher-pitfall-export></div><div data-teacher-deeptutor-hotspots></div>' : '') + '</div></div></div>';
     if (restoreRefresh) view.root.querySelector('[data-teacher-action="refresh"]')?.focus({ preventScroll: true });
     if (restorePicker) view.root.querySelector('[data-teacher-student]')?.focus({ preventScroll: true });
     if (selectedStudent) {
-      bindLoad(view,selectedStudent);
-      void loadReviews(view,selectedStudent);
       view.fileArchive = window.MingshiV2Components?.FileArchive?.mount(view.root.querySelector('[data-workbench-archive]'), { studentId: selectedStudent, previous: view.fileArchive });
       window.ContentFeedback?.mountExport(view.root.querySelector('[data-teacher-pitfall-export]'), {
         studentId: selectedStudent, subjects: detail.subjects.map(subject => subject.key)
@@ -516,11 +355,6 @@
     invoke(view,'close',() => { view.panel = null; void selectStudent(view, view.selected); });
     invoke(view, 'today-word', button => download(view, button, 'lesson/docx',
       { studentId: button.dataset.student, lessonId: button.dataset.lesson }, '2h面授攻坚讲义.docx'));
-    invoke(view, 'today-send', async button => {
-      await openLesson(view,button.dataset.student,button.dataset.lesson);
-      if (view.lessonId === button.dataset.lesson) view.root.querySelector('[data-delivery]')?.focus();
-    });
-    if (panel) bindDelivery(view,panel);
     invoke(view, 'today-hotspots', button => openHotspots(view, button));
     invoke(view, 'today-grade', async button => {
       await openLesson(view, button.dataset.student, button.dataset.lesson);
@@ -669,8 +503,8 @@
       anchor.click();
       anchor.remove();
       setTimeout(() => URL.revokeObjectURL(blob), 2000);
-      message(view,'讲义已下载，未向学员派发。');
-      return reply.headers.get('X-Worksheet-Version');
+      message(view,'已生成讲义。');
+      window.dispatchEvent?.(new Event('mrxu-workbench-update'));
     } catch (error) { message(view,error.message); }
     finally { button.disabled = false; }
   }
@@ -681,8 +515,7 @@
     view.savingGrade = true;
     button.disabled = true;
     try {
-      if (!panel.usage?.eligible || !await window.MrxuDialogs.ask({title:'确认本节课已完成？',detail:panel.usage.message,accept:'确认课时'})) return;
-      const data = await request('lesson/complete',{ studentId:view.selected,lessonId:view.lessonId,confirmUsage:true,bookingVersion:panel.usage.version });
+      const data = await request('lesson/complete',{ studentId:view.selected,lessonId:view.lessonId });
       if (view.panel !== panel || !isCurrent(view)) return;
       syncCompletedLesson(view, data);
       await refreshClosure(view, panel);
@@ -708,7 +541,7 @@
   }
 
   async function refreshClosure(view, panel) {
-    if (!panel.closeLights) return;
+    if (!panel.closeLights || panel.closeLights.saved) return;
     const query = new URLSearchParams({ studentId: view.selected, lessonId: view.lessonId });
     const { closeLights } = await request('lesson/preview?' + query).catch(() => ({}));
     if (view.panel !== panel || !isCurrent(view)) return;
@@ -743,12 +576,7 @@
     const button = form.querySelector('button[type=submit]');
     const questions = [...form.querySelectorAll('[data-question]')]
       .map(input => ({ qId:input.dataset.question, score:Number(input.value) }));
-    const correcting=panel.lesson.status==='done';
-    const reason=form.elements.reason?.value.trim();
-    if (correcting && (!reason || !await window.MrxuDialogs.ask({title:'更正已结课成绩？',destructive:true,accept:'确认更正',
-      detail:panel.handout.displayName+' · '+panel.handout.title+'。更正后会更新学员灯盘、次日复练和家长报告，原成绩留档。原因　'+reason}) ||
-      view.panel!==panel || !form.isConnected)) return;
-    const key = JSON.stringify([questions,reason]);
+    const key = JSON.stringify(questions);
     if (button.dataset.teacherGradeKey !== key) {
       button.dataset.teacherGradeKey = key;
       button.dataset.teacherSubmission = crypto.randomUUID();
@@ -757,26 +585,13 @@
     button.disabled = true;
     try {
       const data = await request('acceptance',{ studentId:view.selected,lessonId:view.lessonId,
-        submissionId:button.dataset.teacherSubmission, outcomes:[{ nodeId, questions }],
-        ...(correcting?{correctionReason:reason,confirmCorrection:true,closureVersion:panel.closeLights?.recordedAt}:{}) });
+        submissionId:button.dataset.teacherSubmission, outcomes:[{ nodeId, questions }] });
       if (view.panel !== panel || !isCurrent(view)) return;
       await refreshClosure(view, panel);
       if (view.panel !== panel || !isCurrent(view)) return;
       rememberGradeDrafts(view, nodeId);
       view.outcomes = {...view.outcomes,...Object.fromEntries(data.outcomes.map(row => [row.nodeId,row]))};
-      const changed=data.outcomes[0];
-      const lane=view.detail?.subjects.find(s=>s.key===panel.handout.subjectKey);
-      if (lane) {
-        const old=lane.redNodes.some(n=>n.nodeId===nodeId)?'red':null;
-        if (old && changed.nextLight!=='red') lane.redNodes=lane.redNodes.filter(n=>n.nodeId!==nodeId);
-        if (!old && changed.nextLight==='red') lane.redNodes.push({nodeId,title:changed.nodeTitle,chapterTitle:changed.chapterTitle,redSince:data.recordedAt});
-      }
-      const refreshed=await request(studentPath(view.selected)).catch(()=>null);
-      if (view.panel!==panel || !isCurrent(view)) return;
-      if (refreshed) view.detail=refreshed;
-      view.error = (correcting ? '已更正并保留原成绩。' : '已保存验收，本学员灯盘已更新。')+
-        (changed.nextLight==='yellow'?'已安排一条次日专项复练。':'');
-      window.dispatchEvent(new Event('mrxu-workbench-update'));
+      view.error = '已保存验收，本学员灯盘已更新。';
       draw(view);
     } catch (error) {
       if (view.panel === panel && isCurrent(view)) message(view,error.message);

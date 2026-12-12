@@ -46,15 +46,10 @@ const { chromium } = require(process.env.ENROLLMENT_PLAYWRIGHT_MODULE || 'playwr
       assert.equal(await form.locator('[name=signature]').inputValue(),'李老师');
       await form.locator('[name=startTime]').fill('10:00');
       await form.locator('button[type=submit]').click();
-      await page.locator('.site-confirm [data-accept]').click();
-      await page.locator('.site-confirm[data-final] [data-accept]').click();
       await page.getByText('同一老师在该时段已有课程',{exact:false}).waitFor();
       assert.equal(await form.locator('[name=endTime]').innerText(),'12:00');
       await form.locator('[name=startTime]').fill('13:30');
       await form.locator('button[type=submit]').click();
-      await page.locator('.site-confirm [data-accept]').click();
-      await page.locator('.site-confirm[data-final] [data-accept]').click();
-      await page.waitForFunction(()=>calls.length===2);
       assert.deepEqual(await page.evaluate(()=>[calls[1].version,calls[1].teacherId,calls[1].signature,calls[1].endTime]),['rev','b','李老师','15:30']);
       const remove=form.locator('[data-remove-slot]');
       await remove.click();
@@ -68,7 +63,7 @@ const { chromium } = require(process.env.ENROLLMENT_PLAYWRIGHT_MODULE || 'playwr
       await page.locator('.site-confirm[data-final] [data-accept]').click();
       await page.waitForFunction(()=>calls.length===3);
       assert.deepEqual(await page.evaluate(()=>[calls[2].action,calls[2].confirmed,calls[2].teacherId]),['remove',true,'a']);
-      await page.locator('summary').first().click();
+      await page.locator('summary').click();
       await page.locator('[name=repeat]').check();
       await page.locator('[data-block] button').click();
       assert.deepEqual(await page.evaluate(()=>[calls[3].action,calls[3].weekday]),['block',2]);

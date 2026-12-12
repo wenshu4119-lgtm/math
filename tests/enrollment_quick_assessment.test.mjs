@@ -93,7 +93,7 @@ test('server grades the four colors, protects one submission per proof, and acce
   assert.equal(graded.status, 200, JSON.stringify(graded.data));
   assert.equal(graded.trial, '1');
   assert.match(graded.cookie, /^mrxu_trial_quota=/);
-  assert.deepEqual(graded.data.report.counts, { green: 2, yellow: 0, red: 1, gray: 2 });
+  assert.deepEqual(graded.data.report.counts, { green: 3, yellow: 0, red: 1, gray: 1 });
   assert.equal(graded.data.report.correctCount, 3);
   assert.equal(graded.data.report.estimatedLessons, 1);
   assert.deepEqual((await post(env, 'submit', answerBody, JUNIOR, JUNIOR, graded.cookie)).data, graded.data);
@@ -104,7 +104,7 @@ test('server grades the four colors, protects one submission per proof, and acce
   assert.equal((await post(env, 'submit', { ...answerBody, answers: [...answers].reverse() }, JUNIOR)).status, 400);
   const exhausted = await post(env, 'start', { track: 'junior', subjectKey: 'en' }, JUNIOR, JUNIOR, graded.cookie);
   assert.equal(exhausted.status, 403);
-  assert.deepEqual(exhausted.data, { code: 'TRIAL_EXHAUSTED', subject: '英语', module: 'quick_assessment' });
+  assert.deepEqual(exhausted.data, { code: 'TRIAL_EXHAUSTED', subject: '英语', module: 'exam_diagnose' });
   const concurrent = await post(env, 'submit', { proof: second.data.proof,
     answers: second.data.questions.map(({ id }) => ({ id, answer: 'A', unsure: false })) }, JUNIOR, JUNIOR, graded.cookie);
   assert.equal(concurrent.status, 403);
@@ -121,57 +121,4 @@ test('server grades the four colors, protects one submission per proof, and acce
   assert.equal(booking.estimatedLessons, 1);
   const unauthenticated = await worker.fetch(new Request(MAIN + '/api/admin/enrollment/quick-bookings'), env, {});
   assert.equal(unauthenticated.status, 401);
-});
-
-test('首练绑定最弱考点，学生跨设备续学，隔日更换题目，第七天混合复测，跨账号不可取',async t=>{
-  const env=createEnv(t);
-  const {handleEnrollmentRequest}=await import('../src/enrollment-api.mjs');
-  const start=await post(env,'start',{track:'junior',subjectKey:'en'},JUNIOR);
-  const original=start.data.questions[0];
-  const answers=start.data.questions.map((q,i)=>({id:q.id,answer:i?'A':'B',unsure:false}));
-  const graded=await post(env,'submit',{proof:start.data.proof,answers},JUNIOR);
-  const node='node_'+original.id;
-  assert.equal(graded.data.report.recommended.nodeId,node);
-  for(let i=0;i<4;i++) {
-    await env.DB.prepare(`INSERT INTO question_bank (q_id,stage,subject_key,manual_node_id,difficulty,question_type,stem_text,
-      options_json,answer_text,analysis_text,text_hash,semantic_sig,review_status,is_variant)
-      VALUES (?,'junior','en',?,'基础','选择',?,'["a","b"]','B','题目解析',?,?,'approved',1)`)
-      .bind('v'+i,node,'Fresh variant '+i,'v'+i,'v'+i).run();
-  }
-  const first=await post(env,'practice',{bookingProof:graded.data.bookingProof},JUNIOR);
-  assert.equal(first.status,200,JSON.stringify(first.data));
-  assert.equal(first.data.questions.length,1);
-  assert.equal(first.data.questions[0].id,'v0');
-  assert.equal(first.data.questions[0].answer,undefined);
-  const submit=packet=>({proof:packet.proof,answers:packet.questions.map(q=>({id:q.id,answer:'B',unsure:false}))});
-  const result=await post(env,'verify',submit(first.data),JUNIOR,JUNIOR,first.cookie);
-  assert.equal(result.status,200,JSON.stringify(result.data));
-  assert.equal(result.data.entries[0].correct,true);
-  const ask=async (action,body={},cookie='',studentId='fit-1')=>{
-    const res=await handleEnrollmentRequest(new Request(MAIN+API+action,{method:'POST',headers:{Origin:MAIN,Cookie:cookie,
-      'Content-Type':'application/json'},body:JSON.stringify(body)}),env,{identity:{role:'student',studentId,sessionAccount:true}});
-    return {status:res.status,data:await res.json()};
-  };
-  assert.equal((await ask('progress',{claim:true},first.cookie)).data.practice.saved,true);
-  assert.equal((await ask('progress',{claim:true},first.cookie,'fit-2')).status,403);
-  assert.equal((await ask('progress')).data.practice.steps,1);
-  assert.equal((await ask('practice')).data.questions,undefined);
-  const changeFirstDay=async date=>env.DB.prepare("UPDATE student_first_practice SET answers_json=json_set(answers_json,'$[0].date',?)").bind(date).run();
-  const ago=d=>new Date(Date.now()+28800000-d*86400000).toISOString().slice(0,10);
-  await changeFirstDay(ago(1));
-  const fresh=await ask('practice');
-  assert.equal(fresh.data.questions[0].id,'v1');
-  assert.equal((await ask('verify',submit(fresh.data))).data.practice.steps,2);
-  await changeFirstDay(ago(7));
-  const mixed=await ask('practice');
-  assert.equal(mixed.data.questions[0].id,'v3');
-  assert.equal(fresh.data.questions.length,2);
-  assert.equal((await ask('verify',submit(mixed.data))).data.practice.completed,true);
-  const {readEvidence}=await import('../src/mastery-evidence.mjs');
-  const mastery=await readEvidence(env.DB,'fit-1');
-  assert.equal(mastery.stableCount,1);
-  assert.equal(mastery.events.filter(e=>e.kind==='screen').length,5);
-  assert.equal(mastery.events.filter(e=>e.kind==='screen' && e.stable).length,0);
-  assert.equal(mastery.events.find(e=>e.stable).sampleSize,2);
-  assert.equal((await readEvidence(env.DB,'fit-2')).events.length,0);
 });

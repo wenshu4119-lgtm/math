@@ -19,7 +19,6 @@ async function fixture(t) {
   sqlite.exec(load('schema.sql'));
   sqlite.exec(load('migrations/20261204_four_role_accounts.sql'));
   sqlite.exec(load('migrations/20261208_teacher_classroom.sql'));
-  sqlite.exec(load('migrations/20261221_teacher_lesson_closure.sql'));
   sqlite.exec(load('migrations/20261211_art_kickoff_en_assessment.sql'));
   sqlite.exec(load('migrations/20261220_student_file_archives.sql'));
   sqlite.exec(`CREATE TABLE art_foundation_items(item_id TEXT, track TEXT, stage TEXT,subject_key TEXT,q_id TEXT,node_id TEXT,
@@ -259,7 +258,7 @@ test('首课导出可从下载中心生成，按老师分配和文件所有者�
   const streamed = await request('/api/teacher/lesson/kickoff/docx', teacherCode, teacherSubject);
   assert.equal(streamed.status, 200);
   assert.equal(Buffer.from(await streamed.arrayBuffer()).subarray(0, 2).toString(), 'PK');
-  assert.equal(f.sqlite.prepare('SELECT count(*) AS n FROM student_file_archives').get().n, 0);
+  assert.equal(f.sqlite.prepare('SELECT category FROM student_file_archives').get().category, 'lesson_handout');
   assert.ok([...archived.values()].every(object => object.body[0] === 1));
   const teacherArchive = await request(`${downloads}/list?userId=${f.unrelated.accountId}`, teacherCode);
   assert.equal((await teacherArchive.json()).files.filter(row => row.fileType === docRequest.docType).length, 2);
@@ -271,5 +270,5 @@ test('首课导出可从下载中心生成，按老师分配和文件所有者�
   const adminFile = (await adminExport.json()).file;
   assert.equal(adminFile.userId, 'admin');
   assert.equal((await request(adminFile.downloadUrl, teacherCode)).status, 404);
-  assert.equal(archived.size, 3);
+  assert.equal(archived.size, 4);
 });

@@ -3,7 +3,7 @@
 
 import { findManualNodeById } from './manual-catalog.mjs';
 import { accuracyLight } from './src/accuracy-light.mjs';
-import { checkIndependentArt, recheckIndependent, withBookingWindow } from './src/lesson-reservations.mjs';
+import { checkIndependentArt, recheckIndependent } from './src/lesson-reservations.mjs';
 import { isArtSprintQuestionUsable } from './question-quality-gate.mjs';
 import { wrongQuestionForReview } from './src/art-mock-data.mjs';
 import { gaokaoWeeklyWrongQuestion } from './src/art-gaokao-weekly-review.mjs';
@@ -1956,7 +1956,7 @@ export async function updateSingleDayScheduleAndTasks(db, {
   const totalQuestions = nextQuestionIds.length + customQs.length;
 
   const linkedSlots = await checkIndependentArt(db, lessonBusy, profileRow, taskRow, lessons);
-  const changed = await withBookingWindow(lessonBusy,linkedSlots,()=>db.prepare(
+  const changed = await db.prepare(
     `UPDATE art_daily_tasks
      SET subject_keys_json = ?, planned_nodes_json = ?, question_ids_json = ?, core_mother_q_ids_json = ?,
          total_questions = ?, offline_lessons_json = ?, daily_schedule_json = ?, saturation_pct = ?,
@@ -1976,7 +1976,7 @@ export async function updateSingleDayScheduleAndTasks(db, {
     JSON.stringify(prevPacket),
     taskRow.task_id, taskRow.task_date, taskRow.profile_id, taskRow.offline_lessons_json,
     profileRow.student_id, profileRow.is_demo
-  ).run());
+  ).run();
   if (changed.meta?.changes !== 1) {
     throw Object.assign(new Error('课表已更新，请刷新后重新核对时段。'), { code:'lesson_version_required', status:409 });
   }

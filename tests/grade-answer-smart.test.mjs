@@ -180,15 +180,3 @@ test('过程题只有结论时待评，错误步骤和无关算式不能骗过�
   }
 });
 
-test('精品原始 Word 数组集合、分数区间、链式不等式逐一等价，保留所有边界', () => {
-  const opts = {subject:'math',questionType:'fill_blank'};
-  const set = '\\left \\{ \\begin{array}{l} 1,2 \\end{array} \\right \\}';
-  const interval = '\\frac { 1 } { 2 }\\lt a\\le 1';
-  for (const x of ['{1,2}', '{2,1}', 'A={２，１}', '{2,2/2}']) assert.equal(gradeAnswerSmart(x,set,opts).correct,true,x);
-  for (const x of ['1,2','(1,2)','{1,2,3}','{-1,2}']) assert.equal(gradeAnswerSmart(x,set,opts).correct,false,x);
-  for (const x of ['(1/2,1]','(0.5,1]','1/2<a≤1','1>=a>0.50','a∈(.5,1]']) assert.equal(gradeAnswerSmart(x,interval,opts).correct,true,x);
-  for (const x of ['[0.5,1]','[0.5,1)','(0.5,1)','(0.500000000000000001,1]','0.5≤a≤1','1/2<b≤1','1/2<a≤1 或 a=3','(1/0,1]'])
-    assert.equal(gradeAnswerSmart(x,interval,opts).correct,false,x);
-  assert.equal(gradeAnswerSmart('a∈\\unknown{abc}',interval,opts).pendingReview,true);
-  assert.equal(gradeAnswerSmart('1/2<a≤1',interval,{...opts,requireSteps:true}).pendingReview,true);
-});

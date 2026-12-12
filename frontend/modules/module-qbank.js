@@ -215,13 +215,8 @@
 
   function cards(view) {
     if (view.pending) return '<p class="qb-empty" role="status">正在读取题库…</p>';
-    if (view.error) return `<div class="qb-empty"><p role="alert">${esc(view.error)}</p>${view.accessDenied?'<a class="v2-btn" href="/student?redeem=1">登录或开通权限</a>':button('重新加载', 'reload')}</div>`;
-    if (!view.rows.length) {
-      if (view.membershipLocked) return '<p class="qb-empty">该学科尚未开通。<a href="/student?redeem=1">查看权益</a></p>';
-      const filtered=view.nodeId || view.chapterId || view.volumeId || view.filter!=='all' || view.planQuestionIds?.length;
-      return filtered?'<p class="qb-empty">当前筛选没有匹配的问题，请调整考点或筛选条件。</p>':
-        '<p class="qb-empty">本学科还没有已发布的试题。</p>';
-    }
+    if (view.error) return `<div class="qb-empty"><p role="alert">${esc(view.error)}</p>${button('重新加载', 'reload')}</div>`;
+    if (!view.rows.length) return '<p class="qb-empty">当前范围没有匹配的问题。</p>';
     return `<ul class="qb-list" data-wyj-reveal>${view.rows.map((question, index) => {
       const [name, tone] = questionStatus(question);
       const source = [question.source?.year, question.source?.region, question.source?.fileName].filter(Boolean).join(' ');
@@ -313,7 +308,7 @@
         ${canPractice(view) ? button('生成今日刷题战报', 'report', { disabled: !view.stats }) : !view.member ? button(app()?.getSession?.() ? '查看练习权益' : '登录记录练习', 'login') : ''}
       </div></div>
       <div data-qb-stats></div>
-      ${view.planQuestionIds?.length || view.scopeLabel ? `<div class="qb-actions qb-message"><strong>${esc(view.scopeLabel || '定量计划题组')}${view.pending || view.error ? '' : ` · ${view.total} 道`}</strong>
+      ${view.planQuestionIds?.length || view.scopeLabel ? `<div class="qb-actions qb-message"><strong>${esc(view.scopeLabel || '定量计划题组')}${view.pending ? '' : ` · ${view.total} 道`}</strong>
         ${view.lessonHref && view.planQuestionIds?.length ? `<a class="v2-btn v2-btn-sm" href="${esc(view.lessonHref)}">返回本节教材帮</a>` : ''}
         ${button(view.knowledgeBridge ? '返回本学段题库' : '查看完整题库', 'clear-plan')}</div>` : ''}
       ${!canPractice(view) ? '<p class="qb-hint">每科可完整查看首道题的解析。</p>' : ''}
@@ -328,7 +323,7 @@
         ${nodeDirectory(view, nodes)}
         <div class="qb-filter-strip"><div class="qb-filter-tabs" role="group" aria-label="题目状态" data-wyj-pill>
           ${filters.filter(([key]) => canPractice(view) || !['new','wrong'].includes(key)).map(([key, caption]) => `<button type="button" data-qb-filter="${key}" aria-pressed="${key === view.filter}">${caption}</button>`).join('')}
-        </div><span>${view.pending || view.error ? '' : `共 ${Number(view.total || 0)} 题`}</span></div>
+        </div><span>${view.pending ? '' : `共 ${Number(view.total || 0)} 题`}</span></div>
         ${!view.pending && view.fallbackUsed && view.rows.length ? '<p class="qb-hint" role="status">当前考点使用同章节的关联母题练习。</p>' : ''}
       </div>
       ${canPractice(view) ? `<div class="qb-actions qb-selection">
@@ -469,7 +464,7 @@
     view.error = '';
     if (!view.knowledgeBridge && view.allowed && !view.allowed.length) {
       view.pending = false;
-      view.accessDenied=true;view.error = '请联系老师为账号绑定练习科目。';
+      view.error = '请联系老师为账号绑定练习科目。';
       draw(view);
       return;
     }
@@ -487,7 +482,7 @@
         view.subjectKey = visibleSubjects(view)[0]?.key || '';
         view.pending = false;
         if (view.subjectKey) return loadScope(view);
-        view.accessDenied=true;view.error = '请联系老师为账号绑定练习科目。';
+        view.error = '请联系老师为账号绑定练习科目。';
         draw(view);
         return;
       }
@@ -503,7 +498,7 @@
     } catch (error) {
       if (view.scopeSequence !== sequence) return;
       view.pending = false;
-      view.accessDenied=[401,402,403].includes(error.status);view.error=view.accessDenied?'当前账号没有此科目权限。':'题库目录暂时无法读取，当前筛选已保留。';
+      view.error = error.message || '题库目录暂时无法读取。';
       draw(view);
     }
   }
@@ -531,14 +526,9 @@
       view.limit = Number(data.limit || pageSize);
       view.hasMore = Boolean(data.hasMore ?? (view.offset + view.rows.length < view.total));
       view.fallbackUsed = Boolean(data.fallbackUsed);
-      if (view.shortCount && view.rows.length && !view.membershipLocked && view===renderedView) {
-        const short=view.rows.slice(0,view.shortCount);
-        view.shortCount=0;
-        queueMicrotask(()=>{if(view===renderedView && view.root?.isConnected) void openPractice(view,short);});
-      }
     } catch (error) {
       if (view.questionSequence !== sequence) return;
-      view.accessDenied=[401,402,403].includes(error.status);view.error=view.accessDenied?'当前账号没有此科目权限。':'题库服务暂时不可用，当前筛选已保留。';
+      view.error = error.message || '读取题目失败。';
       view.rows = [];
     } finally {
       if (view.questionSequence === sequence) {
@@ -561,7 +551,7 @@
       view.statsError = '';
     } catch (error) {
       if (view.statsSequence !== sequence) return;
-      view.statsError = '刷题统计暂时无法读取。';
+      view.statsError = error.message || '刷题统计暂时无法读取。';
     }
     if (view === renderedView && view.root?.isConnected) renderStats(view.root, view);
   }
@@ -936,12 +926,12 @@
     const correct = results.filter(result => result.isCorrect).length;
     const pending = results.filter(result => result.pendingReview).length;
     const scored = results.length - pending;
-    return `<div class="qb-results-status" role="status">${scored ? '答对 ' + correct + ' / ' + scored + ' 题' + (saved ? ' · 已记录' : '') : ''}${pending ? (scored ? ' · ' : '') + pending + ' 题待核对，暂不计分' : ''}</div>
+    return `<div class="qb-results-status" role="status">${scored ? '答对 ' + correct + ' / ' + scored + ' 题' + (saved ? ' · 已记录' : '') : ''}${pending ? (scored ? ' · ' : '') + pending + ' 题过程待评，暂不计分' : ''}</div>
       ${questions.map((question, index) => {
         const result = byId.get(question.qId);
         if (!result) return '';
         return `<article class="qb-result" data-qb-result="${index}" tabindex="-1">
-          <h3>第 ${index + 1} 题 <span class="qb-tag qb-tag-${result.pendingReview ? 'pending' : result.isCorrect ? 'correct' : 'wrong'}">${result.pendingReview ? '待评' : result.isCorrect ? '正确' : '错误'}</span> <small>${esc(result.gradeSource || '自动核验')}</small>${result.greenPulse ? ' <span class="workbench-node-badge"><i class="v2-dot green wyj-green-pulse"></i>绿灯</span>' : ''}</h3>
+          <h3>第 ${index + 1} 题 <span class="qb-tag qb-tag-${result.pendingReview ? 'pending' : result.isCorrect ? 'correct' : 'wrong'}">${result.pendingReview ? '待评' : result.isCorrect ? '正确' : '错误'}</span>${result.greenPulse ? ' <span class="workbench-node-badge"><i class="v2-dot green wyj-green-pulse"></i>绿灯</span>' : ''}</h3>
           ${result.feedback ? `<p class="qb-message">${esc(result.feedback)}</p>` : ''}
           ${stemMarkup(question)}<details class="drill-solution" data-drill-explanation open><summary>作答解析</summary>${analysisMarkup(question, result)}</details>
           ${!question.manualEntry && question.answer === undefined && !result.deepStudy ? '<details data-qb-deep><summary>查看深度解析</summary><div data-qb-deep-body></div></details>' : ''}
@@ -1307,7 +1297,7 @@
     const { body, dialog } = openDialog(view, '纸质试卷回填', `
       <div class="qb-actions"><p class="qb-hint">${esc(paper.fileName)} · ${paper.questions.length} 题</p>${button('按编号打开另一份', 'lookup')}</div>
       ${completed ? '<p class="qb-results-status" role="status">这份试卷已回填。</p>' : `
-        <p class="qb-hint">勾选做错的题号，收进复习清单。未勾选的题目保留待核对，在线作答后再计正确。</p>
+        <p class="qb-hint">仅勾选做错的题号，未勾选的题目按正确提交。</p>
         <form data-qb-offline>
           <div class="qb-offline-grid">${paper.questions.map((question, index) => `
             <label title="${esc(question.manualNodeTitle || '')}"><input type="checkbox" name="wrong" value="${esc(question.qId)}"
@@ -1517,7 +1507,7 @@
     if (view.root?.isConnected) applyLinkedScope(view, event.detail);
   });
 
-  function openScope({ stage, subjectKey, questionIds, chapterId = '', nodeId = '', preferVariants = false, motherOnly = false, scopeLabel = '', lessonHref = '', shortCount=0 } = {}) {
+  function openScope({ stage, subjectKey, questionIds, chapterId = '', nodeId = '', preferVariants = false, motherOnly = false, scopeLabel = '', lessonHref = '' } = {}) {
     const state = store().getState();
     const view = getView(state);
     if (!view.member || !subjectKey) return false;
@@ -1533,7 +1523,6 @@
     view.nodeId = nodeId;
     view.planQuestionIds = Array.isArray(questionIds) ? [...new Set(questionIds.filter(Boolean))].slice(0, 120) : [];
     view.scopeLabel = scopeLabel;
-    view.shortCount = Math.min(12, Math.max(0,Number(shortCount)||0));
     view.lessonHref = typeof lessonHref === 'string' && lessonHref.startsWith('/knowledge?') ? lessonHref : '';
     view.filter = motherOnly ? 'mother' : preferVariants ? 'variant' : 'all';
     view.offset = 0;

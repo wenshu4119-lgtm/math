@@ -1,4 +1,4 @@
-import { compareMathNotation, pendingFormulaGrade, gradeScienceAnswer, normalizeScienceAnswer, pendingProcessGrade } from './smart-grade-science.mjs';
+import { gradeScienceAnswer, normalizeScienceAnswer, pendingProcessGrade } from './smart-grade-science.mjs';
 import { matchesJuniorMathAnswer } from '../../frontend/services/junior-math-answer.js';
 
 export const SMART_PASS_HINT = '关键步骤与核心内容正确，已判定过关';
@@ -167,19 +167,10 @@ function compareAnswer(student, expected, options, requireSteps) {
   const looksNumeric = /^[-+]?\d+(?:\.\d+)?(?:\s*[%°])?[。.!]?$/u.test(key);
   const scienceSubject = scienceSubjects.test(subject) ? subject : looksNumeric && !englishSubjects.test(subject) ? 'math' : '';
   if (scienceSubject) {
-    if (/^(?:math(?:ematics)?|数学)$/iu.test(scienceSubject)) {
-      const range = compareMathNotation(original,reference,options.prompt);
-      if (range?.pendingReview) return range;
-      if (range) return range.correct && requireSteps ? pendingProcessGrade() :
-        result(range.correct,'science',[],range.correct ? '' : '请核对集合元素、端点数值与开闭符号。');
-    }
     const scienceKey = normalizeScienceAnswer(reference, { subject: scienceSubject });
     if (!requireSteps && scienceKey && scienceKey === normalizeScienceAnswer(original, { subject: scienceSubject })) {
       return result(true, 'normalized');
     }
-      if (/^(?:math(?:ematics)?|数学)$/iu.test(scienceSubject) && original !== reference && /\\(?!frac|[dt]frac|sqrt|le|ge|ne|cdot|times|div|left|right|in|alpha|beta|theta|gamma|Delta|delta|rho|vec|mathbb|mathrm|pi|sin|cos|tan|log|ln|[(){}])([a-z]{3,})/i.test(original+reference)) {
-        return pendingFormulaGrade();
-      }
     const grade = gradeScienceAnswer(original, reference,
       { subject: scienceSubject, stepByStep: scienceSteps(options), allowUnitless: options.juniorMath === true, requireSteps });
     if (grade?.pendingReview) return grade;

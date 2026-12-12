@@ -143,7 +143,7 @@
     dialog.className = 'art100d-dialog art120d-dialog no-print';
     dialog.setAttribute('aria-labelledby', 'art120d-dialog-title');
     dialog.innerHTML = `<header class="art100d-dialog-header"><div>
-      <h2 id="art120d-dialog-title">${pane==='review'?'错题复盘':'120 天高考基础题'}</h2><p class="art100d-meta" data-caption></p>
+      <h2 id="art120d-dialog-title">120 天高考基础题</h2><p class="art100d-meta" data-caption></p>
       <p class="art120d-study-progress" data-study-progress role="status" hidden></p>
       <p class="art100d-dialog-status" data-status role="status"></p></div>
       ${button('关闭', 'data-close')}</header><div class="art100d-dialog-body" data-body></div>

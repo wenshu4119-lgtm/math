@@ -261,18 +261,3 @@ test('学员首页急救模式隐藏战略灰锁与绿灯，只展示红黄灯�
   assert.match(matrix.innerHTML, /考点_yellow/);
   assert.doesNotMatch(matrix.innerHTML, /考点_green|考点_locked_gray/);
 });
-
-test('当堂订正正确保留测得的分数，但不能越过隔日复测计入正式掌握',async t=>{
-  const {sqlite,post,accepted,studentId}=await fixture(t);
-  const {challengeId}=await accepted(post('start',{sourceQuestionId:'source'}));
-  await accepted(post('review',{challengeId}));
-  const answers=[{questionId:'variant-a',answer:'B'},{questionId:'variant-b',answer:'A'}];
-  const result=await accepted(post('submit',{challengeId,answers}));
-  assert.equal(result.progress.light,'green');
-  assert.equal(result.progress.stable,false);
-  assert.equal(sqlite.prepare("select count(*) n from student_manual_progress where student_id=? and light_status='green'").get(studentId).n,0);
-  const entry=sqlite.prepare('SELECT * FROM mastery_evidence WHERE student_id=?').get(studentId);
-  assert.equal(entry.kind,'practice');
-  assert.equal(entry.sample_size,2);
-  assert.equal(JSON.parse(entry.items_json)[0].given,'B');
-});

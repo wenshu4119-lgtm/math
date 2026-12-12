@@ -624,17 +624,6 @@
                 ${studentProfile()?.actions(id(row)) || ''}` : ''}
               <button type="button" class="v2-btn v2-btn-sm" data-account-reset="${esc(id(row))}" data-staff-icon="key-round">修改/重置密码</button>`}</td></tr>`).join('')}</tbody></table>` : '<p>未找到账号。</p>';
         const headings = Array.from(table.querySelectorAll('thead th'), th => th.textContent);
-        for (const control of table.querySelectorAll('[data-account-status]')) {
-          if (!enabled(accounts.find(a=>id(a)===control.dataset.accountStatus))) continue;
-          const cell=control.closest('td');
-          let zone=cell.querySelector('.account-risk-zone');
-          if (!zone) {
-            zone=document.createElement('details');zone.className='account-risk-zone';
-            zone.innerHTML='<summary>高危操作</summary>';cell.append(zone);
-          }
-          zone.append(control);
-          cell.append(zone);
-        }
         table.querySelectorAll('tbody td').forEach(cell => { cell.dataset.label = headings[cell.cellIndex]; });
         table.querySelectorAll('[data-account-family-code]').forEach((cell, index) => {
           if (accounts[index].role === 'student' && enabled(accounts[index])) family()?.renderRow(cell, accounts[index]);
@@ -694,27 +683,13 @@
         return openPassword(row);
       }
       const disable = enabled(row);
-      let verification;
-      if (disable) {
-        const name=row.displayName || row.username || row.loginName || id(row);
-        let data;
-        button.disabled=true;
-        try {data=await get('accounts/affected',{accountId:id(row)});}
-        catch {message.textContent='暂时无法核对受影响课次，请重试。';return;}
-        finally {button.disabled=false;}
-        if (!button.isConnected) return;
-        const clock=n=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
-        verification=await window.MrxuDialogs.confirmAccount({
-          name,identifier:row.studentId || id(row),accept: '停用账号', destructive: true,
-          detail:`${name}（${row.username || row.loginName || id(row)}）的现有登录会话将失效，未上预约将释放。重新启用前无法登录。`,
-          impact:(data.rows||[]).map(s=>[s.date,clock(s.start)+'–'+clock(s.end),s.teacher,s.student,s.lessonId || s.taskId].join(' · '))
-        },button);
-        if (!verification) return;
-      }
+      if (disable && !await window.MrxuDialogs.ask({ title: '停用账号？',
+        detail: `${row.displayName}（${row.username || row.loginName || id(row)}）的现有登录会话将失效，重新启用前无法登录。`,
+        accept: '停用账号', destructive: true })) return;
       if (!button.isConnected) return;
       button.disabled = true;
       try {
-        await post('accounts/status', { accountId: id(row), status: disable ? 'disabled' : 'active',...verification });
+        await post('accounts/status', { accountId: id(row), status: disable ? 'disabled' : 'active' });
         await load();
       } catch (error) { message.textContent = error.message; }
       finally { button.disabled = false; }

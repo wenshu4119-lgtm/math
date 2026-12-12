@@ -51,7 +51,7 @@ async function setup(t) {
     return res;
   }}};
   const reader=new LessonBusyReader({},independent);
-  env.LESSON_BUSY={hold:reader.hold.bind(reader),unlock:reader.unlock.bind(reader),preview:reader.preview.bind(reader),async check(slots) {
+  env.LESSON_BUSY={async check(slots) {
     const result=await reader.check(slots);
     await barrier?.('main');
     return result;
@@ -103,7 +103,7 @@ test('双 Worker 和内存 D1 联合验收，双向互查不改主库，预约�
   assert.equal((await book({studentId:'s2',lessonId:'L2'})).status,200);
 });
 
-test('双端并发预检均空闲，同师生同一时段只能成功一笔', {timeout:10000}, async t=>{
+test('双端并发预检均空闲，写后复核能识别竞态冲突并说明两端真实保存状态', {timeout:10000}, async t=>{
   const {sync,book,setBarrier}=await setup(t);
   const arriving=new Set();
   const gate=Promise.withResolvers();
@@ -113,7 +113,6 @@ test('双端并发预检均空闲，同师生同一时段只能成功一笔', {t
     await gate.promise;
   });
   const responses=await Promise.all([sync(0),book()]);
-  assert.deepEqual(responses.map(r=>r.status).sort(),[200,409],JSON.stringify(responses).slice(0,300));
-  assert.ok(responses.some(r=>/busy|peer/.test(r.error)));
-  assert.equal(responses.filter(r=>r.crossScheduleWarning).length,0);
+  assert.deepEqual(responses.map(r=>r.status),[200,200]);
+  assert.ok(responses.some(r=>/已保存.*冲突|已同步.*冲突/.test(r.crossScheduleWarning)));
 });

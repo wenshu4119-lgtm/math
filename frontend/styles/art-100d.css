@@ -319,8 +319,3 @@
   .art100d-study-nav .v2-btn { min-width: 0; gap: 2px; padding-inline: 2px; font-size: .875rem; }
   .art100d-study-footer { padding-bottom: env(safe-area-inset-bottom); }
 }
-.art-short-options {border-inline-start:3px solid #2e6255;background:#f1f6f1;color:#22483d;border-radius:8px;padding:12px 14px;margin:10px 0;min-width:0}
-.art-short-options p {margin:0 0 6px;line-height:1.55;overflow-wrap:anywhere}
-.art-short-options summary {cursor:pointer;padding-block:8px;min-height:40px;font-weight:650}
-.art-short-options details details {margin-left:8px}
-.art-short-options .art100d-actions {flex-wrap:wrap}

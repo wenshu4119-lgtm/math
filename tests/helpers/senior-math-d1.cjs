@@ -10,11 +10,8 @@ function d1(sql, migrations) {
       const bind = (...args) => ({
         first: async () => sql.prepare(source).get(...args) ?? null,
         all: async () => ({ results: sql.prepare(source).all(...args) }),
-        run: () => {
-          const statement=sql.prepare(source);
-          if (!statement.columns().length) return {meta:{changes:Number(statement.run(...args).changes)}};
-          return {results:statement.all(...args),meta:{changes:sql.prepare('SELECT changes() n').get().n}};
-        }
+        run: () => /(?:^\s*SELECT|\bRETURNING)\b/i.test(source) ? { results: sql.prepare(source).all(...args) }
+          : { meta: { changes: Number(sql.prepare(source).run(...args).changes) } }
       });
       return { ...bind(), bind };
     },

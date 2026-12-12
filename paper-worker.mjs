@@ -1,5 +1,3 @@
-import {teacherWorkload} from './src/art-workload.mjs';
-import { deliverySummary, completionCheck } from './src/lesson-fulfilment.mjs';
 // 考点消灯｜自主提分规划与学习效果检测系统 (mrxu.uk)
 // Cloudflare Worker 后端引擎：版权接口隔离 + 常量时间访问校验 + AI仅抽题干结构红线 + 三大业务引擎API
 // 严禁修改 wrangler.jsonc 项目名 muddy-wildflower-44b9；拍卷识图仅提取印刷题干结构。
@@ -235,9 +233,7 @@ import {
   archiveExpiredMemberships, createActivationCodes as createFamilyCodes, isRbacAccessCode, legacyStudentHasNamedAccount, listRbacAccounts, resolveRbacAccount, writeRbacAccount,
   listRoleStudents as listParentStudents, requireRoleStudent as requireParentStudent
 } from './rbac-account-store.mjs';
-import { pendingTeacherReviews, applyTeacherReview } from './src/teacher-review.mjs';
-import { worksheet, deliveryState, handleMaterial } from './src/lesson-materials.mjs';
-import { buildTeacherLesson, teacherLink, confirmTeacherLesson, loadTeacherRoster, loadTeacherStudent, recordTeacherAcceptance,
+import { buildTeacherLesson, confirmTeacherLesson, loadTeacherRoster, loadTeacherStudent, recordTeacherAcceptance,
   recordTeacherFeedback, teacherBurstWord, teacherLessonWord, markTeacherLessonViewed,
   readTeacherLessonClosure, closeTeacherLessonLights } from './teacher-portal.mjs';
 import { accountRoleDenied, bindParentAccount, cookieSession, guardUnifiedApi, guardWorkspace,
@@ -759,10 +755,6 @@ async function readWithOptionalEdgeCache(request, ctx, { edgeKey, useEdgeCache, 
 }
 
 function reply(data, status = 200, extra = {}) {
-  if (status>=400 && /(?:D1_ERROR|SQLITE_|no such (?:column|table)|constraint failed|near ".*": syntax|database is locked|SQL logic error|at (?:async )?\w+ \(|SELECT .+ FROM |INSERT INTO )/i.test([data?.message,data?.error].join(' '))) {
-    data={error:'service_unavailable',message:'服务暂时无法读取数据，请保留当前条件并重试。'};
-    status=503;
-  }
   return Response.json(data, {
     status,
     headers: {
@@ -796,8 +788,8 @@ function insertDownload(db, { fileId, userId, profileName, fileType, fileName, f
     fileSize, r2Key, ...(membershipScope ? [membershipScope.band, membershipScope.subject] : []));
 }
 
-async function archiveSceneDocx(env, { studentId, studentAlias, docx, fileType = 'scene_handout', membershipScope }) {
-  if (!env.DOWNLOADS_BUCKET) return;
+async function archiveSceneDocx(env, { studentId, studentAlias, docx, fileType = 'scene_handout', membershipScope, cabinetFile }) {
+  if (!env.DOWNLOADS_BUCKET && !cabinetFile) return;
   const fileId = `dl_${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`;
   const protectedFile = fileType === ART_LESSON1_KICKOFF_TYPE;
   const r2Key = protectedFile ? privateStudentFileKey(fileId) : `downloads/${studentId}/${fileId}.docx`;
@@ -805,12 +797,18 @@ async function archiveSceneDocx(env, { studentId, studentAlias, docx, fileType =
   else await env.DOWNLOADS_BUCKET.put(r2Key, docx.bytes, {
     httpMetadata: { contentType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }
   });
+  let archive;
   try {
     const download = insertDownload(env.DB, { fileId, userId: studentId, profileName: studentAlias || '', fileType,
       fileName: docx.fileName, fileSize: docx.bytes.byteLength, r2Key, membershipScope });
-    await download.run();
+    if (cabinetFile) {
+      archive = await prepareStudentFileArchive(env, { ...docx, ...cabinetFile });
+      await env.DB.batch([download, archive.statement]);
+    } else {
+      await download.run();
+    }
   } catch (err) {
-    await env.DOWNLOADS_BUCKET.delete(r2Key).catch(() => {});
+    await Promise.allSettled([env.DOWNLOADS_BUCKET.delete(r2Key), ...(archive ? [archive.cleanup()] : [])]);
     throw err;
   }
 }
@@ -5099,7 +5097,7 @@ async function handleApiV1(request, env, url, ctx) {
           .map(lane => ({...lane,decision:row.decision,signedAt:row.signed_at,displayName:row.display_name})));
         const { membership, ...studentView } = student;
         const appointments = identity?.sessionAccount ? await listLessonReservations(env.DB,identity,{studentId:student.studentId}) : null;
-        return reply({ ok:true,student:studentView,plans,lessons,parentReviews,appointments,summary:{...deliverySummary(lessons,appointments?.reservations),lessonCount:lessons.length,
+        return reply({ ok:true,student:studentView,plans,lessons,parentReviews,appointments,summary:{lessonCount:lessons.length,
           completedLessons:lessons.filter(lesson => lesson.status === 'done').length,
           nextLessonNumber:lessons.find(lesson => lesson.status !== 'done')?.lessonNumber || null} });
       }
@@ -5110,7 +5108,7 @@ async function handleApiV1(request, env, url, ctx) {
         const body = await readJsonBody(request,MAX_SMALL_JSON);
         const student = await lessonBoardStudent(env.DB,body?.studentId);
         const scope = enforceSceneScope(student,body.stage || student.stage,body.subject || body.subjectKey);
-        return await serveScoreLesson(env,path,{ ...body,userId:student.studentId,studentAlias:student.displayAlias,actorId:identity.accountId,lessonReader:env.LESSON_BUSY,
+        return serveScoreLesson(env,path,{ ...body,userId:student.studentId,studentAlias:student.displayAlias,
           stage:scope.stage,subject:scope.subjectKey,allowedSubjects:student.allowedSubjects,admin:true });
       }
 
@@ -9996,10 +9994,9 @@ async function serveScoreLesson(env,path,options) {
   if (path.endsWith('/lesson-complete')) return reply(await completeDynamicPlanLesson(env.DB,{
     ...options,completedBy:options.admin ? 'teacher' : 'student' }));
   const {stage,lesson} = await getDynamicPlanLesson(env.DB,options);
-  const sourceLesson = await buildScoreLessonHandout(env.DB,{ studentId:options.userId,displayName:options.userAlias || options.studentAlias,
+  const handout = await buildScoreLessonHandout(env.DB,{ studentId:options.userId,displayName:options.userAlias || options.studentAlias,
     teacherName:await reservationSignature(env.DB,options.userId,lesson.lessonId,options.admin ? options.teacherName : ''),stage,subjectKey:lesson.subjectKey,lesson,
     edition:options.admin ? 'teacher' : 'student' });
-  const handout = options.admin ? sourceLesson : worksheet(sourceLesson);
   if (path.endsWith('/preview')) return reply({ok:true,handout});
   if (!env.DOWNLOADS_BUCKET) return reply({error:'downloads_unavailable',message:'讲义下载暂不可用。'},503);
   const docx = buildScoreLessonHandoutDocx({handout});
@@ -10134,8 +10131,8 @@ async function handleDynamicStudyPlan(request, env, url) {
       body.stage = stage;
       if (selectedSubject) body.subject = scope.subjectKey;
       const lessonRequest = { ...body,userId:actor.userId,studentAlias:actor.studentAlias,
-        subject:scope.subjectKey,allowedSubjects,admin:false,actorId:identity.accountId || actor.userId,lessonReader:env.LESSON_BUSY };
-      if (url.pathname.startsWith('/api/plan/lesson-')) return await serveScoreLesson(env,url.pathname,lessonRequest);
+        subject:scope.subjectKey,allowedSubjects,admin:false };
+      if (url.pathname.startsWith('/api/plan/lesson-')) return serveScoreLesson(env,url.pathname,lessonRequest);
       if (url.pathname === '/api/plan/recitation') {
         const rows = await withExplicitRecitationFields(env.DB,await getAssignedPlanRecitations(env.DB,lessonRequest));
         return reply({ok:true,items:rows.map(row => {
@@ -10303,9 +10300,6 @@ async function handleQbank(request, env, url, ctx) {
       const body = await readJsonBody(request, MAX_SMALL_JSON);
       assertScope(body);
       const selected = qbankScope(actor, scopedPlan ? { ...body, stage: stageFor(body) } : body);
-      if (identity?.role === 'student' && Array.isArray(body.questionIds)) {
-        await guardActiveBlindQuestions(env.DB, actor.userId, body.questionIds);
-      }
       const prepareArchive = canArchiveForStudent(identity) ? file => prepareStudentFileArchive(env, {
         ...file, studentId: identity.studentId, category: 'practice_paper', createdByRole: 'student', source: '学员导出'
       }) : null;
@@ -10423,16 +10417,7 @@ async function handleTeacherPortal(request, env, url) {
     const studentId = url.searchParams.get('studentId') || '';
     switch (route) {
       case 'GET /api/teacher/roster': return reply({ ok: true, ...(await loadTeacherRoster(env.DB, actor)) });
-      case 'GET /api/teacher/art-load': return reply(await teacherWorkload(env.DB,actor,Object.fromEntries(url.searchParams)));
-      case 'GET /api/teacher/reviews': return reply(await pendingTeacherReviews(env,actor,studentId),200,{'Cache-Control':'private, no-store'});
-      case 'GET /api/teacher/student': {
-        const data=await loadTeacherStudent(env.DB,actor,studentId);
-        if (data.closeLights) {
-          const row=await env.DB.prepare('SELECT * FROM user_lesson_plans WHERE user_id=? AND lesson_id=?').bind(studentId,data.closeLights.lessonId).first();
-          if (row) data.closeLights.usage=await completionCheck(env.DB,row,{reader:env.LESSON_BUSY,teacherId:actor.accountId});
-        }
-        return reply({ok:true,...data});
-      }
+      case 'GET /api/teacher/student': return reply({ ok: true, ...(await loadTeacherStudent(env.DB, actor, studentId)) });
       case 'GET /api/teacher/deeptutor': {
         const target = new URL(url);
         target.pathname = '/api/v1/deeptutor/sessions';
@@ -10445,12 +10430,10 @@ async function handleTeacherPortal(request, env, url) {
         await markTeacherLessonViewed(env.DB, actor, row);
         const [closeLights, latestOutcomes] = await Promise.all([readTeacherLessonClosure(env.DB, scoped),
           getTeacherLessonOutcomes(env.DB, studentId, lessonId)]);
-        const usage=await completionCheck(env.DB,row,{reader:env.LESSON_BUSY,teacherId:actor.accountId});
-        if (closeLights) closeLights.usage=usage;
-        return reply({ ok: true, usage, handout, lesson: { lessonId, status: lesson.status, completedAt: lesson.completedAt,
+        return reply({ ok: true, handout, lesson: { lessonId, status: lesson.status, completedAt: lesson.completedAt,
           startTime:lesson.startTime, endTime:lesson.endTime, teacherId:lesson.teacherId,
           teacherName:lesson.teacherName, signature:lesson.signature },
-          artKickoff, closeLights, latestOutcomes, delivery: await deliveryState(env.DB, actor, scoped) });
+          artKickoff, closeLights, latestOutcomes });
       }
       default: return reply({ error: 'teacher_route_not_found' }, 404);
     }
@@ -10460,23 +10443,16 @@ async function handleTeacherPortal(request, env, url) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return reply({ error: 'invalid_teacher_request' }, 400);
   const { studentId, lessonId, subjectKey, nodeIds } = input;
   switch (route) {
-    case 'POST /api/teacher/art-load': return reply(await teacherWorkload(env.DB,actor,input,true));
-    case 'POST /api/teacher/reviews': return reply(await applyTeacherReview(env,actor,input));
-    case 'POST /api/teacher/acceptance': return reply({ ok: true, ...(await recordTeacherAcceptance(env.DB, actor, input,env.LESSON_BUSY)) });
+    case 'POST /api/teacher/acceptance': return reply({ ok: true, ...(await recordTeacherAcceptance(env.DB, actor, input)) });
     case 'POST /api/teacher/feedback': return reply(await recordTeacherFeedback(env.DB, actor, input));
-    case 'POST /api/teacher/lesson/complete': return reply({ ok: true, ...(await confirmTeacherLesson(env.DB, actor, studentId, lessonId,input,env.LESSON_BUSY)) });
-    case 'POST /api/teacher/lesson/close-lights': return reply({ ok: true, closeLights: await closeTeacherLessonLights(env.DB, actor, input,env.LESSON_BUSY) });
-    case 'POST /api/teacher/lesson/student-docx':
-    case 'POST /api/teacher/lesson/dispatch':
-    case 'POST /api/teacher/lesson/release': {
-      const scoped = await buildTeacherLesson(env.DB, actor, studentId, lessonId);
-      return handleMaterial(env, actor, scoped, input, url.pathname.split('/').at(-1),
-        teacherLink(actor, 'l.user_id', 'l.subject'), replyDocx, reply);
-    }
+    case 'POST /api/teacher/lesson/complete': return reply({ ok: true, ...(await confirmTeacherLesson(env.DB, actor, studentId, lessonId)) });
+    case 'POST /api/teacher/lesson/close-lights': return reply({ ok: true, closeLights: await closeTeacherLessonLights(env.DB, actor, input) });
     case 'POST /api/teacher/lesson/kickoff/docx': {
       const handout = await buildArtLesson1Kickoff(env.DB, actor, { studentId, subjectKey, lessonId });
       const docx = buildArtLesson1KickoffDocx({ handout });
-      await archiveSceneDocx(env, { studentId: actor.studentId, studentAlias: docx.profileName, docx, fileType: ART_LESSON1_KICKOFF_TYPE });
+      await archiveSceneDocx(env, { studentId: actor.studentId, studentAlias: docx.profileName, docx, fileType: ART_LESSON1_KICKOFF_TYPE,
+        cabinetFile: { studentId, subject: subjectKey, stage: 'art_culture', category: 'lesson_handout',
+          createdByRole: 'teacher', source: '授课老师派发' } });
       return replyDocx(docx);
     }
     case 'POST /api/teacher/lesson/docx':
@@ -10484,6 +10460,8 @@ async function handleTeacherPortal(request, env, url) {
       const burst = route.includes('/burst/');
       const docx = burst ? await teacherBurstWord(env.DB, actor, studentId, subjectKey, nodeIds)
         : await teacherLessonWord(env.DB, actor, studentId, lessonId);
+      await archiveStudentFile(env, { ...docx, studentId, subject: docx.subjectKey, stage: docx.stage,
+        category: 'lesson_handout', createdByRole: 'teacher', source: '授课老师派发' });
       if (docx.row) await markTeacherLessonViewed(env.DB, actor, docx.row);
       return replyDocx(docx);
     }
@@ -10732,7 +10710,7 @@ const worker = {
     const enrollmentAccountMethod = ENROLLMENT_ACCOUNT_PATHS.get(url.pathname);
     if (enrollmentAccountMethod || ENROLLMENT_PUBLIC_PATHS.has(url.pathname)) {
       try {
-        const canResolveIdentity = enrollmentAccountMethod === request.method || enrollmentApi.QUICK_ENROLLMENT_PUBLIC_PATHS.includes(url.pathname) ||
+        const canResolveIdentity = enrollmentAccountMethod === request.method ||
           (['/api/public/enrollment/diagnose', '/api/public/enrollment/share', '/api/public/enrollment/sample',
             '/api/public/enrollment/quick-start', '/api/public/enrollment/quick-submit', '/api/public/enrollment/handout',
             '/api/public/enrollment/trial-handout'].includes(url.pathname));
@@ -10853,10 +10831,7 @@ const worker = {
       try {
         return await handleApiV1(request, env, url, ctx);
       } catch (err) {
-        if (url.pathname.startsWith('/api/v1/knowledge/') && (!err.status || err.status>=500)) {
-          return reply({error:'knowledge_unavailable',message:'知识库服务暂不可用，请稍后重试。'},503);
-        }
-        return reply({ error: err.code || 'server_error', ...(err.code && err.status && err.status<500 ? {message:err.message} : {}) }, err.status || 500);
+        return reply({ error: err.code || err.message || 'server_error', ...(err.code ? {message:err.message} : {}) }, err.status || 500);
       }
     }
 

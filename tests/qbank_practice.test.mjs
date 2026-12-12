@@ -222,7 +222,7 @@ test('刷题逐题按 D1 答案判定，并发重试仅记录一次，重做可�
   await assert.rejects(direct('same-retry-key', '7'), { code: 'submission_conflict' });
 });
 
-test('纸卷回填仅标记自评错题，未勾选不能计对，重放仍待核对', async () => {
+test('纸卷回填只接受所属试卷题号，未勾错题默认已做对', async () => {
   const { db } = fixture();
   const submit = (userId, submissionId, wrongQuestionIds) => submitQbankPractice(db, { userId, body: {
     submissionId, mode: 'offline_fill', paperId: 'paper-for-owner', wrongQuestionIds
@@ -231,18 +231,14 @@ test('纸卷回填仅标记自评错题，未勾选不能计对，重放仍待�
   await assert.rejects(submit(OWNER, 'foreign-question', ['short-essay']), { code: 'question_not_in_paper' });
   const saved = await submit(OWNER, 'paper-first-fill', ['multiple-choice']);
   assert.deepEqual(saved.questionResults.map(q => [q.questionId, q.isCorrect, q.gradingMethod]), [
-    ['fraction-equation', null, 'offline_self_check'], ['multiple-choice', false, 'offline_self_check']
+    ['fraction-equation', true, 'offline_self_check'], ['multiple-choice', false, 'offline_self_check']
   ]);
-  assert.equal(saved.questionResults[0].gradeSource, '学生自评');
-  assert.equal(saved.questionResults[0].pendingReview,true);
-  const replay=await submit(OWNER,'paper-first-fill',['multiple-choice']);
-  assert.equal(replay.questionResults[0].isCorrect,null);
-  assert.equal(saved.stats.total, 1);
-  assert.equal(saved.stats.todayCorrect, 0);
+  assert.equal(saved.stats.total, 2);
+  assert.equal(saved.stats.todayCorrect, 1);
   assert.equal(saved.stats.todayWrong, 1);
   assert.equal(saved.wrongQuestions[0].qId, 'multiple-choice');
   assert.equal(saved.todayWrongQuestions[0].qId, 'multiple-choice');
-  assert.equal(saved.nodeProgress[0].attempts, 1);
+  assert.equal(saved.nodeProgress[0].attempts, 2);
   assert.equal(saved.nodeProgress[0].light, 'red');
 });
 

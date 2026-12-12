@@ -1,4 +1,3 @@
-import {requireCompletion,usageStatement,validBookingSql} from './src/lesson-fulfilment.mjs';
 import { addDaysIso } from './art-sprint-engine.mjs';
 import { FULL_MANUAL_CATALOG } from './manual-catalog.mjs';
 import { buildDynamicPlan, deriveSubjectGoals, nextDynamicExamDate, workingDays, reflowDynamicPlan } from './dynamic-plan-engine.mjs';
@@ -894,17 +893,14 @@ export async function getDynamicPlanLesson(db,options) {
 export async function completeDynamicPlanLesson(db,options) {
   const {userId,planId,allowedSubjects,completedBy = 'student',now = Date.now()} = options;
   const { stage,scope,row } = await getDynamicPlanLesson(db,options);
-  if (row.status==='done') return getDynamicStudyPlan(db,{userId,stage,subject:scope,allowedSubjects,groupId:scope==='total'?planId:undefined,now});
-  const usage=await requireCompletion(db,row,{reader:options.lessonReader,now,expectedVersion:options.bookingVersion,confirmed:options.confirmUsage===true});
   const stamp = new Date(now).toISOString();
   const [changed] = await db.batch([
     db.prepare(`UPDATE user_lesson_plans AS l SET status='done',completed_at=?,completed_by=?,updated_at=?
-      WHERE l.lesson_id=? AND l.user_id=? AND l.status='pending' AND ${validBookingSql} AND EXISTS (SELECT 1 FROM user_subject_plans p
+      WHERE l.lesson_id=? AND l.user_id=? AND l.status='pending' AND EXISTS (SELECT 1 FROM user_subject_plans p
         WHERE p.plan_id=l.plan_id AND p.user_id=l.user_id AND p.subject=l.subject)`)
-      .bind(stamp,completedBy,stamp,row.lesson_id,userId,usage.version),
+      .bind(stamp,completedBy,stamp,row.lesson_id,userId),
     db.prepare(`UPDATE user_subject_plans SET revision=revision+1,write_token=?,updated_at=?
-      WHERE plan_id=? AND user_id=? AND changes()=1`).bind(crypto.randomUUID(),stamp,row.plan_id,userId),
-    usageStatement(db,usage,options.actorId||userId,stamp)
+      WHERE plan_id=? AND user_id=? AND changes()=1`).bind(crypto.randomUUID(),stamp,row.plan_id,userId)
   ]);
   if (!changed.meta?.changes && (await getDynamicPlanLesson(db,options)).lesson.status !== 'done') {
     fail(409,'plan_revision_conflict','学习计划已更新，请重新打开课次后再确认。');

@@ -12,7 +12,7 @@ const studentTables = [
   'light_clear_packs', 'member_activation_codes:redeemed_by_student_id', 'paper_upload_records',
   'parent_report_signatures', 'planning_reports', 'points_ledger', 'rbac_student_links',
   'rumination_daily_logs', 'scene_handout_trials', 'school_exam_scores', 'student_advisor_contacts',
-  'student_blind_attempts', 'student_blind_mastery', 'student_file_archives', 'lesson_material_deliveries', 'student_first_practice', 'lesson_grade_corrections', 'lesson_window_overrides', 'lesson_usage_events', 'art_workload_adjustments', 'mastery_evidence', 'student_manual_progress',
+  'student_blind_attempts', 'student_blind_mastery', 'student_file_archives', 'student_manual_progress',
   'student_study_notes', 'teacher_classroom_assessments', 'teacher_dispatch_acceptances',
   'teacher_help_requests', 'teacher_lesson_practice_queue', 'teacher_lesson_closures',
   'user_daily_tasks:user_id', 'user_download_files:user_id', 'user_en_radiation_pool',
@@ -126,9 +126,7 @@ function removeDispatchRosterLinks(add, tables) {
 // session is removed by the users foreign key. Remove that learner's rows first.
 function removeRegisteredSandbox(remove, tables) {
   if (!tables.has('guest_trial_sessions')) return;
-  const lookup=tables.has('guest_trial_claims') ? ` OR trial_id IN
-    (SELECT trial_id FROM guest_trial_claims WHERE account_id IN ${accountIds})` : '';
-  const owner = `(SELECT 'guest_course_' || trial_id FROM guest_trial_sessions WHERE account_id IN ${accountIds}${lookup})`;
+  const owner = `(SELECT 'guest_course_' || trial_id FROM guest_trial_sessions WHERE account_id IN ${accountIds})`;
   if (tables.has('guest_course_art_mock_attempts')) remove('guest_course_art_mock_attempt_handwriting',
     `attempt_id IN (SELECT attempt_id FROM guest_course_art_mock_attempts WHERE student_id IN ${owner})`);
   for (const table of artProfileTables) remove('guest_course_' + table, `profile_id IN ${owner}`);
@@ -141,7 +139,6 @@ function removeRegisteredSandbox(remove, tables) {
     'teacher_classroom_assessments', 'teacher_lesson_closures', 'rbac_student_links', 'rbac_accounts',
     'student_manual_progress', 'student_profiles', 'users'
   ]) remove('guest_course_' + table, `student_id IN ${owner}`);
-  if (lookup) remove('guest_trial_sessions',`trial_id IN (SELECT trial_id FROM guest_trial_claims WHERE account_id IN ${accountIds})`);
 }
 
 export async function deleteAdminStudent(db, targetId, input, { actor, env } = {}) {
@@ -186,8 +183,7 @@ export async function deleteAdminStudent(db, targetId, input, { actor, env } = {
     }
   };
 
-  const jobId = await enqueueStudentCleanup(db, statements, tables, guard, bindings, input.reason);
-  remove('lesson_window_rules',"person_role='student' AND person_id=?1");
+  const jobId = await enqueueStudentCleanup(db, statements, tables, guard, bindings);
   removeRegisteredSandbox(remove, tables);
   if (tables.has('art_mock_attempts')) {
     remove('art_mock_attempt_handwriting', 'attempt_id IN (SELECT attempt_id FROM art_mock_attempts WHERE student_id=?1)');

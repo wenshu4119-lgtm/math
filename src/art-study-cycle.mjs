@@ -1,4 +1,3 @@
-import { trialFor } from './trial-ownership.mjs';
 import { addDaysIso, defaultTodayShanghaiIso, diffDaysIso, getIsoWeekday } from '../art-sprint-engine.mjs';
 
 export const ART_STUDY_CYCLE_API = '/api/v1/art-study-cycle/status';
@@ -128,7 +127,7 @@ export async function getArtCycle(db, studentId, today, { enroll = false } = {})
 async function hasConvertedTrial(db, accountId) {
   if (!accountId) return false;
   try {
-    return Boolean(await trialFor(db,'account_id',accountId));
+    return Boolean(await db.prepare('SELECT 1 FROM guest_trial_sessions WHERE account_id=?').bind(accountId).first());
   } catch (error) {
     if (/no such table: guest_trial_sessions/u.test(String(error.message))) return false;
     throw error;

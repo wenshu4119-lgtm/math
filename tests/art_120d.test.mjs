@@ -135,18 +135,8 @@ test('120 天要求过程但只有结论的答卷必须待评，不能直接写�
   const review = body => request('self-score', { body: { attemptId: opened.attemptId, wrongIds: [], ...body } });
   assert.equal((await review({})).data.error, 'process_review_required');
   const complete = (await review({ processRight: ['math-1-1'] })).data;
-  assert.equal(complete.correct, 0);
-  assert.equal(complete.pendingCount,1);
-  assert.equal(complete.canSelfScore,false);
-  assert.equal(complete.awaitingTeacher,true);
-  assert.equal(complete.items[0].gradeSource, '学生自评');
-  assert.equal(sqlite.prepare('SELECT count(*) n FROM art_120d_progress').get().n,0);
-  const {verifyDailyAttempt}=await import('../src/teacher-review.mjs');
-  const reviewed=await verifyDailyAttempt(env.DB,'student',opened.attemptId,'teacher',{'math-1-1':1},start);
-  assert.equal(reviewed.correct,1);
-  assert.equal(reviewed.reviewSource,'teacher');
-  assert.equal(sqlite.prepare('SELECT count(*) n FROM art_120d_progress').get().n,1);
-  await assert.rejects(verifyDailyAttempt(env.DB,'student',opened.attemptId,'teacher',{'math-1-1':0},start),/已处理/);
+  assert.equal(complete.correct, 1);
+  assert.equal(complete.items[0].parts[0].pendingReview, undefined);
 });
 
 test('art guide trial claims the approved subject and item before exposing answer images', async () => {
@@ -532,7 +522,7 @@ test('Day 3 subjective submission unlocks only its protected solutions and can b
   const review = rightIds => request('self-score', { today: retryDay, body: { attemptId: retry.attemptId, wrongIds: [], rightIds } });
   assert.equal((await review([])).data.error, 'process_review_required');
   const graded = (await review([questionId])).data;
-  assert.equal(graded.light, 'pending');
+  assert.equal(graded.light, 'green');
   assert.equal(graded.items[0].reviewSource, 'student');
   assert.equal(Object.hasOwn(graded.items[0], 'reviewInk'), false);
   assert.deepEqual((await review([questionId])).data, graded);
@@ -540,7 +530,7 @@ test('Day 3 subjective submission unlocks only its protected solutions and can b
     body:{ attemptId:retry.attemptId, wrongIds:[questionId], rightIds:[] } });
   assert.equal(changed.response.status, 409);
   assert.equal(changed.data.error, 'review_conflict');
-  assert.equal((await request('result?day=3&subject=cn&attemptId=' + retry.attemptId, { today:retryDay })).data.light, 'pending');
+  assert.equal((await request('result?day=3&subject=cn&attemptId=' + retry.attemptId, { today:retryDay })).data.light, 'green');
 });
 
 test('closed training grades a text rubric and reports scoring phrases', async () => {
@@ -599,8 +589,8 @@ test('closed training self-reviews manually verified subjective answers without 
   assert.equal(unchecked.data.error, 'process_review_required');
   const scored = await request('self-score', { body: { attemptId: quiz.attemptId, wrongIds: [], rightIds: [questionId] } });
   assert.equal(scored.response.status, 200);
-  assert.equal(scored.data.items[0].graded, false);
-  assert.equal(scored.data.items[0].correct, null);
+  assert.equal(scored.data.items[0].graded, true);
+  assert.equal(scored.data.items[0].correct, true);
 });
 
 test('closed training seals solutions and paper writes until submission or abandonment', async () => {

@@ -1,4 +1,3 @@
-import { countQuestion, reviewedBankQuestion, contentReview } from './reviewed-curriculum.mjs';
 import { accuracyLight } from './accuracy-light.mjs';
 import { ENGLISH_WRITTEN_QUESTION_SQL } from './english-written-scope.mjs';
 import { QBANK_USABLE_SQL } from '../qbank-library.mjs';
@@ -94,7 +93,6 @@ function promptImage(row, sanitizeSvg) {
 }
 
 function eligibleQuestion(row, scope, sanitizeSvg) {
-  row=reviewedBankQuestion(row);
   const { q_id, manual_node_id, title, question_type, stem_text } = row;
   if (BLOCKED_COPY.test([title, stem_text, row.options_json].join(' '))) return null;
   if (scope.subjectKey === 'en' && LISTENING.test([q_id, manual_node_id, title, question_type, stem_text].join(' '))) return null;
@@ -142,7 +140,7 @@ async function start(env, url, body, services) {
     ', ROW_NUMBER() OVER (PARTITION BY ' + RANK + ',q.manual_node_id ORDER BY length(q.stem_text)>750, json_array_length(CASE WHEN json_valid(q.options_json) THEN q.options_json ELSE \'[]\' END)<2, random()) AS sample_rank' +
     SOURCE + ') SELECT * FROM ranked WHERE sample_rank <= 5 ORDER BY sample_rank, length(stem_text)>750, random() LIMIT 220')
     .bind(scope.stage, subjectKey, scope.subdomain).all();
-  const selected = chooseQuestions(results.filter(row => row.q_id !== countQuestion).map(row => eligibleQuestion(row, scope, services.sanitizeSvg)).filter(Boolean));
+  const selected = chooseQuestions(results.map(row => eligibleQuestion(row, scope, services.sanitizeSvg)).filter(Boolean));
   if (selected.length !== QUESTION_COUNT) failure(503, 'quick_questions_unavailable', '本学科暂未凑齐 5 道可在线判分的题，请使用完整拍卷诊断。');
   const questions = selected.map(({ row, kind, imageUrl }) => ({
     id: row.q_id, stem: row.stem_text, difficulty: row.difficulty_rank === 0 ? '基础' : '中档',
@@ -166,7 +164,6 @@ function parseAnswers(input, ids) {
 function reportFor(scope, questions, answers) {
   const topics = new Map();
   const feedback = [];
-  const evidence = [];
   let correctCount = 0;
   questions.forEach(({ row, kind }, index) => {
     const topic = topics.get(row.manual_node_id) || { title: row.title, observed: 0, correct: 0, unsure: false };
@@ -174,19 +171,14 @@ function reportFor(scope, questions, answers) {
       const given = answers[index].answer;
       const grade = gradeQbankAnswer({ ...row, options: kind.options,
         answer_text: kind.expectedChoice ?? row.answer_text }, given);
-      if (!grade.pendingReview && !answers[index].unsure) {
-        topic.observed += 1;
-        topic.correct += Number(grade.correct);
-      }
-      evidence.push({ questionId:row.q_id,nodeId:row.manual_node_id,topic:row.title,
-        given,unsure:answers[index].unsure, correct:grade.pendingReview ? null : grade.correct,gradeSource:'自动核验',type:'初筛' });
+      topic.observed += 1;
+      topic.correct += Number(grade.correct);
       topic.unsure ||= answers[index].unsure;
       correctCount += Number(grade.correct);
       if (!grade.correct || grade.feedback === SMART_PASS_HINT) {
         feedback.push({ number: index + 1, correct: grade.correct, message: grade.feedback });
       }
     }
-    if (!answers[index].answer) evidence.push({questionId:row.q_id,nodeId:row.manual_node_id,topic:row.title,correct:null,skipped:true,type:'初筛'});
     topics.set(row.manual_node_id, topic);
   });
   const groups = Object.fromEntries(COLORS.map(color => [color, []]));
@@ -195,9 +187,7 @@ function reportFor(scope, questions, answers) {
     groups[light].push(topic.title);
   }
   const counts = Object.fromEntries(COLORS.map(color => [color, groups[color].length]));
-  return { subjectLabel: scope.subjects[0].label, track: scope.subdomain,
-    recommended:evidence.find(q=>q.correct===false) || evidence.find(q=>q.unsure || q.correct==null) || evidence[0],
-    topics:[...topics.keys()],evidence,assessmentVersion:contentReview.version, questionIds:questions.map(q=>q.row.q_id),correctCount, questionCount: QUESTION_COUNT,
+  return { subjectLabel: scope.subjects[0].label, track: scope.subdomain, correctCount, questionCount: QUESTION_COUNT,
     groups, counts, estimatedLessons: Math.ceil(counts.red / 2 + counts.yellow / 3),
     ...(feedback.length ? { feedback } : {}) };
 }
@@ -234,150 +224,6 @@ async function submit(env, url, body, services, request) {
   return { ok: true, report: json(saved.report_json, null), bookingProof };
 }
 
-const practiceSchema = `CREATE TABLE IF NOT EXISTS student_first_practice(
-  assessment_id TEXT PRIMARY KEY,student_id TEXT,track TEXT NOT NULL,subject_key TEXT NOT NULL,node_id TEXT NOT NULL,
-  topic TEXT NOT NULL,answers_json TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(answers_json)),
-  revision INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL,updated_at TEXT NOT NULL)`;
-const practiceCookie = 'mrxu_first_practice';
-const teachingDay = now => new Date(now+8*3600000).toISOString().slice(0,10);
-const nextDate = (date,days) => new Date(Date.parse(date+'T00:00:00Z')+days*86400000).toISOString().slice(0,10);
-const getStudent = services => services.identity?.role==='student' && services.identity.sessionAccount &&
-  !services.identity.shared && !services.identity.trial ? services.identity.studentId : null;
-const practiceState = row => {
-  const answers=json(row.answers_json,[]);
-  const offset=answers.length===0 ? 0 : answers.length===1 ? 1 : 7;
-  return { topic:row.topic, subjectKey:row.subject_key, track:row.track, steps:answers.length,
-    saved:!!row.student_id, lastCorrect:answers.at(-1)?.correct ?? null, completed:answers.length>=3,
-    nextOn:answers.length>=3 ? null : answers.length ? nextDate(answers[0].date,offset) : teachingDay(Date.now()),
-    label:['薄弱点首练','隔日陌生变式','第七天混合复测'][answers.length] || '本轮复测已完成' };
-};
-
-async function savedPractice(env,url,body,services,request,{create=false,claim=false}={}) {
-  const db=env.DB;
-  const student=getStudent(services);
-  const signed=request.headers.get('Cookie')?.match(/(?:^|;\s*)mrxu_first_practice=([^;]+)/)?.[1];
-  const key=await services.key(env);
-  let ref;
-  if (body.bookingProof) ref=await unseal(value(body.bookingProof),key,'booking',url.hostname);
-  else if (signed) {
-    try { ref=await unseal(signed,key,'first-practice','mrxu.uk'); } catch { /* a signed-in user can still resume */ }
-  }
-  if (!ref && !student) return null;
-  if (create && ref) {
-    const quiz = await db.prepare('SELECT report_json,subject_key,track FROM enrollment_quick_assessments WHERE assessment_id=?').bind(ref.id).first();
-    const report=json(quiz?.report_json,{});
-    if (!report?.recommended?.nodeId) failure(404,'quick_missing','本报告没有可续练的题目，请重新摸底。');
-    const now=new Date().toISOString();
-    await db.prepare(practiceSchema).run();
-    await db.prepare(`INSERT INTO student_first_practice(assessment_id,student_id,track,subject_key,node_id,topic,created_at,updated_at)
-      VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(assessment_id) DO NOTHING`)
-      .bind(ref.id,student,quiz.track,quiz.subject_key,report.recommended.nodeId,report.recommended.topic,now,now).run();
-  }
-  let record;
-  try {
-    if (ref) record=await db.prepare('SELECT * FROM student_first_practice WHERE assessment_id=?').bind(ref.id).first();
-    if ((!record || record.student_id && record.student_id!==student) && student && !body.bookingProof && !claim)
-      record=await db.prepare('SELECT * FROM student_first_practice WHERE student_id=? ORDER BY updated_at DESC LIMIT 1').bind(student).first();
-  } catch(error) {
-    if (!create && /no such table: (?:main\.)?student_first_practice/.test(error.message)) return null;
-    throw error;
-  }
-  if (record?.student_id && record.student_id!==student) failure(403,'quick_owner','请使用保存此进度的学生账号登录。');
-  if (claim) {
-    if (!student || !ref || !record) failure(403,'quick_claim','请先在做题的设备上登录学生账号并确认保存。');
-    record=await db.prepare(`UPDATE student_first_practice SET student_id=?,updated_at=?
-      WHERE assessment_id=? AND (student_id IS NULL OR student_id=?) RETURNING *`)
-      .bind(student,new Date().toISOString(),ref.id,student).first();
-    if (!record) failure(409,'quick_claimed','此进度已绑定其他学员。');
-    services.setPracticeCookie?.(`${practiceCookie}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax; Secure; Domain=mrxu.uk`);
-  }
-  if (record && create && !record.student_id) {
-    const receipt=await seal(key,'first-practice',{id:record.assessment_id,host:'mrxu.uk',expires:nowSeconds()+BOOKING_AGE});
-    const domain=/(^|\.)mrxu\.uk$/.test(url.hostname)?'; Domain=mrxu.uk; Secure':'';
-    services.setPracticeCookie?.(`${practiceCookie}=${receipt}; Path=/; Max-Age=${BOOKING_AGE}; HttpOnly; SameSite=Lax${domain}`);
-  }
-  return record;
-}
-
-async function progress(env,url,body,services,request) {
-  const row=await savedPractice(env,url,body,services,request,{claim:body.claim===true});
-  return {ok:true,practice:row ? practiceState(row) : null};
-}
-
-async function firstPractice(env,url,body,services,request) {
-  const row=await savedPractice(env,url,body,services,request,{create:!!body.bookingProof});
-  if (!row) failure(404,'quick_missing','尚未开始首练，请先做五题摸底。');
-  const state=practiceState(row);
-  if (state.completed || state.nextOn>teachingDay(Date.now())) return {ok:true,practice:state};
-  const quiz=await env.DB.prepare('SELECT report_json FROM enrollment_quick_assessments WHERE assessment_id=?').bind(row.assessment_id).first();
-  const report=json(quiz?.report_json,{});
-  const answers=json(row.answers_json,[]);
-  const scope=scopeFor(services,row.track,row.subject_key);
-  const avoid=[...(report.questionIds || []),...answers.flatMap(a=>a.items.map(i=>i.id)),countQuestion];
-  const pool=await env.DB.prepare('SELECT '+COLUMNS+SOURCE+` AND q.manual_node_id IN (SELECT value FROM json_each(?4))
-    AND q.q_id NOT IN (SELECT value FROM json_each(?5))
-    ORDER BY CASE WHEN q.manual_node_id=?6 THEN 0 ELSE 1 END, q.is_variant DESC, q.q_id LIMIT 120`)
-    .bind(scope.stage,row.subject_key,row.track,JSON.stringify(state.steps===2 ? (report.topics||[row.node_id]) : [row.node_id]),
-      JSON.stringify(avoid),row.node_id).all();
-  const select = rows=>rows.map(r=>eligibleQuestion(r,scope,services.sanitizeSvg)).filter(Boolean);
-  let options=select(pool.results);
-  if (!options.length && !state.steps) {
-    // A sparse chapter can still offer a correction exercise. Never reuse one as delayed mastery evidence.
-    const retry=await env.DB.prepare('SELECT '+COLUMNS+SOURCE+' AND q.q_id=?4')
-      .bind(scope.stage,row.subject_key,row.track,report.recommended.questionId).all();
-    options=select(retry.results);
-  }
-  if (!options.length) return {ok:true,practice:state,waitingForTeacher:true};
-  const picks=[options[0]];
-  if (state.steps===1) {
-    const another=options.find(item=>item.row.q_id!==picks[0].row.q_id && item.row.stem_text!==picks[0].row.stem_text);
-    if (another) picks.push(another);
-  }
-  if (state.steps===2) {
-    const other=options.find(item=>item.row.manual_node_id!==picks[0].row.manual_node_id);
-    if (other) picks.push(other);
-  }
-  const questions=picks.map(({row:q,kind,imageUrl})=>({id:q.q_id,stem:q.stem_text,options:kind.options,mode:kind.mode,
-    difficulty:q.difficulty_rank===0?'基础':'中档',...(imageUrl?{imageUrl}:{})}));
-  const proof=await seal(await services.key(env),'practice',{host:url.hostname,assessment:row.assessment_id,ids:questions.map(q=>q.id),
-    revision:row.revision,expires:nowSeconds()+EXPIRES_AFTER});
-  return {ok:true,practice:state,questions,proof,correction:avoid.includes(questions[0].id)};
-}
-
-async function verifyPractice(env,url,body,services,request) {
-  const key=await services.key(env);
-  const token=await unseal(value(body.proof),key,'practice',url.hostname);
-  const row=await savedPractice(env,url,body,services,request);
-  if (!row || token.assessment!==row.assessment_id) failure(403,'practice_missing','请在原账号或原设备打开。');
-  const history=json(row.answers_json,[]);
-  if (!Array.isArray(body.answers) || body.answers.length!==token.ids.length || body.answers.some((a,i)=>
-    a.id!==token.ids[i] || !value(a.answer) || value(a.answer).length>300)) failure(422,'invalid_practice','请逐题完成首练。');
-  const today=teachingDay(Date.now());
-  const state=practiceState(row);
-  const scope=scopeFor(services,row.track,row.subject_key);
-  const {results}=await env.DB.prepare('SELECT '+COLUMNS+', q.analysis_text'+SOURCE+' AND q.q_id IN (SELECT value FROM json_each(?4))')
-    .bind(scope.stage,row.subject_key,row.track,JSON.stringify(token.ids)).all();
-  const entries=body.answers.map(input=>{
-    const data=results.find(q=>q.q_id===input.id);
-    const selected=data&&eligibleQuestion(data,scope,services.sanitizeSvg);
-    if (!selected) failure(409,'quick_changed','练习题已更新，请重新打开。');
-    const grade=gradeQbankAnswer({...data,options:selected.kind.options,answer_text:selected.kind.expectedChoice??data.answer_text},input.answer);
-    return {id:input.id,nodeId:data.manual_node_id,given:input.answer,unsure:input.unsure===true,
-      correct:grade.pendingReview ? null : grade.correct,feedback:grade.feedback,analysis:data.analysis_text,answer:data.answer_text};
-  });
-  const digest=hex(await crypto.subtle.digest('SHA-256',encoder.encode(JSON.stringify(body.answers))));
-  const replyFor = saved => ({ok:true,practice:practiceState(saved),entries,gradeSource:'自动核验'});
-  if (token.revision<row.revision && history[token.revision]?.digest===digest) return replyFor(row);
-  if (token.revision!==row.revision || state.completed || state.nextOn>today) failure(409,'practice_changed','进度已更新，请刷新查看。');
-  history.push({id:entries[0].id,date:today,at:new Date().toISOString(),digest,correct:entries.every(item=>item.correct&&!item.unsure),
-    items:entries.map(({id,nodeId,given,correct,unsure})=>({id,nodeId,given,correct,unsure}))});
-  const saved=await env.DB.prepare(`UPDATE student_first_practice SET answers_json=?,revision=revision+1,updated_at=?
-    WHERE assessment_id=? AND revision=? AND student_id IS ? RETURNING *`)
-    .bind(JSON.stringify(history),new Date().toISOString(),row.assessment_id,row.revision,row.student_id ?? null).first();
-  if (!saved) failure(409,'practice_changed','进度已更新，请刷新查看。');
-  return replyFor(saved);
-}
-
 async function book(env, url, body, services) {
   const name = value(body.name);
   const phone = value(body.phone).replace(/[\s-]/gu, '');
@@ -398,10 +244,7 @@ async function book(env, url, body, services) {
 export const QUICK_ENROLLMENT_ACTIONS = {
   'quick-start': start,
   'quick-submit': submit,
-  'quick-lead': book,
-  'quick-practice': firstPractice,
-  'quick-verify': verifyPractice,
-  'quick-progress': progress
+  'quick-lead': book
 };
 
 export async function handleQuickEnrollment(action, request, env, url, services) {
