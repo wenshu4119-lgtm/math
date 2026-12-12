@@ -1188,7 +1188,7 @@
     }
   }
 
-  function handleAction(view, event) {
+  async function handleAction(view, event) {
     const trigger = event.target.closest('[data-kb-action]');
     if (!trigger) return;
     const { kbAction: action, kbValue: value } = trigger.dataset;

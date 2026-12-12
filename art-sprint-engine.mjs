@@ -2893,6 +2893,10 @@ export function formatArtProfileRow(row) {
 export function formatArtTaskRow(row) {
   if (!row) return null;
   const dailySchedule = safeParseJsonArray(row.daily_schedule_json);
+  const questionIds = safeParseJsonArray(row.question_ids_json);
+  const wrongQIds = safeParseJsonArray(row.wrong_q_ids_json);
+  const measured = row.accuracy_rate != null && questionIds.length > 0;
+  const wrong = new Set(wrongQIds);
   return {
     taskId: row.task_id,
     profileId: row.profile_id,
@@ -2901,13 +2905,15 @@ export function formatArtTaskRow(row) {
     taskKind: row.task_kind || 'study',
     subjectKeys: safeParseJsonArray(row.subject_keys_json),
     plannedNodes: safeParseJsonArray(row.planned_nodes_json),
-    questionIds: safeParseJsonArray(row.question_ids_json),
+    questionIds,
     coreMotherQIds: safeParseJsonArray(row.core_mother_q_ids_json),
     printedAt: row.printed_at || null,
     status: row.status || 'pending',
     totalQuestions: Number(row.total_questions || 0),
-    wrongQIds: safeParseJsonArray(row.wrong_q_ids_json),
-    accuracyRate: row.accuracy_rate !== null && row.accuracy_rate !== undefined ? Number(row.accuracy_rate) : null,
+    wrongQIds,
+    accuracyRate: measured ? Number(row.accuracy_rate) : null,
+    light: measured ? accuracyLight(questionIds.filter(id => !wrong.has(id)).length, questionIds.length) : 'gray',
+    remediationRequired: Boolean(row.red_light_triggered),
     redLightTriggered: Boolean(row.red_light_triggered),
     redLightReason: row.red_light_reason || '',
     redLightChoice: row.red_light_choice || 'none',

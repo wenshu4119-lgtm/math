@@ -338,3 +338,75 @@
 [data-lesson-booking] label:has(input[type=checkbox]) { display: flex; align-items: center; }
 [data-lesson-booking] summary { cursor: pointer; font-weight: 600; padding-block: .5rem; }
 [data-lesson-booking] [role=status] { color: #a12c23; }
+
+@media (max-width: 680px) {
+  .staff-admin [data-admin-account-rows] .workbench-table,
+  .staff-admin [data-admin-account-rows] tbody {
+    display: grid;
+    min-width: 0;
+    gap: 12px;
+  }
+  .staff-admin [data-admin-account-rows] thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .staff-admin [data-admin-account-rows] .workbench-table tbody tr {
+    display: grid;
+    min-width: 0;
+    padding: 10px 12px;
+    background: #fff;
+    border: 1px solid var(--staff-line, #dedbd4);
+    border-radius: 8px;
+  }
+  .staff-admin [data-admin-account-rows] .workbench-table tbody :is(td,th) {
+    display: flex;
+    flex-wrap: wrap;
+    min-width: 0;
+    gap: 6px;
+    align-items: center;
+    padding: 8px 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    border: 0;
+  }
+  .staff-admin [data-admin-account-rows] .workbench-table tbody th {
+    font-size: 1rem;
+    border-bottom: 1px solid var(--staff-line, #dedbd4);
+  }
+  .staff-admin [data-admin-account-rows] th code {
+    width: 100%;
+    font-size: .76rem;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .staff-admin [data-admin-account-rows] td::before {
+    content: attr(data-label);
+    flex: 0 0 5.5em;
+    font-weight: 600;
+    color: var(--site-text-secondary, #59564e);
+  }
+  .staff-admin [data-admin-account-rows] td:last-child {
+    border-top: 1px solid var(--staff-line, #dedbd4);
+  }
+  .staff-admin [data-admin-account-rows] td:last-child::before { flex-basis: 100%; }
+  .staff-admin .referral-table-wrap::before {
+    content: "左右滑动表格查看全部信息与操作";
+    display: block;
+    position: sticky;
+    left: 0;
+    padding: 8px 0;
+    font-size: .8125rem;
+    color: var(--site-text-secondary, #59564e);
+  }
+  .staff-admin .referral-table-wrap .referral-table tr > th:first-child {
+    position: sticky;
+    left: 0;
+    background: #fff;
+    max-width: 8rem;
+    overflow-wrap: anywhere;
+    z-index: 1;
+  }
+}

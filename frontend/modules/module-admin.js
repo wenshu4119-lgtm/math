@@ -142,7 +142,7 @@
     void verifyJingjiangAccess().then(allowed => {
       if (!current()) return;
       if (!allowed) { failed('管理员权限暂不可用，请返回后重新登录或稍后重试。'); return; }
-      return import('/public/js/admin-senior-math-jingjiang.js?v=sha256-14ed2e2160f3424546e2').then(module => {
+      return import('/public/js/admin-senior-math-jingjiang.js?v=sha256-7685d6db6f6fe25bc9fd').then(module => {
         if (current()) entry.dispose = module.mountSeniorMathJingjiang(host, { api: window.MingshiV2Api, close });
       });
     }).catch(() => failed('讲义页面暂时无法加载，请返回后重试。'));
@@ -158,7 +158,7 @@
       button.type = 'button';
       button.className = 'v2-btn';
       button.setAttribute('data-admin-jingjiang-open', '');
-      button.textContent = '高中数学精品讲义';
+      button.textContent = '高中数学精品 · 内容预览';
       button.addEventListener('click', () => navigateJingjiang(rootEl, true), { once: true });
       adminTools.prepend(button);
     });

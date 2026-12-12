@@ -113,6 +113,7 @@ async function run(browser, width) {
     await dialog.locator('[data-done]').click();
     assert.equal(sql.prepare('SELECT count(*) n FROM account_sessions WHERE account_id=?').get(studentId).n,0);
     assert.equal(writes,3);
+    await reset.evaluate(button=>button.closest('tr').scrollIntoView({block:'center'}));
     await check('accounts');
     assert.deepEqual(errors,[]);
     console.log('PASS',width,'admin role, validation, cancellation, change, reload, student reset, clipboard, overflow');

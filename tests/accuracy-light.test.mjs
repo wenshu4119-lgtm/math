@@ -7,6 +7,25 @@ import vm from 'node:vm';
 import { computeTrafficLight } from '../manual-catalog.mjs';
 import { workspaceNodeLight } from '../combat-upgrade-engine.mjs';
 import { classroomLightForRate } from '../teacher-classroom-store.mjs';
+import { evaluateDailyGrading, formatArtTaskRow } from '../art-sprint-engine.mjs';
+import { formatLightNodeRow } from '../art-light-table.mjs';
+
+test('艺考预排优先级与补救提醒都不替代实测灯色，空任务无正确率', ()=>{
+  const planned = formatLightNodeRow({initial_grade:'A',current_light:'green',strategy_tag:'巩固保分'});
+  assert.equal(planned.masteryLight,'gray');
+  assert.equal(planned.planningPriority,'A');
+  const empty = formatArtTaskRow({question_ids_json:'[]',accuracy_rate:1});
+  assert.equal(empty.light,'gray');
+  assert.equal(empty.accuracyRate,null);
+  const questionIds = Array.from({length:10},(_,i)=>'q'+i);
+  const result = evaluateDailyGrading({questionIds,coreMotherQIds:['q0'],wrongQIds:['q0']});
+  const task = formatArtTaskRow({question_ids_json:JSON.stringify(questionIds),
+    wrong_q_ids_json:'["q0"]',accuracy_rate:result.accuracyRate,red_light_triggered:1});
+  assert.equal(result.remediationRequired,true);
+  assert.equal(result.light,'green');
+  assert.equal(task.light,'green');
+  assert.equal(task.remediationRequired,true);
+});
 
 test('四档原始分数边界跨手册、报告和课堂一致，旧阈值和连续错题不改灯', () => {
   for (const [correct, total, expected] of [

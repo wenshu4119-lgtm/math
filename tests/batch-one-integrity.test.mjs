@@ -5,6 +5,25 @@ import { d1 } from './helpers/senior-math-d1.cjs';
 import { submitDispatchAcceptance } from '../combat-upgrade-engine.mjs';
 import worker from '../paper-worker.mjs';
 
+test('五个派单考点四组全对一组全错，总体 80% 只算部分达标，复盘和有效交付分开计数', async t => {
+  const sql = new DatabaseSync(':memory:');
+  t.after(()=>sql.close());
+  const db = d1(sql, ['schema.sql']);
+  const units = Array.from({length:5},(_,i)=>({nodeId:'node'+i,nodeTitle:'考点'+i,subjectKey:'math',
+    stuckStudents:[{studentId:'kid'}],acceptanceQuestions:[{qId:'a'+i},{qId:'b'+i}]}));
+  sql.prepare("INSERT INTO teacher_dispatch_handouts(dispatch_id,subject_key,title,handout_payload_json) VALUES('lesson','math','课堂',?)")
+    .run(JSON.stringify({studentIds:['kid'],units}));
+  const result = await submitDispatchAcceptance(db,{studentId:'kid',dispatchId:'lesson',onlyMine:true,
+    answers:units.flatMap((u,i)=>u.acceptanceQuestions.map(q=>({qId:q.qId,isCorrect:i<4})))});
+  assert.equal(result.overallAccuracy,80);
+  assert.equal(result.overallLight,'yellow');
+  assert.equal(result.deliveryStatus,'partial_delivery');
+  assert.match(result.deliveryLabel,/达标 4 个考点，1 个考点待二次复盘/);
+  assert.deepEqual(result.nodeOutcomes.map(row=>row.nextLight),['green','green','green','green','red']);
+  const counts = sql.prepare('SELECT effective_delivery_count AS passed, second_review_count AS review FROM teacher_dispatch_handouts').get();
+  assert.deepEqual({...counts},{passed:0,review:1});
+});
+
 test('同讲义同学员同轮次同编号并发重试只记一次，冲突拒绝，异常整批回滚', async t => {
   const sql = new DatabaseSync(':memory:');
   t.after(() => sql.close());

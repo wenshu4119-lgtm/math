@@ -11,6 +11,7 @@ async function verify(page) {
     if (url.pathname === '/') return route.fulfill({ contentType: 'text/html',
       body: '<meta name="viewport" content="width=device-width"><div id="v2AppShell"><main id="draft"></main></div><div id="downloadsCenterModalBackdrop"><div id="downloadsCenterListBody"></div></div><section id="qa"></section>' });
     if (url.pathname === '/public/modules/deeptutor-qa.js') return route.fulfill({ path: 'public/modules/deeptutor-qa.js' });
+    if (url.pathname === '/public/shared/photo-upload.mjs') return route.fulfill({ path: 'public/shared/photo-upload.mjs', contentType: 'text/javascript' });
     if (url.pathname === '/api/v1/downloads/list') return route.fulfill({ json: { files: [{
       fileId: 'file001', fileName: '一次函数精讲.docx', fileType: 'generic_doc'
     }] } });

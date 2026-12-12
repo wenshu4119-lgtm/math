@@ -2,6 +2,7 @@
 // 艺考生冲刺系统 · 三步面授二次消灯 + 第二闭环（双轨背诵与次日核验） + 第三闭环（进度匹配阶段模考与预期分诊断）
 
 import { findManualNodeById } from './manual-catalog.mjs';
+import { accuracyLight } from './src/accuracy-light.mjs';
 import { isArtSprintQuestionUsable } from './question-quality-gate.mjs';
 import { wrongQuestionForReview } from './src/art-mock-data.mjs';
 import { gaokaoWeeklyWrongQuestion } from './src/art-gaokao-weekly-review.mjs';
@@ -786,17 +787,17 @@ export async function gradeStageMockExam(db, { mockRow, profile, grading = [] } 
   }
 
   const subjectScores = Object.values(bySubject).map(s => {
-    const rate = s.max > 0 ? Number((s.obtained / s.max).toFixed(4)) : 1;
+    const light = accuracyLight(s.obtained, s.max);
     return {
       ...s,
-      obtained: Number(s.obtained.toFixed(1)),
-      max: Number(s.max.toFixed(1)),
-      ratePct: Number((rate * 100).toFixed(1)),
-      isRedZone: rate < 0.65
+      light,
+      ratePct: s.max > 0 ? Number((100 * s.obtained / s.max).toFixed(2)) : null,
+      isRedZone: light === 'red'
     };
   });
 
-  const overallRate = maxTotal > 0 ? totalObtained / maxTotal : 0.7;
+  if (!maxTotal) throw Object.assign(new Error('本卷没有可评分的题目，不能生成成绩。'), { status: 400 });
+  const overallRate = totalObtained / maxTotal;
   const base = Number(profile.baseline_total_score || 320);
   const curTarget = Number(profile.current_target_score || 400);
   const progressRatio = Math.max(0.2, Math.min(1, Number(snapshot.completedCount || 1) / Math.max(1, Number(snapshot.totalPlannedNodes || 10))));
@@ -887,17 +888,20 @@ export async function recordExternalMockPaper(db, {
     const cap = rawVal && typeof rawVal === 'object' ? Number(rawVal.maxScore) : 0;
     const maxS = Number.isFinite(cap) && cap > 0 ? Math.min(750, cap) : (SUBJECT_MAX_SCORES[sk] || 100);
     const score = rawVal && typeof rawVal === 'object' ? rawVal.score : rawVal;
+    if (score == null || String(score).trim() === '' || !Number.isFinite(Number(score))) continue;
     const val = Math.max(0, Math.min(maxS, Number(score) || 0));
     sumObtained += val;
     sumMax += maxS;
     const rate = val / maxS;
+    const light = accuracyLight(val, maxS);
     entries.push({
       subjectKey: sk,
       subjectLabel: SUBJECT_LABELS[sk],
-      obtained: Number(val.toFixed(1)),
+      obtained: val,
       max: maxS,
-      ratePct: Number((rate * 100).toFixed(1)),
-      isRedZone: rate < 0.55
+      light,
+      ratePct: Number((rate * 100).toFixed(2)),
+      isRedZone: light === 'red'
     });
   }
 

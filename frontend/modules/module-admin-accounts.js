@@ -454,7 +454,7 @@
   function openPassword(target = null) {
     const account = api().getSessionAuth();
     if (account?.role !== 'admin') return;
-    if (!account.accountId) {
+    if (!account.accountId || account.accountId === 'admin' || api().getAdminAccessCode?.()) {
       window.MingshiV2App.toast('访问码没有个人密码，请先退出并用管理员账号和密码登录。', 'warn');
       return;
     }
@@ -622,7 +622,9 @@
             <td>${row.role === 'admin' ? (id(row) === account.accountId ? '当前账号' : row.canResetPassword ? `<button type="button" class="v2-btn v2-btn-sm" data-account-reset="${esc(id(row))}">修改/重置密码</button>` : '受保护的管理员') : `<button type="button" class="v2-btn v2-btn-sm" data-account-status="${esc(id(row))}" data-staff-icon="${enabled(row) ? 'lock' : 'check'}" data-staff-tool data-staff-tone="${enabled(row) ? 'warning' : 'success'}">${enabled(row) ? '停用' : '启用'}</button>
               ${row.role === 'student' ? `<button type="button" class="v2-btn v2-btn-sm" data-account-membership="${esc(id(row))}" data-staff-icon="shield-check" data-staff-tool>会员权益</button>
                 ${studentProfile()?.actions(id(row)) || ''}` : ''}
-              <button type="button" class="v2-btn v2-btn-sm" data-account-reset="${esc(id(row))}" data-staff-icon="key-round" data-staff-tool>修改/重置密码</button>`}</td></tr>`).join('')}</tbody></table>` : '<p>未找到账号。</p>';
+              <button type="button" class="v2-btn v2-btn-sm" data-account-reset="${esc(id(row))}" data-staff-icon="key-round">修改/重置密码</button>`}</td></tr>`).join('')}</tbody></table>` : '<p>未找到账号。</p>';
+        const headings = Array.from(table.querySelectorAll('thead th'), th => th.textContent);
+        table.querySelectorAll('tbody td').forEach(cell => { cell.dataset.label = headings[cell.cellIndex]; });
         table.querySelectorAll('[data-account-family-code]').forEach((cell, index) => {
           if (accounts[index].role === 'student' && enabled(accounts[index])) family()?.renderRow(cell, accounts[index]);
           else if (accounts[index].role === 'student' && family()?.codeOf(accounts[index])) cell.textContent = family().codeOf(accounts[index]) + '（账号停用）';

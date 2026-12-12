@@ -225,7 +225,7 @@
       referenced.add(index);
       const url = safeImage(item.images?.[index]);
       const source = printImages?.get(url) || (format !== 'recite' && cache()?.image(item.images?.[index])) || url;
-      return source ? `<img src="${escape(source)}" alt="原题插图 ${index + 1}">` : '';
+      return source ? `<img src="${escape(source)}" alt="原题插图 ${index + 1}" data-course-image="${escape(url)}">` : '';
     };
     const blank = () => {
       const index = blanks++;

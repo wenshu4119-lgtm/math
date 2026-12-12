@@ -215,6 +215,48 @@ test('DeepTutor 独立路由支持访客试用，已登录角色回到工作台'
   assert.deepEqual(trial.rendered.at(-1), ['student', 'online_member', false]);
 });
 
+test('正式学生和免费实名学生保留知识卡、题目直达参数并能从题库打开答疑', () => {
+  for (const membershipStatus of ['free', 'active']) {
+    const actor = { role:'student', studentId:'named-student', accountId:'named-account', user_scene:'online_member', membershipStatus };
+    for (const path of ['/knowledge?stage=senior&card=chapter1', '/qbank?subject=math&qId=local-1']) {
+      const { route, window, rendered } = browser(path, actor);
+      assert.equal(window.location.pathname + window.location.search, path);
+      route.navigateModule('deeptutor');
+      assert.equal(window.location.pathname, '/deeptutor');
+      assert.deepEqual(rendered.at(-1), ['deeptutor']);
+    }
+  }
+});
+
+test('业务请求 401 后先核对会话，表单错误、403、断网都不触发失效处理', async () => {
+  const events = [];
+  let sessionStatus = 200;
+  let probes = 0;
+  const window = { dispatchEvent: event => events.push(event) };
+  const fetch = async path => {
+    if (path === '/api/auth/session') {
+      probes++;
+      if (sessionStatus === 0) throw new Error('offline');
+      return Response.json({ ok:sessionStatus === 200, role:'admin', accountId:'test-admin' }, { status:sessionStatus });
+    }
+    return Response.json({ error:'denied' }, { status:path.endsWith('forbidden') ? 403 : 401 });
+  };
+  vm.runInNewContext(apiSource, { window, fetch, AbortController, CustomEvent, setTimeout, clearTimeout });
+  const api = window.MingshiV2Api;
+  await api.restoreSessionAuth();
+  await assert.rejects(api.requestJson('/api/admin/password'), { status:401 });
+  await assert.rejects(api.requestJson('/api/admin/forbidden'), { status:403 });
+  assert.equal(probes, 1);
+  for (sessionStatus of [200, 0, 503, 401]) {
+    await assert.rejects(api.requestJson('/api/admin/example'), { status:401 });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(events.length, sessionStatus === 401 ? 1 : 0);
+    assert.equal(Boolean(api.getSessionAuth()), sessionStatus !== 401);
+  }
+  assert.equal(events[0].type, 'mrxu-session-expired');
+  assert.equal(events[0].detail.role, 'admin');
+});
+
 test('管理员切换演示视图保留真实账号角色，真实访问仍回到教务入口', () => {
   const { window,rendered,route } = browser('/teacher',{role:'admin',accountId:'real-admin',studentId:'admin'});
   assert.equal(window.location.pathname,'/admin');

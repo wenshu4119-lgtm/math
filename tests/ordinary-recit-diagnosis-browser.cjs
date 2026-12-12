@@ -27,7 +27,7 @@ async function check(browser, width) {
   const worker = (await import('../paper-worker.mjs')).default;
   const DB = d1(sql, ['schema.sql', ...['20261204_four_role_accounts','20261211_art_foundation_items','20261214_exam_photo_diagnoses',
     '20261216_unified_accounts','20261220_student_file_archives','20261220_teacher_lesson_notice_reads',
-    '20261210_art_100d_universal','20261210_art_120d_foundation','20261210_art_closed_quiz','20261210_art_recitation_review',
+    '20261210_art_100d_universal','20261210_art_120d_foundation','20261210_art_closed_quiz','20270104_art_study_progress','20261210_art_recitation_review',
     '20261230_admin_student_settings','20261231_admin_student_access_expiry','20261216_unified_accounts_backfill'].map(x=>'migrations/'+x+'.sql')]);
   const prepare = DB.prepare;
   DB.prepare = source => {

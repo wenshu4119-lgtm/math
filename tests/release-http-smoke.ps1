@@ -55,6 +55,12 @@ try {
   foreach ($site in $siteUrls) {
     $landingHtml = Test-Response "$site/" 200 -PublicText
     if (([uri] $site).Host -eq 'art.mrxu.uk') {
+      if ($landingHtml -notmatch '艺考生文化课消灯过关' -or $landingHtml -notmatch 'data-contact-phone' -or
+          $landingHtml -notmatch '许老师' -or $landingHtml -notmatch 'art-guest-trial\.js') {
+        throw "Art trial, login or public contact missing at $site."
+      }
+      Test-Response "$site/public/shared/password-policy.mjs" 200
+      $landingHtml = Test-Response "$site/admissions" 200 -PublicText
       if ($landingHtml -notmatch '艺考文化课[\s\S]*全脱产冲刺' -or $landingHtml -notmatch '350[\s\S]*520' -or
           $landingHtml -notmatch 'https://mrxu\.uk/login\?track=art' -or $landingHtml -notmatch 'data-diagnose' -or
           $landingHtml -match 'art100dEnrollment|v2Art1|/frontend/main\.js') {
@@ -76,7 +82,7 @@ try {
         $landingHtml = Test-Response "$site/exam-photo-diagnosis?quick=1" 200 -PublicText
         if (!$clientScript.Contains('/exam-photo-diagnosis?quick=1')) { throw "Quick assessment entry is missing at $site." }
       }
-      if (!$landingHtml.Contains('3 分钟免找卷极速摸底')) { throw "Quick assessment form is missing at $site." }
+      if (!$landingHtml.Contains('id="quick-assessment-title"') -or !$landingHtml.Contains('3 分钟摸底')) { throw "Quick assessment form is missing at $site." }
       $track = if ($enrollmentHost) { $subdomain } else { 'senior' }
       $payload = @{ track = $track; subjectKey = 'en' } | ConvertTo-Json -Compress
       $quiz = Test-Response "$site/api/public/enrollment/quick-start" 200 POST -PublicText -Body $payload | ConvertFrom-Json

@@ -1949,7 +1949,7 @@
         bucket.wrong += 1;
         upsertWrongBankItem(
           { ...qr, stage, subjectKey, nodeId: nid, nodeTitle: bucket.nodeTitle },
-          type === 'school_paper' ? '校内试卷诊断' : '阶段靶向检测',
+          type === 'daily_review' ? '错题复盘' : type === 'school_paper' ? '校内试卷诊断' : '阶段靶向检测',
           'critical'
         );
       } else {
@@ -1972,15 +1972,17 @@
       rec.attempts += b.total;
       rec.correct += (b.total - b.wrong);
       rec.wrong += b.wrong;
-      rec.lastExamAt = now;
+      if (type === 'daily_review') rec.lastReviewAt = now;
+      else {
+        rec.lastExamAt = now;
+        rec.examOverride = null;
+        rec.examVeto = false;
+      }
       rec.lastUpdatedAt = now;
-
-      rec.examOverride = null;
-      rec.examVeto = false;
       if (b.wrong) weakNodeIds.push(nid);
       let ruleTag = b.wrong ? '错题待订正' : '本次全部答对';
 
-      rec.history.push({ at: now, type: `exam_${type}`, total: b.total, wrong: b.wrong });
+      rec.history.push({ at: now, type: type === 'daily_review' ? 'review_handwriting' : `exam_${type}`, total: b.total, wrong: b.wrong });
       const after = getNodeLightInfo(nid);
       if (before.light === 'green' && after.light === 'red') vetoDowngradedCount++;
       if (before.light === 'gray' && after.light === 'green') directGreenCount++;

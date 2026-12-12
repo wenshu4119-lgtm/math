@@ -9,7 +9,7 @@
     { key: 'exam', num: '④', title: '错题模考与家长战报' }
   ];
   const stepForModule = { 'quick-test': 'lights', qbank: 'daily', 'battle-report': 'exam', acceptance: 'exam' };
-  const extraTitles = { dashboard: '学生工作台', qbank: '题库实战中心', knowledge: '全科知识库中心', deeptutor: 'DeepTutor 答疑', admin: '教务控制台', teacher: '授课老师工作台', parent: '家长监督端', member: '会员权益', 'quick-test': '自主快测' };
+  const extraTitles = { dashboard: '学生工作台', qbank: '看题库', knowledge: '知识库', deeptutor: 'DeepTutor 答疑', admin: '教务控制台', teacher: '授课老师工作台', parent: '家长监督端', member: '会员权益', 'quick-test': '自主快测' };
   const roleNames = { admin: '教务管理员', teacher: '授课老师', student: '学员', parent: '家长' };
   const workspaceNames = { student: '学生学习台', teacher: '教师教学台', admin: '教务控制台', parent: '家长监督端' };
   const mainPortal = ['mrxu.uk', 'www.mrxu.uk'].includes(window.location?.hostname);
@@ -210,8 +210,8 @@
     return `<nav id="${sidebar ? 'v2RoleNavigation' : 'v2ProductNavigation'}" class="shell-product-nav" aria-label="${sidebar ? '工作台导航' : '产品导航'}"${sidebar ? ' data-wyj-pill' : ''}>
       ${role === 'admin' ? link('direct', '/admin#direct-grant', '极速建档授权') : ''}
       ${link('home', homeHref, homeLabel, portal ? role : role === 'student' ? 'dashboard' : role === 'admin' ? 'admin' : 'home')}
-      ${role === 'teacher' ? '' : link('qbank', '/qbank', '题库实战中心')}
-      ${link('knowledge', '/knowledge', '全科知识库')}
+      ${role === 'teacher' ? '' : link('qbank', '/qbank', '看题库')}
+      ${link('knowledge', '/knowledge', '知识库')}
       ${!role || account?.role === 'student' ? link('deeptutor', '/deeptutor', extraTitles.deeptutor) : ''}
     </nav>`;
   }

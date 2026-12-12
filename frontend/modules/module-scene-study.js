@@ -492,7 +492,7 @@
           } else {
             const report = await store().submitExamDiagnosis({ attemptId:reviewId, type: 'daily_review', title: '昨日原题核验',
               stage: state.stage, subjectKey: question.subjectKey,
-              questionResults: [{ ...question, nodeId: question.manualNodeId, nodeTitle: question.manualNodeTitle, isCorrect: value === 'right' }] });
+              questionResults: [{ ...question, picked: undefined, nodeId: question.manualNodeId, nodeTitle: question.manualNodeTitle, isCorrect: value === 'right' }] });
             if (!report) throw new Error('同步失败待重试，请在靶向检测中重试同步。');
             card.dataset.reviewSaved = '1';
           }

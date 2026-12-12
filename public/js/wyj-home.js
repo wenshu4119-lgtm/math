@@ -233,7 +233,9 @@
     root.querySelector('[data-home-clear]')?.addEventListener('click', event => {
       if (event.currentTarget.dataset.cleared !== 'true') setDemo(root, true);
     });
-    root.querySelector('[data-home-reset]')?.addEventListener('click', () => setDemo(root, false));
+    root.querySelector('[data-home-reset]')?.addEventListener('click', event => {
+      if (root.isConnected) setDemo(root, false);
+    });
     root.querySelector('[data-v2-home-quick]')?.addEventListener('click', event => {
       if (!plainClick(event)) return;
       event.preventDefault();

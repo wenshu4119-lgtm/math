@@ -182,10 +182,11 @@
           <span>${esc(taskSubjects(state, task))}</span>
           <span>${task.offlineLessons?.length ? `面授 ${task.offlineLessons.length} 节 · ${esc(task.offlineLessons.map(lesson => lesson.subjectLabel || lesson.subjectKey).join('、'))}` : ''}</span>
         </button></li>`).join('')}</ul>`) +
-      (alert ? section('红灯预警', `
+      (alert ? section('任务补救提醒', `
         <p><strong>${esc(dateLabel(alert.taskDate))} ${esc(taskSubjects(state, alert))}</strong> ${esc(alert.redLightReason)}</p>
+        <p class="plan-hint">核心母题出错也会安排补救，任务灯色仍按实测正确率计算。</p>
         ${adjustmentControls}`, 'plan-alert') : '') +
-      (!alert && view.warnings?.length ? section('红灯进度预警', `
+      (!alert && view.warnings?.length ? section('任务进度提醒', `
         <ul class="plan-progress-warnings">${view.warnings.map(warning => `<li>${esc(warning.message)}</li>`).join('')}</ul>
         ${adjustment ? '<p class="plan-hint">按进度预警顺延时整周平移排期，保留周一休整。</p>' : ''}
         ${adjustment ? adjustmentControls : '<p class="plan-hint">当前没有可调整的已到期课次。相关学习日到达后，可在这里调整排期或目标。</p>'}`, 'plan-alert') : '') +
@@ -344,6 +345,7 @@
     }
     view.subjectKey = first.key;
     const rows = store().getAllNodesForStage(state.stage, first.key)
+      .filter(node => !store().getNodeLightInfo(node.nodeId, node).lockedGray)
       .map(node => ({ ...node, currentLight: store().getNodeLightInfo(node.nodeId, node).light,
         questionCount: store().getNodeQuestionCount(node.nodeId), wrongCount: store().getWrongCountForNode(node.nodeId) }))
       .filter(node => node.currentLight === 'red')

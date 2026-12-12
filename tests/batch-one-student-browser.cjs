@@ -98,6 +98,10 @@ async function run(worker, browser, width) {
     assert.equal(sql.prepare("SELECT COUNT(*) n FROM art_recitation_logs WHERE item_id='batch-en' AND verify_status='passed'").get().n, width === 1440 ? 1 : 2);
     await page.locator('[data-task-close]').click();
     await page.locator('[data-today-metric=recitation]').filter({ hasText:'1/1' }).waitFor();
+    await page.waitForFunction(async () => {
+      const pack = await window.MingshiOfflineRecitation.load({ localOnly:true });
+      return pack?.items.some(item => item.status === 'passed');
+    });
     const send = async (action, body) => page.evaluate(async ({url,body}) => {
       const r = await fetch(url, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
       return {status:r.status, data: await r.json()};

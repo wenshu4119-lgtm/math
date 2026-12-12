@@ -348,7 +348,7 @@
       const label = `${explanation ? '标准答案图' : '原题图'}第 ${index + 1} 段`;
       const src = !print && !explanation ? cache()?.image(urls[index]) || url : url;
       const imageType = explanation ? 'data-answer-image' : 'data-question-image';
-      const markup = `<img src="${esc(src)}" alt="${label}" ${imageType} decoding="async"${explanation && !print ? ' loading="lazy"' : ''}>`;
+      const markup = `<img src="${esc(src)}" alt="${label}" data-course-image="${esc(url)}" ${imageType} decoding="async"${explanation && !print ? ' loading="lazy"' : ''}>`;
       if (print) {
         const caption = questionNumber && (explanation || urls.length > 1) ?
           `<span class="art120d-print-scan-caption">第 ${esc(questionNumber)} 题 · ${label}</span>` : '';

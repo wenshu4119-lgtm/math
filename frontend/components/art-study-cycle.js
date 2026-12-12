@@ -97,7 +97,7 @@
     grid.before(bar);
   }
 
-  function drawLightBoard(root) {
+  function drawLightBoard(root, taskBoard) {
     const list = root.querySelector('.student-today-lights');
     if (!list) return;
     let board = list.closest('.art-light-board');
@@ -106,14 +106,15 @@
       overview.className = 'art-overview';
       board = document.createElement('section');
       board.className = 'art-light-board';
-      board.innerHTML = `<header><h2>考点消灯</h2><span data-pass-total></span></header>
+      board.innerHTML = `<header><h2>${taskBoard ? '课程任务进度' : '考点消灯'}</h2><span data-pass-total></span></header>
         <div class="art-light-bar" aria-hidden="true">${lightScale.map(([tone]) => `<i data-tone="${tone}"></i>`).join('')}</div>`;
       list.before(overview);
       overview.append(board);
       board.append(list);
       const detail = document.createElement('details');
       detail.className = 'art-light-matrix';
-      detail.innerHTML = '<summary>查看灯盘明细</summary><small>每格代表 1 个考点，按灯色汇总。</small>' +
+      detail.innerHTML = '<summary>查看灯盘明细</summary><small>' +
+        (taskBoard ? '每格代表日历上的一项学科任务。' : '每格代表 1 个考点，按灯色汇总。') + '</small>' +
         '<svg aria-hidden="true" focusable="false"></svg>';
       board.append(detail);
       for (const [tone, label, threshold] of lightScale) {
@@ -167,7 +168,7 @@
         output.textContent = counts[output.dataset.lightCount] ?? '—';
       }
     }
-    drawLightBoard(root);
+    drawLightBoard(root, view.anonymousCourse);
     setMetric(root, 'recitation', progress(view.recitationCalendar, view.recitationDay, view.recitationError));
     setMetric(root, 'practice', progress(view.practiceCalendar, view.practiceDay, view.practiceError));
     const reviews = [reviewSize(view.recitationReview), reviewSize(view.practiceReview)];

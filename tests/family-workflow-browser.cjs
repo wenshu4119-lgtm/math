@@ -30,7 +30,7 @@ async function fixture() {
   loadQuestions(f.handouts);
   Object.assign(env, { ASSETS: { fetch: assets }, ENROLLMENT_RATE_LIMIT_SECRET: crypto.randomUUID(),
     TRIAL_QUOTA_SECRET: crypto.randomUUID(), PARENT_REPORT_LINK_SECRET: crypto.randomUUID() });
-  for (const name of ['20261210_art_100d_universal', '20261210_art_120d_foundation', '20261210_art_closed_quiz',
+  for (const name of ['20261210_art_100d_universal', '20261210_art_120d_foundation', '20261210_art_closed_quiz','20270104_art_study_progress',
     '20261210_art_recitation_review', '20261210_art_parent_reports', '20261227_art_gaokao_weekly',
     '20261214_exam_photo_diagnoses', '20261220_student_file_archives', '20261220_teacher_lesson_notice_reads',
     '20261222_student_blind_practice']) {

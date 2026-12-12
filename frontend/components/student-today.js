@@ -99,6 +99,45 @@
     return cacheOwner && cacheOwner === owner(api().getSessionAuth()) ? images.get(url)?.url : undefined;
   }
 
+  // Retry only the failed image. Do not recreate a question or discard typed answers.
+  document.addEventListener('error', event => {
+    const image = event.target;
+    if (!image?.matches?.('img[data-course-image]') || !image.isConnected || image.dataset.retrying) return;
+    image.dataset.retrying = 'true';
+    const original = new URL(image.dataset.courseImage, location.href);
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.className = 'v2-btn v2-btn-sm';
+    retry.textContent = '图片加载失败，重新加载';
+    image.after(retry);
+    retry.onclick = async event => {
+      event.stopPropagation();
+      if (retry.disabled) return;
+      retry.disabled = true;
+      retry.textContent = '正在重新加载…';
+      let blobUrl;
+      try {
+        if (original.origin === location.origin) {
+          const response = await fetch(original, { cache:'no-store', signal:AbortSignal.timeout(15000) });
+          if (!response.ok) throw Object.assign(new Error(), { status:response.status });
+          blobUrl = URL.createObjectURL(await response.blob());
+        }
+        if (!image.isConnected) return;
+        image.src = blobUrl || original.href;
+        await image.decode();
+        delete image.dataset.retrying;
+        retry.remove();
+      } catch (error) {
+        const reason = error.status === 404 ? '找不到图片' : [401,403].includes(error.status) ? '请核对登录及权限' :
+          error.name === 'TimeoutError' ? '图片加载超时' : error.name === 'EncodingError' ? '图片无法解码' : '图片加载失败';
+        retry.textContent = reason + '，重试';
+      } finally {
+        retry.disabled = false;
+        if (blobUrl) URL.revokeObjectURL(blobUrl);
+      }
+    };
+  }, true);
+
   function invalidate(prefix) {
     for (const [path, entry] of packets) {
       if (path.startsWith(prefix)) {
@@ -412,7 +451,7 @@
         ${enrolled ? '<div data-training-pending></div>' : ''}
         ${report ? '<section data-student-reports></section><section data-student-daily></section>' : ''}
         ${!report && account.membershipStatus === 'free' && !art ? `<nav class="scene-actions" aria-label="免费体验">
-          <a class="v2-btn" href="/qbank">题库母题</a><a class="v2-btn" href="/knowledge">知识卡与微讲义</a>
+          <a class="v2-btn" href="/qbank">看题库</a><a class="v2-btn" href="/knowledge">知识库</a>
           <a class="v2-btn" href="/exam-photo-diagnosis?track=${state.stage === 'art_culture' ? 'art' : state.stage === 'junior' ? 'junior' : 'senior'}">靶向检测与拍卷诊断</a>
         </nav>` : ''}
         <div class="student-today-grid" ${report ? 'hidden' : ''} ${enrolled ? 'data-modules' : ''}>${(enrolled ? [...cards, handouts] : cards)

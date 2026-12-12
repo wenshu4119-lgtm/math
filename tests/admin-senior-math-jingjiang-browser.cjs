@@ -100,7 +100,7 @@ async function main() {
       const p = await browser.newPage();
       await p.goto(url + `/admin?fixture=${fixture}`);
       if (fixture === 'stale') await p.waitForFunction(() => document.querySelector('[data-admin-reload]:not([disabled])'));
-      assert.equal(await p.getByText('高中数学精品讲义', {exact:true}).count(), 0);
+      assert.equal(await p.getByText('高中数学精品 · 内容预览', {exact:true}).count(), 0);
       await p.goto(url + `/admin?fixture=${fixture}&jingjiang=1`);
       if (fixture === 'stale') await p.getByRole('alert').filter({hasText:'管理员权限暂不可用'}).waitFor();
       assert.equal(await p.getByText('高中数学精讲', {exact:true}).count(), 0);
@@ -111,9 +111,9 @@ async function main() {
     const errors = [];
     admin.on('pageerror', error=>errors.push(error.message));
     await admin.goto(url + '/admin');
-    await admin.getByRole('button', {name:'高中数学精品讲义'}).click();
+    await admin.getByRole('button', {name:'高中数学精品 · 内容预览'}).click();
     await admin.waitForURL('**/admin?jingjiang=1#/admin');
-    await admin.getByRole('heading', {name:'高中数学精讲', exact:true}).waitFor();
+    await admin.getByRole('heading', {name:'高中数学精品 · 内容预览', exact:true}).waitFor();
     await admin.getByRole('button', {name:'学生版',exact:true,pressed:true}).waitFor();
     assert.equal(await admin.getByText('参考答案').count(), 0);
     assert.equal(calls.some(call=>call.view === 'teacher'), false);
@@ -148,7 +148,7 @@ async function main() {
     assert.ok(calls.filter(call=>!call.allowed).every(call=>call.pathname.endsWith('/access')));
     assert.deepEqual(errors,[]);
     await phone.getByRole('button',{name:'返回教务工作台'}).click();
-    await phone.getByRole('button',{name:'高中数学精品讲义'}).waitFor();
+    await phone.getByRole('button',{name:'高中数学精品 · 内容预览'}).waitFor();
     console.log('PASS admin entrance denied for guest/student/trial/stale; desktop and mobile student/teacher modes; local KaTeX/image; wrong-state read and corrected; back to admin');
   } finally {
     await browser.close();

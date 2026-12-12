@@ -87,7 +87,9 @@ def prepare(p,b):
             require(source.is_file(),'No reviewed edit set for '+b['id'])
             edits=runpy.run_path(str(source))['create'](before)
         require(set(edits)==set(b['ids']),'Unreviewed batch members')
-        op,gate=gatebatch(kind,PRIMARY,before,edits,runid)
+        isolated=b.get('mode')=='restore-isolated'
+        if isolated:require(set(edits)<=set(p['quarantine']),'Isolated-source allowlist')
+        op,gate=gatebatch(kind,PRIMARY,before,edits,runid,retain_isolation=isolated)
         ops.append(op);gates.append(gate)
     require(ops and gates and all(g['ok'] for g in gates),'Missing validation')
     reviewed=dict(id=b['id'],kind=kind,run=runid,ops=ops,gates=gates,at=date())

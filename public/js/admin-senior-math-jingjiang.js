@@ -75,7 +75,7 @@ function appShell(close) {
     element('div', { class: 'jm-question-header' }, topic, wrongToggle), questionList, pager);
   const error = element('p', { class: 'jm-error', role: 'alert', hidden: '' });
   const page = element('div', { class: 'jm-workspace' },
-    element('header', { class: 'jm-title' }, element('div', {}, element('p', { class: 'jm-crumb' }, '教务工作台 / 高中数学'), element('h1', {}, '高中数学精讲')),
+    element('header', { class: 'jm-title' }, element('div', {}, element('p', { class: 'jm-crumb' }, '教务工作台 / 高中数学'), element('h1', {}, '高中数学精品 · 内容预览')),
       button('返回教务工作台', close, { class: 'jm-secondary' })), error,
     element('div', { class: 'jm-layout' }, browser,
       element('div', { class: 'jm-main' }, questionBrowser, exercise)));
@@ -170,20 +170,40 @@ export function mountSeniorMathJingjiang(host, { api, close }) {
     }
     const code = api.getAccessCode?.();
     const headers = code ? { 'X-Paper-Access-Code': code } : undefined;
-    fetch(url, { headers, credentials: code ? 'omit' : 'same-origin', redirect: 'error', cache: 'no-store', signal })
+    const retry = element('button', { type:'button', class:'v2-btn v2-btn-sm' }, '重新加载原图');
+    function load() {
+      wrapper.replaceChildren(message);
+      message.textContent = '正在载入原图…';
+      const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(15000)]);
+      fetch(url, { headers, credentials: code ? 'omit' : 'same-origin', redirect: 'error', cache: 'no-store', signal:requestSignal })
       .then(response => {
-        if (!response.ok || !/^image\/(?:png|jpeg|gif|webp|bmp)(?:;|$)/iu.test(response.headers.get('Content-Type') || '')) throw new Error('Invalid image');
+        if (!response.ok || !/^image\/(?:png|jpeg|gif|webp|bmp)(?:;|$)/iu.test(response.headers.get('Content-Type') || '')) {
+          throw Object.assign(new Error('Invalid image'), { status:response.status });
+        }
         return response.blob();
-      }).then(blob => {
+      }).then(async blob => {
         if (!live() || signal.aborted || epoch !== renderedAssetEpoch || !wrapper.isConnected) return;
         const objectUrl = URL.createObjectURL(blob);
         renderedAssets.add(objectUrl);
         image.src = objectUrl;
+        try { await image.decode(); }
+        catch (error) {
+          renderedAssets.delete(objectUrl);
+          URL.revokeObjectURL(objectUrl);
+          throw error;
+        }
+        if (!live() || signal.aborted || epoch !== renderedAssetEpoch || !wrapper.isConnected) return;
         if (Number(run.width) > 0) image.width = Math.min(1000, Number(run.width));
         wrapper.replaceChildren(image);
       }).catch(error => {
-        if (error.name !== 'AbortError' && !signal.aborted) message.textContent = '原图暂时无法载入';
+        if (!live() || signal.aborted || epoch !== renderedAssetEpoch || !wrapper.isConnected) return;
+        message.textContent = error.status === 404 ? '原图不存在' : [401,403].includes(error.status) ? '请核对登录及权限' :
+          requestSignal.aborted ? '原图载入超时' : error.name === 'EncodingError' ? '原图无法解码' : '原图暂时无法载入';
+        wrapper.replaceChildren(message, retry);
       });
+    }
+    retry.addEventListener('click', load);
+    load();
   }
 
   function addTable(parent, run, katex, signal) {

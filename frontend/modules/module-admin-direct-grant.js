@@ -67,12 +67,12 @@
       if (button.disabled) return;
       button.disabled = true;
       try {
-          const subjects = data.getAll('allowed_subjects');
-          const singlePlan = plans.find(plan => plan.trackBand === student.band && plan.scopeType === 'single_subject');
-          await post(`${base}/${encodeURIComponent(student.accountId)}/append-grant`, {
-            ...(subjects.length && singlePlan ? { plan_code: singlePlan.planCode } : {}),
-            allowed_subjects: subjects, valid_days: Number(data.get('valid_days'))
-          });
+        const subjects = data.getAll('allowed_subjects');
+        const singlePlan = plans.find(plan => plan.trackBand === student.band && plan.scopeType === 'single_subject');
+        await post(`${base}/${encodeURIComponent(student.accountId)}/append-grant`, {
+          ...(subjects.length && singlePlan ? { plan_code: singlePlan.planCode } : {}),
+          allowed_subjects: subjects, valid_days: Number(data.get('valid_days'))
+        });
         dialog.close();
         reload();
       } catch (error) {

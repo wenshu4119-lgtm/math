@@ -185,8 +185,8 @@ SOFTWARE.
       detail: `${owner} 的 ${pending.length} 节待授课安排将重新计算（${examples}${pending.length > 3 ? '等' : ''}）。新计划未保留的课次将取消，关联任务会更新。已上课记录保留。` });
   }
 
-  // Confirmed product rule (2026-12-12): explicit resets, including filters and demos,
-  // must pass both decisions. See tests/explicit_reset_guards.test.mjs.
+  // Destructive resets always require both decisions. Local filtering and preview
+  // actions are handled directly by their controls without changing saved data.
   const resetScopes = new Map([
     ['lights', ['重置灯盘筛选', '将恢复全部灯色并清除搜索词，不会更改考点灯色或学习进度。']],
     ['knowledge', ['清除知识库筛选', '将移除当前搜索词和教材范围，保留已学记录和个人笔记。']],

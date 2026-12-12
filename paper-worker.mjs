@@ -2731,6 +2731,8 @@ async function handleApiV1(request, env, url, ctx) {
       return reply({
         ok: true,
         grading,
+        light: grading.light,
+        remediationRequired: grading.remediationRequired,
         redLightTriggered: grading.redLightTriggered,
         remedyPack,
         optionA: grading.optionA,

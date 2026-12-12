@@ -3,11 +3,31 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { test } from 'node:test';
 import { trainingStudent } from './helpers/training-student.mjs';
+import { handleSeniorMathHandouts } from '../src/senior-math-handouts.mjs';
 import { MAX_PHOTO_BYTES, prepareUploadPhoto } from '../public/shared/photo-upload.mjs';
+
+test('教务讲义收藏链接在文档导航时保留管理员登录意图，API 访问仍返回 401', async () => {
+  for (const path of ['/admin/senior-math-jingjiang','/api/admin/senior-math-jingjiang/documents']) {
+    const request = new Request('https://fixture.invalid' + path, { headers:{ Accept:'text/html' } });
+    const response = await handleSeniorMathHandouts(request, {}, new URL(request.url), {});
+    if (path.startsWith('/api/')) assert.equal(response.status, 401);
+    else {
+      assert.equal(response.status, 302);
+      const redirect = new URL(response.headers.get('location'));
+      assert.equal(redirect.pathname, '/login');
+      assert.equal(redirect.searchParams.get('role'), 'admin');
+      assert.equal(redirect.searchParams.get('jingjiang'), '1');
+    }
+  }
+});
 
 test('旧全量保存、物理删除和批量去重都不能改写正式数据', async t => {
   const { sql, call, profile, admin, studentId } = await trainingStudent();
   t.after(() => sql.close());
+  const stale = await call('/admin?jingjiang=1', 'mrxu_session=bad');
+  assert.equal(stale.headers.get('location'), 'https://mrxu.uk/login?role=admin&jingjiang=1');
+  const resumed = await call('/login?role=admin&jingjiang=1', admin);
+  assert.equal(resumed.headers.get('location'), 'https://mrxu.uk/admin?jingjiang=1');
   const before = profile();
   const send = (path, body) => call('/api/v1/' + path, admin, body);
   for (const workspace of [{}, { profile:{ studentName:'不应覆盖' } }, { progress:{}, examScores:[] }]) {

@@ -105,7 +105,7 @@ def dryrun(kind,ops,runid):
     finally:
         db.rollback()
         db.close()
-def gatebatch(kind,table,before,edits,runid=None,added=None):
+def gatebatch(kind,table,before,edits,runid=None,added=None,retain_isolation=False):
     added=added or []
     db=connect(kind)
     count=db.execute('SELECT count(*) FROM '+table).fetchone()[0]
@@ -118,7 +118,10 @@ def gatebatch(kind,table,before,edits,runid=None,added=None):
     if table==PRIMARY:
         for i,q in after.items():
             require(q['q_id']==i and not q['q_id'].startswith('manual_'),'Wrong target')
-            require(q['review_status'] not in ['invalid_listening','invalid_incomplete','rejected','discarded'],'Quarantined '+i)
+            if retain_isolation:
+                require(not added and q['review_status'] in ['invalid_listening','invalid_incomplete'] and q['review_status']==before[i]['review_status'],'Isolated-source status changed '+i)
+            else:
+                require(q['review_status'] not in ['invalid_listening','invalid_incomplete','rejected','discarded'],'Quarantined '+i)
             require(all(str(q.get(c) or '').strip() for c in ['q_id','stage','subject_key','question_type','difficulty','stem_text','analysis_text','answer_text']),'Required field '+i)
             numsvg+=svgcheck(q.get('diagram_svg'))
             if q.get('image_url'):

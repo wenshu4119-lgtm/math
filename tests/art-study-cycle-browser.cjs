@@ -386,8 +386,12 @@ async function main() {
       window.compactFixture = true;
       artAccount = { ...artAccount, accountId: 'art-compact', studentId: 'art-compact' };
       requests.length = 0;
+      history.replaceState(null, '', '/student?task=art-100d');
       mountCompact();
     });
+    await knowledge.getByRole('heading', { name: '正面 · 语境提示' }).waitFor();
+    await knowledge.getByRole('button', { name: '关闭', exact: true }).click();
+    await page.evaluate(() => history.replaceState(null, '', '/student'));
     await page.getByRole('heading', { name: '今日任务' }).waitFor();
     assert.equal(await page.locator('#v2ArtCycleRoot').isVisible(), false);
     assert.equal(await page.locator('.student-today-lights li').count(), 4);
@@ -426,7 +430,9 @@ async function main() {
     await knowledge.getByRole('button', { name: '我已学完，开始闭卷过关' }).click();
     await page.getByRole('button', { name: '开始闭卷作答', exact: true }).waitFor();
     assert.equal(await knowledge.getByText('二倍的 3 是 6').count(), 0);
-    assert.equal(await page.evaluate(() => requests.filter(request => request.route.endsWith('/art-100d/day')).length), 2);
+    // Opened recitation once by direct link and once by keyboard. Both use the same test prefetch.
+    assert.deepEqual(await page.evaluate(() => requests.filter(request => request.route.endsWith('/art-100d/day'))
+      .map(request => new URLSearchParams(request.search).get('stage')).sort()), ['recite','recite','test']);
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => document.activeElement.matches('[data-today-step="read"]'));
     await reciteCard.click();

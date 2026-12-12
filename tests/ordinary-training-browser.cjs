@@ -114,11 +114,13 @@ async function main() {
     assert.equal(profile().examReports.length,1);
     assert.equal(profile().nodeStats[NODE].attempts,2);
     assert.equal(profile().wrongBank.length,0);
+    assert.equal(await desktop.locator('[data-today-metric=practice]').textContent(), '2');
     await fit(desktop);
     const phone = await device(390);
     await phone.waitForFunction(id => window.MingshiV2Store.getState().examReports[0]?.attemptId === id, submissions[0].attemptId);
     await phone.getByText(/已同步云端/).first().waitFor();
     assert.equal(await phone.evaluate(() => window.MingshiV2Store.getState().examReports[0].revision),2);
+    assert.equal(await phone.locator('[data-today-metric=practice]').textContent(), '2');
     await generate(phone);
     await phone.locator('[data-m4-tmode=handwriting]').click();
     const canvas = phone.locator('[data-m4-canvas=tr-written]');

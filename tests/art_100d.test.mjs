@@ -193,6 +193,23 @@ test('Day 101 has persistent personalized review cards and an independently grad
   assert.equal(artCycleAt(tuesday, artStudyDate(tuesday, 181)).phase, 'complete');
 });
 
+test('背诵盖章以当日实际分配且有背诵内容的学科计算，回填与日历相同', async () => {
+  const { request, sqlite } = fixture();
+  sqlite.exec(`CREATE TABLE student_admin_settings (student_id TEXT PRIMARY KEY, art_subjects_json TEXT);
+    INSERT INTO student_admin_settings VALUES ('first-student', '["cn","math","en","phys","chem","bio"]')`);
+  await request('enroll', { body:{} });
+  const { data: day } = await request('day?day=1&stage=test');
+  assert.deepEqual(day.subjects.map(row => row.key), ['cn','math','en']);
+  for (const [i, { key, worksheetToken }] of day.subjects.entries()) {
+    const marked = await request('grade', { body:{ dayIndex:1, subjectKey:key, worksheetToken, wrongIds:[] } });
+    assert.equal(marked.data.sealed, i === day.subjects.length - 1);
+  }
+  assert.equal((await request('calendar')).data.calendar[0].sealed, true);
+  sqlite.exec(`UPDATE student_admin_settings SET art_subjects_json='["phys"]'`);
+  assert.equal((await request('calendar')).data.calendar[0].sealed, false);
+  sqlite.close();
+});
+
 test('keeps answers in recitation and enforces date, ownership, grading thresholds and all-subject seal', async () => {
   const { request, sqlite } = fixture();
   const setAnswer = sqlite.prepare('UPDATE art_100d_items SET answers = ? WHERE item_id = ?');

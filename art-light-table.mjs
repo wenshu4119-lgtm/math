@@ -2,6 +2,7 @@
 // 全科考点目录消灯总表引擎 + 重点攻克靶向讲义与过关习题自动生成（零 AI 额度消耗）
 
 import { accuracyLight } from './src/accuracy-light.mjs';
+import { isPlannedOnly } from './src/art-measured-lights.mjs';
 import { findManualNodeById, getPublicCatalogPayload } from './manual-catalog.mjs';
 import { normalizeJuniorRelatedKnowledge } from './junior-math-catalog.mjs';
 import { parseChineseStudy } from './chinese-study.mjs';
@@ -118,8 +119,12 @@ export function formatLightNodeRow(r) {
     sortOrder: Number(r.sort_order || 0),
     initialGrade: r.initial_grade || 'B',
     initialLight: r.initial_light || 'yellow',
+    // currentLight remains the legacy scheduling priority for old planners.
+    // Only measured results are eligible for learner mastery displays.
+    masteryLight: isPlannedOnly(r) ? 'gray' : light,
+    planningPriority: r.initial_grade || 'B',
     currentLight: light,
-    strategicLocked: Boolean(r.locked_gray || r.current_light === 'locked_gray'),
+    strategicLocked: Boolean(r.locked_gray || r.current_light === 'locked_gray' || r.initial_grade === 'D'),
     lightIcon: LIGHT_ICONS[light] || '🟡',
     strategyTag: r.strategy_tag || '强化抢分',
     plannedTaskId: r.planned_task_id || '',

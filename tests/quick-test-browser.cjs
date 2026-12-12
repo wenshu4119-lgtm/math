@@ -68,5 +68,5 @@ async function main() {
   }
 }
 
-main().then(() => console.log('Three-minute enrollment quiz selects its track and submits at expiry.'))
+main().then(() => console.log('The self-test selects its track and submits at expiry.'))
   .catch(error => { console.error(error); process.exitCode = 1; });

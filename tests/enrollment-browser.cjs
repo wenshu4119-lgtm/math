@@ -150,6 +150,9 @@ const recognizedItems = [{ itemId:'choice-21', questionNumber: '21', stemText: '
     return route.abort();
   });
   await page.goto('https://mrxu.uk/exam-photo-diagnosis?quick=1');
+  assert.equal(await page.locator('.diagnosis-return a').getAttribute('href'), '/');
+  assert.equal(await page.locator('.diagnosis-return').isVisible(), true);
+  assert.equal(await page.locator('#diagnosis > .button-primary:first-child[data-open-upload]').count(), 1);
   const quick = page.locator('#quick-assessment-dialog');
   await quick.waitFor({ state:'visible' });
   await quick.locator('[name=track]').selectOption('senior');
@@ -413,6 +416,7 @@ const recognizedItems = [{ itemId:'choice-21', questionNumber: '21', stemText: '
   assert.equal(await embedded.locator('html').getAttribute('data-enrollment-track'), 'art');
   await embedded.getByRole('button', { name:/完整拍卷诊断/ }).first().click();
   assert.match(await embedded.locator('.upload-tip').innerText(), /每科可免费体验首份完整诊断/);
+  assert.equal(await embedded.locator('.diagnosis-return').isVisible(), false);
   assert.equal(await embedded.locator('#diagnosis-subject').inputValue(), 'math');
   await page.getByRole('button', { name:'关闭试卷诊断' }).click();
   assert.equal(await page.locator('.dtqa-paper-dialog').isVisible(), false);

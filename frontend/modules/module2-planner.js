@@ -641,7 +641,7 @@
       });
     });
 
-    rootEl.querySelector('#m2ClearDemoRealBtn')?.addEventListener('click', () => {
+    rootEl.querySelector('#m2ClearDemoRealBtn')?.addEventListener('click', event => {
       if (!store.isDemoMode?.()) return;
       store.exitDemoMode({ targetModule: 'planner', preserveStage: true });
       window.MingshiV2App?.toast?.('已清空演示数据，请选择定级方式建立您的真实灯盘', 'success');

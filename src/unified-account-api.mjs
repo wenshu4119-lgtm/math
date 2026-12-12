@@ -76,6 +76,9 @@ export async function guardWorkspace(request, env, url) {
   const taskEntry = ['art-100d', 'art-120d'].includes(artTask) && (authPage || role === 'student');
   function preserveIntent(target, destination) {
     const source = url.searchParams;
+    if (destination === 'admin' && source.get('jingjiang') === '1' && (role === 'admin' || authPage)) {
+      target.searchParams.set('jingjiang', '1');
+    }
     if (source.get('redeem') === '1' && ['student', 'parent'].includes(destination)) target.searchParams.set('redeem', '1');
     if (destination !== 'parent' || !(authPage || role === 'parent')) return;
     if (target.pathname === '/login') target.searchParams.set('role', 'parent');

@@ -86,6 +86,7 @@ const light = practiceLight;
 function apply(state, body, rows, prior) {
   const { attemptId, type, revision, stage, subjectKey, mode } = body;
   const daily = type === 'daily';
+  const review = type === 'daily_review';
   const version = state.trainingVersion = (Number(state.trainingVersion) || 0) + 1;
   const sequence = prior?.sequence || version;
   const now = prior?.createdAt || new Date().toISOString();
@@ -116,8 +117,8 @@ function apply(state, body, rows, prior) {
       const newer = prior && [...state.examReports, ...state.dailyTasks]
         .filter(row => row.sequence > sequence && row.grades?.some(grade => grade.qId === q.qId))
         .sort((a,b) => b.sequence - a.sequence)[0];
-      state.wrongBank.unshift({ ...q, id: 'wb_' + crypto.randomUUID(), source: daily ? '每日任务' : '阶段靶向检测',
-        priority: daily ? 'high' : 'critical', wrongCount: 1, resolved: !!newer?.grades.find(g => g.qId === q.qId)?.isCorrect,
+      state.wrongBank.unshift({ ...q, id: 'wb_' + crypto.randomUUID(), source: review ? '错题复盘' : daily ? '每日任务' : '阶段靶向检测',
+        priority: daily || review ? 'high' : 'critical', wrongCount: 1, resolved: !!newer?.grades.find(g => g.qId === q.qId)?.isCorrect,
         addedAt: now, trainingSequence: newer?.sequence || sequence });
     }
   }
@@ -132,18 +133,20 @@ function apply(state, body, rows, prior) {
     rec.attempts = (rec.attempts || 0) + (old ? 0 : item.total);
     rec.correct = (rec.correct || 0) + (old ? 0 : item.total) - delta;
     rec.wrong = (rec.wrong || 0) + delta;
-    const event = old || { attemptId, at:now, type:daily ? 'daily_' + mode : 'exam_' + type, total:item.total,
+    const event = old || { attemptId, at:now, type:review ? 'review_' + mode : daily ? 'daily_' + mode : 'exam_' + type, total:item.total,
       beforeLight:item.beforeLight, priorBlind:rec.studentBlindRequired || '' };
     item.examAccuracy = 100 * (item.total - item.wrong) / item.total;
     Object.assign(event, { wrong:item.wrong, accuracy:item.examAccuracy });
     if (!old) history.push(event);
-    const latestOfKind = history.findLast(row => row.type?.startsWith(daily ? 'daily_' : 'exam_'));
+    const latestOfKind = history.findLast(row => row.type?.startsWith(review ? 'review_' : daily ? 'daily_' : 'exam_'));
     if (history.at(-1) === event) {
       rec.lastUpdatedAt = now;
       rec.source = event.type;
     }
     if (latestOfKind === event) {
-      if (daily) {
+      if (review) {
+        rec.lastReviewAt = now;
+      } else if (daily) {
         rec.lastDailyAt = now;
         rec.lastDailyAccuracy = item.examAccuracy;
       } else {

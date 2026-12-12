@@ -1,3 +1,4 @@
+import { guestCourseDatabase } from './art-guest-course-db.mjs';
 import * as defaultContent from './art-guest-trial-content.mjs';
 import { activeArtReferralCode, readArtReferralVisitor } from './art-referrals.mjs';
 import { cookieSession, sessionCookie } from './unified-account-api.mjs';
@@ -222,18 +223,8 @@ function requireNoAttempt(progress) {
   });
 }
 
-async function rejectSandboxQuiz(db, row) {
-  const id = 'guest_course_' + row.trial_id;
-  try {
-    const open = await db.prepare(`SELECT 1 WHERE
-      EXISTS (SELECT 1 FROM guest_course_art_quiz_attempts WHERE student_id=? AND state='active') OR
-      EXISTS (SELECT 1 FROM guest_course_art_100d_review_attempts WHERE student_id=? AND state='active') OR
-      EXISTS (SELECT 1 FROM guest_course_art_weekly_exams WHERE student_id=? AND status='active')`)
-      .bind(id, id, id).first();
-    if (open) fail(409, 'quiz_in_progress', '请先回到今日学习交卷或退出正在进行的闭卷。');
-  } catch (error) {
-    if (!/no such table: guest_course_/u.test(String(error.message))) throw error;
-  }
+function rejectSandboxQuiz(db, row) {
+  return rejectOtherArtQuiz(guestCourseDatabase(db), 'guest_course_' + row.trial_id, 'guest');
 }
 
 async function checkGuestStudyAccess(db, row, actor) {

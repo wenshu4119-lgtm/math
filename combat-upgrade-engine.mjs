@@ -961,7 +961,9 @@ export async function submitDispatchAcceptance(db, {
   }
 
   const overallAccuracy = totalQ > 0 ? (100 * totalRight / totalQ) : 0;
-  const deliveryStatus = totalQ > 0 && totalRight * 10 >= totalQ * 8 && secondReviewNodeCount === 0 ? 'effective_delivery' : (passedNodeCount > 0 ? 'partial_delivery' : 'second_review');
+  const overallLight = accuracyLight(totalRight, totalQ);
+  const deliveryStatus = ['green', 'yellow'].includes(overallLight) && secondReviewNodeCount === 0
+    ? 'effective_delivery' : (passedNodeCount > 0 ? 'partial_delivery' : 'second_review');
 
   writes.unshift(db.prepare(
     `INSERT INTO teacher_dispatch_acceptances (
@@ -1016,9 +1018,10 @@ export async function submitDispatchAcceptance(db, {
     dispatchId: dispatch.dispatchId,
     overallAccuracy,
     deliveryStatus,
+    overallLight,
     deliveryLabel: deliveryStatus === 'effective_delivery'
-      ? '本节面授有效交付（已清除呼叫老师标记并完成变灯）'
-      : '部分考点正确率低于 80%，已保留红灯并自动归入【待二次复盘】列表',
+      ? `全部 ${passedNodeCount} 个考点达标，本节面授计入有效交付。`
+      : `达标 ${passedNodeCount} 个考点，${secondReviewNodeCount} 个考点待二次复盘。请先复习未达标的考点。`,
     passedNodeCount,
     secondReviewNodeCount,
     nodeOutcomes

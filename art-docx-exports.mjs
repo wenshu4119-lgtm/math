@@ -7,6 +7,7 @@ import {
   formatMathToDocxText,
   sanitizeDocxFileName
 } from './docx-builder.mjs';
+import { accuracyLight } from './src/accuracy-light.mjs';
 import {
   PARENT_PROMO_COPY,
   SUBJECT_LABELS
@@ -805,17 +806,20 @@ export function buildMockReportDocx({ profile = {}, mockExam = {} } = {}) {
   });
 
   if (subjectScores.length) {
-    doc.addHeading(1, '一、各学科得分表现与红灯预警台账');
+    doc.addHeading(1, '一、各学科得分与四色诊断');
     doc.addTable({
       headers: ['学科', '实得分数', '卷面满分', '得分率', '阶段亮灯诊断'],
       rows: subjectScores.map(ss => [
         { text: ss.subjectLabel || ss.subjectKey || '', bold: true },
-        String(ss.obtained ?? 0),
-        String(ss.max ?? 100),
-        `${ss.ratePct ?? 0}%`,
-        ss.isRedZone
-          ? { text: '🚨 红灯预警（需1对1靶向补弱）', bold: true, color: 'B91C1C' }
-          : { text: '🟢 达标良好', bold: true, color: '15803D' }
+        String(ss.obtained ?? '—'),
+        String(ss.max ?? '—'),
+        ss.ratePct == null ? '—' : `${ss.ratePct}%`,
+        ({
+          red: { text: '红灯 · 重点补弱', bold: true, color: 'B91C1C' },
+          yellow: { text: '黄灯 · 待巩固', bold: true, color: '925100' },
+          green: { text: '绿灯 · 已过关', bold: true, color: '15803D' },
+          gray: { text: '灰灯 · 暂无成绩', color: '52525B' }
+        })[accuracyLight(ss.obtained, ss.max)]
       ]),
       colWidthsPct: [16, 16, 16, 16, 36]
     });

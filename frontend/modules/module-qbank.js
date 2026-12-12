@@ -163,7 +163,7 @@
         <p>今日对 ${count('todayCorrect')} · 错 ${count('todayWrong')}</p></article>
       <article><h3>综合正确率</h3><strong>${accuracy}</strong><p>连续刷题 ${count('streak')} 天</p></article>
       <article><h3>已通过刷题点亮绿灯数</h3><strong class="qb-good">${count('currentGreen')}</strong>
-        ${view.member ? `<p>累计点亮 ${count('cumulativeGreen')} 个</p>${button('查看对应灯盘', 'lights')}` : '<p>登录后记录进度</p>'}</article>
+        ${view.member ? `<p>累计点亮 ${count('cumulativeGreen')} 个</p>${button('查看对应灯盘', 'lights')}` : app()?.getSession?.() ? '<p>开通后记录进度</p>' : '<p>登录后记录进度</p>'}</article>
     </div>`;
   }
 
