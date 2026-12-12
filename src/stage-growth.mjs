@@ -224,7 +224,7 @@ export function growthSeries({subjects,stages,art=[],events=[],targets=[],throug
       independent:tests.slice(-14),independentTotal:tests.reduce((sum,row)=>sum+row.total,0),
       independentCorrect:tests.reduce((sum,row)=>sum+row.correct,0),
       projected:projection&&Number.isFinite(projection.currentScore)&&Number.isFinite(projection.targetScore)?
-        {estimate:projection.currentScore,target:projection.targetScore,gap:round(Math.max(0,projection.targetScore-projection.currentScore))}:null
+        {estimate:projection.currentScore,target:projection.targetScore,max:projection.planMax||null,gap:round(Math.max(0,projection.targetScore-projection.currentScore))}:null
     });
   }
   return {through,subjects:rows};

@@ -729,7 +729,7 @@
             ${emergency ? '考前急救 · 当前学科待练红黄灯' : '当前学科已覆盖非灰灯考点'} <strong>${coveredNodes.length}</strong> 个，未消错题 <strong style="color:var(--light-red);">${pendingWrong.length}</strong> 道。
           </p>
 
-          <div class="v2-filter-row exam-paper-filters">
+          <div class="v2-filter-row exam-paper-filters" ${paper?.examType==='stage_mock'?'hidden style="display:none"':''}>
             <select id="m4TargetSubjSelect" aria-label="检测学科" ${localUi.injectedPaper ? 'disabled' : ''} class="v2-select">
               ${subjects.map(s => `<option value="${esc(s.key)}" ${s.key === localUi.targetedSubject ? 'selected' : ''}>${esc(s.label)}</option>`).join('')}
             </select>
@@ -1209,7 +1209,7 @@
     }
 
     const reportWrap = rootEl.querySelector('#m4ReportSectionWrap');
-    if (reportWrap) renderDiagnosticReport(reportWrap, state, rerender);
+    if (reportWrap && currentPaper?.examType!=='stage_mock') renderDiagnosticReport(reportWrap, state, rerender);
 
     window.MingshiV2App?.renderMath?.(rootEl);
   }

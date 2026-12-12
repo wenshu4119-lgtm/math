@@ -529,3 +529,10 @@ body:has(#v2AppShell[data-student-today]) :is(.art100d-badge.is-red, .art-quiz-l
 .study-sources .study-source>svg:first-child {grid-column:1;grid-row:1;}
 .study-sources .study-source>svg:last-child {grid-column:3;grid-row:1;}
 .student-today .priority-actions button,.student-today .student-today-tool {min-height:44px;}
+
+.student-today-dialog {scroll-padding-top:76px;overscroll-behavior:contain;}
+.student-today-dialog>header {position:sticky;top:0;background:var(--site-surface,#fff);border-bottom:1px solid var(--site-border);padding-block:8px;z-index:5;}
+.student-today-dialog>header [data-task-close] {min-height:44px;flex:none;}
+.student-today-dialog.phase-study .family-checkpoint {line-height:1.65;overflow-wrap:anywhere;}
+.student-today-dialog.phase-study [data-family-mock-close] {margin:10px 0;}
+.student-today-dialog.phase-study [data-phase-receipt] {padding:12px;background:var(--site-canvas);border-radius:8px;}

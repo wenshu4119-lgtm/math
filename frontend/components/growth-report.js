@@ -22,11 +22,11 @@
     return `<article class="growth-subject" data-growth-subject="${escape(row.key)}">
       <h3>${escape(subjects[row.key]||row.label)}</h3>
       <div class="growth-figures">
-        <section><h4>当前实测</h4>${latest?`<strong>${num(latest.score)} / ${num(latest.max)} 分</strong>
-          <p>${detail(latest)}</p><p>${escape(latest.label)}</p>`:'<p>暂无已核验试卷。完成限时卷并由教师核对原卷后显示。</p>'}
+        <section><h4>当前实测 · 本次卷面</h4>${latest?`<strong>${num(latest.score)} / ${num(latest.max)} 分</strong>
+          <p>${detail(latest)}</p><p>${escape(latest.label)}${latest.count?' · 本卷共 '+num(latest.count)+' 题，仅代表本次样本。':''}</p>`:'<p>暂无已核验试卷。完成限时卷并由教师核对原卷后显示。</p>'}
           ${row.pending?`<p>学生回填 ${num(row.pending)} 份待核对，不计入实测。</p>`:''}</section>
         <section><h4>预计提升空间</h4>${project?`<strong>距规划目标约 ${num(project.gap)} 分</strong>
-          <p>规划估计 ${num(project.estimate)} 分，目标 ${num(project.target)} 分。按规划分制计算，与卷面得分分别展示。实际变化以复测为准。</p>`:
+          <p>${project.max?'按 '+num(project.max)+' 分制，':''}规划估计 ${num(project.estimate)} 分，目标 ${num(project.target)} 分。差距按整科计划估计，实际变化以复测为准。</p>`:
           '<p>暂无同周期规划估计。设定目标并更新学习进度后显示。</p>'}</section>
       </div>
       <section class="growth-series"><h4>同难度阶段卷</h4>

@@ -247,7 +247,7 @@ export async function loadFamilyReport(db, scope, now = Date.now()) {
     .map(lesson => ({ ...lesson, subject: labels.get(lesson.subjectKey) || lesson.subjectKey }));
   const targetProgress = lanes.filter(lane => lane.targetScore > 0 && Number.isFinite(lane.progress?.actual?.estimatedScore))
     .map(lane => ({ subjectKey: lane.subject, subject: labels.get(lane.subject) || lane.subject,
-      currentScore: lane.progress.actual.estimatedScore, targetScore: lane.targetScore, startScore: lane.startScore }));
+      currentScore: lane.progress.actual.estimatedScore, targetScore: lane.targetScore, startScore: lane.startScore,planMax:lane.maxScore||null }));
   // The receipt contains only an evidence digest. Raw answers stay behind the child's role check.
   const history=evidence?.events?.filter(e=>inWeek(e.recordedAt))||[];
   if (history.length) overview.evidenceVersion=await digest(history);
