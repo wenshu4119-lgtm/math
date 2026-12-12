@@ -26,7 +26,7 @@ function browser(path, account) {
   const document = { getElementById(id) {
     if(!elements.has(id)) {
       const attributes = new Set();
-      elements.set(id, { dataset:{}, focus(){}, replaceChildren(){}, classList:{toggle(){},add(){}},
+      elements.set(id, { dataset:{}, focus(){}, replaceChildren(){}, classList:{toggle(){},add(){},remove(){}},
         hasAttribute:name=>attributes.has(name), setAttribute:name=>attributes.add(name), removeAttribute:name=>attributes.delete(name) });
     }
     return elements.get(id);

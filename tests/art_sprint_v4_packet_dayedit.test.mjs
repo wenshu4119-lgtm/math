@@ -268,6 +268,7 @@ test('2. 完整实体任务包（30~40刷题 + 45~60全文背诵 + 8~12巩固 + 
     method: 'POST',
     body: {
       taskId: day2.taskId,
+      confirmedPreviousLessons: day2.offlineLessons,
       offlineLessons: [{ subjectKey: 'math', startTime: '11:30', endTime: '13:30' }]
     }
   });
@@ -277,6 +278,7 @@ test('2. 完整实体任务包（30~40刷题 + 45~60全文背诵 + 8~12巩固 + 
     method: 'POST',
     body: {
       taskId: day2.taskId,
+      confirmedPreviousLessons: day2.offlineLessons,
       offlineLessons: [
         { subjectKey: 'math', startTime: '10:00', endTime: '12:00' },
         { subjectKey: 'en', startTime: '19:00', endTime: '21:00' }
@@ -291,11 +293,18 @@ test('2. 完整实体任务包（30~40刷题 + 45~60全文背诵 + 8~12巩固 + 
   assert.ok(customSchedRes.json.task.dailySchedule.some(r => r.time === '19:00 - 21:00' && r.category === 'offline'));
 
   // 改为 0 节全自习：题量扩张到 46+，背诵扩到 60，全天仍精确 10.5h
+  for (const [fields, status] of [[{}, 400], [{ offlineLessons: [] }, 409], [{ offlineLessons: [], confirmedPreviousLessons: [] }, 409]]) {
+    const rejected = await callApi(env, '/api/v1/art-sprint/task/update-day-schedule', {
+      method: 'POST', body: { taskId: day2.taskId, ...fields }
+    });
+    assert.equal(rejected.status, status);
+  }
   const zeroRes = await callApi(env, '/api/v1/art-sprint/task/update-day-schedule', {
     method: 'POST',
     body: {
       taskId: day2.taskId,
       offlineLessons: [],
+      confirmedPreviousLessons: customSchedRes.json.task.offlineLessons,
       refreshQuestions: true
     }
   });

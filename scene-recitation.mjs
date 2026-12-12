@@ -3,13 +3,14 @@ import { demoteNodesToRedInD1 } from './art-light-table.mjs';
 import { pickHomologousVariantIdsForWrongQ } from './art-sprint-loops.mjs';
 import { findManualNodeById } from './manual-catalog.mjs';
 import { enforceSceneScope } from './scene-routing.mjs';
+import { canClaimRecitation } from './src/offline-recitation.mjs';
 
 async function keyFor(...parts) {
   const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(parts)));
   return Array.from(new Uint8Array(bytes).slice(0, 16), byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
-export async function assignSceneRecitation(db, { studentId, profileId = '', itemId, account } = {}) {
+export async function assignSceneRecitation(db, { studentId, profileId = '', itemId, account, selfClaim = false } = {}) {
   if (!studentId || !itemId) throw Object.assign(new Error('缺少学员或背诵条目。'), { status: 400 });
   const today = defaultTodayShanghaiIso();
   const [bankItem, owned] = await Promise.all([
@@ -22,11 +23,15 @@ export async function assignSceneRecitation(db, { studentId, profileId = '', ite
     ).bind(studentId).first()
   ]);
   if (!bankItem || (profileId && !owned)) throw Object.assign(new Error('背诵条目或学员档案不存在。'), { status: 404 });
-  enforceSceneScope(account,findManualNodeById(bankItem.manual_node_id)?.stage || 'senior',bankItem.subject_key,{oneSubject:true});
+  if (selfClaim && !canClaimRecitation(bankItem, account)) {
+    throw Object.assign(new Error('这条背诵不在当前学段或已开通学科内。'), { status: 403 });
+  }
+  const stage = bankItem.manual_node_id?.startsWith('junior_') ? 'junior' : findManualNodeById(bankItem.manual_node_id)?.stage || 'senior';
+  enforceSceneScope(account, stage, bankItem.subject_key, { oneSubject: true });
   const targetId = owned?.profile_id || `recit_${await keyFor(studentId)}`;
   const existing = await db.prepare(
     `SELECT * FROM art_recitation_logs WHERE profile_id = ? AND item_id = ?
-       AND (verify_status = 'pending' OR assigned_date = ?)
+       AND assigned_date = ?
      ORDER BY (verify_status = 'pending') DESC, assigned_date DESC, log_id DESC LIMIT 1`
   ).bind(targetId, itemId, today).first();
   if (existing) return { profileId: targetId, item: existing };

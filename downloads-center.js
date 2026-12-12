@@ -302,7 +302,7 @@
   }
 
   async function refreshList({ silent = true } = {}) {
-    if (isGuestMode()) {
+    if (isGuestMode() || window.MingshiV2Api?.getSessionAuth?.()?.role === 'parent') {
       dlState.files = [];
       dlState.userId = '';
       updateHeaderBadge();
@@ -386,8 +386,11 @@
 
   async function deleteFile(fileId, triggerBtn = null) {
     if (!fileId) return;
-    if (!confirm('确认从云端删除该 Word 文档吗？删除后无法恢复（可随时在工作台重新导出生成）。')) return;
     const uid = resolveCurrentUserId();
+    const file = dlState.files.find(row => row.fileId === fileId);
+    if (!file || !await window.MrxuDialogs.ask({ title: '删除云端 Word 归档？',
+      detail: `《${file.fileName}》（编号 ${fileId}）的云端文件和下载记录将被删除，已下载到本机的副本不受影响。`,
+      accept: '删除云端文件', destructive: true }) || uid !== resolveCurrentUserId() || !dlState.files.includes(file)) return;
     if (triggerBtn) { triggerBtn.disabled = true; triggerBtn.textContent = '删除中...'; }
     try {
       await apiJson(`/api/v1/downloads/file/${encodeURIComponent(fileId)}?userId=${encodeURIComponent(uid)}`, {

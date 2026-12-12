@@ -90,6 +90,36 @@
     }
   }
 
+  function paintInbox(view) {
+    const panel = view.inbox;
+    if (!panel?.isConnected || view !== active) return;
+    panel.replaceChildren();
+    if (!view.notices.length) {
+      panel.textContent = view.painted ? '暂无通知。' : view.loading ? '正在读取通知…' : '通知暂时无法读取。';
+      return;
+    }
+    for (const notice of view.notices) {
+      const button = document.createElement('button');
+      button.className = 'v2-btn';
+      button.type = 'button';
+      button.textContent = notice.message;
+      button.onclick = async () => {
+        if (active !== view || button.disabled) return;
+        button.disabled = true;
+        try { await openTarget(view, notice.target, button); }
+        finally { button.disabled = false; }
+      };
+      panel.append(button);
+    }
+  }
+
+  function mountInbox(panel) {
+    if (!panel || active?.role !== 'student') return;
+    active.inbox = panel;
+    if (!active.painted) void refresh(active);
+    paintInbox(active);
+  }
+
   async function refresh(view, { afterCurrent = false } = {}) {
     if (active !== view) return;
     if (view.loading) {
@@ -122,11 +152,13 @@
       if (changed || !view.painted) {
         view.painted = true;
         paint(view);
+        paintInbox(view);
       }
     } catch (_) {
       // A background refresh failure leaves the last successful notices visible.
     } finally {
       view.loading = false;
+      if (!view.painted) paintInbox(view);
       if (view.pending) {
         view.pending = false;
         void refresh(view);
@@ -154,5 +186,5 @@
   document.addEventListener('visibilitychange', () => { if (active) void refresh(active); });
   window.addEventListener('mrxu-workbench-update', () => { if (active) void refresh(active, { afterCurrent: true }); });
   window.MingshiV2Components ||= {};
-  window.MingshiV2Components.WorkbenchNotices = { render };
+  window.MingshiV2Components.WorkbenchNotices = { render, mountInbox };
 })();

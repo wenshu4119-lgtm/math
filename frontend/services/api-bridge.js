@@ -273,13 +273,15 @@
     if (isLoggedIn()) {
       try {
         const data = await requestJson(
-          `/api/v1/manual/node-questions?nodeId=${encodeURIComponent(nodeId)}&page=1&pageSize=${Math.max(3, limit)}`,
+          `/api/v1/manual/node-questions?nodeId=${encodeURIComponent(nodeId)}&trainingOnly=1&page=1&pageSize=${Math.max(3, limit)}`,
           { timeoutMs: 7000 }
         );
         const rows = Array.isArray(data?.questions) ? data.questions : (Array.isArray(data?.items) ? data.items : []);
         if (rows.length > 0) {
-          return rows.slice(0, limit).map((q, idx) => ({
-            qId: q.qId || q.q_id || `${nodeId}_d1_${idx + 1}`,
+          return rows.filter(q => (q.qId || q.q_id) && !q.isFallback && !q.needsBankReplenish &&
+            (q.manualNodeId || q.manual_node_id) === nodeId && (q.subjectKey || q.subject_key || subjectKey) === subjectKey &&
+            (!q.stage || q.stage === toBackendStage(stage))).slice(0, limit).map(q => ({
+            qId: q.qId || q.q_id,
             stage,
             subjectKey,
             manualNodeId: q.manualNodeId || q.manual_node_id || nodeId,
@@ -302,7 +304,7 @@
       } catch (_) {}
     }
 
-    if (textbookNode) return [];
+    if (textbookNode || isLoggedIn()) return [];
     if (window.MingshiV2Data?.getQuestionsForNode) {
       return window.MingshiV2Data.getQuestionsForNode(stage, subjectKey, nodeId, nodeTitle, limit);
     }
@@ -332,6 +334,7 @@
           ...(context ? { context } : {})
         }
       });
+      if (res.pendingReview) return { ...res, fallbackRequired: true, reason: res.feedback || '结论正确、过程待评' };
       return { fallbackRequired: false, ...res };
     } catch (err) {
       return {
@@ -363,7 +366,7 @@
     });
   }
 
-  async function assembleTargetedExam({ stage = 'senior', subjectKey = 'math', nodeIds = [], count = 8, examTitle = '' }) {
+  async function assembleTargetedExam({ stage = 'senior', subjectKey = 'math', nodeIds = [], wrongIds = [], count = 8, examTitle = '' }) {
     if (isLoggedIn()) {
       try {
         const res = await requestJson('/api/v1/exams/assemble-manual', {
@@ -373,6 +376,8 @@
             stage: toBackendStage(stage),
             subjectKey,
             selectedNodeIds: nodeIds,
+            selectedQuestionIds: wrongIds,
+            trainingOnly: true,
             counts: {
               basic: Math.max(2, Math.round(count * 0.4)),
               medium: Math.max(2, Math.round(count * 0.4)),
@@ -484,8 +489,16 @@
     setTimeout(() => window.print(), 120);
   }
 
+  async function submitTrainingResult(attempt) {
+    if (!isLoggedIn() || getRole() !== 'student' || getSessionAuth()?.studentId !== attempt.studentId) {
+      throw new Error('账号已切换，请使用原账号重试。');
+    }
+    return requestJson('/api/v1/exams/training-result', { method:'POST', body:attempt, timeoutMs:15000 });
+  }
+
   async function syncToCloudD1(snapshot) {
     if (!isLoggedIn()) return { skipped: true };
+    if (getRole() !== 'admin') return { error:true, skipped:true };
     snapshot = window.MingshiV2Store?.durableLearningState?.(snapshot) || snapshot;
     try {
       const studentId = snapshot.studentId || 'stu_v2_default';
@@ -539,7 +552,7 @@
   }
 
   async function loadCloudSceneProfile(studentId) {
-    return requestJson(`/api/v1/cloud/student?studentId=${encodeURIComponent(studentId)}`, { timeoutMs: 8000 });
+    return requestJson(`/api/v1/cloud/student?studentId=${encodeURIComponent(studentId)}`, { timeoutMs: 8000, cache:'no-store' });
   }
 
   async function downloadBinaryFile(url, { method = 'GET', body = null, fileName = '学习讲义.docx', feature = '下载 Word 讲义' } = {}) {
@@ -679,6 +692,12 @@
     });
   }
 
+  function manualQuestion(action, data) {
+    return requestJson('/api/v1/admin/ingest-commit?manual=' + encodeURIComponent(action), {
+      method: 'POST', body: data, timeoutMs: 45000, cache: 'no-store'
+    });
+  }
+
   async function fetchAdminDispatchBoard(subjectKey = 'all', status = 'all', category = 'all') {
     const params = new URLSearchParams({ subjectKey, status, category });
     return requestJson(`/api/v1/combat/admin/dispatch-board?${params}`, { timeoutMs: 12000 });
@@ -689,26 +708,6 @@
       method: 'POST',
       timeoutMs: 20000,
       body: payload
-    });
-  }
-
-  async function generateAdminMemberCodes(payload) {
-    return await requestJson('/api/v1/combat/admin/codes/generate', {
-      method: 'POST',
-      timeoutMs: 10000,
-      body: payload
-    });
-  }
-
-  async function listAdminMemberCodes(status = 'all') {
-    return await requestJson(`/api/v1/combat/admin/codes/list?status=${encodeURIComponent(status)}`, { timeoutMs: 10000 });
-  }
-
-  async function revokeAdminMemberCode(code) {
-    return await requestJson('/api/v1/combat/admin/codes/revoke', {
-      method: 'POST',
-      timeoutMs: 8000,
-      body: { code }
     });
   }
 
@@ -794,6 +793,7 @@
     exportPrintableWord,
     printHtmlDocument,
     syncToCloudD1,
+    submitTrainingResult,
     loadCloudSceneProfile,
     fetchGuestQuickTest,
     fetchGuestSampleHandout,
@@ -812,10 +812,8 @@
     completeRumination,
     generateBattleReport,
     fetchAdminDispatchBoard,
+    manualQuestion,
     createAdminDispatchHandout,
-    generateAdminMemberCodes,
-    listAdminMemberCodes,
-    revokeAdminMemberCode,
     downloadSceneHandout,
     fetchAdminUsers,
     updateAdminUser,

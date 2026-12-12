@@ -330,13 +330,24 @@
     const session = currentSession();
     host.classList.add('offline-recitation');
     host.replaceChildren(element('h2', localOnly ? '离线挖空背诵' : '今日挖空背诵'), element('p', '正在读取今日背诵…'));
+    host.setAttribute('aria-busy', 'true');
     const pack = await load({ localOnly }).catch(() => null);
     if (!host.isConnected) return;
+    host.removeAttribute('aria-busy');
     host.lastChild.remove();
+    const print = localOnly && document.querySelector('[data-offline-print]');
+    if (print) print.hidden = true;
     if (!session || !isCurrent(session) || !pack?.items.length) {
       host.append(element('p', localOnly ? '暂无今日离线包。联网后登录学习台，打开当日挖空背诵。' : '暂无今日挖空条目，可从学科背诵题库开始。'));
+      if (localOnly) {
+        const retry = element('button', '重新读取本机缓存');
+        retry.type = 'button';
+        retry.onclick = () => mount(host, { localOnly: true });
+        host.append(retry);
+      }
       return;
     }
+    if (print) print.hidden = false;
     const answersPool = pack.items.flatMap(item => item.answers.map(field => field.answer));
     host.append(...pack.items.map(item => drawCard(item, answersPool, session, onVerified)));
   }
@@ -353,6 +364,28 @@
   });
   const offlinePage = document.querySelector('[data-offline-recitation-page]');
   if (offlinePage) {
+    const network = document.querySelector('[data-offline-network]');
+    const updateNetwork = () => {
+      if (!network) return;
+      network.textContent = navigator.onLine ? '已联网 · 读取本机背诵包' : '当前离线 · 联网后自动同步';
+      network.toggleAttribute('data-offline', !navigator.onLine);
+    };
+    updateNetwork();
+    window.addEventListener('offline', updateNetwork);
+    window.addEventListener('online', updateNetwork);
+    document.querySelector('[data-offline-print]')?.addEventListener('click', () => window.print());
+    window.addEventListener('beforeprint', () => {
+      for (const card of offlinePage.querySelectorAll('details:not([open])')) {
+        card.dataset.openForPrint = '';
+        card.open = true;
+      }
+    });
+    window.addEventListener('afterprint', () => {
+      for (const card of offlinePage.querySelectorAll('[data-open-for-print]')) {
+        card.open = false;
+        delete card.dataset.openForPrint;
+      }
+    });
     window.addEventListener('storage', event => {
       if (event.key === cookieEpochKey) mount(offlinePage, { localOnly: true });
     });

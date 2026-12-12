@@ -30,9 +30,10 @@ function versionReference(reference) {
 }
 
 // Resolve lazy stylesheet and module URLs before hashing their importers.
-for (const file of ['public/js/admin-senior-math-jingjiang.js', 'frontend/modules/module-admin.js']) {
+for (const file of ['public/js/admin-senior-math-jingjiang.js', 'frontend/components/admin-manual-question.js',
+  'frontend/modules/module-qbank.js', 'frontend/modules/module-admin.js']) {
   const original = readFileSync(new URL(file, project), 'utf8');
-  const versioned = original.replace(/'([/]public[/](?:styles|js)[/]admin-senior-math-jingjiang[.](?:css|js)(?:[?]v=[^']+)?)'/g,
+  const versioned = original.replace(/'(\/(?:public\/(?:styles|js)\/admin-senior-math-jingjiang\.(?:css|js)|frontend\/components\/admin-manual-question\.js|public\/shared\/manual-question\.mjs)(?:\?v=[^']+)?)'/g,
     (_, reference) => "'" + versionReference(reference) + "'");
   save(file, versioned, original);
 }

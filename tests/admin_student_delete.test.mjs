@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
+import { cleanupFixtures } from './helpers/student-cleanup.mjs';
+import { resumeStudentCleanups } from '../src/student-cleanup.mjs';
 import { deleteAdminStudent } from '../src/admin-student-delete.mjs';
 
 const studentId = 'stu_delete';
@@ -142,7 +144,7 @@ function fixtures(t) {
       }
     }
   };
-  return { sqlite, db };
+  return { sqlite, db, ...cleanupFixtures(t) };
 }
 
 function reassignLegacyAccount(sqlite, from, to) {
@@ -154,19 +156,19 @@ function reassignLegacyAccount(sqlite, from, to) {
 }
 
 test('DELETE requires an exact confirmation and protects the administrator', async t => {
-  const { sqlite, db } = fixtures(t);
+  const { sqlite, db, env } = fixtures(t);
   const denied = await deleteAdminStudent(db, studentId, { confirm_name: name }, { actor: { role: 'student' } });
-  const missing = await deleteAdminStudent(db, studentId, {}, { actor });
-  const wrong = await deleteAdminStudent(db, studentId, { confirm_name: '正常学员' }, { actor });
-  const self = await deleteAdminStudent(db, adminId, { confirm_name: '管理员' }, { actor });
+  const missing = await deleteAdminStudent(db, studentId, {}, { actor, env });
+  const wrong = await deleteAdminStudent(db, studentId, { confirm_name: '正常学员' }, { actor, env });
+  const self = await deleteAdminStudent(db, adminId, { confirm_name: '管理员' }, { actor, env });
   assert.deepEqual([denied.status, missing.status, wrong.status, self.status], [403, 400, 400, 403]);
   assert.equal(sqlite.prepare('SELECT count(*) AS count FROM student_profiles').get().count, 2);
   assert.equal(sqlite.prepare('SELECT count(*) AS count FROM parent_student_links WHERE bind_code=?').get(bindCode).count, 1);
 });
 
 test('DELETE removes all owned rows and keeps other learners, their grades, and shared assets', async t => {
-  const { sqlite, db } = fixtures(t);
-  const response = await deleteAdminStudent(db, accountId, { confirm_name: name }, { actor });
+  const { sqlite, db, env } = fixtures(t);
+  const response = await deleteAdminStudent(db, accountId, { confirm_name: name }, { actor, env });
   assert.deepEqual(response, { status: 200, body: { ok: true, student_id: studentId } });
   assert.deepEqual(sqlite.prepare('PRAGMA foreign_key_check').all(), []);
   for (const spec of [
@@ -207,10 +209,10 @@ test('DELETE removes all owned rows and keeps other learners, their grades, and 
 });
 
 test('DELETE accepts a distinct legacy ID and clears both sets of account references', async t => {
-  const { sqlite, db } = fixtures(t);
+  const { sqlite, db, env } = fixtures(t);
   const legacyId = 'acct_legacy_delete';
   reassignLegacyAccount(sqlite, accountId, legacyId);
-  const response = await deleteAdminStudent(db, legacyId, { confirm_name: name }, { actor });
+  const response = await deleteAdminStudent(db, legacyId, { confirm_name: name }, { actor, env });
   assert.equal(response.status, 200);
   assert.equal(response.body.student_id, studentId);
   for (const table of ['rbac_accounts', 'student_registration_credentials', 'student_login_sessions', 'user_subscriptions']) {
@@ -222,10 +224,10 @@ test('DELETE accepts a distinct legacy ID and clears both sets of account refere
 });
 
 test('DELETE leaves progress intact when the legacy identity changes during the request', async t => {
-  const { sqlite, db } = fixtures(t);
+  const { sqlite, db, env } = fixtures(t);
   const legacyId = 'acct_reassigned_delete';
   db.beforeBatch = () => reassignLegacyAccount(sqlite, accountId, legacyId);
-  const response = await deleteAdminStudent(db, studentId, { confirm_name: name }, { actor });
+  const response = await deleteAdminStudent(db, studentId, { confirm_name: name }, { actor, env });
   assert.equal(response.status, 409);
   assert.ok(sqlite.prepare('SELECT 1 FROM art_120d_progress WHERE student_id=?').get(studentId));
   assert.ok(sqlite.prepare('SELECT 1 FROM art_parent_access_sessions WHERE student_account_id=?').get(accountId));
@@ -233,30 +235,168 @@ test('DELETE leaves progress intact when the legacy identity changes during the 
 });
 
 test('DELETE protects student-profile rows which are linked to a legacy staff identity', async t => {
-  const { sqlite, db } = fixtures(t);
+  const { sqlite, db, env } = fixtures(t);
   // Simulate malformed data from a historical database before the role constraint.
   sqlite.exec('PRAGMA ignore_check_constraints=ON');
   sqlite.prepare("UPDATE rbac_accounts SET role='admin' WHERE account_id=?").run(accountId);
   sqlite.exec('PRAGMA ignore_check_constraints=OFF');
-  const response = await deleteAdminStudent(db, studentId, { confirm_name: name }, { actor });
+  const response = await deleteAdminStudent(db, studentId, { confirm_name: name }, { actor, env });
   assert.equal(response.status, 403);
   assert.ok(sqlite.prepare('SELECT 1 FROM student_profiles WHERE student_id=?').get(studentId));
   assert.ok(sqlite.prepare('SELECT 1 FROM art_100d_progress WHERE student_id=?').get(studentId));
 });
 
 test('DELETE rolls back all earlier removals if a later child fails', async t => {
-  const { sqlite, db } = fixtures(t);
+  const { sqlite, db, env } = fixtures(t);
   sqlite.exec("CREATE TRIGGER refuse_delete BEFORE DELETE ON users BEGIN SELECT RAISE(ABORT,'forced_error'); END");
-  await assert.rejects(deleteAdminStudent(db, studentId, { confirm_name: name }, { actor }), /forced_error/);
+  await assert.rejects(deleteAdminStudent(db, studentId, { confirm_name: name }, { actor, env }), /forced_error/);
   assert.ok(sqlite.prepare('SELECT 1 FROM art_100d_progress WHERE student_id=?').get(studentId));
   assert.ok(sqlite.prepare('SELECT 1 FROM art_parent_access_sessions WHERE student_account_id=?').get(accountId));
 });
 
 test('DELETE rechecks the name when it changes between confirmation lookup and the write transaction', async t => {
-  const { sqlite, db } = fixtures(t);
+  const { sqlite, db, env } = fixtures(t);
   db.beforeBatch = () => sqlite.prepare('UPDATE users SET display_name=? WHERE id=?').run('刚改名', accountId);
-  const response = await deleteAdminStudent(db, studentId, { confirm_name: name }, { actor });
+  const response = await deleteAdminStudent(db, studentId, { confirm_name: name }, { actor, env });
   assert.equal(response.status, 409);
   assert.ok(sqlite.prepare('SELECT 1 FROM art_100d_progress WHERE student_id=?').get(studentId));
   assert.ok(sqlite.prepare('SELECT 1 FROM student_profiles WHERE student_id=?').get(studentId));
+});
+test('跨库删除只清除本人练习、私人文件、认领照片和手写，保留共享资料与最小审计', async t => {
+  const { sqlite, db, env, math, objects } = fixtures(t);
+  sqlite.exec(load('migrations/20261220_student_file_archives.sql'));
+  const photo = 'vision/exam/v1/diagnosis-001/0-photo.bin';
+  sqlite.prepare(`INSERT INTO exam_photo_diagnoses(diag_id,device_fingerprint,subdomain,subject_key,image_keys_json,
+    recognized_items_json,four_color_summary_json,trial_handout_json,claim_token_hash,claimed_user_id)
+    VALUES ('diagnosis-001','device','art','math',?,'[]','{}','{}','hash',?)`).run(JSON.stringify([photo]), accountId);
+  objects.set(photo, null);
+  const shared = 'student-file-archives/v1/shared.bin';
+  for (const owner of [studentId, otherStudent]) {
+    math.prepare("INSERT INTO senior_math_handout_student_practice VALUES ('demo',?,'p')").run(owner);
+    math.prepare(`INSERT INTO senior_math_handout_student_attempts
+      (run_id,student_id,practice_id,submission_id,id,question_id,answer_json,correct)
+      VALUES ('demo',?,'p','submit',?,'q1','{}',1)`).run(owner, owner);
+    math.prepare(`INSERT INTO senior_math_handout_student_progress VALUES
+      ('demo',?,'q1',1,1,0,1,datetime('now'))`).run(owner);
+    const word = 'downloads/' + owner + '/file.docx';
+    const file = 'student-file-archives/v1/' + owner + '.bin';
+    sqlite.prepare(`INSERT INTO student_file_archives VALUES
+      (?,?,'math','lesson_handout','讲义',?,'docx',10,'teacher','2026-12-12','word','[{}]')`).run(owner, owner, file);
+    for (const key of [word, shared]) sqlite.prepare(`INSERT INTO user_download_files
+      (file_id,user_id,file_type,file_name,r2_key) VALUES (?,?,'word','讲义',?)`).run(owner + key, owner, key);
+    for (const key of [word, file, shared]) objects.set(key, null);
+    objects.set('handwriting/' + owner, owner);
+  }
+  objects.set('compendium/art-5subject-recitation-full.docx', null);
+  const response = await deleteAdminStudent(db, studentId, { confirm_name: name }, { actor, env });
+  assert.equal(response.status, 200);
+  for (const table of ['practice','progress','attempts']) {
+    const rows = math.prepare('SELECT student_id FROM senior_math_handout_student_' + table).all();
+    assert.deepEqual(rows.map(r => r.student_id), [otherStudent]);
+  }
+  assert.equal(math.prepare('SELECT count(*) n FROM senior_math_handout_assets').get().n, 2);
+  assert.equal(sqlite.prepare('SELECT count(*) n FROM exam_photo_diagnoses').get().n, 0);
+  assert.equal(sqlite.prepare('SELECT count(*) n FROM student_cleanup_jobs').get().n, 0);
+  const audit = sqlite.prepare("SELECT * FROM account_audit_log WHERE action='student_deleted'").get();
+  assert.equal(audit.actor_id, adminId);
+  assert.match(audit.target_id, /^student:[a-f0-9]{64}$/);
+  assert.deepEqual([...objects.keys()].sort(), [shared, 'downloads/' + otherStudent + '/file.docx',
+    'student-file-archives/v1/' + otherStudent + '.bin','handwriting/' + otherStudent,
+    'compendium/art-5subject-recitation-full.docx'].sort());
+});
+
+test('精品库暂不可用或 R2 失败时保留任务，重试完成前不能宣告全部清理', async t => {
+  const { sqlite, db, env, math, objects } = fixtures(t);
+  math.prepare("INSERT INTO senior_math_handout_student_practice VALUES ('demo',?,'p')").run(studentId);
+  const key = 'downloads/' + studentId + '/word.docx';
+  objects.set(key, null);
+  sqlite.prepare("INSERT INTO user_download_files(file_id,user_id,file_type,file_name,r2_key) VALUES ('doc',?,'word','讲义',?)").run(studentId,key);
+  const batch = env.SENIOR_MATH_HANDOUT_DB.batch;
+  env.SENIOR_MATH_HANDOUT_DB.batch = async () => { throw new Error('unavailable'); };
+  const response = await deleteAdminStudent(db, studentId, { confirm_name: name }, { actor, env });
+  assert.equal(response.status, 202);
+  assert.ok(response.body.cleanupPending);
+  assert.equal(sqlite.prepare("SELECT count(*) n FROM account_audit_log WHERE action='student_cleanup_pending'").get().n, 1);
+  assert.equal(sqlite.prepare('SELECT count(*) n FROM student_profiles WHERE student_id=?').get(studentId).n, 0);
+  assert.equal(math.prepare('SELECT count(*) n FROM senior_math_handout_student_practice').get().n, 1);
+  env.SENIOR_MATH_HANDOUT_DB.batch = batch;
+  const remove = env.DOWNLOADS_BUCKET.delete;
+  env.DOWNLOADS_BUCKET.delete = async () => { throw new Error('storage'); };
+  assert.equal(await resumeStudentCleanups(db, env), false);
+  assert.equal(math.prepare('SELECT count(*) n FROM senior_math_handout_student_practice').get().n, 0);
+  assert.ok(objects.has(key));
+  env.DOWNLOADS_BUCKET.delete = remove;
+  assert.equal(await resumeStudentCleanups(db, env), true);
+  assert.equal(await resumeStudentCleanups(db, env), true);
+  assert.equal(objects.size, 0);
+  assert.equal(sqlite.prepare('SELECT count(*) n FROM student_cleanup_jobs').get().n, 0);
+  assert.equal(sqlite.prepare("SELECT count(*) n FROM account_audit_log WHERE action='student_deleted'").get().n, 1);
+});
+
+test('删除仅追溯当前学员注册前的试学沙箱，保留其他访客与其进度', async t => {
+  const { sqlite, db, env } = fixtures(t);
+  for (const migration of ['20261211_art_referrals', '20261211_art_guest_trial', '20261211_guest_course_sandbox']) {
+    sqlite.exec(load('migrations/' + migration + '.sql'));
+  }
+  for (const owner of [accountId, otherAccount]) {
+    const guest = 'guest_course_' + owner;
+    sqlite.prepare('INSERT INTO referral_visitors(visitor_id,token_hash,expires_at) VALUES (?,?,10000)').run(owner, owner);
+    sqlite.prepare(`INSERT INTO guest_trial_sessions(trial_id,started_at,expires_at,locked_until,visitor_id,selected_subjects,account_id)
+      VALUES (?,0,259200000,259200000,?,'["cn","en","math"]',?)`).run(owner, owner, owner);
+    sqlite.prepare(`INSERT INTO guest_course_student_profiles
+      (student_id,display_alias,stage,grade_label,enrollment_category,province)
+      VALUES (?,'试学','senior','高三','graduation_sprint','湖北')`).run(guest);
+    sqlite.prepare(`INSERT INTO guest_course_art_student_profiles
+      (profile_id,student_id,display_name,start_date,end_date) VALUES (?,?,'试学',?,?)`).run(guest, guest, date, date);
+    sqlite.prepare(`INSERT INTO guest_course_art_daily_tasks(task_id,profile_id,day_index,task_date)
+      VALUES (?,?,1,?)`).run(guest, guest, date);
+  }
+  const result = await deleteAdminStudent(db, studentId, { confirm_name: name }, { actor, env });
+  assert.equal(result.status, 200);
+  assert.deepEqual(sqlite.prepare('SELECT account_id FROM guest_trial_sessions').all().map(row => row.account_id), [otherAccount]);
+  for (const [table, field] of [['student_profiles','student_id'], ['art_student_profiles','student_id'], ['art_daily_tasks','profile_id']]) {
+    const rows = sqlite.prepare('SELECT ' + field + ' AS id FROM guest_course_' + table).all();
+    assert.deepEqual(rows.map(row => row.id), ['guest_course_' + otherAccount]);
+  }
+  assert.deepEqual(sqlite.prepare('PRAGMA foreign_key_check').all(), []);
+});
+
+test('手写对象跨页清理从保存的游标继续，恢复任务拒绝已重新分配的学号', async t => {
+  const { sqlite, db, env, objects, math } = fixtures(t);
+  for (let i = 0; i < 24; i++) objects.set('handwriting/page-' + String(i).padStart(2, '0'), i % 2 ? studentId : otherStudent);
+  const result = await deleteAdminStudent(db, studentId, { confirm_name: name }, { actor, env });
+  assert.equal(result.status, 202);
+  assert.equal(result.body.cleanupPending, true);
+  assert.ok(sqlite.prepare('SELECT cursor FROM student_cleanup_jobs').get().cursor);
+  const before = objects.size;
+  sqlite.prepare(`INSERT INTO student_profiles(student_id,display_alias,stage,grade_label,enrollment_category,province)
+    VALUES (?,'新学员','senior','高三','graduation_sprint','湖北')`).run(studentId);
+  math.prepare("INSERT INTO senior_math_handout_student_practice VALUES ('demo',?,'new-attempt')").run(studentId);
+  assert.equal(await resumeStudentCleanups(db, env), false);
+  assert.equal(objects.size, before);
+  assert.ok(math.prepare('SELECT 1 FROM senior_math_handout_student_practice WHERE student_id=?').get(studentId));
+  sqlite.prepare('DELETE FROM student_profiles WHERE student_id=?').run(studentId);
+  assert.equal(await resumeStudentCleanups(db, env), true);
+  assert.equal(objects.size, 12);
+  assert.ok([...objects.values()].every(owner => owner === otherStudent));
+  assert.equal(sqlite.prepare("SELECT count(*) n FROM account_audit_log WHERE action='student_deleted'").get().n, 1);
+});
+
+test('重试删档时再次核对关联索引，保留清理排队后新增的合法引用', async t => {
+  const { sqlite, db, env, objects } = fixtures(t);
+  sqlite.exec(load('migrations/20261220_student_file_archives.sql'));
+  const key = 'student-file-archives/v1/linked-later.bin';
+  objects.set(key, null);
+  sqlite.prepare("INSERT INTO user_download_files(file_id,user_id,file_type,file_name,r2_key) VALUES ('queued',?,'word','归档',?)")
+    .run(studentId, key);
+  const remove = env.DOWNLOADS_BUCKET.delete;
+  env.DOWNLOADS_BUCKET.delete = async () => { throw new Error('unavailable'); };
+  const response = await deleteAdminStudent(db, studentId, { confirm_name: name }, { actor, env });
+  assert.equal(response.status, 202);
+  sqlite.prepare(`INSERT INTO student_file_archives VALUES
+    ('new',?,'math','lesson_handout','共享讲义',?,'docx',10,'teacher','2026-12-12','word','[{}]')`).run(otherStudent, key);
+  env.DOWNLOADS_BUCKET.delete = remove;
+  assert.equal(await resumeStudentCleanups(db, env), true);
+  assert.equal(objects.has(key), true);
+  assert.equal(sqlite.prepare('SELECT count(*) n FROM student_cleanup_jobs').get().n, 0);
 });

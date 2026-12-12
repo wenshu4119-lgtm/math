@@ -129,18 +129,20 @@
       <label><input type="checkbox" name="active"${plan?.active !== false ? ' checked' : ''}> 上架</label>`;
   }
 
-  async function renderMembership(root, { notice = '', codes = [] } = {}) {
+  async function renderMembership(root, { notice = '', codes = [], codeStatus = 'all', offset = 0 } = {}) {
     if (!root || api().getSessionAuth()?.role !== 'admin') return;
     root.textContent = '正在读取会员等级…';
     let data;
-    try { data = await membership(); }
+    try { data = await membership(offset || codeStatus !== 'all' ? '?' + new URLSearchParams({ offset, codeStatus }) : ''); }
     catch (error) { root.textContent = error.message || '暂时无法读取会员等级。'; return; }
     if (!root.isConnected) return;
     const plans = data.plans || [];
     const available = plans.filter(plan => plan.active);
     const labels = new Map(plans.flatMap(plan => [[plan.planId, plan.title], [planCode(plan), plan.title]]));
-    const codeStatus = code => code.redeemed_at ? '已兑换' : code.revoked_at ? '已作废'
-      : Date.parse(code.expires_at) <= Date.now() ? '已过期' : '待兑换';
+    const states = { unused: '待兑换', used: '已兑换', revoked: '已作废', expired: '已过期' };
+    const codeKinds = { plan: '学员套餐 · KDXD', family: '全家共享权益 · MX', access: '学员访问码 · MXU' };
+    const scenes = { junior_burst: '初中单科爆破', senior_burst: '高中单科爆破', senior_full: '高中全脱产',
+      art_full: '艺考生全脱产', zhongkao_full: '中考冲刺全脱产', online_member: '线上自主提分', qbank_practice: '九维题库刷题' };
     const openingStatus = { pending: '待办理', approved: '已开通', cancelled: '已关闭' };
     root.innerHTML = `<section class="workbench-card account-admin-tools">
       <div class="workbench-page-head"><h2>会员等级</h2><button type="button" class="v2-btn v2-btn-primary" data-add-membership-plan data-staff-icon="plus">+ 新增会员等级</button></div>
@@ -148,31 +150,63 @@
         <tbody>${plans.map(plan => `<tr><th scope="row">${esc(plan.title)}<br><code>${esc(planCode(plan))}</code></th><td>${esc(bands[plan.trackBand] || plan.trackBand)}</td>
         <td>${esc(scopes[plan.scopeType] || plan.scopeType)}</td><td>${plan.defaultDays || '—'}</td><td>${plan.active ? '已上架' : '已下架'}</td>
         <td><button type="button" class="v2-btn v2-btn-sm" data-edit-membership-plan="${esc(planCode(plan))}" data-staff-icon="pencil" data-staff-tool>编辑</button></td></tr>`).join('')}</tbody></table></div>
-      <h2>会员激活码</h2>${available.length ? `<form class="v2-filter-row" data-create-membership-code>
-        <label>等级<select class="v2-select" name="planCode">${planOptions(available)}</select></label>
-        ${subjectFields()}
+      <h2>会员激活码</h2><form class="v2-filter-row" data-create-membership-code>
+        <label>码类型<select class="v2-select" name="kind">${options(codeKinds)}</select></label>
+        <fieldset class="v2-filter-row" data-issue="plan">
+          <label>等级<select class="v2-select" name="planCode" required>${planOptions(available)}</select></label>
+          ${subjectFields()}
+          <label>指定学员账号（选填）<input class="v2-input" name="loginName" maxlength="48"></label>
+        </fieldset>
+        <fieldset class="v2-filter-row" data-issue="family" hidden disabled>
+          <label>共享权益名称<select class="v2-select" name="planName">
+            <option>学期靶向消灯卡</option><option>中高考冲刺全包卡</option></select></label>
+          <small>家长或学生兑换后，同一家庭已绑定的账号共享权益。</small>
+        </fieldset>
+        <fieldset class="v2-filter-row" data-issue="access" hidden disabled>
+          <label>教学类别<select name="userScene" class="v2-select">${options(scenes)}</select></label>
+          <label>会员等级<select name="planLevel" class="v2-select"><option value="member">自主提分会员</option>
+            <option value="camp_member">全脱产集训会员</option></select></label>
+          <label>批次备注（选填）<input class="v2-input" name="batchNote" maxlength="80"></label>
+          <div data-access-subjects></div><small>首次使用访问码时创建独立学员档案。已有账号请使用学员套餐。</small>
+        </fieldset>
         <label data-admin-form-conditional>有效天数<input class="v2-input" type="number" name="durationDays" min="1" max="1095" aria-label="有效天数，留空使用套餐默认值"></label>
-        <label>数量<input class="v2-input" type="number" name="count" min="1" max="10" value="1" required></label>
-        <label>指定学员账号（选填）<input class="v2-input" name="loginName" maxlength="48"></label>
-        <button type="submit" class="v2-btn v2-btn-primary">生成激活码</button></form>` : '<p>暂无可生成激活码的会员等级。</p>'}
+        <label>数量<input class="v2-input" type="number" name="count" min="1" max="50" value="1" required></label>
+        <button type="submit" class="v2-btn v2-btn-primary">生成激活码</button></form>
       <p role="status" class="membership-feedback" data-membership-notice>${esc(notice)}</p>
       ${codes.length ? `<label>本次生成的激活码<textarea readonly class="v2-input" rows="${Math.min(codes.length, 5)}">${esc(codes.join('\n'))}</textarea></label>` : ''}
-      <ul class="membership-admin-list">${(data.codes || []).map(code => `<li><div><strong>尾号 ${esc(code.code_suffix)}</strong><small>
-        ${[labels.get(code.plan_code || code.plan_id), code.allowed_subject === 'selectable' ? '核销时自选'
-          : (code.allowed_subjects?.length ? code.allowed_subjects.map(key => subjects[key] || key).join('、') : subjects[code.allowed_subject]),
-          codeStatus(code), code.redeemed_login || code.assigned_login].filter(Boolean).map(esc).join(' · ')}</small></div>
-        ${codeStatus(code) === '待兑换' ? `<button class="v2-btn v2-btn-sm" type="button" data-revoke-membership-code="${esc(code.code_id)}" data-staff-icon="x" data-staff-tool data-staff-tone="danger">作废</button>` : ''}</li>`).join('') || '<li>暂无激活码。</li>'}</ul>
+      <div class="v2-filter-row"><label>统一台账<select class="v2-select" data-ledger-status>
+        ${options({ all: '全部状态', ...states })}</select></label><small>旧版统一账号激活码与旧版学员访问码仅供查询，已发权益仍然有效。</small></div>
+      <ul class="membership-admin-list" data-code-ledger>${(data.codes || []).map(code => `<li><div>
+        <strong>${esc(codeKinds[code.kind] || codeKinds.plan)} · 尾号 ${esc(code.code_suffix)}</strong><small>
+        ${[code.plan_name || labels.get(code.plan_code || code.plan_id), scenes[code.allowed_band] || bands[code.allowed_band],
+          code.allowed_subject === 'selectable' ? '核销时自选'
+            : (code.allowed_subjects?.length ? code.allowed_subjects.map(key => subjects[key] || key).join('、') : subjects[code.allowed_subject]),
+          code.duration_days && code.duration_days + ' 天', states[code.status], code.redeemed_login || code.assigned_login,
+          formatDate(code.created_at), code.batch_note].filter(Boolean).map(esc).join(' · ')}</small></div>
+        ${code.readOnly ? '<small>旧版只读</small>' : code.status === 'unused' ? `<button class="v2-btn v2-btn-sm" type="button" data-revoke-membership-code="${esc(code.code_id)}" data-staff-icon="x" data-staff-tool data-staff-tone="danger">作废</button>` : ''}</li>`).join('') || '<li>暂无激活码。</li>'}</ul>
+      <div class="v2-filter-row">${offset ? '<button type="button" class="v2-btn" data-ledger-previous>上一页</button>' : ''}
+        ${data.hasMore ? '<button type="button" class="v2-btn" data-ledger-next>下一页</button>' : ''}</div>
       <h2>待办理提醒与订单</h2><ul class="membership-admin-list">${(data.requests || []).map(order => `<li><div><strong>${esc(order.display_name)} · ${esc(order.login_name)}</strong><small>
         ${[labels.get(order.plan_code || order.plan_id), order.channel === 'online' ? '扫码支付' : '线下办理', openingStatus[order.status], formatDate(order.created_at)].filter(Boolean).map(esc).join(' · ')}</small></div>
         ${order.channel === 'offline' && order.status === 'pending' ? `<div><button class="v2-btn v2-btn-primary" type="button" data-staff-icon="check" data-opening="approved" data-order="${esc(order.request_id)}">确认开通</button>
         <button class="v2-btn" type="button" data-staff-icon="x" data-opening="cancelled" data-order="${esc(order.request_id)}">关闭申请</button></div>` : ''}</li>`).join('') || '<li>暂无办理申请。</li>'}</ul>
     </section>`;
     const feedback = root.querySelector('[data-membership-notice]');
+    const filter = root.querySelector('[data-ledger-status]');
+    filter.value = codeStatus;
+    filter.onchange = () => renderMembership(root, { codeStatus: filter.value, codes });
+    root.querySelector('[data-ledger-previous]')?.addEventListener('click', () => renderMembership(root,
+      { codeStatus, offset: Math.max(0, offset - 80), codes }));
+    root.querySelector('[data-ledger-next]')?.addEventListener('click', () => renderMembership(root,
+      { codeStatus, offset: offset + 80, codes }));
     async function perform(button, path, payload, message) {
       button.disabled = true;
       try {
         const result = await membership(path, payload);
-        if (root.isConnected) await renderMembership(root, { notice: message, codes: result.codes || codes });
+        if (root.isConnected) await renderMembership(root, {
+          notice: message, codes: result.codes || (path === '/revoke' ? [] : codes),
+          ...(path === '/codes' ? {} : { codeStatus, offset })
+        });
       } catch (error) { feedback.textContent = error.message; }
       finally { button.disabled = false; }
     }
@@ -197,15 +231,38 @@
     const form = root.querySelector('[data-create-membership-code]');
     if (form) {
       bindPlanSelector(form, available, { selectable: true });
+      const { kind, planCode: plan, durationDays, userScene } = form.elements;
+      const updateAccess = () => {
+        const scene = userScene.value;
+        const band = ['junior_burst','zhongkao_full'].includes(scene) ? 'junior' : scene === 'art_full' ? 'art' : 'senior';
+        form.querySelector('[data-access-subjects]').innerHTML = picker().markup(band, scene.endsWith('_burst') ? ['math'] : []);
+      };
+      userScene.onchange = updateAccess;
+      kind.onchange = () => {
+        for (const group of form.querySelectorAll('[data-issue]')) group.hidden = group.disabled = group.dataset.issue !== kind.value;
+        if (kind.value === 'plan') plan.dispatchEvent(new Event('change'));
+        else {
+          durationDays.disabled = durationDays.closest('label').hidden = false;
+          durationDays.placeholder = '90';
+          if (kind.value === 'access') updateAccess();
+        }
+      };
+      if (!available.length) { kind.value = 'access'; kind.onchange(); }
       form.onsubmit = event => {
         event.preventDefault();
         const fields = membershipFormFields(form);
+        if (kind.value === 'access') fields.subjectKeys = new FormData(form).getAll('allowed_subjects');
         void perform(form.querySelector('[type=submit]'), '/codes', { ...fields, count: Number(fields.count),
           durationDays: fields.durationDays ? Number(fields.durationDays) : undefined }, '激活码已生成。');
       };
     }
     for (const button of root.querySelectorAll('[data-revoke-membership-code]')) {
-      button.onclick = () => void perform(button, '/revoke', { codeId: button.dataset.revokeMembershipCode }, '激活码已作废。');
+      button.onclick = async () => {
+        const codeId = button.dataset.revokeMembershipCode;
+        if (!await window.MrxuDialogs.revokeCode(button.closest('li').querySelector('strong').textContent + '（编号 ' + codeId + '）') ||
+            !button.isConnected) return;
+        await perform(button, '/revoke', { codeId }, '激活码已作废。');
+      };
     }
     for (const button of root.querySelectorAll('[data-opening]')) {
       button.onclick = () => {
@@ -260,8 +317,12 @@
       };
     }
     for (const button of root.querySelectorAll('[data-revoke-subscription]')) {
-      button.onclick = () => {
-        if (window.confirm('确认撤销这一项会员权益？')) {
+      button.onclick = async () => {
+        const item = subscriptions.find(entry => entry.subscriptionId === button.dataset.revokeSubscription);
+        if (item && await window.MrxuDialogs.ask({ destructive: true, title: '撤销会员权益？',
+          detail: (student.displayName || student.displayAlias || student.studentId) + ' 的“' + item.title +
+            '”（有效至 ' + formatDate(item.expiresAt) + '）将立即失效，其他订阅不受影响。',
+          accept: '撤销权益' }) && button.isConnected) {
           void save(button, { planCode: 'free', replacesSubscriptionId: button.dataset.revokeSubscription }, '这项会员权益已撤销。');
         }
       };
@@ -360,6 +421,9 @@
       if (submit.disabled) return;
       submit.disabled = true;
       try {
+        if (action === '重置密码' && (!await window.MrxuDialogs.ask({
+          title, detail: '本次操作会使该账号原密码失效。请确认已经核对账号和新密码。', accept: '重置密码', destructive: true
+        }) || !node.open)) return;
         await onSave(Object.fromEntries(new FormData(form)));
         node.close();
       } catch (error) { node.querySelector('[role=status]').textContent = error.message; }
@@ -495,9 +559,14 @@
           message.textContent = '密码已重置。';
         });
       }
+      const disable = enabled(row);
+      if (disable && !await window.MrxuDialogs.ask({ title: '停用账号？',
+        detail: `${row.displayName}（${row.username || row.loginName || id(row)}）的现有登录会话将失效，重新启用前无法登录。`,
+        accept: '停用账号', destructive: true })) return;
+      if (!button.isConnected) return;
       button.disabled = true;
       try {
-        await post('accounts/status', { accountId: id(row), status: enabled(row) ? 'disabled' : 'active' });
+        await post('accounts/status', { accountId: id(row), status: disable ? 'disabled' : 'active' });
         await load();
       } catch (error) { message.textContent = error.message; }
       finally { button.disabled = false; }

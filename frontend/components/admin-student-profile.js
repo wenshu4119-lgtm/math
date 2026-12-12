@@ -74,7 +74,7 @@
   function deleteForm(student) {
     return `<form class="admin-student-profile-form">
       <div class="admin-student-delete-warning">
-        <strong>${esc(student.name)}</strong>
+        <strong>${esc(student.name)}</strong>（学号 ${esc(student.student_id)}）
         <p>累计打卡 ${Number(student.checkin_days || 0)} 天</p>
         <p>此操作会永久删除该学员、全部学习记录及家长绑定。删除后无法恢复。</p>
       </div>
@@ -148,6 +148,12 @@
       if (!dialog.open) return;
       if (!isCurrent()) return dialog.close();
       if (!student?.student_id || !student?.name) throw new Error('学员资料不完整，请刷新学员列表。');
+      if (remove) {
+        const approved = await window.MrxuDialogs.ask({ title: '永久删除学员？',
+          detail: `${student.name}（学号 ${student.student_id}）的账号、全部学习记录、排课、家长绑定、高中数学精品练习和个人云端文件将永久清除。此操作无法撤销。`,
+          accept: '继续核对姓名' });
+        if (!approved || !dialog.open || !isCurrent()) return dialog.close();
+      }
       content.innerHTML = remove ? deleteForm(student) : editForm(student);
     } catch (error) {
       if (dialog.open) {
@@ -192,13 +198,13 @@
         }
         saving = true;
         closeButton.disabled = submit.disabled = true;
-        const result = await api().requestJson(endpoint, { method: remove ? 'DELETE' : 'PUT', body });
+        const result = await api().requestJson(endpoint, { method: remove ? 'DELETE' : 'PUT', body, timeoutMs: remove ? 65000 : 15000 });
         if (!isCurrent()) return dialog.close();
 
         const updated = result.student;
         const updatedCycle = body.start_date ? cycleLabel(updated?.cycle) : '';
-        window.MingshiV2App?.toast?.(remove ? '学员及学习记录已删除。'
-          : `学员资料已保存${updatedCycle ? ' · ' + updatedCycle : ''}。`, 'success');
+        window.MingshiV2App?.toast?.(result.cleanupPending ? '学员主档已删除，精品库或云端文件仍在清理中，系统将自动重试。' : remove ? '学员及学习记录已删除。'
+          : `学员资料已保存${updatedCycle ? ' · ' + updatedCycle : ''}。`, result.cleanupPending ? 'warn' : 'success');
         const newCode = updated?.access_code;
         if (regenerate && newCode) {
           content.innerHTML = `<div class="admin-student-profile-form">

@@ -262,6 +262,16 @@
 
   function renderQuickQuizPanel(containerEl, state) {
     const store = window.MingshiV2Store;
+    // The local template quiz belongs exclusively to the preview. Real students use the scoped bank.
+    if (!store.isDemoMode()) {
+      destroyQuizPads();
+      return window.MingshiV2Modules.ModuleQuickTest.render(containerEl, state, {
+        embedded:true, onClose() {
+          localUi.showQuickQuiz = false;
+          containerEl.replaceChildren();
+        }
+      });
+    }
     const subjects = store.getSubjectsForStage(state.stage);
     if (!subjects.some(s => s.key === localUi.quizSubject)) {
       localUi.quizSubject = subjects[0]?.key || 'math';
@@ -477,14 +487,14 @@
               <h4 class="v2-entry-title">在线快速测评</h4>
               <p class="v2-entry-desc">抽取 6 道核心摸底题，支持选项点选与防误触手写快测，自动生成初始学情画像。</p>
             </div>
-            <button type="button" class="v2-btn v2-btn-primary" id="m2OpenQuizBtn">开始 3 分钟摸底快测 →</button>
+            <button type="button" class="v2-btn v2-btn-primary" id="m2OpenQuizBtn">开始摸底快测 →</button>
           </div>
 
           <div class="v2-entry-card">
             <div>
               <span class="v2-entry-num">入口三</span>
               <h4 class="v2-entry-title">上传校内试卷</h4>
-              <p class="v2-entry-desc">跳转模块四上传近期学校试卷，识别题目与考点后用“默认全对、仅点错题号”秒速定灯。</p>
+              <p class="v2-entry-desc">上传近期学校试卷，识别题目与考点后点选错题，逐题核对再提交。</p>
             </div>
             <button type="button" class="v2-btn" id="m2JumpPaperUploadBtn">去模块四上传校内试卷 →</button>
           </div>
@@ -649,7 +659,7 @@
     rootEl.querySelector('#m2OpenQuizBtn')?.addEventListener('click', () => {
       localUi.showQuickQuiz = true;
       localUi.showBaselineForm = false;
-      buildQuickQuiz(state.stage, localUi.quizSubject);
+      if (store.isDemoMode()) buildQuickQuiz(state.stage, localUi.quizSubject);
       renderQuickQuizPanel(rootEl.querySelector('#m2SubPanelWrap'), state);
     });
 

@@ -41,7 +41,10 @@
   let padRoot;
 
   function destroyPads() {
-    for (const ctrl of localUi.hwControllers.values()) {
+    for (const [key, ctrl] of localUi.hwControllers) {
+      const [tid, qid] = key.split('::');
+      const answer = getTaskAnswerState(tid, qid);
+      answer.strokes = ctrl.getStrokes();
       ctrl?.destroy?.();
     }
     localUi.hwControllers.clear();
@@ -188,13 +191,10 @@
     const wrongItems = (sc.matrixQuestions || []).filter(m => wrongSet.has(m.qId));
     const rightCount = Math.max(0, totalM - wrongItems.length);
     const groupAcc = Math.round((rightCount / totalM) * 100);
-    const combinedAcc = rightCount === totalM
-      ? 93
-      : (rightCount === totalM - 1 ? Number(sc.afterAccuracy || 83) : Math.max(40, Math.round((sc.beforeAccuracy + groupAcc) / 2)));
-    const nextLightBadge = combinedAcc >= 90
+    const nextLightBadge = rightCount * 10 >= totalM * 9
       ? '<span class="v2-badge green">绿灯（已过关 ≥90%）</span>'
-      : (combinedAcc >= 80
-        ? '<span class="v2-badge yellow">黄灯（待巩固 80%-89%）</span>'
+      : (rightCount * 10 >= totalM * 8
+        ? '<span class="v2-badge yellow">黄灯（待巩固 80% 至不足 90%）</span>'
         : '<span class="v2-badge red">红灯（仍需巩固）</span>');
 
     const tabsHtml = showcases.map(item => `
@@ -354,7 +354,7 @@
         <div class="v2-loop-flow-card">
           <strong style="font-size:16px;color:#166534;">④ 实时闭环去向提示（练习提交后自动联动模块一 & 模块四）</strong>
           <div class="v2-loop-row">
-            <span>本组 ${totalM} 题对 ${rightCount} 题（本次正确率 ${groupAcc}% ➔ 累计提升至 ${combinedAcc}%）</span>
+            <span>本组 ${totalM} 题对 ${rightCount} 题（本次正确率 ${groupAcc}%）</span>
             <span>➔</span>
             <span><strong>【回传模块一】：</strong>该考点由 <span class="v2-badge red">红灯</span> 升级为 ${nextLightBadge}</span>
           </div>
@@ -512,6 +512,13 @@
             ${group.items.map(task => {
               const info = store.getNodeLightInfo(task.nodeId);
               const isDone = task.status === 'completed';
+              if (!isDone && !isDemo && !store.validTrainingQuestions(task.questions)) {
+                return `<article class="v2-card">
+                  <h3>${esc(task.nodeTitle)}</h3>
+                  <p role="status">本机没有可用真题，示范题不计入成绩或灯色。</p>
+                  <button type="button" class="v2-btn v2-btn-primary" data-m3-retry-questions="${esc(task.taskId)}">重试加载真题</button>
+                </article>`;
+              }
               const isOpen = localUi.expandedTaskIds.has(task.taskId);
               const isMatrixOpen = localUi.matrixOpenTaskIds.has(task.taskId);
 
@@ -522,7 +529,7 @@
                       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px;">
                         <span class="v2-badge ${esc(info.light === 'locked_gray' ? 'gray' : info.light)}">${esc(info.label)}</span>
                         ${isCamp && info.needTeacher ? `<span class="v2-badge red">待面授攻坚</span>` : ''}
-                        <span class="v2-badge ${isDone ? 'green' : 'blue'}">${isDone ? `已完成 · 正确率 ${task.result?.accuracy ?? 100}%` : `待执行 · ${(task.questions || []).length}题`}</span>
+                        <span class="v2-badge ${isDone ? 'green' : 'blue'}">${isDone ? `已完成 · 正确率 ${Number(Number(task.result?.accuracy ?? 100).toFixed(2))}%` : `待执行 · ${(task.questions || []).length}题`}</span>
                         <span style="font-size:13px;color:var(--text-muted);">${esc(task.reason)}</span>
                       </div>
                       <h3 style="margin:0;font-size:17px;font-weight:800;">${esc(task.nodeTitle)}</h3>
@@ -534,15 +541,18 @@
                           ${info.needTeacher ? '已呼叫老师' : '呼叫老师讲解'}
                         </button>
                       ` : ''}
-                      <div class="v2-seg-group" role="group" aria-label="执行方案切换">
+                      ${isDone ? `<span class="v2-badge blue">${task.sequence ? '已同步云端' : '已完成'}</span>` : `<div class="v2-seg-group" role="group" aria-label="执行方案切换">
                         <button type="button" class="v2-seg-btn ${task.mode !== 'print' ? 'active' : ''}" data-m3-mode="handwriting" data-m3-tid="${esc(task.taskId)}">线上手写</button>
                         <button type="button" class="v2-seg-btn ${task.mode === 'print' ? 'active' : ''}" data-m3-mode="print" data-m3-tid="${esc(task.taskId)}">打印回填</button>
-                      </div>
+                      </div>`}
                     </div>
                   </div>
 
                   <div style="margin-top:12px;">
-                    ${task.mode === 'print' ? `
+                    ${isDone ? (task.questions || []).map((q, index) => `<details class="v2-question-card">
+                      <summary>第 ${index + 1} 题 · ${task.result?.wrongQIds?.includes(q.qId) ? '待复习' : '正确'} · 查看解析</summary>
+                      <div class="v2-question-stem">${esc(q.stem)}</div>${juniorQuestionFigure(q)}${questionSolution(q)}
+                    </details>`).join('') : task.mode === 'print' ? `
                       <div style="background:#F8FAFC;border:1px solid var(--border-main);border-radius:10px;padding:14px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
                         <div style="font-size:14px;color:var(--text-sub);">
                           纸上作答后，在系统内勾选做错的题号。
@@ -554,10 +564,6 @@
                         </div>
                       </div>
                       <div id="m3Matrix_${esc(task.taskId)}" class="${isMatrixOpen ? '' : 'hidden'}"></div>
-                      ${isDone ? (task.questions || []).map((q, index) => q.deepStudy?.kind === 'math_9dim' ? `<details class="v2-question-card">
-                        <summary>第 ${index + 1} 题 · 查看参考解析</summary>
-                        <div class="v2-question-stem">${esc(q.stem)}</div>${juniorQuestionFigure(q)}${questionSolution(q)}
-                      </details>` : '').join('') : ''}
                     ` : `
                       <div style="display:flex;justify-content:${legacy ? 'space-between' : 'flex-end'};align-items:center;margin-bottom:8px;">
                         ${legacy ? '<span style="font-size:13.5px;color:var(--text-muted);">选择题自动判分，主观题支持手写核验。</span>' : ''}
@@ -608,10 +614,12 @@
           <strong>免登录试用提示：</strong>当前展示“350分 ➔ 520分”艺考冲刺演示任务，您可直接浏览下方【靶向执行全流程实录演示卡】或试用顶部待做任务（严格零 AI 消耗，绝不污染正式存档）。
         </div>
       ` : ''}
+      <div data-training-retry></div>
       ${tasksBodyHtml}
       ${legacy && (isDemo || (!tasks.length && localUi.showEmptyRealShowcase)) ? '<div id="m3DemoShowcaseMount"></div>' : ''}
     `;
 
+    store.mountTrainingRetry(rootEl.querySelector('[data-training-retry]'), rerender);
     rootEl.querySelector('#m3ToggleEmptyShowcaseBtn')?.addEventListener('click', () => {
       localUi.showEmptyRealShowcase = !localUi.showEmptyRealShowcase;
       rerender();
@@ -666,6 +674,18 @@
       }, 60);
     }
 
+    rootEl.querySelectorAll('[data-m3-retry-questions]').forEach(button => {
+      button.addEventListener('click', async () => {
+        button.disabled = true;
+        try {
+          const task = await store.refreshDailyQuestions(button.dataset.m3RetryQuestions);
+          if (task && rootEl.isConnected && store.getState().studentId === state.studentId) rerender();
+        } finally {
+          button.disabled = false;
+        }
+      });
+    });
+
     // 切换方案A / 方案B
     rootEl.querySelectorAll('[data-m3-mode]').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -688,8 +708,22 @@
     // 挂载手写板
     rootEl.querySelectorAll('canvas[data-m3-canvas]').forEach(canvasEl => {
       const key = canvasEl.getAttribute('data-m3-canvas');
-      const ctrl = window.MingshiHandwritingPad?.mount?.(canvasEl, { lineWidth: 3 });
-      if (ctrl) localUi.hwControllers.set(key, ctrl);
+      const [tid, qid] = key.split('::');
+      const answer = getTaskAnswerState(tid, qid);
+      const ctrl = window.MingshiHandwritingPad?.mount?.(canvasEl, { lineWidth: 3, onChange() {
+        answer.version = (answer.version || 0) + 1;
+        delete answer.selfMark;
+        delete answer.aiPassed;
+        delete answer.aiFeedback;
+        delete answer.aiRecognized;
+        const box = canvasEl.closest('.v2-hw-box');
+        box.querySelector('.notice-box')?.remove();
+        for (const button of box.querySelectorAll('[data-m3-mark]')) button.classList.remove('v2-btn-success','v2-btn-danger');
+      } });
+      if (ctrl) {
+        if (answer.strokes) ctrl.setStrokes(answer.strokes);
+        localUi.hwControllers.set(key, ctrl);
+      }
     });
 
     rootEl.querySelectorAll('[data-m3-hw-undo]').forEach(btn => {
@@ -735,6 +769,7 @@
         }
         btn.disabled = true;
         btn.textContent = '核验中...';
+        const version = ans.version = (ans.version || 0) + 1;
         const img = ctrl.toDataURL({ mimeType: 'image/png' });
         const res = await window.MingshiV2Api.verifyHandwriting({
           taskType: 'practice_general',
@@ -744,7 +779,9 @@
           imageBase64: img,
           gradingMode: 'subjective'
         });
-        if (scoped && !rootEl.isConnected) return;
+        btn.disabled = false;
+        btn.textContent = '提交手写核验';
+        if (ans.version !== version || !rootEl.isConnected || store.getState().studentId !== state.studentId) return;
         if (res.fallbackRequired) {
           ans.showAnswer = true;
           ans.aiFeedback = res.reason;
@@ -777,11 +814,8 @@
         const task = tasks.find(t => t.taskId === tid);
         const q = task?.questions?.find(x => x.qId === qid);
         if (q) {
-          const multiple = /多选|多项|不定项/.test(q.questionType || '') || choiceAnswer(q.answer).length > 1;
-          const picks = new Set(multiple ? ans.picked || '' : '');
-          if (picks.has(val)) picks.delete(val);
-          else picks.add(val);
-          ans.picked = [...picks].sort().join('');
+          ans.version = (ans.version || 0) + 1;
+          ans.picked = window.MingshiV2Modules.ModuleQbank.toggleChoice(q, ans.picked, val);
           ans.selfMark = ans.picked ? (choiceAnswer(ans.picked) === choiceAnswer(q.answer) ? 'right' : 'wrong') : undefined;
           ans.keyboardFeedback = '';
         }
@@ -823,6 +857,7 @@
         const [tid, qid] = btn.getAttribute('data-m3-mark').split('::');
         const st = btn.getAttribute('data-m3-status');
         const ans = getTaskAnswerState(tid, qid);
+        ans.version = (ans.version || 0) + 1;
         ans.selfMark = st;
         rerender();
       });
@@ -830,10 +865,11 @@
 
     // 方案A 提交闭环
     rootEl.querySelectorAll('[data-m3-submit-hw]').forEach(btn => {
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', async () => {
         const tid = btn.getAttribute('data-m3-submit-hw');
         const task = tasks.find(t => t.taskId === tid);
-        if (!task) return;
+        if (!task || task.status === 'completed' || btn.disabled) return;
+        btn.disabled = true;
         const results = (task.questions || []).map(q => {
           const ans = getTaskAnswerState(tid, q.qId);
           if (q.deepStudy?.kind === 'math_9dim') ans.showAnswer = true;
@@ -841,10 +877,11 @@
             ...q,
             nodeId: task.nodeId,
             nodeTitle: task.nodeTitle,
+            ...(ans.picked && { picked:ans.picked }),
             isCorrect: evaluateQuestionCorrect(q, ans)
           };
         });
-        const summary = store.submitDailyTaskResult({
+        const summary = await store.submitDailyTaskResult({
           taskId: tid,
           mode: 'handwriting',
           questionResults: results
@@ -852,12 +889,12 @@
         if (summary) {
           const lightLabel = { gray: '灰灯', red: '红灯', yellow: '黄灯', green: '绿灯' };
           window.MingshiV2App?.toast?.(
-            `「${summary.nodeTitle}」正确率 ${summary.accuracy}%：${lightLabel[summary.prevLight]} ➔ ${lightLabel[summary.nextLight]}（${summary.wrongCount}道错题已入模块四）`,
+            `「${summary.nodeTitle}」正确率 ${Number(Number(summary.accuracy).toFixed(2))}%：${lightLabel[summary.prevLight]} ➔ ${lightLabel[summary.nextLight]}（${summary.wrongCount}道错题已入模块四）`,
             summary.nextLight === 'green' ? 'success' : 'warn'
           );
           if (scoped) options.onResult?.(summary);
         }
-        if (scoped) rerender();
+        if (rootEl.isConnected) rerender();
       });
     });
 
@@ -938,7 +975,7 @@
     for (const tid of localUi.matrixOpenTaskIds) {
       const task = tasks.find(t => t.taskId === tid);
       const box = rootEl.querySelector(`#m3Matrix_${tid}`);
-      if (!task || !box) continue;
+      if (!task || !box || task.status === 'completed') continue;
       window.MingshiV2Components.AnswerMatrix.mount(box, {
         questions: (task.questions || []).map((q, idx) => ({
           ...q,
@@ -947,22 +984,24 @@
           nodeTitle: task.nodeTitle
         })),
         submitLabel: '3秒确认回填 · 触发模块一变灯 & 归集错题 →',
-        onSubmit: ({ questionResults }) => {
+        onSubmit: async ({ questionResults, checked }) => {
           localUi.matrixOpenTaskIds.delete(tid);
-          const summary = store.submitDailyTaskResult({
+          const summary = await store.submitDailyTaskResult({
             taskId: tid,
             mode: 'print',
+            checked,
             questionResults
           });
           if (summary) {
             const lightLabel = { gray: '灰灯', red: '红灯', yellow: '黄灯', green: '绿灯' };
             window.MingshiV2App?.toast?.(
-              `回填成功！「${summary.nodeTitle}」正确率 ${summary.accuracy}%：${lightLabel[summary.prevLight]} ➔ ${lightLabel[summary.nextLight]}`,
+              `回填成功！「${summary.nodeTitle}」正确率 ${Number(Number(summary.accuracy).toFixed(2))}%：${lightLabel[summary.prevLight]} ➔ ${lightLabel[summary.nextLight]}`,
               summary.nextLight === 'green' ? 'success' : 'warn'
             );
             if (scoped) options.onResult?.(summary);
           }
-          if (scoped) rerender();
+          if (rootEl.isConnected) rerender();
+          return !!summary;
         }
       });
     }

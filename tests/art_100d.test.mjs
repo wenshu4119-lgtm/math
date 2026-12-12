@@ -225,7 +225,7 @@ test('keeps answers in recitation and enforces date, ownership, grading threshol
   assert.equal(red.data.sealed, false);
   assert.equal((await request('grade', { body: initial })).data.progress.version, 1);
   assert.equal((await request('grade', { body: { ...initial, wrongIds: [] } })).data.error, 'grade_already_recorded');
-  assert.equal((await request('review')).data.groups.length, 1);
+  assert.equal((await request('review')).data.groups.length, 0);
   const mathAnswers = Object.fromEntries(Array.from({ length: 9 }, (_, index) => ['math-1-' + (index + 1), [index < 8 ? '0.5' : '0.6']]));
   mathAnswers['math-1-2'] = ['N^*'];
   mathAnswers['math-1-3'] = ['x_1≤α'];
@@ -274,7 +274,7 @@ test('keeps answers in recitation and enforces date, ownership, grading threshol
   assert.equal(study.subjects[0].progress.light, 'pending');
 });
 
-test('red permits immediate retries while initial yellow opens on the following date', async () => {
+test('red and yellow both delay scored retakes until the day after the latest paper submission', async () => {
   const { request } = fixture();
   await request('enroll', { body: {} });
   const { data: study } = await request('day?day=1');
@@ -284,10 +284,14 @@ test('red permits immediate retries while initial yellow opens on the following 
   assert.equal(yellow.data.progress.light, 'yellow');
   const initial = { dayIndex: 1, subjectKey: 'cn', worksheetToken: tokens.cn, wrongIds: ['cn-1-1', 'cn-1-2', 'cn-1-3'] };
   await request('grade', { body: initial });
-  assert.deepEqual((await request('review')).data.groups.map(group => group.subjectKey), ['cn']);
-  const firstRetry = await request('review', { body: { ...initial, version: 1, wrongIds: ['cn-1-1', 'cn-1-2'] } });
+  assert.deepEqual((await request('review')).data.groups, []);
+  const body = { ...initial, version: 1, wrongIds: ['cn-1-1', 'cn-1-2'] };
+  assert.equal((await request('review', { body })).data.error, 'review_not_open');
+  const firstRetry = await request('review', { today: '2026-12-09', body });
   assert.equal(firstRetry.data.progress.light, 'yellow');
-  const secondRetry = await request('review', { body: { ...initial, version: 2, wrongIds: [] } });
+  const clear = { ...initial, version: 2, wrongIds: [] };
+  assert.equal((await request('review', { today: '2026-12-09', body: clear })).data.error, 'review_not_open');
+  const secondRetry = await request('review', { today: '2026-12-10', body: clear });
   assert.equal(secondRetry.data.progress.light, 'green');
   assert.equal((await request('review')).data.groups.length, 0);
   assert.deepEqual((await request('review', { today: '2026-12-09' })).data.groups.map(group => group.subjectKey), ['en']);
@@ -314,12 +318,12 @@ test('requires the current worksheet even when paper marks all cards correct, an
     wrongIds: ['new-cn-1-1', 'new-cn-1-2', 'new-cn-1-3'] } });
   assert.equal(grade.data.progress.light, 'red');
 
-  const { data: review } = await request('review');
+  const { data: review } = await request('review', { today: '2026-12-09' });
   const currentToken = review.groups[0].worksheetToken;
   assert.notEqual(currentToken, oldToken);
   assert.equal((await request('review', { body: { ...paper, worksheetToken: oldToken, version: 1 } })).data.error, 'stale_worksheet');
   beforeProgressWrite(replaceWorksheet);
-  assert.equal((await request('review', { body: { ...paper, worksheetToken: currentToken, version: 1 } })).data.error, 'stale_worksheet');
+  assert.equal((await request('review', { today: '2026-12-09', body: { ...paper, worksheetToken: currentToken, version: 1 } })).data.error, 'stale_worksheet');
   assert.equal(sqlite.prepare('SELECT COUNT(*) AS total FROM art_100d_progress').get().total, 0);
   assert.equal(sqlite.prepare('SELECT start_date FROM art_100d_enrollments').get().start_date, tuesday);
 });
@@ -402,8 +406,9 @@ test('closed recitation accepts punctuation variants and reports a missing fill-
   const checked = await request('submit', { body: { attemptId: first.attemptId, answers: { 'cn-1-1': ['交代背景说明变化'] } } });
   assert.equal(checked.data.items[0].correct, true);
   assert.match(checked.data.items[0].parts[0].feedback, /关键步骤与核心内容正确/);
-  const retry = (await request('quiz?day=1&subject=cn&mode=full_retry')).data;
-  const wrong = await request('submit', { body: { attemptId: retry.attemptId, answers: { 'cn-1-1': ['交代背景'] } } });
+  assert.equal((await request('quiz?day=1&subject=cn&mode=full_retry')).data.error, 'review_not_open');
+  const retry = (await request('quiz?day=1&subject=cn&mode=full_retry', { today: '2026-12-09' })).data;
+  const wrong = await request('submit', { today: '2026-12-09', body: { attemptId: retry.attemptId, answers: { 'cn-1-1': ['交代背景'] } } });
   assert.equal(wrong.data.items[0].correct, false);
   assert.ok(wrong.data.items[0].parts[0].missing.includes('说明变化'));
 });
@@ -453,16 +458,17 @@ test('closed 100d session hides all reference content until owned submission, an
   assert.equal((await request('result?day=1&subject=cn', { id: 'other-student' })).response.status, 404);
   assert.equal((await request('images/' + teacherImage)).response.status, 200);
   assert.equal((await request('submit', { body: { attemptId, answers } })).data.attemptCount, 1);
-  const repair = (await request('quiz?day=1&subject=cn&mode=wrong_only&attemptId=' + attemptId)).data;
+  assert.equal((await request('quiz?day=1&subject=cn&mode=wrong_only&attemptId=' + attemptId)).data.error, 'review_not_open');
+  const repair = (await request('quiz?day=1&subject=cn&mode=wrong_only&attemptId=' + attemptId, { today: '2026-12-09' })).data;
   assert.deepEqual(repair.items.map(item => item.id), ['cn-1-10']);
   assert.equal((await request('result?day=1&subject=cn&attemptId=' + attemptId)).data.error, 'quiz_in_progress');
-  const repaired = (await request('submit', { body: { attemptId: repair.attemptId, answers: { 'cn-1-10': ['标准答案', '另一得分点'] } } })).data;
+  const repaired = (await request('submit', { today: '2026-12-09', body: { attemptId: repair.attemptId, answers: { 'cn-1-10': ['标准答案', '另一得分点'] } } })).data;
   assert.equal(repaired.attemptCount, 2);
   assert.equal(repaired.correct, 10);
   assert.equal(repaired.items[0].parts[0].expected, '标准答案');
   assert.equal(repaired.items[0].parts[0].submitted, '标准答案');
   assert.equal((await request('quiz?day=1&subject=cn&mode=wrong_only')).data.error, 'no_wrong_items');
-  const full = (await request('quiz?day=1&subject=cn&mode=full_retry')).data;
+  const full = (await request('quiz?day=1&subject=cn&mode=full_retry', { today: '2026-12-10' })).data;
   assert.equal(full.items.length, 10);
   assert.equal((await request('quiz/abandon', { body: { attemptId: full.attemptId } })).data.ok, true);
   assert.equal((await request('submit', { body: { attemptId: full.attemptId, answers: {} } })).data.error, 'quiz_not_active');

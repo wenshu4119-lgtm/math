@@ -360,7 +360,7 @@
         ${button('下一题', `data-mock-jump="${index + 1}" ${index + 1 < ui.questions.length ? '' : 'disabled'}`)}
         ${button('交卷', 'data-mock-submit', true)}</footer>`;
     ui.status(ui.dirty ? '正在保存答题记录…' : `作答自动保存。关闭窗口后可从「${ui.weekly ? '本周全科周考' : '我的考试'}」继续。`);
-    ui.body.onclick = event => {
+    ui.body.onclick = async event => {
       const target = event.target.closest('button');
       if (!target || target.disabled || ui.submitting) return;
       if (target.hasAttribute('data-mock-jump')) {
@@ -375,7 +375,10 @@
       } else if (target.hasAttribute('data-mock-pen')) {
         openPen(ui, q, target);
       } else if (target.hasAttribute('data-mock-erase')) {
-        if (!window.confirm('清除这道题已保存的手写作答？')) return;
+        if (!await window.MrxuDialogs.ask({
+          title: '清除本题手写作答？', detail: '将删除当前题目已保存的全部笔画，其他题不受影响。清除后无法恢复。',
+          accept: '清除手写', destructive: true
+        }) || !target.isConnected || ui.submitting) return;
         ui.handwriting[q.id] = null;
         delete ui.strokes[q.id];
         ui.inkQuestions.delete(q.id);

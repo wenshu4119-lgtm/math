@@ -1,3 +1,6 @@
+import { isPlannedOnly } from './src/art-measured-lights.mjs';
+import { gradedBlindScores } from './src/blind-scores.mjs';
+import { accuracyLight, practiceLight } from './src/accuracy-light.mjs';
 // 考点消灯｜自主提分规划与学习效果检测系统 (mrxu.uk)
 // 四大实战场景增量引擎（零 AI 算力损耗 · 纯 D1 结构化题库与确定性教研规则驱动）
 
@@ -833,6 +836,7 @@ export async function submitDispatchAcceptance(db, {
   studentName = '学员',
   mode = 'handwriting',
   answers = [],
+  roundId, submissionId,
   onlyMine = false,
   allowedNodeIds
 } = {}) {
@@ -844,10 +848,30 @@ export async function submitDispatchAcceptance(db, {
   const units = (dispatch.units || []).filter(unit => (!onlyMine || unit.stuckStudents?.some(student => student.studentId === sid))
     && (!allowedNodeIds || allowedNodeIds.includes(unit.nodeId)));
   if (onlyMine && !units.length) throw Object.assign(new Error('这份讲义没有分配给当前学员。'), { status: 403 });
+  if (!dispatch.studentIds?.includes(sid) || !units.length) throw Object.assign(new Error('未分配给该学员。'), { status: 403 });
+  if (dispatch.status === 'awaiting_lecture') throw Object.assign(new Error('请先确认完成授课。'), { status: 409 });
+  // Clients without IDs share a stable final submission for this lecture.
+  roundId ??= dispatch.roundId || 'initial';
+  submissionId ??= 'final';
+  if (![roundId, submissionId].every(key => typeof key === 'string' && /^[A-Za-z0-9_.:-]{1,128}$/.test(key))
+      || (dispatch.roundId && dispatch.roundId !== roundId)) {
+    throw Object.assign(new Error('验收轮次或提交编号无效。'), { status: 400 });
+  }
+  const key = JSON.stringify([dispatch.dispatchId, sid, roundId, submissionId]);
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key));
+  const acceptanceId = 'acc_' + Array.from(new Uint8Array(hash), n => n.toString(16).padStart(2, '0')).join('');
+  const writes = [];
   const sName = String(studentName || '学员').trim().slice(0, 40) || '学员';
+  const assignedQuestions = new Set(units.flatMap(unit => (unit.acceptanceQuestions || []).map(q => q.qId)));
+  if (!Array.isArray(answers) || answers.length > assignedQuestions.size) {
+    throw Object.assign(new Error('验收题目范围不正确。'), { status: 400 });
+  }
   const ansMap = new Map();
-  for (const a of (Array.isArray(answers) ? answers : [])) {
-    if (a?.qId) ansMap.set(String(a.qId), Boolean(a.isCorrect));
+  for (const a of answers) {
+    if (!assignedQuestions.has(a?.qId) || ansMap.has(a.qId) || typeof a.isCorrect !== 'boolean') {
+      throw Object.assign(new Error('每题只可核对一次，请检查题号和判定。'), { status: 400 });
+    }
+    ansMap.set(a.qId, a.isCorrect);
   }
 
   const nodeOutcomes = [];
@@ -859,7 +883,7 @@ export async function submitDispatchAcceptance(db, {
   // 查找该学员的 art_student_profiles 以便同步 art_node_light_table
   const profRows = (await db.prepare(
     `SELECT profile_id FROM art_student_profiles WHERE student_id = ? AND is_demo = 0`
-  ).bind(sid).all().catch(() => ({ results: [] })))?.results || [];
+  ).bind(sid).all())?.results || [];
   const profileIds = profRows.map(r => r.profile_id).filter(Boolean);
 
   for (const unit of units) {
@@ -873,27 +897,27 @@ export async function submitDispatchAcceptance(db, {
     });
     totalQ += nTotal;
     totalRight += nRight;
-    const accPct = Math.round((nRight / Math.max(1, nTotal)) * 100);
-    const passed = accPct >= 80;
-    const nextLight = accPct >= 100 ? 'green' : (passed ? 'yellow' : 'red');
+    const accPct = 100 * nRight / nTotal;
+    const nextLight = accuracyLight(nRight, nTotal);
+    const passed = nextLight === 'green' || nextLight === 'yellow';
 
     if (passed) {
       passedNodeCount += 1;
-      await db.prepare(
+      writes.push(db.prepare(
         `UPDATE teacher_help_requests
          SET need_teacher = 0, status = 'passed', last_accuracy = ?, updated_at = datetime('now')
          WHERE student_id = ? AND node_id = ?`
-      ).bind(accPct, sid, unit.nodeId).run().catch(() => {});
+      ).bind(accPct, sid, unit.nodeId));
 
-      await db.prepare(
+      writes.push(db.prepare(
         `UPDATE student_manual_progress
          SET need_teacher = 0, teacher_note = NULL, light_status = ?, is_passed = ?,
              last_diagnosed_at = datetime('now'), updated_at = datetime('now')
          WHERE student_id = ? AND node_id = ?`
-      ).bind(nextLight, Number(nextLight === 'green'), sid, unit.nodeId).run();
+      ).bind(nextLight, Number(nextLight === 'green'), sid, unit.nodeId));
 
       for (const pid of profileIds) {
-        await db.prepare(
+        writes.push(db.prepare(
           `UPDATE art_node_light_table
            SET need_teacher = 0,
                teacher_note = NULL,
@@ -903,11 +927,11 @@ export async function submitDispatchAcceptance(db, {
                cleared_at = CASE WHEN ? = 'green' THEN date('now') ELSE cleared_at END,
                updated_at = datetime('now')
            WHERE profile_id = ? AND node_id = ?`
-        ).bind(nextLight, nextLight, pid, unit.nodeId).run().catch(() => {});
+        ).bind(nextLight, nextLight, pid, unit.nodeId));
       }
     } else {
       secondReviewNodeCount += 1;
-      await db.prepare(
+      writes.push(db.prepare(
         `INSERT INTO teacher_help_requests (
           request_id, student_id, student_name, subject_key, node_id, node_title, chapter_title,
           need_teacher, status, dispatch_id, last_accuracy, updated_at
@@ -921,17 +945,17 @@ export async function submitDispatchAcceptance(db, {
       ).bind(
         newId('hlp'), sid, sName, unit.subjectKey || dispatch.subjectKey,
         unit.nodeId, unit.nodeTitle, unit.chapterTitle || '', dispatch.dispatchId, accPct
-      ).run().catch(() => {});
+      ));
 
       for (const pid of profileIds) {
-        await db.prepare(
+        writes.push(db.prepare(
           `UPDATE art_node_light_table
            SET need_teacher = 1,
                current_light = 'red',
                review_queue_status = 'second_review',
                updated_at = datetime('now')
            WHERE profile_id = ? AND node_id = ?`
-        ).bind(pid, unit.nodeId).run().catch(() => {});
+        ).bind(pid, unit.nodeId));
       }
     }
 
@@ -949,11 +973,10 @@ export async function submitDispatchAcceptance(db, {
     });
   }
 
-  const overallAccuracy = totalQ > 0 ? Math.round((totalRight / totalQ) * 100) : 0;
-  const deliveryStatus = overallAccuracy >= 80 && secondReviewNodeCount === 0 ? 'effective_delivery' : (passedNodeCount > 0 ? 'partial_delivery' : 'second_review');
-  const acceptanceId = newId('acc');
+  const overallAccuracy = totalQ > 0 ? (100 * totalRight / totalQ) : 0;
+  const deliveryStatus = totalQ > 0 && totalRight * 10 >= totalQ * 8 && secondReviewNodeCount === 0 ? 'effective_delivery' : (passedNodeCount > 0 ? 'partial_delivery' : 'second_review');
 
-  await db.prepare(
+  writes.unshift(db.prepare(
     `INSERT INTO teacher_dispatch_acceptances (
       acceptance_id, dispatch_id, student_id, student_name, subject_key,
       results_json, overall_accuracy, delivery_status, mode, submitted_at
@@ -968,9 +991,9 @@ export async function submitDispatchAcceptance(db, {
     overallAccuracy,
     deliveryStatus,
     mode === 'print' ? 'print' : 'handwriting'
-  ).run();
+  ));
 
-  await db.prepare(
+  writes.push(db.prepare(
     `UPDATE teacher_dispatch_handouts
      SET effective_delivery_count = effective_delivery_count + ?,
          second_review_count = second_review_count + ?,
@@ -978,19 +1001,35 @@ export async function submitDispatchAcceptance(db, {
          updated_at = datetime('now')
      WHERE dispatch_id = ?`
   ).bind(
-    passedNodeCount > 0 ? 1 : 0,
+    Number(deliveryStatus === 'effective_delivery'),
     secondReviewNodeCount > 0 ? 1 : 0,
     secondReviewNodeCount,
     dispatch.dispatchId
-  ).run().catch(() => {});
+  ));
 
+  // A unique primary key arbitrates concurrent retries. Keep light changes,
+  // follow-up requests and delivery counters in the same atomic D1 batch.
+  const previous = () => db.prepare('SELECT mode,results_json FROM teacher_dispatch_acceptances WHERE acceptance_id = ?')
+    .bind(acceptanceId).first();
+  let recorded = await previous();
+  if (!recorded) {
+    try { await db.batch(writes); }
+    catch (error) {
+      recorded = await previous();
+      if (!recorded) throw error;
+    }
+  }
+  if (recorded && (recorded.mode !== (mode === 'print' ? 'print' : 'handwriting') ||
+      recorded.results_json !== JSON.stringify(nodeOutcomes))) {
+    throw Object.assign(new Error('该提交编号已记录不同结果，请刷新查看原验收。'), { status: 409 });
+  }
   return {
-    ok: true,
+    ok: true, replayed: Boolean(recorded), roundId, submissionId,
     acceptanceId,
     dispatchId: dispatch.dispatchId,
     overallAccuracy,
     deliveryStatus,
-    deliveryLabel: overallAccuracy >= 80
+    deliveryLabel: deliveryStatus === 'effective_delivery'
       ? '本节面授有效交付（已清除呼叫老师标记并完成变灯）'
       : '部分考点正确率低于 80%，已保留红灯并自动归入【待二次复盘】列表',
     passedNodeCount,
@@ -1359,18 +1398,8 @@ export async function saveBattleReport(db, {
   return { ok: true, report: payload };
 }
 
-export function workspaceNodeLight(record, thresholds) {
-  const greenMin = Number(thresholds.greenMin || 90);
-  const yellowMin = Number(thresholds.yellowMin || 80);
-  if (record.examOverride === 'red') {
-    return record.lastDailyAt > record.lastExamAt && Number(record.lastDailyAccuracy) >= greenMin ? 'yellow' : 'red';
-  }
-  if (record.examOverride === 'green' && (!record.lastDailyAt || record.lastExamAt >= record.lastDailyAt)) return 'green';
-  if (Number(record.attempts) > 0) {
-    const accuracy = Math.round(100 * Number(record.correct || 0) / Number(record.attempts));
-    return accuracy >= greenMin ? 'green' : accuracy >= yellowMin ? 'yellow' : 'red';
-  }
-  return record.baselineLight || 'gray';
+export function workspaceNodeLight(record) {
+  return practiceLight(record);
 }
 
 export async function loadReportProgress(db, studentId, stage, userScene, storedProfile = null, plannedSubjects = []) {
@@ -1391,14 +1420,7 @@ export async function loadReportProgress(db, studentId, stage, userScene, stored
     db.prepare(`SELECT node_id,subject,light,last_attempt_at,last_green_at FROM user_qbank_node_progress
       WHERE user_id = ?`).bind(studentId).all().catch(() => ({ results: [] })),
     getTeacherClassroomLights(db, studentId),
-    db.prepare(`SELECT b.node_id,b.subject_key,b.state,b.reviewed_at,b.passed_at,b.updated_at FROM student_blind_mastery b
-      LEFT JOIN student_manual_progress m ON m.student_id=b.student_id AND m.node_id=b.node_id
-      WHERE b.student_id=? AND b.state IN ('yellow','green')
-        AND COALESCE(m.updated_at,'')=b.authority_updated_at
-        AND COALESCE(m.light_status,'')=b.authority_light`).bind(studentId).all().catch(error => {
-      if (String(error.message).includes('no such table: student_blind_mastery')) return { results: [] };
-      throw error;
-    })
+    gradedBlindScores(db, studentId)
   ]);
   const workspace = safeParseJsonObj(profile?.workspace_state_json)?.v2State || {};
   const bankStage = resolveBankStage(stage || workspace.stage || profile?.stage);
@@ -1413,13 +1435,13 @@ export async function loadReportProgress(db, studentId, stage, userScene, stored
     }
   }
   for (const row of artRows.results || []) {
-    if (findManualNodeById(row.node_id)?.stage !== bankStage) continue;
+    if (isPlannedOnly(row) || findManualNodeById(row.node_id)?.stage !== bankStage) continue;
     progress.set(row.node_id, {
       nodeId: row.node_id,
       title: row.node_title,
       subjectKey: row.subject_key,
       strategicLocked: Boolean(row.locked_gray && usesLegacyTier(findManualNodeById(row.node_id))),
-      before: row.locked_gray ? 'gray' : row.initial_light,
+      before: 'gray',
       after: row.locked_gray ? 'gray' : row.current_light,
       redSince: row.red_since_at || row.updated_at,
       transitionAt: row.cleared_at || row.updated_at,
@@ -1467,9 +1489,7 @@ export async function loadReportProgress(db, studentId, stage, userScene, stored
     const previousTime = Date.parse(earlierAt.includes(' ') ? earlierAt.replace(' ', 'T') + 'Z' : earlierAt) || 0;
     const attempted = Date.parse(row.last_attempt_at) || 0;
     if (previousTime > attempted) continue;
-    const assessment = workspace.nodeStats?.[row.node_id];
-    const vetoed = assessment?.examOverride === 'red';
-    const after = vetoed ? (row.light === 'green' && attempted > Date.parse(assessment.lastExamAt || '') ? 'yellow' : 'red') : row.light;
+    const after = row.light;
     const before = prior?.after || 'gray';
     progress.set(row.node_id, {
       nodeId: row.node_id, title: node.title, subjectKey: row.subject,
@@ -1498,18 +1518,21 @@ export async function loadReportProgress(db, studentId, stage, userScene, stored
         { beforeLight:before, afterLight:row.nextLight, date:row.recordedAt, type:'teacher_classroom' }
       ] : [])] });
   }
-  for (const row of blindLights.results || []) {
-    const node = findManualNodeById(row.node_id);
-    if (!node || node.stage !== bankStage || node.subjectKey !== row.subject_key) continue;
+  for (const row of blindLights) {
+    const node = findManualNodeById(row.nodeId);
+    if (!node || node.stage !== bankStage || node.subjectKey !== row.subjectKey) continue;
     const prior = progress.get(node.nodeId);
     const previous = String(prior?.transitionAt || '');
     const previousTime = Date.parse(previous.includes(' ') ? previous.replace(' ', 'T') + 'Z' : previous) || 0;
-    if (prior?.strategicLocked || previousTime > Date.parse(row.updated_at)) continue;
-    const blindChanges = [{ beforeLight: 'red', afterLight: 'yellow', date: row.reviewed_at, type: 'blind_review' }];
-    if (row.state === 'green') blindChanges.push({ beforeLight: 'yellow', afterLight: 'green', date: row.passed_at, type: 'blind_practice' });
+    if (prior?.strategicLocked || previousTime > Date.parse(row.updatedAt)) continue;
+    const before = prior?.after || 'gray';
+    const changes = [...(prior?.changes || [])];
+    if (before !== row.light) changes.push({
+      beforeLight: before, afterLight: row.light, date: row.updatedAt, type: 'blind_practice'
+    });
     progress.set(node.nodeId, { nodeId: node.nodeId, title: node.title, subjectKey: node.subjectKey,
-      before: prior?.before || 'red', after: row.state, transitionAt: row.passed_at || row.reviewed_at,
-      changes: [...(prior?.changes || []), ...blindChanges] });
+      before: prior?.before || before, after: row.light, transitionAt: row.updatedAt,
+      redSince: row.light === 'red' ? prior?.redSince || row.updatedAt : null, changes });
   }
   return { profile, progress: [...progress.values()] };
 }
@@ -1626,11 +1649,7 @@ export async function getBattleReportById(db, reportId) {
 
 function formatCodeChunk(len = 4) {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  let out = '';
-  for (let i = 0; i < len; i++) {
-    out += chars[Math.floor(Math.random() * chars.length)];
-  }
-  return out;
+  return Array.from(crypto.getRandomValues(new Uint8Array(len)), byte => chars[byte % chars.length]).join('');
 }
 
 export async function generateMemberCodes(db, {
@@ -1638,7 +1657,7 @@ export async function generateMemberCodes(db, {
   durationDays = 90,
   planLevel = 'member',
   batchNote = '', userScene, learnerCategory, subjectKeys
-} = {}) {
+} = {}, issuer = '') {
   if (!db) throw new Error('数据库未连接');
   const safeCount = Math.max(1, Math.min(100, Number(count || 10)));
   const safeDays = Math.max(1, Math.min(1095, Number(durationDays || 90)));
@@ -1648,20 +1667,20 @@ export async function generateMemberCodes(db, {
   const preset = category ? configureLearnerCategory(category, subjectKeys) : null;
 
   const created = [];
+  const statements = [];
   for (let i = 0; i < safeCount; i++) {
     const code = `MXU-${formatCodeChunk(4)}-${formatCodeChunk(4)}-${formatCodeChunk(4)}`;
-    const activation = db.prepare(
+    // Store a unique issuance reference and creator in the existing provenance
+    // field. The dashboard can identify a credential without exposing its value.
+    const source = issuer ? 'access_' + crypto.randomUUID() + '/' + issuer : 'admin';
+    statements.push(db.prepare(
       `INSERT INTO member_activation_codes (
         code, plan_level, duration_days, batch_note, status, created_by, created_at
-      ) VALUES (?, ?, ?, ?, 'unused', 'admin', datetime('now'))`
-    ).bind(code, safeLevel, safeDays, note);
-    if (preset) {
-      await db.batch([activation, db.prepare(
-        'INSERT INTO member_activation_scene_presets (code,user_scene,subject_keys_json) VALUES (?,?,?)'
-      ).bind(code,preset.userScene,JSON.stringify(preset.subjectKeys))]);
-    } else {
-      await activation.run();
-    }
+      ) VALUES (?, ?, ?, ?, 'unused', ?, datetime('now'))`
+    ).bind(code, safeLevel, safeDays, note, source));
+    if (preset) statements.push(db.prepare(
+      'INSERT INTO member_activation_scene_presets (code,user_scene,subject_keys_json) VALUES (?,?,?)'
+    ).bind(code,preset.userScene,JSON.stringify(preset.subjectKeys)));
     created.push({
       code,
       planLevel: safeLevel,
@@ -1671,14 +1690,16 @@ export async function generateMemberCodes(db, {
       ...(preset || {})
     });
   }
+  if (statements.length) await db.batch(statements);
   return { ok: true, codes: created };
 }
 
-export async function listMemberCodes(db, { status = 'all', limit = 100 } = {}) {
+export async function listMemberCodes(db, { status = 'all', limit = 100, legacyOnly = false } = {}) {
   if (!db) return { ok: true, codes: [] };
   const st = String(status || 'all').trim();
   const safeLimit = Math.max(1, Math.min(200, Number(limit || 100)));
-  const where = st && st !== 'all' ? 'WHERE c.status = ?' : '';
+  const terms = [st && st !== 'all' ? 'c.status = ?' : '', legacyOnly ? "c.created_by NOT GLOB 'access_*/*'" : ''].filter(Boolean);
+  const where = terms.length ? 'WHERE ' + terms.join(' AND ') : '';
   const sql = `SELECT c.*, s.user_scene, s.subject_keys_json FROM member_activation_codes c
     LEFT JOIN member_activation_scene_presets s ON s.code=c.code ${where} ORDER BY c.created_at DESC LIMIT ?`;
   const res = st && st !== 'all'

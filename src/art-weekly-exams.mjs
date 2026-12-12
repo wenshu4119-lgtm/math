@@ -1,7 +1,7 @@
 import { addDaysIso, defaultTodayShanghaiIso, getIsoWeekday } from '../art-sprint-engine.mjs';
 import { requireRoleStudent } from '../rbac-account-store.mjs';
 import { classroomLightForRate } from '../teacher-classroom-store.mjs';
-import { scoreQuizQuestions } from './art-120d.mjs';
+import { choiceSelection, processReviewsComplete, reviewedQuizPart, scoreQuizQuestions } from './art-120d.mjs';
 import { readArt120dDetails } from './art-120d-explanations.mjs';
 import { artStudyDayAt, artStudyWeek, enrollArtProfileCohorts, ensureArtEnrollment, getArtCycle } from './art-study-cycle.mjs';
 import { artRecitationAssignments } from './art-recitation-cycle.mjs';
@@ -182,6 +182,7 @@ function publicQuestion(exam, question, staff) {
   const { id, sourceType, sourceDay, sourceDate, stem, options, blankCount, gradingMode, module } = question;
   return {
     id, sourceType, sourceDay, sourceDate, stem, content: stem, options, blankCount, gradingMode, module,
+    ...(gradingMode === 'choice' && choiceSelection(stem, question.expected)),
     images: questionImages(exam.exam_id, question, false, staff)
   };
 }
@@ -371,9 +372,9 @@ function responseSummary(exam, questions, marks) {
   }
   const nodes = [...byNode].map(([nodeId, { count, awarded: score }]) => ({
     nodeId, totalPoints: count, earned: score, accuracy: Number((100 * score / count).toFixed(2)),
-    nextLight: classroomLightForRate(100 * score / count)
+    nextLight: classroomLightForRate(score, count)
   }));
-  return { accuracy, light: pendingCount ? 'pending' : classroomLightForRate(100 * awarded / max),
+  return { accuracy, light: pendingCount ? 'pending' : classroomLightForRate(awarded, max),
     correct, wrong: wrongIds.length, total: max, points: awarded, pendingCount,
     attemptCount: exam.attempt_count, wrongIds, items, nodes };
 }
@@ -579,10 +580,13 @@ function markedItems(input, eligible) {
 function reviewMarks(exam, input) {
   const pending = parse(exam.result_json, {}).items;
   const points = markedItems(input, pending.filter(item => !item.graded));
+  if (exam.practice && !processReviewsComplete(pending, input)) {
+    fail('process_review_required', '请逐题核对待评过程后再出分。');
+  }
   return new Map(pending.map(mark => {
     if (mark.graded) return [mark.id, mark];
     const earned = points.get(mark.id);
-    return [mark.id, { ...mark, graded: true, earned, parts: mark.parts.map(p => ({ ...p, correct: earned === 1 })) }];
+    return [mark.id, { ...mark, graded: true, earned, parts: mark.parts.map(p => reviewedQuizPart(p, earned === 1)) }];
   }));
 }
 

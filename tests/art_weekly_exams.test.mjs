@@ -131,6 +131,7 @@ test('practice only uses released dates, Sunday official excludes day six, and a
   assert.equal(chosen.status, 200, JSON.stringify(chosen));
   const paper = chosen.exam;
   assert.equal(paper.questions.length, 10);
+  assert.ok(paper.questions.filter(q => q.sourceType === '120d').every(q => q.selectionMode === 'single' && q.multipleChoice === false));
   assert.ok(paper.questions.every(item => item.sourceDay >= 1 && item.sourceDay <= 5 && item.sourceDate < sunday));
   assertClosed(chosen);
   assert.equal((await ask('b', student + 'result?attemptId=' + paper.id)).status, 404);

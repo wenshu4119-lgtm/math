@@ -31,7 +31,13 @@
 .account-dismiss { border: 1px solid var(--site-line-strong); border-radius: var(--site-radius-sm); width: 38px; height: 38px; flex: none; background: var(--site-canvas-alt); color: var(--site-text); font: 24px/1 system-ui; cursor: pointer; }
 .account-form, .account-receipt { display: grid; gap: 12px; }
 .account-form label, .account-receipt label { display: grid; gap: 5px; font-weight: 650; }
-[data-admin-form-conditional][hidden], [data-enrollment-parent][hidden] { display: none; }
+[data-admin-form-conditional][hidden], [data-enrollment-parent][hidden], [data-create-membership-code] [data-issue][hidden] { display: none; }
+[data-create-membership-code] [data-issue] { min-inline-size: 0; max-inline-size: 100%; margin: 0; padding: 0; border: 0; }
+[data-create-membership-code] :is(label, select, input) { min-inline-size: 0; max-inline-size: 100%; }
+[data-code-ledger] li > div { min-inline-size: 0; overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  [data-create-membership-code] > label, [data-create-membership-code] [data-issue], [data-create-membership-code] [data-issue] > label { inline-size: 100%; }
+}
 .account-form :is(input, select), .account-receipt textarea { box-sizing: border-box; width: 100%; min-width: 0; color: var(--site-text); }
 .account-form > button[type="submit"] { min-height: 44px; margin-top: 4px; background: var(--site-accent); border-color: var(--site-accent); color: #fff; }
 .account-form > button[type="submit"]:hover { background: var(--site-hover); }

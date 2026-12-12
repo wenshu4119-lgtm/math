@@ -117,6 +117,7 @@
       board.append(detail);
       for (const [tone, label, threshold] of lightScale) {
         const item = list.querySelector(`li[data-tone="${tone}"]`);
+        if (item.querySelector('[data-light-filter]')) continue;
         item.querySelector('span').textContent = label;
         const note = document.createElement('small');
         note.textContent = threshold;

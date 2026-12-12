@@ -2,7 +2,8 @@ import { addDaysIso, defaultTodayShanghaiIso, diffDaysIso, getIsoWeekday } from 
 import { AiServiceError, createAiService } from '../ai-service.mjs';
 import { gradeAnswerSmart, SMART_PASS_HINT } from '../public/shared/grade-answer-smart.mjs';
 import {
-  ART_QUIZ_MODES, commitQuiz, getActiveQuiz, getQuizAttempt, getSubmittedQuiz, openQuiz, publicQuiz
+  ART_QUIZ_MODES, commitQuiz, getActiveQuiz, getQuizAttempt, getSubmittedQuiz, openQuiz, publicQuiz,
+  requireReviewDate, reviewTiming
 } from './art-quiz-session.mjs';
 import { artStudyDayAt, artTaskLights, ensureArtEnrollment } from './art-study-cycle.mjs';
 import { rejectOtherArtQuiz } from './art-study-locks.mjs';
@@ -145,6 +146,13 @@ function pictureUrls(value) {
   });
 }
 
+// Only expose the input type. The answer and the number of correct options stay server-side.
+export function choiceSelection(stem, answer) {
+  const key = String(answer ?? '').normalize('NFKC').trim().toUpperCase().replace(/[\s、,，;；]/gu, '');
+  const multipleChoice = /多选题|多项选择|不定项选择/u.test(stem) || /^[A-H]{2,8}$/.test(key);
+  return { selectionMode: multipleChoice ? 'multiple' : 'single', multipleChoice };
+}
+
 function questionResponse(row, showSolution = false) {
   const options = JSON.parse(row.options).map(option => typeof option === 'string'
     ? option
@@ -154,6 +162,7 @@ function questionResponse(row, showSolution = false) {
     id: row.question_id, sequence: row.sequence, module: row.module, stem: row.stem,
     options, images, question_image_url: images.find(Boolean) ?? null, gradingMode: row.grading_mode
   };
+  if (row.grading_mode === 'choice') Object.assign(question, choiceSelection(row.stem, row.answer));
   if (!showSolution) return question;
   const solutionImages = pictureUrls(row.solution_images);
   return { ...question, answer: row.answer, analysis: row.analysis, solutionImages,
@@ -180,7 +189,9 @@ function enforceStudyDate(startDate, today, dayIndex) {
 }
 
 function dayQuestions(db, dayIndex, showSolution) {
-  const columns = showSolution ? QUESTION_REFERENCE_COLUMNS : QUESTION_PROMPT_COLUMNS;
+  // Only expose the selection mode in the student projection. The answer
+  // stays on the server until the existing solution gate permits it.
+  const columns = showSolution ? QUESTION_REFERENCE_COLUMNS : QUESTION_PROMPT_COLUMNS + ', answer';
   return db.prepare(`SELECT ${columns} FROM art_120d_questions WHERE day_index = ? ORDER BY subject_key, sequence`).bind(dayIndex);
 }
 
@@ -233,7 +244,7 @@ function dayOverview(startDate, today, dayIndex, offeredSubjects, questions, pro
   const subjects = offeredSubjects.filter(subject => subject.key !== 'geo' || assignedSubjects.has('geo')).map(subject => {
     const rows = questions.filter(row => row.subject_key === subject.key);
     const progress = progressRows.find(row => row.subject_key === subject.key);
-    return { ...subject, progress: progressResponse(progress, rows.length), rows };
+    return { ...subject, progress: { ...progressResponse(progress, rows.length), ...reviewTiming(progress, today) }, rows };
   });
   return {
     dayIndex, scheduledDate: date, canGrade: Boolean(date && date <= today && getIsoWeekday(today) !== 1),
@@ -272,7 +283,7 @@ async function gradedResponse(db, studentId, { dayIndex, subjectKey }) {
 }
 
 function dueForReview(row, today) {
-  return row && row.light !== 'green' && row.review_open_on <= today;
+  return row && row.light !== 'green' && reviewTiming(row, today).canRetest;
 }
 
 function verifyAttemptWindow(row, target, startDate, today) {
@@ -282,6 +293,7 @@ function verifyAttemptWindow(row, target, startDate, today) {
     return;
   }
   if (row?.version !== target.version) invalid('stale_progress', '成绩已更新，请刷新复测单。', 409);
+  requireReviewDate(row, today);
   if (!dueForReview(row, today)) invalid('review_not_open', '本组错题尚未进入复测，或已完成消灯。', 409);
 }
 
@@ -304,10 +316,10 @@ async function reviewGroups(db, studentId, startDate, today) {
     'SELECT p.*, q.question_id, q.sequence, q.module, q.stem, q.options, q.images, q.grading_mode, ' +
     'q.answer, q.analysis, q.solution_images ' +
     'FROM art_120d_progress p, json_each(p.wrong_ids) wrong JOIN art_120d_questions q ON q.question_id=wrong.value ' +
-    "WHERE p.student_id=? AND p.light IN ('yellow','red') AND p.review_open_on<=? " +
+    "WHERE p.student_id=? AND p.light IN ('yellow','red') AND p.review_open_on<=? AND p.last_attempt_on<? " +
     'AND q.day_index=p.day_index AND q.subject_key=p.subject_key ' +
     'ORDER BY (p.last_attempt_on>=?) DESC, p.day_index, p.subject_key, q.sequence'
-  ).bind(studentId, today, weekStart).all();
+  ).bind(studentId, today, today, weekStart).all();
   const groups = new Map();
   for (const row of results) {
     const key = [row.day_index, row.subject_key].join(':');
@@ -325,8 +337,8 @@ async function reviewGroups(db, studentId, startDate, today) {
 async function reviewSummary(db, studentId, today) {
   return db.prepare(`SELECT COUNT(*) AS count
     FROM art_120d_progress p, json_each(p.wrong_ids) wrong JOIN art_120d_questions q ON q.question_id=wrong.value
-    WHERE p.student_id=? AND p.light IN ('yellow','red') AND p.review_open_on<=?
-      AND q.day_index=p.day_index AND q.subject_key=p.subject_key`).bind(studentId, today).first();
+    WHERE p.student_id=? AND p.light IN ('yellow','red') AND p.review_open_on<=? AND p.last_attempt_on<?
+      AND q.day_index=p.day_index AND q.subject_key=p.subject_key`).bind(studentId, today, today).first();
 }
 
 function gradeTextAnswer(row, answer, detailAnalysis) {
@@ -361,7 +373,8 @@ function needsRubricReview(row, detailAnalysis) {
 function resultFeedback(grade) {
   const passed = grade.correct ?? grade.passed;
   return grade.feedback && (!passed || grade.feedback === SMART_PASS_HINT)
-    ? { feedback: grade.feedback, ...(grade.missing && { missing: grade.missing }) } : {};
+    ? { feedback: grade.feedback, ...(grade.missing && { missing: grade.missing }),
+      ...(grade.pendingReview ? { pendingReview: true, conclusionCorrect: true } : {}) } : {};
 }
 
 async function gradingService(env, studentId) {
@@ -517,14 +530,16 @@ async function savePaperAttempt(db, studentId, startDate, today, body, review) {
   const wrongJson = JSON.stringify(wrongIds);
   const { dayIndex, subjectKey, version } = target;
   const write = review
-    ? await db.prepare('UPDATE art_120d_progress SET wrong_ids=?, light=?, last_attempt_on=?, submission_hash=?, version=version+1 ' +
+    ? await db.prepare('UPDATE art_120d_progress SET wrong_ids=?, wrong_item_ids_json=?, light=?, last_attempt_on=?, review_open_on=?, ' +
+        "submission_hash=?, version=version+1, attempt_count=version+1, last_submission_json=json_object('mode','paper') " +
         'WHERE student_id=? AND day_index=? AND subject_key=? AND version=?')
-      .bind(wrongJson, light, today, hash, studentId, dayIndex, subjectKey, version).run()
+      .bind(wrongJson, wrongJson, light, today, addDaysIso(today, 1), hash, studentId, dayIndex, subjectKey, version).run()
     : await db.prepare('INSERT INTO art_120d_progress ' +
-        '(student_id,day_index,subject_key,total,wrong_ids,light,graded_on,last_attempt_on,review_open_on,submission_hash) ' +
-        'VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(student_id,day_index,subject_key) DO NOTHING')
+        '(student_id,day_index,subject_key,total,wrong_ids,light,graded_on,last_attempt_on,review_open_on,submission_hash,' +
+        'wrong_item_ids_json,attempt_count,last_submission_json) ' +
+        "VALUES (?,?,?,?,?,?,?,?,?,?,?,1,json_object('mode','paper')) ON CONFLICT(student_id,day_index,subject_key) DO NOTHING")
       .bind(studentId, dayIndex, subjectKey, total, wrongJson, light, today, today,
-        light === 'yellow' ? addDaysIso(today, 1) : today, hash).run();
+        addDaysIso(today, 1), hash, wrongJson).run();
   if (!write.meta.changes && !isReplay(await select.first())) {
     invalid('stale_progress', '成绩已更新，请刷新当前任务。', 409);
   }
@@ -618,7 +633,7 @@ async function scoreQuizQuestions(rows, input, env, request, studentId, services
       rubric.push({ row, submission: submitted });
     } else {
       const grade = submitted ? gradeTextAnswer(row, submitted, detail) : null;
-      scores.set(id, { submitted, correct: grade?.correct ?? false, ...(grade && resultFeedback(grade)) });
+      scores.set(id, { submitted, correct: grade?.pendingReview ? null : grade?.correct ?? false, ...(grade && resultFeedback(grade)) });
     }
   }
   let ai;
@@ -636,7 +651,7 @@ async function scoreQuizQuestions(rows, input, env, request, studentId, services
     for (const outcome of results) {
       if (outcome.status === 'rejected') throw outcome.reason;
       const [id, grade] = outcome.value;
-      scores.set(id, { submitted: grade.recognizedText, correct: grade.passed, ...resultFeedback(grade) });
+      scores.set(id, { submitted: grade.recognizedText, correct: grade.pendingReview ? null : grade.passed, ...resultFeedback(grade) });
     }
   }
   return rows.map(row => {
@@ -703,6 +718,7 @@ async function startQuiz(db, studentId, startDate, today, url) {
   if (!allRows.length) invalid('no_items', '该科当天没有可提交的练习。', 409);
   if (mode === 'initial') verifyAttemptWindow(progress, { ...target, version: 0 }, startDate, today);
   if (mode !== 'initial' && !progress) invalid('retry_not_available', '交卷获得结果后可以重做。', 409);
+  if (mode !== 'initial') requireReviewDate(progress, today);
   if (mode !== 'initial' && url.searchParams.has('attemptId')) {
     const previous = await getSubmittedQuiz(db, QUIZ_COURSE, studentId, target);
     if (previous?.attemptId !== url.searchParams.get('attemptId')) invalid('stale_progress', '请选择最新答卷的错题。', 409);
@@ -742,10 +758,9 @@ function pendingQuizResult(attempt, items) {
 }
 
 async function commitScores(db, attempt, today, items) {
-  const light = gradeLight(items.length, items.filter(row => !row.correct).length);
   return commitQuiz(db, {
     attempt, allItemIds: items.map(row => row.id), day: today, items,
-    reviewOpenOn: light === 'yellow' ? addDaysIso(today, 1) : today
+    reviewOpenOn: addDaysIso(today, 1)
   });
 }
 
@@ -767,6 +782,7 @@ async function submitQuiz(request, env, db, studentId, today, input, services) {
     progressGroup(db, studentId, attempt).first(), quizQuestions(db, attempt)
   ]);
   if ((prior?.version ?? 0) !== attempt.progressVersion) invalid('stale_progress', '成绩已更新，请重新开卷。', 409);
+  if (attempt.mode !== 'initial') requireReviewDate(prior, today);
   if (attempt.mode === 'wrong_only' && prior?.total !== allRows.length) {
     invalid('stale_quiz', '原卷题量已更新，请重新开卷。', 409);
   }
@@ -793,6 +809,20 @@ async function submitQuiz(request, env, db, studentId, today, input, services) {
   invalid('quiz_not_active', '本次闯关已退出，请重新开卷。', 409);
 }
 
+export function processReviewsComplete(items, { wrongIds = [], processRight = [] }) {
+  const pending = new Set(items.filter(item => item.graded === false && item.parts?.some(part => part.pendingReview))
+    .map(item => item.id));
+  if (!Array.isArray(processRight) || new Set(processRight).size !== processRight.length ||
+      processRight.some(id => !pending.has(id) || wrongIds.includes(id))) return false;
+  return [...pending].every(id => wrongIds.includes(id) || processRight.includes(id));
+}
+
+export function reviewedQuizPart(part, correct) {
+  if (!part.pendingReview) return { ...part, correct };
+  const { pendingReview, feedback, missing, ...reviewed } = part;
+  return { ...reviewed, correct };
+}
+
 async function selfScoreQuiz(db, studentId, today, input) {
   const attempt = await getQuizAttempt(db, QUIZ_COURSE, studentId, checkedAttemptId(input?.attemptId));
   if (!attempt?.result) invalid('quiz_result_not_found', '交卷后才能核对主观题。', 404);
@@ -806,11 +836,14 @@ async function selfScoreQuiz(db, studentId, today, input) {
   if (!Array.isArray(wrongIds) || new Set(wrongIds).size !== wrongIds.length || wrongIds.some(id => !pendingIds.has(id))) {
     invalid('invalid_wrong_ids', '只能勾选本次已交卷、待核对的主观题。');
   }
+  if (!processReviewsComplete(attempt.result.items, input)) {
+    invalid('process_review_required', '请逐题核对待评过程后再出分。');
+  }
   const wrong = new Set(wrongIds);
   const items = attempt.result.items.map(item => {
     if (item.graded !== false) return item;
     const correct = !wrong.has(item.id);
-    return { ...item, graded: true, correct, parts: item.parts.map(part => ({ ...part, correct })) };
+    return { ...item, graded: true, correct, parts: item.parts.map(part => reviewedQuizPart(part, correct)) };
   });
   return commitScores(db, attempt, today, items);
 }
@@ -853,10 +886,11 @@ async function requireReviewScope(db, studentId, attemptId) {
   }
 }
 
-async function reviewedResult(db, env, studentId, result, waitUntil, requestDatabase) {
+async function reviewedResult(db, env, studentId, result, today, waitUntil, requestDatabase) {
   const items = await augmentArt120dReview(db, env, result.items, waitUntil);
+  const progress = await progressGroup(db, studentId, result).first();
   await requireReviewScope(requestDatabase(), studentId, result.attemptId);
-  return { ...result, items };
+  return { ...result, items, ...reviewTiming(progress, today) };
 }
 
 async function reviewedWrongGroups(db, env, studentId, startDate, today, waitUntil, requestDatabase) {
@@ -1235,7 +1269,7 @@ export async function handleArt120d(request, env, url, services, today = default
     if (action === 'quiz/active') return reply(await activeQuizResponse(db, actor.studentId), 200, PRIVATE_HEADERS);
     if (action === 'result') {
       const result = await submittedQuiz(db, actor.studentId, today, url);
-      return reply(await reviewedResult(db, env, actor.studentId, result, waitUntil, requestDatabase), 200, PRIVATE_HEADERS);
+      return reply(await reviewedResult(db, env, actor.studentId, result, today, waitUntil, requestDatabase), 200, PRIVATE_HEADERS);
     }
     if (action === 'learn') {
       const dayIndex = validatedDay(url.searchParams.get('day'));
@@ -1264,12 +1298,12 @@ export async function handleArt120d(request, env, url, services, today = default
     if (action === 'submit') {
       const input = await readJsonBody(request, QUIZ_INPUT_BYTES);
       const result = await submitQuiz(request, env, db, actor.studentId, today, input, services);
-      return reply(await reviewedResult(db, env, actor.studentId, result, waitUntil, requestDatabase), 200, PRIVATE_HEADERS);
+      return reply(await reviewedResult(db, env, actor.studentId, result, today, waitUntil, requestDatabase), 200, PRIVATE_HEADERS);
     }
     if (action === 'self-score') {
       const input = await readJsonBody(request, 256 * 1024);
       const result = await selfScoreQuiz(db, actor.studentId, today, input);
-      return reply(await reviewedResult(db, env, actor.studentId, result, waitUntil, requestDatabase), 200, PRIVATE_HEADERS);
+      return reply(await reviewedResult(db, env, actor.studentId, result, today, waitUntil, requestDatabase), 200, PRIVATE_HEADERS);
     }
     if (action === 'quiz/abandon') {
       const input = await readJsonBody(request, 4096);

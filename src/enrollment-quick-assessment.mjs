@@ -1,3 +1,4 @@
+import { accuracyLight } from './accuracy-light.mjs';
 import { ENGLISH_WRITTEN_QUESTION_SQL } from './english-written-scope.mjs';
 import { QBANK_USABLE_SQL } from '../qbank-library.mjs';
 import { prepareAssessmentFunnelTouch } from './enrollment-funnel.mjs';
@@ -182,8 +183,7 @@ function reportFor(scope, questions, answers) {
   });
   const groups = Object.fromEntries(COLORS.map(color => [color, []]));
   for (const topic of topics.values()) {
-    const light = topic.observed === 0 ? 'gray' : topic.correct === 0 ? 'red' :
-      topic.correct < topic.observed || topic.unsure ? 'yellow' : 'green';
+    const light = accuracyLight(topic.correct, topic.observed);
     groups[light].push(topic.title);
   }
   const counts = Object.fromEntries(COLORS.map(color => [color, groups[color].length]));

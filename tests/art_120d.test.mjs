@@ -8,6 +8,8 @@ import { buildStoredExplanationForQuestion, loadArt120dDetailReferences, validat
 import { checkTrialAllowance, withTrialAllowance } from '../src/trial-allowance.mjs';
 
 const start = '2026-12-08';
+const tomorrow = '2026-12-09';
+const dayThree = '2026-12-10';
 const monday = '2026-12-14';
 const image = 'a'.repeat(64) + '.webp';
 const solutionImage = 'b'.repeat(64) + '.webp';
@@ -115,6 +117,27 @@ function isolateAnswerImage(env) {
   };
 }
 
+test('120 天要求过程但只有结论的答卷必须待评，不能直接写分', async () => {
+  const { env, publish, request, services, sqlite } = fixture();
+  publish();
+  sqlite.prepare("UPDATE art_120d_questions SET stem='请给出必要计算过程',answer='4' WHERE question_id='math-1-1'").run();
+  const rows = sqlite.prepare("SELECT * FROM art_120d_questions WHERE question_id='math-1-1'").all();
+  const [item] = await scoreQuizQuestions(rows, { answers: { 'math-1-1': '4' } }, env, null, 'student', services);
+  assert.equal(item.graded, false);
+  assert.equal(item.correct, null);
+  assert.match(item.parts[0].feedback, /结论正确、过程待评/);
+  const opened = (await request('quiz?day=1&subject=math')).data;
+  const result = (await request('submit', { body: { attemptId: opened.attemptId, answers: { 'math-1-1': '4' } } })).data;
+  assert.equal(result.pendingCount, 1);
+  assert.equal(result.light, 'pending');
+  assert.equal(sqlite.prepare('SELECT count(*) n FROM art_120d_progress').get().n, 0);
+  const review = body => request('self-score', { body: { attemptId: opened.attemptId, wrongIds: [], ...body } });
+  assert.equal((await review({})).data.error, 'process_review_required');
+  const complete = (await review({ processRight: ['math-1-1'] })).data;
+  assert.equal(complete.correct, 1);
+  assert.equal(complete.items[0].parts[0].pendingReview, undefined);
+});
+
 test('art guide trial claims the approved subject and item before exposing answer images', async () => {
   const { env, publish, request, sqlite } = fixture();
   env.TRIAL_QUOTA_SECRET = crypto.randomUUID() + crypto.randomUUID();
@@ -192,6 +215,8 @@ test('released geography appears on the training calendar and keeps maps and ans
   assert.equal(daily.items[0].images[0], ART_120D_API_PREFIX + 'images/' + image);
   const quiz = (await request('quiz?day=1&subject=geo')).data;
   assert.equal(quiz.subjectKey, 'geo');
+  assert.equal(quiz.items[0].selectionMode, 'single');
+  assert.equal(quiz.items[0].multipleChoice, false);
   for (const item of [...daily.items, ...quiz.items]) {
     for (const key of ['answer', 'teacher_content', 'teacherContent', 'analysis', 'answer_image_url', 'solutionImages']) {
       assert.ok(!Object.hasOwn(item, key), key);
@@ -205,9 +230,14 @@ test('released geography appears on the training calendar and keeps maps and ans
   assert.equal(result.items[0].analysis, '等高线越密坡度越陡。');
   assert.equal(result.items[0].answer_image_url, result.items[0].solutionImages[0]);
   assert.equal((await request(result.items[0].solutionImages[0].slice(ART_120D_API_PREFIX.length))).response.status, 200);
-  const retry = (await request(`quiz?day=1&subject=geo&mode=wrong_only&attemptId=${quiz.attemptId}`)).data;
+  const retryUrl = `quiz?day=1&subject=geo&mode=wrong_only&attemptId=${quiz.attemptId}`;
+  assert.equal(result.nextReviewAt, tomorrow);
+  assert.equal(result.canRetest, false);
+  assert.equal((await request(retryUrl)).data.error, 'review_not_open');
+  assert.equal((await request('result?day=1&subject=geo', { today: tomorrow })).data.canRetest, true);
+  const retry = (await request(retryUrl, { today: tomorrow })).data;
   assert.deepEqual(retry.items.map(item => item.id), ['geo-1']);
-  const corrected = (await request('submit', { body: { attemptId: retry.attemptId, answers: { 'geo-1': 'A' } } })).data;
+  const corrected = (await request('submit', { today: tomorrow, body: { attemptId: retry.attemptId, answers: { 'geo-1': 'A' } } })).data;
   assert.equal(corrected.light, 'green');
   assert.equal(corrected.attemptCount, 2);
   assert.equal(sqlite.prepare("SELECT COUNT(*) n FROM art_120d_progress WHERE subject_key <> 'geo'").get().n, 0);
@@ -273,10 +303,10 @@ test('a solution hash cannot be exposed as a question image even when a stem als
   assert.equal(solutionReads, 1);
 
   env.ART_QUIZ_ANSWERS.get = async key => {
-    assert.equal((await request('quiz?day=1&subject=cn&mode=full_retry')).response.status, 200);
+    assert.equal((await request('quiz?day=1&subject=cn&mode=full_retry', { today: tomorrow })).response.status, 200);
     return privateGet(key);
   };
-  assert.equal((await request(assetRoute)).response.status, 409, 'opening a retake during R2 read must re-lock the answer');
+  assert.equal((await request(assetRoute, { today: tomorrow })).response.status, 409, 'opening a retake during R2 read must re-lock the answer');
 });
 
 test('moves red to green through just the wrong questions, and seals only after every subject clears', async () => {
@@ -303,10 +333,14 @@ test('moves red to green through just the wrong questions, and seals only after 
   assert.equal((await request('images/' + solutionImage, { today: monday })).response.status, 200);
   assert.equal((await request('images/' + solutionImage, { id: 'student-2', today: monday })).response.status, 404);
   const sameDayRetry = { ...math, version: 1, wrongIds: red.wrongIds.slice(0, 2) };
-  assert.equal((await request('review', { body: sameDayRetry })).data.progress.light, 'yellow');
+  assert.equal((await request('review', { body: sameDayRetry })).data.error, 'review_not_open');
+  const next = await request('review', { body: sameDayRetry, today: tomorrow });
+  assert.equal(next.data.progress.light, 'yellow');
+  assert.equal(next.data.progress.reviewOpenOn, dayThree);
   const grade = { ...math, version: 2, wrongIds: red.wrongIds.slice(0, 1) };
-  assert.equal((await request('review', { body: grade })).data.progress.light, 'green');
-  assert.equal((await request('review', { body: grade })).data.progress.version, 3);
+  assert.equal((await request('review', { body: grade, today: tomorrow })).data.error, 'review_not_open');
+  assert.equal((await request('review', { body: grade, today: dayThree })).data.progress.light, 'green');
+  assert.equal((await request('review', { body: grade, today: dayThree })).data.progress.version, 3);
   assert.equal((await request('review', { body: { ...math, version: 2, wrongIds: [] } })).response.status, 409);
   assert.equal((await request('review')).data.groups.length, 0);
   assert.equal((await request('day?day=1')).data.sealed, false);
@@ -322,6 +356,8 @@ test('grades letter choices and math equivalents at closed submission and delays
   publish();
   sqlite.prepare('UPDATE art_120d_questions SET answer=? WHERE question_id=?').run('AB', 'cn-1-1');
   const cn = (await request('quiz?day=1&subject=cn')).data;
+  assert.equal(cn.items[0].selectionMode, 'multiple');
+  assert.equal(cn.items[0].multipleChoice, true);
   assert.equal((await request('submit', { body: { attemptId: cn.attemptId, answers: { 'cn-1-1': 'Ｂ、A' } } })).data.light, 'green');
   const math = (await request('quiz?day=1&subject=math')).data;
   const answers = Object.fromEntries(math.items.slice(0, 8).map(item => [item.id, '0.5']));
@@ -470,13 +506,16 @@ test('Day 3 subjective submission unlocks only its protected solutions and can b
   assert.equal(scored.items[0].graded, true);
   assert.deepEqual((await selfScore([questionId])).data, scored);
   assert.equal((await request(answerRoute)).response.headers.get('Content-Type'), 'image/webp');
-  const retry = (await request(`quiz?day=3&subject=cn&mode=wrong_only&attemptId=${attemptId}`, { today })).data;
+  const retryDay = '2026-12-11';
+  const retryUrl = `quiz?day=3&subject=cn&mode=wrong_only&attemptId=${attemptId}`;
+  assert.equal((await request(retryUrl, { today })).data.error, 'review_not_open');
+  const retry = (await request(retryUrl, { today: retryDay })).data;
   assert.equal((await request(answerRoute)).response.status, 409);
-  const hand = (await request('submit', { today, body: { attemptId: retry.attemptId,
+  const hand = (await request('submit', { today: retryDay, body: { attemptId: retry.attemptId,
     handwritingImages: { [questionId]: 'data:image/png;base64,iVBORw0KGgo=' } } })).data;
   assert.equal(hand.items[0].parts[0].submitted, '手写作答');
   assert.equal(hand.items[0].graded, false);
-  assert.equal((await request('self-score', { today, body: { attemptId: retry.attemptId, wrongIds: [] } })).data.light, 'green');
+  assert.equal((await request('self-score', { today: retryDay, body: { attemptId: retry.attemptId, wrongIds: [] } })).data.light, 'green');
 });
 
 test('closed training grades a text rubric and reports scoring phrases', async () => {
@@ -584,9 +623,10 @@ test('closed training seals solutions and paper writes until submission or aband
 test('closed submission reports every item and retains earlier scores on wrong-only retry', async () => {
   const { publish, request, sqlite } = fixture();
   publish();
-  const startQuiz = mode => request('quiz?day=1&subject=math&mode=' + mode);
+  let date = start;
+  const startQuiz = mode => request('quiz?day=1&subject=math&mode=' + mode, { today: date });
   const first = (await startQuiz('initial')).data;
-  const submit = body => request('submit', { body });
+  const submit = body => request('submit', { today: date, body });
   const answers = Object.fromEntries(first.items.slice(0, 7).map(item => [item.id, '0.5']));
   const completion = await submit({ attemptId: first.attemptId, answers });
   assert.equal(completion.response.status, 200);
@@ -603,6 +643,11 @@ test('closed submission reports every item and retains earlier scores on wrong-o
   assert.equal(result.items[9].analysis, '标准解析');
   assert.deepEqual((await request('result?day=1&subject=math')).data, result);
   assert.deepEqual((await submit({ attemptId: first.attemptId, answers })).data, result);
+  for (const mode of ['wrong_only', 'full_retry']) {
+    assert.equal((await startQuiz(mode)).data.error, 'review_not_open');
+  }
+  assert.equal(sqlite.prepare('SELECT attempt_count FROM art_120d_progress').get().attempt_count, 1);
+  date = tomorrow;
   const retry = (await startQuiz('wrong_only')).data;
   assert.deepEqual(retry.items.map(item => item.id), result.wrongIds);
   assert.equal((await request('result?day=1&subject=math&attemptId=' + first.attemptId)).response.status, 409);
@@ -617,6 +662,8 @@ test('closed submission reports every item and retains earlier scores on wrong-o
   assert.equal(retried.items[0].parts[0].expected, '$\\frac{1}{2}$');
   assert.equal(retried.items[0].analysis, '标准解析');
   assert.deepEqual(retried.wrongIds, ['math-1-10']);
+  assert.equal((await startQuiz('full_retry')).data.error, 'review_not_open');
+  date = dayThree;
   const full = (await startQuiz('full_retry')).data;
   assert.equal(full.total, 10);
   assert.equal((await submit({ attemptId: full.attemptId, answers: {} })).data.correct, 0);
@@ -798,17 +845,18 @@ test('detail and verified knowledge previews are limited to the owner after subm
   assert.equal(preview.response.headers.get('Cache-Control'), 'private, no-store');
   assert.match(preview.data.content, /虽然 A，但是 B/);
   assert.equal(preview.data.subject, 'cn');
-  const wrong = (await request('review')).data.groups[0];
+  assert.equal((await request('review')).data.groups.length, 0);
+  const wrong = (await request('review', { today: tomorrow })).data.groups[0];
   assert.equal(wrong.attemptId, quiz.attemptId);
   assert.equal(wrong.items[0].detail_analysis_status, 'ready');
-  assert.equal((await request('knowledge-preview?day=1&subject=cn&questionId=cn-1-1&type=card&id=legacy:turn')).response.status, 200);
+  assert.equal((await request('knowledge-preview?day=1&subject=cn&questionId=cn-1-1&type=card&id=legacy:turn', { today: tomorrow })).response.status, 200);
   sqlite.prepare('UPDATE art_120d_explanations SET detail_analysis_json=NULL WHERE question_id=?').run('cn-1-1');
   assert.equal(mirrored(), null);
   const withoutDetail = (await request('result?day=1&subject=cn')).data.items[0];
   assert.equal(withoutDetail.detail_analysis_status, 'unavailable');
   assert.deepEqual(withoutDetail.detail_analysis_links.linked_cards, [{ id: 'legacy:turn', title: '转折复句' }]);
   assert.equal((await request(route)).response.status, 200);
-  await request('quiz?day=1&subject=cn&mode=wrong_only');
+  await request('quiz?day=1&subject=cn&mode=wrong_only', { today: tomorrow });
   assert.equal((await request(route)).response.status, 409);
   assert.equal((await request('review')).response.status, 409);
 });
@@ -852,7 +900,8 @@ test('learning aggregates topics, allows linked previews and uses an independent
   assert.equal((await request(preview)).data.error, 'quiz_in_progress');
   assert.equal((await request('review?summary=1')).data.error, 'quiz_in_progress');
   await request('submit', { body: { attemptId: quiz.data.attemptId, answers: { 'cn-1-1': 'B' } } });
-  assert.deepEqual((await request('review?summary=1')).data, { count: 1 });
+  assert.deepEqual((await request('review?summary=1')).data, { count: 0 });
+  assert.deepEqual((await request('review?summary=1', { today: tomorrow })).data, { count: 1 });
 });
 
 test('the study guide scopes standard answers and linked cards to learning, then restores review after submission', async () => {
@@ -911,7 +960,7 @@ test('the study guide scopes standard answers and linked cards to learning, then
   assert.equal(result.items[0].answer, 'A');
   assert.equal(result.items[0].detail_analysis_json.hook_line, testedDetail.hook_line);
   assert.equal((await request(result.items[0].answer_image_url.slice(ART_120D_API_PREFIX.length))).response.status, 200);
-  const retest = await request('quiz?day=1&subject=cn&mode=wrong_only');
+  const retest = await request('quiz?day=1&subject=cn&mode=wrong_only', { today: tomorrow });
   assert.equal(Object.hasOwn(retest.data.items[0], 'detail_analysis_json'), false);
   assert.equal((await request('review')).response.status, 409);
 });

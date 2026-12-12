@@ -359,7 +359,7 @@
       <p role="status" data-diagnosis-feedback></p><div class="account-diagnosis-list" data-diagnosis-rows></div></details>`;
   }
 
-  function openBindDialog(ui) {
+  function openBindDialog(ui, { code = '', redeem = false } = {}) {
     const dialog = document.createElement('dialog');
     dialog.className = 'account-dialog';
     dialog.setAttribute('aria-labelledby', 'parentBindTitle');
@@ -369,21 +369,25 @@
       <label>与孩子关系（选填）<input class="v2-input" name="relationLabel" maxlength="30" placeholder="例如 妈妈"></label>
       <button class="v2-btn v2-btn-primary" type="submit">绑定孩子</button></form><p role="status"></p>`;
     const form = dialog.querySelector('form');
+    form.elements.bindCode.value = code;
+    if (redeem) dialog.querySelector('[role=status]').textContent = '确认绑定后，将为该学员打开权益兑换。';
     const button = form.querySelector('button');
     dialog.querySelector('.account-dismiss').onclick = () => { if (!button.disabled) dialog.close(); };
     dialog.addEventListener('cancel', event => { if (button.disabled) event.preventDefault(); });
     dialog.addEventListener('close', () => dialog.remove(), { once: true });
     form.onsubmit = async event => {
       event.preventDefault();
-      if (button.disabled) return;
+      if (button.disabled || !isCurrent(ui)) return;
       button.disabled = true;
       const body = Object.fromEntries(new FormData(form));
       try {
         const result = await api().requestJson(endpoint + '/bind', { method: 'POST', body: { ...body, bindCode: body.bindCode.toUpperCase() }, upgradeOnLocked: false });
         dialog.close();
+        if (!isCurrent(ui)) return;
         const selected = result.studentId || result.student?.studentId;
         if (usesStudy(ui)) study().refresh(ui.root.querySelector('[data-parent-study-host]'), selected);
-        else await loadStudents(ui, selected);
+        else ui.studentsRequest = loadStudents(ui, selected);
+        if (redeem && selected) app().openMembership({ studentId: selected, manual: true, redeem: true });
       } catch (error) { dialog.querySelector('[role=status]').textContent = error.message; }
       finally { button.disabled = false; }
     };
@@ -392,6 +396,29 @@
   }
 
   function usesStudy(ui) { return !ui.demo && !ui.classic && !!study(); }
+
+  async function enterWorkspace(ui) {
+    const url = new URL(window.location.href);
+    const query = url.searchParams;
+    const codes = query.getAll('code');
+    const code = codes.length === 1 && /^[a-z0-9]{6}$/i.test(codes[0]) ? codes[0].toUpperCase() : '';
+    const redeem = query.get('redeem') === '1';
+    const sign = query.get('sign') === 'weekly';
+    const preferred = sign ? query.get('studentId') : '';
+    if (codes.length || redeem || sign) {
+      for (const key of ['code', 'redeem', 'sign', 'studentId']) query.delete(key);
+      window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+    }
+    await loadStudents(ui, preferred);
+    if (!isCurrent(ui)) return;
+    if (codes.length || (redeem && ui.students?.length === 0)) {
+      openBindDialog(ui, { code, redeem });
+    } else if (redeem) {
+      app().openMembership({ studentId: ui.selected, manual: true, redeem: true });
+    } else if (sign && (!preferred || preferred === ui.selected)) {
+      ui.root.querySelector('[data-parent-weekly-open]')?.click();
+    }
+  }
 
   function drawStudy(ui) {
     let host = ui.root.querySelector('[data-parent-study-host]');
@@ -420,7 +447,7 @@
     const selectedChild = ui.students?.find(student => student.studentId === ui.selected);
     const gradeBand = selectedChild?.gradeBand || (selectedChild?.stage === 'art_culture' ? 'art' : selectedChild?.stage);
     ui.root.innerHTML = `<section class="family-card parent-portal workbench-page" data-parent-portal>
-      <header class="family-report-header workbench-page-head"><div><h1>家长监督端</h1>
+      <header class="family-report-header workbench-page-head"><div><h1>家长工作台</h1>
         ${ui.demo ? '<p>演示数据 · 签字仅在当前演示中可见</p>' : ''}
         ${ui.report ? `<p>${esc(family().reportSubtitle(ui.report))}</p>` : ''}</div>
         ${!archived && ui.report?.tokens.weekly ? `<button type="button" class="v2-btn ${weeklyStatus ? '' : 'v2-btn-primary'}" data-parent-weekly-open>
@@ -428,18 +455,28 @@
         ${!ui.demo && ui.students?.length ? `<div class="scene-actions"><label>查看学员 <select class="v2-select" data-parent-student>
           ${ui.students.map(student => `<option value="${esc(student.studentId)}"${student.studentId === ui.selected ? ' selected' : ''}>${esc(student.displayName)}</option>`).join('')}
         </select></label><button class="v2-btn v2-btn-sm" type="button" data-parent-refresh${ui.busy ? ' disabled' : ''}>刷新</button></div>` : ''}
-        ${!ui.demo ? `<div class="scene-actions">${study() ? '<button class="v2-btn" type="button" data-parent-study-back>返回学习报告</button>' : ''}<button class="v2-btn" type="button" data-parent-bind>＋ 绑定其他孩子</button></div>` : ''}
+        ${!ui.demo ? `<div class="scene-actions">
+          ${study() && ui.selected ? '<button class="v2-btn" type="button" data-parent-study-back>查看日报与周报</button>' : ''}
+          <button class="v2-btn" type="button" data-parent-bind>＋ 绑定孩子</button>
+          <button class="v2-btn" type="button" data-parent-redeem>兑换权益</button></div>` : ''}
       </header>
       ${ui.notice ? `<p role="status" class="notice-box">${esc(ui.notice)}</p>` : ''}
+      ${!ui.demo && ui.report && !ui.report.tokens.weekly ? '<p>本周暂无待签周报，孩子有学习记录后即可在此签字。</p>' : ''}
       ${ui.students?.length === 0 ? '<p>当前没有绑定孩子，可输入孩子账号中的六位绑定码。</p>' : reportMarkup(ui)}
       ${!ui.demo && ui.selected ? '<div data-workbench-archive></div>' + archiveMarkup(!archived, gradeBand) : ''}
       ${!ui.demo && !ui.students && !ui.busy ? '<button type="button" class="v2-btn v2-btn-sm" data-parent-retry>重新读取</button>' : ''}
+      ${!document.getElementById('v2WorkspaceLegalFooter') && window.MrxuLegal?.footerMarkup
+        ? `<footer class="site-legal-footer no-print" aria-label="合规与公开致谢">${window.MrxuLegal.footerMarkup()}</footer>` : ''}
     </section>`;
     if (!ui.demo && ui.selected) {
       ui.fileArchive = window.MingshiV2Components?.FileArchive?.mount(ui.root.querySelector('[data-workbench-archive]'), { studentId: ui.selected, previous: ui.fileArchive });
     }
     mountDiagnosisArchive(ui.root.querySelector('[data-diagnosis-archive]'), { parent: true, studentId: ui.selected, gradeBand });
     ui.root.querySelector('[data-parent-bind]')?.addEventListener('click', () => openBindDialog(ui));
+    ui.root.querySelector('[data-parent-redeem]')?.addEventListener('click', () => {
+      if (ui.students?.length === 0) return openBindDialog(ui, { redeem: true });
+      app().openMembership({ studentId: ui.selected, manual: true, redeem: true });
+    });
     ui.root.querySelector('[data-parent-study-back]')?.addEventListener('click', () => { ui.classic = false; draw(ui); });
     ui.root.querySelector('[data-parent-student]')?.addEventListener('change', event => {
       ui.selected = event.target.value;
@@ -467,19 +504,25 @@
   }
 
   async function loadStudents(ui, preferred = ui.selected) {
+    const version = ++ui.version;
     ui.busy = true;
     ui.notice = '';
+    ui.report = null;
+    ui.selected = '';
+    ui.students = null;
     draw(ui);
     try {
       const { students } = await api().requestJson(endpoint + '/students', { upgradeOnLocked: false });
-      if (!isCurrent(ui)) return;
+      if (!isCurrent(ui) || ui.version !== version) return;
       ui.students = Array.isArray(students) ? students : [];
       if (ui.students.length) {
-        ui.selected = ui.students.some(student => student.studentId === preferred) ? preferred : ui.students[0].studentId;
+        const matched = ui.students.some(student => student.studentId === preferred);
+        ui.selected = matched ? preferred : ui.students[0].studentId;
+        if (preferred && !matched) ui.notice = '当前账号未绑定链接中的学员，请先核对孩子姓名。';
         await refreshReport(ui);
       }
-    } catch (error) { ui.notice = error.message || '无法读取绑定的学员。'; }
-    finally { ui.busy = false; draw(ui); }
+    } catch (error) { if (ui.version === version) ui.notice = error.message || '无法读取绑定的学员。'; }
+    finally { if (ui.version === version) { ui.busy = false; draw(ui); } }
   }
 
   async function refreshReport(ui) {
@@ -548,8 +591,8 @@
     if (view?.owner !== owner || view.demo !== demo || !root.querySelector('[data-parent-portal]')) {
       const oldHost = view?.root?.querySelector('[data-parent-study-host]');
       if (oldHost) { study()?.unmount(oldHost); oldHost.remove(); }
-      view = { owner, demo, root, version: 0, report: demo ? demoData() : null };
-      if (!demo && !usesStudy(view)) { view.studentsRequest = loadStudents(view); return; }
+      view = { owner, demo, root, version: 0, classic: true, report: demo ? demoData() : null };
+      if (!demo) { view.studentsRequest = enterWorkspace(view); return; }
     }
     view.root = root;
     draw(view);

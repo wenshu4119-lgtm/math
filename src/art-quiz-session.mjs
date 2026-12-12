@@ -1,3 +1,5 @@
+import { addDaysIso } from '../art-sprint-engine.mjs';
+
 const COURSES = Object.freeze({
   '100d': { attempts: 'art_quiz_attempts', progress: 'art_100d_progress', catalog: 'art_100d_items', itemId: 'item_id' },
   '120d': { attempts: 'art_quiz_attempts', progress: 'art_120d_progress', catalog: 'art_120d_questions', itemId: 'question_id' },
@@ -6,6 +8,21 @@ const COURSES = Object.freeze({
 });
 
 export const ART_QUIZ_MODES = new Set(['initial', 'wrong_only', 'full_retry']);
+
+// Daily courses share Shanghai teaching dates. A same-day correction is
+// deliberately client-only and never opens a second scored attempt.
+export function reviewTiming(progress, today) {
+  if (!progress?.last_attempt_on) return {};
+  const tomorrow = addDaysIso(progress.last_attempt_on, 1);
+  const nextReviewAt = progress.review_open_on > tomorrow ? progress.review_open_on : tomorrow;
+  return { nextReviewAt, canRetest: nextReviewAt <= today };
+}
+
+export function requireReviewDate(progress, today) {
+  const timing = reviewTiming(progress, today);
+  if (timing.canRetest === false) throw failure('review_not_open',
+    '正式复测于 ' + timing.nextReviewAt + ' 开放。现在可以在过关结果中即时订正，不计分、不变灯。');
+}
 
 function courseTables(course) {
   if (!Object.hasOwn(COURSES, course)) throw new Error('Unknown Art curriculum');

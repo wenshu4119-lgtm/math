@@ -2,9 +2,9 @@ import { isStudentFileArchivePath } from './student-file-archive.mjs';
 import { inspectSystemHealth } from './admin-system-health.mjs';
 import { enrollmentFunnelSummary, QUICK_FUNNEL_PATH, recordFunnelRegistration, recordQuickFunnelTouch } from './enrollment-funnel.mjs';
 import {
-  activateMembership, bindFamilyStudent, createActivationCodes, getStudentBindCode, listAccountAudit,
+  activateMembership, bindFamilyStudent, getStudentBindCode, listAccountAudit,
   listActivationCodes, listTeacherAssignments, listUnifiedAccounts, loginAccount, registerAccount,
-  resolveAccountSession, revokeAccountSession, revokeActivationCode, SESSION_AGE_SECONDS, writeTeacherAssignment, writeUnifiedAccount
+  resolveAccountSession, revokeAccountSession, SESSION_AGE_SECONDS, writeTeacherAssignment, writeUnifiedAccount
 } from '../rbac-account-store.mjs';
 import { getEnrollmentClaimProof } from './enrollment-api.mjs';
 import { listQuickEnrollmentBookings } from './enrollment-quick-assessment.mjs';
@@ -49,7 +49,7 @@ export function sessionCookie(url, value = '', maxAge = SESSION_AGE_SECONDS) {
 }
 
 function redirect(location) {
-  return new Response(null, { status: 302, headers: { Location: location, 'Cache-Control': 'private, no-store' } });
+  return new Response(null, { status: 302, headers: { Location: location, 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer' } });
 }
 
 function workspacePath(path) {
@@ -74,22 +74,45 @@ export async function guardWorkspace(request, env, url) {
   const identity = await session;
   const artTask = url.searchParams.get('task');
   const taskEntry = ['art-100d', 'art-120d'].includes(artTask) && (authPage || role === 'student');
+  function preserveIntent(target, destination) {
+    const source = url.searchParams;
+    if (source.get('redeem') === '1' && ['student', 'parent'].includes(destination)) target.searchParams.set('redeem', '1');
+    if (destination !== 'parent' || !(authPage || role === 'parent')) return;
+    if (target.pathname === '/login') target.searchParams.set('role', 'parent');
+    const codes = source.getAll('code');
+    if (codes.length === 1 && /^[a-z0-9]{6}$/i.test(codes[0])) target.searchParams.set('code', codes[0].toUpperCase());
+    if (source.get('sign') === 'weekly') {
+      target.searchParams.set('sign', 'weekly');
+      const student = source.get('studentId');
+      if (/^[a-z0-9_-]{1,128}$/i.test(student || '')) target.searchParams.set('studentId', student);
+    }
+  }
   // The administrator sign-in shell can restore the tab's verified access-code session.
   const adminSignInShell = role === 'admin' && url.pathname === '/admin' && url.origin === mainHost && session === undefined;
   if (role && !identity && !adminSignInShell) {
     const target = new URL('/login', mainHost);
     if (taskEntry) target.searchParams.set('task', artTask);
+    preserveIntent(target, role);
     return redirect(target.href);
   }
   if (identity && (identity.role !== role || url.origin !== mainHost || url.pathname !== '/' + role)) {
     const target = new URL('/' + identity.role, mainHost);
     if (identity.role === 'student' && taskEntry) target.searchParams.set('task', artTask);
+    preserveIntent(target, identity.role);
     return redirect(target.href);
   }
   const index = new URL('/', url);
   const asset = await env.ASSETS.fetch(new Request(index, request));
   const headers = new Headers(asset.headers);
-  headers.set('Cache-Control', 'private, no-store');
+  headers.set('Cache-Control', authPage ? 'no-store, no-cache, must-revalidate' : 'private, no-store');
+  if (authPage && !identity && session !== undefined && url.hostname === 'mrxu.uk') {
+    // A stale host-only cookie would shadow the new shared domain cookie after sign-in.
+    headers.append('Set-Cookie', `${SESSION_COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax; Secure`);
+  }
+  if (role === 'parent' || authPage) {
+    headers.set('Referrer-Policy', 'no-referrer');
+    headers.set('X-Robots-Tag', 'noindex, nofollow');
+  }
   return new Response(asset.body, { status: asset.status, headers });
 }
 
@@ -121,6 +144,10 @@ export function unifiedMembershipRequired(reply, identity) {
 }
 
 export function guardUnifiedApi(identity, path, method, reply) {
+  if (path === '/api/v1/exams/training-result') {
+    if (method !== 'POST' || identity.role !== 'student' || identity.trial || identity.shared || !identity.studentId) return accountRoleDenied(reply);
+    return identity.membershipStatus === 'active' ? null : unifiedMembershipRequired(reply, identity);
+  }
   const routeRole = workspacePath(path.slice(4));
   if (path === '/api/v1/auth/verify' || path === '/api/v1/auth/register-trial' ||
       (path === '/api/v1/rbac/accounts' && method !== 'GET')) return accountRoleDenied(reply);
@@ -194,8 +221,7 @@ const ADMIN_READ = new Map([
 const ADMIN_WRITE = new Map([
   ['/api/admin/accounts', writeUnifiedAccount], ['/api/admin/assignments', writeTeacherAssignment],
   ['/api/admin/accounts/enroll', enrollUnifiedStudent], ['/api/admin/students/direct-grant', directGrantStudent],
-  ['/api/admin/accounts/reset-family-bind-code', resetStudentBindCode],
-  ['/api/admin/activation-codes', createActivationCodes], ['/api/admin/activation-codes/revoke', revokeActivationCode]
+  ['/api/admin/accounts/reset-family-bind-code', resetStudentBindCode]
 ]);
 
 async function handleAdmin(request, env, url, services) {
@@ -218,6 +244,9 @@ async function handleAdmin(request, env, url, services) {
   }
   if (request.method === 'POST') {
     if (!sameOrigin(request, url)) return reply({ error: 'origin_not_allowed' }, 403);
+    if (path === '/api/admin/activation-codes' || path === '/api/admin/activation-codes/revoke') {
+      return reply({ error: 'legacy_codes_read_only', message: '旧账号台账仅供查询，请使用会员等级与激活码管理。' }, 410, PRIVATE);
+    }
     if (path === '/api/admin/system-health') {
       const limited = await rateLimitAccount(request, env, 'system-health', reply, identity.accountId);
       return limited || reply(await inspectSystemHealth(env), 200, { 'Cache-Control': 'private, no-store' });
@@ -270,8 +299,8 @@ async function handleAdminStudent(request, env, url, id, services) {
     invalidateWorkerReadCache?.(env.DB);
     return reply(result, 200, PRIVATE);
   }
-  const result = await deleteAdminStudent(env.DB, id, input, { actor });
-  if (result.status === 200) invalidateWorkerReadCache?.(env.DB);
+  const result = await deleteAdminStudent(env.DB, id, input, { actor, env });
+  if (result.status === 200 || result.status === 202) invalidateWorkerReadCache?.(env.DB);
   return reply(result.body, result.status, PRIVATE);
 }
 

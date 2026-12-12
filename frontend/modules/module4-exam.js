@@ -1,4 +1,4 @@
-// 考点消灯学习平台 (mrxu.uk) · 模块四：考评与试卷诊断（靶向组卷检测 + 校内试卷拍照诊断 + 可视化报告 + 大考一票否决）
+// 考点消灯学习平台 (mrxu.uk) · 模块四：考评与试卷诊断（靶向组卷检测 + 校内试卷拍照诊断 + 可视化报告 + 考点正确率）
 (() => {
   'use strict';
 
@@ -25,7 +25,9 @@
   };
 
   function destroyPads() {
-    for (const ctrl of localUi.hwControllers.values()) {
+    for (const [qid, ctrl] of localUi.hwControllers) {
+      const answer = localUi.examAnswers[qid];
+      if (answer && !localUi.activePaper?.reviewGrades) answer.strokes = ctrl.getStrokes();
       ctrl?.destroy?.();
     }
     localUi.hwControllers.clear();
@@ -39,100 +41,52 @@
     const emergency = store.isExamEmergencyMode?.() === true;
     const coveredNodes = allNodes.filter(n => {
       const light = store.getNodeLightInfo(n.nodeId).light;
-      return emergency ? ['red', 'yellow'].includes(light) : light !== 'gray';
+      return emergency ? ['red', 'yellow'].includes(light) : ['red','yellow','green'].includes(light);
     });
     if (emergency && !coveredNodes.length) {
       localUi.activePaper = null;
       window.MingshiV2App.toast('该学科没有待练红黄灯。', 'warn');
       return;
     }
-    const sourceNodes = coveredNodes.length ? coveredNodes : allNodes.slice(0, Math.min(6, allNodes.length));
+    const sourceNodes = coveredNodes.length ? coveredNodes
+      : allNodes.filter(n => !store.getNodeLightInfo(n.nodeId).lockedGray).slice(0, 6);
     const eligibleNodes = new Set(sourceNodes.map(node => node.nodeId));
-    const wrongPool = (state.wrongBank || []).filter(w => w.stage === stage && w.subjectKey === subjectKey
-      && !w.resolved && (!emergency || eligibleNodes.has(w.nodeId)));
+    const wrongIds = (state.wrongBank || []).filter(w => w.stage === stage && w.subjectKey === subjectKey &&
+      !w.resolved && eligibleNodes.has(w.nodeId) && store.validTrainingQuestions([w])).slice(0,count).map(w => w.qId);
     const questions = [];
-    const seenQIds = new Set();
-
-    // 1. 优先抽取模块三沉淀的高优先级错题
-    for (const w of wrongPool) {
-      if (questions.length >= count) break;
-      if (seenQIds.has(w.qId)) continue;
-      seenQIds.add(w.qId);
-      questions.push({
-        qId: w.qId,
-        no: String(questions.length + 1),
-        nodeId: w.nodeId,
-        nodeTitle: w.nodeTitle,
-        subjectKey,
-        questionType: w.questionType || '错题复测',
-        difficulty: '重点',
-        stem: `【错题复测 · ${w.nodeTitle}】${w.stem}`,
-        options: w.options || [],
-        answer: w.answer || '略',
-        analysis: w.analysis || '',
-        deepStudy: w.deepStudy
-      });
-    }
-
-    // 2. 尝试向后端智能组卷接口补充，同时兜底本地考点题库
-    const backendExam = await window.MingshiV2Api.assembleTargetedExam({
-      stage,
-      subjectKey,
-      nodeIds: sourceNodes.map(n => n.nodeId),
-      count,
-      examTitle: `${store.getSubjectShortLabel(stage, subjectKey)}阶段靶向检测卷`
-    });
-    if (backendExam?.questions?.length) {
-      for (const bq of backendExam.questions) {
-        if (questions.length >= count) break;
-        const qid = bq.qId || `be_${questions.length + 1}`;
-        if (seenQIds.has(qid) || (emergency && !eligibleNodes.has(bq.manualNodeId))) continue;
-        seenQIds.add(qid);
-        questions.push({
-          qId: qid,
-          no: String(questions.length + 1),
-          nodeId: bq.manualNodeId || sourceNodes[questions.length % sourceNodes.length]?.nodeId,
-          nodeTitle: bq.manualNodeTitle || sourceNodes[questions.length % sourceNodes.length]?.title || '综合考点',
-          subjectKey,
-          questionType: bq.questionType || '综合',
-          difficulty: bq.difficulty || '中等',
-          stem: bq.stem || '',
-          options: bq.options || [],
-          answer: bq.answer || '略',
-          analysis: bq.analysis || '',
-          deepStudy: bq.deepStudy
-        });
-      }
-    }
-
-    let idx = 0;
-    while (questions.length < count && sourceNodes.length > 0) {
-      const nd = sourceNodes[idx % sourceNodes.length];
-      const fetched = await window.MingshiV2Api.fetchNodeQuestions(stage, subjectKey, nd.nodeId, nd.title, 2);
-      for (const fq of fetched) {
-        if (questions.length >= count) break;
-        const uniqueId = seenQIds.has(fq.qId) ? `${fq.qId}_ex_${questions.length + 1}` : fq.qId;
-        seenQIds.add(uniqueId);
-        questions.push({
-          ...fq,
-          qId: uniqueId,
-          no: String(questions.length + 1),
-          nodeId: nd.nodeId,
-          nodeTitle: nd.title
-        });
-      }
-      idx += 1;
-      if (idx > count + 4) break;
-    }
-
-    if (localUi.scope !== scope) return;
-    localUi.activePaper = {
-      title: `${store.getSubjectShortLabel(stage, subjectKey)}靶向检测卷（含 ${Math.min(wrongPool.length, count)} 道错题）`,
-      stage,
-      subjectKey,
-      questions
+    const seen = new Set();
+    const add = q => {
+      if (questions.length >= count || !store.validTrainingQuestions([q]) || seen.has(q.qId) ||
+        !eligibleNodes.has(q.manualNodeId) || !q.stem || q.subjectKey && q.subjectKey !== subjectKey ||
+        q.stage && q.stage !== stage && !(stage === 'art_culture' && q.stage === 'senior')) return;
+      seen.add(q.qId);
+      questions.push({ ...q, no:String(questions.length + 1), nodeId:q.manualNodeId, subjectKey,
+        nodeTitle:q.manualNodeTitle || sourceNodes.find(n => n.nodeId === q.manualNodeId)?.title || '综合考点' });
     };
+    // 错题也要重新从题库取回，避免把旧缓存里的样题带进正式检测。
+    const exam = await window.MingshiV2Api.assembleTargetedExam({
+      stage, subjectKey, nodeIds:[...eligibleNodes], wrongIds, count,
+      examTitle:`${store.getSubjectShortLabel(stage, subjectKey)}阶段靶向检测卷`
+    });
+    if (scope !== localUi.scope || store.getState().studentId !== state.studentId || subjectKey !== localUi.targetedSubject) return;
+    for (const q of exam?.questions || []) add(q);
+    for (const node of sourceNodes.slice(0, count + 4)) {
+      if (questions.length >= count || scope !== localUi.scope || store.getState().studentId !== state.studentId) break;
+      const fetched = await window.MingshiV2Api.fetchNodeQuestions(stage, subjectKey, node.nodeId, node.title, count - questions.length);
+      for (const q of fetched) if (q.manualNodeId === node.nodeId) add(q);
+    }
+    if (scope !== localUi.scope || store.getState().studentId !== state.studentId || subjectKey !== localUi.targetedSubject) return;
     localUi.examAnswers = {};
+    localUi.activePaper = null;
+    localUi.noQuestions = !questions.length;
+    if (!questions.length) {
+      window.MingshiV2App.toast('该考点暂无可用真题', 'warn');
+      return;
+    }
+    localUi.activePaper = {
+      attemptId:crypto.randomUUID(), stage, subjectKey, questions,
+      title:`${store.getSubjectShortLabel(stage, subjectKey)}靶向检测卷（含 ${questions.filter(q => wrongIds.includes(q.qId)).length} 道错题）`
+    };
   }
 
   function renderSampleDiagnosticReport(containerEl, state, hasRealReports) {
@@ -192,9 +146,9 @@
 
         <div class="v2-kpi-grid">${kpisHtml}</div>
 
-        <!-- 2. 失分重灾区与“大考一票否决”灯态变更明细表 -->
+        <!-- 2. 失分重灾区与“考点正确率”灯态变更明细表 -->
         <div style="margin-bottom:18px;">
-          <h4 style="margin:0 0 10px;font-size:16px;font-weight:800;">失分重灾区与“大考一票否决”灯态变更明细表</h4>
+          <h4 style="margin:0 0 10px;font-size:16px;font-weight:800;">失分重灾区与“考点正确率”灯态变更明细表</h4>
           <div style="overflow-x:auto;border:1px solid var(--border-main);border-radius:10px;">
             <table class="v2-table">
               <thead>
@@ -264,7 +218,7 @@
         fileName: '阶段学情诊断与错题重练卷_样例',
         sections: [
           {
-            heading: '一、大考一票否决与灯态变更明细',
+            heading: '一、考点正确率与灯态变更明细',
             items: (sample.nodeChanges || []).map(n => `${n.code}《${n.nodeTitle}》（${n.questionRef}）：${n.beforeLabel} ➔ ${n.afterLabel}｜${n.diagnosis}`)
           },
           {
@@ -288,7 +242,7 @@
     window.MingshiV2App?.renderMath?.(containerEl);
   }
 
-  function renderDiagnosticReport(containerEl, state) {
+  function renderDiagnosticReport(containerEl, state, refresh) {
     const store = window.MingshiV2Store;
     const realReports = (state.examReports || []).filter(r => !r.isArtDemoReport);
     if (!realReports.length || localUi.reportViewMode === 'sample') {
@@ -296,19 +250,23 @@
       return;
     }
     const report = realReports.find(r => r.reportId === localUi.selectedReportId) || realReports[0];
+    const canRevise = report.mode === 'print' && report.type === 'targeted' && report.attemptId &&
+      report.grades?.length && report.revision && !state.trainingPending?.some(p => p.attemptId === report.attemptId);
     const lightBadge = { gray: '灰灯', red: '红灯', yellow: '黄灯', green: '绿灯' };
 
     const barsHtml = (report.nodeChanges || []).map(nc => {
       const lossRate = 100 - Number(nc.examAccuracy || 0);
       const barPct = Math.max(8, lossRate);
-      const color = nc.wrong > 0 ? 'var(--light-red)' : 'var(--light-green)';
+      const hits = nc.total - nc.wrong;
+      const color = !nc.total ? 'var(--light-gray)' : hits * 10 >= nc.total * 9 ? 'var(--light-green)' :
+        hits * 10 >= nc.total * 8 ? 'var(--light-yellow)' : 'var(--light-red)';
       return `
         <div class="v2-bar-row">
           <div style="font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(nc.nodeTitle)}">${esc(nc.nodeTitle)}</div>
           <div class="v2-bar-track">
             <div class="v2-bar-fill" style="width:${nc.wrong > 0 ? barPct : 100}%;background:${color};opacity:${nc.wrong > 0 ? 1 : 0.35};"></div>
           </div>
-          <div style="text-align:right;font-weight:700;color:${nc.wrong > 0 ? 'var(--light-red)' : 'var(--light-green)'};">
+          <div style="text-align:right;font-weight:700;color:${color};">
             ${nc.wrong > 0 ? `错 ${nc.wrong}/${nc.total}` : `全对 ${nc.total}题`}
           </div>
         </div>
@@ -318,7 +276,7 @@
     const rowsHtml = (report.nodeChanges || []).map(nc => `
       <tr>
         <td style="font-weight:700;">${esc(nc.nodeTitle)}</td>
-        <td>${nc.total - nc.wrong} / ${nc.total} (${nc.examAccuracy}%)</td>
+        <td>${nc.total - nc.wrong} / ${nc.total} (${Number(Number(nc.examAccuracy).toFixed(2))}%)</td>
         <td><span class="v2-badge ${esc(nc.beforeLight)}">${lightBadge[nc.beforeLight] || nc.beforeLight}</span> ➔ <span class="v2-badge ${esc(nc.afterLight)}">${lightBadge[nc.afterLight] || nc.afterLight}</span></td>
         <td><strong>${esc(nc.ruleTag)}</strong></td>
       </tr>
@@ -348,7 +306,7 @@
       <section class="v2-card" style="border:2px solid #BFDBFE;">
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
           <div>
-            <span class="v2-badge blue">最新阶段学情诊断报告 · 已同步刷新模块一 & 模块二</span>
+            <span class="v2-badge blue">阶段学情诊断报告 · ${report.sequence ? '已同步云端' : '本机记录'}</span>
             <h3 style="margin:6px 0 2px;font-size:19px;font-weight:800;">${esc(report.title)}</h3>
             <div style="font-size:13px;color:var(--text-muted);">
               学科：${esc(report.subjectLabel)} ｜ 生成时间：${esc(new Date(report.createdAt).toLocaleString('zh-CN'))}
@@ -357,27 +315,29 @@
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
             ${realReports.length > 1 ? `
               <select id="m4ReportSelect" class="v2-select" style="width:220px;">
-                ${realReports.map(r => `<option value="${esc(r.reportId)}" ${r.reportId === report.reportId ? 'selected' : ''}>${esc(r.title)} (${r.scoreRate}%)</option>`).join('')}
+                ${realReports.map(r => `<option value="${esc(r.reportId)}" ${r.reportId === report.reportId ? 'selected' : ''}>${esc(r.title)} (${Number(Number(r.scoreRate).toFixed(2))}%)</option>`).join('')}
               </select>
             ` : ''}
             <button type="button" class="v2-btn v2-btn-sm" id="m4SwitchToSampleBtn">查看报告样例</button>
             <button type="button" class="v2-btn v2-btn-primary v2-btn-sm" id="m4GenBattleReportBtn">生成本次学习效果战报</button>
             <button type="button" class="v2-btn v2-btn-sm" id="m4ExportReportWordBtn">导出报告 Word</button>
             <button type="button" class="v2-btn v2-btn-sm" id="m4PrintReportBtn">打印报告</button>
+            ${canRevise ? '<button type="button" class="v2-btn v2-btn-sm" id="m4ReviseMatrixBtn">修订纸卷回填</button>' : ''}
           </div>
         </div>
+        <div data-m4-revision></div>
 
         <div class="v2-kpi-grid">
           <div class="v2-kpi-box">
             <div class="v2-kpi-label">卷面得分率</div>
-            <div class="v2-kpi-value" style="color:var(--brand-primary);">${report.scoreRate}%</div>
+            <div class="v2-kpi-value" style="color:var(--brand-primary);">${Number(Number(report.scoreRate).toFixed(2))}%</div>
           </div>
           <div class="v2-kpi-box">
             <div class="v2-kpi-label">覆盖检测考点数</div>
             <div class="v2-kpi-value">${report.testedNodeCount} 个</div>
           </div>
           <div class="v2-kpi-box">
-            <div class="v2-kpi-label">大考一票否决降级红灯</div>
+            <div class="v2-kpi-label">考评后由绿转红</div>
             <div class="v2-kpi-value" style="color:${report.vetoDowngradedCount ? 'var(--light-red)' : 'var(--text-main)'};">${report.vetoDowngradedCount} 个</div>
           </div>
           <div class="v2-kpi-box">
@@ -421,9 +381,49 @@
       </section>
     `;
 
+    containerEl.querySelector('#m4ReviseMatrixBtn')?.addEventListener('click', ev => {
+      const revision = containerEl.querySelector('[data-m4-revision]');
+      const button = ev.currentTarget;
+      if (revision.firstChild) {
+        revision.replaceChildren();
+        button.textContent = '修订纸卷回填';
+        return;
+      }
+      button.textContent = '取消修订';
+      window.MingshiV2Components.AnswerMatrix.mount(revision, {
+        questions:report.grades,
+        initialWrongIds:report.grades.filter(q => !q.isCorrect).map(q => q.qId),
+        title:'修订本次纸卷，仅更正本次成绩',
+        submitLabel:'确认更正',
+        onSubmit:async ({ checked, questionResults }) => {
+          if (!revision.isConnected || store.getState().studentId !== state.studentId) return false;
+          button.disabled = true;
+          const saved = await store.submitExamDiagnosis({
+            attemptId:report.attemptId, revision:report.revision + 1, type:report.type, stage:report.stage,
+            subjectKey:report.subjectKey, mode:'print', checked, questionResults
+          });
+          button.disabled = false;
+          if (!revision.isConnected || store.getState().studentId !== state.studentId) return Boolean(saved);
+          if (refresh) {
+            refresh();
+            return Boolean(saved);
+          }
+          if (!saved) return false;
+          const paper = localUi.activePaper;
+          if (paper?.attemptId === saved.attemptId) {
+            paper.reviewGrades = new Map(saved.grades.map(q => [q.qId, q.isCorrect]));
+            for (const [i,item] of (containerEl.parentElement?.querySelectorAll('[aria-label="交卷解析"] summary') || []).entries()) {
+              item.textContent = `第 ${i + 1} 题 · ${saved.grades[i].isCorrect ? '正确' : '待复习'} · 查看解析`;
+            }
+          }
+          if (containerEl.isConnected) renderDiagnosticReport(containerEl, store.getState());
+          return true;
+        }
+      });
+    });
     containerEl.querySelector('#m4ReportSelect')?.addEventListener('change', ev => {
       localUi.selectedReportId = ev.target.value;
-      renderDiagnosticReport(containerEl, store.getState());
+      renderDiagnosticReport(containerEl, store.getState(), refresh);
     });
     containerEl.querySelector('#m4SwitchToSampleBtn')?.addEventListener('click', () => {
       localUi.reportViewMode = 'sample';
@@ -440,12 +440,12 @@
         title: report.title,
         stage: report.stage || state.stage,
         subjectKey: report.subjectKey,
-        subtitle: `学科：${report.subjectLabel} ｜ 得分率：${report.scoreRate}%`,
+        subtitle: `学科：${report.subjectLabel} ｜ 得分率：${Number(Number(report.scoreRate).toFixed(2))}%`,
         fileName: `阶段学情诊断报告_${report.subjectLabel}`,
         sections: [
           {
             heading: '一、逐考点变灯明细',
-            items: (report.nodeChanges || []).map(nc => `${nc.nodeTitle}：正确 ${nc.total - nc.wrong}/${nc.total} (${nc.examAccuracy}%) · ${nc.beforeLight} ➔ ${nc.afterLight}（${nc.ruleTag}）`)
+            items: (report.nodeChanges || []).map(nc => `${nc.nodeTitle}：正确 ${nc.total - nc.wrong}/${nc.total} (${Number(Number(nc.examAccuracy).toFixed(2))}%) · ${nc.beforeLight} ➔ ${nc.afterLight}（${nc.ruleTag}）`)
           },
           {
             heading: '二、靶向提分建议',
@@ -458,7 +458,7 @@
     containerEl.querySelector('#m4PrintReportBtn')?.addEventListener('click', () => {
       window.MingshiV2Api.printHtmlDocument({
         title: report.title,
-        subtitle: `学科：${report.subjectLabel} ｜ 得分率：${report.scoreRate}% ｜ 生成时间：${new Date(report.createdAt).toLocaleString('zh-CN')}`,
+        subtitle: `学科：${report.subjectLabel} ｜ 得分率：${Number(Number(report.scoreRate).toFixed(2))}% ｜ 生成时间：${new Date(report.createdAt).toLocaleString('zh-CN')}`,
         htmlBody: `
           <table style="width:100%;border-collapse:collapse;margin-bottom:16px;" border="1" cellpadding="6">
             <tr><th>考核考点</th><th>得分情况</th><th>灯态变化</th><th>规则说明</th></tr>
@@ -486,15 +486,15 @@
   }
 
   function render(rootEl, state, { view, subjectKey, paper } = {}) {
-    if (renderTrialEntry(rootEl, state)) return;
     destroyPads();
+    if (renderTrialEntry(rootEl, state)) return;
     const store = window.MingshiV2Store;
     if (view) state = { ...state, examSubTab: view };
     const rerender = () => render(rootEl, store.getState(), { view, subjectKey, paper });
     const scope = [state.studentId, state.stage, state.activeScene, Boolean(state.scenePreview)].join(':');
     if (localUi.scope !== scope) {
       Object.assign(localUi, {
-        scope, targetedSubject: state.selectedSubject, activePaper: null, examAnswers: {},
+        scope, targetedSubject: state.selectedSubject, activePaper: null, examAnswers: {}, noQuestions:false,
         uploadSubject: 'auto', uploadImageDataUrl: '', analyzing: false, parsedPaper: null,
         selectedReportId: '', reportViewMode: 'auto'
       });
@@ -509,6 +509,7 @@
     }
     localUi.injectedPaper = paper;
     if (paper && localUi.activePaper !== paper) {
+      paper.attemptId ||= crypto.randomUUID();
       localUi.activePaper = paper;
       localUi.targetedSubject = paper.subjectKey;
       localUi.examAnswers = {};
@@ -517,31 +518,51 @@
     if (!subjects.some(s => s.key === localUi.targetedSubject)) {
       localUi.targetedSubject = subjects[0]?.key || 'math';
     }
-    async function submitCurrentPaper(questionResults) {
-      const current = localUi.activePaper;
-      if (!current || localUi.savingPaper) return;
+    const currentPaper = localUi.activePaper;
+    const restored = currentPaper && state.examReports?.find(r => r.attemptId === currentPaper.attemptId);
+    if (restored?.grades) {
+      currentPaper.reviewGrades = new Map(restored.grades.map(q => [q.qId, q.isCorrect]));
+      currentPaper.reviewChoices = new Map(restored.grades.map(q => [q.qId, q.picked]));
+      currentPaper.revision = restored.revision;
+    }
+    async function submitCurrentPaper(questionResults, mode, checked = false) {
+      const current = currentPaper;
+      if (!current || current !== localUi.activePaper || current.reviewGrades || localUi.savingPaper ||
+          store.getState().studentId !== state.studentId) return false;
+      if (!store.validTrainingQuestions(questionResults)) {
+        window.MingshiV2App.toast('该考点暂无可用真题', 'warn');
+        return false;
+      }
       localUi.savingPaper = true;
       try {
         if (current.saveGrading) await current.saveGrading(questionResults);
-        if (store.getState().studentId !== state.studentId) return;
-        localUi.reportViewMode = 'real';
-        current.reviewGrades = new Map(questionResults.map(question => [question.qId, question.isCorrect]));
-        const report = store.submitExamDiagnosis({
-          type: current.examType || 'targeted', title: current.title, stage: state.stage,
-          subjectKey: current.subjectKey || localUi.targetedSubject, questionResults
+        if (store.getState().studentId !== state.studentId) return false;
+        const report = await store.submitExamDiagnosis({
+          attemptId:current.attemptId, type:current.examType || 'targeted', title:current.title, stage:state.stage,
+          subjectKey:current.subjectKey || localUi.targetedSubject, questionResults, mode, checked
         });
-        localUi.selectedReportId = report?.reportId || '';
-        window.MingshiV2App.toast('诊断报告已生成，灯盘已按检测结果更新。', 'success');
+        if (scope !== localUi.scope || current !== localUi.activePaper) return false;
+        if (!report) {
+          if (rootEl.isConnected) rerender();
+          return false;
+        }
+        localUi.reportViewMode = 'real';
+        current.reviewGrades = new Map((report.grades || questionResults).map(q => [q.qId, q.isCorrect]));
+        current.reviewChoices = new Map((report.grades || questionResults).map(q => [q.qId, q.picked]));
+        localUi.selectedReportId = report.reportId;
+        localUi.examAnswers = {};
         if (rootEl.isConnected) rerender();
+        return true;
       } catch (error) {
         window.MingshiV2App.toast(error.message || '本次组卷结果未保存，请重试。', 'warn');
+        return false;
       } finally { localUi.savingPaper = false; }
     }
 
     const emergency = store.isExamEmergencyMode?.() === true;
     const needsReview = item => ['red', 'yellow'].includes(store.getNodeLightInfo(item.nodeId).light);
     const coveredNodes = store.getAllNodesForStage(state.stage, localUi.targetedSubject)
-      .filter(n => emergency ? needsReview(n) : store.getNodeLightInfo(n.nodeId).light !== 'gray');
+      .filter(n => emergency ? needsReview(n) : ['red','yellow','green'].includes(store.getNodeLightInfo(n.nodeId).light));
     const pendingWrong = (state.wrongBank || [])
       .filter(w => w.stage === state.stage && w.subjectKey === localUi.targetedSubject && !w.resolved && (!emergency || needsReview(w)));
 
@@ -672,10 +693,13 @@
       const paper = localUi.activePaper;
       const review = paper?.reviewGrades ? paper.questions.map((q, index) => {
         const dimensions = window.MingshiV2NineDimensions?.render(q);
-        if (!dimensions) return '';
+
         const correct = paper.reviewGrades.get(q.qId);
+        const picked = paper.reviewChoices?.get(q.qId);
         return `<details class="v2-question-card"><summary>第 ${index + 1} 题 · ${correct ? '正确' : '待复习'} · 查看解析</summary>
-          <div class="v2-question-stem">${esc(q.stem)}</div><p><strong>标准答案</strong> ${esc(q.answer)}</p>${dimensions}</details>`;
+          <div class="v2-question-stem">${esc(q.stem)}</div>
+          ${picked == null ? '' : `<p><strong>我的选择</strong> ${esc(picked || '未作答')}</p>`}
+          <p><strong>标准答案</strong> ${esc(q.answer)}</p>${dimensions || `<p>${esc(q.analysis || '暂无详细解析')}</p>`}</details>`;
       }).join('') : '';
       tabBodyHtml = `
         <section class="v2-card">
@@ -693,7 +717,8 @@
               <option value="8" ${localUi.targetedCount === 8 ? 'selected' : ''}>8 题标准卷</option>
               <option value="12" ${localUi.targetedCount === 12 ? 'selected' : ''}>12 题综合卷</option>
             </select>
-            ${paper ? '' : '<button type="button" class="v2-btn v2-btn-primary" id="m4GeneratePaperBtn">生成靶向检测卷</button>'}
+            ${localUi.noQuestions ? '<span role="status">该考点暂无可用真题</span>' : ''}
+            ${paper && (!paper.reviewGrades || localUi.injectedPaper) ? '' : `<button type="button" class="v2-btn v2-btn-primary" id="m4GeneratePaperBtn">${localUi.noQuestions ? '重试' : paper ? '重新组卷' : '生成靶向检测卷'}</button>`}
           </div>
 
           ${paper ? `
@@ -701,7 +726,7 @@
               <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
                 <strong style="font-size:16.5px;">${esc(paper.title)}（共 ${paper.questions.length} 题）</strong>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-                  <div class="v2-seg-group">
+                  <div class="v2-seg-group" ${paper.reviewGrades ? 'hidden style="display:none"' : ''}>
                     <button type="button" class="v2-seg-btn ${localUi.targetedMode === 'matrix' ? 'active' : ''}" data-m4-tmode="matrix">打印 / 3秒错题回填</button>
                     <button type="button" class="v2-seg-btn ${localUi.targetedMode === 'handwriting' ? 'active' : ''}" data-m4-tmode="handwriting">线上手写直考</button>
                   </div>
@@ -710,7 +735,7 @@
                 </div>
               </div>
 
-              ${localUi.targetedMode === 'handwriting' ? `
+              ${paper.reviewGrades ? '' : localUi.targetedMode === 'handwriting' ? `
                 <div>
                   ${paper.questions.map((q, idx) => {
                     const ans = localUi.examAnswers[q.qId] || {};
@@ -724,9 +749,10 @@
                         <div class="v2-question-stem">${esc(q.stem)}</div>
                         ${hasOpts ? `
                           <div class="v2-options-list">
-                            ${q.options.map(opt => {
-                              const letter = opt.trim().slice(0, 1);
-                              return `<button type="button" class="v2-option-btn ${ans.picked === letter ? 'selected' : ''}" data-m4-pick="${esc(q.qId)}" data-m4-val="${esc(letter)}">${esc(opt)}</button>`;
+                            ${window.MingshiV2Modules.ModuleQbank.choiceList(q).map(({label,key}) => {
+                              const picked = Boolean(ans.picked?.includes(key));
+                              return `<button type="button" class="v2-option-btn ${picked ? 'selected' : ''}" aria-pressed="${picked}"
+                                data-m4-pick="${esc(q.qId)}" data-m4-val="${esc(key)}">${esc(label)}</button>`;
                             }).join('')}
                           </div>
                         ` : `
@@ -743,7 +769,7 @@
                               <canvas class="v2-hw-canvas" data-hw-canvas data-m4-canvas="${esc(q.qId)}"></canvas>
                               <div class="v2-hw-placeholder">请在此手写解答过程</div>
                             </div>
-                            ${ans.aiFeedback ? `<div class="notice-box" style="margin-top:8px;">${esc(ans.aiFeedback)}</div>` : ''}
+                            <div class="notice-box" data-m4-feedback ${ans.aiFeedback ? '' : 'hidden'} style="margin-top:8px;">${esc(ans.aiFeedback)}</div>
                             <div style="margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
                               <span style="font-size:13px;color:var(--text-sub);">参考答案：<strong>${esc(q.answer)}</strong> · 判分：</span>
                               <button type="button" class="v2-btn v2-btn-sm ${ans.selfMark === 'right' ? 'v2-btn-success' : ''}" data-m4-mark="${esc(q.qId)}" data-m4-st="right">做对</button>
@@ -781,10 +807,12 @@
       </div>
       `}
 
+      <div data-training-retry></div>
       ${tabBodyHtml}
       <div id="m4ReportSectionWrap"></div>
     `;
 
+    store.mountTrainingRetry(rootEl.querySelector('[data-training-retry]'), rerender);
     rootEl.querySelectorAll('[data-m4-tab]').forEach(btn => {
       btn.addEventListener('click', () => store.setActiveModule('exam', { examSubTab: btn.getAttribute('data-m4-tab') }));
     });
@@ -832,9 +860,13 @@
     rootEl.querySelector('#m4TargetCountSelect')?.addEventListener('change', ev => {
       localUi.targetedCount = Number(ev.target.value || 8);
     });
-    rootEl.querySelector('#m4GeneratePaperBtn')?.addEventListener('click', async () => {
-      await buildTargetedPaper(state.stage, localUi.targetedSubject, localUi.targetedCount);
-      rerender();
+    rootEl.querySelector('#m4GeneratePaperBtn')?.addEventListener('click', async event => {
+      const button = event.currentTarget;
+      button.disabled = true;
+      button.textContent = '正在组卷…';
+      try { await buildTargetedPaper(state.stage, localUi.targetedSubject, localUi.targetedCount); }
+      catch (error) { window.MingshiV2App.toast(error.message || '组卷失败，请重试。', 'warn'); }
+      if (scope === localUi.scope && rootEl.isConnected) rerender();
     });
 
     rootEl.querySelectorAll('[data-m4-tmode]').forEach(btn => {
@@ -874,11 +906,32 @@
       });
     });
 
-    // 靶向检测手写考区绑定
+    // 编辑仅更新本题。重挂载时使用同一试卷的逐题笔迹，恢复笔迹不会触发 onChange。
+    function updateMark(box, answer) {
+      const feedback = box.querySelector('[data-m4-feedback]');
+      feedback.hidden = !answer.aiFeedback;
+      feedback.textContent = answer.aiFeedback || '';
+      for (const mark of box.querySelectorAll('[data-m4-mark]')) {
+        const selected = mark.dataset.m4St === answer.selfMark;
+        mark.classList.toggle(mark.dataset.m4St === 'right' ? 'v2-btn-success' : 'v2-btn-danger', selected);
+        mark.setAttribute('aria-pressed', String(selected));
+      }
+    }
     rootEl.querySelectorAll('canvas[data-m4-canvas]').forEach(canvasEl => {
-      const qid = canvasEl.getAttribute('data-m4-canvas');
-      const ctrl = window.MingshiHandwritingPad?.mount?.(canvasEl, { lineWidth: 3 });
-      if (ctrl) localUi.hwControllers.set(qid, ctrl);
+      const qid = canvasEl.dataset.m4Canvas;
+      const answer = localUi.examAnswers[qid] ||= { version:0 };
+      const box = canvasEl.closest('.v2-hw-box');
+      const ctrl = window.MingshiHandwritingPad?.mount?.(canvasEl, { lineWidth:3, onChange() {
+        answer.version++;
+        delete answer.selfMark;
+        delete answer.aiFeedback;
+        updateMark(box, answer);
+      } });
+      if (ctrl) {
+        if (answer.strokes) ctrl.setStrokes(answer.strokes);
+        localUi.hwControllers.set(qid, ctrl);
+        updateMark(box, answer);
+      }
     });
     rootEl.querySelectorAll('[data-m4-hw-undo]').forEach(btn => {
       btn.addEventListener('click', () => localUi.hwControllers.get(btn.getAttribute('data-m4-hw-undo'))?.undo?.());
@@ -895,6 +948,8 @@
           window.MingshiV2App?.toast?.('请先在手写考区书写答案', 'warn');
           return;
         }
+        const answer = localUi.examAnswers[qid];
+        const version = ++answer.version;
         btn.disabled = true;
         btn.textContent = '核验中...';
         const res = await window.MingshiV2Api.verifyHandwriting({
@@ -904,36 +959,45 @@
           expectedAnswer: `${q.answer}\n${q.analysis || ''}`,
           imageBase64: ctrl.toDataURL()
         });
-        localUi.examAnswers[qid] = localUi.examAnswers[qid] || {};
-        if (res.fallbackRequired) {
-          localUi.examAnswers[qid].aiFeedback = res.reason;
-        } else {
-          localUi.examAnswers[qid].aiFeedback = res.feedback;
-          localUi.examAnswers[qid].selfMark = res.passed ? 'right' : 'wrong';
-        }
-        rerender();
+        btn.disabled = false;
+        btn.textContent = '手写核验';
+        if (answer.version !== version || currentPaper !== localUi.activePaper || currentPaper.reviewGrades) return;
+        answer.aiFeedback = res.fallbackRequired ? res.reason : res.feedback;
+        if (!res.fallbackRequired) answer.selfMark = res.passed ? 'right' : 'wrong';
+        const box = [...rootEl.querySelectorAll('canvas[data-m4-canvas]')]
+          .find(canvas => canvas.dataset.m4Canvas === qid)?.closest('.v2-hw-box');
+        if (box) updateMark(box, answer);
       });
     });
 
     rootEl.querySelectorAll('[data-m4-pick]').forEach(btn => {
       btn.addEventListener('click', () => {
-        const qid = btn.getAttribute('data-m4-pick');
-        const val = btn.getAttribute('data-m4-val');
-        localUi.examAnswers[qid] = { ...(localUi.examAnswers[qid] || {}), picked: val };
-        rerender();
+        const qid = btn.dataset.m4Pick;
+        const question = currentPaper?.questions.find(q => q.qId === qid);
+        if (!question || currentPaper.reviewGrades || localUi.savingPaper) return;
+        const answer = localUi.examAnswers[qid] ||= {};
+        answer.picked = window.MingshiV2Modules.ModuleQbank.toggleChoice(question, answer.picked, btn.dataset.m4Val);
+        for (const option of btn.parentElement.querySelectorAll('[data-m4-pick]')) {
+          const selected = answer.picked.includes(option.dataset.m4Val);
+          option.classList.toggle('selected', selected);
+          option.setAttribute('aria-pressed', String(selected));
+        }
       });
     });
     rootEl.querySelectorAll('[data-m4-mark]').forEach(btn => {
       btn.addEventListener('click', () => {
-        const qid = btn.getAttribute('data-m4-mark');
-        localUi.examAnswers[qid] = { ...(localUi.examAnswers[qid] || {}), selfMark: btn.getAttribute('data-m4-st') };
-        rerender();
+        const answer = localUi.examAnswers[btn.dataset.m4Mark];
+        if (!answer || currentPaper.reviewGrades || localUi.savingPaper) return;
+        answer.version++;
+        answer.selfMark = btn.dataset.m4St;
+        updateMark(btn.closest('.v2-hw-box'), answer);
       });
     });
 
-    rootEl.querySelector('#m4SubmitHwExamBtn')?.addEventListener('click', async () => {
+    rootEl.querySelector('#m4SubmitHwExamBtn')?.addEventListener('click', async event => {
       const paper = localUi.activePaper;
-      if (!paper) return;
+      if (!paper || paper.reviewGrades || localUi.savingPaper) return;
+      const submit = event.currentTarget;
       let gradeAnswerSmart;
       try { ({ gradeAnswerSmart } = await import('/public/shared/grade-answer-smart.mjs')); }
       catch { return window.MingshiV2App?.toast?.('判分暂时无法加载，请重试。', 'warn'); }
@@ -944,18 +1008,22 @@
         const isCorrect = hasOpts
           ? gradeAnswerSmart(ans.picked, q.answer, { choice: true }).correct
           : ans.selfMark === 'right';
-        return { ...q, isCorrect };
+        return { ...q, ...(hasOpts && { picked:ans.picked || '' }), isCorrect };
       });
-      submitCurrentPaper(results);
+      submit.disabled = true;
+      const saved = await submitCurrentPaper(results, 'handwriting');
+      if (!saved) submit.disabled = false;
     });
 
     const targetedMatrixWrap = rootEl.querySelector('#m4TargetedMatrixWrap');
     if (targetedMatrixWrap && localUi.activePaper) {
       window.MingshiV2Components.AnswerMatrix.mount(targetedMatrixWrap, {
         questions: localUi.activePaper.questions,
-        title: '靶向检测极速答题卡（默认全对，仅点选做错题号）',
+        initialWrongIds:currentPaper.wrongIds,
+        onChange:ids => { currentPaper.wrongIds = ids; },
+        title: '靶向检测答题卡 · 请先核对纸卷',
         submitLabel: '提交检测结果 · 生成诊断报告并联动消灯 →',
-        onSubmit: ({ questionResults }) => submitCurrentPaper(questionResults)
+        onSubmit: ({ questionResults, checked }) => submitCurrentPaper(questionResults, 'print', checked)
       });
     }
 
@@ -981,8 +1049,8 @@
 
     rootEl.querySelector('#m4LoadDemoPaperBtn')?.addEventListener('click', () => {
       const subj = localUi.uploadSubject === 'auto' ? state.selectedSubject : localUi.uploadSubject;
-      localUi.parsedPaper = window.MingshiV2Data.getDemoSchoolPaper(state.stage, subj);
-      window.MingshiV2App?.toast?.('已载入校内诊断卷样例，点选错题号即可 3 秒提交', 'success');
+      localUi.parsedPaper = { ...window.MingshiV2Data.getDemoSchoolPaper(state.stage, subj), isFallback:true };
+      window.MingshiV2App?.toast?.('样例仅供演示，不计入真实成绩。', 'success');
       rerender();
     });
 
@@ -1048,36 +1116,47 @@
 
     const uploadMatrixWrap = rootEl.querySelector('#m4UploadMatrixWrap');
     if (uploadMatrixWrap && localUi.parsedPaper?.questions?.length) {
-      window.MingshiV2Components.AnswerMatrix.mount(uploadMatrixWrap, {
+      const upload = localUi.parsedPaper;
+      upload.attemptId ||= crypto.randomUUID();
+      if (upload.submitted) {
+        uploadMatrixWrap.innerHTML = '<p>已提交，请查看下方报告。</p>';
+        rootEl.querySelectorAll('[data-m4-pq-node],#m4AddManualPaperQBtn').forEach(el => { el.disabled = true; });
+      } else window.MingshiV2Components.AnswerMatrix.mount(uploadMatrixWrap, {
         questions: localUi.parsedPaper.questions.map((q, idx) => ({
           ...q,
           qId: q.qId || `sp_q_${idx + 1}_${q.manualNodeId}`
         })),
-        title: '校内试卷极速回填答题卡（默认全对，仅点选错题号）',
-        submitLabel: '提交试卷诊断 · 触发大考一票否决 & 刷新灯盘 →',
-        onSubmit: ({ questionResults }) => {
-          const subj = localUi.parsedPaper.subjectKey
-            || (localUi.uploadSubject === 'auto' ? state.selectedSubject : localUi.uploadSubject);
-          const rep = store.submitExamDiagnosis({
-            type: 'school_paper',
-            title: localUi.parsedPaper.exam || '校内试卷诊断报告',
-            stage: state.stage,
-            subjectKey: subj,
-            questionResults
+        title: upload.isFallback ? '样例回填 · 不计分' : '校内试卷回填 · 请先核对纸卷',
+        submitLabel: upload.isFallback ? '查看演示结果' : '提交校内诊断',
+        onSubmit: async ({ questionResults, checked, correctCount }) => {
+          if (upload !== localUi.parsedPaper || upload.submitted || store.getState().studentId !== state.studentId) return false;
+          if (upload.isFallback) {
+            window.MingshiV2App.toast(`样例答对 ${correctCount} 题，不计入成绩或灯盘。`);
+            return false;
+          }
+          const subj = upload.subjectKey || (localUi.uploadSubject === 'auto' ? state.selectedSubject : localUi.uploadSubject);
+          const rep = await store.submitExamDiagnosis({
+            type:'school_paper', title:upload.exam || '校内试卷诊断报告', attemptId:upload.attemptId,
+            stage:state.stage, subjectKey:subj, mode:'print', checked,
+            questionResults:questionResults.map((q,i) => ({ ...q, nodeId:upload.questions[i].manualNodeId, nodeTitle:upload.questions[i].manualNodeTitle }))
           });
+          if (!rep) return false;
+          upload.submitted = true;
           localUi.reportViewMode = 'real';
-          localUi.selectedReportId = rep?.reportId || '';
-          window.MingshiV2App?.toast?.('校内试卷诊断完成！已刷新全科灯盘并重排模块二任务', 'success');
+          localUi.selectedReportId = rep.reportId;
+          if (rootEl.isConnected) rerender();
+          window.MingshiV2App?.toast?.('校内试卷诊断完成，结果已保存在本机。', 'success');
+          return true;
         }
       });
     }
 
     const reportWrap = rootEl.querySelector('#m4ReportSectionWrap');
-    if (reportWrap) renderDiagnosticReport(reportWrap, state);
+    if (reportWrap) renderDiagnosticReport(reportWrap, state, rerender);
 
     window.MingshiV2App?.renderMath?.(rootEl);
   }
 
   window.MingshiV2Modules = window.MingshiV2Modules || {};
-  window.MingshiV2Modules.Module4Exam = { render, renderTrialEntry };
+  window.MingshiV2Modules.Module4Exam = { render, renderTrialEntry, renderDiagnosticReport };
 })();

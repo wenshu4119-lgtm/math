@@ -36,20 +36,38 @@ export function isMainSiteHost(url) {
 
 export function isPublicHome(request, url) {
   return ['GET', 'HEAD'].includes(request.method) && isMainSiteHost(url) &&
-    SITE_PATHS.has(url.pathname) && !url.search && !request.headers.has('Authorization');
+    SITE_PATHS.has(url.pathname);
 }
 
 export function hasSiteSession(request) {
   return /(?:^|;\s*)mrxu_session=/.test(request.headers.get('Cookie') || '');
 }
 
-export async function publicHome(request, env, url) {
+const HOME_ROLES = Object.freeze({ student: '学生端', teacher: '教师端', admin: '教务工作台', parent: '家长端' });
+
+export async function publicHome(request, env, url, role) {
   const asset = await env.ASSETS.fetch(new Request(new URL('/public/site-home', url), { method: request.method }));
   const headers = new Headers(asset.headers);
-  headers.set('Cache-Control', 'private, no-cache');
+  const personalized = url.search || hasSiteSession(request) || request.headers.has('Authorization');
+  headers.set('Cache-Control', personalized ? 'no-store, no-cache, must-revalidate' : 'private, no-cache');
+  if (personalized) headers.set('Pragma', 'no-cache');
+  for (const key of ['ETag', 'Last-Modified', 'Content-Encoding', 'Content-Length']) headers.delete(key);
+  headers.set('Referrer-Policy', 'no-referrer');
   headers.set('X-Content-Type-Options', 'nosniff');
   headers.set('Content-Type', 'text/html; charset=utf-8');
   headers.append('Vary', VARY);
+  // Only a verified session selects a role. Never interpolate names, IDs or query values.
+  if (request.method === 'GET' && Object.hasOwn(HOME_ROLES, role)) {
+    const start = role === 'student' ? '继续今日学习' : '进入工作台';
+    const html = (await asset.text())
+      .replace(/(<nav class="nav accounts"[^>]*>)[\s\S]*?<\/nav>/,
+        `$1<span class="home-role">${HOME_ROLES[role]}</span><a class="button primary" href="/${role}">进入我的工作台</a></nav>`)
+      .replace(/<a [^>]*\bdata-home-start\b[^>]*>[^<]*<\/a>/,
+        `<a class="button primary" data-home-start href="/${role}">${start}</a>`)
+      .replace(/<a [^>]*\bdata-home-trial\b[^>]*>[^<]*<\/a>/,
+        '<a class="button secondary" data-home-trial href="/exam-photo-diagnosis">试卷诊断</a>');
+    return new Response(html, { status: asset.status, headers });
+  }
   return new Response(asset.body, { status: asset.status, headers });
 }
 

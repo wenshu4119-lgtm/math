@@ -163,7 +163,7 @@
       const cursor = ui.variantCursor.get(node.nodeId) || 0;
       const questions = [pool[cursor % pool.length], pool[(cursor + 1) % pool.length]];
       ui.variantCursor.set(node.nodeId, cursor + 2);
-      ui.variant = { node, questions, mode: 'online', handwriting: new Map() };
+      ui.variant = { node, questions, mode: 'online', handwriting: new Map(), attemptId:crypto.randomUUID() };
       renderAgain();
     } catch (error) {
       taskFeedback(error.message || '变式题暂时无法加载。');
@@ -237,6 +237,8 @@
     }));
     root.querySelector('form')?.addEventListener('submit', async event => {
       event.preventDefault();
+      const variant = ui.variant;
+      if (variant?.questions !== questions || variant.saving || variant.result) return;
       const answers = new FormData(event.currentTarget);
       if (!print && questions.some((_, index) => !handwriting.has(index) && !String(answers.get(`variant-${index}`) || '').trim())) {
         taskFeedback('请完成两道变式题。');
@@ -259,12 +261,20 @@
         );
         const matched = print ? !answers.getAll('wrong').includes(String(i)) : (handwriting.get(i) ?? grade.correct);
         return { ...q, nodeId: node.nodeId, nodeTitle: node.title,
+          ...(!print && expected && !handwriting.has(i) && { picked: answers.getAll(`variant-${i}`).join('') }),
           isCorrect: matched, feedback: grade?.feedback };
       });
-      ui.variant.result = questionResults;
-      store().submitExamDiagnosis({
-        type: 'weekend_burst', title: '单科爆破变式闯关', stage: state.stage, subjectKey: node.subjectKey, questionResults
-      });
+      variant.saving = true;
+      try {
+        const report = await store().submitExamDiagnosis({
+          attemptId:variant.attemptId, mode:print ? 'print' : 'handwriting', checked:print,
+          type:'weekend_burst', title:'单科爆破变式闯关', stage:state.stage, subjectKey:node.subjectKey, questionResults
+        });
+        if (report && ui.variant === variant) {
+          variant.result = questionResults;
+          renderAgain();
+        }
+      } finally { variant.saving = false; }
     });
   }
 

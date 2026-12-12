@@ -14,6 +14,27 @@ const MIGRATION = readFileSync(new URL('../migrations/20261202_qbank_practice.sq
 const OWNER = 'fixture-qbank-student';
 const NODE = 'junior_math_pep_c3_s3';
 
+test('题组的过程待评结果不入错题与灯色，其他题正常计分，重试保留待评', async t => {
+  const { db, sqlite } = fixture();
+  t.after(() => sqlite.close());
+  sqlite.prepare("UPDATE question_bank SET stem_text='请写出计算过程', answer_text='4' WHERE q_id='fraction-equation'").run();
+  const body = { submissionId: 'process-pending', mode: 'online', answers: [
+    { questionId: 'fraction-equation', answer: '4' }, { questionId: 'multiple-choice', answer: 'AC' }
+  ] };
+  for (const replayed of [false, true]) {
+    const result = await submitQbankPractice(db, { userId: OWNER, body });
+    assert.equal(result.replayed, replayed);
+    const [pending, choice] = result.questionResults;
+    assert.equal(pending.isCorrect, null);
+    assert.equal(pending.pendingReview, true);
+    assert.match(pending.feedback, /结论正确、过程待评/);
+    assert.equal(choice.isCorrect, true);
+    assert.equal(result.wrongQuestions.length, 0);
+    assert.equal(sqlite.prepare('SELECT count(*) n FROM user_question_logs').get().n, 1);
+    assert.equal(sqlite.prepare('SELECT attempts FROM user_qbank_node_progress').get().attempts, 1);
+  }
+});
+
 test('高中数学单科激活只允许本学段本科解析、刷题、答疑与 Word 导出', async t => {
   const { db, sqlite } = fixture({ unified: true });
   t.after(() => sqlite.close());
@@ -122,10 +143,17 @@ function fixture({ unified = false } = {}) {
   const sqlite = new DatabaseSync(':memory:');
   sqlite.exec(SCHEMA);
   sqlite.exec(readFileSync(new URL('../migrations/20261220_student_file_archives.sql', import.meta.url), 'utf8'));
-  if (!unified) sqlite.exec(MIGRATION);
+  // The legacy upgrade temporarily drops users, which modern scheduling views
+  // already reference in the full fixture. Keep view names stable on this rename.
+  function applyLegacyUpgrade() {
+    sqlite.exec('PRAGMA legacy_alter_table=ON');
+    try { sqlite.exec(MIGRATION); }
+    finally { sqlite.exec('PRAGMA legacy_alter_table=OFF'); }
+  }
+  if (!unified) applyLegacyUpgrade();
   // Reapplying the migration must keep learner rows and allow the same API shape.
   sqlite.prepare('INSERT INTO users (student_id,user_scene) VALUES (?,?)').run(OWNER, 'qbank_practice');
-  if (!unified) sqlite.exec(MIGRATION);
+  if (!unified) applyLegacyUpgrade();
   assert.equal(sqlite.prepare('SELECT user_scene FROM users WHERE student_id=?').get(OWNER).user_scene, 'qbank_practice');
   const addQuestion = sqlite.prepare(`INSERT INTO question_bank (q_id,stage,subject_key,manual_node_id,difficulty,
     question_type,stem_text,options_json,answer_text,analysis_text,text_hash,semantic_sig,review_status)

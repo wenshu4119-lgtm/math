@@ -40,7 +40,7 @@ test('文综合并或调整要点顺序并省略连接词，至少覆盖 80%', (
 
 test('短句和填空要求完整核心内容，指定依次填空时保留顺序', () => {
   assert.equal(gradeAnswerSmart('赤壁之战', '赤壁之战，奠定三国鼎立基础。', { subject: 'hist', questionType: '填空' }).correct, false);
-  assert.equal(gradeAnswerSmart('奠定三国鼎立基础赤壁之战', '赤壁之战，奠定三国鼎立基础。', { subject: 'hist', questionType: '填空' }).correct, true);
+  assert.equal(gradeAnswerSmart('奠定三国鼎立基础赤壁之战', '赤壁之战，奠定三国鼎立基础。', { subject: 'hist', questionType: '填空' }).correct, false);
   assert.equal(gradeAnswerSmart('赤壁之战奠定三国鼎立基础', '赤壁之战，奠定三国鼎立基础。', { subject: 'hist', ordered: true }).correct, true);
   assert.equal(gradeAnswerSmart('奠定三国鼎立基础赤壁之战', '赤壁之战，奠定三国鼎立基础。', { subject: 'hist', ordered: true }).correct, false);
   assert.match(gradeSmartFields(['赤壁之战', '错误答案'], ['赤壁之战', '三国鼎立'], { subject: 'hist' }).feedback, /第 2 空.*三国鼎立/);
@@ -60,12 +60,18 @@ test('文科提取有编号的得分点，兼容短句常见表述并核验谓�
   assert.equal(gradeAnswerSmart('选择方案②弃用方案①', '选择方案①，弃用方案②', options).correct, false);
 });
 
-test('英语忽略大小写、多余空格和撇号，固定搭配与拼写仍须正确', () => {
+test('英语兼容空格与撇号字形，保留缩写、大小写和固定搭配', () => {
   const options = { subject: 'en', questionType: '填空' };
-  for (const value of ["I DON’T,  take part in it!", "I doN't take\ttake part in it".replace('\ttake', '  '), 'i dont take part in it']) {
+  for (const value of ["I don’t,  take part in it!", "I don't take\tpart in it"]) {
     assert.equal(gradeAnswerSmart(value, "I don't take part in it.", options).correct, true, value);
   }
-  assert.deepEqual(gradeAnswerSmart('I dont take prat in it', "I don't take part in it.", options).missing, ['part']);
+  assert.equal(gradeAnswerSmart('I dont take part in it', "I don't take part in it.", options).correct, false);
+  assert.equal(gradeAnswerSmart('US', 'us', options).correct, false);
+  assert.equal(gradeAnswerSmart('were', 'we’re', options).correct, false);
+  assert.equal(gradeAnswerSmart("we're", 'we’re', options).correct, true);
+  assert.equal(gradeAnswerSmart('students', 'students’', options).correct, false);
+  assert.equal(gradeAnswerSmart('WORD', 'word', { ...options, ignoreCase: true }).correct, true);
+  assert.deepEqual(gradeAnswerSmart("I don't take prat in it", "I don't take part in it.", options).missing, ['part']);
   assert.equal(gradeAnswerSmart('take in part', 'take part in', options).correct, false);
   assert.equal(gradeAnswerSmart('alot of', 'a lot of', options).correct, false);
 });
@@ -121,5 +127,56 @@ test('选项兼容全角、顺序与分隔符，拒绝重复或无效选项', ()
   assert.equal(gradeAnswerSmart('Ｂ、a', 'AB', options).correct, true);
   assert.equal(gradeAnswerSmart('ABA', 'AB', options).correct, false);
   assert.equal(gradeAnswerSmart('ABE', 'AB', options).correct, false);
+});
+
+test('阶乘、变量大小写在理科、初中兼容与填空入口均不可丢失', () => {
+  for (const [given, expected] of [['5', '5!'], ['5!', '5'], ['x', 'x!'], ['A', 'a'],
+    ['X=2', 'x=2'], ['X²=4', 'x²=4'], ['Δ', 'δ'], ['n=5!', 'n=5'], ['A+1', 'a+1']]) {
+    for (const juniorMath of [true, false]) {
+      assert.equal(gradeAnswerSmart(given, expected, { subject: 'math', juniorMath }).correct, false, given + ' versus ' + expected);
+    }
+  }
+  assert.equal(gradeAnswerSmart('５！', '5!', { subject: 'math' }).correct, true);
+});
+
+test('单空与多空都要求完整、按序且没有额外内容，主观题保留覆盖率', () => {
+  const points = ['扩大对外开放','完善基础设施','增加就业岗位','改善民生福祉','促进产业升级'];
+  const four = points.slice(0, 4).join('；');
+  const all = points.join('；');
+  for (const questionType of ['填空','fill','fill_blank','默写','cloze','blank']) {
+    const options = { subject: 'hist', questionType };
+    for (const invalid of [four, all + '；无关内容', points.slice().reverse().join('；')]) {
+      assert.equal(gradeAnswerSmart(invalid, all, options).correct, false, questionType + ': ' + invalid);
+    }
+    assert.equal(gradeAnswerSmart(points.join('，'), all, options).correct, true);
+  }
+  assert.equal(gradeSmartFields([four], [all], { questionType: '简答' }).correct, false);
+  assert.equal(gradeSmartFields(points.slice().reverse(), points).correct, false);
+  assert.equal(gradeSmartFields([...points, '多余'], points).correct, false);
+  assert.equal(gradeAnswerSmart(four, all, { questionType: '主观题' }).correct, true);
+  assert.equal(gradeAnswerSmart(four, all).correct, false);
+});
+
+test('过程题只有结论时待评，错误步骤和无关算式不能骗过核验', () => {
+  const opts = { subject: 'math', requireSteps: true };
+  for (const grade of [
+    gradeAnswerSmart('4', '4', opts),
+    gradeAnswerSmart('４', '4', { subject: 'math', prompt: '写出计算过程。' }),
+    gradeAnswerSmart('4', '4', { ...opts, stepByStep: [{ action: '因此结果为4' }] }),
+    gradeAnswerSmart('1+1=2；4', '4', opts),
+    gradeSmartFields(['4'], ['4'], opts)
+  ]) {
+    assert.equal(grade.correct, false);
+    assert.equal(grade.pendingReview, true);
+    assert.equal(grade.conclusionCorrect, true);
+    assert.match(grade.feedback, /结论正确、过程待评/);
+  }
+  assert.equal(gradeAnswerSmart('2+2=4', '4', opts).correct, true);
+  assert.equal(gradeAnswerSmart('4', '4', { subject: 'math', prompt: '无需写出计算过程。' }).correct, true);
+  for (const wrong of ['5', '2+3=4', '2+3=6；4']) {
+    const grade = gradeAnswerSmart(wrong, '4', opts);
+    assert.equal(grade.correct, false);
+    assert.notEqual(grade.pendingReview, true);
+  }
 });
 

@@ -538,7 +538,7 @@ test('DeepTutor 工作台自动跳过英语听力，旧版附件获得转换提�
   assert.match(JSON.stringify(legacy.body), /\.docx|截图/);
 });
 
-test('单科会员工作台保留多轮上下文，可操作自己的会话并同步灯盘红灯', async t => {
+test('单科会员工作台保留多轮上下文，标记答疑待复习不伪造红灯', async t => {
   const { create, json, calls, sqlite } = fixture(t);
   const actor = await create('student', 'qa_single_workbench', { userScene: 'senior_full' });
   const outsider = await create('student', 'qa_workbench_outsider', { userScene: 'senior_full' });
@@ -598,7 +598,8 @@ test('单科会员工作台保留多轮上下文，可操作自己的会话并�
   assert.equal(marked.status, 200, JSON.stringify(marked.body));
   assert.equal(marked.body.practice.questionId, 'qa_mother_1');
   assert.equal((await mounted('/red-light', redLight)).status, 200);
-  assert.equal(sqlite.prepare('SELECT light FROM user_qbank_node_progress WHERE user_id = ? AND node_id = ?').get(studentId, NODE)?.light, 'red');
+  assert.equal((await mounted(path)).body.session.messages.find(turn => turn.turnId === turnId).redLightAdded, true);
+  assert.equal(sqlite.prepare('SELECT light FROM user_qbank_node_progress WHERE user_id = ? AND node_id = ?').get(studentId, NODE), undefined);
   assert.equal(sqlite.prepare('SELECT count(*) AS n FROM user_qbank_submissions').get().n, 0);
 
   assert.equal((await mounted(path, { method: 'DELETE', actor: outsider })).status, 403);

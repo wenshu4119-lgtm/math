@@ -47,6 +47,7 @@ function fixture(t) {
     INSERT INTO art_node_light_table(profile_id,node_id,subject_key,node_title,current_light,cleared_at,red_since_at,updated_at)
     VALUES ('p-a','g1','math','集合','green','2026-12-08 20:10:00','','2026-12-08 20:10:00'),
       ('p-a','r1','geo','等高线','red','','${wednesday}','2026-12-09 03:25:00'),
+      ('p-a','schedule-only','math','尚未做题的排课优先级','red','','','2026-12-09 03:25:00'),
       ('p-b','other-light','geo','另一位学员的私有灯态','red','','${wednesday}','2026-12-09 03:25:00');
     INSERT INTO art_wrong_book(wrong_id,profile_id,q_id,subject_key,first_wrong_date,last_wrong_date,status,updated_at)
     VALUES ('cleared-1','p-a','q-1','math','${tuesday}','${tuesday}','cleared','2026-12-09 03:30:00');

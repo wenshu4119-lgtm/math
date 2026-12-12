@@ -1,11 +1,13 @@
 
+import { cleanupReady, enqueueStudentCleanup, resumeStudentCleanups } from './student-cleanup.mjs';
+
 const studentTables = [
   'art_100d_progress', 'art_100d_review_items', 'art_100d_review_progress', 'art_100d_review_attempts',
   'art_100d_enrollments', 'art_120d_progress', 'art_120d_enrollments', 'art_quiz_attempts',
   'art_parent_report_snapshots', 'art_weekly_exam_items', 'art_gaokao_weekly_wrongs',
   'art_mock_wrong_questions', 'art_mock_attempts', 'art_mock_assignment_students',
   'battle_reports', 'enrollment_funnel_guest_leads:guest_id', 'enrollment_funnel_registrations',
-  'enrollment_funnel_touches', 'exam_photo_diagnoses:claimed_user_id', 'family_phase_mock_results:user_id',
+  'enrollment_funnel_touches', 'family_phase_mock_results:user_id',
   'family_report_acknowledgements:user_id', 'generated_exams', 'guest_learning_profiles',
   'light_clear_packs', 'member_activation_codes:redeemed_by_student_id', 'paper_upload_records',
   'parent_report_signatures', 'planning_reports', 'points_ledger', 'rbac_student_links',
@@ -27,7 +29,7 @@ const accountTables = [
 ];
 
 const sharedOwnerTables = [
-  'content_errata_reports:reporter_id', 'deeptutor_messages:user_id', 'deeptutor_sessions:user_id',
+  'exam_photo_diagnoses:claimed_user_id', 'content_errata_reports:reporter_id', 'deeptutor_messages:user_id', 'deeptutor_sessions:user_id',
   'deeptutor_trial_quota:quota_key', 'knowledge_card_state:owner_id'
 ];
 
@@ -120,7 +122,26 @@ function removeDispatchRosterLinks(add, tables) {
     WHERE EXISTS (SELECT 1 FROM json_each(${validRoster}) WHERE value=?1) AND ${guard}`);
 }
 
-export async function deleteAdminStudent(db, targetId, input, { actor } = {}) {
+// A registered trial continues to use a separate learner ID until its guest
+// session is removed by the users foreign key. Remove that learner's rows first.
+function removeRegisteredSandbox(remove, tables) {
+  if (!tables.has('guest_trial_sessions')) return;
+  const owner = `(SELECT 'guest_course_' || trial_id FROM guest_trial_sessions WHERE account_id IN ${accountIds})`;
+  if (tables.has('guest_course_art_mock_attempts')) remove('guest_course_art_mock_attempt_handwriting',
+    `attempt_id IN (SELECT attempt_id FROM guest_course_art_mock_attempts WHERE student_id IN ${owner})`);
+  for (const table of artProfileTables) remove('guest_course_' + table, `profile_id IN ${owner}`);
+  for (const table of ['user_subject_plans', 'user_lesson_plans']) remove('guest_course_' + table, `user_id IN ${owner}`);
+  for (const table of [
+    'art_100d_progress', 'art_100d_review_items', 'art_100d_review_progress', 'art_100d_review_attempts',
+    'art_100d_enrollments', 'art_120d_progress', 'art_120d_enrollments', 'art_quiz_attempts',
+    'art_weekly_exam_items', 'art_weekly_exams', 'art_gaokao_weekly_wrongs', 'art_gaokao_weekly_attempts',
+    'art_mock_wrong_questions', 'art_mock_attempts', 'art_mock_assignment_students', 'art_student_profiles',
+    'teacher_classroom_assessments', 'teacher_lesson_closures', 'rbac_student_links', 'rbac_accounts',
+    'student_manual_progress', 'student_profiles', 'users'
+  ]) remove('guest_course_' + table, `student_id IN ${owner}`);
+}
+
+export async function deleteAdminStudent(db, targetId, input, { actor, env } = {}) {
   if (actor?.role !== 'admin') return result(403, 'role_not_allowed', '只有管理员可以删除学员。');
   const protectedIds = new Set(['admin', 'stu_v2_local', actor.accountId, actor.studentId].filter(Boolean));
   if (protectedIds.has(targetId)) return result(403, 'protected_student', '无法删除管理员或系统共享账号。');
@@ -145,6 +166,7 @@ export async function deleteAdminStudent(db, targetId, input, { actor } = {}) {
     return result(400, 'student_delete_confirmation_mismatch', '输入的姓名与当前学员姓名不一致。');
   }
 
+  if (!cleanupReady(env)) return result(503, 'student_cleanup_unavailable', '精品库或文件存储暂不可用，尚未执行删除。');
   const { results: tableRows = [] } = await db.prepare("SELECT name FROM sqlite_schema WHERE type='table'").all();
   const tables = new Set(tableRows.map(row => row.name));
   const bindings = [student.student_id, student.account_id, student.legacy_account_id, confirmedName,
@@ -161,6 +183,8 @@ export async function deleteAdminStudent(db, targetId, input, { actor } = {}) {
     }
   };
 
+  const jobId = await enqueueStudentCleanup(db, statements, tables, guard, bindings);
+  removeRegisteredSandbox(remove, tables);
   if (tables.has('art_mock_attempts')) {
     remove('art_mock_attempt_handwriting', 'attempt_id IN (SELECT attempt_id FROM art_mock_attempts WHERE student_id=?1)');
   }
@@ -213,5 +237,8 @@ export async function deleteAdminStudent(db, targetId, input, { actor } = {}) {
   if (!changes[profileIndex]?.meta?.changes) {
     return result(409, 'student_changed', '学员资料或管理员权限已变化，请刷新后再确认。');
   }
+  // Do not claim completion until both stores have acknowledged their writes.
+  const done = await resumeStudentCleanups(db, env, jobId).catch(() => false);
+  if (!done) return { status: 202, body: { ok: true, cleanupPending: true, student_id: student.student_id } };
   return { status: 200, body: { ok: true, student_id: student.student_id } };
 }

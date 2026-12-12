@@ -108,12 +108,88 @@
     }
   }
 
-  const lights = [['green', '已过关'], ['yellow', '待巩固'], ['red', '待消灯'], ['gray', '未开始']];
+  const lights = [['green', '已过关'], ['yellow', '待巩固'], ['red', '薄弱待消'], ['gray', '未开始']];
+  const lightSubject = state => state.activeScene === 'weekend_burst' ? state.selectedSubject : 'all';
+
+  function lightSummary(enrolled, anonymous) {
+    const items = lights.map(([color, label]) => {
+      const content = `<i aria-hidden="true"></i><span>${label}</span><strong data-light-count="${color}">—</strong>`;
+      return `<li data-tone="${color}">${enrolled ? `<button type="button" data-light-filter="${color}"
+        aria-controls="studentLightResults" aria-expanded="false">${content}${icon('chevron-down', 16)}</button>` : content}</li>`;
+    });
+    return `<ul class="student-today-lights" aria-label="${anonymous ? '科目任务进度' : '四色消灯'}">${items.join('')}</ul>
+      ${enrolled ? `<section id="studentLightResults" aria-labelledby="studentLightHeading" hidden>
+        <header><h2 id="studentLightHeading"></h2>
+          <input type="search" data-light-search aria-label="搜索筛选结果" placeholder="搜索学科、章节或考点">
+          <button type="button" data-light-close>收起</button>
+        </header>
+        <div data-light-list></div>
+        <footer><button type="button" data-light-page="-1">上一页</button>
+          <span data-light-position role="status"></span><button type="button" data-light-page="1">下一页</button>
+        </footer>
+      </section>` : ''}`;
+  }
+
+  function renderLightPage(ui) {
+    const panel = ui.root.querySelector('#studentLightResults');
+    const input = panel.querySelector('[data-light-search]');
+    const term = input.value.trim().toLowerCase();
+    const matches = term ? ui.points.filter(point => point.text.includes(term)) : ui.points;
+    const size = 8;
+    const pages = Math.ceil(matches.length / size);
+    ui.page = Math.max(0, Math.min(ui.page || 0, pages - 1));
+    const start = ui.page * size;
+    const label = lights.find(([key]) => key === ui.light)[1];
+    panel.querySelector('h2').textContent = `${label} · ${matches.length} 个考点`;
+    const esc = api().escapeHtml;
+    const list = panel.querySelector('[data-light-list]');
+    list.innerHTML = matches.length
+      ? matches.slice(start, start + size).map(point => `<div><small>${esc(point.group)}</small>
+        <strong>${esc(point.title)}</strong>${point.locked ? '<small>已锁定</small>' : ''}</div>`).join('')
+      : `<p>${term ? '没有匹配的考点，试试其他关键词。' : '此状态下暂无考点。'}</p>`;
+    panel.querySelector('footer').hidden = pages < 2;
+    panel.querySelector('[data-light-position]').textContent = pages ? `${ui.page + 1} / ${pages}` : '';
+    panel.querySelector('[data-light-page="-1"]').disabled = ui.page === 0;
+    panel.querySelector('[data-light-page="1"]').disabled = ui.page + 1 >= pages;
+  }
+
+  function filterLights(ui, color) {
+    const panel = ui.root.querySelector('#studentLightResults');
+    const input = panel.querySelector('[data-light-search]');
+    if (ui.light !== color) {
+      input.value = '';
+      ui.page = 0;
+      ui.light = color;
+    }
+    for (const button of ui.root.querySelectorAll('[data-light-filter]')) {
+      button.setAttribute('aria-expanded', String(button.dataset.lightFilter === color));
+    }
+    panel.hidden = !color;
+    if (!color) {
+      input.oninput = null;
+      ui.points = null;
+      return;
+    }
+    // Match the overview's subject scope and its original sort order, including protected gray points.
+    ui.points = [];
+    const { state } = ui;
+    store().getAllNodesForStage(state.stage, lightSubject(state)).forEach((point, sortOrder) => {
+      const { light } = store().getNodeLightInfo(point.nodeId, { ...point, sortOrder });
+      const locked = light === 'locked_gray';
+      if ((locked ? 'gray' : light) !== color) return;
+      const group = [point.subjectLabel, point.chapterTitle].filter(Boolean).join(' · ');
+      const title = point.title || point.nodeId;
+      ui.points.push({ group, title, locked, text: `${group} ${title}`.toLowerCase() });
+    });
+    input.oninput = () => { ui.page = 0; renderLightPage(ui); };
+    renderLightPage(ui);
+  }
   const cards = [
     ['recitation', '背诵过关', 'book-open', 'green', '已过关'],
     ['practice', '基础训练', 'pencil', 'yellow', '进度'],
     ['review', '错题复盘', 'rotate-ccw', 'red', '待消']
   ];
+  // The card names all 366 source files. The catalog shows its actual lesson count after pairing editions.
   const handouts = ['handouts', '高中数学精品', 'library-big', 'indigo', '已完成'];
   const handoutEntries = {
     handouts: 'browse', 'handouts-practice': 'practice',
@@ -127,15 +203,23 @@
   };
 
   function card([key, title, glyph, color, metric], art, enrolled) {
+    // 183 lessons. The student and teacher editions count as a single lesson.
     const math = key === 'handouts';
+    const ordinary = { recitation: '开始背诵', practice: '开始训练', review: '复盘错题' };
+    if (!art && key === 'practice') metric = '题 · 今日已练';
     const actions = math ? [['handouts', '进入精讲', 'book-open'], ['handouts-practice', '闭卷自测', 'play']]
-      : art ? artActions[key] : [[key, '开始', 'play']];
+      : art ? artActions[key] : [[key, ordinary[key], 'play']];
     const tools = math ? toolButton('handouts-catalog', '讲义目录', 'folder-open') +
       toolButton('handouts-wrong', '精讲错题', 'rotate-ccw') : '';
     return `<article class="student-today-card" data-tone="${color}" ${art && !enrolled ? 'data-art-task' : ''} aria-labelledby="student-${key}-title">
       <div class="student-today-card-main">
         <span class="student-today-card-icon">${icon(glyph, 32)}</span>
-        <h2 id="student-${key}-title">${title}</h2><span class="student-today-metric" id="student-${key}-metric" data-today-metric="${key}" data-pending title="${metric}"></span>
+        ${math ? '<div class="student-handout-heading">' : ''}<h2 id="student-${key}-title">${title}</h2>
+        ${math ? `<small class="student-lesson-subtitle">高中数学 · 183讲</small></div>
+          <details class="student-handout-count"><summary class="student-handout-subtitle" title="高中数学 · 366份精讲（含教师版和学生版）">高中数学 · 366份精讲</summary>
+          <div><strong>学生目录 · 183讲</strong>
+          <p>每讲含学生版和教师版各一份，目录按讲次合并展示。</p></div></details>` : ''}
+        <span class="student-today-metric" id="student-${key}-metric" data-today-metric="${key}" data-pending title="${metric}"></span>
         <div class="student-today-card-actions">${actions.map(([action, label, symbol], index) => `
           <button type="button" class="student-today-action" ${index === 0 ? 'data-primary-action' : ''} data-today-step="${action}"
             ${art || math ? '' : `aria-labelledby="student-${key}-title student-${key}-action"`}
@@ -163,6 +247,13 @@
         signal: request.signal, upgradeOnLocked: false
       });
       if (home !== ui || ui.handoutRequest !== request) return;
+      const catalog = ui.root.querySelector('[data-today-tool="handouts-catalog"]');
+      if (catalog && documents.length) {
+        const label = catalog.querySelector('[data-lesson-count]') || document.createElement('span');
+        label.dataset.lessonCount = '';
+        label.textContent = '（' + documents.length + '讲）';
+        catalog.append(label);
+      }
       let completed = 0, total = 0;
       for (const doc of documents) {
         completed += doc.completedCount;
@@ -175,12 +266,31 @@
   }
 
   function openHandouts(ui, entry, opener) {
-    ui.dialog = components.StudentHandouts.open({ entry, opener, onClose() {
-      if (home === ui) void refreshHandouts(ui);
+    const reader = ui.dialog = components.StudentHandouts.open({ entry, opener, onClose() {
+      if (home !== ui || ui.dialog !== reader) return;
+      ui.dialog = null;
+      ui.restoreNav = null;
+      if (ui.state.studentView === 'handouts') {
+        history.replaceState(history.state, '', '/student');
+        window.MingshiV2App.renderApp();
+      }
+      void refreshHandouts(ui);
     } });
+    // The native modal makes everything outside it inert. Keep the existing navigation
+    // reachable and restore the same DOM node before the reader removes itself.
+    const nav = document.getElementById('v2TopNavRoot');
+    if (nav && nav.childElementCount) {
+      const slot = document.createComment('student navigation');
+      nav.before(slot);
+      reader.prepend(nav);
+      ui.restoreNav = () => {
+        if (nav.parentElement === reader) slot.replaceWith(nav);
+      };
+      reader.addEventListener('close', ui.restoreNav, { capture: true, once: true });
+    }
   }
 
-  const recitationQueue = date => `/api/v1/art-sprint/recitation/today?${new URLSearchParams({ date })}`;
+  const recitationQueue = date => `/api/v1/art-sprint/recitation/offline/summary?${new URLSearchParams({ date })}`;
 
   function openOrdinary(ui, key, opener) {
     const modules = window.MingshiV2Modules;
@@ -216,9 +326,9 @@
       const request = (path, apply) => void read(path, { fresh }).then(data => {
         if (home === ui) apply(data);
       }).catch(() => { if (home === ui) apply(null); });
-      request(recitationQueue(date), data => {
-        const rows = data?.todayQueue || [];
-        setMetric(root, 'recitation', data ? `${rows.filter(item => item.verify_status === 'passed').length}/${rows.length}` : '—');
+      if (api().getSessionAuth()?.membershipStatus === 'free') setMetric(root, 'recitation', '—');
+      else request(recitationQueue(date), data => {
+        setMetric(root, 'recitation', data?.ok ? `${data.passed}/${data.total}` : '—');
       });
       request(`/api/qbank/stats?${new URLSearchParams({ stage: state.stage })}`, data => {
         setMetric(root, 'practice', data ? Number(data.stats?.today) || 0 : '—');
@@ -235,42 +345,107 @@
     sync(account);
     if (!root) return;
     const enrolled = Boolean(cacheOwner && account.accountId && !account.trial && !account.anonymousCourse);
-    const key = `${cacheOwner}/${state.stage}/${Boolean(art)}/${enrolled}`;
+    const report = enrolled && state.studentView === 'report';
+    const key = `${cacheOwner}/${state.stage}/${Boolean(art)}/${enrolled}/${report}`;
     if (home?.key !== key || home.root !== root || !root.querySelector('[data-student-today]')) {
       close();
       root.innerHTML = `<section class="student-today" data-student-today data-study-stage="${art ? 'art' : api().escapeHtml(state.stage || '')}" aria-labelledby="v2WorkspaceTitle">
-        <ul class="student-today-lights" aria-label="${account.anonymousCourse ? '科目任务进度' : '四色消灯'}">${lights.map(([color, text]) => `
-          <li data-tone="${color}"><i aria-hidden="true"></i><span>${text}</span><strong data-light-count="${color}">—</strong></li>`).join('')}</ul>
-        <div class="student-today-head"><h1 id="v2WorkspaceTitle" tabindex="-1">今日任务</h1>
-          ${account.anonymousCourse ? '' : `<button type="button" class="student-today-signout" data-today-signout aria-label="退出登录" title="退出登录">${icon('log-out', 24)}</button>`}</div>
-        ${account.membershipStatus === 'free' && !art ? `<nav class="scene-actions" aria-label="免费体验">
+        ${lightSummary(enrolled, account.anonymousCourse)}
+        <div class="student-today-head"><h1 id="v2WorkspaceTitle" tabindex="-1">${report ? '学习报告' : '今日任务'}</h1>
+          ${enrolled || account.anonymousCourse ? '' : `<button type="button" class="student-today-signout" data-today-signout aria-label="退出登录" title="退出登录">${icon('log-out', 24)}</button>`}</div>
+        ${enrolled ? '<div data-training-pending></div>' : ''}
+        ${report ? '<section data-student-reports></section><section data-student-daily></section>' : ''}
+        ${!report && account.membershipStatus === 'free' && !art ? `<nav class="scene-actions" aria-label="免费体验">
           <a class="v2-btn" href="/qbank">题库母题</a><a class="v2-btn" href="/knowledge">知识卡与微讲义</a>
           <a class="v2-btn" href="/exam-photo-diagnosis?track=${state.stage === 'art_culture' ? 'art' : state.stage === 'junior' ? 'junior' : 'senior'}">靶向检测与拍卷诊断</a>
         </nav>` : ''}
-        <div class="student-today-grid" ${enrolled ? 'data-modules' : ''}>${(enrolled ? [...cards, handouts] : cards)
-          .map(entry => card(entry, Boolean(art), enrolled)).join('')}</div></section>`;
+        <div class="student-today-grid" ${report ? 'hidden' : ''} ${enrolled ? 'data-modules' : ''}>${(enrolled ? [...cards, handouts] : cards)
+          .map(entry => card(entry, Boolean(art), enrolled)).join('')}</div>
+        ${enrolled ? `<div class="student-personal-actions">
+          <button type="button" class="student-today-tool" data-student-bind-code aria-haspopup="dialog">
+            ${icon('user-round', 18)}<span>家庭绑定码<small>（供家长绑定查看学情）</small></span></button>
+          <button type="button" class="student-today-tool" data-student-records aria-expanded="false" aria-controls="studentRecords">
+            ${icon('folder-open', 18)}我的学习档案/通知</button>
+        </div><section id="studentRecords" class="workbench-page" aria-label="我的学习档案与通知" hidden></section>` : ''}
+        ${!account.anonymousCourse && !document.getElementById('v2WorkspaceLegalFooter') && window.MrxuLegal?.footerMarkup
+          ? `<footer class="site-legal-footer no-print" aria-label="合规与公开致谢">${window.MrxuLegal.footerMarkup()}</footer>` : ''}</section>`;
       home = { root, key, state, art };
-      if (enrolled) void refreshHandouts(home);
+      if (enrolled && !report) void refreshHandouts(home);
       root.querySelector('[data-student-today]').onclick = event => {
         const control = event.target.closest('button');
         if (!control) return;
+        if (enrolled && control.dataset.lightFilter) {
+          const color = control.dataset.lightFilter;
+          return filterLights(home, home.light === color ? '' : color);
+        }
+        if (enrolled && control.hasAttribute('data-light-close')) {
+          root.querySelector('[data-light-filter][aria-expanded="true"]')?.focus();
+          return filterLights(home, '');
+        }
+        if (enrolled && control.dataset.lightPage) {
+          home.page += Number(control.dataset.lightPage);
+          root.querySelector('[data-light-list]').scrollTop = 0;
+          return renderLightPage(home);
+        }
+        if (enrolled && control.hasAttribute('data-student-bind-code')) return components.FamilyBinding.openStudent(control);
+        if (enrolled && control.hasAttribute('data-student-records')) {
+          const panel = root.querySelector('#studentRecords');
+          panel.hidden = !panel.hidden;
+          control.setAttribute('aria-expanded', String(!panel.hidden));
+          if (!panel.hidden) {
+            window.MingshiV2Modules.ModuleStudentDashboard.mountPersonal(panel, home.state);
+            panel.scrollIntoView({ block: 'nearest' });
+          }
+          return;
+        }
         if (control.hasAttribute('data-today-signout')) return window.MingshiV2App.signOut();
         const task = control.dataset.todayStep || control.dataset.todayTool;
         if (!task) return;
-        if (enrolled && Object.hasOwn(handoutEntries, task)) return openHandouts(home, handoutEntries[task], control);
+        if (enrolled && Object.hasOwn(handoutEntries, task)) {
+          home.handoutEntry = { entry: handoutEntries[task], opener: control };
+          return window.MingshiV2App.navigateStudentView('handouts');
+        }
         if (home.art) home.art.open(task, control);
         else openOrdinary(home, task, control);
       };
     }
     home.state = state;
     home.art = art;
+    if (enrolled && state.studentView === 'handouts' && !home.dialog?.open) {
+      const { entry = 'browse', opener } = home.handoutEntry || {};
+      home.handoutEntry = null;
+      openHandouts(home, entry, opener || root.querySelector('[data-today-step="handouts"]'));
+    } else if (state.studentView !== 'handouts' && home.dialog?.matches('[data-handouts][open]')) {
+      home.restoreNav?.();
+      home.dialog.close();
+    }
     if (!account.anonymousCourse) {
-      const stats = store().getStageOverviewStats(state.stage, state.activeScene === 'weekend_burst' ? state.selectedSubject : 'all');
+      const stats = store().getStageOverviewStats(state.stage, lightSubject(state));
       for (const [color] of lights) {
         const control = root.querySelector(`[data-light-count="${color}"]`);
         const count = (Number(stats[color]) || 0) + (color === 'gray' ? Number(stats.lockedGray) || 0 : 0);
         if (control.textContent !== String(count)) control.textContent = count;
       }
+      if (home.light) filterLights(home, home.light);
+    }
+    if (enrolled) {
+      const retry = root.querySelector('[data-training-pending]');
+      retry.replaceChildren();
+      store().mountTrainingRetry?.(retry, window.MingshiV2App.renderApp);
+    }
+    if (report) {
+      const panel = root.querySelector('[data-student-reports]');
+      const reports = (state.examReports || []).filter(row => !row.isArtDemoReport);
+      if (reports.length) window.MingshiV2Modules.Module4Exam.renderDiagnosticReport(panel, state);
+      else panel.innerHTML = '<div class="workbench-card">还没有考评报告。完成基础训练后，可在这里查看成绩和错题分析。</div>';
+      const daily = (state.dailyTasks || []).filter(task => task.attemptId && task.revision && task.status === 'completed' && task.result);
+      const esc = api().escapeHtml;
+      root.querySelector('[data-student-daily]').innerHTML = daily.length ? `<div class="workbench-card">
+        <h2>日常训练 · 已同步云端</h2>
+        <ul>${daily.map(task => `<li>${esc(String(task.completedAt || '').slice(0, 10))} · ${esc(task.nodeTitle || '训练')}
+          · 正确率 ${Number(task.result.accuracy)}% · 错 ${Number(task.result.wrongCount)} / ${Number(task.result.total)} 题</li>`).join('')}</ul>
+      </div>` : '';
+      return;
     }
     if (art) art.draw(root);
     else {
@@ -282,6 +457,7 @@
 
   function close() {
     home?.handoutRequest?.abort();
+    home?.restoreNav?.();
     if (home?.dialog?.open) home.dialog.close();
     home = null;
   }

@@ -3,6 +3,7 @@ import { AiServiceError, createAiService } from '../ai-service.mjs';
 import { gradeAnswerSmart, SMART_PASS_HINT } from '../public/shared/grade-answer-smart.mjs';
 import {
   abandonQuiz, ART_QUIZ_MODES, commitQuiz, getActiveQuiz, getQuizAttempt, getSubmittedQuiz, openQuiz, publicQuiz,
+  requireReviewDate, reviewTiming,
 } from './art-quiz-session.mjs';
 import { artTaskLights, ensureArtEnrollment } from './art-study-cycle.mjs';
 import { getActiveRecitationQuiz, rejectOtherArtQuiz } from './art-study-locks.mjs';
@@ -398,6 +399,7 @@ async function startQuiz(db, studentId, startDate, today, params) {
   const allWrong = new Set(progress ? JSON.parse(progress.wrong_ids) : []);
   const selected = mode === 'wrong_only' ? rows.filter(row => allWrong.has(row.item_id)) : rows;
   if (mode === 'wrong_only' && !allWrong.size) invalid('no_wrong_items', '当前成绩没有需要重测的错题。', 409);
+  if (mode !== 'initial') requireReviewDate(progress, today);
   if (mode === 'wrong_only' && selected.length !== allWrong.size) staleWorksheet();
   for (const row of selected) quizKeys(row);
   const attempt = await openQuiz(db, {
@@ -439,6 +441,7 @@ async function submitQuiz(request, env, db, studentId, today, input, decodeImage
   if ((progress?.version ?? 0) !== attempt.progressVersion) {
     invalid('stale_progress', '成绩已更新，请重新打开过关。', 409);
   }
+  if (attempt.mode !== 'initial') requireReviewDate(progress, today);
   const selected = quizScopeRows(attempt, rows);
   const itemIds = rows.map(row => row.item_id);
   if (attempt.mode === 'wrong_only') {
@@ -515,7 +518,8 @@ async function studyDay(db, studentId, startDate, today, dayIndex, stage, assign
   const latest = indexLatest(attempts.results);
   const subjects = await Promise.all(assigned.map(async subject => {
     const rows = items.results.filter(row => row.subject_key === subject.key);
-    return { ...subject, progress: progressResponse(progress.results.find(row => row.subject_key === subject.key), rows.length),
+    const record = progress.results.find(row => row.subject_key === subject.key);
+    return { ...subject, progress: { ...progressResponse(record, rows.length), ...reviewTiming(record, today) },
       items: rows.map(row => itemResponse(row, stage)), worksheetToken: await worksheetToken(worksheetIds(rows)),
       latestAttemptId: latest.get(dayIndex + ':' + subject.key) ?? null };
   }));
@@ -567,7 +571,7 @@ function reviewSince(today) {
 
 async function reviewGroups(db, studentId, today, stage) {
   const eligible = " WHERE p.student_id = ? AND p.light IN ('yellow', 'red') AND p.last_attempt_on >= ?" +
-    " AND (p.graded_on < ? OR (p.graded_on = ? AND (p.light = 'red' OR p.version > 1)))";
+    " AND p.last_attempt_on < ?";
   const rows = `WITH all_progress AS (SELECT * FROM art_100d_progress WHERE student_id=?
     UNION ALL SELECT * FROM art_100d_review_progress WHERE student_id=?)`;
   const statements = [`${rows} SELECT p.day_index, ${workbookColumns(stage)} FROM all_progress p
@@ -582,7 +586,7 @@ async function reviewGroups(db, studentId, today, stage) {
       WHERE r.student_id=p.student_id AND r.day_index=p.day_index AND r.subject_key=p.subject_key ORDER BY r.sequence))
     END AS worksheet_ids FROM all_progress p ${eligible}`];
   const [items, worksheets, attempts] = await db.batch([
-    ...statements.map(sql => db.prepare(sql).bind(studentId, studentId, studentId, reviewSince(today), today, today)),
+    ...statements.map(sql => db.prepare(sql).bind(studentId, studentId, studentId, reviewSince(today), today)),
     latestAttempts(db, studentId)
   ]);
   const latest = indexLatest(attempts.results);
@@ -616,8 +620,8 @@ async function recordReview(db, studentId, today, input) {
   await verifyWorksheet(input, ids);
   const row = progress.results[0];
   const retry = row?.version === input.version + 1 && row.last_attempt_on === today;
-  const startedWithRedToday = row?.graded_on === today && (row.light === 'red' || row.version > 1);
-  if (!row || (row.graded_on >= today && !startedWithRedToday) || row.last_attempt_on < reviewSince(today) ||
+  if (!retry) requireReviewDate(row, today);
+  if (!row || row.last_attempt_on < reviewSince(today) ||
       (row.light === 'green' && !retry)) {
     invalid('review_not_open', '本次错题还未进入复测，或已完成消灯。', 409);
   }
@@ -810,7 +814,8 @@ export async function handleArt100d(request, env, url, services, today = default
       const attempt = await getSubmittedQuiz(db, quizCourse(dayIndex), studentId, { dayIndex, subjectKey, attemptId });
       if (!attempt) invalid('quiz_result_not_found', '交卷后才能查看闭卷结果。', 404);
       await rejectOtherArtQuiz(db, studentId);
-      return reply(withBlankStats(attempt.result));
+      const progress = await subjectProgress(db, studentId, dayIndex, subjectKey).first();
+      return reply({ ...withBlankStats(attempt.result), ...reviewTiming(progress, today) });
     }
     if (action === 'day') {
       if (getIsoWeekday(today) === 1) invalid('rest_day', '周一只开放本周错题复测。', 409);
@@ -837,7 +842,11 @@ export async function handleArt100d(request, env, url, services, today = default
       if (!attempt) invalid('quiz_not_found', '未找到本次闭卷过关。', 404);
       return reply(await abandonQuiz(db, attempt.course, studentId, input.attemptId));
     }
-    if (action === 'submit') return reply(await submitQuiz(request, env, db, studentId, today, input, decodeImage));
+    if (action === 'submit') {
+      const result = await submitQuiz(request, env, db, studentId, today, input, decodeImage);
+      const row = await subjectProgress(db, studentId, result.dayIndex, result.subjectKey).first();
+      return reply({ ...result, ...reviewTiming(row, today) });
+    }
     if (!Object.hasOwn(input ?? {}, 'wrongIds')) invalid('quiz_required', '请进入闭卷过关再提交线上作答。', 409);
     if (action === 'grade' && selected && !selected.includes(validateGradeBody(input).subjectKey)) {
       invalid('art_subject_not_enrolled', '该科目不在当前选科范围内。', 403);

@@ -791,6 +791,10 @@
     form.addEventListener('submit', event => {
       event.preventDefault();
       perform(submit, async () => {
+        if (!await window.MrxuDialogs.ask({
+          title: '确认交卷？', detail: '共 ' + items.length + ' 项。提交后本次答案将锁定，可以查看结果并复盘错题。',
+          accept: '确认交卷', cancel: '继续作答'
+        }) || !form.isConnected) return;
         const result = await api('submit', { attemptId: payload.attemptId, answers: quizAnswers(form, items) });
         if (result?.result) showResult(kind, result.result);
       });
@@ -815,6 +819,10 @@
 
   function cancelAttempt(button, attemptId) {
     return perform(button, async () => {
+      if (!await window.MrxuDialogs.ask({
+        title: '退出本次闭卷？', detail: '本次未交卷的作答将被清除，已提交的体验记录不受影响。退出后无法恢复本次作答。',
+        accept: '退出闭卷', cancel: '继续作答', destructive: true
+      }) || !button.isConnected) return;
       if (await api('cancel', { attemptId })) {
         attempt = undefined;
         draft = undefined;

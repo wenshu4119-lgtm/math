@@ -329,7 +329,7 @@ export function mountSeniorMathJingjiang(host, { api, close }) {
         { class: 'jm-mode', 'aria-pressed': String(courseMode === mode) })));
     const stem = element('div', { class: 'jm-rich jm-stem' });
     const result = element('p', { class: 'jm-feedback', role: 'status' });
-    if (lastAnswer?.id === current.id) drawFeedback(result, lastAnswer.correct);
+    if (lastAnswer?.id === current.id) drawFeedback(result, lastAnswer);
     const body = element('div', { class: 'jm-exercise-card' },
       element('header', { class: 'jm-exercise-head' }, element('p', { class: 'jm-crumb' }, docTitle || ''),
         element('div', { class: 'jm-title-row' }, heading, element('span', { class: 'jm-question-type' }, exerciseTypes[kind]))), modeBar, stem);
@@ -340,7 +340,8 @@ export function mountSeniorMathJingjiang(host, { api, close }) {
     if (courseMode === 'teacher') {
       const key = element('p', { class: 'jm-answer-key jm-rich' }, element('strong', {}, '参考答案 '));
       const answer = current.answer;
-      addRich(key, Array.isArray(answer) && answer.every(item => typeof item === 'string') ? answer.join('、') : answer, katex, signal);
+      const delimiter = current.answerMode === 'ordered' ? '；' : current.answerMode === 'alternatives' ? ' 或 ' : '、';
+      addRich(key, Array.isArray(answer) && answer.every(item => typeof item === 'string') ? answer.join(delimiter) : answer, katex, signal);
       body.append(key);
       for (const panel of current.explanation || []) {
         const content = element('div', { class: 'jm-rich' });
@@ -377,7 +378,7 @@ export function mountSeniorMathJingjiang(host, { api, close }) {
         addRich(text, option.runs, katex, signal);
       }
     } else {
-      const label = element('label', { for: 'jm-answer' }, kind === 'fill' ? '填写答案' : '作答与推导');
+      const label = element('label', { for: 'jm-answer' }, kind === 'fill' ? '填写答案，多空用分号分隔' : '作答与推导');
       const input = kind === 'fill' ? element('input', { id: 'jm-answer', name: 'answer', autocomplete: 'off' })
         : element('textarea', { id: 'jm-answer', name: 'answer', rows: '5', spellcheck: 'false' });
       form.append(label, input);
@@ -393,7 +394,12 @@ export function mountSeniorMathJingjiang(host, { api, close }) {
     });
   }
 
-  function drawFeedback(target, correct) {
+  function drawFeedback(target, { correct, pendingReview, feedback }) {
+    if (pendingReview) {
+      target.dataset.result = 'pending';
+      target.textContent = feedback + ' 暂不计分，请补充步骤后再试。';
+      return;
+    }
     target.dataset.result = correct ? 'correct' : 'wrong';
     target.textContent = correct ? '作答正确，已同步到云端。' : '作答有误，已同步到云端并记为错题。';
   }
@@ -440,11 +446,11 @@ export function mountSeniorMathJingjiang(host, { api, close }) {
       const data = await request('/submit', { method: 'POST', body: { id: current.id, answer, submissionId: submission.id, runId } });
       if (!live()) return;
       submission = null;
-      lastAnswer = { id: current.id, correct: data.correct === true };
+      lastAnswer = { id: current.id, correct: data.correct === true, pendingReview: data.pendingReview, feedback: data.feedback };
       const row = questions.find(item => String(item.id) === String(current.id));
       if (row && data.progress) row.progress = data.progress;
       if (question?.id === current.id && data.progress) question.progress = data.progress;
-      if (result.isConnected) drawFeedback(result, lastAnswer.correct);
+      if (result.isConnected) drawFeedback(result, lastAnswer);
       drawQuestionList();
     } catch (error) {
       if (live() && result.isConnected) {

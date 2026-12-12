@@ -187,10 +187,13 @@ test('复盘使用本次有效的变式验收与答题时间', { skip: !existsSy
   addMastery.run(studentId,'senior_math_c1_i1','green-challenge','green',last(2),last(1),last(1));
   addMastery.run(studentId,'senior_math_c1_i2','old-yellow','yellow',last(5),null,last(1));
   addMastery.run(studentId,'senior_math_c1_i3','current-yellow','yellow',last(5),null,last(5));
-  sqlite.prepare(`INSERT INTO student_blind_attempts (student_id,node_id,challenge_id,question_ids_json,correct_count,submitted_at)
-    VALUES (?,'senior_math_c1_i3','current-yellow','[]',0,?)`).run(studentId,last(1));
+  const attempt = sqlite.prepare(`INSERT INTO student_blind_attempts
+    (student_id,node_id,challenge_id,question_ids_json,correct_count,submitted_at) VALUES (?,?,?,'["a","b"]',?,?)`);
+  attempt.run(studentId,'senior_math_c1_i1','green-challenge',2,last(1));
+  attempt.run(studentId,'senior_math_c1_i3','current-yellow',1,last(1));
   const queue = await getStudentReviewQueue(db, { studentId, stage: 'senior', now });
-  assert.deepEqual(queue.items.map(item => item.nodeId), ['senior_math_c1_i2']);
+  assert.deepEqual(queue.items, []);
+  assert.equal(queue.activityByNode.senior_math_c1_i2, undefined, '看解析不是作答');
   assert.equal(queue.activityByNode.senior_math_c1_i1, now - day);
   assert.equal(queue.activityByNode.senior_math_c1_i3, now - day);
 });

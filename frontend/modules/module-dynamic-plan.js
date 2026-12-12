@@ -1741,6 +1741,10 @@
   async function resolveLag(view, choice) {
     if (!view.plan || view.adjusting || !canWrite(view.state)) return;
     const plan = view.plan;
+    const pending = plan.delivery?.lessons || [];
+    if (pending.length && !await window.MrxuDialogs.replaceSchedule(
+      (app()?.getSession?.()?.displayName || view.owner) + ' · ' + (plan.label || '学习计划'), pending, planScope(plan))) return;
+    if (view.plan !== plan || view.owner !== app()?.getSession?.()?.studentId) return;
     view.adjusting = true;
     view.adjustError = view.adjustMessage = '';
     drawDashboard(view);

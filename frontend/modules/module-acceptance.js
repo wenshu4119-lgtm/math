@@ -98,14 +98,15 @@
                 ${accQs.map((q, qIdx) => {
                   const ans = localUi.answers[q.qId] || {};
                   const isWrong = ans.selfMark === 'wrong';
+                  const unchecked = !ans.selfMark;
                   return `
-                    <div style="padding:10px 12px;border:1px solid ${isWrong ? 'var(--light-red-border)' : 'var(--light-green-border)'};background:${isWrong ? 'var(--light-red-bg)' : 'var(--light-green-bg)'};border-radius:10px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+                    <div style="padding:10px 12px;border:1px solid ${unchecked ? 'var(--border-main)' : isWrong ? 'var(--light-red-border)' : 'var(--light-green-border)'};background:${unchecked ? 'transparent' : isWrong ? 'var(--light-red-bg)' : 'var(--light-green-bg)'};border-radius:10px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
                       <div style="flex:1;min-width:220px;font-size:14px;">
                         <strong>验收第 ${qIdx + 1} 题：</strong>${esc(q.stem)}
-                        <div style="font-size:12.5px;color:var(--text-sub);margin-top:4px;">参考答案：${esc(q.answer)}</div>
+                        <div style="font-size:12.5px;color:var(--text-sub);margin-top:4px;">参考答案：${esc(q.answer)} ${unchecked ? ' · 未核对' : ''}</div>
                       </div>
                       <div style="display:flex;gap:6px;">
-                        <button type="button" class="v2-btn v2-btn-sm ${!isWrong ? 'v2-btn-success' : ''}" data-acc-mark="${esc(q.qId)}" data-acc-st="right">做对</button>
+                        <button type="button" class="v2-btn v2-btn-sm ${ans.selfMark === 'right' ? 'v2-btn-success' : ''}" data-acc-mark="${esc(q.qId)}" data-acc-st="right">做对</button>
                         <button type="button" class="v2-btn v2-btn-sm ${isWrong ? 'v2-btn-danger' : ''}" data-acc-mark="${esc(q.qId)}" data-acc-st="wrong">做错</button>
                       </div>
                     </div>
@@ -128,7 +129,7 @@
                         <div class="v2-options-list">
                           ${q.options.map(opt => {
                             const letter = opt.trim().slice(0, 1);
-                            return `<button type="button" class="v2-option-btn ${ans.picked === letter ? 'selected' : ''}" data-acc-pick="${esc(q.qId)}" data-acc-val="${esc(letter)}">${esc(opt)}</button>`;
+                            return `<button type="button" class="v2-option-btn ${ans.picked?.includes(letter) ? 'selected' : ''}" data-acc-pick="${esc(q.qId)}" data-acc-val="${esc(letter)}">${esc(opt)}</button>`;
                           }).join('')}
                         </div>
                       ` : `
@@ -188,19 +189,19 @@
           ${unitsHtml}
 
           <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:14px;">
-            <button type="button" class="v2-btn v2-btn-primary" id="accSubmitBtn">提交课后变灯验收并同步后台 →</button>
+            <button type="button" class="v2-btn v2-btn-primary" id="accSubmitBtn" ${localUi.lastOutcome ? 'disabled' : ''}>${localUi.lastOutcome ? '本轮已提交' : '提交课后变灯验收并同步后台 →'}</button>
           </div>
         </section>
       `;
     }
 
     const outcomeHtml = localUi.lastOutcome ? `
-      <section class="v2-card" style="border:2px solid ${localUi.lastOutcome.overallAccuracy >= 80 ? 'var(--light-green)' : 'var(--light-red)'};background:${localUi.lastOutcome.overallAccuracy >= 80 ? 'var(--light-green-bg)' : 'var(--light-red-bg)'};">
+      <section class="v2-card" style="border:2px solid ${localUi.lastOutcome.deliveryStatus === 'effective_delivery' ? 'var(--light-green)' : 'var(--light-red)'};background:${localUi.lastOutcome.deliveryStatus === 'effective_delivery' ? 'var(--light-green-bg)' : 'var(--light-red-bg)'};">
         <h3 style="margin:0 0 8px;font-size:18px;font-weight:800;">
-          ${localUi.lastOutcome.overallAccuracy >= 80 ? '本节面授有效交付 · 变灯验收通过！' : '部分考点未达 80% · 已自动归入“待二次复盘”'}
+          ${localUi.lastOutcome.deliveryStatus === 'effective_delivery' ? '本节面授有效交付 · 变灯验收通过！' : '部分考点未达 80% · 已自动归入“待二次复盘”'}
         </h3>
         <p style="margin:0 0 12px;font-size:14.5px;font-weight:700;">
-          综合验收正确率：<strong>${localUi.lastOutcome.overallAccuracy}%</strong> ｜ ${esc(localUi.lastOutcome.deliveryLabel)}
+          综合验收正确率：<strong>${Number(Number(localUi.lastOutcome.overallAccuracy).toFixed(2))}%</strong> ｜ ${esc(localUi.lastOutcome.deliveryLabel)}
         </p>
         <div style="display:flex;flex-direction:column;gap:8px;">
           ${(localUi.lastOutcome.nodeOutcomes || []).map(oc => `
@@ -208,7 +209,7 @@
               <strong>${esc(oc.nodeTitle)}</strong>
               <div>
                 <span class="v2-badge ${oc.passed ? (oc.nextLight === 'green' ? 'green' : 'yellow') : 'red'}">
-                  正确 ${oc.correct}/${oc.total} (${oc.accuracy}%) · ${esc(oc.deliveryLabel)}
+                  正确 ${oc.correct}/${oc.total} (${Number(Number(oc.accuracy).toFixed(2))}%) · ${esc(oc.deliveryLabel)}
                 </span>
               </div>
             </div>
@@ -265,13 +266,6 @@
     rootEl.querySelectorAll('[data-acc-mode]').forEach(btn => {
       btn.addEventListener('click', () => {
         localUi.mode = btn.getAttribute('data-acc-mode');
-        if (localUi.mode === 'print' && d?.units) {
-          d.units.forEach(u => (u.acceptanceQuestions || []).forEach(q => {
-            if (!localUi.answers[q.qId]?.selfMark) {
-              localUi.answers[q.qId] = { ...(localUi.answers[q.qId] || {}), selfMark: 'right' };
-            }
-          }));
-        }
         renderContent(rootEl, store.getState());
       });
     });
@@ -313,9 +307,13 @@
         try { ({ gradeAnswerSmart } = await import('/public/shared/grade-answer-smart.mjs')); }
         catch { return window.MingshiV2App?.toast?.('判分暂时无法加载，请重试。', 'warn'); }
         if (localUi.selectedDispatch !== d || !btn.isConnected) return;
-        const isOk = evaluateQuestion(q, { picked: val }, gradeAnswerSmart);
-        localUi.answers[qid] = { ...(localUi.answers[qid] || {}), picked: val, selfMark: isOk ? 'right' : 'wrong' };
-        renderContent(rootEl, store.getState());
+        const picked = window.MingshiV2Modules.ModuleQbank.toggleChoice(q, localUi.answers[qid]?.picked || '', val);
+        const isOk = evaluateQuestion(q, { picked }, gradeAnswerSmart);
+        localUi.answers[qid] = { ...(localUi.answers[qid] || {}), picked, selfMark: picked ? (isOk ? 'right' : 'wrong') : null };
+        for (const sibling of btn.parentElement.querySelectorAll('[data-acc-val]')) {
+          sibling.classList.toggle('selected', picked.includes(sibling.dataset.accVal));
+          sibling.setAttribute('aria-pressed', String(picked.includes(sibling.dataset.accVal)));
+        }
       });
     });
     rootEl.querySelectorAll('[data-acc-mark]').forEach(btn => {
@@ -335,12 +333,13 @@
       try {
         const { gradeAnswerSmart } = await import('/public/shared/grade-answer-smart.mjs');
         const allQs = (d.units || []).flatMap(u => u.acceptanceQuestions || []);
+        if (!allQs.length || allQs.some(q => !localUi.answers[q.qId]?.selfMark)) throw new Error('请逐题作答或核对后再提交。');
         const payloadAnswers = allQs.map(q => ({
           qId: q.qId,
           isCorrect: evaluateQuestion(q, localUi.answers[q.qId] || {}, gradeAnswerSmart)
         }));
         const res = await window.MingshiV2Api.submitDispatchAcceptance({
-          dispatchId: d.dispatchId,
+          dispatchId: d.dispatchId, roundId: d.roundId || 'initial', submissionId: 'final',
           studentId: state.studentId || 'stu_v2_local',
           studentName: state.studentAlias || '学员',
           mode: localUi.mode,
@@ -348,8 +347,8 @@
         });
         if (store.getState().studentId !== state.studentId) return;
         localUi.lastOutcome = res;
-        store.applyAcceptanceOutcomes?.(res.nodeOutcomes || []);
-        window.MingshiV2App?.toast?.(res.deliveryLabel || '课后验收已提交', res.overallAccuracy >= 80 ? 'success' : 'warn');
+        if (!res.replayed) store.applyAcceptanceOutcomes?.(res.nodeOutcomes || []);
+        window.MingshiV2App?.toast?.(res.deliveryLabel || '课后验收已提交', res.deliveryStatus === 'effective_delivery' ? 'success' : 'warn');
         renderContent(rootEl, store.getState());
       } catch (error) {
         window.MingshiV2App?.toast?.(error.message || '验收未保存，请重试。', 'warn');

@@ -197,6 +197,9 @@ test('guest course reuses enrollment, calendar, grading and weekly handlers acro
   assert.equal((await course('100d/day?day=1&stage=recite', { cookie })).status, 409);
   const marked = await call('100d/submit', { host: main, body: { attemptId: quiz.attemptId, answers: {} } });
   assert.equal(marked.light, 'red');
+  assert.equal(marked.canRetest, false);
+  assert.deepEqual((await call('100d/review?stage=test')).groups, []);
+  now(Date.parse('2026-12-09T09:00:00+08:00'));
   const review = await call('100d/review?stage=test');
   assert.equal(review.groups[0].items.length, 6);
   const retry = await call('100d/quiz?' + subject + '&mode=wrong_only');
@@ -330,7 +333,8 @@ test('keeps each of the three card assessments closed, grades server-side, and q
   const sourceItem = foundationStudy.data.items.find(item => item.id === 'local_figure_choice');
   assert.equal(sourceItem.knowledge[0].title, '读坐标');
   assert.equal(await (await get(sourceItem.solutionImages[0], anonymous.cookie)).text(), 'protected bytes');
-  assert.equal(assertState(await call('learned', { kind: 'recitation' }), 'active').lights.yellow, 6);
+  assert.deepEqual(assertState(await call('learned', { kind: 'recitation' }), 'active').lights,
+    { green: 0, yellow: 0, red: 0, gray: 1861 });
   assertState(await call('learned', { kind: 'foundation' }), 'active');
   const sibling = await request('session');
 

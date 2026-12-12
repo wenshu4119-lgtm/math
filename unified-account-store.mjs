@@ -310,6 +310,25 @@ export async function registerAccount(db, input = {}, options = {}) {
   const profile = studentForm ? { displayName: input.displayName, phone: input.phone } : input;
   const account = { ...normalizeAccount(profile), role, id: newId('acct_'), passwordHash: await newPassword(input.password, artTrial ? 6 : 8) };
   const time = now();
+  if (role === 'parent' && input.registrationForm === 'parent-bind') {
+    // Reject stale codes before registration. /api/parent/bind rechecks the code and grants
+    // access only after the guardian has explicitly confirmed the proposed link.
+    const code = text(input.bindCode).toUpperCase();
+    if (!BIND_CODE.test(code) || !await db.prepare(`SELECT 1 FROM users u
+      WHERE u.bind_code=? AND u.role='student' AND u.status='active'
+      AND NOT EXISTS (SELECT 1 FROM parent_student_links l WHERE l.bind_code=u.bind_code)`
+    ).bind(code).first()) fail(400, 'invalid_bind_code', '家庭绑定码无效或已使用，请登录原家长账号或向教务确认。');
+    account.studentId = account.id;
+    const session = await newSession(db, account.id, time);
+    try {
+      await db.batch([createAccountStatement(db, account, time), session.statement]);
+    } catch (error) {
+      if (uniqueViolation(error)) fail(409, 'account_already_exists', '账号或手机号已注册。');
+      throw error;
+    }
+    const saved = await db.prepare(`${accountSql} WHERE id=?`).bind(account.id).first();
+    return { identity: unifiedIdentity(saved), token: session.token };
+  }
   const diagnosis = await diagnosisProof(db, options.diagnosis);
   const gradeBand = studentForm ? requestedBand : diagnosis?.gradeBand || text(input.gradeBand || input.from) || 'senior';
   if (!GRADES.includes(gradeBand)) fail(400, 'invalid_grade_band', '请选择初中、高中或艺考文化课。');
@@ -799,7 +818,10 @@ export async function writeUnifiedAccount(db, actor, input = {}) {
     .bind(status, hashed, time, id),
     db.prepare(`UPDATE rbac_accounts SET active=?,credential_hash=COALESCE(?,credential_hash),updated_at=? WHERE account_id=?`)
       .bind(status === 'active' ? 1 : 0, hashed ? randomHex(32) : null, time, id)];
-  if (hashed || status === 'disabled') statements.push(db.prepare('DELETE FROM account_sessions WHERE account_id=?').bind(id));
+  if (hashed || status === 'disabled') {
+    statements.push(db.prepare('DELETE FROM account_sessions WHERE account_id=?').bind(id));
+    if (row.role === 'student') statements.push(db.prepare('DELETE FROM student_login_sessions WHERE account_id=?').bind(id));
+  }
   if (hashed) statements.push(audit(db, actor.accountId, 'password_reset', id, time));
   if (row.status !== status) statements.push(audit(db, actor.accountId, status === 'active' ? 'account_enabled' : 'account_disabled', id, time));
   await db.batch(statements);
@@ -856,7 +878,7 @@ export async function writeTeacherAssignment(db, actor, input = {}) {
   return { ok: true, assignment: list.assignments.find(item => item.subjectKey === subjectKey) };
 }
 
-export async function createActivationCodes(db, actor, input = {}) {
+export async function createActivationCodes(db, actor, input = {}, managed = false) {
   requireActor(actor, ['admin']);
   const planName = text(input.planName || MEMBERSHIP_PLANS[input.planId] || input.plan);
   const days = Number(input.durationDays);
@@ -872,7 +894,7 @@ export async function createActivationCodes(db, actor, input = {}) {
     const suffix = code.slice(-6);
     if (legacyLayout) return db.prepare(`INSERT INTO activation_codes
       (code_id,code_hash,code,code_suffix,plan_id,plan_name,duration_days,created_by,created_at,expires_at)
-      VALUES(?,?,?,?,?,?,?,?,?,?)`).bind(newId('familycode_'), randomHex(32), digest, suffix, planName === MEMBERSHIP_PLANS.exam ? 'exam' : 'term',
+      VALUES(?,?,?,?,?,?,?,?,?,?)`).bind(newId(managed ? 'act_family_' : 'familycode_'), randomHex(32), digest, suffix, planName === MEMBERSHIP_PLANS.exam ? 'exam' : 'term',
       planName, days, actor.accountId, time, time);
     return db.prepare(`INSERT INTO activation_codes
       (code,code_suffix,plan_name,duration_days,created_by,created_at) VALUES(?,?,?,?,?,?)`)
@@ -887,10 +909,11 @@ export async function listActivationCodes(db, actor, input = {}) {
   const status = text(input.status);
   const offset = Math.min(100_000, Math.max(0, Math.trunc(Number(input.offset) || 0)));
   if (status && status !== 'all' && !['unused', 'used', 'revoked'].includes(status)) fail(400, 'invalid_code_state', '激活码状态无效。');
-  const { results = [] } = await db.prepare(`SELECT code,code_suffix,plan_name,duration_days,status,created_by,
+  const { results = [] } = await db.prepare(`SELECT code_id,code_suffix,plan_name,duration_days,status,created_by,
     used_by_parent_id,used_by_student_id,used_at,created_at FROM activation_codes
-    WHERE (?1 IN ('','all') OR status=?1) ORDER BY created_at DESC,code LIMIT 31 OFFSET ?2`).bind(status, offset).all();
-  return { ok: true, codes: results.slice(0, 30).map(row => ({ id: row.code, codeId: row.code, suffix: row.code_suffix,
+    WHERE code IS NOT NULL AND code_id NOT GLOB 'act_family_*' AND (?1 IN ('','all') OR status=?1)
+    ORDER BY created_at DESC,code_id LIMIT 31 OFFSET ?2`).bind(status, offset).all();
+  return { ok: true, codes: results.slice(0, 30).map(row => ({ id: row.code_id, codeId: row.code_id, readOnly: true, suffix: row.code_suffix,
     planName: row.plan_name, durationDays: row.duration_days, status: row.status, createdBy: row.created_by,
     usedByParentId: row.used_by_parent_id, usedByStudentId: row.used_by_student_id, usedAt: row.used_at,
     createdAt: row.created_at })), hasMore: results.length > 30 };

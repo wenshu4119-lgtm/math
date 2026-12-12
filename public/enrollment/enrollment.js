@@ -1016,11 +1016,14 @@
         let href;
         if (diagId) {
           ({ url: href } = await request('share', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ diagId }) }));
-        } else if (payload.sample) {
-          const target = new URL('/', diagnosisView ? `https://${subdomain}` : location.origin);
-          target.searchParams.set('sample', payload.subjectKey || activeSubject);
+        } else {
+          const origin = ['localhost', '127.0.0.1'].includes(hostname) ? location.origin : `https://${HOST}`;
+          const target = new URL('/exam-photo-diagnosis', origin);
+          target.searchParams.set('track', track);
+          if (payload.sample) target.searchParams.set('sample', payload.subjectKey || activeSubject);
+          else target.searchParams.set('report', parameters.get('report'));
           href = target.href;
-        } else href = location.href;
+        }
         await commands.copyLink(href);
       } catch (error) { commands.toast(error.message || '分享链接暂时无法生成。'); }
       finally { copy.disabled = false; }
@@ -1279,8 +1282,15 @@
   }
   const report = parameters.get('report');
   const sample = parameters.get('sample');
-  const linkedReport = report ? `share?${new URLSearchParams({ report })}`
+  if (diagnosisView && (parameters.has('report') || parameters.has('sample'))) {
+    const back = element('a', 'button button-secondary button-small', '返回首页');
+    back.href = '/';
+    back.target = '_top';
+    byId('diagnosis').append(back);
+  }
+  const linkedReport = report ? `share?${new URLSearchParams({ report, track })}`
     : subjects.includes(sample) ? `sample?${new URLSearchParams({ subdomain: track, subjectKey: sample })}` : '';
+  if (!linkedReport && (parameters.has('report') || parameters.has('sample'))) sampleStatus.textContent = '诊断分享链接无效或已过期。';
   if (linkedReport) void request(linkedReport).then(renderDiagnosis).catch(error => {
     trialAccess?.openForError(error, { trackBand: track });
     sampleStatus.textContent = error.message || '诊断链接暂时无法打开。';

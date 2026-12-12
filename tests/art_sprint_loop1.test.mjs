@@ -207,7 +207,15 @@ test('2. 全脱产每10学习日留白1天模考、非全脱产每12次单科插
     currentTargetScore: 400,
     baselineTotalScore: 320
   });
-  assert.equal(evalRes.redLightTriggered, true, '错核心母题即使正确率80%也必须触发红灯');
+  assert.equal(evalRes.redLightTriggered, true, '核心母题错误仍会触发补救流程');
+  assert.equal(evalRes.remediationRequired, true);
+  assert.equal(evalRes.light, 'yellow');
+  assert.equal(evaluateDailyGrading().light, 'gray');
+  assert.equal(evaluateDailyGrading().accuracyRate, null);
+  const ids = Array.from({ length: 200 }, (_, i) => 'q' + i);
+  for (const [correct, color] of [[159, 'red'], [160, 'yellow'], [179, 'yellow'], [180, 'green']]) {
+    assert.equal(evaluateDailyGrading({ questionIds: ids, wrongQIds: ids.slice(correct) }).light, color);
+  }
 });
 
 test('3 & 4. 游客全链路闭环（建档排期 → 水合SVG与微练卡 → 打印 → 红灯选项A顺延 → 红灯选项B降目标）与权限隔离', async () => {

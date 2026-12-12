@@ -1,5 +1,5 @@
 function normalize(value) {
-  return String(value ?? '').normalize('NFKC').toLowerCase()
+  return String(value ?? '').normalize('NFKC')
     .replace(/\\(?:left|right)\b|\\[()[\]]|[$\s]/g, '')
     .replace(/\\(?:d|t)?frac\{([+-]?\d+)\}\{([+-]?\d+)\}/g, '$1/$2')
     .replace(/\\sqrt\{(\d+)\}|根号(\d+)|sqrt\((\d+)\)/g, (_, latex, chinese, ascii) => '√' + (latex || chinese || ascii))
@@ -34,7 +34,7 @@ export function matchesJuniorMathAnswer(input, expected) {
   if (given === key) return true;
   // When the stem already fixes a single unknown, allow the value without
   // repeating that variable. A different variable or an incomplete list fails.
-  const assigned = key.match(/^([a-z])=(.+)$/);
+  const assigned = key.match(/^([A-Za-z])=(.+)$/);
   if (assigned && !assigned[2].includes('=') && !/[，,或∪]/.test(assigned[2])) {
     key = assigned[2];
     if (given.startsWith(assigned[1] + '=')) given = given.slice(2);

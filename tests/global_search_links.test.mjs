@@ -138,7 +138,9 @@ test('diagnosis share proof only yields a signed, read-only summary for the corr
     const issued = await post({ Cookie: `__Secure-mrxu_enrollment_claim=${id}.${proof}` });
     assert.equal(issued.status, 200);
     const { url: sharedUrl } = await issued.json();
-    assert.equal(new URL(sharedUrl).origin, 'https://junior.mrxu.uk');
+    assert.equal(new URL(sharedUrl).origin, 'https://mrxu.uk');
+    assert.equal(new URL(sharedUrl).pathname, '/exam-photo-diagnosis');
+    assert.equal(new URL(sharedUrl).searchParams.get('track'), 'junior');
     assert.doesNotMatch(sharedUrl, new RegExp(proof));
     const token = new URL(sharedUrl).searchParams.get('report');
     const open = (base, value) => handleEnrollmentRequest(new Request(`${base}?report=${encodeURIComponent(value)}`), env);
@@ -149,5 +151,16 @@ test('diagnosis share proof only yields a signed, read-only summary for the corr
     assert.doesNotMatch(JSON.stringify(body), /PRIVATE|OCR_STUDENT_NAME|DEVICE_ID/);
     assert.equal((await open(url, `${token.slice(0, -1)}${token.endsWith('0') ? '1' : '0'}`)).status, 404);
     assert.equal((await open(url.replace('junior.', 'senior.'), token)).status, 404);
+    const reader = url.replace('junior.', '');
+    for (const track of ['junior', 'senior', 'art']) {
+      sqlite.prepare('UPDATE exam_photo_diagnoses SET subdomain=? WHERE diag_id=?').run(track, id);
+      const result = await post({ Cookie: `__Secure-mrxu_enrollment_claim=${id}.${proof}` });
+      const link = new URL((await result.json()).url);
+      assert.equal(link.origin + link.pathname, 'https://mrxu.uk/exam-photo-diagnosis');
+      assert.equal(link.searchParams.get('track'), track);
+      assert.equal((await handleEnrollmentRequest(new Request(reader + link.search), env)).status, 200);
+      link.searchParams.set('track', track === 'junior' ? 'senior' : 'junior');
+      assert.equal((await handleEnrollmentRequest(new Request(reader + link.search), env)).status, 404);
+    }
   } finally { sqlite.close(); }
 });

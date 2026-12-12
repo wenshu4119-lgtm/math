@@ -85,13 +85,13 @@ async function fixture(t) {
   return { sqlite, call, register, student, studentId, admin, post, accepted };
 }
 
-test('原题重做不升绿，读完原题转黄，独立做对两道同源变式后亮绿并完成到期巩固', async t => {
+test('原题按最近作答判色，阅读解析不改成绩，独立做对两道变式后完成到期巩固', async t => {
   const { sqlite, call, register, student, studentId, admin, post, accepted } = await fixture(t);
   const record = (submissionId, answer) => accepted(call('qbank/submit', student, {
     submissionId, mode: 'online', stage: 'senior', subjectKey: 'math', answers: [{ questionId: 'source', answer }]
   }));
   assert.equal((await record('blind-source-wrong', 'B')).nodeStats[NODE].light, 'red');
-  assert.equal((await record('blind-source-redo', 'A')).nodeStats[NODE].light, 'red');
+  assert.equal((await record('blind-source-redo', 'A')).nodeStats[NODE].light, 'green');
   assert.equal((await call(route, '')).status, 401);
   assert.equal((await post('start', {}, admin)).status, 403);
   const outside = await post('start', { nodeId: 'senior_phys_c1_i1' });
@@ -104,7 +104,9 @@ test('原题重做不升绿，读完原题转黄，独立做对两道同源变�
   assert.deepEqual(start.sourceQuestion.options, [{ key: 'A', label: '第一项' }, { key: 'B', label: '第二项' }]);
   assert.equal((await post('submit', { challengeId: start.challengeId, answers: [] })).status, 409);
   const reviewed = await accepted(post('review', { challengeId: start.challengeId }));
-  assert.equal(reviewed.progress.light, 'yellow');
+  assert.equal(reviewed.progress, null);
+  assert.deepEqual((await accepted(call(route, student))).progress, []);
+  assert.equal(sqlite.prepare('SELECT light FROM user_qbank_node_progress WHERE user_id=?').get(studentId).light, 'green');
   assert.deepEqual(reviewed.questions.map(q => q.questionId), ['variant-a', 'variant-b']);
   for (const question of reviewed.questions) assert.ok(!('analysis' in question) && !('answer' in question));
   const locked = await call('qbank/question?stage=senior&subjectKey=math&qId=variant-a&analysis=1', student);
@@ -126,24 +128,30 @@ test('原题重做不升绿，读完原题转黄，独立做对两道同源变�
   assert.equal(sqlite.prepare('SELECT light_status FROM student_manual_progress WHERE student_id=?').get(studentId).light_status, 'green');
   assert.equal((await accepted(call(route, student))).queue.length, 0);
   assert.equal((await accepted(call(route, student))).progress[0].light, 'green');
+  await accepted(post('start', { restart: true, sourceQuestionId: 'source' }));
+  assert.equal((await accepted(call(route, student))).progress[0].light, 'green', '只打开原题解析不得撤掉已提交的成绩');
 });
 
-test('首次未全对保持黄灯，重试换同考点同题型，授课人员后定级使旧盲测失效', async t => {
-  const { sqlite, studentId, post, accepted } = await fixture(t);
+test('盲测正确率 1/2 是红灯，重试保留上次成绩，授课人员后定级使旧盲测失效', async t => {
+  const { sqlite, student, call, studentId, post, accepted } = await fixture(t);
   const { challengeId } = await accepted(post('start', { sourceQuestionId: 'source' }));
   await accepted(post('review', { challengeId }));
   const wrong = await accepted(post('submit', {
     challengeId, answers: [{ questionId: 'variant-a', answer: 'A' }, { questionId: 'variant-b', answer: 'A' }]
   }));
-  assert.equal(wrong.progress.light, 'yellow');
+  assert.equal(wrong.progress.light, 'red');
+  assert.equal(wrong.progress.total, 2);
+  assert.equal(wrong.progress.correct, 1);
+  assert.equal(sqlite.prepare('SELECT light_status FROM student_manual_progress WHERE student_id=?').get(studentId).light_status, 'red');
   assert.equal(wrong.correctCount, 1);
   const replay = await accepted(post('submit', {
     challengeId, answers: [{ questionId: 'variant-a', answer: 'B' }, { questionId: 'variant-b', answer: 'A' }]
   }));
-  assert.equal(replay.progress.light, 'yellow');
+  assert.equal(replay.progress.light, 'red');
   assert.equal(replay.correctCount, 1);
   const retry = await accepted(post('retry', { challengeId }));
   assert.deepEqual(retry.questions.map(q => q.questionId), ['fallback']);
+  assert.equal((await accepted(call(route, student))).progress[0].light, 'red');
   sqlite.prepare(`UPDATE student_manual_progress SET light_status='red', updated_at=datetime(updated_at)
     WHERE student_id=? AND node_id=?`).run(studentId, NODE);
   assert.equal((await post('submit', { challengeId: retry.challengeId, answers: [{ questionId: 'fallback', answer: 'B' }] })).status, 409);

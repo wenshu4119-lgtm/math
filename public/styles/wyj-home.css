@@ -109,8 +109,8 @@
 #v2AppShell[data-layout="landing"] { background: var(--wyj-canvas, #f8fafc); }
 #v2AppShell[data-layout="landing"] #v2ModuleRoot { padding-block: clamp(30px, 5vw, 68px) 28px; font-size: 1rem; }
 #v2LandingTeachingEntries.wyj-home { gap: clamp(35px, 4vw, 58px); grid-template-columns: minmax(0, 1fr); padding-top: 0; }
-.wyj-home :is(#learning-logic, #enrollment, #catalog-preview, #contact) { scroll-margin-top: 104px; }
-.wyj-home :is(#learning-logic, #enrollment, #catalog-preview, #contact):focus { outline: none; }
+.wyj-home :is(#learning-logic, #open-source, #enrollment, #catalog-preview, #contact) { scroll-margin-top: 104px; }
+.wyj-home :is(#learning-logic, #open-source, #enrollment, #catalog-preview, #contact):focus { outline: none; }
 .wyj-home p { margin: 0; }
 
 .wyj-home-hero {
@@ -271,6 +271,58 @@ button.wyj-demo-row[aria-disabled="true"] { cursor: default; }
 .wyj-stat strong small { font-size: .87rem; font-weight: 500; }
 .wyj-stat p { color: var(--site-muted); font-size: .88rem; }
 
+.wyj-open-source { border-top: 1px solid var(--site-border); padding-top: 28px; }
+.wyj-open-source-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 18px 28px;
+  padding: clamp(18px, 2.4vw, 28px);
+  border: 1px solid var(--site-border);
+  border-radius: var(--site-radius);
+  background: var(--site-surface);
+}
+.wyj-open-source-copy { min-width: 0; }
+.wyj-open-source-desc {
+  margin-top: 8px;
+  color: var(--site-muted);
+  font-size: var(--site-small);
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+}
+.wyj-open-source-repo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 12px 16px;
+  border: 1px solid var(--site-line-strong);
+  border-radius: var(--site-radius-sm);
+  background: var(--site-canvas);
+  color: var(--site-text);
+  text-decoration: none;
+  transition: background-color var(--site-speed), border-color var(--site-speed);
+}
+.wyj-open-source-repo:hover {
+  border-color: var(--site-accent);
+  background: var(--site-tint);
+}
+.wyj-open-source-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border: 1px solid var(--site-border);
+  border-radius: var(--site-radius-sm);
+  background: var(--site-surface);
+  color: var(--site-accent);
+}
+.wyj-open-source-meta { min-width: 0; flex: 1 1 auto; }
+.wyj-open-source-meta small { display: block; color: var(--site-muted); font-size: var(--site-caption); }
+.wyj-open-source-meta strong { display: block; color: var(--site-text); font-size: var(--site-small); font-weight: 680; overflow-wrap: anywhere; }
+.wyj-open-source-cta { flex: none; color: var(--site-accent); font-size: var(--site-small); font-weight: 650; white-space: nowrap; }
+
 .wyj-home-table-wrap { margin-top: 13px; overflow: auto; }
 .wyj-home-table { width: 100%; min-width: 480px; border-collapse: collapse; text-align: left; }
 .wyj-home-table :is(th, td) { padding: 9px 12px; border-bottom: 1px solid var(--wyj-line); }
@@ -311,13 +363,14 @@ button.wyj-demo-row[aria-disabled="true"] { cursor: default; }
 @media (max-width: 1090px) {
   .wyj-public-header { grid-template-columns: 1fr auto; gap: 1px 10px; }
   .wyj-public-nav { grid-column: 1 / -1; grid-row: 2; justify-content: flex-start; }
-  .wyj-home :is(#learning-logic, #enrollment, #catalog-preview, #contact) { scroll-margin-top: 112px; }
+  .wyj-home :is(#learning-logic, #open-source, #enrollment, #catalog-preview, #contact) { scroll-margin-top: 112px; }
   .wyj-home-hero { gap: 18px; }
 
 }
 
 @media (max-width: 740px) {
-  .wyj-home-hero, .wyj-home-contact { grid-template-columns: minmax(0, 1fr); }
+  .wyj-home-hero, .wyj-home-contact, .wyj-open-source-card { grid-template-columns: minmax(0, 1fr); }
+  .wyj-open-source-repo { width: 100%; }
   .wyj-home-hero { gap: 18px; }
   .wyj-home-bento { grid-template-columns: minmax(0, 1fr); }
   .wyj-home-plan { grid-row: auto; }

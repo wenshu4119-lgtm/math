@@ -1,7 +1,7 @@
 const SUPERSCRIPT = '⁺⁻⁰¹²³⁴⁵⁶⁷⁸⁹';
 const SUBSCRIPT = '₀₁₂₃₄₅₆₇₈₉';
 const RELATION = /([=<>≤≥≠≈∈∉→])/u;
-const DELIMITER = /[\n,，、。;；!?！？:：]/u;
+const DELIMITER = /[\n,，、。;；?？:：]/u;
 const CONCLUSION = /(?:因此|所以|综上(?:所述)?|最终(?:结果|答案)?|结论\s*[:：]|故(?:得|有)?(?=[\s$A-Za-z\d])|最后(?:求得|可得)?)/gu;
 const BRIDGES = /(?:参考答案|标准答案|答案|求得|解得|算得|得到|可得|代入(?:计算)?|由题意|则有|可知|答|解)[:：]?/gu;
 const CONTRADICTION = /不正确|不等于|不成立|不是|错误|不对|无解|不存在|\b(?:not|incorrect|wrong)\b/iu;
@@ -65,18 +65,16 @@ function scienceSource(value, subject) {
 }
 
 export function normalizeScienceAnswer(value, { subject } = {}) {
-  let normalized = scienceSource(value, subject).replace(/^\s*(?:(?:参考|标准)?答案|答)\s*[:：]\s*/u, '')
+  const normalized = scienceSource(value, subject).replace(/^\s*(?:(?:参考|标准)?答案|答)\s*[:：]\s*/u, '')
     .replace(/\$/gu, '')
-    .replace(/(?:[.!](?=$|\s)|[“”"‘《》〈〉「」『』【】])/gu, '')
+    .replace(/(?:\.(?=$|\s)|[“”"‘《》〈〉「」『』【】])/gu, '')
     .replace(/(?<=\p{Script=Han})[-*\s]+(?=\p{Script=Han})/gu, '')
-    .replace(/(?<=[\p{Script=Han}])[,.!?;:、。；：！？]+|[,.!?;:、。；：！？]+(?=[\p{Script=Han}])|[,.!?;:、。；：！？]+$/gu, '')
+    .replace(/(?<=[\p{Script=Han}])[,.!?;:、。；：！？]+|[,.?;:、。；：？]+(?=[\p{Script=Han}])|[,.?;:、。；：？]+$/gu, '')
     // A space inside a number or between adjacent variables is significant.
     .replace(/(?<=\d)\s+(?=\.?\d)|(?<=[A-Za-z])\s+(?=[A-Za-z])/gu, '\u001f')
     .replace(/(?<=[\d)\]}%°])\s+(?=[\p{Script=Greek}A-Za-z][\p{Script=Greek}A-Za-z0-9_′]*\s*[=<>≤≥≠≈])/gu, '\u001f')
     .replace(/\s/gu, '');
-  normalized = unwrapExpression(normalized);
-  if (math(subject)) normalized = normalized.toLowerCase();
-  return normalized;
+  return unwrapExpression(normalized);
 }
 
 function formulaChunks(source) {
@@ -133,7 +131,7 @@ function splitKnownAssignments(text, knownAssignments) {
 }
 
 function expressions(value, subject, knownAssignments = []) {
-  let source = scienceSource(value, subject).replace(/\(\d+(?:\.\d+)?分\)/gu, '')
+  const source = scienceSource(value, subject).replace(/\(\d+(?:\.\d+)?分\)/gu, '')
     .replace(/(^|\n)\s*(?:\(\d+\)|第\d+[步题])\s*/gu, '$1')
     .replace(CONCLUSION, '\u001e')
     .replace(BRIDGES, ' ')
@@ -141,7 +139,6 @@ function expressions(value, subject, knownAssignments = []) {
     .replace(/[“”"‘《》〈〉「」『』【】]/gu, '')
     .replace(/(?<=\d)(?:平方|立方)?(?:千米|厘米|毫米|米|小时|分钟|秒|牛顿|千克|克|焦耳|瓦特|伏特|安培|帕斯卡|摩尔|毫升|升)/gu,
       unit => UNIT_SYMBOLS.get(unit) ?? (UNIT_SYMBOLS.get(unit.slice(2)) ?? unit) + (unit.startsWith('平方') ? '^2' : '^3'));
-  if (math(subject)) source = source.toLowerCase();
   const expressions = [];
   const prose = [];
   for (const { text, final } of formulaChunks(source)) {
@@ -320,6 +317,11 @@ function trueArithmetic(point) {
     && new Set(values.filter(value => value.unit).map(value => comparableUnit(value.unit))).size <= 1;
 }
 
+export function pendingProcessGrade(missingPoints = []) {
+  return { correct: false, conclusionCorrect: true, pendingReview: true, method: 'process_pending',
+    missingPoints, feedback: '结论正确、过程待评' + (missingPoints.length ? '，请核对' + missingPoints.join('、') : '，请补充可核验的关键步骤。') };
+}
+
 export function gradeScienceAnswer(answer, expected, { subject, stepByStep, allowUnitless = false, requireSteps = false } = {}) {
   const reference = expressions(expected, subject);
   if (!reference.expressions.length) return null;
@@ -362,10 +364,12 @@ export function gradeScienceAnswer(answer, expected, { subject, stepByStep, allo
   const known = [...referencePoints, ...stepPoints];
   const intermediate = requireSteps ? known.filter(point =>
     (point.label || point.relation || point.arithmetic) && !required.some(target => samePoint(point, target, finalOptions))) : [];
-  if (intermediate.length && !submitted.some(point => intermediate.some(step => samePoint(point, step, options))
-    || (trueArithmetic(point) && new Set(point.arithmetic).size > 1))) {
-    missingPoints.push('关键步骤 ' + intermediate[0].text);
-  }
+  // A bare result cannot establish a derivation. An arithmetic chain has to
+  // lead to the required value, not merely be true somewhere in the answer.
+  const verifiedStep = !requireSteps || submitted.some(point =>
+    intermediate.some(step => samePoint(point, step, options)) ||
+    (!intermediate.length && trueArithmetic(point) && new Set(point.arithmetic).size > 1
+      && required.some(target => samePoint(point, target, finalOptions))));
   const conflict = submitted.find(point => {
     if (point.arithmetic && !trueArithmetic(point)) return true;
     if (known.some(target => samePoint(point, target, { ...options, allowBare: !point.label }))) return false;
@@ -386,6 +390,9 @@ export function gradeScienceAnswer(answer, expected, { subject, stepByStep, allo
   if (!intermediate.length && missingPoints.length && stepPoints.length && !missingProse.length) {
     const missingStep = stepPoints.find(step => !submitted.some(point => samePoint(point, step, options)));
     if (missingStep) missingPoints.push(missingStep.text);
+  }
+  if (!missingPoints.length && !verifiedStep) {
+    return pendingProcessGrade(intermediate.length ? ['关键步骤 ' + intermediate[0].text] : []);
   }
   const missing = [...new Set(missingPoints)].slice(0, 6);
   const feedback = conflict && !negative ? '请订正这一步：' + conflict.text.slice(0, 90) + (missing.length ? '。请核对：' + missing.join('；') : '') : '';

@@ -1047,16 +1047,10 @@ async function addRedLight(db, identity, body, checkScope) {
     checkAskScope(account, checkScope, { stage: row.stage, subjectKey: row.subject_key, nodeId,
       workbench: true, questionText: turn.questionText });
     if (turn.redLightAdded) return { ok: true, session: sessionView(row), practice: turn.practice, nodeId };
+    // Bookmark this turn without inventing a zero-attempt grade or replacing a real score.
     turn.redLightAdded = true;
-    const changedAt = new Date().toISOString();
-    const [, saved] = await db.batch([
-      db.prepare("INSERT INTO user_qbank_node_progress (user_id,node_id,stage,subject,attempts,correct,wrong,light,last_attempt_at)\n" +
-        "SELECT ?,?,?,?,0,0,0,'red',? WHERE EXISTS (SELECT 1 FROM deeptutor_sessions WHERE session_id=? AND user_id=? AND revision=?)\n" +
-        "ON CONFLICT(user_id,node_id) DO UPDATE SET light='red',last_attempt_at=excluded.last_attempt_at")
-        .bind(identity.studentId, nodeId, row.stage, row.subject_key, changedAt, sessionId, identity.studentId, row.revision),
-      db.prepare('UPDATE deeptutor_sessions SET messages_json=?,revision=revision+1 WHERE session_id=? AND user_id=? AND revision=?')
-        .bind(JSON.stringify(messages), sessionId, identity.studentId, row.revision)
-    ]);
+    const saved = await db.prepare('UPDATE deeptutor_sessions SET messages_json=?,revision=revision+1 WHERE session_id=? AND user_id=? AND revision=?')
+      .bind(JSON.stringify(messages), sessionId, identity.studentId, row.revision).run();
     if (saved.meta?.changes) {
       const session = sessionView({ ...row, persisted_messages_json: JSON.stringify(messages) });
       return { ok: true, session, practice: turn.practice, nodeId };

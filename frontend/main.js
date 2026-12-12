@@ -24,7 +24,7 @@
   const isolatedRoles = new Set(['teacher', 'parent']);
   const workspaceRoles = new Set(['admin', 'teacher', 'student', 'parent']);
   const steps = new Set(['planner', 'lights', 'daily', 'exam']);
-  const studentLibrary = new Set(['qbank', 'knowledge']);
+  const studentLibrary = new Set(['qbank', 'knowledge', 'deeptutor']);
   const modulesInUrl = new Set([...steps, 'home', 'dashboard', 'quick-test', 'battle-report', 'acceptance', 'member', 'admin', 'qbank', 'knowledge', 'deeptutor']);
   let activeScene = 'guest_landing';
   let sceneCategory = 'guest_landing';
@@ -33,6 +33,20 @@
   let publicHome = false;
   let changingRoute = false;
   let redeemAfterLogin = new URLSearchParams(window.location?.search).get('redeem') === '1';
+  const parentIntent = new URLSearchParams();
+  const entryParams = new URLSearchParams(window.location?.search);
+  const bindCodes = entryParams.getAll('code');
+  if (bindCodes.length === 1 && /^[a-z0-9]{6}$/i.test(bindCodes[0])) parentIntent.set('code', bindCodes[0].toUpperCase());
+  if (entryParams.get('sign') === 'weekly') {
+    parentIntent.set('sign', 'weekly');
+    const studentId = entryParams.get('studentId');
+    if (/^[a-z0-9_-]{1,128}$/i.test(studentId || '')) parentIntent.set('studentId', studentId);
+  }
+  function parentEntry() {
+    const query = new URLSearchParams(parentIntent);
+    if (redeemAfterLogin) query.set('redeem', '1');
+    return '/parent' + (query.size ? '?' + query : '');
+  }
   let juniorStatsSession = null;
   const openedLagDialogs = new Set();
 
@@ -40,7 +54,9 @@
   const canonicalScene = scene => Object.hasOwn(sceneConfigs, scene) ? scene : Object.hasOwn(sceneAliases, scene) ? sceneAliases[scene] : '';
   const getSceneConfig = (category = sceneCategory) => sceneConfigs[canonicalScene(category)];
   const artLearningScope = (account = session) => window.MingshiV2Api?.getArtLearningScope?.(account) || null;
-  const canUseStudentLibrary = module => session?.membershipStatus === 'free' && !artLearningScope()?.internal && studentLibrary.has(module);
+  const canUseStudentLibrary = module => session?.role === 'student' && !session.trial && !session.anonymousCourse &&
+    studentLibrary.has(module) && (session.accountId && session.studentId ||
+      module !== 'deeptutor' && session.membershipStatus === 'free' && !artLearningScope()?.internal);
   function getEffectiveSceneConfig(art = artLearningScope()) {
     const preset = getSceneConfig();
     return art && preset.stage !== 'art_culture' ? { ...preset, stage: 'art_culture' } : preset;
@@ -120,6 +136,7 @@
       const task = params.get('task');
       const diagId = params.get('diagId');
       const query = new URLSearchParams();
+      if (current.pathname === '/student' && ['report', 'handouts'].includes(params.get('view'))) query.set('view', params.get('view'));
       if (['art-100d', 'art-120d'].includes(task)) query.set('task', task);
       if (/^diag_[a-f0-9]{32}$/i.test(diagId || '')) query.set('diagId', diagId);
       const destination = '/student' + (query.size ? `?${query}` : '');
@@ -272,6 +289,7 @@
   function resumeRedemption() {
     if (!redeemAfterLogin || !['student', 'parent'].includes(session?.role)) return;
     redeemAfterLogin = false;
+    if (session.role === 'parent') return;
     openMembership({ manual: true, redeem: true });
   }
 
@@ -354,8 +372,25 @@
     }
   }
 
+  // Use the same URL and account checks for workspace tabs, deep links and history.
+  const studentPaths = Object.freeze({
+    today: '/student', handouts: '/student?view=handouts',
+    knowledge: '/knowledge', qbank: '/qbank', report: '/student?view=report'
+  });
+
+  function navigateStudentView(view) {
+    if (session?.role !== 'student' || !Object.hasOwn(studentPaths, view)) return;
+    if (studentLibrary.has(view) && !canUseStudentLibrary(view)) return;
+    const { pathname, search, hash } = window.location;
+    const path = studentPaths[view];
+    if (pathname + search + hash !== path) window.history.pushState(null, '', path);
+    applyRoute(parseRoute());
+    window.scrollTo(0, 0);
+    if (view !== 'handouts') ($('v2WorkspaceTitle') || $('kbHubTitle') || $('v2ModuleRoot'))?.focus({ preventScroll: true });
+  }
+
   function navigateModule(module, options) {
-    if (session?.role === 'student' && !canUseStudentLibrary(module) && !(module === 'member' && session.membershipStatus === 'free' && !artLearningScope()?.internal)) {
+    if (session?.role === 'student' && !canUseStudentLibrary(module) && !(module === 'member' && !artLearningScope()?.internal)) {
       return applyRoute({ module: 'dashboard' });
     }
     if (module === 'member') return openMembership({ manual: true });
@@ -419,7 +454,7 @@
   async function refreshSession({ goToWorkspace = false } = {}) {
     const currentModule = window.MingshiV2Store.getState().activeModule;
     session = window.MingshiV2Api.getSessionAuth();
-    if (session?.role === 'parent') return window.location.replace(redeemAfterLogin ? '/parent?redeem=1' : '/parent');
+    if (session?.role === 'parent') return window.location.replace(parentEntry());
     if (goToWorkspace && session) {
       history.replaceState(null, '', workspaceEntry());
     }
@@ -564,7 +599,7 @@
     const inParentQbank = portal === 'parent' && store.getState().activeModule === 'qbank';
     const studentToday = session?.role === 'student' && store.getState().activeModule === 'dashboard';
     const state = { ...store.getState(), activeScene, sceneCategory, scenePreset, lockedStage: scenePreset.stage,
-      ...(studentToday ? { activeModule: 'dashboard' } : {}),
+      ...(studentToday ? { activeModule: 'dashboard', studentView: new URLSearchParams(window.location.search).get('view') } : {}),
       ...(portal && !inKnowledge && !inParentQbank ? { activeModule: portal, scenePreview: Boolean(demoView) } : {}) };
     const bridge = store.getJuniorMathBridge?.();
     const inDeepTutor = state.activeModule === 'deeptutor';
@@ -580,23 +615,28 @@
     const components = window.MingshiV2Components;
     const moduleRoot = $('v2ModuleRoot');
     const cycleRoot = $('v2ArtCycleRoot');
+    if (state.activeModule !== 'qbank') window.MingshiV2Modules.ModuleQbank?.unmount?.();
     if (studentToday && components.StudentToday) {
       if (!shell.hasAttribute('data-student-today')) {
         shell.setAttribute('data-student-today', '');
-        for (const id of ['v2TopNavRoot', 'v2StatusBarRoot', 'v2WorkbenchNoticeRoot', 'v2StudentProductNav']) {
-          const element = $(id);
-          if (!element) continue;
-          element.replaceChildren();
-          delete element.dataset.signature;
-        }
+        const status = $('v2StatusBarRoot');
+        status.replaceChildren();
+        delete status.dataset.signature;
         window.MingshiV2Modules.ModuleKnowledge?.unmount();
         window.MingshiV2Modules.ModuleDeepTutor?.unmount();
         window.MingshiV2Modules.ModuleStudentDashboard?.unmount();
       }
+      components.TopNav.render($('v2TopNavRoot'), state);
+      components.WorkbenchNotices?.render($('v2WorkbenchNoticeRoot'), session, state);
       if (moduleRoot) moduleRoot.dataset.activeModule = 'dashboard';
       const art = components.ArtStudyCycle?.mountToday(cycleRoot, state, session);
       components.ArtMock?.mountStudent($('v2ArtMockRoot'), state, session, { entry: false });
       $('v2GuestFooter')?.classList.add('hidden');
+      const legalFooter = $('v2WorkspaceLegalFooter');
+      if (legalFooter) {
+        legalFooter.classList.toggle('hidden', false);
+        window.MrxuLegal?.hydrate?.(legalFooter);
+      }
       components.StudentToday.render(moduleRoot, state, session, art);
       return;
     }
@@ -608,13 +648,20 @@
 
     window.MingshiV2Components.TopNav.render($('v2TopNavRoot'), state);
     window.MingshiV2Components.WorkbenchNotices?.render($('v2WorkbenchNoticeRoot'), session, state);
-    window.MingshiV2Components.StatusBar.render($('v2StatusBarRoot'), state);
+    if (session?.role !== 'student' || session.trial) window.MingshiV2Components.StatusBar.render($('v2StatusBarRoot'), state);
     renderLagBanner(state);
     const cycle = window.MingshiV2Components.ArtStudyCycle;
     const student = publicHome ? null : session;
     cycle?.mount($('v2ArtCycleRoot'), state, student, state.activeModule === 'dashboard');
     window.MingshiV2Components.ArtMock?.mountStudent($('v2ArtMockRoot'), state, student, { entry: !cycle?.eligible(state, student) });
-    $('v2GuestFooter')?.classList.toggle('hidden', layout !== 'landing');
+    const mainPortal = ['mrxu.uk', 'www.mrxu.uk'].includes(window.location.hostname);
+    $('v2GuestFooter')?.classList.toggle('hidden', mainPortal || layout !== 'landing');
+    const showWorkspaceLegal = !publicHome && (session?.role === 'student' || portal === 'parent' || demoView === 'student' || demoView === 'parent');
+    const legalFooter = $('v2WorkspaceLegalFooter');
+    if (legalFooter) {
+      legalFooter.classList.toggle('hidden', !showWorkspaceLegal);
+      if (showWorkspaceLegal) window.MrxuLegal?.hydrate?.(legalFooter);
+    }
 
     if (!moduleRoot) return;
     moduleRoot.dataset.activeModule = state.activeModule;
@@ -666,7 +713,7 @@
 
   function loadJuniorSupplementStats(state, bridge) {
     const sourceStage = bridge?.context.stage || state.stage;
-    if (!session?.studentId || session.role === 'admin' || state.scenePreview || juniorStatsSession === session
+    if (!session?.studentId || session.role !== 'student' || state.scenePreview || juniorStatsSession === session
       || (artLearningScope() && !bridge)
       || !['senior', 'art_culture'].includes(sourceStage) || (state.lockedStage && !state.scenePreset?.allowJuniorMathBridge)) return;
     const requestedSession = session;
@@ -750,7 +797,11 @@
       dialog.addEventListener('cancel', event => { if (busy()) event.preventDefault(); });
       dialog.addEventListener('close', () => message(dialog, ''));
     }
-    login.querySelector('[data-account-register]').onclick = () => { login.close(); openRegistration(); };
+    login.querySelector('[data-account-register]').onclick = () => {
+      login.close();
+      if (entryQuery.get('role') === 'parent' || parentIntent.size) parentRegistration.showModal();
+      else openRegistration();
+    };
     registration.querySelector('[data-account-login]').onclick = () => { registration.close(); openLogin(); };
     registerForm.addEventListener('change', event => {
       if (event.target.name === 'gradeBand') updateRegistrationStage(registerForm);
@@ -814,6 +865,22 @@
     const receipt = parentRegistration.querySelector('[data-account-receipt]');
     const receiptValue = receipt.querySelector('textarea');
     const parentLogin = parentRegistration.querySelector('[data-account-login]');
+    const existingChild = parentIntent.has('code') && /^\/(?:login|register)\/?$/.test(window.location.pathname);
+    if (existingChild) {
+      for (const name of ['gradeBand', 'studentDisplayName']) {
+        const field = parentRegisterForm.elements[name];
+        field.disabled = true;
+        field.closest('label').hidden = true;
+      }
+      const note = document.createElement('p');
+      note.textContent = '孩子已有学习账号。注册后请核对家庭绑定码，确认后即可查看学情。';
+      parentRegisterForm.prepend(note);
+      const label = document.createElement('label');
+      label.innerHTML = '家庭绑定码<input class="v2-input" name="familyCode" pattern="[A-Za-z0-9]{6}" minlength="6" maxlength="6" autocomplete="off" autocapitalize="characters" required>';
+      label.querySelector('input').value = parentIntent.get('code');
+      parentRegisterForm.querySelector('button[type=submit]').before(label);
+    }
+    parentLogin.onclick = event => { event.preventDefault(); parentRegistration.close(); openLogin(); };
     receipt.querySelector('[data-account-continue]').onclick = () => parentRegistration.close();
     receipt.querySelector('[data-account-copy]').onclick = async () => {
       try {
@@ -835,9 +902,11 @@
       button.disabled = true;
       message(parentRegistration, '');
       try {
-        const fields = Object.fromEntries(new FormData(parentRegisterForm));
+        const { familyCode, ...fields } = Object.fromEntries(new FormData(parentRegisterForm));
         const diagId = diagnosisId();
-        const result = await api.register({ ...fields, role: 'parent', ...(diagId ? { diagId } : {}) });
+        const result = await api.register({ ...fields, role: 'parent',
+          ...(existingChild ? { registrationForm: 'parent-bind', bindCode: familyCode } : diagId ? { diagId } : {}) });
+        if (existingChild) parentIntent.set('code', familyCode.toUpperCase());
         if (result.diagnosisClaimed) clearDiagnosis();
         session = api.getSessionAuth();
         parentRegisterForm.reset();
@@ -858,7 +927,7 @@
   async function init() {
     window.MingshiV2App = {
       toast, renderMath, renderApp, scenes, canSwitchScenes, selectScene, goHome, openDemo, openQuickTest, openQbank, openQbankLights, openKnowledge, openLogin, openRedemptionLogin, openRegistration, openMembership, openAdmin, signOut, navigateModule,
-      resolveModule, getRouteHash, getSceneConfig, getSceneCategory: () => sceneCategory,
+      navigateStudentView, resolveModule, getRouteHash, getSceneConfig, getSceneCategory: () => sceneCategory,
       refreshSession, selectDemo, getDemoView: () => demoView, getActiveScene: () => activeScene, getSession: () => session
     };
     const store = window.MingshiV2Store;
@@ -895,7 +964,11 @@
     const entryMode = new URLSearchParams(window.location.search).get('mode') ||
       (entryPath === '/login' || entryPath === '/register' ? entryPath.slice(1) : '');
     session = await api.restoreSessionAuth().catch(() => null);
-    if (session?.role === 'parent' && entryPath !== '/parent') return window.location.replace(redeemAfterLogin ? '/parent?redeem=1' : '/parent');
+    if (session?.role === 'parent' && entryPath !== '/parent') return window.location.replace(parentEntry());
+    if (session?.role === 'parent') {
+      // The parent portal consumes the original query once, after the bound children have loaded.
+      for (const key of [...parentIntent.keys()]) parentIntent.delete(key);
+    }
     void claimIncomingDiagnosis();
     const upgrade = new URLSearchParams(location.search).get('module') === 'member';
     if (session && (entryMode === 'login' || entryMode === 'register')) {

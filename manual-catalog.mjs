@@ -1,3 +1,4 @@
+import { accuracyLight } from './src/accuracy-light.mjs';
 // 考点消灯 | 艺考生文化课靶向过关规划系统 (mrxu.uk)
 // 考点过关手册核心引擎：16学科合并导出、全自动红黄绿灯算法、DeepTutor【专属消灯任务包】与后端AI结构提示词
 
@@ -7,9 +8,9 @@ import { SENIOR_SCI_HUM_RAW } from './catalog-senior-sci-hum.mjs';
 import { JUNIOR_MATH_PEP_CATALOG, JUNIOR_MATH_PEP_NODES, SENIOR_MATH_JUNIOR_BRIDGES } from './junior-math-catalog.mjs';
 
 export const DEFAULT_TRAFFIC_THRESHOLDS = Object.freeze({
-  redErrorRate: 0.40,       // >= 40% 亮红灯
-  yellowErrorRate: 0.15,    // 15% ~ 39% 亮黄灯
-  redConsecutiveWrong: 2    // 连续错误 >= 2 题亮红灯
+  redErrorRate: 0.20,       // 错误率严格大于 20%
+  yellowErrorRate: 0.10,    // 错误率大于 10% 且不超过 20%
+  redConsecutiveWrong: 2    // 保留历史配置字段，连续错题只作提醒
 });
 
 export const SUBJECT_ORDER = {
@@ -282,95 +283,22 @@ export function findManualNodeById(nodeId) {
 }
 
 // ==================== 全自动红黄绿灯亮灯核心算法 ====================
-export function computeTrafficLight(progress = {}, thresholds = DEFAULT_TRAFFIC_THRESHOLDS) {
-  const th = {
-    redErrorRate: Number(thresholds?.redErrorRate ?? DEFAULT_TRAFFIC_THRESHOLDS.redErrorRate),
-    yellowErrorRate: Number(thresholds?.yellowErrorRate ?? DEFAULT_TRAFFIC_THRESHOLDS.yellowErrorRate),
-    redConsecutiveWrong: Number(thresholds?.redConsecutiveWrong ?? DEFAULT_TRAFFIC_THRESHOLDS.redConsecutiveWrong)
-  };
-
+export function computeTrafficLight(progress = {}) {
   const planned = Math.max(1, Number(progress.planned_count ?? progress.plannedCount ?? 5));
   const completed = Math.max(0, Number(progress.completed_count ?? progress.completedCount ?? 0));
   const wrong = Math.max(0, Math.min(completed, Number(progress.wrong_count ?? progress.wrongCount ?? 0)));
   const explained = Math.max(0, Number(progress.explained_count ?? progress.explainedCount ?? 0));
   const consecutiveWrong = Math.max(0, Number(progress.consecutive_wrong ?? progress.consecutiveWrong ?? 0));
 
-  if (completed === 0) {
-    return {
-      planned_count: planned,
-      completed_count: 0,
-      wrong_count: 0,
-      explained_count: explained,
-      consecutive_wrong: 0,
-      error_rate: 0,
-      errorRatePct: 0,
-      light_status: explained > 0 ? 'yellow' : 'unstarted',
-      lightLabel: explained > 0 ? '待复测(黄灯)' : '待排查',
-      is_passed: false,
-      triggerReason: explained > 0 ? '已完成讲解但尚未完成复测练习' : '尚未录入练习或测漏数据'
-    };
-  }
-
-  const errorRate = Number((wrong / completed).toFixed(4));
-  const errorRatePct = Math.round(errorRate * 100);
-
-  if (errorRate >= th.redErrorRate || consecutiveWrong >= th.redConsecutiveWrong) {
-    const reasons = [];
-    if (errorRate >= th.redErrorRate) {
-      reasons.push(`错误率 ${errorRatePct}%（≥ ${Math.round(th.redErrorRate * 100)}%）`);
-    }
-    if (consecutiveWrong >= th.redConsecutiveWrong) {
-      reasons.push(`连续错题 ${consecutiveWrong} 题（≥ ${th.redConsecutiveWrong} 题）`);
-    }
-    return {
-      planned_count: planned,
-      completed_count: completed,
-      wrong_count: wrong,
-      explained_count: explained,
-      consecutive_wrong: consecutiveWrong,
-      error_rate: errorRate,
-      errorRatePct,
-      light_status: 'red',
-      lightLabel: '红灯 · 未过关',
-      is_passed: false,
-      triggerReason: reasons.join(' 且 ')
-    };
-  }
-
-  if (errorRate >= th.yellowErrorRate || completed < planned || (explained > 0 && wrong > 0 && errorRate >= th.yellowErrorRate * 0.6)) {
-    let reason = `错误率 ${errorRatePct}%（处于巩固区间）`;
-    if (errorRate < th.yellowErrorRate && completed < planned) {
-      reason = `正确率达标，但题量 ${completed}/${planned} 尚未达到计划题数`;
-    } else if (explained > 0) {
-      reason = `已完成 ${explained} 次讲解，错误率 ${errorRatePct}%，需复测压至 ${Math.round(th.yellowErrorRate * 100)}% 以下转绿`;
-    }
-    return {
-      planned_count: planned,
-      completed_count: completed,
-      wrong_count: wrong,
-      explained_count: explained,
-      consecutive_wrong: consecutiveWrong,
-      error_rate: errorRate,
-      errorRatePct,
-      light_status: 'yellow',
-      lightLabel: '黄灯 · 巩固中',
-      is_passed: false,
-      triggerReason: reason
-    };
-  }
-
+  const correct = completed - wrong;
+  const light = accuracyLight(correct, completed);
+  const errorRate = completed ? wrong / completed : 0;
+  const labels = { green: '绿灯 · 已过关', yellow: '黄灯 · 巩固中', red: '红灯 · 未过关', gray: '灰灯 · 未做' };
   return {
-    planned_count: planned,
-    completed_count: completed,
-    wrong_count: wrong,
-    explained_count: explained,
-    consecutive_wrong: consecutiveWrong,
-    error_rate: errorRate,
-    errorRatePct,
-    light_status: 'green',
-    lightLabel: '绿灯 · 已过关',
-    is_passed: true,
-    triggerReason: `已完成 ${completed}/${planned} 题，错误率 ${errorRatePct}% < ${Math.round(th.yellowErrorRate * 100)}%`
+    planned_count: planned, completed_count: completed, wrong_count: wrong, explained_count: explained,
+    consecutive_wrong: consecutiveWrong, error_rate: errorRate, errorRatePct: Math.round(errorRate * 100),
+    light_status: light, lightLabel: labels[light], is_passed: light === 'green',
+    triggerReason: completed ? '答对 ' + correct + '/' + completed + ' 题，' + labels[light] : '尚未作答'
   };
 }
 
@@ -457,7 +385,7 @@ export function buildLightClearPack({ node, progress = {}, thresholds = DEFAULT_
     : `【错因解剖】学员在《${subjectLabel} · ${chapterTitle}》的“${topicTitle}”节点触发 ${ev.lightLabel}（${ev.triggerReason}）。主要源于：① 采分点关键词/高频句式提取不够规范；② 未形成“审题定型 → 模板迁移 → 语境验证”的稳定答题链路。`;
 
   const adviceText = isAdvanced
-    ? `1. 先用 8 分钟精读【知识库·总结归纳类】模型拆解卡片，锁定破题母题；\n2. 独立完成下方 3 道梯级同题型消灯题（禁看解析做完再核对思路）；\n3. 将本题型标记“讲解数 +1”，待错误率降至 ${Math.round((thresholds?.yellowErrorRate ?? 0.15) * 100)}% 以下即可自动消红转绿。`
+    ? `1. 先用 8 分钟精读【知识库·总结归纳类】模型拆解卡片，锁定破题母题；\n2. 独立完成下方 3 道梯级同题型消灯题（禁看解析做完再核对思路）；\n3. 将本题型标记“讲解数 +1”，正确率达到 90% 即可转绿。`
     : `1. 先花 5 分钟过一遍【知识库·基础必掌握类】核心概念清单；\n2. 逐题完成下方“基础巩固 → 变式进阶 → 达标复测”3 连击；\n3. 录入本次消灯训练结果，系统将按最新错误率实时刷新状态灯。`;
 
   const knowledgeDocs = [
@@ -480,7 +408,7 @@ export function buildLightClearPack({ node, progress = {}, thresholds = DEFAULT_
       checklist: [
         '第一步·定型归类：依据题干特征识别本考点在手册中的母题模型；',
         '第二步·分步破局：拆解中间过渡量（或采分要素清单），规避跳跃步骤失分；',
-        '第三步·复盘消灯：同类连对 3 题且总体错误率低于阈值后正式标记过关。'
+        '第三步·复盘消灯：正确率达到 90% 后正式标记过关。'
       ]
     }
   ];

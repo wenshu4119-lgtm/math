@@ -182,8 +182,8 @@
         const form = target.querySelector('form');
         const status = target.querySelector('[data-study-feedback]');
         const expected = fields.map(field => field.answer);
-        const log = async () => item.logId ? { profileId, item: { log_id: item.logId, verify_status: row.verify_status } }
-          : post(`${art}/recitation/assign`, { profileId: profileId || '', itemId: item.itemId });
+        const log = async () => item.logId ? { profileId, item: { log_id: item.logId, verify_status: item.verify_status } }
+          : post(`${art}/recitation/claim`, { profileId: profileId || '', itemId: item.itemId });
         let working = false;
         function showResult(passed, message = '') {
           card.classList.toggle('is-passed', passed);
@@ -480,6 +480,7 @@
           radios.find(radio => radio.value === question.verifyStatus).checked = true;
         }
         const isD1 = index < actual.length;
+        const reviewId = isD1 ? '' : crypto.randomUUID();
         let saving = false;
         const save = async (value, recorded = false) => {
           if (isD1) {
@@ -489,9 +490,11 @@
             });
             invalidatePlan(state);
           } else {
-            store().submitExamDiagnosis({ type: 'daily_review', title: '昨日原题核验',
+            const report = await store().submitExamDiagnosis({ attemptId:reviewId, type: 'daily_review', title: '昨日原题核验',
               stage: state.stage, subjectKey: question.subjectKey,
               questionResults: [{ ...question, nodeId: question.manualNodeId, nodeTitle: question.manualNodeTitle, isCorrect: value === 'right' }] });
+            if (!report) throw new Error('同步失败待重试，请在靶向检测中重试同步。');
+            card.dataset.reviewSaved = '1';
           }
         };
         for (const radio of radios) radio.addEventListener('change', async () => {
@@ -502,7 +505,7 @@
             await save(radio.value);
             writeStatus(status, radio.value === 'right' ? '已保存本题做对。' : '已保存本题做错。');
           } catch (error) { writeStatus(status, error.message || '未能保存本题核验记录。'); }
-          finally { radios.forEach(input => { input.disabled = false; }); saving = false; }
+          finally { radios.forEach(input => { input.disabled = card.dataset.reviewSaved === '1'; }); saving = false; }
         });
         bindPracticeQuestion(card, profileId, sourceTask?.taskId, question,
           (value, persistedMath) => save(value, isD1 && persistedMath), isD1);
@@ -599,6 +602,10 @@
   }
 
   function todayScope(state, subjectKey) {
+    const account = api().getSessionAuth?.();
+    if (account?.scopedMembership && account.enrolledSubjects?.length) {
+      return subjectKey && account.enrolledSubjects.includes(subjectKey) ? [subjectKey] : account.enrolledSubjects;
+    }
     return subjectKey ? [subjectKey] : state.lockedStage === 'junior' ? store().getSubjectsForStage(state.stage).map(subject => subject.key) : [];
   }
 

@@ -5,7 +5,7 @@ import test from 'node:test';
 
 import worker from '../paper-worker.mjs';
 import { getPublicCatalogPayload } from '../manual-catalog.mjs';
-import { isNodeStrategicLockedGray } from '../combat-upgrade-engine.mjs';
+import { generateMemberCodes, isNodeStrategicLockedGray } from '../combat-upgrade-engine.mjs';
 
 function createSqliteD1Adapter(sqliteDb) {
   function makePrepared(sql) {
@@ -246,14 +246,28 @@ test('五类学员预分配激活、学段锁和单科权限互相隔离', async
     ['art_full', 'art_culture', '艺考生全脱产', 'full_time'],
     ['zhongkao_full', 'junior', '中考冲刺全脱产', 'full_time']
   ];
+  for (const action of ['generate', 'revoke']) {
+    const retired = await callApi(env, '/api/v1/combat/admin/codes/' + action, {
+      method: 'POST', code: 'adm-pass', body: { count: 1 }
+    });
+    assert.equal(retired.status, 410);
+  }
+  const historical = (await generateMemberCodes(env.DB, { count: 1 })).codes[0].code;
+  const history = await (await callApi(env, '/api/v1/combat/admin/codes/list', { code: 'adm-pass' })).json();
+  assert.equal(history.codes[0].readOnly, true);
+  assert.equal(history.codes[0].code, undefined);
+  assert.equal(history.codes[0].suffix, historical.slice(-4));
+  assert.equal((await callApi(env, '/api/v1/auth/verify', {
+    method: 'POST', body: { accessCode: historical, role: 'student' }
+  })).status, 200);
   for (const [category, stage, label, mode] of categories) {
     const subjects = category === 'senior_burst' ? ['en'] : mode === 'weekend_burst' ? ['math'] : [];
-    const issued = await callApi(env, '/api/v1/combat/admin/codes/generate', {
-      method: 'POST', code: 'adm-pass', body: { count: 1, userScene: category, subjectKeys: subjects }
+    const issued = await callApi(env, '/api/v1/membership/admin/codes', {
+      method: 'POST', code: 'adm-pass', body: { kind: 'access', count: 1, planLevel: 'member', userScene: category, subjectKeys: subjects }
     });
-    assert.equal(issued.status, 200);
-    const [activation] = (await issued.json()).codes;
-    assert.equal(activation.userScene, category);
+    assert.equal(issued.status, 201);
+    const activation = { code: (await issued.json()).codes[0] };
+    assert.equal(sqliteDb.prepare('SELECT user_scene FROM member_activation_scene_presets WHERE code=?').get(activation.code).user_scene, category);
     const verified = await callApi(env, '/api/v1/auth/verify', {
       method: 'POST', body: { accessCode: activation.code, role: 'student' }
     });
@@ -309,12 +323,12 @@ test('实战四大场景增量闭环全链路验收（零AI损耗 + 合规文案
   const bucket = createMockR2Bucket();
   const env = makeEnv(sqliteDb, bucket);
 
-  const campCodes = await (await callApi(env, '/api/v1/combat/admin/codes/generate', {
-    method: 'POST', code: 'adm-pass', body: { count: 2, planLevel: 'camp_member' }
+  const campCodes = await (await callApi(env, '/api/v1/membership/admin/codes', {
+    method: 'POST', code: 'adm-pass', body: { kind: 'access', count: 2, planLevel: 'camp_member', userScene: 'art_full', subjectKeys: [] }
   })).json();
   const [campA, campB] = await Promise.all(campCodes.codes.map((item, index) => (
     callApi(env, '/api/v1/combat/member/redeem', {
-      method: 'POST', body: { code: item.code, studentAlias: index === 0 ? '张艺考' : '李美术' }
+      method: 'POST', body: { code: item, studentAlias: index === 0 ? '张艺考' : '李美术' }
     }).then(response => response.json())
   )));
   assert.equal(campA.user_scene, 'art_full');
@@ -421,6 +435,20 @@ test('实战四大场景增量闭环全链路验收（零AI损耗 + 合规文案
   assert.equal(passJson.overallAccuracy, 100);
   assert.equal(passJson.deliveryStatus, 'effective_delivery');
   assert.equal(passJson.nodeOutcomes[0].nextLight, 'green');
+  const replayAcceptance = (extra = {}) => callApi(env, '/api/v1/combat/dispatch-acceptance/submit', {
+    method: 'POST', code: campA.accessToken,
+    body: { dispatchId: dispJson.dispatch.dispatchId, studentId: campA.studentId, roundId: 'initial',
+      submissionId: 'final', answers: accQs.map(q => ({ qId: q.qId, isCorrect: true })), ...extra }
+  });
+  const replayBody = await (await replayAcceptance()).json();
+  assert.equal(replayBody.replayed, true);
+  assert.equal(replayBody.acceptanceId, passJson.acceptanceId);
+  assert.equal((await replayAcceptance({ studentId: campB.studentId })).status, 403);
+  assert.equal((await replayAcceptance({ answers: [{ qId: accQs[0].qId, isCorrect: 'false' }] })).status, 400);
+  assert.equal((await replayAcceptance({ answers: [{ qId: 'not-assigned', isCorrect: true }] })).status, 400);
+  assert.equal((await replayAcceptance({ answers: accQs.map(q => ({ qId: q.qId, isCorrect: false })) })).status, 409);
+  assert.equal(sqliteDb.prepare('SELECT effective_delivery_count FROM teacher_dispatch_handouts WHERE dispatch_id=?')
+    .get(dispJson.dispatch.dispatchId).effective_delivery_count, 1);
 
   const rowA = sqliteDb.prepare(`SELECT need_teacher, status FROM teacher_help_requests WHERE student_id = ?`).get(campA.studentId);
   assert.equal(rowA.need_teacher, 0);
@@ -600,13 +628,13 @@ test('实战四大场景增量闭环全链路验收（零AI损耗 + 合规文案
   assert.equal(otherSubject.status, 200);
 
   // 管理员生成激活码
-  const codeGenRes = await (await callApi(env, '/api/v1/combat/admin/codes/generate', {
+  const codeGenRes = await (await callApi(env, '/api/v1/membership/admin/codes', {
     method: 'POST',
     code: 'adm-pass',
-    body: { count: 2, durationDays: 90, planLevel: 'member', batchNote: '线上会员测试' }
+    body: { kind: 'access', userScene: 'online_member', subjectKeys: [], count: 2, durationDays: 90, planLevel: 'member', batchNote: '线上会员测试' }
   })).json();
   assert.equal(codeGenRes.codes.length, 2);
-  const activeCode = codeGenRes.codes[0].code;
+  const activeCode = codeGenRes.codes[0];
 
   // 学员兑换激活码
   const redeemRes = await (await callApi(env, '/api/v1/combat/member/redeem', {

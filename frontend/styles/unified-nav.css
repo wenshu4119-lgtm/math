@@ -1,0 +1,240 @@
+/* The shared header owns the divider even when the notice and status rows are empty. */
+#v2AppShell:is([data-account-role="student"], [data-account-role="teacher"], [data-account-role="admin"]) {
+  --workspace-title-size: clamp(21px, 1.8vw, 24px);
+  background: var(--site-canvas);
+  font-family: var(--site-font);
+  font-variant-numeric: tabular-nums;
+}
+#v2AppShell :is(.student-today-head, .staff-admin-head, .teacher-portal .workbench-page-head) h1 {
+  font: 700 var(--workspace-title-size, var(--site-heading))/var(--site-tight) var(--site-font);
+  letter-spacing: -.02em;
+}
+@media (max-width: 640px) {
+  body:has(#v2AppShell:is([data-account-role="teacher"], [data-account-role="admin"])) .pwa-install {
+    position: static;
+    width: calc(100% - 28px);
+    margin: 12px auto calc(16px + env(safe-area-inset-bottom, 0px));
+    box-shadow: none;
+  }
+}
+#v2AppShell .shell-chrome:has([data-workspace-nav]) {
+  border-bottom: 0;
+  background: #fff;
+  box-shadow: none;
+}
+#v2TopNavRoot [data-workspace-nav] {
+  box-sizing: border-box;
+  height: 56px;
+  min-height: 56px;
+  background: var(--site-surface);
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: clamp(12px, 2vw, 28px);
+  max-width: none;
+  padding: 0 max(var(--shell-gutter), calc((100% - 1368px) / 2));
+  border-bottom: 1px solid var(--site-border);
+  color: var(--site-text);
+  font: var(--site-small)/1.4 var(--site-font);
+  font-variant-numeric: tabular-nums;
+}
+#v2TopNavRoot [data-workspace-nav] .shell-brand {
+  flex: none;
+  gap: 9px;
+  white-space: nowrap;
+}
+#v2TopNavRoot [data-workspace-nav] .shell-brand-mark,
+#v2TopNavRoot .wyj-public-mark {
+  flex: 0 0 30px;
+  width: 30px;
+  height: 30px;
+  background: #193556;
+  border-radius: 6px;
+  gap: 4px;
+}
+#v2TopNavRoot .wyj-public-mark i { background: #fff; }
+#v2TopNavRoot .wyj-public-mark i:nth-child(2) { opacity: .65; }
+#v2TopNavRoot .shell-brand-copy { display: flex; gap: 12px; align-items: center; }
+#v2TopNavRoot .shell-brand-name,
+#v2TopNavRoot .wyj-public-brand { font-size: 17px; font-weight: 750; gap: 9px; }
+#v2TopNavRoot .shell-brand-domain {
+  display: block;
+  border-left: 1px solid var(--site-border);
+  padding-left: 12px;
+  margin: 0;
+  font-size: var(--site-small);
+  font-weight: 550;
+}
+#v2TopNavRoot .shell-student-links { flex: 1; }
+#v2TopNavRoot .shell-student-links a {
+  position: relative;
+  background: transparent;
+  color: var(--site-muted);
+  font-weight: 550;
+}
+#v2TopNavRoot .shell-student-links a:is([aria-current], :hover) { color: var(--site-accent); }
+#v2TopNavRoot .shell-student-links a[aria-current] { font-weight: 700; }
+#v2TopNavRoot .shell-student-links a[aria-current]::after {
+  content: "";
+  position: absolute;
+  inset: auto 10px 0;
+  height: 3px;
+  border-radius: 2px;
+  background: currentColor;
+}
+@media (min-width: 1051px) {
+  #v2TopNavRoot .shell-student-links a { min-height: 55px; }
+}
+#v2TopNavRoot [data-workspace-nav] .shell-global-actions {
+  margin-inline-start: auto;
+  gap: 8px;
+}
+#v2TopNavRoot [data-workspace-nav]:not(.shell-learning-header) .shell-global-actions { flex: 1; }
+#v2TopNavRoot [data-workspace-nav]:not(.shell-learning-header) [data-command-palette] {
+  margin-inline: auto;
+}
+#v2TopNavRoot [data-workspace-nav] :is(.shell-student-logout, .command-trigger, .shell-download-button, [data-student-menu]) {
+  min-height: 36px;
+  height: 36px;
+  border: 1px solid var(--site-border);
+  border-radius: var(--site-radius-sm);
+  font-size: var(--site-caption);
+  font-weight: 550;
+}
+#v2TopNavRoot [data-workspace-nav] .command-trigger {
+  color: var(--site-muted);
+  background: var(--site-canvas);
+}
+#v2TopNavRoot [data-workspace-nav] .command-trigger:hover { border-color: var(--site-line-strong); }
+#v2TopNavRoot .shell-account-trigger { gap: 6px; }
+#v2TopNavRoot .shell-account-role {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  font-size: var(--site-caption);
+  color: var(--site-muted);
+}
+#v2TopNavRoot .shell-account-role::after { content: "·"; }
+#v2TopNavRoot .shell-account-name {
+  display: block;
+  max-width: 9em;
+  font-size: var(--site-small);
+}
+#v2TopNavRoot .shell-account-options {
+  max-height: calc(100dvh - 72px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.shell-account-full {
+  max-width: 210px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--site-border);
+  font-size: var(--site-caption);
+  color: var(--site-muted);
+  overflow-wrap: anywhere;
+}
+[data-compact-downloads] { display: none; }
+.shell-teaching-home {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  font-size: var(--site-caption);
+  font-weight: 650;
+  white-space: nowrap;
+  color: var(--site-accent);
+  text-decoration: none;
+}
+#v2TopNavRoot [data-workspace-nav] .shell-scenes-menu { flex: none; }
+#v2TopNavRoot [data-workspace-nav] .shell-view-panel {
+  left: max(var(--shell-gutter), calc((100% - 1368px) / 2 + 206px));
+  top: 100%;
+  box-shadow: var(--site-float);
+}
+.shell-view-shortcuts {
+  display: flex;
+  padding: 10px 10px 0;
+  gap: 6px;
+}
+.shell-view-shortcuts button {
+  flex: 1;
+  min-height: 40px;
+  border: 0;
+  border-radius: var(--site-radius-sm);
+  background: transparent;
+  color: var(--site-body);
+  font: inherit;
+  cursor: pointer;
+}
+.shell-view-shortcuts button:is([aria-pressed], :hover) {
+  background: var(--site-tint);
+  color: var(--site-accent);
+  font-weight: 650;
+}
+.shell-entry {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: clamp(48px, 11vw, 142px) var(--site-gutter);
+}
+.shell-entry h1 {
+  width: 100%;
+  margin: 0 0 12px;
+  font: 750 var(--site-title)/var(--site-tight) var(--site-serif);
+}
+@media (max-width: 1340px) {
+  #v2TopNavRoot [data-workspace-nav] .command-trigger span,
+  #v2TopNavRoot [data-workspace-nav] .shell-download-button > span:not(.downloads-count-badge) { display: none; }
+  #v2TopNavRoot [data-workspace-nav] .shell-download-button { width: 36px; }
+}
+@media (max-width: 1150px) {
+  #v2TopNavRoot [data-workspace-nav] { gap: 12px; }
+  #v2TopNavRoot .shell-account-name { max-width: 6em; }
+}
+@media (max-width: 1050px) {
+  #v2TopNavRoot .shell-student-links { flex: none; }
+  #v2TopNavRoot .shell-student-links nav {
+    max-height: calc(100dvh - 72px);
+    overflow: auto;
+    overscroll-behavior: contain;
+    box-shadow: var(--site-float);
+  }
+  #v2TopNavRoot .shell-student-links a[aria-current] { background: var(--site-tint); }
+  #v2TopNavRoot .shell-student-links a[aria-current]::after { right: auto; width: 28px; left: 16px; }
+}
+@media (max-width: 760px) {
+  #v2TopNavRoot [data-workspace-nav] { gap: 8px; padding-inline: 12px; }
+  #v2TopNavRoot [data-workspace-nav] .shell-global-actions { gap: 4px; }
+  #v2TopNavRoot .shell-brand-copy { display: block; }
+  #v2TopNavRoot .shell-brand-name,
+  #v2TopNavRoot .wyj-public-brand { font-size: 15px; }
+  #v2TopNavRoot .shell-brand-domain { padding-left: 0; border: 0; font-size: 11px; margin-top: 2px; }
+  #v2TopNavRoot [data-workspace-nav] .shell-brand-mark,
+  #v2TopNavRoot .wyj-public-mark { flex-basis: 26px; width: 26px; height: 26px; }
+  #v2TopNavRoot [data-workspace-nav] .shell-brand { gap: 6px; }
+  #v2TopNavRoot [data-workspace-nav] .shell-account-trigger {
+    flex-direction: column-reverse;
+    align-items: start;
+    justify-content: center;
+    gap: 0;
+    padding-inline: 4px;
+  }
+  #v2TopNavRoot .shell-account-role { font-size: 11px; }
+  #v2TopNavRoot .shell-account-name { font-size: var(--site-caption); }
+  #v2TopNavRoot .shell-account-role::after, #v2TopNavRoot .shell-disclosure { display: none; }
+  #v2TopNavRoot [data-workspace-nav] .shell-view-panel { left: var(--shell-gutter); }
+}
+@media (max-width: 520px) {
+  #v2TopNavRoot [data-workspace-nav] { gap: 5px; padding-inline: 10px; }
+  #v2TopNavRoot [data-workspace-nav] .shell-download-button { display: none; }
+  [data-compact-downloads] { display: block; }
+  #v2TopNavRoot [data-workspace-nav] :is(.shell-student-logout, [data-student-menu]) { padding-inline: 7px; }
+  #v2TopNavRoot [data-workspace-nav] .shell-global-actions { gap: 3px; }
+  #v2TopNavRoot [data-workspace-nav] .command-trigger { min-width: 34px; width: 34px; padding-inline: 0; }
+  #v2TopNavRoot [data-workspace-nav] .shell-account { margin-inline-start: auto; }
+  #v2TopNavRoot .shell-account-name { max-width: 5.5em; }
+}
+@media (max-width: 374px) {
+  #v2TopNavRoot [data-workspace-nav] .shell-brand-mark { display: none; }
+  #v2TopNavRoot .shell-account-name { max-width: 4em; }
+}

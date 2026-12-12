@@ -332,7 +332,7 @@
 
       <div class="master-note-box">
         <strong>520分英语消灯标准：</strong>
-        本篇核心词（${vocabs.slice(0, 4).map(v => esc(v.word)).join(' / ')}）自动生成次日早间挖空默写，长难句拆主干独立译对 + 正确率 ≥ 85% 即点亮绿灯！
+        本篇核心词（${vocabs.slice(0, 4).map(v => esc(v.word)).join(' / ')}）自动生成次日早间挖空默写，长难句拆主干独立翻译，练习正确率达到 90% 点亮绿灯。
       </div>
     `;
     return wrapPage(sample.page, 'PART 02 · 英语五维实录', sample.pageTitle, sample.badge, body, 'is-sample-page');
@@ -719,7 +719,7 @@
         <h3 class="b-card-title">透明资产账本如何帮家长把好“每一分钱效果关”？</h3>
         <div class="grid-2" style="gap:10px; font-size:11.2pt; line-height:1.62;">
           <div style="background:#fff; border:1px solid var(--teal-border); border-radius:7px; padding:10px 12px;">
-            <strong>1. 坚决防“坐着磨洋工”与假打卡：</strong>必须独立做对同类母题变式 + 通过次日闭卷挖空默写两道硬关卡，系统才准点亮绿灯折算预期涨分。
+            <strong>1. 坚决防“坐着磨洋工”与假打卡：</strong>先独立完成同类变式，再参加次日闭卷默写。正式作答正确率达到 90% 显示绿灯。
           </div>
           <div style="background:#fff; border:1px solid var(--teal-border); border-radius:7px; padding:10px 12px;">
             <strong>2. 每一笔课时去向与回报清清楚楚：</strong>账本逐周汇总各科消灭了多少红黄灯、哪几道题型稳拿满分、预期总分涨了几分，彻底告别花冤枉钱。
@@ -765,7 +765,7 @@
           <div class="chain-arrow">→</div>
           <div class="chain-step"><strong>③ 次日逐条抽背</strong><br>次日开课前逐条批改核验，不看书流畅写出。</div>
           <div class="chain-arrow">→</div>
-          <div class="chain-step"><strong>④ 达标灭灯归档</strong><br>过关直接点亮绿灯，错项自动保留直到背熟。</div>
+          <div class="chain-step"><strong>④ 达标灭灯归档</strong><br>正确率达到 90% 点亮绿灯，错项继续复盘。</div>
         </div>
       </div>
 
@@ -887,7 +887,7 @@
             <li>同一考点连续 2 次做错或挖空默写低于 80% 合格线；</li>
             <li>系统自动置顶标红，锁死该科后续高难度拓展章节；</li>
             <li>次日面授前 20 分钟自动生成 2 道降维前置基础母题精讲；</li>
-            <li>直至连续两轮独立全对过关，方准移出死磕队列转黄灯。</li>
+            <li>按正式复测结果更新灯色，正确率达到 80% 且不足 90% 显示黄灯，达到 90% 显示绿灯。</li>
           </ul>
         </div>
         <div class="b-card is-teal">
@@ -961,7 +961,7 @@
           <div style="background:#fff; padding:6px 8px; border-radius:6px; border:1px solid #FCD34D;"><strong>② 砍难留易：</strong>舍弃高难末问，锁死基础与中档题；</div>
           <div style="background:#fff; padding:6px 8px; border-radius:6px; border:1px solid #FCD34D;"><strong>③ 按天切任务：</strong>520分差按天切分为背诵与刷题包；</div>
           <div style="background:#fff; padding:6px 8px; border-radius:6px; border:1px solid #FCD34D;"><strong>④ 1对1破卡点：</strong>九维全解卷直击卡壳点逐维带懂；</div>
-          <div style="background:#fff; padding:6px 8px; border-radius:6px; border:1px solid #FCD34D;"><strong>⑤ 核验灭红灯：</strong>变式做对+默写过关方点亮绿灯；</div>
+          <div style="background:#fff; padding:6px 8px; border-radius:6px; border:1px solid #FCD34D;"><strong>⑤ 核验灭红灯：</strong>正确率达到 90% 点亮绿灯；</div>
           <div style="background:#fff; padding:6px 8px; border-radius:6px; border:1px solid #FCD34D;"><strong>⑥ 涨分家长看：</strong>灭灯即时更新预期总分，手机同步看。</div>
         </div>
       </div>

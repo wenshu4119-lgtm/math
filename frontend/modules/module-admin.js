@@ -35,13 +35,6 @@
     teacherName: '授课老师',
     lastDispatchResult: null,
 
-    loadingCodes: false,
-    codesFilter: 'all',
-    codesList: [],
-    lastGeneratedCodes: [],
-    issuedOn: '',
-    issuingCodes: false,
-    enrollmentDrafts: { users: null, codes: null },
     users: [],
     usersLoaded: false,
     usersLoading: false,
@@ -56,8 +49,7 @@
     lessonBoard: null,
     lessonRequest: 0,
     lessonLoading: false,
-    lessonError: '',
-    lessonTeacher: ''
+    lessonError: ''
   };
 
   function isAdmin() {
@@ -71,6 +63,27 @@
 
   let jingjiangProbe;
   let jingjiangWorkspace;
+  let manualEditor;
+
+  function mountManualEditor(rootEl) {
+    const host = rootEl.querySelector('[data-admin-manual-question]');
+    if (!host) return;
+    // Keep an unfinished entry in memory across workbench tabs for this administrator only.
+    if (manualEditor) {
+      host.replaceWith(manualEditor);
+      return;
+    }
+    manualEditor = host;
+    host.innerHTML = skeleton('正在加载录入工作区', 2);
+    void import('/frontend/components/admin-manual-question.js?v=sha256-ed2dae3e3a5a10510e53').then(({ mountManualQuestion }) => {
+      if (host !== manualEditor) return;
+      return mountManualQuestion(host, window.MingshiV2Api, () => void loadWorkbench(rootEl));
+    }).catch(() => {
+      if (host !== manualEditor) return;
+      host.innerHTML = '<p role="alert">录入工作区加载失败。</p><button type="button" class="v2-btn">重新加载</button>';
+      host.querySelector('button').onclick = () => { manualEditor = null; mountManualEditor(rootEl); };
+    });
+  }
 
   function jingjiangRoute() {
     return window.location.pathname === '/admin' && new URLSearchParams(window.location.search).get('jingjiang') === '1';
@@ -129,7 +142,7 @@
     void verifyJingjiangAccess().then(allowed => {
       if (!current()) return;
       if (!allowed) { failed('管理员权限暂不可用，请返回后重新登录或稍后重试。'); return; }
-      return import('/public/js/admin-senior-math-jingjiang.js?v=sha256-526a3d389f04fb532c9e').then(module => {
+      return import('/public/js/admin-senior-math-jingjiang.js?v=sha256-77b9d28a0d88fb717e36').then(module => {
         if (current()) entry.dispose = module.mountSeniorMathJingjiang(host, { api: window.MingshiV2Api, close });
       });
     }).catch(() => failed('讲义页面暂时无法加载，请返回后重试。'));
@@ -204,21 +217,6 @@
     }
   }
 
-  async function loadMemberCodes(rootEl) {
-    if (!isAdmin()) return;
-    localUi.loadingCodes = true;
-    renderContent(rootEl, window.MingshiV2Store.getState());
-    try {
-      const res = await window.MingshiV2Api.listAdminMemberCodes(localUi.codesFilter);
-      localUi.codesList = res?.codes || [];
-    } catch (err) {
-      window.MingshiV2App?.toast?.(err.message || '加载激活码列表失败', 'warn');
-    } finally {
-      localUi.loadingCodes = false;
-      renderContent(rootEl, window.MingshiV2Store.getState());
-    }
-  }
-
   async function loadUsers(rootEl, append = false) {
     if (!isAdmin() || localUi.usersLoading) return;
     const owner = adminOwner();
@@ -243,7 +241,7 @@
 
   function renderUsers() {
     return `
-      ${renderEnrollmentCodes(true)}
+      <div class="scene-actions"><a href="/admin#direct-grant" class="v2-btn v2-btn-primary">极速建档授权</a><button type="button" class="v2-btn" data-adm-tab="codes">会员等级与激活码管理</button></div>
       <section class="v2-card">
         <h3 class="v2-card-title">学员管理</h3>
         <form id="admUserSearchForm" class="v2-filter-row">
@@ -299,45 +297,6 @@
     dialog.addEventListener('close', () => dialog.remove(), { once: true });
     window.WYJMotion.openDrawer(dialog, opener);
     deepTutor.renderHotspots(dialog.querySelector('[data-adm-deeptutor-hotspots]'), studentId);
-  }
-
-  function renderEnrollmentCodes(single = false) {
-    const issued = localUi.issuedOn === localUi.activeTab ? localUi.lastGeneratedCodes : [];
-    const draft = localUi.enrollmentDrafts[single ? 'users' : 'codes'];
-    return `<section data-adm-enrollment class="v2-card" ${single ? 'data-adm-create-student' : ''}>
-        <h3 class="v2-card-title">${single ? '创建学员账号' : '批量生成学员激活码'}</h3>
-        ${single ? '<p>选择教学类别并生成激活码。学员首次使用该码登录时启用专属工作台。</p>' : ''}
-        <div class="v2-filter-row" style="align-items:flex-end;">
-          <label>教学类别<select id="admCodeCategorySelect" class="v2-select">
-            <option value="">${single ? '选择教学类别' : '按会员等级默认分配'}</option>${categoryOptions(draft?.userScene)}</select></label>
-          <div data-adm-code-binding>${subjectBindings('data-adm-code-subjects', draft?.userScene, draft?.subjectKeys)}</div>
-          <label>会员等级<select id="admCodePlanSelect" class="v2-select">
-            <option value="member">自主提分会员</option><option value="camp_member"${draft?.planLevel === 'camp_member' ? ' selected' : ''}>全脱产集训会员</option>
-          </select></label>
-          <label>有效天数<select id="admCodeDaysSelect" class="v2-select">
-            ${[30, 90, 180, 365].map(days => `<option value="${days}"${days === Number(draft?.durationDays ?? 90) ? ' selected' : ''}>${days} 天</option>`).join('')}
-          </select></label>
-          ${single ? '' : `<label>生成数量<input id="admCodeCountInput" class="v2-input" type="number" min="1" max="50" value="${esc(draft?.count ?? 5)}" style="width:90px;"></label>`}
-          <label>批次备注（选填）<input id="admCodeNoteInput" class="v2-input" type="text" value="${esc(draft?.batchNote || '')}"></label>
-          <button type="button" class="v2-btn v2-btn-primary" id="admGenerateCodesBtn" data-staff-icon="key-round" ${localUi.issuingCodes ? 'disabled' : ''}>${single ? '生成学员激活码' : '批量生成激活码'}</button>
-        </div>
-        ${issued.length ? `<div class="notice-box" style="margin-top:14px;" role="status">
-          <div class="v2-filter-row"><strong>本次生成 ${issued.length} 个激活码</strong>
-            <button type="button" class="v2-btn v2-btn-sm" id="admCopyAllCodesBtn" data-staff-icon="copy" data-staff-tool>${single ? '复制激活码' : '复制全部激活码'}</button></div>
-          <div class="v2-filter-row">${issued.map(c => `<code class="v2-code-chip">${esc(c.code)}</code>`).join('')}</div>
-        </div>` : ''}
-      </section>`;
-  }
-
-  function readEnrollment(section) {
-    return {
-      userScene: section.querySelector('#admCodeCategorySelect').value,
-      planLevel: section.querySelector('#admCodePlanSelect').value,
-      durationDays: section.querySelector('#admCodeDaysSelect').value,
-      count: section.querySelector('#admCodeCountInput')?.value,
-      batchNote: section.querySelector('#admCodeNoteInput').value,
-      subjectKeys: [...section.querySelectorAll('[data-adm-code-subjects] input:checked')].map(input => input.value)
-    };
   }
 
   async function loadLessonStudents(rootEl) {
@@ -458,13 +417,14 @@
         </select></label>
         <button type="button" class="v2-btn v2-btn-sm" data-adm-lesson-refresh data-staff-icon="refresh-cw" data-staff-tool ${!localUi.lessonStudentId || localUi.lessonLoading ? 'disabled' : ''}>刷新排课</button>
         ${studentProfile()?.actions(localUi.lessonStudentId) || ''}
-        ${board ? `<label>授课老师 <input type="text" class="v2-input" data-adm-lesson-teacher maxlength="70" value="${esc(localUi.lessonTeacher)}" placeholder="选填，用于讲义"></label>` : ''}
+        <a class="v2-btn v2-btn-sm" href="https://lesson.mrxu.uk/" target="_blank" rel="noopener">打开独立排课台</a>
       </div>
       ${localUi.lessonError ? `<p role="alert">${esc(localUi.lessonError)}</p>` : ''}
       ${localUi.lessonLoading && !board ? skeleton('正在读取学员课表') : ''}
       ${!localUi.lessonLoading && board?.student?.studentId === localUi.lessonStudentId ? '<div data-adm-deeptutor-hotspots></div>' : ''}
       ${board ? '<div data-adm-plan-review></div>' : ''}
       ${board ? `<div style="overflow-x:auto;margin-top:12px;">
+        <p>全脱产每日总学习预算 630 分钟，面授上限 3 节且合计不超过 360 分钟。选择「办理课次」预约授课老师和时段。</p>
         <table class="v2-table" data-adm-lesson-subject-summary>
           <caption>分科面授课时 · 每节 2 小时</caption>
           <thead><tr><th>科目</th><th>起步分 → 目标分</th><th>预计面授</th><th>已排课</th><th>已完成</th><th>本科下一节</th></tr></thead>
@@ -489,9 +449,12 @@
           <tbody>${visibleLessons.map(lesson => {
             const id = esc(lesson.lessonId);
             const completed = lessonCompleted(lesson);
+            const booked = board.appointments?.reservations?.find(slot => slot.lessonId === lesson.lessonId);
             const topics = lesson.topics || [];
             return `<tr data-adm-lesson="${id}"><th scope="row">${esc(lesson.subjectLabel || subjects[lessonSubject(lesson)] || lessonSubject(lesson))} · 第 ${esc(lessonNumber(lesson))} 节</th>
-              <td>${esc(lesson.date || '待安排')}</td><td>${esc(topics.map(topic => topic.nodeTitle || topic.nodeId).join('、') || '见讲义')}</td>
+              <td>${esc(lesson.date || '待安排')}${booked
+                ? '<br>' + esc(booked.startTime + '–' + booked.endTime) + '<br>' + esc(booked.teacherName) + ' · 署名 ' + esc(booked.signature || booked.teacherName)
+                : completed ? '' : '<br>时段待预约'}</td><td>${esc(topics.map(topic => topic.nodeTitle || topic.nodeId).join('、') || '见讲义')}</td>
               <td><span class="v2-badge ${completed ? 'green' : lesson.status === 'overdue' ? 'red' : lesson === next ? 'yellow' : 'gray'}">${completed ? '已完成' : lesson === next ? '当前待上' : '待上课'}${!completed && lesson.status === 'overdue' ? ' · 逾期' : ''}</span></td>
               <td><div class="v2-filter-row">
                 <button type="button" class="v2-btn v2-btn-sm" data-adm-lesson-operations data-staff-icon="folder-open" data-staff-tool${board.student?.learnerCategory === 'art_full' && lesson === firstBySubject.get(lessonSubject(lesson)) ? ' data-adm-lesson-kickoff' : ''}>办理课次</button>
@@ -595,7 +558,6 @@
       renderContent(rootEl, store.getState());
     });
     rootEl.querySelector('[data-adm-lesson-refresh]')?.addEventListener('click', () => loadLessonBoard(rootEl));
-    rootEl.querySelector('[data-adm-lesson-teacher]')?.addEventListener('input', event => { localUi.lessonTeacher = event.target.value; });
     rootEl.querySelectorAll('[data-adm-lesson]').forEach(row => {
       const lesson = localUi.lessonBoard?.lessons?.find(entry => entry.lessonId === row.dataset.admLesson);
       if (!lesson) return;
@@ -608,8 +570,10 @@
     const subjectKey = lessonSubject(lesson);
     const label = lesson.subjectLabel || subjects[subjectKey] || subjectKey;
     const plan = localUi.lessonBoard.plans?.map(entry => entry.plan || entry).find(entry => lessonSubject(entry) === subjectKey);
+    const board = localUi.lessonBoard;
+    const slot = board.appointments?.reservations?.find(item => item.lessonId === lesson.lessonId);
     const payload = { studentId: localUi.lessonStudentId, lessonId: lesson.lessonId, subjectKey,
-      stage: lesson.stage || plan?.stage, planId: lesson.planId || plan?.planId, teacherName: localUi.lessonTeacher.trim() };
+      stage: lesson.stage || plan?.stage, planId: lesson.planId || plan?.planId, teacherName: slot?.signature || slot?.teacherName || '' };
     const dialog = document.createElement('dialog');
     dialog.className = 'workbench-drawer';
     dialog.dataset.wyjDrawer = '';
@@ -623,7 +587,8 @@
         <button type="button" class="v2-btn" data-adm-lesson-word data-staff-icon="file-down">下载 2h 面授讲义</button>
         ${opener.hasAttribute('data-adm-lesson-kickoff') ? '<button type="button" class="v2-btn" data-adm-art-kickoff data-staff-icon="file-down">导出艺考首课讲义</button>' : ''}
         ${lessonCompleted(lesson) ? '' : '<button type="button" class="v2-btn v2-btn-primary" data-adm-lesson-complete data-staff-icon="check">确认已上课</button>'}
-      </div><p role="status" data-lesson-operation-message></p>`;
+      </div><p role="status" data-lesson-operation-message></p>
+      ${lessonCompleted(lesson) ? '' : '<section data-lesson-booking></section>'}`;
     root.append(dialog);
     dialog.addEventListener('close', () => dialog.remove(), { once: true });
     function bind(selector, action) {
@@ -637,6 +602,15 @@
         finally { button.disabled = false; }
       });
     }
+    window.MrxuReservations?.mount(dialog.querySelector('[data-lesson-booking]'), {
+      board, lesson, subjectKey, subjectLabel:label,
+      isCurrent:() => isAdmin() && localUi.lessonBoard === board && localUi.lessonStudentId === payload.studentId,
+      refresh:async () => {
+        window.WYJMotion.closeDrawer(dialog);
+        await loadLessonBoard(root);
+        void loadWorkbench(root);
+      }
+    });
     bind('[data-adm-lesson-preview]', async button => {
       const { handout } = await api.previewAdminLessonHandout(payload);
       if (handout && isAdmin() && dialog.open) openLessonPreview(handout, payload, button);
@@ -876,7 +850,7 @@
       if (isAdmin() && adminOwner() === owner) {
         localUi.workbenchLoading = false;
         if (root.isConnected && root.dataset.activeModule === 'admin') {
-          if (['today', 'inventory'].includes(localUi.activeTab)) renderContent(root, window.MingshiV2Store.getState());
+          if (localUi.activeTab === 'today' || (localUi.activeTab === 'inventory' && localUi.assetTab === 'summary')) renderContent(root, window.MingshiV2Store.getState());
           else {
             const currentButton = root.querySelector('[data-admin-reload]');
             if (currentButton) currentButton.disabled = false;
@@ -973,11 +947,13 @@
       window.WYJMotion.closeDrawer(dialog);
       root.querySelector(`[data-adm-tab="${key === 'placement' || key === 'unsigned' ? 'accounts' : 'lessons'}"]`)?.click();
     };
-    dialog.querySelectorAll('[data-admin-row]').forEach(button => button.addEventListener('click', async () => {
+    dialog.querySelectorAll('[data-admin-row]').forEach((button, index) => button.addEventListener('click', async () => {
       if (key === 'unsigned') {
-        const row = rows.find(item => item.studentId === button.dataset.adminRow);
+        const row = rows[index];
         try {
-          await navigator.clipboard.writeText(`${row.parentName || '家长'}您好，请登录考点消灯家长端确认本周学情周报。https://mrxu.uk/parent`);
+          const link = new URL('https://mrxu.uk/parent?sign=weekly');
+          link.searchParams.set('studentId', row.studentId);
+          await navigator.clipboard.writeText(`${row.parentName || '家长'}您好，请登录考点消灯家长端，核对孩子姓名并确认本周学情周报。${link.href}`);
           button.textContent = '已复制';
         } catch (_) { button.textContent = '复制失败，请重试'; }
         return;
@@ -1005,6 +981,7 @@
     const store = window.MingshiV2Store;
 
     if (!isAdmin()) {
+      manualEditor = null;
       disposeJingjiang();
       rootEl.innerHTML = `
         <div class="v2-module-guide">
@@ -1028,6 +1005,7 @@
     }
     if (jingjiangRoute() && !window.MingshiV2Api.getSessionAuth()?.trial) { mountJingjiang(rootEl); return; }
     disposeJingjiang();
+    if (localUi.activeTab === 'inventory' && localUi.assetTab === 'manual' && manualEditor && rootEl.contains(manualEditor)) return;
     if (localUi.activeTab === 'direct' && rootEl.querySelector('[data-adm-direct-host]')) return;
     if (localUi.activeTab === 'referrals' && rootEl.querySelector('[data-adm-referral-host]')) return;
     const focusedTab = document.activeElement?.closest?.('[data-adm-tab]');
@@ -1045,10 +1023,11 @@
       tabHtml = promotionMarkup();
     } else if (localUi.activeTab === 'inventory') {
       tabHtml = `<div class="v2-seg-group" role="group" aria-label="题库与讲义资产中心">
-        ${[['summary', '题库与知识库概览'], ['jinkaojuan', '金考卷5年真题库']].map(([key, label]) =>
+        ${[['summary', '题库与知识库概览'], ['jinkaojuan', '金考卷5年真题库'], ['manual', '手动录入题目']].map(([key, label]) =>
           `<button type="button" class="v2-seg-btn${localUi.assetTab === key ? ' active' : ''}"
             data-admin-asset-tab="${key}" aria-pressed="${localUi.assetTab === key}">${label}</button>`).join('')}
-        </div>${localUi.assetTab === 'jinkaojuan' ? '<div data-admin-art-mock-assets></div>' : inventoryMarkup()}`;
+        </div>${localUi.assetTab === 'manual' ? '<div data-admin-manual-question></div>' :
+          localUi.assetTab === 'jinkaojuan' ? '<div data-admin-art-mock-assets></div>' : inventoryMarkup()}`;
     } else if (localUi.activeTab === 'accounts') {
       tabHtml = '<div class="scene-actions direct-grant-account-link"><a class="v2-btn v2-btn-primary" href="/admin#direct-grant" data-staff-icon="zap">极速建档授权</a></div><div data-adm-rbac-host></div>';
     } else if (localUi.activeTab === 'users') {
@@ -1056,61 +1035,7 @@
     } else if (localUi.activeTab === 'lessons') {
       tabHtml = renderLessonBoard();
     } else if (localUi.activeTab === 'codes') {
-      tabHtml = `
-        <div data-adm-membership-host></div>
-        <details class="workbench-card" data-adm-legacy-membership><summary>旧版统一账号激活码台账</summary><div data-adm-legacy-membership-host></div></details>
-        <details class="workbench-card"><summary>旧版学员访问码台账</summary>
-        ${renderEnrollmentCodes()}
-
-        <section class="v2-card">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
-            <h3 style="margin:0;font-size:17px;font-weight:800;">激活码台账（共 ${localUi.codesList.length} 条）</h3>
-            <div style="display:flex;gap:8px;align-items:center;">
-              <select id="admCodeStatusFilter" class="v2-select" style="width:130px;">
-                <option value="all" ${localUi.codesFilter === 'all' ? 'selected' : ''}>全部状态</option>
-                <option value="unused" ${localUi.codesFilter === 'unused' ? 'selected' : ''}>未使用</option>
-                <option value="redeemed" ${localUi.codesFilter === 'redeemed' ? 'selected' : ''}>已兑换</option>
-                <option value="revoked" ${localUi.codesFilter === 'revoked' ? 'selected' : ''}>已作废</option>
-              </select>
-              <button type="button" class="v2-btn v2-btn-sm" id="admRefreshCodesBtn" data-staff-icon="refresh-cw" data-staff-tool>刷新激活码</button>
-            </div>
-          </div>
-          <div style="overflow-x:auto;">
-            <table class="v2-table">
-              <thead>
-                <tr>
-                  <th>激活码</th>
-                  <th>等级 / 时长</th>
-                  <th>状态</th>
-                  <th>兑换学员</th>
-                  <th>备注</th>
-                  <th>操作</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${localUi.codesList.length ? localUi.codesList.map(c => `
-                  <tr>
-                    <td><code>${esc(c.code)}</code></td>
-                    <td>${c.planLevel === 'camp_member' ? '全脱产会员' : '自主提分会员'} · ${c.durationDays}天
-                      ${c.categoryLabel || scenes[assignedCategory(c)] ? `<div><span class="v2-badge blue">${esc(c.categoryLabel || scenes[assignedCategory(c)])}</span></div>` : ''}</td>
-                    <td>
-                      <span class="v2-badge ${c.status === 'unused' ? 'green' : (c.status === 'redeemed' ? 'blue' : 'gray')}">
-                        ${c.status === 'unused' ? '未使用' : (c.status === 'redeemed' ? '已兑换' : '已作废')}
-                      </span>
-                    </td>
-                    <td>${c.redeemedByAlias ? `${esc(c.redeemedByAlias)} (${esc(String(c.redeemedAt || '').slice(0, 10))})` : '--'}</td>
-                    <td>${esc(c.batchNote || '--')}</td>
-                    <td>
-                      ${c.status !== 'revoked' ? `<button type="button" class="v2-btn v2-btn-sm v2-btn-danger" data-adm-revoke="${esc(c.code)}" data-staff-icon="x" data-staff-tool data-staff-tone="danger">作废</button>` : '--'}
-                    </td>
-                  </tr>
-                `).join('') : '<tr><td colspan="6" style="text-align:center;color:var(--text-muted);">暂无激活码记录</td></tr>'}
-              </tbody>
-            </table>
-          </div>
-        </section>
-        </details>
-      `;
+      tabHtml = '<div data-adm-membership-host></div>';
     } else {
       const bd = localUi.boardData || { aggregatedNodes: [], dispatches: [], secondReviewQueue: [], summary: {} };
       const aggNodes = localUi.subjectFilter === 'all'
@@ -1280,6 +1205,7 @@
     rootEl.querySelectorAll('[data-admin-art-mock]').forEach(button => button.addEventListener('click',
       () => artMock?.openStaff(button, button.dataset.adminArtMock)));
     artMock?.mountAssets(rootEl.querySelector('[data-admin-art-mock-assets]'));
+    mountManualEditor(rootEl);
     rootEl.querySelectorAll('[data-admin-asset-tab]').forEach(button => button.addEventListener('click', () => {
       localUi.assetTab = button.dataset.adminAssetTab;
       renderContent(rootEl, store.getState());
@@ -1294,7 +1220,7 @@
           if (nav) window.MingshiV2Components?.TopNav?.render(nav, store.getState());
         }
         if (localUi.activeTab === 'direct') return renderContent(rootEl, store.getState());
-        if (localUi.activeTab === 'codes') loadMemberCodes(rootEl);
+        if (localUi.activeTab === 'codes') renderContent(rootEl,store.getState());
         else if (localUi.activeTab === 'users') loadUsers(rootEl);
         else if (localUi.activeTab === 'lessons') {
           void loadLessonStudents(rootEl);
@@ -1319,20 +1245,13 @@
     if (localUi.activeTab === 'today') bindAdminOperations(rootEl);
     if (localUi.activeTab === 'codes') {
       void window.MingshiV2Modules.ModuleAdminAccounts.renderMembership(rootEl.querySelector('[data-adm-membership-host]'));
-      const legacy = rootEl.querySelector('[data-adm-legacy-membership]');
-      legacy.addEventListener('toggle', () => {
-        if (legacy.open && !legacy.dataset.loaded) {
-          legacy.dataset.loaded = 'true';
-          void window.MingshiV2Modules.ModuleMember?.renderAdmin(legacy.querySelector('[data-adm-legacy-membership-host]'));
-        }
-      });
     }
     if (localUi.activeTab === 'lessons') {
       bindLessonBoard(rootEl);
       const hotspots = rootEl.querySelector('[data-adm-deeptutor-hotspots]');
       if (hotspots) window.MingshiV2Modules.ModuleDeepTutor?.renderHotspots(hotspots, localUi.lessonStudentId);
       window.MingshiV2Modules.ModuleAdminReview.render(rootEl.querySelector('[data-adm-plan-review]'),localUi.lessonBoard,{
-        onSaved:() => loadLessonBoard(rootEl),teacherName:() => localUi.lessonTeacher.trim()
+        onSaved:() => loadLessonBoard(rootEl)
       });
     }
 
@@ -1488,83 +1407,12 @@
       });
     });
 
-    // 激活码管理台事件
-    rootEl.querySelector('#admRefreshCodesBtn')?.addEventListener('click', () => loadMemberCodes(rootEl));
-    rootEl.querySelector('#admCodeStatusFilter')?.addEventListener('change', ev => {
-      localUi.codesFilter = ev.target.value;
-      loadMemberCodes(rootEl);
-    });
-
-    const enrollment = rootEl.querySelector('[data-adm-enrollment]');
-    const rememberEnrollment = () => { localUi.enrollmentDrafts[localUi.activeTab] = readEnrollment(enrollment); };
-    enrollment?.addEventListener('input', rememberEnrollment);
-    enrollment?.addEventListener('change', ev => {
-      if (ev.target.id === 'admCodeCategorySelect') {
-        const bindings = enrollment.querySelector('[data-adm-code-binding]');
-        bindings.innerHTML = subjectBindings('data-adm-code-subjects', ev.target.value, readEnrollment(enrollment).subjectKeys);
-      }
-      rememberEnrollment();
-    });
-
-    rootEl.querySelector('#admGenerateCodesBtn')?.addEventListener('click', async ev => {
-      if (localUi.issuingCodes) return;
-      const btn = ev.currentTarget;
-      const issuedOn = localUi.activeTab;
-      const creating = issuedOn === 'users';
-      const { planLevel, durationDays, count, batchNote, userScene, subjectKeys } = readEnrollment(enrollment);
-      if (creating && !userScene) {
-        window.MingshiV2App?.toast?.('请先选择学员的教学类别。', 'warn');
-        rootEl.querySelector('#admCodeCategorySelect')?.focus();
-        return;
-      }
-      localUi.issuingCodes = true;
-      btn.disabled = true;
-      try {
-        const res = await window.MingshiV2Api.generateAdminMemberCodes({
-          planLevel,
-          durationDays: Number(durationDays),
-          count: creating ? 1 : Number(count || 5),
-          batchNote,
-          ...(userScene ? { userScene, subjectKeys } : {})
-        });
-        localUi.lastGeneratedCodes = res?.codes || [];
-        localUi.issuedOn = issuedOn;
-        window.MingshiV2App?.toast?.(`已成功生成 ${localUi.lastGeneratedCodes.length} 个激活码`, 'success');
-        if (localUi.activeTab === 'codes') await loadMemberCodes(rootEl);
-      } catch (err) {
-        window.MingshiV2App?.toast?.(err.message || '生成激活码失败', 'danger');
-      } finally {
-        localUi.issuingCodes = false;
-        if (rootEl.isConnected) {
-          if (localUi.issuedOn === localUi.activeTab && localUi.activeTab === 'users') renderContent(rootEl,window.MingshiV2Store.getState());
-          else {
-            const trigger = rootEl.querySelector('#admGenerateCodesBtn');
-            if (trigger) trigger.disabled = false;
-          }
-        }
-      }
-    });
-
-    rootEl.querySelector('#admCopyAllCodesBtn')?.addEventListener('click', () => {
-      const txt = localUi.lastGeneratedCodes.map(c => c.code).join('\n');
-      navigator.clipboard?.writeText?.(txt).then(() => {
-        window.MingshiV2App?.toast?.('已复制全部新生成激活码到剪贴板', 'success');
-      }).catch(() => {});
-    });
-
-    rootEl.querySelectorAll('[data-adm-revoke]').forEach(btn => {
-      btn.addEventListener('click', async () => {
-        const code = btn.getAttribute('data-adm-revoke');
-        await window.MingshiV2Api.revokeAdminMemberCode(code);
-        window.MingshiV2App?.toast?.(`已作废激活码 ${code}`, 'info');
-        loadMemberCodes(rootEl);
-      });
-    });
   }
 
   function render(rootEl, state) {
     const owner = adminOwner();
     if (localUi.workbenchOwner !== owner) {
+      manualEditor = null;
       localUi.workbenchOwner = owner;
       localUi.workbench = null;
       localUi.workbenchLoading = false;
@@ -1590,9 +1438,7 @@
     if (isAdmin() && !jingjiangRoute()) {
       if (!localUi.workbench && !localUi.workbenchError) void loadWorkbench(rootEl);
       if (localUi.activeTab === 'today') prefetchUsers(rootEl);
-      if (localUi.activeTab === 'codes' && !localUi.codesList.length && !localUi.loadingCodes) {
-        loadMemberCodes(rootEl);
-      } else if (localUi.activeTab === 'users' && !localUi.usersLoaded && !localUi.usersLoading) {
+      if (localUi.activeTab === 'users' && !localUi.usersLoaded && !localUi.usersLoading) {
         loadUsers(rootEl);
       } else if (localUi.activeTab === 'lessons' && !localUi.lessonStudentsLoaded && !localUi.lessonStudentsLoading) {
         loadLessonStudents(rootEl);

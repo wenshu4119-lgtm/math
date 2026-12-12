@@ -4,9 +4,7 @@
   let settingsDialog;
 
   function openThresholdModal() {
-    const store = window.MingshiV2Store;
     if (settingsDialog?.open) return;
-    const { thresholds } = store.getState();
     const dialog = document.createElement('dialog');
     settingsDialog = dialog;
     dialog.className = 'shell-settings no-print';
@@ -17,47 +15,14 @@
         <button type="button" class="shell-icon-btn" id="v2ThresholdCloseBtn" aria-label="关闭设置">×</button>
       </header>
       <section class="shell-settings-section">
-        <h3>过关阈值</h3>
-        <div class="shell-setting-fields">
-          <label class="field-group" for="v2YellowMinInput">
-            <span class="field-label">黄灯最低正确率（%）</span>
-            <input id="v2YellowMinInput" class="v2-input" type="number" min="40" max="99" value="${Number(thresholds.yellowMin)}" required>
-          </label>
-          <label class="field-group" for="v2GreenMinInput">
-            <span class="field-label">绿灯最低正确率（%）</span>
-            <input id="v2GreenMinInput" class="v2-input" type="number" min="60" max="100" value="${Number(thresholds.greenMin)}" required>
-          </label>
-        </div>
-        <p id="v2ThresholdPreviewHint" aria-live="polite"></p>
+        <h3>统一过关标准</h3>
+        <p>未做为灰灯。正确率低于 80% 为红灯，达到 80% 且低于 90% 为黄灯，达到 90% 为绿灯。灯色按原始得分计算。</p>
       </section>
       <section class="shell-settings-section">
         <h3>战略弃考灰灯</h3>
         <p>未学考点显示灰灯。根据目标分屏蔽的超纲考点可在章节底部展开查看，计算有效考点数时会剔除这部分考点。</p>
       </section>
-      <div class="shell-settings-actions">
-        <button type="button" class="v2-btn v2-btn-sm" id="v2ThresholdResetBtn">恢复默认 80% / 90%</button>
-        <button type="submit" class="v2-btn v2-btn-primary v2-btn-sm" id="v2ThresholdSaveBtn">保存并应用</button>
-      </div>
     </form>`;
-    const green = dialog.querySelector('#v2GreenMinInput');
-    const yellow = dialog.querySelector('#v2YellowMinInput');
-    const hint = dialog.querySelector('#v2ThresholdPreviewHint');
-    const updateHint = () => {
-      const greenMin = green.valueAsNumber;
-      const yellowMin = yellow.valueAsNumber;
-      yellow.setCustomValidity(yellowMin >= greenMin ? '黄灯阈值要低于绿灯阈值。' : '');
-      hint.textContent = green.validity.valid && yellow.validity.valid
-        ? `低于 ${yellowMin}% 为红灯，${yellowMin}%–${greenMin - 1}% 为黄灯，${greenMin}% 及以上为绿灯。`
-        : '请填写有效比例，黄灯阈值要低于绿灯阈值。';
-    };
-    green.addEventListener('input', updateHint);
-    yellow.addEventListener('input', updateHint);
-    updateHint();
-    dialog.querySelector('#v2ThresholdResetBtn').addEventListener('click', () => {
-      green.value = '90';
-      yellow.value = '80';
-      updateHint();
-    });
     dialog.querySelector('#v2ThresholdCloseBtn').addEventListener('click', () => dialog.close());
     dialog.addEventListener('click', event => {
       if (event.target === dialog) dialog.close();
@@ -67,12 +32,6 @@
       settingsDialog = null;
       document.querySelector('.shell-account summary')?.focus();
     }, { once: true });
-    dialog.querySelector('#v2ThresholdForm').addEventListener('submit', event => {
-      event.preventDefault();
-      store.setThresholds({ greenMin: green.valueAsNumber, yellowMin: yellow.valueAsNumber });
-      dialog.close();
-      window.MingshiV2App.toast('已更新四色消灯阈值。', 'success');
-    });
     document.body.append(dialog);
     dialog.showModal();
   }

@@ -31,6 +31,8 @@
   const num = value => number(value) ? String(Math.round(value * 10) / 10) : '—';
   const list = value => Array.isArray(value) ? value : [];
   const icon = name => `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name]}</svg>`;
+  const fallbackFooter = () => !document.getElementById('v2WorkspaceLegalFooter') && !document.getElementById('parentLearningFooter') &&
+    window.MrxuLegal?.footerMarkup ? `<footer class="site-legal-footer no-print" aria-label="合规与公开致谢">${window.MrxuLegal.footerMarkup()}</footer>` : '';
   const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[ch]);
   const iso = value => /^\d{4}-\d\d-\d\d$/.test(value || '') ? value : '';
   const todayText = () => new Intl.DateTimeFormat('sv-SE', { timeZone:'Asia/Shanghai' }).format(new Date());
@@ -62,7 +64,7 @@
       <div id="study-parent-tab-panel" role="tabpanel" aria-labelledby="study-parent-tab-${tab}"${waiting ? ' aria-busy="true"' : ''}>${tab==='daily' ? dailyMarkup(data) : weeklyMarkup(data)}</div>
       <footer class="study-parent-actions"><button type="button" class="study-parent-button primary" data-study-action="image">${icon('image')}生成战报卡片</button><button type="button" class="study-parent-button" data-study-action="copy">${icon('copy')}复制摘要</button><span class="study-parent-sr" role="status" data-study-status></span></footer>`
     : waiting ? `${header(null,ui.options)}<div class="study-parent-card study-parent-empty" role="status">正在读取学情报告…</div>`
-    : error ? `${header(null,ui.options)}<div class="study-parent-card study-parent-empty"><p role="alert">${esc(error)}</p><button type="button" class="study-parent-button" data-study-action="retry">重新读取</button></div>` : binding(ui)}</section>`;
+    : error ? `${header(null,ui.options)}<div class="study-parent-card study-parent-empty"><p role="alert">${esc(error)}</p><button type="button" class="study-parent-button" data-study-action="retry">重新读取</button></div>` : binding(ui)}${fallbackFooter()}</section>`;
   }
 
   async function request(path, options) {
@@ -103,6 +105,10 @@
     try {
       const data = await request('art-report' + (query.size ? '?' + query : ''), { signal:controller.signal });
       if (controller.signal.aborted) return;
+      if (ui.options.compact && data.mode === 'account') {
+        window.location.replace(parentDestination(ui, '/parent'));
+        return;
+      }
       ui.account = data.mode === 'account';
       if (!data.student) {
         ui.data = null;
@@ -143,19 +149,28 @@
     return request(path, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data) });
   }
 
+  function parentDestination(ui, path) {
+    const query = new URLSearchParams();
+    if (path !== '/parent') query.set('role', 'parent');
+    if (validCode.test(ui.bindingCode || '')) query.set('code', ui.bindingCode);
+    if (new URLSearchParams(window.location.search).get('redeem') === '1') query.set('redeem', '1');
+    return path + (query.size ? '?' + query : '');
+  }
+
   async function useBindingLink(ui, code) {
     if (!validCode.test(code)) {
       ui.bindError = '此家长链接无效，请输入六位家庭绑定码。';
       draw(ui);
       return;
     }
+    ui.bindingCode = code;
     ui.waiting = true;
     draw(ui);
     try {
       await write('art-bind', { code });
     } catch (error) {
       if (ui.options.compact && error.code === 'parent_binding_account_present') {
-        await load(ui);
+        window.location.replace(parentDestination(ui, '/parent'));
         return;
       }
       ui.waiting = false;
@@ -176,22 +191,30 @@
     ui.bindError = '';
     feedback.textContent = '';
     try {
-      const signedIn = ui.options.compact && ui.account;
-      const bound = await write(signedIn ? 'bind' : 'art-bind', signedIn ? { bindCode: code } : { code });
+      ui.bindingCode = code;
+      await write('art-bind', { code });
       ui.bindOpen = false;
-      await load(ui, signedIn ? { studentId: bound.student?.studentId } : {});
+      await load(ui);
       if (ui.options.compact) ui.host.querySelector('[role="tab"][aria-selected="true"]')?.focus();
     } catch (error) {
+      if (ui.options.compact && error.code === 'parent_binding_account_present') {
+        window.location.replace(parentDestination(ui, '/parent'));
+        return;
+      }
       feedback.textContent = error.message;
       submit.disabled = false;
     }
   }
 
   async function unbind(ui, button) {
-    if (button.disabled || !window.confirm('切换绑定后，需要输入家庭绑定码才能再次查看。继续吗？')) return;
+    if (button.disabled || !await window.MrxuDialogs.ask({
+      title: '切换绑定？', detail: '本机将退出当前孩子的报告。学习记录保留，重新查看需要家庭绑定码或有效的家长链接。',
+      accept: '切换绑定', destructive: true
+    }) || !button.isConnected) return;
     button.disabled = true;
     try {
       await write('art-unbind');
+      ui.bindingCode = '';
       rememberBinding(false);
       ui.data = null;
       ui.filter = {};
@@ -344,6 +367,7 @@
     else if (action==='add-pupil') { ui.bindOpen = true; draw(ui); ui.host.querySelector('[name="code"]')?.focus(); }
     else if (action==='cancel-binding') { ui.bindOpen = false; draw(ui); ui.host.querySelector('[data-study-action="add-pupil"]')?.focus(); }
     else if (action==='logout') void signOut(ui, button);
+    else if (action==='print') window.print();
     else if (action==='unbind') void unbind(ui,button);
     else if (action==='retry') void load(ui,ui.lastAttempt);
     else if (action==='previous' || action==='next') {
@@ -457,8 +481,8 @@
       <div class="study-parent-score-grid"><div class="study-parent-score-labels"><span>科目</span><span>得分 / 满分</span><span>较上周</span><span>状态</span></div>
       ${exam.subjects.map(item => {
         const status = examStatuses[item.status] || (number(item.score) ? '已出分' : '待开考');
-        const ratio = number(item.score) && item.max > 0 ? item.score / item.max : null;
-        const light = ratio === null ? 'gray' : ratio >= 0.9 ? 'green' : ratio >= 0.8 ? 'yellow' : 'red';
+        const light = !number(item.score) || !(item.max > 0) ? 'gray' :
+            item.score * 10 >= item.max * 9 ? 'green' : item.score * 10 >= item.max * 8 ? 'yellow' : 'red';
         return `<div class="study-parent-score-row"><strong>${esc(nameOf(item))}</strong><span><b>${num(item.score)}</b><small> / ${num(item.max)}</small></span><span class="${item.delta > 0 ? 'rising' : item.delta < 0 ? 'falling' : ''}" title="${number(item.previousScore) ? `上周 ${num(item.previousScore)} 分` : '暂无可比成绩'}">${delta(item.delta)}</span>${lamp(light,status)}</div>`;
       }).join('')}</div></section>`;
   }
@@ -495,7 +519,7 @@
     const children = list(data?.students);
     return `<header class="report-masthead">
       <strong><span class="report-brand-icon">${reportIcon('book-open', 22)}</span>家长战报</strong>
-      <div class="report-account">${children.length > 1 ? `<select aria-label="查看学员" data-study-pupil${waiting ? ' disabled' : ''}>${children.map(child =>
+      <div class="report-account">${data?.student && !waiting ? '<button class="report-print" type="button" data-study-action="print" aria-label="打印当前报告">打印</button>' : ''}${children.length > 1 ? `<select aria-label="查看学员" data-study-pupil${waiting ? ' disabled' : ''}>${children.map(child =>
         `<option value="${esc(child.id)}"${child.id === data.student?.id ? ' selected' : ''}>${esc(child.alias)}</option>`).join('')}</select>`
         : data?.student ? `<span class="report-pupil">${esc(data.student.alias || '学员')}</span>` : ''}
       ${account && data ? reportButton('add-pupil', '绑定孩子', 'plus', waiting) : ''}
@@ -515,7 +539,7 @@
         <p data-study-bind-feedback role="alert">${esc(ui.bindError)}</p>
         <button type="submit" class="report-submit">${reportIcon('arrow-right')}${ui.account ? '绑定孩子' : '查看报告'}</button>
         ${ui.bindOpen && ui.data ? '<button type="button" class="report-plain" data-study-action="cancel-binding">取消</button>' :
-          ui.account ? '' : '<a class="report-plain" href="/login">账号登录</a><a class="report-plain" href="/register?role=parent">创建家长账号</a>'}
+          ui.account ? '' : `<a class="report-plain" href="${esc(parentDestination(ui, '/login'))}">账号登录</a><a class="report-plain" href="${esc(parentDestination(ui, '/register'))}">创建家长账号</a>`}
       </form>
     </section>`;
   }
@@ -536,13 +560,14 @@
   function drawCompact(ui) {
     const report = ui.waiting ? compactLoading() :
       ui.bindOpen || (!ui.data && !ui.error) ? compactBinding(ui) : ui.data ? `
+      ${ui.account ? '' : `<a class="report-plain" href="${esc(parentDestination(ui, '/login'))}">登录家长账号签字、兑换权益</a>`}
       <div class="report-tabs" role="tablist" aria-label="战报类型">${compactTabs.map(([tab, label, title, name]) => `<button type="button"
         id="report-tab-${tab}" role="tab" aria-label="${title}" aria-controls="report-panel-${tab}"
         data-study-action="${tab}">${reportIcon(name, 28)}${label}</button>`).join('')}</div>
       ${ui.error ? compactError(ui.error) : ''}
       ${compactTabs.map(([tab]) => `<section id="report-panel-${tab}" role="tabpanel" aria-labelledby="report-tab-${tab}" tabindex="0" hidden></section>`).join('')}`
       : compactError(ui.error);
-    ui.host.innerHTML = `<section class="study-parent report-compact" data-study-parent-root>${compactHeader(ui)}${report}</section>`;
+    ui.host.innerHTML = `<section class="study-parent report-compact" data-study-parent-root>${compactHeader(ui)}${report}${fallbackFooter()}</section>`;
     updateCompactTab(ui);
   }
 
@@ -565,8 +590,10 @@
     const tasks = rows.map(row => row[key]).filter(item => count(item?.planned));
     const planned = tasks.reduce((total, task) => total + task.planned, 0);
     const completed = tasks.reduce((total, task) => total + Math.min(task.planned, count(task.completed)), 0);
-    const light = tasks.some(task => lightOf(task) === 'red') ? 'red' :
-      !completed ? 'gray' : completed === planned && tasks.every(task => lightOf(task) === 'green') ? 'green' : 'yellow';
+    const total = tasks.reduce((sum, task) => sum + count(task.completed), 0);
+    const correct = tasks.reduce((sum, task) => sum + Math.min(count(task.completed),
+      number(task.correct) ? task.correct : Math.max(0, count(task.completed) - count(task.wrong))), 0);
+    const light = !total ? 'gray' : correct * 10 >= total * 9 ? 'green' : correct * 10 >= total * 8 ? 'yellow' : 'red';
     return { planned, completed, light };
   }
 
@@ -588,7 +615,9 @@
     const reviewed = list(day.reviewed);
     const remaining = corrections.reduce((total, item) => total + count(item.wrong), 0);
     const correctionsPresent = Boolean(remaining || reviewed.length || corrections.some(item => item.reviewed));
-    const reviewLight = remaining ? 'red' : reviewed.some(item => !item.complete) ? 'yellow' : correctionsPresent ? 'green' : 'gray';
+    const reviewedCount = reviewed.filter(item => item.complete).length;
+    const reviewLight = !reviewed.length ? 'gray' : reviewedCount * 10 >= reviewed.length * 9 ? 'green' :
+      reviewedCount * 10 >= reviewed.length * 8 ? 'yellow' : 'red';
     const completed = task => task.planned ? '已完成 ' + num(task.completed) + ' 项，共 ' + num(task.planned) + ' 项' : '暂无任务';
     return `<div class="report-panel">
       <section class="report-hero study-parent-card" aria-label="今日进度">
@@ -614,8 +643,8 @@
         <thead><tr><th scope="col">科目</th><th scope="col">得分</th><th scope="col">较上周</th><th scope="col">状态</th></tr></thead>
         <tbody>${exam.subjects.map(item => {
           const status = examStatuses[item.status] || (number(item.score) ? '已出分' : '待开考');
-          const ratio = number(item.score) && item.max > 0 ? item.score / item.max : null;
-          const light = ratio === null ? 'gray' : ratio >= .9 ? 'green' : ratio >= .8 ? 'yellow' : 'red';
+          const light = !number(item.score) || !(item.max > 0) ? 'gray' :
+            item.score * 10 >= item.max * 9 ? 'green' : item.score * 10 >= item.max * 8 ? 'yellow' : 'red';
           return `<tr><th scope="row">${esc(nameOf(item))}</th><td><strong>${num(item.score)}</strong> <span>/ ${num(item.max)}</span></td>
             <td class="${item.delta > 0 ? 'rising' : item.delta < 0 ? 'falling' : ''}">${delta(item.delta)}</td><td>${lamp(light, status)}</td></tr>`;
         }).join('')}</tbody>

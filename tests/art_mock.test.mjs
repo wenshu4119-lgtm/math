@@ -102,15 +102,21 @@ function fixture(t) {
 
 test('全科周考和线上模考共用逐空判分，并保留多空顺序和人工阅卷', () => {
   const fill = { id: 'fill-1', kind: 'fill', stem: '补写固定搭配 {{blank}}。', answer: ["It's, up to you"], points: 5 };
-  const answer = 'IT’S UP TO YOU';
+  const answer = 'It’s up to you';
+  assert.equal(autoGrade(fill, 'Its up to you', 'en'), 0);
+  const grammar = { ...fill, section: '语法填空' };
+  assert.equal(autoGrade({ ...grammar, answer: ['but'] }, 'BUT', 'en'), 5);
+  assert.equal(autoGrade({ ...grammar, answer: ['us'] }, 'US', 'en'), 0);
+  assert.equal(autoGrade({ ...grammar, answer: ['US'] }, 'us', 'en'), 0);
+  assert.equal(autoGrade({ ...grammar, answer: ["we're"] }, 'were', 'en'), 0);
   assert.equal(autoGrade(fill, answer, 'en'), 5);
-  assert.equal(autoGrade(fill, 'IT’S UP FOR YOU', 'en'), 0);
+  assert.equal(autoGrade(fill, 'It’s up for you', 'en'), 0);
   assert.deepEqual(gradedFillFeedback({ questions: [fill], subject: 'en' }, { [fill.id]: answer }, { [fill.id]: 5 }),
     { [fill.id]: ['关键步骤与核心内容正确，已判定过关'] });
   assert.deepEqual(gradedFillFeedback({ questions: [fill], subject: 'en' }, { [fill.id]: answer }, { [fill.id]: 0 }), {});
   const blanks = { ...fill, stem: '第一个 {{blank}} 和第二个 {{blank}}', answer: ['first', 'second'] };
-  assert.equal(autoGrade(blanks, 'FIRST； SECOND', 'en'), 5);
-  assert.equal(autoGrade(blanks, 'SECOND； FIRST', 'en'), 0);
+  assert.equal(autoGrade(blanks, 'first； second', 'en'), 5);
+  assert.equal(autoGrade(blanks, 'second； first', 'en'), 0);
   assert.equal(autoGrade({ ...blanks, grading: { manual: true } }, 'first; second', 'en'), null);
 });
 

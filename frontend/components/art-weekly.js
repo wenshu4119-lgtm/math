@@ -80,7 +80,7 @@
       labels.every(option => /^[A-H]$/.test(option.code || '')) && new Set(labels.map(option => option.code)).size === labels.length;
     const options = labels.map(option => {
       if (!optionControls) return `<li>${content(option.text)}</li>`;
-      const type = item.multipleChoice === false ? 'radio' : 'checkbox';
+      const type = item.selectionMode === 'multiple' || item.multipleChoice === true ? 'checkbox' : 'radio';
       return `<li><label><input type="${type}" name="art-weekly-${index}" data-weekly-choice value="${option.code}"> ${content(option.text)}</label></li>`;
     }).join('');
     const tail = item.images?.map((_, part) => referenced.has(part) ? '' : image(part)).join('') || '';
@@ -130,7 +130,8 @@
       course: 'weekly', owner: api().getSessionAuth()?.studentId, title: '本周所学周测', unit: '题',
       periodLabel: `第 ${week} 教学周${practice ? ' · 本周随练' : ''}`, subjectLabel: mock().subjectName(subjectKey),
       dayIndex: week, subjectKey, opener, inputMode: 'online', request: read, startAttempt,
-      selfScore: async (attemptId, wrongIds) => normalizedResult(await request('self-score', { attemptId, wrongIds })),
+      selfScore: async (attemptId, wrongIds, processRight = []) => normalizedResult(await request('self-score',
+        { attemptId, wrongIds, ...(processRight.length ? { processRight } : {}) })),
       renderQuestion, readAnswer, renderReference, renderMath: mock().math, loadImages: mock().authenticateImages,
       onReturn: () => ui.element.open && load(ui, week)
     }, { result, attemptId: subject.attemptId });

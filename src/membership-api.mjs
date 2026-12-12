@@ -656,11 +656,37 @@ async function createActivationCodes(db, identity, input) {
   return { ok: true, codes: codes.map(entry => entry.code) };
 }
 
+async function issueAdminCodes(db, identity, input, services) {
+  const kind = input.kind ?? 'plan';
+  if (kind === 'plan') return createActivationCodes(db, identity, input);
+  const count = Number(input.count ?? 1);
+  const durationDays = Number(input.durationDays ?? 90);
+  if (!Number.isInteger(count) || count < 1 || count > 50 || !Number.isInteger(durationDays) || durationDays < 1 || durationDays > 1095) {
+    fail(400, 'invalid_activation_batch', '请填写 1–50 个码、1–1095 天的有效期。');
+  }
+  if (kind === 'family') {
+    if (!identity.sessionAccount) fail(403, 'admin_session_required', '请使用教务账号登录后再签发家庭码。');
+    return services.createFamilyCodes(db, identity, { planName: input.planName, count, durationDays }, true);
+  }
+  if (kind !== 'access') fail(400, 'invalid_code_kind', '请选择激活码类型。');
+  if (!['member', 'camp_member'].includes(input.planLevel) || !input.userScene ||
+      !Array.isArray(input.subjectKeys)) fail(400, 'invalid_access_scope', '请核对访问码的会员等级、教学类别和报名学科。');
+  await services.ensureD1Tables(db);
+  const issued = await services.generateMemberCodes(db, { count, durationDays, planLevel: input.planLevel,
+    userScene: input.userScene, subjectKeys: input.subjectKeys, batchNote: input.batchNote }, identity.accountId || 'admin');
+  return { ok: true, codes: issued.codes.map(row => row.code) };
+}
+
 async function revokeActivationCode(db, input) {
   const codeId = typeof input.codeId === 'string' ? input.codeId : '';
-  const changed = await db.prepare(`UPDATE activation_codes SET revoked_at=?,status='revoked'
-    WHERE code_id=? AND redeemed_at IS NULL AND revoked_at IS NULL AND status='unused' RETURNING code_id`)
-    .bind(new Date().toISOString(), codeId).first();
+  const changed = codeId.startsWith('access_')
+    ? await db.prepare(`UPDATE member_activation_codes SET status='revoked'
+        WHERE created_by GLOB 'access_*/*' AND substr(created_by,1,instr(created_by,'/')-1)=?
+          AND status='unused' RETURNING 1 AS changed`).bind(codeId).first()
+    : await db.prepare(`UPDATE activation_codes SET revoked_at=?1,status='revoked'
+        WHERE code_id=?2 AND redeemed_at IS NULL AND revoked_at IS NULL AND status='unused'
+          AND ((code IS NULL AND expires_at>?1) OR code_id GLOB 'act_family_*') RETURNING code_id`)
+      .bind(new Date().toISOString(), codeId).first();
   if (!changed) fail(409, 'activation_unavailable', '该激活码已兑换、已作废或不存在。');
   return { ok: true };
 }
@@ -774,26 +800,45 @@ async function editOpeningRequest(db, identity, input) {
   return { ok: true };
 }
 
-async function adminOverview(db) {
+async function adminOverview(db, params) {
+  const offset = Math.min(100000, Math.max(0, Math.trunc(Number(params.get('offset')) || 0)));
+  const filter = params.get('codeStatus') || 'all';
+  if (!['all', 'unused', 'used', 'revoked', 'expired'].includes(filter)) fail(400, 'invalid_code_status', '请核对激活码状态。');
   const [plans, codes, requests] = await Promise.all([
     listPlans(db),
-    db.prepare(`SELECT c.code_id,c.code_suffix,c.plan_id,c.plan_code,c.scope_type,c.allowed_band,c.allowed_subject,c.status,
-      c.duration_days,c.created_at,c.expires_at,c.revoked_at,c.redeemed_at,
+    db.prepare(`WITH ledger AS (
+      SELECT c.code_id,c.code_suffix,c.plan_id,c.plan_code,c.scope_type,c.allowed_band,c.allowed_subject,
+      CASE WHEN c.revoked_at IS NOT NULL OR c.status='revoked' THEN 'revoked'
+        WHEN c.redeemed_at IS NOT NULL OR c.status='used' THEN 'used'
+        WHEN c.code IS NULL AND c.expires_at<=?1 THEN 'expired' ELSE 'unused' END AS status,
+      c.duration_days,c.created_at,CASE WHEN c.code IS NULL THEN c.expires_at END AS expires_at,c.revoked_at,
+      COALESCE(c.redeemed_at,c.used_at) AS redeemed_at,
+      CASE WHEN c.code IS NULL THEN 'plan' ELSE 'family' END AS kind, c.plan_name,
+      c.code IS NOT NULL AND c.code_id NOT GLOB 'act_family_*' AS read_only, '' AS batch_note,
       COALESCE(assigned_user.username,assigned.login_name) AS assigned_login,
       COALESCE(redeemed_user.username,redeemed.login_name) AS redeemed_login
       FROM activation_codes c LEFT JOIN rbac_accounts assigned ON assigned.account_id=c.assigned_account_id
       LEFT JOIN users assigned_user ON assigned_user.id=c.assigned_account_id
       LEFT JOIN rbac_accounts redeemed ON redeemed.account_id=c.redeemed_by_account_id
       LEFT JOIN users redeemed_user ON redeemed_user.id=c.redeemed_by_account_id
-      ORDER BY c.created_at DESC LIMIT 80`).all(),
+      UNION ALL
+      SELECT CASE WHEN a.created_by GLOB 'access_*/*' THEN substr(a.created_by,1,instr(a.created_by,'/')-1) END,
+        substr(a.code,-4),NULL,NULL,NULL,s.user_scene,s.subject_keys_json,
+        CASE WHEN a.status='redeemed' THEN 'used' ELSE a.status END,a.duration_days,a.created_at,
+        NULL,NULL,NULLIF(a.redeemed_at,''),'access',CASE a.plan_level WHEN 'camp_member' THEN '全脱产会员' ELSE '自主提分会员' END,
+        a.created_by NOT GLOB 'access_*/*',a.batch_note,NULL,a.redeemed_by_alias
+      FROM member_activation_codes a LEFT JOIN member_activation_scene_presets s ON s.code=a.code)
+      SELECT * FROM ledger WHERE ?2='all' OR status=?2
+      ORDER BY julianday(created_at) DESC,code_id DESC,code_suffix DESC LIMIT 81 OFFSET ?3`)
+      .bind(new Date().toISOString(), filter, offset).all(),
     db.prepare(`SELECT r.request_id,r.plan_id,r.plan_code,r.allowed_band,r.allowed_subject,r.channel,r.status,r.amount_cents,r.created_at,r.completed_at,
       COALESCE(u.username,a.login_name) AS login_name,a.display_name
       FROM membership_opening_requests r JOIN rbac_accounts a ON a.account_id=r.account_id
       LEFT JOIN users u ON u.id=a.account_id
       ORDER BY CASE WHEN r.status='pending' THEN 0 ELSE 1 END,r.created_at DESC LIMIT 80`).all()
   ]);
-  return { ok: true, plans, codes: codes.results.map(row => ({
-    ...row, allowed_subjects: unpackSubjects(row.allowed_subject)
+  return { ok: true, plans, hasMore: codes.results.length > 80, codes: codes.results.slice(0,80).map(row => ({
+    ...row, readOnly: Boolean(row.read_only), allowed_subjects: unpackSubjects(row.allowed_subject)
   })), requests: requests.results };
 }
 
@@ -838,14 +883,14 @@ export async function handleMembershipRequest(request, env, url, services) {
   }
   if (path.startsWith(membershipPath + '/admin')) {
     requireAdmin(identity);
-    if (path === membershipPath + '/admin' && method === 'GET') return reply(await adminOverview(env.DB));
+    if (path === membershipPath + '/admin' && method === 'GET') return reply(await adminOverview(env.DB, url.searchParams), 200, { 'Cache-Control': 'private, no-store' });
     if (path === membershipPath + '/admin/subscriptions' && method === 'GET') {
       return reply(await adminSubscriptions(env.DB, url.searchParams.get('studentId') || ''));
     }
     if (method === 'POST') {
       const input = await readJsonBody(request, 4096);
       if (!input || typeof input !== 'object' || Array.isArray(input)) fail(400, 'invalid_membership_input', '请输入有效的办理信息。');
-      if (path === membershipPath + '/admin/codes') return reply(await createActivationCodes(env.DB, identity, input), 201);
+      if (path === membershipPath + '/admin/codes') return reply(await issueAdminCodes(env.DB, identity, input, services), 201, { 'Cache-Control': 'private, no-store' });
       if (path === membershipPath + '/admin/revoke') return reply(await revokeActivationCode(env.DB, input));
       if (path === membershipPath + '/admin/plan') return reply(await editPlan(env.DB, input));
       if (path === membershipPath + '/admin/grant') return reply(await grantMembership(env.DB, identity, input));

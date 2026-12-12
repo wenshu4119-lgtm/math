@@ -11,7 +11,7 @@
 .teacher-portal.workbench-page {
   max-inline-size: 1440px;
   margin-inline: auto;
-  font-size: .875rem;
+  font-size: var(--site-small);
   line-height: 1.45;
 }
 
@@ -29,7 +29,8 @@
 .staff-admin .staff-admin-head h1,
 .teacher-portal .workbench-page-head h1 {
   margin: 0;
-  font-size: clamp(1.25rem, 2vw, 1.65rem);
+  font-size: var(--site-heading);
+  line-height: var(--site-tight);
   font-weight: 700;
   letter-spacing: -.02em;
 }
@@ -43,7 +44,7 @@
   align-items: stretch;
   margin-block: 0 14px;
   border: 1px solid var(--staff-line);
-  border-radius: 8px;
+  border-radius: var(--site-radius);
   background: var(--staff-panel);
   padding: 4px;
   gap: 3px;
@@ -52,7 +53,7 @@
 .staff-admin .staff-admin-nav > button[data-staff-icon] {
   min-block-size: 42px;
   border: 1px solid transparent;
-  border-radius: 5px;
+  border-radius: var(--site-radius-sm);
   background: transparent;
   color: inherit;
   padding: 6px 8px;
@@ -83,7 +84,7 @@
 .teacher-portal .workbench-teacher-today {
   background: var(--staff-panel);
   border: 1px solid var(--staff-line);
-  border-radius: 8px;
+  border-radius: var(--site-radius);
   padding: 12px;
   color: inherit;
   min-inline-size: 0;
@@ -93,7 +94,8 @@
 .staff-admin :is(.workbench-card, .v2-card) :is(h2, h3),
 .teacher-portal :is(.teacher-card, .workbench-teacher-today) h2 {
   margin-block: 0 8px;
-  font-size: 1rem;
+  font-size: var(--site-base);
+  font-weight: 700;
   line-height: 1.35;
 }
 
@@ -199,8 +201,8 @@
   padding: 0;
   font-size: 0;
   gap: 0;
-  border-radius: 5px;
-  border: 1px solid var(--staff-line, rgba(29, 29, 31, .1));
+  border-radius: var(--site-radius-sm);
+  border: 1px solid var(--staff-line, var(--site-border));
   background: var(--staff-panel, #fff);
   color: var(--site-text, #1d1d1f);
   box-shadow: none;
@@ -314,3 +316,14 @@
   .referral-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .referral-metrics > div { border-block-end: 1px solid var(--staff-line); }
 }
+
+[data-lesson-booking] { margin-block: 1rem; padding-block: 1rem; border-block: 1px solid #dfe6ed; }
+[data-lesson-booking] form, [data-lesson-booking] label { display: grid; gap: .5rem; min-width: 0; }
+[data-lesson-booking] form { gap: .875rem; margin-block: 1rem; }
+[data-lesson-booking] :is(select, input:not([type=checkbox]), output) { width: 100%; min-width: 0; box-sizing: border-box; }
+[data-lesson-booking] output { font-variant-numeric: tabular-nums; padding-block: .625rem; }
+[data-lesson-booking] .booking-fields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .875rem; }
+[data-lesson-booking] .booking-note { color: #475569; line-height: 1.55; }
+[data-lesson-booking] label:has(input[type=checkbox]) { display: flex; align-items: center; }
+[data-lesson-booking] summary { cursor: pointer; font-weight: 600; padding-block: .5rem; }
+[data-lesson-booking] [role=status] { color: #a12c23; }

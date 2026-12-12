@@ -72,6 +72,8 @@ SOFTWARE.
     "file-text": "<path d=\"M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z\" /><path d=\"M14 2v5a1 1 0 0 0 1 1h5\" /><path d=\"M10 9H8\" /><path d=\"M16 13H8\" /><path d=\"M16 17H8\" />",
     "filter": "<path d=\"M10 20a1 1 0 0 0 .553.895l2 1A1 1 0 0 0 14 21v-7a2 2 0 0 1 .517-1.341L21.74 4.67A1 1 0 0 0 21 3H3a1 1 0 0 0-.742 1.67l7.225 7.989A2 2 0 0 1 10 14z\" />",
     "folder-open": "<path d=\"m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2\" />",
+    "git-branch": "<line x1=\"6\" x2=\"6\" y1=\"3\" y2=\"15\" /><circle cx=\"18\" cy=\"6\" r=\"3\" /><circle cx=\"6\" cy=\"18\" r=\"3\" /><path d=\"M18 9a9 9 0 0 1-9 9\" />",
+    "globe": "<circle cx=\"12\" cy=\"12\" r=\"10\" /><path d=\"M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20\" /><path d=\"M2 12h20\" />",
     "graduation-cap": "<path d=\"M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z\" /><path d=\"M22 10v6\" /><path d=\"M6 12.5V16a6 3 0 0 0 12 0v-3.5\" />",
     "key-round": "<path d=\"M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z\" /><circle cx=\"16.5\" cy=\"7.5\" r=\".5\" fill=\"currentColor\" />",
     "layout-dashboard": "<rect width=\"7\" height=\"9\" x=\"3\" y=\"3\" rx=\"1\" /><rect width=\"7\" height=\"5\" x=\"14\" y=\"3\" rx=\"1\" /><rect width=\"7\" height=\"9\" x=\"14\" y=\"12\" rx=\"1\" /><rect width=\"7\" height=\"5\" x=\"3\" y=\"16\" rx=\"1\" />",
@@ -118,54 +120,272 @@ SOFTWARE.
   'use strict';
   let openPrompt = false;
 
-  function ask({ title, detail, accept = '确认', cancel = '取消', destructive = false }) {
-    if (openPrompt) return Promise.resolve(false);
+  function showStep({ title, detail, accept, cancel, destructive, final }) {
     const dialog = document.createElement('dialog');
-    if (typeof dialog.showModal !== 'function') {
-      return Promise.resolve(window.confirm(title + '\n' + detail) &&
-        (!destructive || window.confirm('再次确认 · ' + accept + '\n' + detail)));
-    }
-    openPrompt = true;
-    const trigger = document.activeElement;
+    if (typeof dialog.showModal !== 'function') return Promise.resolve(window.confirm(title + '\n' + detail));
     dialog.className = 'site-confirm';
     dialog.setAttribute('aria-labelledby', 'site-confirm-heading');
     dialog.setAttribute('aria-describedby', 'site-confirm-detail');
     dialog.innerHTML = '<h2 id="site-confirm-heading"></h2><p id="site-confirm-detail"></p>' +
       '<footer><button type="button" autofocus data-cancel></button><button type="button" data-accept></button></footer>';
-    const heading = dialog.querySelector('h2');
     const stop = dialog.querySelector('[data-cancel]');
     const proceed = dialog.querySelector('[data-accept]');
-    heading.textContent = title;
+    dialog.querySelector('h2').textContent = title;
     dialog.querySelector('p').textContent = detail;
     stop.textContent = cancel;
-    proceed.textContent = destructive ? '继续确认' : accept;
+    proceed.textContent = accept;
     dialog.toggleAttribute('data-destructive', destructive);
+    dialog.toggleAttribute('data-final', Boolean(final));
     return new Promise(resolve => {
-      let approved = false;
       stop.onclick = () => dialog.close();
-      proceed.onclick = () => {
-        if (destructive && !dialog.hasAttribute('data-final')) {
-          dialog.setAttribute('data-final', '');
-          heading.textContent = '再次确认 · ' + accept;
-          proceed.textContent = accept;
-          // Do not let a double click or held Enter complete both steps.
-          proceed.disabled = true;
-          stop.focus();
-          setTimeout(() => { if (dialog.open) proceed.disabled = false; }, 400);
-          return;
-        }
-        approved = true;
-        dialog.close();
-      };
+      proceed.onclick = () => dialog.close('approved');
       dialog.onclose = () => {
-        openPrompt = false;
         dialog.remove();
-        if (trigger?.isConnected) trigger.focus({ preventScroll: true });
-        resolve(approved);
+        resolve(dialog.returnValue === 'approved');
       };
       document.body.append(dialog);
       dialog.showModal();
+      if (final) {
+        // Double-clicking the first confirmation must not accept the second.
+        proceed.disabled = true;
+        setTimeout(() => { if (dialog.open) proceed.disabled = false; }, 400);
+      }
     });
   }
-  window.MrxuDialogs = { ask };
+
+  async function ask({ title, detail, accept = '确认', cancel = '取消', destructive = false, final = false }) {
+    if (openPrompt) return false;
+    openPrompt = true;
+    const trigger = document.activeElement;
+    try {
+      if (destructive && !await showStep({ title, detail, accept: '继续确认', cancel, destructive })) return false;
+      return await showStep({ title: destructive ? '最终确认 · ' + accept : title,
+        detail, accept, cancel, destructive: destructive || final, final: destructive || final });
+    } finally {
+      openPrompt = false;
+      // The native dialog already restores focus. Never steal it back from a new draft.
+      if (trigger?.isConnected && (!document.activeElement || document.activeElement === document.body)) {
+        trigger.focus({ preventScroll: true });
+      }
+    }
+  }
+
+  function revokeCode(label) {
+    return ask({ title: '作废激活码？', detail: '激活码 ' + label + ' 将失效，之后无法再用它兑换权益。',
+      accept: '作废激活码', destructive: true });
+  }
+
+  function replaceSchedule(owner, lessons, scope = 'total') {
+    const pending = (lessons || []).filter(row => row.status !== 'done' && row.status !== 'cancelled' &&
+      !row.completedAt && (scope === 'total' || !(row.subjectKey || row.subject) || (row.subjectKey || row.subject) === scope));
+    if (!pending.length) return true;
+    const examples = pending.slice(0, 3).map(row => [row.date || '待定', row.subjectLabel || row.subjectKey || row.subject,
+      row.lessonNumber ? '第 ' + row.lessonNumber + ' 节' : row.lessonId].filter(Boolean).join(' ')).join('、');
+    return ask({ title: '确认调整已保存的排课？', destructive: true, accept: '确认更新排课',
+      detail: `${owner} 的 ${pending.length} 节待授课安排将重新计算（${examples}${pending.length > 3 ? '等' : ''}）。新计划未保留的课次将取消，关联任务会更新。已上课记录保留。` });
+  }
+
+  window.MrxuDialogs = { ask, revokeCode, replaceSchedule };
+})();
+
+// Shared compliance footer and structured reader dialog for student and parent views.
+(() => {
+  'use strict';
+
+  const icon = (name, size = 16) => window.MrxuIcons?.icon?.(name, size) || '';
+
+  const docs = Object.freeze({
+    privacy: {
+      key: 'privacy',
+      label: '隐私处理',
+      icon: 'shield-check',
+      badge: '数据保护 · 最小必要原则',
+      title: '隐私处理说明',
+      subtitle: '最小必要收集、按角色隔离权限、绝不向无关第三方出售或泄露',
+      html: `
+        <h3>一、最小必要信息收集范围</h3>
+        <p>为支持学习规划、错题本整理、批改记录及家校绑定功能，平台仅收集完成学习服务所需的最小必要信息：</p>
+        <ul>
+          <li><strong>基础建档与学习设置</strong>：学员昵称或代号、所在学段与年级、选科组合，用于匹配教材目录与考点规划。</li>
+          <li><strong>学习过程与错题记录</strong>：四色消灯状态、背诵与训练作答记录、批改结果、错题订正及阶段测验成绩，用于生成每日任务与学情反馈。</li>
+          <li><strong>家校绑定关系</strong>：六位家庭绑定码与家长绑定关系，仅用于将绑定家长关联至对应学员的学习报告。</li>
+          <li><strong>拍照上传遮挡提示</strong>：上传试卷照片前，请务必物理遮挡姓名、考号与学校印记；平台绝不强制收集身份证号、家庭住址等无关敏感信息。</li>
+        </ul>
+        <h3>二、数据权限隔离与安全保障</h3>
+        <ul>
+          <li><strong>严格分角色隔离</strong>：学生作答数据、家庭绑定码、教师简评与学习报告均实行最小权限控制，仅对本人、授权教师及已绑定的家长账户可见。</li>
+          <li><strong>只读链接脱敏保护</strong>：家长分享页在浏览器端自动隐藏地址栏凭证并限制引用来源，防止学习数据在转发链路中被无关方截获。</li>
+          <li><strong>绝不出售或泄露</strong>：平台绝不向无关第三方出售、出租或非法提供任何学生与家长的个人学习数据。</li>
+        </ul>
+        <h3>三、查阅、更正与删除权</h3>
+        <p>学生与家长可在工作台内查阅或更新个人学习档案；如需注销账号或清除相关学习记录，可联系教务支持 <code>18986280310</code> 协助处理。</p>
+      `
+    },
+    terms: {
+      key: 'terms',
+      label: '用户协议',
+      icon: 'file-text',
+      badge: '服务规则 · 知识产权与权益边界',
+      title: '用户使用协议',
+      subtitle: '账号规范、自主闭卷规则、教研版权与服务边界',
+      html: `
+        <h3>一、账号注册与使用规范</h3>
+        <ul>
+          <li>注册及使用平台账号应遵循真实、合理原则，妥善保管登录密码与六位家庭绑定码，不得将账号转借或用于未经授权的批量抓取与接口探测。</li>
+          <li>未成年学员应在监护人知情与同意下使用本平台，家长可通过绑定关系同步查看孩子学习进度。</li>
+        </ul>
+        <h3>二、自主学习与闭卷自测规则</h3>
+        <ul>
+          <li>平台围绕“先学知识卡与详解 → 独立闭卷检测 → 错题复盘消灯”组织学习流；闭卷自测阶段请由学生独立完成，以确保灯色评估真实有效。</li>
+          <li>页面中的目标分测算、课时估算与提分参考基于阶段规律生成，仅供学习规划使用，各地招考政策与录取标准以官方教育考试院发布为准。</li>
+        </ul>
+        <h3>三、讲义与题库知识产权保护</h3>
+        <ul>
+          <li>平台展示的《考点过关手册》知识树、讲义、题库解析、过程图解及排版内容均受著作权与相关法律法规保护，仅限已授权学员本人及课堂教学使用。</li>
+          <li>未经书面许可，禁止通过爬虫抓取、批量下载转卖或公开镜像分发平台题库与讲义资料。</li>
+        </ul>
+        <h3>四、体验与授权服务边界</h3>
+        <p>平台面向访客提供基础目录浏览与限时体验入口；完整题解、云端文档归档、动态排期与面授伴学等权益按对应账号授权及有效期限开放。</p>
+      `
+    },
+    credits: {
+      key: 'credits',
+      label: '公开致谢',
+      icon: 'git-branch',
+      badge: '开源致谢 · 技术生态',
+      title: '公开致谢与开源参考',
+      subtitle: '向开源项目 thewyj.uk 及其生态探索表达诚挚谢意',
+      html: `
+        <h3>一、向开源项目 thewyj.uk 致谢</h3>
+        <p>本平台在轻量级边缘部署模式、无构建极简前端组织及部分学习工作流设计理念上，受开源项目 <strong><code>thewyj.uk</code></strong> 及其开源生态探索的启发，并在此基础上结合实际教学与备考场景独立演进开发。</p>
+        <p>特此在学生端与家长端页面公开致谢，欢迎前往以下两个官方入口了解与支持原项目：</p>
+        <div class="site-legal-card-grid">
+          <a class="site-legal-link-card" href="https://thewyj.uk" target="_blank" rel="noopener noreferrer">
+            <span class="site-legal-link-card-icon" aria-hidden="true">${icon('globe', 18)}</span>
+            <span class="site-legal-link-card-copy">
+              <strong>访问 thewyj.uk 官网</strong>
+              <small>https://thewyj.uk</small>
+            </span>
+            <span class="site-legal-link-card-arrow" aria-hidden="true">${icon('external-link', 16)}</span>
+          </a>
+          <a class="site-legal-link-card" href="https://github.com/WYJ0904/thewyj.uk" target="_blank" rel="noopener noreferrer">
+            <span class="site-legal-link-card-icon" aria-hidden="true">${icon('git-branch', 18)}</span>
+            <span class="site-legal-link-card-copy">
+              <strong>访问 thewyj.uk GitHub 仓库</strong>
+              <small>WYJ0904/thewyj.uk</small>
+            </span>
+            <span class="site-legal-link-card-arrow" aria-hidden="true">${icon('external-link', 16)}</span>
+          </a>
+        </div>
+        <h3>二、其他开源基础组件</h3>
+        <ul>
+          <li><strong>KaTeX</strong>（MIT License）：用于数学公式与符号的清晰排版渲染。</li>
+          <li><strong>Chart.js</strong>（MIT License）：用于学情趋势与分数变化图表展示。</li>
+          <li><strong>Lucide Icons</strong>（ISC License）：提供克制统一的线性界面图标。</li>
+        </ul>
+      `
+    }
+  });
+
+  const order = ['privacy', 'terms', 'credits'];
+  let activeDialog = null;
+
+  function footerMarkup() {
+    const items = order.map(key => {
+      const doc = docs[key];
+      return `<button type="button" class="site-legal-trigger" data-site-legal-doc="${key}" aria-haspopup="dialog">${icon(doc.icon, 15)}<span>${doc.label}</span></button>`;
+    }).join('<span class="site-legal-sep" aria-hidden="true">·</span>');
+    return `<div class="site-legal-bar"><span class="site-legal-brand">考点消灯 · mrxu.uk</span><nav class="site-legal-links" aria-label="隐私协议与公开致谢">${items}</nav></div>`;
+  }
+
+  function hydrate(root = document) {
+    const targets = root.matches?.('[data-site-legal-footer]') ? [root]
+      : [...(root.querySelectorAll?.('[data-site-legal-footer]') || [])];
+    for (const target of targets) {
+      if (!target.firstElementChild) target.innerHTML = footerMarkup();
+    }
+  }
+
+  function applyDoc(dialog, docKey) {
+    const doc = Object.hasOwn(docs, docKey) ? docs[docKey] : docs.privacy;
+    dialog.dataset.activeDoc = doc.key;
+    dialog.querySelector('[data-site-legal-badge]').textContent = doc.badge;
+    dialog.querySelector('[data-site-legal-title]').textContent = doc.title;
+    dialog.querySelector('[data-site-legal-subtitle]').textContent = doc.subtitle;
+    const body = dialog.querySelector('[data-site-legal-body]');
+    body.innerHTML = doc.html;
+    body.scrollTop = 0;
+    for (const tab of dialog.querySelectorAll('[data-site-legal-tab]')) {
+      const selected = tab.dataset.siteLegalTab === doc.key;
+      tab.setAttribute('aria-selected', String(selected));
+      tab.tabIndex = selected ? 0 : -1;
+    }
+  }
+
+  function close() {
+    if (activeDialog?.open) activeDialog.close();
+  }
+
+  function open(docKey = 'privacy', opener = document.activeElement) {
+    if (activeDialog?.open) {
+      applyDoc(activeDialog, docKey);
+      return activeDialog;
+    }
+    const dialog = document.createElement('dialog');
+    dialog.className = 'site-legal-dialog no-print';
+    dialog.setAttribute('aria-labelledby', 'site-legal-dialog-title');
+    dialog.innerHTML = `<div class="site-legal-dialog-shell">
+      <header class="site-legal-dialog-head">
+        <div>
+          <span class="site-legal-badge" data-site-legal-badge></span>
+          <h2 id="site-legal-dialog-title" data-site-legal-title></h2>
+          <p class="site-legal-subtitle" data-site-legal-subtitle></p>
+        </div>
+        <button type="button" class="site-legal-close" data-site-legal-close aria-label="关闭弹窗">${icon('x', 18)}</button>
+      </header>
+      <div class="site-legal-dialog-tabs" role="tablist" aria-label="合规与致谢内容切换">
+        ${order.map(key => `<button type="button" role="tab" class="site-legal-tab" data-site-legal-tab="${key}">${icon(docs[key].icon, 14)}<span>${docs[key].label}</span></button>`).join('')}
+      </div>
+      <div class="site-legal-dialog-body" data-site-legal-body tabindex="0"></div>
+    </div>`;
+    applyDoc(dialog, docKey);
+    dialog.addEventListener('click', event => {
+      if (event.target === dialog) {
+        dialog.close();
+        return;
+      }
+      if (event.target.closest('[data-site-legal-close]')) {
+        dialog.close();
+        return;
+      }
+      const tab = event.target.closest('[data-site-legal-tab]');
+      if (tab) applyDoc(dialog, tab.dataset.siteLegalTab);
+    });
+    dialog.addEventListener('close', () => {
+      if (activeDialog === dialog) activeDialog = null;
+      dialog.remove();
+      if (opener?.isConnected) opener.focus({ preventScroll: true });
+    }, { once: true });
+    document.body.append(dialog);
+    activeDialog = dialog;
+    if (typeof dialog.showModal === 'function') dialog.showModal();
+    else dialog.setAttribute('open', '');
+    dialog.querySelector('[data-site-legal-close]')?.focus({ preventScroll: true });
+    return dialog;
+  }
+
+  document.addEventListener('click', event => {
+    const trigger = event.target.closest?.('[data-site-legal-doc]');
+    if (!trigger) return;
+    event.preventDefault();
+    open(trigger.dataset.siteLegalDoc, trigger);
+  });
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => hydrate(document));
+  } else {
+    hydrate(document);
+  }
+
+  window.MrxuLegal = Object.freeze({ docs, footerMarkup, hydrate, open, close });
 })();

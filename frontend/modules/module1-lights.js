@@ -300,7 +300,7 @@
           ${guestCatalog ? '' : `<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:16px 0;">
             <div class="v2-kpi-box">
               <div class="v2-kpi-label">累计正确率</div>
-              <div class="v2-kpi-value" style="font-size:22px;">${info.accuracy !== null ? `${info.accuracy}%` : '--'}</div>
+              <div class="v2-kpi-value" style="font-size:22px;">${info.accuracy !== null ? `${Number(Number(info.accuracy).toFixed(2))}%` : '--'}</div>
             </div>
             <div class="v2-kpi-box">
               <div class="v2-kpi-label">累计作答题数</div>

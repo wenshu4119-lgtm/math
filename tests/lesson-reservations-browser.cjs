@@ -1,0 +1,58 @@
+const assert = require('node:assert/strict');
+const { chromium } = require(process.env.ENROLLMENT_PLAYWRIGHT_MODULE || 'playwright');
+(async () => {
+  const browser = await chromium.launch({ executablePath:process.env.ENROLLMENT_CHROMIUM_PATH });
+  try {
+    for (const width of [1440,390]) {
+      const page = await browser.newPage({viewport:{width,height:950}});
+      await page.setContent('<dialog class="workbench-drawer"><section data-lesson-booking></section></dialog>');
+      for (const file of ['app-v2','site-design','workbench','staff-console']) await page.addStyleTag({path:'frontend/styles/'+file+'.css'});
+      for (const file of ['site-icons','lesson-reservations']) await page.addScriptTag({path:'frontend/components/'+file+'.js'});
+      await page.evaluate(() => {
+        window.calls = [];
+        window.MingshiV2Api = { escapeHtml: s=>s, requestJson: async (url,{body}) => {
+          calls.push(body);
+          if(body.action==='save'&&body.startTime==='10:00') throw Error('同一老师在该时段已有课程，请先调整原课表。');
+        } };
+        const slot = {id:'s',version:'rev',teacherId:'a',teacherName:'王老师',subjectKey:'math',date:'2026-12-15',
+          lessonId:'one',startTime:'08:30',endTime:'10:30',signature:'教研组'};
+        const board={student:{studentId:'stu',displayAlias:'学员甲'},appointments:{ok:true,
+          assignments:[slot,{...slot,teacherId:'b',teacherName:'李老师'}],reservations:[slot],unavailable:[]}};
+        window.MrxuReservations.mount(document.querySelector('[data-lesson-booking]'), {
+          board, lesson:{lessonId:'one',date:slot.date,lessonNumber:1},subjectKey:'math',subjectLabel:'数学',
+          isCurrent:()=>true, refresh:()=>{}
+        });
+        document.querySelector('dialog').showModal();
+      });
+      const form=page.locator('[data-appointment]');
+      await form.locator('select').selectOption('b');
+      assert.equal(await form.locator('[name=signature]').inputValue(),'李老师');
+      await form.locator('[name=startTime]').fill('10:00');
+      await form.locator('button[type=submit]').click();
+      await page.getByText('同一老师在该时段已有课程',{exact:false}).waitFor();
+      assert.equal(await form.locator('[name=endTime]').innerText(),'12:00');
+      await form.locator('[name=startTime]').fill('13:30');
+      await form.locator('button[type=submit]').click();
+      assert.deepEqual(await page.evaluate(()=>[calls[1].version,calls[1].teacherId,calls[1].signature,calls[1].endTime]),['rev','b','李老师','15:30']);
+      const remove=form.locator('[data-remove-slot]');
+      await remove.click();
+      await page.locator('.site-confirm [data-cancel]').click();
+      await remove.click();
+      await page.locator('.site-confirm [data-accept]').click();
+      await page.locator('.site-confirm[data-final] [data-cancel]').click();
+      assert.equal(await page.evaluate(()=>calls.length),2);
+      await remove.click();
+      await page.locator('.site-confirm [data-accept]').click();
+      await page.locator('.site-confirm[data-final] [data-accept]').click();
+      await page.waitForFunction(()=>calls.length===3);
+      assert.deepEqual(await page.evaluate(()=>[calls[2].action,calls[2].confirmed,calls[2].teacherId]),['remove',true,'a']);
+      await page.locator('summary').click();
+      await page.locator('[name=repeat]').check();
+      await page.locator('[data-block] button').click();
+      assert.deepEqual(await page.evaluate(()=>[calls[3].action,calls[3].weekday]),['block',2]);
+      assert.ok(await page.locator('[data-lesson-booking]').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+      console.log('OK',width,'appointment signature, conflict handling, cancellation, delete and recurring unavailability');
+      await page.close();
+    }
+  } finally { await browser.close(); }
+})().catch(error=>{console.error(error);process.exitCode=1;});

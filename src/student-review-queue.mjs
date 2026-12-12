@@ -1,3 +1,4 @@
+import { gradedBlindScores } from './blind-scores.mjs';
 import { findManualNodeById } from '../manual-catalog.mjs';
 import { enforceSceneScope, loadSceneAccount } from '../scene-routing.mjs';
 import { getTeacherClassroomLights } from '../teacher-classroom-store.mjs';
@@ -33,17 +34,7 @@ export async function getStudentReviewQueue(db, { studentId, stage, allowedSubje
     db.prepare('SELECT node_id, subject, light, last_attempt_at FROM user_qbank_node_progress WHERE user_id=? AND stage=?')
       .bind(studentId, bankStage).all(),
     getTeacherClassroomLights(db, studentId),
-    db.prepare(`SELECT b.node_id,b.state,b.reviewed_at,b.passed_at,b.updated_at,
-      (SELECT MAX(a.submitted_at) FROM student_blind_attempts a
-        WHERE a.student_id=b.student_id AND a.node_id=b.node_id) AS last_attempt_at
-      FROM student_blind_mastery b
-      LEFT JOIN student_manual_progress m ON m.student_id=b.student_id AND m.node_id=b.node_id
-      WHERE b.student_id=? AND b.stage=? AND b.state IN ('yellow','green')
-        AND COALESCE(m.updated_at,'')=b.authority_updated_at
-        AND COALESCE(m.light_status,'')=b.authority_light`).bind(studentId, bankStage).all().catch(error => {
-      if (String(error.message).includes('no such table: student_blind_mastery')) return { results: [] };
-      throw error;
-    })
+    gradedBlindScores(db, studentId)
   ]);
   const workspace = parsedWorkspace(profile?.workspace_state_json);
   const progress = new Map();
@@ -64,16 +55,13 @@ export async function getStudentReviewQueue(db, { studentId, stage, allowedSubje
     add(nodeId, workspaceNodeLight(record, workspace.thresholds || {}), Math.max(practicedAt, eventTime(record.lastUpdatedAt)), practicedAt);
   }
   for (const row of qbank.results || []) {
-    const record = workspace.nodeStats?.[row.node_id];
     const time = eventTime(row.last_attempt_at);
-    const light = record?.examOverride === 'red' ?
-      (row.light === 'green' && time > eventTime(record.lastExamAt) ? 'yellow' : 'red') : row.light;
-    add(row.node_id, light, time, time);
+    add(row.node_id, row.light, time, time);
   }
-  for (const row of blind.results || []) {
-    const practicedAt = Math.max(eventTime(row.last_attempt_at), eventTime(row.passed_at));
-    const time = Math.max(practicedAt, eventTime(row.updated_at));
-    add(row.node_id, row.state, time, practicedAt, Math.max(eventTime(row.reviewed_at), practicedAt) || time);
+  for (const row of blind) {
+    if (row.stage !== bankStage) continue;
+    const time = eventTime(row.updatedAt);
+    add(row.nodeId, row.light, time, time);
   }
   for (const row of classroom) {
     if (row.stage !== bankStage) continue;

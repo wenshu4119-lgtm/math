@@ -19,8 +19,10 @@
   font-variant-numeric: tabular-nums;
 }
 body:has(#parentStudyRoot) { margin: 0; background: var(--site-canvas); }
-#parentStudyRoot { width: min(100%, 870px); margin-inline: auto; }
-#parentStudyRoot .study-parent { min-height: 100dvh; }
+body.parent-learning-page:has(#parentStudyRoot) { min-height: 100dvh; display: flex; flex-direction: column; }
+#parentStudyRoot { flex: 1 0 auto; width: min(100%, 870px); margin-inline: auto; }
+#parentStudyRoot .study-parent { min-height: auto; }
+.site-legal-footer--parent { box-sizing: border-box; width: min(100%, 780px); margin: 0 auto; padding: 14px clamp(16px, 4vw, 40px) 24px; }
 .study-parent *,
 .study-parent-poster * { box-sizing: border-box; }
 .study-parent [hidden],
@@ -480,4 +482,43 @@ body:has(#parentStudyRoot) { margin: 0; background: var(--site-canvas); }
   .report-compact { padding-inline: 12px; }
   .report-step-icon { width: 42px; height: 42px; }
   .report-score-total > span { display: block; }
+}
+
+.parent-learning-page, .report-compact :is(button,input,select,strong,span,td,b) { font-variant-numeric: tabular-nums; }
+.report-compact .report-hero {
+  background: var(--site-surface);
+  border-top: 3px solid var(--site-green);
+  align-items: center;
+  padding-block: clamp(19px, 4vw, 26px);
+}
+.report-compact .report-hero h1 { line-height: 1.35; font-size: clamp(1.25rem, 4.5vw, 1.85rem); }
+.report-compact .report-hero-number { color: var(--site-green); }
+.report-compact .report-tabs { gap: 4px; padding: 4px; }
+.report-compact .report-tabs [role=tab] { min-height: 46px; font-size: 1rem; transition: background-color var(--site-speed), color var(--site-speed); }
+.report-compact .report-tabs [role=tab]:hover { background: var(--site-surface); }
+.report-compact .report-tabs [role=tab]:active { background: var(--site-green-bg); }
+.report-compact .report-step-icon { border-radius: 6px; }
+.report-compact .report-step-count { align-items: baseline; font-variant-numeric: tabular-nums; }
+.report-compact .report-scores :is(td,th) { padding-block: 11px; }
+.report-compact .report-scores tbody tr:hover { background: var(--site-canvas); }
+.report-compact .report-scores :is(td,th):nth-child(3) { text-align: center; }
+.report-compact .report-scores .study-parent-lamp { white-space: nowrap; }
+.report-compact .report-masthead :is(button,a) { min-width: 44px; min-height: 44px; }
+.report-compact .report-masthead .report-print { width: auto; padding-inline: 12px; font: 600 .875rem var(--site-font); color: var(--site-accent); border: 1px solid var(--site-border); border-radius: 6px; background: var(--site-surface); cursor: pointer; }
+.report-compact .report-masthead .report-print:hover { background: var(--site-tint); }
+@media (max-width: 380px) {
+  .report-compact .report-masthead .report-print { padding-inline: 6px; font-size: .8125rem; }
+  .report-compact .report-scores :is(td,th) { padding-inline: 2px; }
+}
+@media print {
+  @page { size: A4; margin: 14mm; }
+  body.parent-learning-page { background: white; color: black; }
+  .parent-learning-page #parentStudyRoot, .parent-learning-page .report-compact { max-width: none; width: 100%; padding: 0; margin: 0; }
+  .report-compact :is(button, .report-tabs, .report-loading, .report-plain) { display: none !important; }
+  .report-compact :is(.report-step, .report-hero, tr, .report-weekly-lights, .report-masthead) { break-inside: avoid; }
+  .report-compact :is(.study-parent-card,.report-hero) { border-radius: 0; box-shadow: none; background: white; border-color: #aaa; }
+  .report-compact .report-hero h1 { font-size: 19pt; }
+  .report-compact .report-hero-number { font-size: 26pt; }
+  .report-compact .report-scores thead { display: table-header-group; }
+  .report-compact .study-parent-lamp { border: 1px solid currentColor; }
 }

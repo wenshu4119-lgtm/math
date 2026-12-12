@@ -93,7 +93,7 @@ test('server grades the four colors, protects one submission per proof, and acce
   assert.equal(graded.status, 200, JSON.stringify(graded.data));
   assert.equal(graded.trial, '1');
   assert.match(graded.cookie, /^mrxu_trial_quota=/);
-  assert.deepEqual(graded.data.report.counts, { green: 2, yellow: 1, red: 1, gray: 1 });
+  assert.deepEqual(graded.data.report.counts, { green: 3, yellow: 0, red: 1, gray: 1 });
   assert.equal(graded.data.report.correctCount, 3);
   assert.equal(graded.data.report.estimatedLessons, 1);
   assert.deepEqual((await post(env, 'submit', answerBody, JUNIOR, JUNIOR, graded.cookie)).data, graded.data);

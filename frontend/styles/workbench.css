@@ -161,7 +161,7 @@
   min-height: 42px;
   padding: 7px 11px;
   border: 1px solid transparent;
-  border-radius: 9px;
+  border-radius: var(--site-radius-sm);
   color: var(--shell-muted);
   background: transparent;
   text-align: start;

@@ -1,4 +1,4 @@
-import { listRoleStudents, requireRoleStudent, teacherAssignmentExistsSql } from './rbac-account-store.mjs';
+import { listRoleStudents, requireRoleStudent } from './rbac-account-store.mjs';
 import { getDynamicPlanLesson, getDynamicStudyPlan } from './dynamic-plan-store.mjs';
 import { enforceSceneScope } from './scene-routing.mjs';
 import { buildSceneHandoutDocx, buildScoreLessonHandoutDocx } from './art-docx-exports.mjs';
@@ -8,10 +8,28 @@ import { readArtFirstLesson, withKickoffAcceptance } from './art-lesson1-kickoff
 import { loadLessonClosure, readLessonEvidenceVersions, writeLessonClosure } from './teacher-lesson-closure.mjs';
 import { classroomLightForRate } from './teacher-classroom-store.mjs';
 
-const teacherLink = (actor, student, subject) => actor.sessionAccount ? teacherAssignmentExistsSql(student, subject) : `EXISTS(SELECT 1 FROM rbac_student_links link
+const teacherLink = (actor, student, subject) => actor.sessionAccount ? `EXISTS(
+  SELECT 1 FROM lesson_active_assignments a
+  WHERE a.teacher_id=? AND a.student_id=${student} AND a.subject=${subject}
+    AND NOT EXISTS (SELECT 1 FROM lesson_reservations r WHERE r.lesson_id=l.lesson_id AND r.teacher_id<>a.teacher_id)
+)` : `EXISTS(SELECT 1 FROM rbac_student_links link
   JOIN rbac_accounts teacher ON teacher.account_id=link.teacher_account_id AND teacher.role='teacher' AND teacher.active=1
   LEFT JOIN rbac_accounts learner ON learner.student_id=link.student_id AND learner.role='student'
-  WHERE link.student_id=${student} AND link.teacher_account_id=? AND COALESCE(learner.active,1)=1)`;
+  WHERE link.student_id=${student} AND link.teacher_account_id=? AND COALESCE(learner.active,1)=1
+    AND NOT EXISTS (SELECT 1 FROM lesson_reservations r WHERE r.lesson_id=l.lesson_id AND r.teacher_id<>link.teacher_account_id))`;
+
+// Lesson metadata is separate from the mutable handout text and roster identity.
+const slotFields = `slot.teacher_id booked_teacher,staff.display_name booked_name,
+  slot.start_minute,slot.end_minute,slot.signature,slot.version booking_version`;
+const slotJoin = ` LEFT JOIN lesson_reservations slot ON slot.lesson_id=l.lesson_id
+  LEFT JOIN users staff ON staff.id=slot.teacher_id `;
+const clock = value => String(Math.floor(value / 60)).padStart(2, '0') + ':' + String(value % 60).padStart(2, '0');
+function bookingInfo(row) {
+  return row.booked_teacher ? {
+    teacherId: row.booked_teacher, teacherName: row.booked_name, signature: row.signature,
+    startTime: clock(row.start_minute), endTime: clock(row.end_minute)
+  } : {};
+}
 const stageOf = account => account.lockedStage || account.stage || 'senior';
 const bankStage = stage => stage === 'art_culture' ? 'senior' : stage;
 
@@ -36,18 +54,18 @@ function compactLesson(row) {
   return {
     lessonId: row.lesson_id, lessonNumber: row.lesson_number, date: row.lesson_date, status: row.status,
     completedAt: row.completed_at, subjectKey: row.subject, stage: row.stage, studentId: row.user_id,
-    studentAlias: row.display_alias, topics: (plan?.topics || []).map(item => item.nodeTitle).filter(Boolean)
+    ...bookingInfo(row), studentAlias: row.display_alias, topics: (plan?.topics || []).map(item => item.nodeTitle).filter(Boolean)
   };
 }
 
 async function listedLessons(db, actor, { studentId, today, limit }) {
   const extra = studentId ? 'AND l.user_id=?' : '';
-  const query = "SELECT l.*,s.display_alias FROM user_lesson_plans l JOIN student_profiles s ON s.student_id=l.user_id"
+  const query = `SELECT l.*,s.display_alias,${slotFields} FROM user_lesson_plans l JOIN student_profiles s ON s.student_id=l.user_id` + slotJoin
     + " JOIN user_subject_plans p ON p.plan_id=l.plan_id AND p.user_id=l.user_id AND p.subject=l.subject"
     + " WHERE l.status<>'cancelled' AND " + teacherLink(actor, 'l.user_id', 'l.subject') + ' ' + extra
     + (today ? " AND l.lesson_date=? AND l.status='pending'" : '')
     + " ORDER BY CASE l.status WHEN 'pending' THEN 0 ELSE 1 END,"
-    + " CASE WHEN l.status='pending' THEN l.lesson_date END ASC, CASE WHEN l.status='done' THEN l.completed_at END DESC,l.lesson_number,l.lesson_id LIMIT ?";
+    + " CASE WHEN l.status='pending' THEN l.lesson_date END ASC, CASE WHEN l.status='pending' THEN COALESCE(slot.start_minute,1440) END, CASE WHEN l.status='done' THEN l.completed_at END DESC,l.lesson_number,l.lesson_id LIMIT ?";
   const { results } = await db.prepare(query).bind(actor.accountId, ...(studentId ? [studentId] : []), ...(today ? [today] : []), limit).all();
   return (results || []).map(compactLesson);
 }
@@ -56,13 +74,14 @@ export async function listUnviewedTeacherLessons(db, actor) {
   ensureTeacher(actor);
   const { results = [] } = await db.prepare(`
     SELECT l.lesson_id AS lessonId,l.user_id AS studentId,l.lesson_number AS lessonNumber,
-      s.display_alias AS studentAlias,l.updated_at AS version,COUNT(*) OVER () AS total
+      s.display_alias AS studentAlias,l.updated_at||coalesce(slot.version,'') AS version,COUNT(*) OVER () AS total
     FROM user_lesson_plans l JOIN student_profiles s ON s.student_id=l.user_id
+    LEFT JOIN lesson_reservations slot ON slot.lesson_id=l.lesson_id
     JOIN user_subject_plans p ON p.plan_id=l.plan_id AND p.user_id=l.user_id AND p.subject=l.subject
     WHERE l.status='pending' AND ${teacherLink(actor, 'l.user_id', 'l.subject')}
       AND NOT EXISTS (
         SELECT 1 FROM teacher_lesson_notice_reads r
-        WHERE r.teacher_account_id=? AND r.lesson_id=l.lesson_id AND r.lesson_version=l.updated_at
+        WHERE r.teacher_account_id=? AND r.lesson_id=l.lesson_id AND r.lesson_version=l.updated_at||coalesce(slot.version,'')
       )
     ORDER BY l.lesson_date,l.lesson_number,l.lesson_id LIMIT 20
   `).bind(actor.accountId, actor.accountId).all();
@@ -72,9 +91,12 @@ export async function listUnviewedTeacherLessons(db, actor) {
 export async function markTeacherLessonViewed(db, actor, row) {
   ensureTeacher(actor);
   await db.prepare(`INSERT INTO teacher_lesson_notice_reads(teacher_account_id,lesson_id,lesson_version)
-    VALUES(?,?,?) ON CONFLICT(teacher_account_id,lesson_id) DO UPDATE SET lesson_version=excluded.lesson_version
-    WHERE excluded.lesson_version>teacher_lesson_notice_reads.lesson_version`)
-    .bind(actor.accountId, row.lesson_id, row.updated_at).run();
+    SELECT ?,l.lesson_id,l.updated_at||coalesce(slot.version,'') FROM user_lesson_plans l
+    LEFT JOIN lesson_reservations slot ON slot.lesson_id=l.lesson_id
+    WHERE l.lesson_id=? AND l.updated_at=? AND slot.version IS ? AND ${teacherLink(actor,'l.user_id','l.subject')}
+    ON CONFLICT(teacher_account_id,lesson_id) DO UPDATE SET lesson_version=excluded.lesson_version
+    WHERE excluded.lesson_version<>teacher_lesson_notice_reads.lesson_version`)
+    .bind(actor.accountId, row.lesson_id, row.updated_at, row.booking_version || null, actor.accountId).run();
 }
 
 export async function loadTeacherRoster(db, actor) {
@@ -155,16 +177,22 @@ async function teacherLessonScope(db, actor, studentId, lessonId) {
   ensureTeacher(actor);
   const student = await requireRoleStudent(db, actor, studentId, 'teacher');
   if (!identifier(lessonId)) fail(400, 'lesson_required', '请选择排课表中的课次。');
-  const result = await db.prepare("SELECT l.* FROM user_lesson_plans l INNER JOIN user_subject_plans p ON p.plan_id=l.plan_id AND p.user_id=l.user_id AND p.subject=l.subject WHERE l.lesson_id=? AND l.user_id=? AND l.status<>'cancelled'")
+  const result = await db.prepare(`SELECT l.*,${slotFields} FROM user_lesson_plans l ${slotJoin}
+    INNER JOIN user_subject_plans p ON p.plan_id=l.plan_id AND p.user_id=l.user_id AND p.subject=l.subject
+    WHERE l.lesson_id=? AND l.user_id=? AND l.status<>'cancelled'`)
     .bind(lessonId, studentId).first();
   if (!result) fail(404, 'lesson_not_found', '未找到该学员当前排课表中的课次。');
+  if (result.booked_teacher && result.booked_teacher !== actor.accountId) {
+    fail(403, 'lesson_teacher_changed', '此课次已预约其他教师，请刷新课表。');
+  }
   await requireRoleStudent(db, actor, studentId, 'teacher', result.subject);
   const scope = enforceSceneScope(student, result.stage, result.subject, { oneSubject: true });
   const { lesson, row } = await getDynamicPlanLesson(db, {
     userId: studentId, stage: scope.stage, subject: result.subject, allowedSubjects: student.assignedSubjectKeys || scope.allowedSubjects,
     planId: result.plan_id, lessonId
   });
-  return { student, lesson, row, stage: scope.stage };
+  return { student, lesson: { ...lesson, ...bookingInfo(result) },
+    row: { ...row, booking_version: result.booking_version }, stage: scope.stage };
 }
 
 const coveredNodes = lesson => lesson.nodeIds || (lesson.topics || []).map(item => item.nodeId);
@@ -206,8 +234,15 @@ export async function buildTeacherLesson(db, actor, studentId, lessonId) {
   const first = scoped.student.learnerCategory === 'art_full' ? await readArtFirstLesson(db, studentId, subjectKey) : null;
   if (first?.lesson_id === lessonId) scoped.lesson = await withKickoffAcceptance(db, subjectKey, scoped.lesson);
   const handout = await buildScoreLessonHandout(db, { studentId, displayName: scoped.student.displayAlias || scoped.student.studentAlias,
-    teacherName: actor.displayName, stage: scoped.stage, subjectKey: scoped.lesson.subjectKey, lesson: scoped.lesson, edition: 'teacher' });
+    teacherName: scoped.lesson.signature || scoped.lesson.teacherName || actor.displayName,
+    stage: scoped.stage, subjectKey: scoped.lesson.subjectKey, lesson: scoped.lesson, edition: 'teacher' });
   await requireRoleStudent(db, actor, studentId, 'teacher', subjectKey);
+  const current = await db.prepare(`SELECT 1 FROM user_lesson_plans l
+    LEFT JOIN lesson_reservations slot ON slot.lesson_id=l.lesson_id
+    WHERE l.lesson_id=? AND l.status<>'cancelled' AND slot.version IS ?
+      AND ${teacherLink(actor, 'l.user_id', 'l.subject')}`)
+    .bind(lessonId, scoped.row.booking_version || null, actor.accountId).first();
+  if (!current) fail(409, 'lesson_teacher_changed', '排课或授课权限已变化，请刷新课表。');
   return { ...scoped, handout, artKickoff: first?.lesson_id === lessonId };
 }
 
@@ -252,9 +287,10 @@ function outcomesFor(unitRows, payload) {
       if (!Number.isInteger(score) || score < 0 || score > 100) fail(422, 'teacher_acceptance_grade_invalid', '验收题编号应与讲义一致，得分应为 0 至 100 的整数。');
       return { qId: question.qId, sourceNodeId: question.manualNodeId, score };
     });
-    const accuracy = Math.round(questions.reduce((sum, question) => sum + question.score, 0) / 2);
+    const earned = questions.reduce((sum, question) => sum + question.score, 0);
+    const accuracy = earned / questions.length;
     submitted.set(item.nodeId, { nodeId: item.nodeId, nodeTitle: unit.nodeTitle, chapterTitle: unit.chapterTitle,
-      accuracy, passed: accuracy >= 80, nextLight: classroomLightForRate(accuracy), questions });
+      accuracy, passed: earned >= 80 * questions.length, nextLight: classroomLightForRate(earned, 100 * questions.length), questions });
   }
   return [...eligible.keys()].filter(id => submitted.has(id)).map(id => submitted.get(id));
 }

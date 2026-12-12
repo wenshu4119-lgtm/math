@@ -108,7 +108,10 @@
     bindCopies(scope,student);
     scope.querySelector('[data-family-reset]')?.addEventListener('click', async event => {
       const button = event.currentTarget;
-      if (code && !window.confirm('重置后，原绑定码、链接及原有免登记家长绑定将失效。确认重置？')) return;
+      if (code && !await window.MrxuDialogs.ask({ title: '重置家庭绑定码？',
+        detail: `${student.displayName || student.name || accountId} 的原绑定码 ${code}、家长链接和免登记家长绑定将失效。请将新码发给家长。`,
+        accept: '重置绑定码', destructive: true })) return;
+      if (!button.isConnected || code !== codeOf(student)) return;
       button.disabled = true;
       try {
         const result = await api().requestJson('/api/admin/accounts/reset-family-bind-code', {

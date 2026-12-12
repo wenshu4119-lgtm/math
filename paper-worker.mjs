@@ -192,7 +192,6 @@ import {
   getBattleReportById,
   generateMemberCodes,
   listMemberCodes,
-  revokeMemberCode,
   redeemMemberCode,
   verifyMemberCodeAccess,
   getMemberStatusAndAlerts,
@@ -208,6 +207,7 @@ import {
 } from './scene-routing.mjs';
 import { assignSceneRecitation, syncScenePracticeWrongs } from './scene-recitation.mjs';
 import { gradeAnswerSmart, gradeSmartFields } from './public/shared/grade-answer-smart.mjs';
+import { submitTrainingResult, TRAINING_QUESTION_SQL } from './src/training-results.mjs';
 import { normalizeJuniorRelatedKnowledge } from './junior-math-catalog.mjs';
 import { buildQbankPitfallHandbook, exportQbankPaper, getQbankPaper, getQbankQuestion, invalidateQbankCache,
   listQbankCatalog, QBANK_USABLE_SQL, listQbankQuestions } from './qbank-library.mjs';
@@ -219,16 +219,18 @@ import { prepareGuestFunnelLead } from './src/enrollment-funnel.mjs';
 import { handleParentShare, isParentShareApiPath, isParentSharePage } from './src/parent-share.mjs';
 import { captureArtParentReports, handleArtParentApi, isArtParentApiPath } from './src/art-parent-reports.mjs';
 import { handleStudentReviewQueue } from './src/student-review-queue.mjs';
+import { listLessonReservations, writeLessonReservation, translateReservationError } from './src/lesson-reservations.mjs';
+import { resumeStudentCleanups } from './src/student-cleanup.mjs';
 import { handleR2BackupApi, isR2BackupApiPath, WEEKLY_BACKUP_CRON, writeWeeklyD1Backup } from './src/weekly-r2-backup.mjs';
 import { buildClozeForRecitationItem, enrichAndOrderRecitationEntry } from './art-recitation-pack.mjs';
-import { getAssignedRecitationMaterial, loadOfflineRecitationPack, syncOfflineRecitation } from './src/offline-recitation.mjs';
+import { getAssignedRecitationMaterial, loadOfflineRecitationPack, recitationSummary, syncOfflineRecitation } from './src/offline-recitation.mjs';
 import { getPresetRecitation,withExplicitRecitationFields } from './preset-recitation.mjs';
 import { generateDynamicStudyPlan, getDynamicStudyPlan, adjustDynamicStudyPlan, completeDynamicPlanActivity,
   getDynamicPlanLesson, completeDynamicPlanLesson, getAssignedPlanRecitations, readLockedTargetScore, dynamicPlanSubject } from './dynamic-plan-store.mjs';
 import { buildFamilyReportDocx, loadFamilyPhaseMocks, loadFamilyReport, loadParentReport, recordFamilyPhaseGrade, signParentReport } from './family-report.mjs';
 import { buildZipStore } from './docx-builder.mjs';
 import {
-  archiveExpiredMemberships, isRbacAccessCode, legacyStudentHasNamedAccount, listRbacAccounts, resolveRbacAccount, writeRbacAccount,
+  archiveExpiredMemberships, createActivationCodes as createFamilyCodes, isRbacAccessCode, legacyStudentHasNamedAccount, listRbacAccounts, resolveRbacAccount, writeRbacAccount,
   listRoleStudents as listParentStudents, requireRoleStudent as requireParentStudent
 } from './rbac-account-store.mjs';
 import { buildTeacherLesson, confirmTeacherLesson, loadTeacherRoster, loadTeacherStudent, recordTeacherAcceptance,
@@ -266,6 +268,8 @@ import { ART_GUEST_COURSE_PREFIX, handleArtGuestCourse } from './src/art-guest-c
 import { siteAssetVersions } from './src/site-asset-versions.mjs';
 import { hasSiteSession, isMainSiteHost, isPublicHome, publicArtGuestShell, publicHome, staticAssetCache } from './src/site-shell.mjs';
 import { handleSeniorMathHandouts, isSeniorMathHandoutPath } from './src/senior-math-handouts.mjs';
+import { manualQuestionAction } from './src/manual-question-admin.mjs';
+import { getManualQuestionImage } from './src/manual-main-bank.mjs';
 import { GLOBAL_SEARCH_PATHS, handleGlobalSearch } from './src/global-search.mjs';
 import * as enrollmentApi from './src/enrollment-api.mjs';
 import { archiveStudentFile, canArchiveForStudent, handleStudentFileArchive, isPrivateStudentFileKey,
@@ -575,6 +579,7 @@ async function loadApprovedD1Questions(db, stage, subjectKey, selection = {}) {
   if (!db) return [];
   try {
     const where = ["subject_key = ?", "review_status NOT IN ('discarded', 'invalid_incomplete', 'invalid_listening')"];
+    if (selection.trainingOnly === true) where.push(TRAINING_QUESTION_SQL);
     if (subjectKey === 'en') {
       where.push("question_type NOT LIKE '%听力%'");
       where.push("(manual_node_id IS NULL OR manual_node_id NOT LIKE 'senior_en_c26%')");
@@ -583,7 +588,7 @@ async function loadApprovedD1Questions(db, stage, subjectKey, selection = {}) {
       where.push("review_status = 'approved'");
     }
     const args = [subjectKey];
-    if (!allowsCrossStagePool(stage, subjectKey)) {
+    if (selection.trainingOnly === true || !allowsCrossStagePool(stage, subjectKey)) {
       where.push('stage = ?');
       args.push(stage);
     }
@@ -604,7 +609,7 @@ async function loadApprovedD1Questions(db, stage, subjectKey, selection = {}) {
     const sql = `SELECT q_id, stage, subject_key, manual_node_id, difficulty, question_type, stem_text, options_json,
       answer_text, analysis_text, diagram_svg, COALESCE(image_url, '') AS image_url, COALESCE(en_study_json, '') AS en_study_json,
       COALESCE(hist_study_json, '') AS hist_study_json, COALESCE(politics_study_json, '') AS politics_study_json,
-      COALESCE(math_study_json, '') AS math_study_json, review_status FROM question_bank
+      COALESCE(math_study_json, '') AS math_study_json, review_status FROM question_bank q
       WHERE ${where.join(' AND ')} ORDER BY ${order.join(', ')} LIMIT ?`;
     const res = await db.prepare(sql).bind(...args, Math.max(300, questionIds.length)).all();
     return res?.results || [];
@@ -1486,6 +1491,11 @@ function validateHandwritingGrade(rawText) {
   return { ok: false, reasons: ['手写判分结果缺少有效的通过状态、识别文本或评语。'] };
 }
 
+function pendingHandwritingReview(matched, recognizedText) {
+  return reply({ success: true, passed: null, pendingReview: true, conclusionCorrect: true,
+    feedback: matched.feedback, recognizedText, imageUrl: null });
+}
+
 async function handleHandwritingVerification(request, env, url) {
   if (request.method !== 'POST') return reply({ error: 'method_not_allowed' }, 405, { Allow: 'POST' });
   if (!sameOrigin(request, url)) return reply({ error: 'origin_not_allowed' }, 403);
@@ -1593,6 +1603,7 @@ async function handleHandwritingVerification(request, env, url) {
           const matched = qbankQuestion || curatedJunior
             ? gradeQbankAnswer(qbankQuestion || curatedJunior, recognizedText)
             : gradeAnswerSmart(recognizedText, expectedAnswer, { subject: body.subjectKey, prompt: target.stem });
+          if (matched.pendingReview) return pendingHandwritingReview(matched, recognizedText);
           grade = { passed: matched.correct, recognizedText, feedback: matched.feedback };
         } else {
           const result = await aiService.generate({
@@ -1607,10 +1618,10 @@ async function handleHandwritingVerification(request, env, url) {
           });
           grade = result.value;
           const question = qbankQuestion || curatedJunior;
-          if (question) {
-            const matched = gradeQbankAnswer(question, grade.recognizedText);
-            if (matched.correct && matched.method !== 'exact') grade = { ...grade, passed: true, feedback: matched.feedback };
-          }
+          const matched = question ? gradeQbankAnswer(question, grade.recognizedText)
+            : gradeAnswerSmart(grade.recognizedText, expectedAnswer.split('\n')[0], { subject: body.subjectKey, prompt: target.stem });
+          if (matched.pendingReview) return pendingHandwritingReview(matched, grade.recognizedText);
+          if (question && matched.correct && matched.method !== 'exact') grade = { ...grade, passed: true, feedback: matched.feedback };
         }
         const proof = qbankQuestion ? await signQbankProof(env.QBANK_PROOF_SECRET, {
           userId: identity.studentId, questionId: qId, isCorrect: grade.passed
@@ -1645,6 +1656,7 @@ async function handleHandwritingVerification(request, env, url) {
         grade = result.value;
         if (target.question) {
           const matched = gradeQbankAnswer(target.question, grade.recognizedText);
+          if (matched.pendingReview) return pendingHandwritingReview(matched, grade.recognizedText);
           if (matched.correct && matched.method !== 'exact') grade = { ...grade, passed: true, feedback: matched.feedback };
         }
       } else {
@@ -1674,6 +1686,7 @@ async function handleHandwritingVerification(request, env, url) {
           matched = target.question?.answer_text || target.question?.answer ? gradeQbankAnswer(target.question, recognizedText)
             : gradeAnswerSmart(recognizedText, expectedAnswer, { subject: 'math', prompt: target.stem });
         }
+        if (matched.pendingReview) return pendingHandwritingReview(matched, recognizedText);
         grade = { passed: matched.correct, recognizedText, feedback: matched.feedback };
       }
     } catch (err) {
@@ -1727,6 +1740,7 @@ async function handleApiV1(request, env, url, ctx) {
       ['/api/v1/auth/register', '/api/v1/auth/login', '/api/v1/auth/logout'].includes(path)) {
     try {
       const response = await handleMembershipRequest(request, env, url, { resolveAccessIdentity, getSessionAccount, ensureD1Tables,
+        createFamilyCodes, generateMemberCodes,
         readJsonBody, sameOrigin, reply, claimEnrollmentFromRequest: enrollmentApi.claimEnrollmentFromRequest });
       if (request.method === 'POST' && response.ok) invalidateWorkerReadCache(env.DB);
       return response;
@@ -2864,14 +2878,17 @@ async function handleApiV1(request, env, url, ctx) {
 
     // ==================== 第二闭环：双轨背诵清单 + 划词加入明日背诵 + 次日逐项核验 ====================
     if (path === '/api/v1/art-sprint/recitation/assign' && request.method === 'POST') {
-      if (!artIdentity || optRole !== 'student') return reply({ error: 'login_required' }, 401);
+      if (!artIdentity || optRole !== 'admin') return reply({ error: 'admin_required' }, 403);
       if (!env.DB) return reply({ error: 'd1_not_configured' }, 503);
       await ensureD1Tables(env.DB);
       const body = await readJsonBody(request, MAX_SMALL_JSON);
-      const account = await loadSceneAccount(env.DB, artIdentity.studentId);
-      await ensureStudentRowForWallet(env.DB, artIdentity.studentId, account.studentAlias || '学员');
+      const studentId = String(body.studentId || '').trim();
+      if (!studentId || !await env.DB.prepare('SELECT student_id FROM student_profiles WHERE student_id = ?').bind(studentId).first()) {
+        return reply({ error: 'student_not_found' }, 404);
+      }
+      const account = await loadSceneAccount(env.DB, studentId);
       const assigned = await assignSceneRecitation(env.DB, {
-        studentId: artIdentity.studentId, profileId: String(body.profileId || ''), itemId: String(body.itemId || ''), account
+        studentId, profileId: String(body.profileId || ''), itemId: String(body.itemId || ''), account
       });
       return reply({ ok: true, ...assigned });
     }
@@ -3410,11 +3427,19 @@ async function handleApiV1(request, env, url, ctx) {
       const profRow = await env.DB.prepare(`SELECT * FROM art_student_profiles WHERE profile_id = ?`).bind(taskRow.profile_id).first();
       if (!profRow) return reply({ error: 'profile_not_found' }, 404);
 
+      if (!Array.isArray(body.offlineLessons)) {
+        return reply({ error: 'invalid_day_schedule', message: '请提交有效课表，原排课已保留。' }, 400);
+      }
+      const existingLessons = formatArtTaskRow(taskRow).offlineLessons;
+      if (body.offlineLessons.length < existingLessons.length &&
+          JSON.stringify(body.confirmedPreviousLessons) !== JSON.stringify(existingLessons)) {
+        return reply({ error: 'lesson_removal_unconfirmed', message: '请刷新后再核对需要移除的原排课。' }, 409);
+      }
       try {
         const res = await updateSingleDayScheduleAndTasks(env.DB, {
           taskRow,
           profileRow: profRow,
-          offlineLessons: Array.isArray(body.offlineLessons) ? body.offlineLessons : [],
+          offlineLessons: body.offlineLessons,
           refreshQuestions: body.refreshQuestions !== false
         });
         const [freshProfRow, freshTaskRow] = await Promise.all([
@@ -3443,7 +3468,8 @@ async function handleApiV1(request, env, url, ctx) {
         }).catch(() => ({ bySubject: {}, bySlotId: {}, targetNodeIdsBySubject: {}, targetNodeIds: [] }));
         return reply({ ok: true, ...res, lightSummary, lessonNodeTags });
       } catch (err) {
-        return reply({ error: 'update_day_schedule_failed', message: err.message }, 400);
+        const issue = translateReservationError(err);
+        return reply({ error: issue.code || 'update_day_schedule_failed', message: issue.message }, issue.status || 400);
       }
     }
 
@@ -4391,8 +4417,10 @@ async function handleApiV1(request, env, url, ctx) {
       }
 
       if (request.method === 'DELETE') {
-        if (env.DOWNLOADS_BUCKET && row.r2_key) {
-          await env.DOWNLOADS_BUCKET.delete(row.r2_key).catch(() => {});
+        if (row.r2_key) {
+          if (!env.DOWNLOADS_BUCKET) return reply({ error: 'r2_not_configured', message: '云端存储不可用，已保留下载记录。' }, 503);
+          try { await env.DOWNLOADS_BUCKET.delete(row.r2_key); }
+          catch { return reply({ error: 'archive_delete_failed', message: '未能删除云端文件，已保留下载记录，请重试。' }, 503); }
         }
         await env.DB.prepare(
           `DELETE FROM user_download_files WHERE file_id = ? AND user_id = ?`
@@ -4821,6 +4849,9 @@ async function handleApiV1(request, env, url, ctx) {
       if (!canUseFaceToFace) return sceneForbidden();
       const body = await readJsonBody(request, MAX_BODY);
       const studentId = resolveSid(body);
+      if (!isAdmin && body.studentId && body.studentId !== studentId) {
+        return reply({ error: 'student_mismatch', message: '只能提交本人本轮的验收。' }, 403);
+      }
       let allowedNodeIds;
       if (!isAdmin) {
         const dispatch = await getDispatchHandoutById(env.DB, body.dispatchId);
@@ -4833,6 +4864,7 @@ async function handleApiV1(request, env, url, ctx) {
       }
       const res = await submitDispatchAcceptance(env.DB, {
         dispatchId: body.dispatchId,
+        roundId: body.roundId, submissionId: body.submissionId,
         studentId,
         studentName: String(body.studentName || body.studentAlias || '学员'),
         mode: body.mode || 'handwriting',
@@ -4989,6 +5021,17 @@ async function handleApiV1(request, env, url, ctx) {
       if (path === '/api/v1/combat/admin/workbench' && request.method === 'GET') {
         return reply({ ok: true, ...(await loadAdminWorkbench(env.DB)) });
       }
+      if (path === '/api/v1/combat/admin/lesson-reservations' && request.method === 'POST') {
+        if (!sameOrigin(request,url)) return reply({error:'origin_not_allowed'},403);
+        try {
+          const input = await readJsonBody(request, MAX_SMALL_JSON);
+          return reply(await writeLessonReservation(env.DB, identity, input));
+        } catch (error) {
+          const issue = translateReservationError(error);
+          if (issue.status) return reply({ error:issue.code, message:issue.message },issue.status);
+          throw error;
+        }
+      }
       if (path === '/api/v1/combat/admin/lesson-board' && request.method === 'GET') {
         const student = await lessonBoardStudent(env.DB,url.searchParams.get('studentId'));
         const stage = student.lockedStage || url.searchParams.get('stage') || student.stage || undefined;
@@ -5005,7 +5048,8 @@ async function handleApiV1(request, env, url, ctx) {
           .filter(lane => plans.some(plan => lane.planId === plan.planId && lane.revision === plan.revision))
           .map(lane => ({...lane,decision:row.decision,signedAt:row.signed_at,displayName:row.display_name})));
         const { membership, ...studentView } = student;
-        return reply({ ok:true,student:studentView,plans,lessons,parentReviews,summary:{lessonCount:lessons.length,
+        const appointments = identity?.sessionAccount ? await listLessonReservations(env.DB,identity,{studentId:student.studentId}) : null;
+        return reply({ ok:true,student:studentView,plans,lessons,parentReviews,appointments,summary:{lessonCount:lessons.length,
           completedLessons:lessons.filter(lesson => lesson.status === 'done').length,
           nextLessonNumber:lessons.find(lesson => lesson.status !== 'done')?.lessonNumber || null} });
       }
@@ -5081,15 +5125,8 @@ async function handleApiV1(request, env, url, ctx) {
         });
       }
 
-      if (path === '/api/v1/combat/admin/codes/generate' && request.method === 'POST') {
-        const body = await readJsonBody(request, MAX_SMALL_JSON);
-        const res = await generateMemberCodes(env.DB, {
-          count: body.count,
-          durationDays: body.durationDays,
-          planLevel: body.planLevel,
-          batchNote: body.batchNote, userScene:body.userScene, learnerCategory:body.learnerCategory, subjectKeys:body.subjectKeys
-        });
-        return reply(res);
+      if (request.method === 'POST' && ['/api/v1/combat/admin/codes/generate', '/api/v1/combat/admin/codes/revoke'].includes(path)) {
+        return reply({ error: 'legacy_codes_read_only', message: '旧访问码台账仅供查询，请使用会员等级与激活码管理。' }, 410);
       }
 
       if (path === '/api/v1/combat/admin/users' && request.method === 'GET') {
@@ -5130,14 +5167,9 @@ async function handleApiV1(request, env, url, ctx) {
 
       if (path === '/api/v1/combat/admin/codes/list' && request.method === 'GET') {
         const status = String(url.searchParams.get('status') || 'all').trim();
-        const res = await listMemberCodes(env.DB, { status });
-        return reply(res);
-      }
-
-      if (path === '/api/v1/combat/admin/codes/revoke' && request.method === 'POST') {
-        const body = await readJsonBody(request, MAX_SMALL_JSON);
-        const res = await revokeMemberCode(env.DB, body.code);
-        return reply(res);
+        const res = await listMemberCodes(env.DB, { status, legacyOnly: true });
+        return reply({ ...res, codes: res.codes.map(({ code, ...row }) => ({ ...row, suffix: code.slice(-4), readOnly: true })) },
+          200, { 'Cache-Control': 'private, no-store' });
       }
 
       return reply({ error: 'combat_admin_route_not_found' }, 404);
@@ -5487,7 +5519,7 @@ async function loadManualNodeQuestionCounts(db, stageFilter = '', subjectFilter 
 
   if (path === '/api/v1/progress/evaluate' && request.method === 'POST') {
     const body = await readJsonBody(request);
-    const thresholds = body.thresholds || DEFAULT_TRAFFIC_THRESHOLDS;
+    const thresholds = DEFAULT_TRAFFIC_THRESHOLDS;
     if (body.nodeProgress) {
       const evaluated = computeTrafficLight(body.nodeProgress, thresholds);
       return reply({ evaluated });
@@ -5508,7 +5540,7 @@ async function loadManualNodeQuestionCounts(db, stageFilter = '', subjectFilter 
     const pack = buildLightClearPack({
       node,
       progress: body.progress || {},
-      thresholds: body.thresholds || DEFAULT_TRAFFIC_THRESHOLDS
+      thresholds: DEFAULT_TRAFFIC_THRESHOLDS
     });
     if (env.DB) {
       try {
@@ -5527,7 +5559,7 @@ async function loadManualNodeQuestionCounts(db, stageFilter = '', subjectFilter 
           pack.knowledgeDocs = [...customDocs, ...pack.knowledgeDocs];
         }
         const qRows = await env.DB.prepare(
-          "SELECT q_id, difficulty, question_type, stem_text, options_json, answer_text, diagram_svg, COALESCE(image_url, '') AS image_url, review_status FROM question_bank WHERE manual_node_id = ? AND review_status NOT IN ('discarded', 'invalid_incomplete', 'invalid_listening') ORDER BY created_at DESC LIMIT 3"
+          "SELECT q_id, difficulty, question_type, stem_text, options_json, answer_text, diagram_svg, COALESCE(image_url, '') AS image_url, review_status FROM question_bank WHERE manual_node_id = ? AND q_id NOT GLOB 'manual_*' AND review_status NOT IN ('discarded', 'invalid_incomplete', 'invalid_listening') ORDER BY created_at DESC LIMIT 3"
         ).bind(node.nodeId).all();
         if (qRows?.results?.length) {
           const customQs = qRows.results.map(q => {
@@ -5570,6 +5602,7 @@ async function loadManualNodeQuestionCounts(db, stageFilter = '', subjectFilter 
     const node = findManualNodeById(nodeId);
     if (!node) return reply({ error: 'node_not_found' }, 404);
     await accessScope(node.stage,node.subjectKey,{bridge:true,nodeId:node.nodeId});
+    const trainingOnly = url.searchParams.get('trainingOnly') === '1';
 
     const diffFilter = String(url.searchParams.get('difficulty') || 'all').trim();
     const typeFilter = String(url.searchParams.get('qtype') || url.searchParams.get('questionType') || 'all').trim();
@@ -5581,9 +5614,10 @@ async function loadManualNodeQuestionCounts(db, stageFilter = '', subjectFilter 
     const pageSize = Math.max(5, Math.min(80, Number(url.searchParams.get('pageSize') || url.searchParams.get('limit') || 20)));
     const offset = (page - 1) * pageSize;
 
-    const isSeniorEn = node.stage === 'senior' && node.subjectKey === 'en';
+    const isSeniorEn = !trainingOnly && node.stage === 'senior' && node.subjectKey === 'en';
     if (isSeniorEn) {
       const enBaseClauses = [
+        "q_id NOT GLOB 'manual_*'",
         "stage = 'senior'",
         "subject_key = 'en'",
         "review_status NOT IN ('discarded', 'invalid_incomplete', 'invalid_listening')",
@@ -5747,9 +5781,10 @@ async function loadManualNodeQuestionCounts(db, stageFilter = '', subjectFilter 
       });
     }
 
-    const isSeniorPolitics = node.stage === 'senior' && node.subjectKey === 'politics';
+    const isSeniorPolitics = !trainingOnly && node.stage === 'senior' && node.subjectKey === 'politics';
     if (isSeniorPolitics) {
       const polBaseClauses = [
+        "q_id NOT GLOB 'manual_*'",
         "stage = 'senior'",
         "subject_key = 'politics'",
         "review_status = 'approved'"
@@ -5918,17 +5953,22 @@ async function loadManualNodeQuestionCounts(db, stageFilter = '', subjectFilter 
 
     const baseWhere = [
       'manual_node_id = ?',
+      "q_id NOT GLOB 'manual_*'",
       "review_status NOT IN ('discarded', 'invalid_incomplete', 'invalid_listening')"
     ];
     if (node.subjectKey === 'en') {
       baseWhere.push("question_type NOT LIKE '%听力%'");
     }
     const baseBinds = [nodeId];
+    if (trainingOnly) {
+      baseWhere.push('q.stage=? AND q.subject_key=?', TRAINING_QUESTION_SQL);
+      baseBinds.push(node.stage, node.subjectKey);
+    }
 
     // 先聚合本节点全量有效题目的状态/难度/题型分布，供抽屉头部筛选徽章使用
     const summaryRows = await env.DB.prepare(
       `SELECT difficulty, question_type, review_status
-       FROM question_bank
+       FROM question_bank q
        WHERE ${baseWhere.join(' AND ')}`
     ).bind(...baseBinds).all();
 
@@ -5965,7 +6005,7 @@ async function loadManualNodeQuestionCounts(db, stageFilter = '', subjectFilter 
     }
 
     const totalRow = await env.DB.prepare(
-      `SELECT COUNT(*) AS cnt FROM question_bank WHERE ${filterWhere.join(' AND ')}`
+      `SELECT COUNT(*) AS cnt FROM question_bank q WHERE ${filterWhere.join(' AND ')}`
     ).bind(...filterBinds).first();
     const total = Number(totalRow?.cnt || 0);
     const totalPages = Math.max(1, Math.ceil(total / pageSize));
@@ -5981,7 +6021,7 @@ async function loadManualNodeQuestionCounts(db, stageFilter = '', subjectFilter 
               COALESCE(math_study_json, '') AS math_study_json,
               COALESCE(cn_study_json, '') AS cn_study_json, COALESCE(junior_study_json, '') AS junior_study_json,
               source_file_name, review_status, created_at, is_variant, variant_of_id
-       FROM question_bank
+       FROM question_bank q
        WHERE ${filterWhere.join(' AND ')}
        ORDER BY CASE WHEN review_status = 'approved' THEN 0 ELSE 1 END, created_at DESC
        LIMIT ? OFFSET ?`
@@ -6183,6 +6223,7 @@ async function loadManualNodeQuestionCounts(db, stageFilter = '', subjectFilter 
     }
 
     const qWhere = [
+      "q_id NOT GLOB 'manual_*'",
       "review_status NOT IN ('discarded', 'invalid_incomplete', 'invalid_listening')",
       "NOT (stage = 'senior' AND subject_key = 'politics' AND review_status != 'approved')",
       "question_type NOT LIKE '%听力%'",
@@ -6419,6 +6460,7 @@ async function loadManualNodeQuestionCounts(db, stageFilter = '', subjectFilter 
   }
 
   if (path === '/api/v1/cloud/student/save' && request.method === 'POST') {
+    if (accessRole !== 'admin') return accountRoleDenied(reply);
     if (!env.DB) return reply({ error: 'd1_not_configured', message: '未绑定 Cloudflare D1 数据库。' }, 503);
     await ensureD1Tables(env.DB);
     const body = await readJsonBody(request, 2 * 1024 * 1024);
@@ -6427,7 +6469,7 @@ async function loadManualNodeQuestionCounts(db, stageFilter = '', subjectFilter 
     const studentId = accessRole !== 'admin' && !accessIdentity.shared ? accessIdentity.studentId
       : String(body.studentId || ws.studentId || `stu_${Date.now().toString(36)}`).trim().slice(0, 64);
     const alias = String(p.studentName || '新学员').trim().slice(0, 40);
-    const thresholds = ws.thresholds || DEFAULT_TRAFFIC_THRESHOLDS;
+    const thresholds = DEFAULT_TRAFFIC_THRESHOLDS;
 
     if (ws.v2State && typeof ws.v2State === 'object' && !Array.isArray(ws.v2State)) {
       const assigned = accessRole === 'admin' ? null : await loadSceneAccount(env.DB,accessIdentity.studentId);
@@ -6657,16 +6699,16 @@ async function loadManualNodeQuestionCounts(db, stageFilter = '', subjectFilter 
   }
 
   if (path === '/api/v1/cloud/student' && request.method === 'DELETE') {
-    if (!env.DB) return reply({ error: 'd1_not_configured' }, 503);
-    if (accessRole !== 'admin') return reply({ error: 'forbidden_admin_only' }, 403);
-    const studentId = String(url.searchParams.get('studentId') || '').trim();
-    if (!studentId) return reply({ error: 'missing_student_id' }, 400);
-    await ensureD1Tables(env.DB);
-    await env.DB.prepare('DELETE FROM student_profiles WHERE student_id = ?').bind(studentId).run();
-    return reply({ deleted: true, studentId });
+    return reply({ error: 'student_delete_retired', message: '旧版删除入口已停用。请在教务学员档案中核对姓名后删除。' }, 410);
   }
 
   // ==================== 二期核心：自助与 AI 智能组卷中心（模块 3） ====================
+  if (path === '/api/v1/exams/training-result' && request.method === 'POST') {
+    if (!env.DB) return reply({ error: 'd1_not_configured' }, 503);
+    const body = await readJsonBody(request, 64 * 1024);
+    return reply(await submitTrainingResult(env.DB, accessIdentity, body, accessScope));
+  }
+
   if (path === '/api/v1/exams/assemble-manual' && request.method === 'POST') {
     const body = await readJsonBody(request);
     const examOwner = studentOwner(body.studentId, '');
@@ -6687,7 +6729,21 @@ async function loadManualNodeQuestionCounts(db, stageFilter = '', subjectFilter 
       durationMinutes: body.durationMinutes || 90,
       d1Questions
     });
-    await saveGeneratedExamToD1(env.DB, result.exam, result.insufficientWarnings, examOwner);
+    if (body.trainingOnly === true) {
+      const eligible = new Set(body.selectedNodeIds || []);
+      result.exam.questions = result.exam.questions.filter(q => q.sourceType === 'd1_bank' &&
+        q.stage === stage && eligible.has(q.manualNodeId) && !q.isFallback && !q.needsBankReplenish);
+      const numbered = new Map(result.exam.questions.map((q, i) => [q.no, { ...q, no:i + 1 }]));
+      result.exam.questions = [...numbered.values()];
+      result.exam.sections = result.exam.sections.flatMap(section => {
+        const kept = section.questionNos.map(no => numbered.get(no)).filter(Boolean);
+        return kept.length ? [{ ...section, questionNos:kept.map(q => q.no),
+          subtotalScore:kept.reduce((sum,q) => sum + q.score, 0) }] : [];
+      });
+      result.exam.totalScore = result.exam.questions.reduce((total,q) => total + Number(q.score || q.defaultScore || 0), 0);
+      for (const warning of result.insufficientWarnings) warning.message = '题量不足，仅计入可用真题。';
+    }
+    if (result.exam.questions.length) await saveGeneratedExamToD1(env.DB, result.exam, result.insufficientWarnings, examOwner);
     return reply(result);
   }
 
@@ -7765,6 +7821,21 @@ async function loadManualNodeQuestionCounts(db, stageFilter = '', subjectFilter 
 
   if (path === '/api/v1/admin/ingest-commit' && request.method === 'POST') {
     if (!env.DB) return reply({ error: 'd1_not_configured' }, 503);
+    if (url.searchParams.has('manual')) {
+      if (request.headers.get('Sec-Fetch-Site') === 'cross-site') return reply({ error: 'origin_not_allowed' }, 403);
+      const action = url.searchParams.get('manual');
+      try {
+        const input = await readJsonBody(request, action === 'upload' ? 4 * 1024 * 1024 + 4096 : 128 * 1024);
+        const result = await manualQuestionAction(env, action, input);
+        if (action === 'save' || action === 'delete') invalidateWorkerReadCache(env.DB);
+        return Response.json(result, { headers: { 'Cache-Control': 'private, no-store' } });
+      } catch (error) {
+        if (error instanceof SyntaxError) return reply({ error: 'invalid_json', message: '录入格式无效。' }, 400);
+        if (error.status) return reply({ error: error.code || 'manual_question_error', message: error.message }, error.status);
+        console.error('Manual question action failed', action, error.name);
+        return reply({ error: 'manual_question_failed', message: '题库暂时无法完成操作，请保留当前内容后重试。' }, 503);
+      }
+    }
     await ensureD1Tables(env.DB);
     const body = await readJsonBody(request, 2 * 1024 * 1024);
     const items = Array.isArray(body.items) ? body.items : [];
@@ -8003,6 +8074,7 @@ async function loadManualNodeQuestionCounts(db, stageFilter = '', subjectFilter 
     const body = await readJsonBody(request);
     const qId = String(body.qId || '').trim();
     if (!qId) return reply({ error: 'missing_q_id' }, 400);
+    if (qId.startsWith('manual_')) return reply({ error: 'manual_confirmation_required', message: '请在手动录入回执中双重确认删除。' }, 409);
     await env.DB.prepare('DELETE FROM question_bank WHERE q_id = ?').bind(qId).run();
     return reply({ deleted: true, qId });
   }
@@ -10066,12 +10138,19 @@ async function hasLockedStudentCalendar(db, studentId) {
   return Boolean(dynamic || legacy);
 }
 
+async function reservationSignature(db, studentId, lessonId, fallback) {
+  const row = await db.prepare(`SELECT COALESCE(NULLIF(r.signature,''),t.display_name) AS signature
+    FROM lesson_reservations r JOIN users t ON t.id=r.teacher_id
+    WHERE r.lesson_id=? AND r.student_id=?`).bind(lessonId,studentId).first();
+  return row?.signature || fallback || '授课老师';
+}
+
 async function serveScoreLesson(env,path,options) {
   if (path.endsWith('/lesson-complete')) return reply(await completeDynamicPlanLesson(env.DB,{
     ...options,completedBy:options.admin ? 'teacher' : 'student' }));
   const {stage,lesson} = await getDynamicPlanLesson(env.DB,options);
   const handout = await buildScoreLessonHandout(env.DB,{ studentId:options.userId,displayName:options.userAlias || options.studentAlias,
-    teacherName:options.admin ? options.teacherName : '授课老师',stage,subjectKey:lesson.subjectKey,lesson,
+    teacherName:await reservationSignature(env.DB,options.userId,lesson.lessonId,options.admin ? options.teacherName : ''),stage,subjectKey:lesson.subjectKey,lesson,
     edition:options.admin ? 'teacher' : 'student' });
   if (path.endsWith('/preview')) return reply({ok:true,handout});
   if (!env.DOWNLOADS_BUCKET) return reply({error:'downloads_unavailable',message:'讲义下载暂不可用。'},503);
@@ -10130,7 +10209,7 @@ async function adminLessonZip(env,student,body) {
     const {stage,lesson} = await getDynamicPlanLesson(env.DB,{ userId:student.studentId,stage:scope.stage,
       subject:scope.subjectKey,planId:row.planId,lessonId:row.lessonId,allowedSubjects:student.allowedSubjects });
     const handout = await buildScoreLessonHandout(env.DB,{ studentId:student.studentId,displayName:student.displayAlias,
-      teacherName:body.teacherName,stage,subjectKey:lesson.subjectKey,lesson,edition:'teacher' });
+      teacherName:await reservationSignature(env.DB,student.studentId,lesson.lessonId,body.teacherName),stage,subjectKey:lesson.subjectKey,lesson,edition:'teacher' });
     const docx = buildScoreLessonHandoutDocx({handout});
     entries.push({name:`${entries.length+1}-${docx.fileName.replace(/[\\/]/g,'_')}`,data:docx.bytes});
   }
@@ -10328,9 +10407,10 @@ async function handleQbank(request, env, url, ctx) {
       });
     }
     case 'GET /api/qbank/question': {
-      if (identity?.role === 'student' && actor.userId) {
+      if (identity?.role === 'student' && actor.userId && input.manualImage !== 'stem') {
         await guardActiveBlindQuestions(env.DB, actor.userId, [input.qId || input.questionId]);
       }
+      if (input.manualImage) return getManualQuestionImage(env, params, practiceOptions(scope));
       if (!actor.userId && input.analysis === '1') {
         if (!canUseContentTrial(identity, access)) return qbankAccessRequired(identity);
         if (!canClaimContentTrial(identity, access)) return qbankAccessRequired(identity);
@@ -10505,7 +10585,9 @@ async function handleTeacherPortal(request, env, url) {
         await markTeacherLessonViewed(env.DB, actor, row);
         const [closeLights, latestOutcomes] = await Promise.all([readTeacherLessonClosure(env.DB, scoped),
           getTeacherLessonOutcomes(env.DB, studentId, lessonId)]);
-        return reply({ ok: true, handout, lesson: { lessonId, status: lesson.status, completedAt: lesson.completedAt },
+        return reply({ ok: true, handout, lesson: { lessonId, status: lesson.status, completedAt: lesson.completedAt,
+          startTime:lesson.startTime, endTime:lesson.endTime, teacherId:lesson.teacherId,
+          teacherName:lesson.teacherName, signature:lesson.signature },
           artKickoff, closeLights, latestOutcomes });
       }
       default: return reply({ error: 'teacher_route_not_found' }, 404);
@@ -10584,9 +10666,11 @@ const worker = {
       return;
     }
     if (!env.DB) return;
-    const [memberships, reports] = await Promise.allSettled([
-      archiveExpiredMemberships(env.DB), captureArtParentReports(env, controller?.scheduledTime ?? Date.now())
+    const [memberships, reports, cleanups] = await Promise.allSettled([
+      archiveExpiredMemberships(env.DB), captureArtParentReports(env, controller?.scheduledTime ?? Date.now()),
+      resumeStudentCleanups(env.DB, env)
     ]);
+    if (cleanups.status === 'rejected' || !cleanups.value) console.error('Student deletion cleanup still pending');
     if (reports.status === 'rejected') console.error('Art parent snapshots failed', reports.reason?.name || 'Error');
     if (memberships.status === 'rejected') throw memberships.reason;
   },
@@ -10620,7 +10704,8 @@ const worker = {
     }
     if (isMainSiteHost(url) && /^\/parent\/?$/.test(url.pathname) && ['GET', 'HEAD'].includes(request.method)) {
       const identity = await Promise.resolve(cookieSession(request, env.DB)).catch(() => null);
-      if ((!identity || identity.role === 'parent') && env.ASSETS?.fetch) {
+      // Family-code access is a compact reader. Account actions require the full parent workspace.
+      if (!identity && url.searchParams.get('redeem') !== '1' && url.searchParams.get('sign') !== 'weekly' && env.ASSETS?.fetch) {
         const asset = await env.ASSETS.fetch(new Request(new URL('/public/parent-learning', url), { method: request.method }));
         const headers = new Headers(asset.headers);
         headers.set('Cache-Control', 'private, no-store');
@@ -10731,9 +10816,10 @@ const worker = {
       return new Response(asset.body, { status: asset.status, headers });
     }
     const offlineRecitation = '/api/v1/art-sprint/recitation/offline/';
-    if (url.pathname.startsWith(offlineRecitation)) {
-      const action = url.pathname.slice(offlineRecitation.length);
-      const method = action === 'pack' ? 'GET' : ['sync', 'grade'].includes(action) ? 'POST' : '';
+    const selfClaim = url.pathname === '/api/v1/art-sprint/recitation/claim';
+    if (selfClaim || url.pathname.startsWith(offlineRecitation)) {
+      const action = selfClaim ? 'claim' : url.pathname.slice(offlineRecitation.length);
+      const method = ['pack', 'summary'].includes(action) ? 'GET' : selfClaim || ['sync', 'grade'].includes(action) ? 'POST' : '';
       if (!method) return reply({ error: 'recitation_route_not_found' }, 404);
       if (request.method !== method) return reply({ error: 'method_not_allowed' }, 405, { Allow: method });
       if (!sameOrigin(request, url)) return reply({ error: 'origin_not_allowed' }, 403);
@@ -10756,8 +10842,20 @@ const worker = {
         const offlineAccount = { ...membershipScene(account, access), stage: offlineBand,
           ...(isScopedMembership(access) ? { membershipSubjects: SUBJECT_ORDER[offlineBand === 'junior' ? 'junior' : 'senior']
             .map(item => item.key).filter(subject => membershipAllows(access, offlineBand, subject)) } : {}) };
+        if (action === 'summary') return reply(await recitationSummary(env.DB, actor.studentId, offlineAccount));
         if (action === 'pack') return reply(await loadOfflineRecitationPack(env.DB, actor.studentId, offlineAccount));
         const body = await readJsonBody(request, MAX_SMALL_JSON);
+        if (body.studentId && body.studentId !== actor.studentId) return reply({ error: 'student_mismatch' }, 403);
+        if (selfClaim) {
+          if (typeof body.itemId !== 'string' || !body.itemId.trim() || body.itemId.length > 160 ||
+              Object.keys(body).some(key => !['itemId', 'profileId', 'studentId'].includes(key))) {
+            return reply({ error: 'invalid_recitation_claim' }, 400);
+          }
+          await ensureStudentRowForWallet(env.DB, actor.studentId, account.studentAlias || '学员');
+          const assigned = await assignSceneRecitation(env.DB, { studentId: actor.studentId, account: offlineAccount,
+            profileId: String(body.profileId || ''), itemId: body.itemId.trim(), selfClaim: true });
+          return reply({ ok: true, ...assigned });
+        }
         const result = await syncOfflineRecitation(env.DB, actor.studentId, offlineAccount, body,
           profileId => syncRecitationVerificationLights(env.DB, profileId, 'passed'), undefined,
           { online: action === 'grade' });
@@ -10905,8 +11003,11 @@ export default {
   scheduled: worker.scheduled,
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    const mainHome = isPublicHome(request, url);
-    if (mainHome && !hasSiteSession(request)) return publicHome(request, env, url);
+    if (isPublicHome(request, url)) {
+      const account = hasSiteSession(request) && request.method === 'GET'
+        ? await Promise.resolve(cookieSession(request, env.DB, { readOnly: true })).catch(() => null) : null;
+      return publicHome(request, env, url, account?.role);
+    }
 
     const navigation = isHtmlNavigation(request);
     const response = await worker.fetch(navigation ? withoutHtmlCacheValidators(request) : request, env, ctx);
@@ -10932,7 +11033,6 @@ export default {
     const headers = new Headers(response.headers);
     headers.set('Cache-Control', 'no-store, no-cache, must-revalidate');
     headers.set('Pragma', 'no-cache');
-    if (mainHome) headers.append('Vary', 'Cookie');
     headers.delete('ETag');
     headers.delete('Last-Modified');
     return new Response(response.body, { status: response.status, statusText: response.statusText, headers });

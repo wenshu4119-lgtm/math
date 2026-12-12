@@ -6,6 +6,50 @@
   const store = () => window.MingshiV2Store;
   const nodeActions = () => window.MingshiV2Components?.NodeActions;
   const esc = value => api().escapeHtml(value);
+  const content = (question, value) => question.manualEntry && String(value).includes('$')
+    ? `<span data-qb-formula>${esc(value)}</span>` : esc(value);
+  let manualMath;
+
+  // Keep new questions on the same local KaTeX build as the authoring preview.
+  // Isolate these spans before the legacy site renderer scans other questions.
+  function renderQuestionMath(root) {
+    const fields = [...root.querySelectorAll('[data-qb-formula]')].map(node => {
+      const source = node.textContent;
+      node.removeAttribute('data-qb-formula');
+      node.textContent = '';
+      return { node, source };
+    });
+    if (fields.length) {
+      if (!manualMath) {
+        const href = '/public/vendor/katex-0.19.1/katex.min.css';
+        if (!document.querySelector('link[href="' + href + '"]')) {
+          const link = document.createElement('link');
+          link.rel = 'stylesheet';
+          link.href = href;
+          document.head.append(link);
+        }
+        manualMath = Promise.all([import('../../public/vendor/katex-0.19.1/katex.min.js'),
+          import('/public/shared/manual-question.mjs?v=sha256-26b6adb53ed2aa0d8679')]);
+      }
+      manualMath.then(([{ default: katex }, { splitManualMath, manualMathOptions }]) => {
+        for (const { node, source } of fields) {
+          if (!node.isConnected) continue;
+          for (const part of splitManualMath(source)) {
+            if (!part.math) node.append(part.text);
+            else {
+              const formula = document.createElement('span');
+              katex.render(part.text, formula, { ...manualMathOptions, displayMode: part.display, throwOnError: false });
+              node.append(formula);
+            }
+          }
+        }
+      }).catch(() => {
+        manualMath = null;
+        for (const { node, source } of fields) node.textContent = source;
+      });
+    }
+    app()?.renderMath?.(root);
+  }
   const request = (path, options) => api().requestJson(`/api/qbank/${path}`, options);
   const post = (path, body) => request(path, { method: 'POST', body, timeoutMs: 30000 });
   const trialAccess = () => window.MrxuTrialAccess;
@@ -183,7 +227,7 @@
           ${canPractice(view) ? `<label><input type="checkbox" data-qb-select="${index}" aria-label="选中第 ${view.offset + index + 1} 题"
             ${view.selected.has(question.qId) ? 'checked' : ''}> 选题</label>` : ''}
         </div>
-        <button type="button" class="qb-question-stem" data-qb-detail="${index}">${esc(question.stem || question.stemText)}</button>
+        <button type="button" class="qb-question-stem" data-qb-detail="${index}">${content(question, question.stem || question.stemText)}</button>
         <div class="qb-card-foot">
           <span>${esc([question.manualNodeTitle || question.nodeTitle, source].filter(Boolean).join(' · '))}</span>
           <button type="button" data-qb-detail="${index}" class="v2-btn v2-btn-sm">详情</button>
@@ -383,7 +427,7 @@
     bind(root, 'next', () => { view.offset += view.limit; loadQuestions(view); });
     if (facet) root.querySelector(`[data-qb-facet="${CSS.escape(facet)}"]`)?.focus({ preventScroll: true });
     if (filter) root.querySelector(`[data-qb-filter="${CSS.escape(filter)}"]`)?.focus({ preventScroll: true });
-    app()?.renderMath?.(root);
+    renderQuestionMath(root);
   }
 
   function addToSelection(view, row) {
@@ -548,7 +592,7 @@
     activeDialog = dialog;
     if (drawer && window.WYJMotion) window.WYJMotion.openDrawer(dialog, opener);
     else dialog.showModal();
-    app()?.renderMath?.(dialog);
+    renderQuestionMath(dialog);
     return { dialog, body: dialog.querySelector('.qb-dialog-body'), cleanups };
   }
 
@@ -578,7 +622,7 @@
         const rich = await loadDetail(view, question, { analysis: true });
         if (!details.isConnected) return;
         status.innerHTML = analysisMarkup(rich);
-        app()?.renderMath?.(status);
+        renderQuestionMath(status);
         loaded = true;
       } catch (error) {
         if (!details.isConnected) return;
@@ -604,13 +648,24 @@
       ?.toUpperCase().match(/[A-H]/g)?.sort().join('') || '';
   }
 
-  function figure(question) {
+  function multipleChoice(question) {
+    return /多选|多项|不定项/.test(question.questionType || '') || choiceKey(question.answer).length > 1;
+  }
+
+  function toggleChoice(question, picked, letter) {
+    const letters = new Set(multipleChoice(question) ? picked || '' : '');
+    if (letters.has(letter)) letters.delete(letter);
+    else letters.add(letter);
+    return [...letters].sort().join('');
+  }
+
+  function figure(question, label = '题目配图') {
     const svg = question.diagramSvg;
     if (svg) return `<img class="qb-figure" src="data:image/svg+xml,${esc(encodeURIComponent(svg))}" alt="题目配图">`;
     if (!question.imageUrl) return '';
     try {
       const url = new URL(question.imageUrl, location.origin);
-      if (['https:', 'http:'].includes(url.protocol)) return `<img class="qb-figure" src="${esc(url.href)}" alt="题目配图">`;
+      if (['https:', 'http:'].includes(url.protocol)) return `<img class="qb-figure" src="${esc(url.href)}" alt="${esc(label)}">`;
     } catch (_) {}
     return '';
   }
@@ -618,10 +673,18 @@
   function stemMarkup(question) {
     const passage = question.passageText || question.passage;
     return `${typeof passage === 'string' && passage ? `<details class="qb-passage"><summary>阅读材料</summary><p>${esc(passage)}</p></details>` : ''}
-      <p class="qb-full-stem">${esc(question.stem || question.stemText)}</p>${figure(question)}`;
+      <p class="qb-full-stem">${content(question, question.stem || question.stemText)}</p>${figure(question)}`;
   }
 
   function analysisMarkup(question, result = {}) {
+    if (question.manualEntry) {
+      const answer = result.answer ?? question.answer;
+      if (!answer) return '<p>请先独立作答，提交后可查看答案和解析。</p>';
+      return `<div class="qb-analysis">${trialAccess()?.badge(question.trial) || ''}
+        <p><strong>参考答案</strong> ${content(question, answer)}</p>
+        <div class="qb-analysis-block"><h4>解析</h4><p>${content(question, result.analysis ?? question.analysis)}</p>
+          ${figure({ imageUrl: result.analysisImageUrl || question.analysisImageUrl }, '解析配图')}</div></div>`;
+    }
     const material = question.mathStudy || {};
     const textbook = question.textbookRef || material.dim1_prerequisites?.textbookRef;
     const deepStudy = result.deepStudy || question.deepStudy;
@@ -725,7 +788,7 @@
       const list = choiceList(rich);
       const allowed = canPractice(view) && !rich.membershipLocked;
       body.innerHTML = `${stemMarkup(rich)}
-        ${list.length ? `<ul class="qb-option-list">${list.map(option => `<li>${esc(option.label)}</li>`).join('')}</ul>` : ''}
+        ${list.length ? `<ul class="qb-option-list">${list.map(option => `<li>${content(rich, option.label)}</li>`).join('')}</ul>` : ''}
         ${allowed ? `${analysisMarkup(rich)}<details class="qb-knowledge-source" data-qb-knowledge-source>
           <summary>调用教材帮知识溯源</summary><div data-qb-knowledge-output aria-live="polite"></div></details>` : ''}
         <div class="qb-actions">${allowed ? button('在线练习', 'start', { primary: true })
@@ -741,7 +804,7 @@
           if (!dialog.open) return;
           output.innerHTML = analysisMarkup(full);
           body.insertBefore(output, trigger.parentElement);
-          app()?.renderMath?.(output);
+          renderQuestionMath(output);
           trigger.hidden = true;
         } catch (error) {
           if (!dialog.open) return;
@@ -760,7 +823,7 @@
       const feedback = document.createElement('div');
       body.append(feedback);
       window.ContentFeedback?.mount(feedback, { ...target, node: rich.manualNodeId || target.node });
-      app()?.renderMath?.(body);
+      renderQuestionMath(body);
     } catch (error) {
       if (linked && dialog.open && links && [400, 403, 404].includes(error.status)) {
         dialog.close();
@@ -777,12 +840,14 @@
 
   function answerMarkup(view, question, index) {
     const choices = choiceList(question);
-    const multi = /多选|多项|不定项/.test(question.questionType || '') || choiceKey(question.answer).length > 1;
+    const multi = multipleChoice(question);
     return `<fieldset class="qb-attempt" data-qb-attempt="${index}" tabindex="-1"><legend>第 ${index + 1} 题</legend>
       ${stemMarkup(question)}
       ${choices.length ? `<div class="qb-choice-list">${choices.map(option => `<label>
-        <input type="${multi ? 'checkbox' : 'radio'}" name="q${index}" value="${esc(option.key)}" data-drill-option="${esc(option.key)}"> ${esc(option.label)}</label>`).join('')}</div>`
-        : `<label class="qb-answer-label">作答<textarea class="v2-input" name="q${index}" rows="2" maxlength="2000"></textarea></label>`}
+        <input type="${multi ? 'checkbox' : 'radio'}" name="q${index}" value="${esc(option.key)}" data-drill-option="${esc(option.key)}"> ${content(question, option.label)}</label>`).join('')}</div>`
+        : question.blankCount > 1 ? Array.from({ length: question.blankCount }, (_, n) =>
+          `<label class="qb-answer-label">第 ${n + 1} 空<input class="v2-input" name="q${index}" maxlength="2000"></label>`).join('')
+          : `<label class="qb-answer-label">作答<textarea class="v2-input" name="q${index}" rows="2" maxlength="2000"></textarea></label>`}
       ${view.member ? `<details class="qb-writing"><summary>手写核验</summary>
         <div class="v2-hw-canvas-wrap" data-hw-wrap data-hw-empty="1">
           <canvas class="v2-hw-canvas" data-hw-canvas aria-label="第 ${index + 1} 题手写区"></canvas>
@@ -791,7 +856,7 @@
         <div class="qb-actions">${button('撤销', 'undo')}${button('清空', 'erase')}${button('核验手写', 'verify', { primary: true })}</div>
         <p role="status" data-qb-writing-status></p>
       </details>` : ''}
-      ${!objective(question) && view.member ? `<details class="qb-self-check drill-solution" data-drill-explanation><summary>对照答案自评</summary>
+      ${question.manualEntry ? '' : !objective(question) && view.member ? `<details class="qb-self-check drill-solution" data-drill-explanation><summary>对照答案自评</summary>
         ${question.answer !== undefined ? analysisMarkup(question) : '<div data-qb-deep-body></div>'}
         <label><input type="radio" name="self${index}" value="right"> 做对</label>
         <label><input type="radio" name="self${index}" value="wrong"> 做错</label>
@@ -836,6 +901,7 @@
           stem: question.stem, imageBase64: controller.toDataURL({ mimeType: 'image/png', maxWidth: 1000 }),
           context: 'qbank', verifyFor: 'qbank', gradingMode: objective(question) ? 'objective' : 'subjective' });
         const proof = result.handwritingProof || result.proof;
+        if (result.pendingReview) throw new Error(result.feedback || '结论正确、过程待评，请补充解题过程。');
         if (result.fallbackRequired || !proof) throw new Error(result.reason || '未能验证手写答案，请重试或改用键入。');
         if (submissionRevision !== revision) {
           status.textContent = '手写内容已修改，请重新核验。';
@@ -854,21 +920,24 @@
   function resultsMarkup(questions, results, saved) {
     const byId = new Map((results || []).map(result => [result.questionId || result.qId, result]));
     const correct = results.filter(result => result.isCorrect).length;
-    return `<div class="qb-results-status" role="status">答对 ${correct} / ${results.length} 题${saved ? ' · 已记录' : ''}</div>
+    const pending = results.filter(result => result.pendingReview).length;
+    const scored = results.length - pending;
+    return `<div class="qb-results-status" role="status">${scored ? '答对 ' + correct + ' / ' + scored + ' 题' + (saved ? ' · 已记录' : '') : ''}${pending ? (scored ? ' · ' : '') + pending + ' 题过程待评，暂不计分' : ''}</div>
       ${questions.map((question, index) => {
         const result = byId.get(question.qId);
         if (!result) return '';
         return `<article class="qb-result" data-qb-result="${index}" tabindex="-1">
-          <h3>第 ${index + 1} 题 <span class="qb-tag qb-tag-${result.isCorrect ? 'correct' : 'wrong'}">${result.isCorrect ? '正确' : '错误'}</span>${result.greenPulse ? ' <span class="workbench-node-badge"><i class="v2-dot green wyj-green-pulse"></i>绿灯</span>' : ''}</h3>
+          <h3>第 ${index + 1} 题 <span class="qb-tag qb-tag-${result.pendingReview ? 'pending' : result.isCorrect ? 'correct' : 'wrong'}">${result.pendingReview ? '待评' : result.isCorrect ? '正确' : '错误'}</span>${result.greenPulse ? ' <span class="workbench-node-badge"><i class="v2-dot green wyj-green-pulse"></i>绿灯</span>' : ''}</h3>
           ${result.feedback ? `<p class="qb-message">${esc(result.feedback)}</p>` : ''}
           ${stemMarkup(question)}<details class="drill-solution" data-drill-explanation open><summary>作答解析</summary>${analysisMarkup(question, result)}</details>
-          ${question.answer === undefined && !result.deepStudy ? '<details data-qb-deep><summary>查看深度解析</summary><div data-qb-deep-body></div></details>' : ''}
+          ${!question.manualEntry && question.answer === undefined && !result.deepStudy ? '<details data-qb-deep><summary>查看深度解析</summary><div data-qb-deep-body></div></details>' : ''}
           ${window.MingshiDrillShortcuts?.hint || ''}
         </article>`;
       }).join('')}`;
   }
 
   function afterSubmission(view, payload) {
+    if (payload.questionResults?.some(row => row.questionId?.startsWith('manual_'))) view.details.clear();
     if (app()?.getSession?.()?.studentId === view.owner) {
       store().syncQbankProgress?.(payload);
       if (payload.planProgress) {
@@ -916,7 +985,7 @@
   async function openPractice(view, questions, journey = { seen: new Set(), loading: false }) {
     if (!questions.length) return;
     if (!canPractice(view) || questions.some(question => question.membershipLocked)) return openLocked('在线作答', view, questions.find(question => question.membershipLocked));
-    if (questions.length === 1 && questions[0].answer === undefined) {
+    if (questions.length === 1 && !questions[0].manualEntry && questions[0].answer === undefined) {
       const { dialog, body } = openDialog(view, '单题练习', '<p role="status">正在准备题目…</p>');
       try {
         const question = await loadDetail(view, questions[0], { analysis: true });
@@ -949,9 +1018,12 @@
     let pendingOne = null;
     const graded = new Map();
     const shortcuts = window.MingshiDrillShortcuts;
-    const answerFor = (values, question, index) => ({ questionId: question.qId,
-      answer: values.getAll(`q${index}`).join('').trim(), handwritingProof: proofs.get(question.qId),
-      selfCheck: values.get(`self${index}`) || undefined });
+    const answerFor = (values, question, index) => {
+      const fields = values.getAll(`q${index}`).map(value => value.trim());
+      const answer = question.blankCount > 1 ? (fields.every(Boolean) ? fields.join('；') : '') : fields.join('');
+      return { questionId: question.qId, answer, handwritingProof: proofs.get(question.qId),
+        selfCheck: values.get(`self${index}`) || undefined };
+    };
     const ready = (answer, question) => Boolean(answer.handwritingProof || answer.answer || (!objective(question) && answer.selfCheck));
     const submitBody = (id, answers) => ({ submissionId: id, mode: 'online', answers, stage: view.stage, subjectKey: view.subjectKey });
     const record = (payload, previousLights) => {
@@ -981,7 +1053,7 @@
       body.querySelectorAll('[data-qb-result]').forEach(card => mountDeepDetails(view, card, questions[Number(card.dataset.qbResult)]));
       shortcuts?.mount(body, { cards: '[data-qb-result]', explain: togglePracticeExplanation, next });
       body.querySelector('[data-qb-result]')?.focus();
-      app()?.renderMath?.(body);
+      renderQuestionMath(body);
     };
 
     async function gradeCard(card) {
@@ -1357,6 +1429,14 @@
     });
   }
 
+  // Pending catalog requests may finish after the shared root has switched tabs.
+  function unmount() {
+    if (!renderedView) return;
+    renderedView.root = null;
+    renderedView = null;
+    activeDialog?.close();
+  }
+
   function render(root, state) {
     const view = getView(state);
     renderedView = view;
@@ -1460,10 +1540,11 @@
   }
 
   window.MingshiV2Modules = window.MingshiV2Modules || {};
-  window.MingshiV2Modules.ModuleQbank = { render, openScope, jumpToNode, openLinkedDetail, restoreLocation,
+  window.MingshiV2Modules.ModuleQbank = { render, unmount, openScope, jumpToNode, openLinkedDetail, restoreLocation,
+    choiceList, choiceKey, multipleChoice, toggleChoice,
     renderSharedAnalysis(root, question) {
       root.innerHTML = analysisMarkup(question);
-      if (app()?.renderMath) app().renderMath(root);
+      if (question.manualEntry || app()?.renderMath) renderQuestionMath(root);
       else window.renderMathInElement?.(root, { throwOnError: false, delimiters: [
         { left: '$$', right: '$$', display: true }, { left: '\\[', right: '\\]', display: true },
         { left: '\\(', right: '\\)', display: false }, { left: '$', right: '$', display: false }

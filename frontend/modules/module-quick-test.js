@@ -67,8 +67,8 @@
     const rawTotal = Math.max(quiz.catalogNodeCount ?? existing.rawTotal, lockedGray + byNode.size);
     const stats = { green: 0, yellow: 0, red: 0, gray: rawTotal - lockedGray - byNode.size, lockedGray, rawTotal };
     for (const attempts of byNode.values()) {
-      const accuracy = 100 * attempts.filter(Boolean).length / attempts.length;
-      const light = accuracy >= state.thresholds.greenMin ? 'green' : accuracy >= state.thresholds.yellowMin ? 'yellow' : 'red';
+      const correct = attempts.filter(Boolean).length;
+      const light = correct * 10 >= attempts.length * 9 ? 'green' : correct * 10 >= attempts.length * 8 ? 'yellow' : 'red';
       stats[light] += 1;
     }
     return stats;

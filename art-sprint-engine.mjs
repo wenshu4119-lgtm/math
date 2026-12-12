@@ -1,6 +1,7 @@
 // 考点消灯 | 艺考生文化课靶向过关规划系统 (mrxu.uk)
 // 艺考生文化课百日冲刺智能闭环系统 · 全脱产封闭集训排课、逆向高饱和填满、红灯双选与计划书测算引擎
 
+import { accuracyLight } from './src/accuracy-light.mjs';
 import { findManualNodeById, getPublicCatalogPayload } from './manual-catalog.mjs';
 import { normalizeJuniorRelatedKnowledge } from './junior-math-catalog.mjs';
 import { buildJuniorMathPractical, isJuniorMathQuestion } from './junior-math-practical.mjs';
@@ -1194,7 +1195,7 @@ export function formatMinToHm(totalMin) {
   return `${hh}:${mm}`;
 }
 
-export function validateAndNormalizeCustomLessons(rawLessons = []) {
+export function validateAndNormalizeCustomLessons(rawLessons) {
   if (!Array.isArray(rawLessons)) {
     throw new Error('当日面授课列表格式不正确。');
   }
@@ -1239,6 +1240,8 @@ export function validateAndNormalizeCustomLessons(rawLessons = []) {
       subjectKey: sk,
       subjectLabel: SUBJECT_LABELS[sk],
       slotId: win.slotId,
+      ...(item.teacherId || item.teacherAccountId ? {teacherId:String(item.teacherId || item.teacherAccountId).trim()} : {}),
+      ...(item.signature ? {signature:String(item.signature).trim()} : {}),
       startTime: formatMinToHm(startMin),
       endTime: formatMinToHm(endMin),
       time: `${formatMinToHm(startMin)} - ${formatMinToHm(endMin)}`,
@@ -1249,6 +1252,9 @@ export function validateAndNormalizeCustomLessons(rawLessons = []) {
     };
   });
 
+  if (normalized.reduce((sum, entry) => sum + entry.minutes, 0) > 360) {
+    throw new Error('单日面授合计不得超过 360 分钟。630 分钟是全天学习总预算。');
+  }
   normalized.sort((a, b) => a._startMin - b._startMin);
   for (let i = 1; i < normalized.length; i++) {
     if (normalized[i]._startMin < normalized[i - 1]._endMin) {
@@ -1861,18 +1867,18 @@ export function evaluateDailyGrading({
   const cleanWrong = [...new Set(wrongQIds.map(String).filter(id => validSet.has(id)))];
   const totalQuestions = questionIds.length;
   const wrongCount = cleanWrong.length;
-  const accuracyRate = totalQuestions > 0
-    ? Number(((totalQuestions - wrongCount) / totalQuestions).toFixed(4))
-    : 1.0;
+  const accuracyRate = totalQuestions > 0 ? (totalQuestions - wrongCount) / totalQuestions : null;
+  const light = accuracyLight(totalQuestions - wrongCount, totalQuestions);
 
   const coreSet = new Set(coreMotherQIds);
   const missedCoreMotherQIds = cleanWrong.filter(id => coreSet.has(id));
-  const lowAccuracy = totalQuestions > 0 && accuracyRate < 0.70;
+  const lowAccuracy = light === 'red';
+  // A missed core question can request extra practice without changing the measured light.
   const redLightTriggered = lowAccuracy || missedCoreMotherQIds.length > 0;
 
   const reasons = [];
   if (lowAccuracy) {
-    reasons.push(`今日正确率 ${(accuracyRate * 100).toFixed(1)}% 低于 70% 红线（错 ${wrongCount}/${totalQuestions} 题）`);
+    reasons.push(`今日正确率 ${(accuracyRate * 100).toFixed(1)}% 低于 80%（错 ${wrongCount}/${totalQuestions} 题）`);
   }
   if (missedCoreMotherQIds.length > 0) {
     reasons.push(`核心母题未过关（错 ${missedCoreMotherQIds.length} 道基础母题）`);
@@ -1894,6 +1900,8 @@ export function evaluateDailyGrading({
     wrongCount,
     wrongQIds: cleanWrong,
     accuracyRate,
+    light,
+    remediationRequired: redLightTriggered,
     missedCoreMotherQIds,
     redLightTriggered,
     redLightReason: reasons.join('；'),

@@ -1,4 +1,5 @@
 import { gradeAnswerSmart } from './public/shared/grade-answer-smart.mjs';
+import { gradeManualAnswer } from './public/shared/manual-question.mjs';
 import { findManualNodeById } from './manual-catalog.mjs';
 import { buildDeepStudyDigest } from './art-sprint-engine.mjs';
 import { loadArtFoundationProcessFigures } from './art-foundation.mjs';
@@ -89,6 +90,20 @@ function questionOptions(question) {
   return Array.isArray(question.options) ? question.options : parseJsonArray(question.options_json);
 }
 
+// Only the server reads the structured answer and private image keys.
+export function manualQbankEntry(row) {
+  const id = row.q_id || row.question_id || row.qId;
+  if (!id?.startsWith('manual_')) return null;
+  try {
+    const entry = (row.mathStudy || JSON.parse(row.math_study_json || '{}')).manualEntry;
+    return entry?.requestId && id === 'manual_' + entry.requestId ? entry : null;
+  } catch { return null; }
+}
+
+export function manualQbankImageUrl(qId, stage, subjectKey, manualImage) {
+  return '/api/qbank/question?' + new URLSearchParams({ qId, stage, subjectKey, manualImage });
+}
+
 export function isQbankObjective(question) {
   const nodeId = question.manual_node_id || question.manualNodeId || question.nodeId || '';
   const type = String(question.question_type || question.questionType || '');
@@ -97,6 +112,12 @@ export function isQbankObjective(question) {
 
 export function gradeQbankAnswer(question, answer) {
   const options = questionOptions(question);
+  const entry = manualQbankEntry(question);
+  if (entry) return gradeManualAnswer({
+    ...entry,
+    subjectKey: question.subject_key || question.subjectKey || question.subject || question.bankSubject,
+    stem: question.stem_text || question.stem, options
+  }, answer);
   const nodeId = question.manual_node_id || question.manualNodeId || question.nodeId || question.bankNodeId || '';
   const juniorMath = nodeId.startsWith('junior_math_pep_');
   const ordered = /^art_hubei_cn_v1_p\d\d_dicta_q17$/.test(question.q_id || question.qId || question.question_id || '');
@@ -151,13 +172,17 @@ function questionDto(row) {
 }
 
 function gradeDto(row) {
-  const deepStudy = row.math_study_json || row.cn_study_json || row.junior_study_json ? buildDeepStudyDigest(row) : null;
+  const entry = manualQbankEntry(row);
+  const deepStudy = !entry && (row.math_study_json || row.cn_study_json || row.junior_study_json) ? buildDeepStudyDigest(row) : null;
   return {
     questionId: row.question_id || row.q_id,
     nodeId: row.node_id || row.manual_node_id || '',
     stage: row.stage, subject: row.subject || row.subject_key,
-    isCorrect: Boolean(row.is_correct),
+    isCorrect: row.grade?.pendingReview ? null : Boolean(row.is_correct),
+    ...(row.grade?.pendingReview ? { pendingReview: true, conclusionCorrect: true } : {}),
     answer: row.answer_text || '', analysis: row.analysis_text || '',
+    ...(entry?.images?.analysis ? { analysisImageUrl: manualQbankImageUrl(
+      row.question_id || row.q_id, entry.stage, row.subject || row.subject_key, 'analysis') } : {}),
     ...(deepStudy?.sections?.length ? { deepStudy } : {}),
     gradingMethod: row.grading_method,
     ...(row.grade ? { feedback: row.grade.feedback, missing: row.grade.missing } : {})
@@ -220,10 +245,11 @@ async function gradeOnline(questions, answers, { userId, verifyHandwritingProof,
       return { ...question, is_correct: Number(proof.isCorrect), grading_method: 'handwriting' };
     }
     const objective = isQbankObjective(question);
-    if (objective || (attempt.answer && !attempt.selfCheck)) {
+    if (objective || manualQbankEntry(question) || (attempt.answer && !attempt.selfCheck)) {
       if (!attempt.answer) fail(400, 'answer_required', '请填写全部待提交题目的答案。');
       const grade = gradeQbankAnswer(question, attempt.answer);
-      return { ...question, is_correct: Number(grade.correct), grading_method: objective ? 'objective' : 'smart', grade };
+      return { ...question, is_correct: grade.pendingReview ? null : Number(grade.correct),
+        grading_method: grade.pendingReview ? 'process_pending' : objective ? 'objective' : 'smart', grade };
     }
     if (preview || !attempt.selfCheck) {
       fail(400, 'self_check_required', '请对照参考解析，确认主观题的结果后提交。');
@@ -339,7 +365,9 @@ async function storedResults(db, userId, submissionId, ids = []) {
 
 async function persistResults(db, userId, input, payloadDigest, grades, requireBlindRetest) {
   const token = crypto.randomUUID();
-  const batchRows = grades.map(row => ({
+  // Keep a submission receipt for retry detection, but never turn an
+  // unassessed derivation into a scored attempt, a wrong answer or a light.
+  const batchRows = grades.filter(row => !row.grade?.pendingReview).map(row => ({
     id: crypto.randomUUID(), questionId: row.q_id, nodeId: row.manual_node_id || '', stage: row.stage,
     subject: row.subject_key, correct: row.is_correct, gradingMethod: row.grading_method
   }));
@@ -368,15 +396,14 @@ async function persistResults(db, userId, input, payloadDigest, grades, requireB
       ), aggregation AS (
         SELECT user_id,node_id,MIN(stage) stage,MIN(subject) subject,COUNT(*) attempts,SUM(is_correct) correct,
           MAX(created_at) last_attempt_at,
-          100.0 * SUM(CASE WHEN rn=1 THEN is_correct ELSE 0 END) / SUM(CASE WHEN rn=1 THEN 1 ELSE 0 END) mastery
+          SUM(CASE WHEN rn=1 THEN is_correct ELSE 0 END) mastered,
+          SUM(CASE WHEN rn=1 THEN 1 ELSE 0 END) graded
         FROM ranked GROUP BY user_id,node_id
       ), colors AS (
-        SELECT a.*, CASE
-          ${requireBlindRetest ? `WHEN m.light_status IN ('red','yellow') THEN m.light_status
-          WHEN p.light='red' AND (COALESCE(m.light_status,'')<>'green' OR julianday(m.updated_at)<julianday(p.last_attempt_at)) THEN 'red'` : ''}
-          WHEN a.mastery>=90 THEN 'green' WHEN a.mastery>=80 THEN 'yellow' ELSE 'red' END light
-        FROM aggregation a LEFT JOIN user_qbank_node_progress p ON p.user_id=a.user_id AND p.node_id=a.node_id
-        ${requireBlindRetest ? 'LEFT JOIN student_manual_progress m ON m.student_id=a.user_id AND m.node_id=a.node_id' : ''}
+        SELECT a.*,100.0 * mastered / graded AS mastery, CASE
+          WHEN mastered * 10 >= graded * 9 THEN 'green'
+          WHEN mastered * 10 >= graded * 8 THEN 'yellow' ELSE 'red' END light
+        FROM aggregation a
       )
       INSERT INTO user_qbank_node_progress (user_id,node_id,stage,subject,attempts,correct,wrong,light,mastery_accuracy,first_green_at,last_green_at,last_attempt_at)
       SELECT user_id,node_id,stage,subject,attempts,correct,attempts-correct,light,mastery,
@@ -421,7 +448,20 @@ export async function submitQbankPractice(db, { userId, body, verifyHandwritingP
       if (reused?.payload_hash !== digest) fail(409, 'submission_conflict', '此记录编号已保存了其他作答，请刷新后再试。');
     }
   }
-  const results = await storedResults(db, userId, input.submissionId, input.answers?.map(answer => answer.questionId));
+  const ids = input.answers?.map(answer => answer.questionId);
+  let results = await storedResults(db, userId, input.submissionId, ids);
+  // The receipt matches the entire answer set. Only pending answers have no
+  // scored log row. They stay pending on replay, even if a key has changed.
+  if (ids && results.length !== ids.length) {
+    const byId = new Map(results.map(row => [row.question_id, row]));
+    const pending = await selectedQuestions(db, ids.filter(id => !byId.has(id)), allowedSubjects,
+      { includeStudy: true, allowedNodeIds, checkScope, artFoundationOnly });
+    for (const row of pending) {
+      byId.set(row.q_id, { ...row, question_id: row.q_id, grading_method: 'process_pending',
+        grade: liveGrades.get(row.q_id) || { pendingReview: true, feedback: '结论正确、过程待评', missing: [] } });
+    }
+    results = ids.map(id => byId.get(id));
+  }
   validatePracticeScope(results,allowedSubjects,allowedNodeIds,checkScope);
   if (artFoundationOnly && reused && results.length) {
     await selectedQuestions(db, results.map(result => result.question_id), allowedSubjects, {allowedNodeIds,checkScope,artFoundationOnly});

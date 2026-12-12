@@ -140,7 +140,7 @@ test('Teacher confirmations grade exact two approved lesson IDs, are replay-safe
   seedQuestions(sqlite,'senior',senior,['lesson_m','lesson_a','lesson_b','unbound_c']);
   seedLesson(sqlite,studentId,'lesson_1',['lesson_m','lesson_a','lesson_b']);
   const body = {studentId,lessonId:'lesson_1',submissionId:'submission-safe-1',outcomes:[{nodeId:senior.nodeId,questions:[
-    {qId:'lesson_a',score:83},{qId:'lesson_b',score:87}
+    {qId:'lesson_a',score:89},{qId:'lesson_b',score:90}
   ]}]};
   const route = '/api/teacher/acceptance';
   assert.equal((await call(route,{code:mine.accessCode,body})).status,403);
@@ -150,10 +150,17 @@ test('Teacher confirmations grade exact two approved lesson IDs, are replay-safe
   const accepted = await call(route,{code:t.accessCode,body});
   assert.equal(accepted.status,200,await accepted.clone().text());
   const fresh = await accepted.json();
+  assert.equal(fresh.outcomes[0].accuracy, 89.5);
   assert.equal(fresh.outcomes[0].nextLight,'yellow');
   assert.equal((await (await call(route,{code:t.accessCode,body})).json()).assessmentId,fresh.assessmentId);
   assert.equal(sqlite.prepare('SELECT count(*) AS n FROM teacher_classroom_assessments').get().n,1);
   assert.equal(sqlite.prepare('SELECT count(*) AS n FROM user_question_logs').get().n,2);
+  const edge = {...body,submissionId:'submission-safe-edge',outcomes:[{...body.outcomes[0],questions:[
+    {qId:'lesson_a',score:79},{qId:'lesson_b',score:80}
+  ]}]};
+  const {outcomes:[red]} = await (await call(route,{code:t.accessCode,body:edge})).json();
+  assert.deepEqual([red.accuracy,red.passed,red.nextLight],[79.5,false,'red']);
+  assert.equal(sqlite.prepare('SELECT light_status FROM student_manual_progress WHERE student_id=?').get(studentId).light_status,'red');
   const newScore = {...body,submissionId:'submission-safe-2',outcomes:[{...body.outcomes[0],questions:[
     {qId:'lesson_a',score:100},{qId:'lesson_b',score:100}
   ]}]};
@@ -260,6 +267,12 @@ test('Teacher demo grades locally without accessing role APIs', () => {
   assert.match(root.innerHTML,/课堂验收/);
   form.onsubmit({preventDefault(){}});
   assert.match(outcome.textContent,/85% · 黄灯/);
+  for (const [a,b,color] of [[79,80,'红灯'],[80,80,'黄灯'],[89,90,'黄灯'],[90,90,'绿灯']]) {
+    form.elements.first.valueAsNumber = a;
+    form.elements.second.valueAsNumber = b;
+    form.onsubmit({preventDefault(){}});
+    assert.equal(outcome.textContent, '演示结果 ' + (a+b)/2 + '% · ' + color);
+  }
 });
 
 test('授课老师批量结课原子写入全部已验收考点，并且重试不会重复记录', async () => {

@@ -331,6 +331,17 @@ test('端到端 R2+D1 下载归档闭环：全类型 .docx 生成、跨用户隔
 
   // 5. 验证删除接口同时清理 R2 对象与 D1 行
   const delTarget = generatedFiles[1];
+  const deleteObject = bucket.delete;
+  bucket.delete = async () => { throw new Error('R2 unavailable'); };
+  const unavailable = await worker.fetch(new Request('https://mrxu.uk' + delTarget.downloadUrl, {
+    method: 'DELETE', headers: authHdr
+  }), env);
+  assert.equal(unavailable.status, 503);
+  assert.equal((await unavailable.json()).error, 'archive_delete_failed');
+  assert.ok(bucket._store.has(delTarget.r2Key));
+  bucket.delete = deleteObject;
+  const retained = await worker.fetch(new Request('https://mrxu.uk' + delTarget.downloadUrl, { headers: authHdr }), env);
+  assert.equal(retained.status, 200, 'R2 failure must preserve the D1 index for retry');
   const delRes = await worker.fetch(new Request(`https://mrxu.uk/api/v1/downloads/file/${delTarget.fileId}?userId=${encodeURIComponent(userA)}`, {
     method: 'DELETE',
     headers: authHdr

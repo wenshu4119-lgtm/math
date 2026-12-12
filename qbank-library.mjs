@@ -2,7 +2,7 @@ import { getPublicCatalogPayload, SUBJECT_ORDER, findManualNodeById } from './ma
 import { JUNIOR_CATALOG_RAW } from './catalog-junior.mjs';
 import { hydrateBankQuestionFull } from './art-light-table.mjs';
 import { DocxDocument, sanitizeDocxFileName } from './docx-builder.mjs';
-import { ART_FOUNDATION_QUESTION_SQL, isQbankObjective } from './qbank-practice.mjs';
+import { ART_FOUNDATION_QUESTION_SQL, isQbankObjective, manualQbankEntry, manualQbankImageUrl } from './qbank-practice.mjs';
 import {
   appendJuniorMathPracticalToDocx,
   buildJuniorMathPractical,
@@ -147,6 +147,10 @@ function getScope(input, { allowedSubjects,allowedNodeIds } = {}) {
     allowedNodes: Array.isArray(allowedNodeIds) ? new Set(allowedNodeIds) : null,
     volumes: restrictVolumes(libraryFor(bankStage, subjectKey), allowedNodeIds)
   };
+}
+
+export function qbankSubjects(stage) {
+  return getScope({ stage }).subjects;
 }
 
 async function loadCatalogTree(db, scope, options = {}) {
@@ -333,7 +337,18 @@ async function prepareScope(db, input, options) {
 }
 
 function presentation(row, stage) {
-  const q = hydrateBankQuestionFull(row);
+  const entry = manualQbankEntry(row);
+  const q = hydrateBankQuestionFull(entry ? { ...row, math_study_json: '' } : row);
+  if (entry || row.manual_blank_count != null) {
+    // Preserve the validated author input, bypassing OCR cleanup and automatic study notes.
+    q.manualEntry = true;
+    q.blankCount = entry?.blankCount ?? row.manual_blank_count;
+    q.manualNodeTitle ||= entry?.nodeTitle;
+    q.stem = row.stem_text;
+    q.answer = row.answer_text;
+    q.analysis = row.analysis_text;
+    q.deepStudy = null;
+  }
   return {
     ...q, options: displayOptions(q.options), stage, sourceStage: q.stage, isMother: Boolean(row.is_mother), isReal: Boolean(row.is_real),
     isObjective: isQbankObjective(q),
@@ -425,6 +440,8 @@ export async function listQbankQuestions(db, input, options = {}) {
     const hydrate = await db.prepare(`
       SELECT q.q_id, q.stage, q.subject_key, q.manual_node_id, q.difficulty, q.question_type,
         q.stem_text, q.options_json, q.image_url, q.review_status, q.paper_year, q.paper_region,
+        CASE WHEN q.q_id GLOB 'manual_*' AND json_valid(q.math_study_json)
+          THEN json_extract(q.math_study_json, '$.manualEntry.blankCount') END AS manual_blank_count,
         CASE WHEN trim(COALESCE(q.diagram_svg, '')) <> '' THEN q.diagram_svg
           WHEN json_valid(q.math_study_json) THEN json_extract(q.math_study_json, '$.dim5_standardSolution.diagramSvg') END AS diagram_svg,
         q.source_file_name, q.is_variant, q.variant_of_id,
@@ -442,7 +459,7 @@ export async function listQbankQuestions(db, input, options = {}) {
     previewOnly: !options.userId, fallbackUsed };
 }
 
-export async function getQbankQuestion(db, input, options = {}) {
+export async function getScopedQbankRow(db, input, options = {}) {
   const qId = readParam(input, 'qId') || readParam(input, 'questionId');
   if (!SAFE_ID.test(qId)) failure(400, 'invalid_question_id', '题目编号无效。');
   const { stage, where, values, join } = await prepareScope(db, input, options);
@@ -451,12 +468,24 @@ export async function getQbankQuestion(db, input, options = {}) {
     FROM question_bank q ${join} WHERE ${where.join(' AND ')} AND q.q_id = ?
   `).bind(...values, qId).first();
   if (!row) failure(404, 'question_not_found', '题目不在当前范围，或该题需要登录后查看。');
+  return { row, stage, qId };
+}
+
+export async function getQbankQuestion(db, input, options = {}) {
+  const { row, stage, qId } = await getScopedQbankRow(db, input, options);
   if (!options.userId && options.authorizeAnalysis) {
     await options.authorizeAnalysis({ stage, subjectKey: row.subject_key, itemId: row.q_id });
   }
   const question = presentation(row, stage);
   if (!options.userId && !options.authorizeAnalysis) {
     return { ok: true, question: previewQuestion(question), previewOnly: true };
+  }
+  if (question.manualEntry) {
+    if (options.userId && row.last_correct == null) return { ok: true, question: withoutAnswers(question) };
+    if (manualQbankEntry(row)?.images?.analysis) {
+      question.analysisImageUrl = manualQbankImageUrl(qId, stage, row.subject_key, 'analysis');
+    }
+    return { ok: true, question };
   }
   const processFigure = (await loadArtFoundationProcessFigures(db, [qId])).get(qId);
   if (processFigure) question.processFigure = processFigure;

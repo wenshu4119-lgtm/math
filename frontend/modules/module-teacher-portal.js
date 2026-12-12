@@ -88,15 +88,16 @@
     if (form) form.onsubmit = event => {
       event.preventDefault();
       if (!form.reportValidity()) return;
-      const mean = (form.elements.first.valueAsNumber + form.elements.second.valueAsNumber) / 2;
-      const light = mean >= 90 ? '绿灯' : mean >= 80 ? '黄灯' : '红灯';
+      const earned = form.elements.first.valueAsNumber + form.elements.second.valueAsNumber;
+      const mean = earned / 2;
+      const light = earned >= 90 * 2 ? '绿灯' : earned >= 80 * 2 ? '黄灯' : '红灯';
       form.querySelector('[data-teacher-demo-outcome]').textContent = `演示结果 ${mean}% · ${light}`;
     };
   }
 
   function lessonRows(lessons = []) {
     if (!lessons.length) return '<p>当前没有已保存的课次。</p>';
-    return '<ul class="teacher-list">' + lessons.map(lesson => '<li><div><strong>' + esc(lesson.date) + ' · '
+    return '<ul class="teacher-list">' + lessons.map(lesson => '<li><div><strong>' + esc(lesson.date) + (lesson.startTime ? ' ' + esc(lesson.startTime) + '–' + esc(lesson.endTime) : '') + ' · '
       + esc(subjects[lesson.subjectKey] || lesson.subjectKey) + ' · 第 ' + esc(lesson.lessonNumber) + ' 节</strong><span>'
       + esc(lesson.studentAlias || '') + (lesson.topics?.length ? '｜' + esc(lesson.topics.slice(0,3).join('、')) : '') + '</span></div>'
       + '<div class="teacher-actions"><span class="teacher-status ' + (lesson.status === 'done' ? 'green">已授课' : 'gray">待授课') + '</span>'
@@ -227,7 +228,7 @@
       + tool('下载两小时面授攻坚讲义','word')
       + (panel.artKickoff ? tool('导出艺考首课讲义','art-kickoff') : '')
       + (lesson.status === 'done' ? '<span class="teacher-status green">已确认授课</span>' : tool('确认已授课','complete')) + '</div>'
-      + '<p>' + esc(handout.date) + ' · 120 分钟 · ' + esc(handout.displayName) + '</p>' + closureMarkup(panel.closeLights)
+      + '<p>' + esc(handout.date) + (lesson.startTime ? ' ' + esc(lesson.startTime) + '–' + esc(lesson.endTime) + ' · 讲义署名 ' + esc(lesson.signature || lesson.teacherName) : '') + ' · 120 分钟 · ' + esc(handout.displayName) + '</p>' + closureMarkup(panel.closeLights)
       + (handout.warmupQuestions?.length ? '<details><summary>课前 15 分钟 · 初中关联知识补充</summary><ol>' + handout.warmupQuestions.map(question =>
         '<li><p>' + esc(question.stem) + '</p><details><summary>答案与讲评</summary><p>' + esc(question.answer) + '</p><p>' + esc(question.analysis) + '</p></details></li>').join('') + '</ol></details>' : '')
       + '<div class="teacher-stack">' + handout.units.map(unit => {

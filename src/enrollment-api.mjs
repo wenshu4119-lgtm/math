@@ -1,8 +1,9 @@
+import { accuracyLight } from './accuracy-light.mjs';
 import { ART_FOUNDATION_SUBJECTS, shanghaiDate } from '../art-foundation.mjs';
 import { funnelDevice, photoFunnelStatement } from './enrollment-funnel.mjs';
 import { DocxDocument, formatMathToDocxText } from '../docx-builder.mjs';
 import { JUNIOR_MATH_TEXTBOOK } from '../junior-math-textbook.mjs';
-import { DEFAULT_TRAFFIC_THRESHOLDS, findManualNodeById, getPublicCatalogPayload, SUBJECT_ORDER } from '../manual-catalog.mjs';
+import { findManualNodeById, getPublicCatalogPayload, SUBJECT_ORDER } from '../manual-catalog.mjs';
 import { QBANK_MOTHER_SQL, QBANK_USABLE_SQL } from '../qbank-library.mjs';
 import { handleQuickEnrollment, QUICK_ENROLLMENT_ACTIONS } from './enrollment-quick-assessment.mjs';
 import { deleteExamPhotos, readVisionFormData, recognizeExamPhotos, validateVisionImages } from './vision-ocr-api.mjs';
@@ -370,17 +371,12 @@ function buildFourColorSummary(items, cards, textbookPages) {
   let redItemsWithUnknownScore = 0;
   const scoreBases = new Set();
   for (const [nodeId, group] of groupBy(items, 'nodeId')) {
-    const forcedRed = new Set(group.filter(item => item.isConstructedResponse && item.hasLossEvidence));
-    const graded = group.filter(item => forcedRed.has(item) || (item.gradingStatus !== 'unclear' && (!item.needsReview
+    const documentedLoss = new Set(group.filter(item => item.isConstructedResponse && item.hasLossEvidence));
+    const graded = group.filter(item => documentedLoss.has(item) || (item.gradingStatus !== 'unclear' && (!item.needsReview
       || (item.scoreSource === 'ai' && item.confidence >= (item.gradingStatus === 'correct' ? 0.88 : 0.75)))));
-    const mistakes = graded.filter(item => forcedRed.has(item) || ['partial', 'incorrect'].includes(item.gradingStatus));
-    const errorShare = graded.length ? mistakes.reduce((sum, item) => {
-      const points = scoreLoss(item);
-      const rate = points !== null && item.maxScore > 0 ? points / item.maxScore : item.gradingStatus === 'partial' ? 0.5 : 1;
-      return sum + rate;
-    }, 0) / graded.length : 0;
-    const color = forcedRed.size ? 'red' : !nodeId || !graded.length ? 'gray' : errorShare >= DEFAULT_TRAFFIC_THRESHOLDS.redErrorRate ? 'red'
-      : mistakes.length ? 'yellow' : 'green';
+    const mistakes = graded.filter(item => documentedLoss.has(item) || ['partial', 'incorrect'].includes(item.gradingStatus));
+    // Partial credit is a loss of points, not a fully correct answer.
+    const color = nodeId ? accuracyLight(graded.length - mistakes.length, graded.length) : 'gray';
     const known = mistakes.filter(item => scoreLoss(item) !== null);
     const score = known.length ? scoreRound(known.reduce((sum, item) => sum + scoreLoss(item), 0)) : null;
     if (color === 'red') {
@@ -1044,9 +1040,9 @@ async function createReportShare(request, env, url, identity) {
   const expiry = Math.floor(Date.now() / 1000) + COOKIE_AGE;
   const signature = hex(await crypto.subtle.sign('HMAC', await reportShareKey(env), shareMessage(id, expiry)));
   const isLocal = ['localhost', '127.0.0.1'].includes(url.hostname);
-  const publicUrl = new URL('/', isLocal ? url.origin : `https://${row.subdomain}.mrxu.uk`);
+  const publicUrl = new URL('/exam-photo-diagnosis', isLocal ? url.origin : 'https://mrxu.uk');
+  publicUrl.searchParams.set('track', row.subdomain);
   publicUrl.searchParams.set('report', `${id}.${expiry}.${signature}`);
-  if (isLocal) publicUrl.searchParams.set('track', row.subdomain);
   return { ok: true, url: publicUrl.href, expiresAt: new Date(expiry * 1000).toISOString() };
 }
 
@@ -1061,7 +1057,8 @@ async function readSharedReport(env, url) {
   const row = await env.DB.prepare('SELECT subdomain, subject_key, four_color_summary_json FROM exam_photo_diagnoses WHERE diag_id = ?')
     .bind(id).first();
   const track = /^(junior|senior|art)\.mrxu\.uk$/u.exec(url.hostname)?.[1];
-  if (!row || (track && row.subdomain !== track)) reportMissing();
+  const requested = url.searchParams.get('track');
+  if (!row || (track && row.subdomain !== track) || (requested && row.subdomain !== requested)) reportMissing();
   const summary = parseJson(row.four_color_summary_json, {});
   const directory = new Map();
   const ids = [...new Set((Array.isArray(summary.topics) ? summary.topics : []).map(topic => topic?.nodeId).filter(Boolean))];

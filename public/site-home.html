@@ -5,315 +5,97 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#FAF9F6">
   <meta name="description" content="用四色灯跟踪考点过关。学生查今日任务，家长看日报周报，访客查阅题库和课程。">
-  <title>铭师学习规划平台 · 考点消灯</title>
+  <title>考点消灯 · 考点逐项过关</title>
   <link rel="canonical" href="https://mrxu.uk/">
   <link rel="icon" href="/favicon.svg?v=sha256-bda22e94b8e5e7049c74">
-  <link rel="stylesheet" href="/frontend/styles/site-design.css?v=sha256-71e36987026c6422adc3">
-  <style>
-* { box-sizing: border-box; }
-body {
-  margin: 0;
-  background: var(--site-canvas);
-  color: var(--site-text);
-  font: 16px/1.65 var(--site-font);
-  font-variant-numeric: tabular-nums;
-}
-h1, h2, h3, p, ol, figure, fieldset { margin: 0; }
-h1, h2 { font-family: var(--site-serif); line-height: 1.3; }
-a { color: var(--site-accent); text-decoration: none; text-underline-offset: .28em; }
-a:hover, summary:hover { text-decoration: underline; }
-svg { flex: none; vertical-align: middle; }
-.wrap { width: min(1160px, 100% - 80px); margin-inline: auto; }
-.skip { position: absolute; padding: 9px 16px; inset: 8px auto auto 12px; background: white; translate: 0 -160%; }
-.skip:focus { translate: 0 0; }
-.site-head { border-bottom: 1px solid var(--site-border); }
-.head-row, .nav, .actions, .foot-row, .section-head, .report-head, .example, .subjects {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 12px 24px;
-}
-.head-row { min-height: 76px; padding-block: 12px; }
-.nav { font-size: .94rem; font-weight: 550; }
-.brand { display: inline-flex; gap: 11px; align-items: center; font-size: 1.2rem; font-weight: 750; letter-spacing: .025em; }
-.brand-mark {
-  display: grid;
-  grid-template-columns: repeat(2, 6px);
-  grid-auto-rows: 6px;
-  gap: 4px;
-  padding: 9px;
-  background: var(--site-accent);
-  border-radius: 7px;
-}
-.brand-mark i { border-radius: 50%; background: #fff; }
-.brand-mark i:nth-child(2) { background: #98b8d1; }
-.nav a, .button { display: inline-flex; align-items: center; gap: 9px; min-height: 40px; }
-.button { justify-content: center; border: 1px solid var(--site-border); padding: 7px 16px; border-radius: 6px; font-size: .94rem; font-weight: 600; }
-.button.primary { background: var(--site-accent); border-color: var(--site-accent); color: white; }
-.button.primary:hover { background: var(--site-text); }
-.button.secondary:hover { border-color: var(--site-accent); }
-.button:hover, .brand:hover, .paths a:hover, .subjects a:hover { text-decoration: none; }
-.intro {
-  display: grid;
-  grid-template-columns: minmax(0, .84fr) minmax(0, 1.16fr);
-  gap: clamp(30px, 5vw, 74px);
-  align-items: center;
-  padding-block: clamp(32px, 4vw, 60px);
-}
-h1 { font-size: clamp(2.15rem, 3.45vw, 3.15rem); letter-spacing: .02em; }
-.paths { margin-block: 24px; border-block: 1px solid var(--site-border); }
-.paths a {
-  display: grid;
-  grid-template-columns: auto 1fr auto;
-  gap: 5px 16px;
-  align-items: center;
-  min-height: 78px;
-  padding: 14px 4px;
-}
-.paths a + a { border-top: 1px solid var(--site-border); }
-.paths a:hover, .subjects a:hover { background: var(--site-tint); }
-.paths strong { display: block; font-size: 1.15rem; }
-.paths small, .subjects small { display: block; color: var(--site-muted); font-size: .87rem; }
-.paths .site-icon { stroke-width: 1.5; }
-.actions { justify-content: flex-start; gap: 12px 21px; font-size: .92rem; }
-.report {
-  min-width: 0;
-  background: var(--site-surface);
-  border: 1px solid var(--site-border);
-  border-top: 3px solid var(--site-accent);
-  border-radius: var(--site-radius);
-  padding: 0 clamp(18px, 2.2vw, 32px);
-}
-.report-head { min-height: 61px; padding-block: 10px; border-bottom: 1px solid var(--site-border); }
-.report-head h2 { font: 650 1.05rem/1.4 var(--site-font); }
-.report-head p, .example p, .foot-row { color: var(--site-muted); font-size: .89rem; }
-.example { display: grid; grid-template-columns: 1fr 1.1fr; gap: 8px; padding-block: 17px; }
-.example h3 { margin-block: 7px 14px; font: 700 clamp(1.25rem, 1.9vw, 1.65rem)/1.45 var(--site-serif); }
-.example .formula { color: var(--site-accent); font: italic clamp(1.18rem, 1.8vw, 1.48rem)/1.5 Georgia, serif; }
-.plot { display: block; width: 100%; max-height: 204px; color: var(--site-accent); }
-.plot text { font: 15px Georgia, serif; fill: currentColor; }
-.steps { padding: 0; border: none; min-width: 0; }
-.choices { display: grid; grid-template-columns: repeat(4, 1fr); border-block: 1px solid var(--site-border); }
-.choices label { position: relative; padding: 10px 4px; cursor: pointer; text-align: center; font-size: .87rem; }
-.choices label:has(:checked) { color: var(--site-accent); font-weight: 650; background: var(--site-tint); box-shadow: inset 0 -2px var(--site-accent); }
-.choices label:hover { background: var(--site-tint); }
-.choices label:has(:focus-visible) { outline: 2px solid var(--site-accent); outline-offset: -2px; }
-.choices input, .steps legend { position: absolute; inline-size: 1px; block-size: 1px; clip-path: inset(50%); overflow: hidden; }
-.choices span::before {
-  content: "";
-  display: inline-block;
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--lamp);
-  margin-right: 6px;
-}
-.choices label:nth-child(1) { --lamp: var(--site-lamp-gray); }
-.choices label:nth-child(2) { --lamp: var(--site-lamp-red); }
-.choices label:nth-child(3) { --lamp: var(--site-lamp-yellow); }
-.choices label:nth-child(4) { --lamp: var(--site-lamp-green); }
-.feedback { display: grid; padding: 16px 0 19px; font-size: .9375rem; line-height: 1.65; min-height: 102px; }
-.feedback p { grid-area: 1 / 1; visibility: hidden; opacity: 0; color: var(--site-muted); transition: opacity var(--site-speed) ease-out; }
-.feedback strong { display: block; color: var(--site-text); margin-bottom: 4px; }
-.steps:has(#plan:checked) .plan, .steps:has(#test:checked) .test,
-.steps:has(#practice:checked) .practice, .steps:has(#review:checked) .review { visibility: visible; opacity: 1; }
-.section { border-top: 1px solid var(--site-border); padding-block: 32px; }
-.section h2 { font-size: clamp(1.45rem, 2.2vw, 1.9rem); }
-.section-head { align-items: baseline; }
-.section-head a { font-size: .93rem; }
-.subjects { display: grid; grid-template-columns: repeat(6, 1fr); gap: 0; margin: 21px 0; }
-.subjects a { padding: 8px 0 8px clamp(12px, 2vw, 28px); border-left: 1px solid var(--site-border); }
-.subjects strong { display: flex; align-items: center; gap: 12px; margin-bottom: 3px; font-size: 1.05rem; }
-.subjects svg { color: var(--site-muted); }
-summary { color: var(--site-accent); cursor: pointer; }
-.dimensions { font-size: .92rem; }
-.dimensions ol { margin-top: 16px; padding-left: 1.4rem; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px 24px; color: var(--site-muted); }
-#contact h2 { font: 620 1.1rem/1.5 var(--site-font); }
-#contact a { border-radius: 6px; }
-.site-foot { border-top: 1px solid var(--site-border); }
-.foot-row { padding-block: 24px; justify-content: flex-start; }
-.foot-row > span { margin-right: auto; }
-.foot-row details { max-width: 32rem; }
-@media (max-width: 980px) {
-  .wrap { width: calc(100% - 48px); }
-  .head-row, .nav { gap: 9px 14px; }
-  .intro { grid-template-columns: minmax(0, .87fr) minmax(0, 1.13fr); gap: 24px; }
-  .paths a { gap: 10px; }
-  .example { grid-template-columns: minmax(145px, .85fr) 1.15fr; padding-block: 24px; }
-  .example h3 { margin-block: 2px 4px; }
-  .plot { max-height: 158px; }
-  .subjects { grid-template-columns: repeat(3, 1fr); row-gap: 16px; }
-}
-@media (max-width: 790px) {
-  .head-row { display: grid; grid-template-columns: 1fr auto; }
-  .resources { grid-column: 1 / -1; grid-row: 2; justify-content: flex-start; gap: 25px; }
-  .resources a { min-height: 32px; }
-  .intro { grid-template-columns: minmax(0, 1fr); }
-  .paths a { grid-template-columns: auto auto 1fr auto; }
-  .paths div { display: contents; }
-  .paths small { padding-left: 12px; }
-  .paths { margin-block: 18px; }
-  .example { grid-template-columns: 1fr 1fr; }
-  .dimensions ol { grid-template-columns: repeat(2, 1fr); }
-}
-@media (max-width: 560px) {
-  .wrap { width: calc(100% - 36px); }
-  .head-row { gap: 5px; padding-block: 12px 6px; }
-  .brand { font-size: 1rem; gap: 7px; }
-  .brand-mark { padding: 6px; }
-  .nav { font-size: .85rem; gap: 10px; }
-  .resources { justify-content: space-between; }
-  .resources a { min-height: 39px; }
-  .nav .button { min-height: 36px; font-size: .85rem; padding: 5px 10px; }
-  .intro { padding-block: 26px; gap: 30px; }
-  .paths a { min-height: 68px; padding: 10px 0; gap: 12px; grid-template-columns: auto 1fr auto; }
-  .paths div { display: block; }
-  .paths strong { font-size: 1.04rem; }
-  .paths small { padding-left: 0; font-size: .82rem; }
-  .report { padding-inline: 14px; }
-  .report-head { min-height: 51px; gap: 4px; }
-  .report-head p { font-size: .79rem; }
-  .example { grid-template-columns: minmax(0, 1fr) minmax(0, 1.16fr); padding-block: 19px; gap: 4px; }
-  .example h3 { margin-top: 2px; }
-  .plot { max-height: 175px; }
-  .choices label { font-size: .82rem; padding-inline: 1px; }
-  .choices span::before { margin-right: 4px; width: 7px; height: 7px; }
-  .section { padding-block: 24px; }
-  .section-head { gap: 8px; }
-  .subjects { grid-template-columns: repeat(2, 1fr); row-gap: 8px; }
-  .subjects a { padding-block: 5px; }
-  .dimensions ol { grid-template-columns: 1fr; }
-  .foot-row { font-size: .83rem; gap: 15px; }
-  .foot-row > span { width: 100%; }
-}
-@media (max-width: 380px) {
-  .wrap { width: calc(100% - 28px); }
-  .brand-mark { display: none; }
-  .brand { font-size: .91rem; }
-  .nav { gap: 7px; }
-  .nav .button { padding-inline: 7px; }
-  .actions { gap: 12px; }
-  #contact a { gap: 6px; font-size: .85rem; padding-inline: 8px; }
-}
-
-/* The four states occupy one grid cell, sized to the longest explanation. */
-#enrollment { display: grid; align-content: center; min-width: 0; }
-.paths a, .subjects a, .button, .choices label, .dimensions summary { transition: background-color var(--site-speed), border-color var(--site-speed); }
-.paths a > svg:last-child, .subjects svg { transition: translate var(--site-speed) ease-out; }
-.paths a:is(:hover,:focus-visible) > svg:last-child, .subjects a:is(:hover,:focus-visible) svg { translate: 3px; }
-.paths a:active, .subjects a:active, .choices label:active, .button.secondary:active { background: #e2e9f0; }
-.button.primary:active { background: #0f172a; }
-.choices label { display: grid; place-items: center; min-height: 46px; }
-.feedback strong { display: flex; align-items: baseline; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; }
-.feedback strong span { color: var(--site-accent); font-weight: 600; }
-.dimensions { border-block-start: 1px solid var(--site-border); }
-.dimensions summary { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 12px 4px; min-height: 48px; font-weight: 600; list-style: none; }
-.dimensions summary::-webkit-details-marker { display: none; }
-.dimensions summary::after { content: ""; width: 8px; height: 8px; margin-right: 8px; flex: none; border: solid currentColor; border-width: 0 1.5px 1.5px 0; rotate: 45deg; transition: rotate var(--site-speed); }
-.dimensions[open] summary::after { rotate: 225deg; }
-.dimensions summary:hover { background: var(--site-tint); text-decoration: none; }
-.dimensions ol { list-style: decimal-leading-zero; padding: 15px 12px 17px 39px; margin-top: 0; gap: 10px 38px; background: var(--site-surface); border-block: 1px solid var(--site-border); }
-.dimensions li { padding-left: 5px; }
-.dimensions li::marker { color: var(--site-accent); font-weight: 600; }
-@supports (interpolate-size: allow-keywords) and (transition-behavior: allow-discrete) {
-  .dimensions { interpolate-size: allow-keywords; }
-  .dimensions::details-content { overflow: clip; height: 0; transition: height var(--site-speed) ease-out, content-visibility var(--site-speed) allow-discrete; }
-  .dimensions[open]::details-content { height: auto; }
-}
-@media (min-width: 791px) {
-  .paths a { min-height: 88px; }
-  .report { display: flex; flex-direction: column; align-self: stretch; }
-  .example { flex: 1; }
-}
-@media (min-width: 561px) and (max-width: 790px) {
-  .paths { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); }
-  .paths a { grid-template-columns: auto 1fr auto; padding: 16px 10px; gap: 9px; }
-  .paths a + a { border-top: 0; border-left: 1px solid var(--site-border); }
-  .paths small { grid-column: 1 / -1; grid-row: 2; padding-left: 0; font-size: .83rem; }
-  .paths strong { font-size: 1rem; }
-  .plot { max-height: 195px; }
-}
-@media (max-width: 560px) {
-  .example h3 { font-size: clamp(1rem, 4.5vw, 1.2rem); }
-  .example .formula { font-size: clamp(1rem, 4.4vw, 1.25rem); line-height: 1.65; }
-  .example figcaption > p:first-child { font-size: .78rem; }
-  .plot text { font-size: 17px; }
-  .choices label, .nav .button, .actions > a { min-height: 42px; }
-  .actions > a { display: inline-flex; align-items: center; }
-  .feedback { font-size: .875rem; }
-  .intro { padding-block: 21px 25px; gap: 23px; }
-  .subjects a { padding-block: 9px; }
-}
-@media (max-width: 359px) {
-  .example { grid-template-columns: 1fr; gap: 10px; padding-block: 12px; }
-  .example figcaption { display: grid; grid-template-columns: 1fr auto; align-items: center; }
-  .example .formula { grid-column: 2; grid-row: 1 / 3; }
-  .plot { max-height: 138px; }
-  .dimensions summary { font-size: .85rem; }
-}
-  </style>
+  <link rel="stylesheet" href="/frontend/styles/site-design.css?v=sha256-1c365beb3f07279c4fbb">
+  <link rel="stylesheet" href="/public/styles/portal-home.css?v=sha256-e4356c74a2c92715a2b3">
   <link rel="stylesheet" href="/public/styles/site-contact.css?v=sha256-4c88e36c2e4a2d236da3">
   <script src="/public/js/site-contact.js?v=sha256-cca3289d1ce1c17d847b" defer></script>
+  <script src="/public/shared/enrollment-attribution.js?v=sha256-5bbde3a2f232734460b0" defer></script>
+  <script src="/public/js/portal-home.js?v=sha256-0119b0b3696585c45239" defer></script>
   <script>
-    // The server cannot see fragments. Preserve old hash-routed workspace links.
-    if (location.hash && !['#main', '#learning-logic', '#catalog-preview', '#enrollment', '#contact'].includes(location.hash)) {
-      const legacy = new URL(location.href);
-      legacy.searchParams.set('legacy', '1');
-      location.replace(legacy);
+    // Explicit account and legacy workspace links have their own paths.
+    function followLegacyEntry() {
+      const entry = new URL(location.href);
+      const query = entry.searchParams;
+      const mode = query.get('mode');
+      const [scene, section] = entry.hash.replace(/^#\/?/, '').split(/[/?]/);
+      const id = /^[A-Za-z0-9_:-]{1,128}$/;
+      if (mode === 'login' || mode === 'register') entry.pathname = '/' + mode;
+      else if (query.get('role') === 'parent' && (/^[a-z0-9]{6}$/i.test(query.get('code') || '') ||
+          query.get('redeem') === '1' || query.get('sign') === 'weekly')) entry.pathname = '/parent';
+      else if (query.get('redeem') === '1' || query.get('module') === 'member') {
+        entry.pathname = '/login';
+        query.set('redeem', '1');
+      } else if (id.test(query.get('card') || '')) entry.pathname = '/knowledge';
+      else if (id.test(query.get('qid') || '')) entry.pathname = '/qbank';
+      else if (['knowledge', 'qbank', 'deeptutor'].includes(scene)) entry.pathname = '/' + scene;
+      else if (scene === 'guest_landing' && (!section || section === 'home')) return;
+      else if (/^(?:guest_landing|online_member|qbank_practice|junior_burst|senior_burst|senior_full|art_full|zhongkao_full|weekend_burst|full_time|gaokao_full|demo|planner|lights|daily|exam|quick-test|battle-report|acceptance|admin)$/.test(scene)) {
+        entry.pathname = '/workspace';
+      } else return;
+      location.replace(entry);
     }
+    followLegacyEntry();
+    window.addEventListener('hashchange', followLegacyEntry);
   </script>
 </head>
 <body>
   <a class="skip" href="#main">跳到主要内容</a>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" width="0" height="0">
+    <symbol id="arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 12h16m-7-7 7 7-7 7"/>
+    </symbol>
+  </svg>
   <header class="site-head">
     <div class="wrap head-row">
-      <a class="brand" href="/" aria-label="铭师学习规划平台首页">
-        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>铭师学习规划
+      <a class="brand" href="/" aria-label="考点消灯首页">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>考点消灯
       </a>
-      <nav class="nav resources" aria-label="学习资源">
+      <nav class="nav resources" aria-label="主导航">
+        <a href="/" aria-current="page">首页</a>
         <a href="/knowledge">知识库</a>
-        <a href="/qbank">题库</a>
+        <a href="/qbank">看题库</a>
         <a href="/brochure">课程手册</a>
-        <a href="#contact">联系老师</a>
       </nav>
       <nav class="nav accounts" aria-label="账号入口">
-        <a href="/parent">家长报告</a>
-        <a href="/login">登录</a>
-        <a class="button primary" href="/student">开始学习</a>
+        <a href="/parent">家长入口</a>
+        <a class="button primary" href="/login">登录</a>
       </nav>
     </div>
   </header>
   <main id="main" class="wrap">
     <div class="intro">
       <section id="enrollment" aria-labelledby="page-title">
-        <h1 id="page-title">选择学习路径</h1>
+        <h1 id="page-title">考点逐项过关。</h1>
+        <p class="lead">每个考点都有一盏灯。先摸底找出薄弱项，<br class="wide">再做针对性练习，最后闭卷复测。</p>
+        <div class="actions">
+          <a class="button primary" data-home-start href="/student">开始学习</a>
+          <a class="button secondary" data-home-trial href="/exam-photo-diagnosis?quick=1" title="3 分钟快速摸底">免费体验</a>
+        </div>
         <nav class="paths" aria-label="分学段课程">
           <a href="https://junior.mrxu.uk/">
-            <svg aria-hidden="true" focusable="false" class="site-icon" width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v16" /><path d="M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z" /></svg>
-            <div><strong>初中课程</strong><small>按章节同步练习，查漏补缺</small></div>
-            <svg aria-hidden="true" focusable="false" class="site-icon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14" /><path d="m12 5 7 7-7 7" /></svg>
+            <svg aria-hidden="true" focusable="false" class="site-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v16" /><path d="M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z" /></svg>
+            <strong>初中</strong>
+            <svg width="18" height="18" aria-hidden="true"><use href="#arrow"/></svg>
           </a>
           <a href="https://senior.mrxu.uk/">
-            <svg aria-hidden="true" focusable="false" class="site-icon" width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" /><path d="m15 5 4 4" /></svg>
-            <div><strong>高中课程</strong><small>按选科查讲义，练习同源母题</small></div>
-            <svg aria-hidden="true" focusable="false" class="site-icon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14" /><path d="m12 5 7 7-7 7" /></svg>
+            <svg aria-hidden="true" focusable="false" class="site-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" /><path d="m15 5 4 4" /></svg>
+            <strong>高中</strong>
+            <svg width="18" height="18" aria-hidden="true"><use href="#arrow"/></svg>
           </a>
           <a href="https://art.mrxu.uk/">
-            <svg aria-hidden="true" focusable="false" class="site-icon" width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z" /><path d="M22 10v6" /><path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5" /></svg>
-            <div><strong>艺考文化课</strong><small>设定目标分，逐科消灯过关</small></div>
-            <svg aria-hidden="true" focusable="false" class="site-icon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14" /><path d="m12 5 7 7-7 7" /></svg>
+            <svg aria-hidden="true" focusable="false" class="site-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z" /><path d="M22 10v6" /><path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5" /></svg>
+            <strong>艺考</strong>
+            <svg width="18" height="18" aria-hidden="true"><use href="#arrow"/></svg>
           </a>
         </nav>
-        <div class="actions">
-          <a class="button secondary" href="/exam-photo-diagnosis"><svg aria-hidden="true" focusable="false" class="site-icon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2" /><path d="M17 3h2a2 2 0 0 1 2 2v2" /><path d="M21 17v2a2 2 0 0 1-2 2h-2" /><path d="M7 21H5a2 2 0 0 1-2-2v-2" /><path d="M7 12h10" /></svg>试卷诊断</a>
-          <a href="/register">创建免费账号</a>
-        </div>
       </section>
       <section class="report" id="learning-logic" aria-labelledby="lamp-heading">
         <header class="report-head">
-          <h2 id="lamp-heading">考点逐项过关</h2>
-          <p>学情示例 · 切换下方四步</p>
+          <h2 id="lamp-heading">四色消灯演示沙盘</h2>
+          <button type="button" data-home-next hidden><span>开始摸底</span> <svg width="18" height="18" aria-hidden="true"><use href="#arrow"/></svg></button>
         </header>
         <figure class="example">
           <figcaption>
@@ -324,7 +106,7 @@ summary { color: var(--site-accent); cursor: pointer; }
           <svg class="plot" role="img" aria-label="抛物线与横轴交于 1 和 3，对称轴为 x 等于 2，顶点为 (2, −1)" viewBox="0 0 278 208">
             <defs>
               <pattern id="squares" width="19" height="19" patternUnits="userSpaceOnUse" x="14" y="10">
-                <path d="M0 19V0H19" stroke="#d9e0e5" fill="none"/>
+                <path d="M0 19V0H19" stroke="#cbd5df" fill="none"/>
               </pattern>
             </defs>
             <rect x="14" y="10" width="247" height="190" fill="url(#squares)"/>
@@ -335,7 +117,7 @@ summary { color: var(--site-accent); cursor: pointer; }
             </g>
             <g fill="currentColor">
               <circle cx="90" cy="143" r="3"/><circle cx="166" cy="143" r="3"/>
-              <circle cx="128" cy="181" r="4" fill="var(--site-green)"/>
+              <circle cx="128" cy="181" r="10" class="vertex" opacity=".18"/><circle cx="128" cy="181" r="5" class="vertex"/>
             </g>
             <text x="265" y="157" font-style="italic">x</text>
             <text x="62" y="14" font-style="italic">y</text>
@@ -347,49 +129,88 @@ summary { color: var(--site-accent); cursor: pointer; }
           </svg>
         </figure>
         <fieldset class="steps">
-          <legend>切换学习步骤，查看示例学情</legend>
+          <legend>选择灯色，查看这个考点的学习进度</legend>
           <div class="choices">
-            <label><input type="radio" name="step" id="plan"><span>排课</span></label>
-            <label><input type="radio" name="step" id="test"><span>摸底</span></label>
-            <label><input type="radio" name="step" id="practice" checked><span>训练</span></label>
-            <label><input type="radio" name="step" id="review"><span>复测</span></label>
+            <label><input type="radio" name="step" id="plan" checked><span>未开始</span></label>
+            <label><input type="radio" name="step" id="test"><span>薄弱待消</span></label>
+            <label><input type="radio" name="step" id="practice"><span>待巩固</span></label>
+            <label><input type="radio" name="step" id="review"><span>已过关</span></label>
           </div>
-          <div class="feedback" aria-live="polite">
-            <p class="plan"><strong>灰灯 · 未做<span>本周计划</span></strong>本周先学配方法，再用一组变式题检验能否独立求出顶点。</p>
-            <p class="test"><strong>红灯 · 薄弱<span>6 / 10 题答对</span></strong>错题集中在配方这一步。加上 4 补成完全平方后，还要减去 4。</p>
-            <p class="practice"><strong>黄灯 · 待巩固<span>8 / 10 题答对</span></strong>对照图像检查顶点坐标，明天用同类题闭卷复测。</p>
-            <p class="review"><strong>绿灯 · 过关<span>9 / 10 题答对</span></strong>闭卷复测正确率达到 90%。下周再独立解一遍错题。</p>
+          <div class="feedback" aria-live="polite" aria-atomic="true">
+            <p class="plan"><strong>灰灯 · 准备摸底</strong>点击上方灯色，看看每一步怎么学。</p>
+            <p class="test"><strong>红灯 · 摸底答对 6 / 10 题</strong>配方时容易漏减常数。加上 4 凑成完全平方，还要减去 4。</p>
+            <p class="practice"><strong>黄灯 · 练习答对 8 / 10 题</strong>已经能写出顶点式。对照图像检查坐标，明天再做一组变式题。</p>
+            <p class="review"><strong>绿灯 · 闭卷复测答对 9 / 10 题</strong>能独立求出顶点，复测过关。下周再回看一次错题。</p>
           </div>
         </fieldset>
       </section>
     </div>
+    <section class="section" id="materials" aria-labelledby="materials-title">
+      <h2 id="materials-title">学习资料直达</h2>
+      <nav class="material-links" aria-label="学习资料">
+        <a href="/knowledge">
+          <svg class="resource-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16M8 4v16M12 4v16M16 5l4 14M4 8h4m-4 8h4"/></svg>
+          <span><strong>知识库</strong><small>按章节查知识卡和例题</small></span><svg width="18" height="18" aria-hidden="true"><use href="#arrow"/></svg>
+        </a>
+        <a href="/qbank">
+          <svg class="resource-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="17" rx="2"/><path d="M8 9h8M8 13h4m-4 4h6M9 2v4m6-4v4"/></svg>
+          <span><strong>看题库</strong><small>按考点找母题和同类练习</small></span><svg width="18" height="18" aria-hidden="true"><use href="#arrow"/></svg>
+        </a>
+        <a href="/brochure">
+          <svg class="resource-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6c-3-2-6-2-10-2v15c4 0 7 0 10 2 3-2 6-2 10-2V4c-4 0-7 0-10 2v15M6 9h2m8 0h2"/></svg>
+          <span><strong>课程手册</strong><small>了解课程安排与学习方法</small></span><svg width="18" height="18" aria-hidden="true"><use href="#arrow"/></svg>
+        </a>
+      </nav>
+    </section>
+    <section class="section open-source" id="open-source" aria-labelledby="open-source-title">
+      <div class="open-source-card">
+        <div class="open-source-copy">
+          <p class="open-source-kicker">
+            <svg aria-hidden="true" focusable="false" class="site-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><line x1="6" x2="6" y1="3" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>
+            <span>开源共建 · 透明可查</span>
+          </p>
+          <h2 id="open-source-title">核心学习规划与前端架构代码已对外开源</h2>
+          <p class="open-source-desc">本网站的核心学习规划逻辑与前端架构代码均已在 GitHub 公开托管，逻辑透明可查，欢迎学生、家长与开发者共同审阅、提出建议与技术交流。</p>
+        </div>
+        <a class="open-source-repo" href="https://github.com/wenshu4119-lgtm/math" target="_blank" rel="noopener noreferrer">
+          <span class="open-source-repo-icon" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"/><path d="M9 18c-4.51 2-5-2-7-2"/></svg>
+          </span>
+          <span class="open-source-repo-meta">
+            <small>GitHub 公开仓库</small>
+            <strong class="open-source-path">wenshu4119-lgtm/math</strong>
+          </span>
+          <span class="open-source-repo-cta">查看源码 <svg width="16" height="16" aria-hidden="true"><use href="#arrow"/></svg></span>
+        </a>
+      </div>
+    </section>
     <section class="section" id="catalog-preview" aria-labelledby="library-title">
       <div class="section-head">
-        <h2 id="library-title">六科九维母题</h2>
-        <a href="/qbank">浏览全部题库 <svg aria-hidden="true" focusable="false" class="site-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14" /><path d="m12 5 7 7-7 7" /></svg></a>
+        <h2 id="library-title">六科九维母题体系</h2>
+        <a href="/qbank">全部题库 <svg width="18" height="18" aria-hidden="true"><use href="#arrow"/></svg></a>
       </div>
       <nav class="subjects" aria-label="艺考文化课六科母题预览">
         <a href="/qbank?preview=1&amp;stage=art_culture&amp;subject=cn">
-          <strong>语文 <svg aria-hidden="true" focusable="false" class="site-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14" /><path d="m12 5 7 7-7 7" /></svg></strong><small>古诗文默写</small>
+          <strong>语文 <svg width="18" height="18" aria-hidden="true"><use href="#arrow"/></svg></strong><small>古诗文默写</small>
         </a>
         <a href="/qbank?preview=1&amp;stage=art_culture&amp;subject=math">
-          <strong>数学 <svg aria-hidden="true" focusable="false" class="site-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14" /><path d="m12 5 7 7-7 7" /></svg></strong><small>函数与图像</small>
+          <strong>数学 <svg width="18" height="18" aria-hidden="true"><use href="#arrow"/></svg></strong><small>函数与图像</small>
         </a>
         <a href="/qbank?preview=1&amp;stage=art_culture&amp;subject=en">
-          <strong>英语 <svg aria-hidden="true" focusable="false" class="site-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14" /><path d="m12 5 7 7-7 7" /></svg></strong><small>阅读与推断</small>
+          <strong>英语 <svg width="18" height="18" aria-hidden="true"><use href="#arrow"/></svg></strong><small>阅读与推断</small>
         </a>
         <a href="/qbank?preview=1&amp;stage=art_culture&amp;subject=politics">
-          <strong>政治 <svg aria-hidden="true" focusable="false" class="site-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14" /><path d="m12 5 7 7-7 7" /></svg></strong><small>原理与材料</small>
+          <strong>政治 <svg width="18" height="18" aria-hidden="true"><use href="#arrow"/></svg></strong><small>原理与材料</small>
         </a>
         <a href="/qbank?preview=1&amp;stage=art_culture&amp;subject=hist">
-          <strong>历史 <svg aria-hidden="true" focusable="false" class="site-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14" /><path d="m12 5 7 7-7 7" /></svg></strong><small>史料与论证</small>
+          <strong>历史 <svg width="18" height="18" aria-hidden="true"><use href="#arrow"/></svg></strong><small>史料与论证</small>
         </a>
         <a href="/qbank?preview=1&amp;stage=art_culture&amp;subject=geo">
-          <strong>地理 <svg aria-hidden="true" focusable="false" class="site-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14" /><path d="m12 5 7 7-7 7" /></svg></strong><small>区位分析</small>
+          <strong>地理 <svg width="18" height="18" aria-hidden="true"><use href="#arrow"/></svg></strong><small>区位分析</small>
         </a>
       </nav>
       <details class="dimensions">
-        <summary>一道数学母题，怎样分九个维度来学？</summary>
+        <summary>一道数学母题，怎样从九个维度来学？</summary>
         <ol>
           <li>回到教材，补齐前置知识</li>
           <li>把题干条件翻译成数学关系</li>
@@ -408,7 +229,7 @@ summary { color: var(--site-accent); cursor: pointer; }
       <a class="button secondary contact-phone" href="tel:18986280310" data-contact-phone><svg aria-hidden="true" focusable="false" class="site-icon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M13.832 16.568a1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 6.392 6.384" /></svg><span>许老师，18986280310（微信同号）</span></a>
     </section>
   </main>
-  <footer class="site-foot"><div class="wrap foot-row"><span>考点消灯 · 武汉</span><details><summary>服务与隐私</summary><p>解析、作答与下载按账号授权开放。未成年学员须征得监护人同意，上传试卷前请遮挡个人信息。查阅、更正或删除学习档案可联系 <a href="tel:18986280310" data-contact-phone>许老师，18986280310（微信同号）</a>。</p></details><a href="/teacher">教师工作台</a><a href="/admin">教务控制台</a></div></footer>
+  <footer class="site-foot"><div class="wrap foot-row"><span>考点消灯 · 武汉</span><details><summary>服务与隐私</summary><p>解析、作答与下载按账号授权开放。未成年学员须征得监护人同意，上传试卷前请遮挡个人信息。查阅、更正或删除学习档案可联系 <a href="tel:18986280310" data-contact-phone>许老师，18986280310（微信同号）</a>。</p></details><a href="/exam-photo-diagnosis">试卷诊断</a><a href="/register">创建免费账号</a><a href="/teacher">教师工作台</a><a href="/admin">教务控制台</a></div></footer>
   <div class="contact-toast" data-contact-toast role="status"></div>
 </body>
 </html>

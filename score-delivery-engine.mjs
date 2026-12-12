@@ -1,6 +1,7 @@
 import {chineseDailyPasses} from './chinese-score-track.mjs';
 
 const LESSON_MINUTES = 120;
+const MAX_FACE_TO_FACE_MINUTES = 360;
 const MAX_LESSONS = 200;
 const FACE_TO_FACE_SHARE = 0.30;
 const MATH_FOUNDATION_COEFFICIENT = 1.05;
@@ -335,7 +336,8 @@ function fitLesson(agenda,write,lesson,dayIndex,taskIndex,skipIds) {
   const classDay = write(dayIndex);
   const prep = (lesson.prerequisites || []).map(item => ({...item,independentMinutes:Math.max(0,item.minutes-item.guidedMinutes)}));
   const prepMinutes = sum(prep.map(item => item.independentMinutes));
-  if (!classDay || classDay.maxMinutes-classDay.usedMinutes<LESSON_MINUTES+prepMinutes) return null;
+  if (!classDay || (classDay.lessonIds.length+1)*LESSON_MINUTES > MAX_FACE_TO_FACE_MINUTES ||
+      classDay.maxMinutes-classDay.usedMinutes<LESSON_MINUTES+prepMinutes) return null;
   for (const item of prep) {
     if (item.independentMinutes) appendPhase(classDay,{type:'foundation',label:'初中关联知识补充 · '+item.title,
       lessonId:lesson.lessonId,nodeId:item.nodeId,subjectKey:lesson.subjectKey},item.independentMinutes);

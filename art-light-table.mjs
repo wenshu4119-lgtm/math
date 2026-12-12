@@ -1,6 +1,7 @@
 // 考点消灯 | 艺考生文化课靶向过关规划系统 (mrxu.uk)
 // 全科考点目录消灯总表引擎 + 重点攻克靶向讲义与过关习题自动生成（零 AI 额度消耗）
 
+import { accuracyLight } from './src/accuracy-light.mjs';
 import { findManualNodeById, getPublicCatalogPayload } from './manual-catalog.mjs';
 import { normalizeJuniorRelatedKnowledge } from './junior-math-catalog.mjs';
 import { parseChineseStudy } from './chinese-study.mjs';
@@ -190,7 +191,9 @@ export async function syncProfileLightTable(db, {
   // 从已批改通过/二次消灯通过的任务以及核验通过的背诵记录同步过关时间
   const implicitlyClearedAt = new Map();
   for (const t of taskRows) {
-    const passedTask = (t.status === 'graded' || t.reclearPassed) && !(t.redLightTriggered && !t.reclearPassed);
+    const total = t.questionIds?.length || 0;
+    const passedTask = t.reclearPassed || (t.status === 'graded' && !t.redLightTriggered &&
+      accuracyLight(total - (t.wrongQIds?.length || 0), total) === 'green');
     if (!passedTask) continue;
     const clearDate = formatMmDd(t.reclearPassedAt || t.gradedAt || t.taskDate || today)
       ? (String(t.reclearPassedAt || t.gradedAt || t.taskDate || today).slice(0, 10))

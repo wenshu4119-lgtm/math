@@ -158,6 +158,21 @@ function getTaskVerification(sqlite, taskId) {
   };
 }
 
+test('手写模型仅认出正确结论，不能代替要求的推导或写入过关记录', async t => {
+  const { env, sqlite, objects } = await fixture(t, () => JSON.stringify({ passed: true, recognizedText: '4', feedback: '正确' }));
+  const profileId = addProfile(sqlite);
+  addMathQuestion(sqlite, { qId: 'require_steps', expectedAnswer: '4', questionType: '解答' });
+  sqlite.prepare("UPDATE question_bank SET stem_text='请写出计算过程' WHERE q_id='require_steps'").run();
+  addTask(sqlite, { taskId: 'task_steps', profileId, questionIds: ['require_steps'] });
+  const result = await post(env, { taskType: 'math_subjective', itemId: 'require_steps',
+    expectedAnswer: '4', imageBase64: 'data:image/jpeg;base64,' + jpegBase64 });
+  assert.equal(result.body.pendingReview, true);
+  assert.equal(result.body.passed, null);
+  assert.match(result.body.feedback, /结论正确、过程待评/);
+  assert.deepEqual(getTaskVerification(sqlite, 'task_steps'), { wrongIds: [], statuses: {} });
+  assert.equal(objects.size, 0);
+});
+
 test('背诵核验统一英文大小写与全半角标点，保持现有背诵的红灯顺延', async t => {
   let recognized = '  Stereotyping，the group  ';
   const { env, sqlite, aiCalls, objects } = await fixture(t, () => recognized);

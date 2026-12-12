@@ -1,7 +1,9 @@
+import { blindScore, gradedBlindScores } from './src/blind-scores.mjs';
 import { QBANK_USABLE_SQL } from './qbank-library.mjs';
 import { gradeQbankAnswer, isArtFoundationQuestion, isQbankObjective } from './qbank-practice.mjs';
 
-const FIELDS = 'q.q_id,q.manual_node_id,q.stage,q.subject_key,q.difficulty,q.question_type,q.stem_text,q.options_json,q.answer_text,q.analysis_text,q.image_url,q.diagram_svg,q.is_variant,q.variant_of_id';
+const FIELDS = `q.q_id,q.manual_node_id,q.stage,q.subject_key,q.difficulty,q.question_type,q.stem_text,q.options_json,q.answer_text,q.analysis_text,q.image_url,q.diagram_svg,q.is_variant,q.variant_of_id,
+  CASE WHEN q.q_id GLOB 'manual_*' THEN q.math_study_json END AS math_study_json`;
 const ELIGIBLE = QBANK_USABLE_SQL + ` AND (q.subject_key <> 'en' OR
   (instr(lower(COALESCE(q.source_file_name,'') || ' ' || substr(q.stem_text,1,120)), 'listening')=0
    AND instr(COALESCE(q.source_file_name,'') || ' ' || substr(q.stem_text,1,120), '听力')=0
@@ -47,13 +49,6 @@ function item(question, source = false) {
   return source ? { ...row, answer: question.answer_text, analysis: question.analysis_text } : row;
 }
 
-function light(row) {
-  return row && row.state !== 'review'
-    ? { nodeId: row.node_id, stage: row.stage, subjectKey: row.subject_key,
-        light: row.state, updatedAt: row.updated_at, passedAt: row.passed_at || '' }
-    : null;
-}
-
 const shanghaiDay = now => new Date(Date.parse(now) + 8 * 3600000).toISOString().slice(0, 10);
 const normalizedStem = question => question.stem_text.normalize('NFKC').replace(/[\p{P}\s]/gu, '').toLowerCase();
 
@@ -80,15 +75,12 @@ function practiceQueue(db, studentId, now) {
 
 export async function getStudentBlindOverview(db, { studentId, permits, now = new Date().toISOString() }) {
   const [rows, queue] = await Promise.all([
-    db.prepare(`SELECT b.*,m.light_status AS manual_light,m.updated_at AS manual_updated
-      FROM student_blind_mastery b LEFT JOIN student_manual_progress m
-        ON m.student_id=b.student_id AND m.node_id=b.node_id
-      WHERE b.student_id=? AND b.state<>'review'`).bind(studentId).all(),
+    gradedBlindScores(db, studentId),
     practiceQueue(db, studentId, now)
   ]);
   return {
     ok: true,
-    progress: (rows.results || []).filter(current).map(light).filter(row => permits(row.stage, row.subjectKey, row.nodeId)),
+    progress: rows.filter(row => permits(row.stage, row.subjectKey, row.nodeId)),
     queue: (queue.results || []).filter(row => permits(row.stage, row.subjectKey, row.nodeId))
   };
 }
@@ -97,9 +89,9 @@ export async function guardActiveBlindQuestions(db, studentId, ids) {
   const requested = ids.filter(id => typeof id === 'string');
   if (!requested.length) return;
   const active = await db.prepare(`SELECT 1 AS active FROM student_blind_mastery b
-    JOIN student_manual_progress p ON p.student_id=b.student_id AND p.node_id=b.node_id
+    LEFT JOIN student_manual_progress p ON p.student_id=b.student_id AND p.node_id=b.node_id
     JOIN json_each(b.question_ids_json) q
-    WHERE b.student_id=? AND b.state='yellow' AND p.updated_at=b.authority_updated_at AND p.light_status=b.authority_light
+    WHERE b.student_id=? AND b.state='yellow' AND COALESCE(p.updated_at,'')=b.authority_updated_at AND COALESCE(p.light_status,'')=b.authority_light
       AND q.value IN (SELECT value FROM json_each(?))
       AND NOT EXISTS (SELECT 1 FROM student_blind_attempts a WHERE a.student_id=b.student_id AND a.challenge_id=b.challenge_id)
     LIMIT 1`).bind(studentId, JSON.stringify(requested)).first().catch(error => {
@@ -144,29 +136,17 @@ function chooseVariants({ questions, seen }, source) {
   return candidates.sort((a, b) => Number(a.difficulty !== source.difficulty) - Number(b.difficulty !== source.difficulty)).slice(0, 2);
 }
 
-function keepManualLight(db, { studentId, nodeId, challengeId, state, now }) {
-  return db.prepare(`INSERT INTO student_manual_progress
-    (progress_id,student_id,node_id,light_status,is_passed,last_diagnosed_at,updated_at)
-    SELECT ?,student_id,node_id,state,state='green',?,? FROM student_blind_mastery
-    WHERE student_id=? AND node_id=? AND challenge_id=? AND state=? AND updated_at=?
-    ON CONFLICT(student_id,node_id) DO UPDATE SET
-      light_status=excluded.light_status,is_passed=excluded.is_passed,last_diagnosed_at=excluded.last_diagnosed_at,
-      updated_at=excluded.updated_at
-    WHERE julianday(student_manual_progress.updated_at)<=julianday(excluded.updated_at)`)
-    .bind(crypto.randomUUID(), now, now, studentId, nodeId, challengeId, state, now);
-}
-
-const NO_NEW_VARIANTS = '已看解析，已转黄灯。该考点暂时没有可用的新变式，请由授课老师复核，或稍后再试。';
+const NO_NEW_VARIANTS = '已看解析，灯色不变。该考点暂时没有可用的新变式，请由授课老师复核，或稍后再试。';
 
 async function activeChallenge(db, row, questions) {
   const variants = list(row.question_ids_json).map(id => questions.find(question => question.q_id === id)).filter(Boolean);
-  const attempt = await db.prepare('SELECT correct_count FROM student_blind_attempts WHERE student_id=? AND challenge_id=?')
+  const attempt = await db.prepare('SELECT correct_count,json_array_length(question_ids_json) total,submitted_at FROM student_blind_attempts WHERE student_id=? AND challenge_id=?')
     .bind(row.student_id, row.challenge_id).first();
   return {
-    ok: true, progress: light(row), challengeId: row.challenge_id,
+    ok: true, progress: attempt ? blindScore({ ...row, ...attempt }) : null, challengeId: row.challenge_id,
     questions: attempt ? [] : variants.map(question => item(question)),
     answered: Boolean(attempt), correctCount: Number(attempt?.correct_count || 0),
-    total: variants.length,
+    total: attempt?.total ?? variants.length,
     message: !variants.length ? NO_NEW_VARIANTS : ''
   };
 }
@@ -186,7 +166,7 @@ export async function runStudentBlindPractice(db, {
   if (!source) fail(409, 'blind_source_unavailable', '该考点暂时没有可用的原题解析，请联系授课老师。');
 
   if (action === 'start') {
-    if (open && row.state === 'green') return { ok: true, progress: light(row), questions: [] };
+    if (open && row.state === 'green') return activeChallenge(db, row, bank.questions);
     if (open && row.state === 'yellow') return activeChallenge(db, row, bank.questions);
     const challengeId = open ? row.challenge_id : crypto.randomUUID();
     if (!open) {
@@ -208,7 +188,7 @@ export async function runStudentBlindPractice(db, {
   }
 
   if (!open || body.challengeId !== row.challenge_id) fail(409, 'blind_state_changed', '考点进度已更新，请重新打开。');
-  if (row.state === 'green') return { ok: true, progress: light(row), questions: [] };
+  if (row.state === 'green') return activeChallenge(db, row, bank.questions);
   if (action === 'review' || action === 'retry') {
     if (action === 'review' && row.state !== 'review') return activeChallenge(db, row, bank.questions);
     if (action === 'retry') {
@@ -218,21 +198,20 @@ export async function runStudentBlindPractice(db, {
     }
     const challengeId = action === 'review' ? row.challenge_id : crypto.randomUUID();
     const questions = chooseVariants(bank, source);
-    const [write] = await db.batch([
-      db.prepare(`UPDATE student_blind_mastery SET challenge_id=?,state='yellow',question_ids_json=?,
-        reviewed_at=COALESCE(reviewed_at,?),updated_at=?,authority_updated_at=?,authority_light='yellow'
+    // 'yellow' is the legacy open-challenge state, not a grade. Reading a
+    // solution must not touch the student's measured result or its timestamp.
+    const write = await db.prepare(`UPDATE student_blind_mastery SET challenge_id=?,state='yellow',question_ids_json=?,
+        reviewed_at=COALESCE(reviewed_at,?),updated_at=?
         WHERE student_id=? AND node_id=? AND challenge_id=? AND updated_at=?
           AND COALESCE((SELECT p.updated_at FROM student_manual_progress p WHERE p.student_id=? AND p.node_id=?),'')=?
           AND COALESCE((SELECT p.light_status FROM student_manual_progress p WHERE p.student_id=? AND p.node_id=?),'')=?`)
-        .bind(challengeId, JSON.stringify(questions.map(question => question.q_id)), now, now, now,
-          studentId, nodeId, row.challenge_id, row.updated_at, studentId, nodeId, expectedAuthority[0],
-          studentId, nodeId, expectedAuthority[1]),
-      keepManualLight(db, { studentId, nodeId, challengeId, state: 'yellow', now })
-    ]);
+      .bind(challengeId, JSON.stringify(questions.map(question => question.q_id)), now, now,
+        studentId, nodeId, row.challenge_id, row.updated_at, studentId, nodeId, expectedAuthority[0],
+        studentId, nodeId, expectedAuthority[1]).run();
     if (!write.meta?.changes) fail(409, 'blind_state_changed', '考点进度已更新，请重新打开。');
     return {
       ok: true, challengeId, questions: questions.map(question => item(question)),
-      progress: light({ ...row, state: 'yellow', updated_at: now }), message: questions.length ? '' : NO_NEW_VARIANTS
+      progress: null, message: questions.length ? '' : NO_NEW_VARIANTS
     };
   }
 
@@ -248,7 +227,9 @@ export async function runStudentBlindPractice(db, {
     !given.get(id).trim() || given.get(id).length > 1500)) fail(400, 'blind_answers_invalid', '请检查本轮作答格式。');
   const grading = assigned.map((question, index) => ({ number: index + 1, ...grade(question, given.get(question.q_id)) }));
   const correctCount = grading.filter(result => result.correct).length;
-  const passed = correctCount === assigned.length;
+  const progress = blindScore({ ...row, total: assigned.length, correct_count: correctCount, submitted_at: now });
+  const passed = progress.light === 'green';
+  if (passed) progress.passedAt = now;
   const queue = passed ? await practiceQueue(db, studentId, now) : { available: false };
   const statements = [
     db.prepare(`INSERT OR IGNORE INTO student_blind_attempts
@@ -258,30 +239,27 @@ export async function runStudentBlindPractice(db, {
         AND COALESCE((SELECT p.updated_at FROM student_manual_progress p WHERE p.student_id=? AND p.node_id=?),'')=?
         AND COALESCE((SELECT p.light_status FROM student_manual_progress p WHERE p.student_id=? AND p.node_id=?),'')=?`)
       .bind(correctCount, now, studentId, nodeId, row.challenge_id, row.updated_at, studentId, nodeId, expectedAuthority[0],
-        studentId, nodeId, expectedAuthority[1])
+        studentId, nodeId, expectedAuthority[1]),
+    db.prepare(`UPDATE student_blind_mastery SET state=?,passed_at=?,updated_at=?,authority_updated_at=?,authority_light=?
+      WHERE changes()=1 AND student_id=? AND node_id=? AND challenge_id=? AND state='yellow' AND updated_at=?`)
+      .bind(passed ? 'green' : 'yellow', passed ? now : null, now, now, progress.light,
+        studentId, nodeId, row.challenge_id, row.updated_at),
+    db.prepare(`INSERT INTO student_manual_progress
+        (progress_id,student_id,node_id,light_status,is_passed,last_diagnosed_at,updated_at)
+      SELECT ?,student_id,node_id,authority_light,authority_light='green',?,? FROM student_blind_mastery
+      WHERE changes()=1 AND student_id=? AND node_id=? AND challenge_id=? AND updated_at=?
+      ON CONFLICT(student_id,node_id) DO UPDATE SET
+        light_status=excluded.light_status,is_passed=excluded.is_passed,last_diagnosed_at=excluded.last_diagnosed_at,
+        updated_at=excluded.updated_at
+      WHERE julianday(student_manual_progress.updated_at)<=julianday(excluded.updated_at)`)
+      .bind(crypto.randomUUID(), now, now, studentId, nodeId, row.challenge_id, now)
   ];
-  if (passed) {
-    statements.push(
-      db.prepare(`UPDATE student_blind_mastery SET state='green',passed_at=?,updated_at=?,authority_updated_at=?,authority_light='green'
-        WHERE student_id=? AND node_id=? AND challenge_id=? AND state='yellow' AND updated_at=?
-          AND EXISTS (SELECT 1 FROM student_blind_attempts a WHERE a.student_id=? AND a.challenge_id=?
-            AND a.correct_count=? AND a.submitted_at=?)`)
-        .bind(now, now, now, studentId, nodeId, row.challenge_id, row.updated_at, studentId, row.challenge_id, correctCount, now),
-      keepManualLight(db, { studentId, nodeId, challengeId: row.challenge_id, state: 'green', now }),
-      db.prepare(`UPDATE user_qbank_node_progress SET light='green',
-        first_green_at=COALESCE(NULLIF(first_green_at,''),?), last_green_at=?
-        WHERE user_id=? AND node_id=?
-          AND EXISTS (SELECT 1 FROM student_blind_mastery b WHERE b.student_id=? AND b.node_id=?
-            AND b.challenge_id=? AND b.state='green' AND b.passed_at=?)`)
-        .bind(now, now, studentId, nodeId, studentId, nodeId, row.challenge_id, now)
-    );
-    if (queue.available !== false) {
-      statements.push(db.prepare(`UPDATE teacher_lesson_practice_queue SET completed_at=?
-        WHERE student_id=? AND node_id=? AND completed_at IS NULL AND due_date<=?
-          AND EXISTS (SELECT 1 FROM student_blind_mastery b WHERE b.student_id=? AND b.node_id=?
-            AND b.challenge_id=? AND b.state='green' AND b.passed_at=?)`)
-        .bind(now, studentId, nodeId, shanghaiDay(now), studentId, nodeId, row.challenge_id, now));
-    }
+  if (passed && queue.available !== false) {
+    statements.push(db.prepare(`UPDATE teacher_lesson_practice_queue SET completed_at=?
+      WHERE changes()=1 AND student_id=? AND node_id=? AND completed_at IS NULL AND due_date<=?
+        AND EXISTS (SELECT 1 FROM student_blind_mastery b WHERE b.student_id=? AND b.node_id=?
+          AND b.challenge_id=? AND b.state='green' AND b.passed_at=?)`)
+      .bind(now, studentId, nodeId, shanghaiDay(now), studentId, nodeId, row.challenge_id, now));
   }
   const [write] = await db.batch(statements);
   if (!write.meta?.changes) {
@@ -293,6 +271,6 @@ export async function runStudentBlindPractice(db, {
   }
   return {
     ok: true, challengeId: row.challenge_id, questions: [], answered: true, correctCount, total: assigned.length, grading,
-    progress: light(passed ? { ...row, state: 'green', updated_at: now, passed_at: now } : row)
+    progress
   };
 }

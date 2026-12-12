@@ -1,11 +1,12 @@
+import { accuracyLight } from './src/accuracy-light.mjs';
 import { getGaokaoWeeklyLights } from './src/art-gaokao-weekly-review.mjs';
 
 function parseResult(value) {
   try { return JSON.parse(value); } catch { return null; }
 }
 
-export function classroomLightForRate(accuracy) {
-  return accuracy >= 90 ? 'green' : accuracy >= 80 ? 'yellow' : 'red';
+export function classroomLightForRate(accuracy, total = 100) {
+  return accuracyLight(accuracy, total);
 }
 
 async function optionalRows(db, table, sql, ...args) {
@@ -42,6 +43,13 @@ async function classroomRows(db, studentId, lessonId) {
     const { results } = await db.prepare(query).bind(studentId, ...(lessonId ? [lessonId] : [])).all();
     return (results || []).flatMap(row => {
       const item = parseResult(row.result);
+      // Recompute historical results from retained scores, including half points.
+      if (item?.questions?.length === 2 && item.questions.every(q => Number.isFinite(q.score))) {
+        const earned = item.questions[0].score + item.questions[1].score;
+        item.accuracy = earned / 2;
+        item.nextLight = classroomLightForRate(earned, 200);
+        item.passed = earned >= 160;
+      }
       return item?.nodeId ? [{ ...item, stage: row.stage, subjectKey: row.subject_key, recordedAt: row.recorded_at }] : [];
     });
   } catch (error) {

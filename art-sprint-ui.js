@@ -4402,7 +4402,7 @@
     const actionBtns = editable ? `
       <div style="display:flex; gap:4px; flex-shrink:0;">
         <button type="button" class="btn btn-outline btn-sm" style="padding:2px 7px; font-size:11px;" data-art-pkt-edit-r="${escHtml(item.id)}">${isEditing ? '✓ 收起' : '✏️ 编辑'}</button>
-        <button type="button" class="btn btn-outline btn-sm" style="padding:2px 7px; font-size:11px; color:var(--red);" data-art-pkt-del="recitation" data-art-pkt-idx="${globalIdx}">🗑️</button>
+        <button type="button" class="btn btn-outline btn-sm" style="padding:2px 7px; font-size:11px; color:var(--red);" data-art-pkt-del="recitation" data-art-pkt-idx="${globalIdx}">删除</button>
       </div>
     ` : '';
 
@@ -4524,7 +4524,7 @@
         const isVocabGrid = firstBt === 'en_vocab_cluster' && mode === 'full';
         const delGrpBtn = (editable && !printMode) ? `
           <button type="button" class="btn btn-outline btn-sm" style="padding:2px 8px; font-size:11px; color:var(--red);"
-            data-art-pkt-del-group="${escHtml(sk)}" data-art-pkt-del-gtitle="${escHtml(gTitle)}">🗑️ 删整组</button>
+            data-art-pkt-del-group="${escHtml(sk)}" data-art-pkt-del-gtitle="${escHtml(gTitle)}">删除整组</button>
         ` : '';
 
         if (mode === 'cloze') {
@@ -5398,9 +5398,22 @@
     if (saveBtn) saveBtn.disabled = Boolean(errMsg);
   }
 
+  function confirmRemovedLessons(detail) {
+    return window.confirm('即将删除排课记录。\n' + detail + '\n是否继续？') &&
+      window.confirm('最终确认删除排课记录？\n' + detail);
+  }
+
   async function saveDayEditToCloud() {
     const t = artState.activeTask;
     if (!t) return;
+    const existing = t.offlineLessons || [];
+    const next = artState.dayEditDraftLessons || [];
+    const reducing = next.length < existing.length;
+    if (reducing) {
+      const removed = existing.slice(next.length).map(row => [row.subjectLabel || SUBJECT_LABELS[row.subjectKey],
+        row.time || [row.startTime, row.endTime].join('–')].join(' ')).join('、');
+      if (!confirmRemovedLessons(`${artState.profile?.displayName || t.taskId} · ${t.taskDate} 将移除 ${removed}。当天自主任务将重新安排。`)) return;
+    }
     const btn = $('artDayEditSaveBtn');
     const orig = btn ? btn.textContent : '';
     if (btn) { btn.disabled = true; btn.textContent = '重切课表并入库 D1 中...'; }
@@ -5409,7 +5422,8 @@
         method: 'POST',
         body: {
           taskId: t.taskId,
-          offlineLessons: artState.dayEditDraftLessons || [],
+          offlineLessons: next,
+          ...(reducing && { confirmedPreviousLessons: existing }),
           refreshQuestions: Boolean($('artDayEditRefreshQCheck')?.checked)
         }
       });
@@ -5794,7 +5808,7 @@
             <span class="art-hw-label">✍️ 平板手写最终答案区（客观题 · 仅手写笔防误触）</span>
             <div class="art-hw-toolbar">
               <button type="button" class="btn btn-outline btn-sm" data-hw-undo="1">↶ 撤销一笔</button>
-              <button type="button" class="btn btn-outline btn-sm" data-hw-clear="1">🧹 清空重写</button>
+              <button type="button" class="btn btn-outline btn-sm" data-hw-clear="1">清空重写</button>
               <button type="button" class="btn btn-primary btn-sm" data-hw-submit="math" data-hw-task-type="math_objective" data-hw-item-id="${escHtml(q.qId)}" data-hw-source-task="${escHtml(sourceTaskId)}">✨ 提交手写核验</button>
             </div>
           </div>
@@ -5809,7 +5823,7 @@
                 <span style="font-size:11.5px; color:#64748B;">草稿纸</span>
                 <div class="art-hw-toolbar">
                   <button type="button" class="btn btn-outline btn-sm" data-hw-undo="scratch">↶ 撤销一笔</button>
-                  <button type="button" class="btn btn-outline btn-sm" data-hw-clear="scratch">🧹 清空草稿</button>
+                  <button type="button" class="btn btn-outline btn-sm" data-hw-clear="scratch">清空草稿</button>
                 </div>
               </div>
               <div class="art-hw-canvas-wrap" data-hw-wrap="1" data-hw-empty="1">
@@ -5828,7 +5842,7 @@
           <span class="art-hw-label">✍️ 平板手写答题区（解答/大题 · 自动诊断步骤错因）</span>
           <div class="art-hw-toolbar">
             <button type="button" class="btn btn-outline btn-sm" data-hw-undo="1">↶ 撤销一笔</button>
-            <button type="button" class="btn btn-outline btn-sm" data-hw-clear="1">🧹 清空重写</button>
+            <button type="button" class="btn btn-outline btn-sm" data-hw-clear="1">清空重写</button>
             <button type="button" class="btn btn-primary btn-sm" data-hw-submit="math" data-hw-task-type="math_subjective" data-hw-item-id="${escHtml(q.qId)}" data-hw-source-task="${escHtml(sourceTaskId)}">✨ 提交手写核验</button>
           </div>
         </div>
@@ -6334,7 +6348,7 @@
                   <span class="art-hw-label">✍️ 平板手写默写区（仅响应手写笔 · 手指可正常翻页）</span>
                   <div class="art-hw-toolbar">
                     <button type="button" class="btn btn-outline btn-sm" data-hw-undo="1">↶ 撤销一笔</button>
-                    <button type="button" class="btn btn-outline btn-sm" data-hw-clear="1">🧹 清空重写</button>
+                    <button type="button" class="btn btn-outline btn-sm" data-hw-clear="1">清空重写</button>
                     <button type="button" class="btn btn-primary btn-sm" data-hw-submit="recitation" data-hw-task-type="recitation" data-hw-item-id="${escHtml(it.log_id)}">✨ 提交手写核验</button>
                   </div>
                 </div>
@@ -7282,6 +7296,9 @@
 
   async function submitLessonAdjust() {
     if (!artState.profile) return;
+    const reducing = Object.entries(artState.adjustDeltas || {}).filter(([, n]) => n < 0)
+      .map(([subject, n]) => `${SUBJECT_LABELS[subject] || subject} ${-n} 节`);
+    if (reducing.length && !confirmRemovedLessons(`${artState.profile.displayName || artState.profile.profileId} 将减少 ${reducing.join('、')}。未上课时段与自主学习任务会重新安排。`)) return;
     const btn = $('artLessonAdjustSubmitBtn');
     const orig = btn ? btn.textContent : '';
     if (btn) { btn.disabled = true; btn.textContent = '重排剩余日历与填满自习中...'; }
@@ -8524,6 +8541,9 @@
 
       const hwClearBtn = ev.target.closest('[data-hw-clear]');
       if (hwClearBtn) {
+        const label = hwClearBtn.dataset.hwClear === 'scratch' ? '当前草稿' : '本题手写作答';
+        if (!window.confirm('将清空' + label + '的全部笔画，其他题目不受影响。继续确认？') ||
+            !window.confirm('再次确认清空' + label + '？此操作无法撤销。')) return;
         const isScratch = hwClearBtn.dataset.hwClear === 'scratch';
         const scopeEl = isScratch ? hwClearBtn.closest('[data-hw-scratch-box]') : hwClearBtn.closest('[data-hw-container]');
         const canvasEl = isScratch
@@ -9109,6 +9129,8 @@
         syncPacketEditsFromDom();
         const sk = delGroupBtn.dataset.artPktDelGroup;
         const gTitle = delGroupBtn.dataset.artPktDelGtitle;
+        if (!window.confirm('从当前任务包删除「' + gTitle + '」整组背诵条目？保存修改后生效。') ||
+            !window.confirm('再次确认删除「' + gTitle + '」整组内容？取消将保留本组。')) return;
         const arr = artState.packetDraft.recitationItems || [];
         let delCount = 0;
         for (let i = arr.length - 1; i >= 0; i--) {
@@ -9123,7 +9145,7 @@
           }
         }
         renderTaskPacketModal();
-        showToast(`🗑️ 已整组删除「${gTitle}」（共 ${delCount} 项，点顶部【保存修改到云端】生效）`);
+        showToast(`已整组删除「${gTitle}」（共 ${delCount} 项，点顶部【保存修改到云端】生效）`);
         return;
       }
 
@@ -9171,6 +9193,9 @@
       const pktDelBtn = ev.target.closest('[data-art-pkt-del]');
       if (pktDelBtn && artState.packetDraft) {
         const kind = pktDelBtn.dataset.artPktDel;
+        const scope = ({ practice: '基础练习', consolidation: '二次巩固', recitation: '背诵' })[kind] || '任务包';
+        if (!window.confirm('将从当前任务包移除这条' + scope + '内容。保存修改后生效。继续确认？') ||
+            !window.confirm('再次确认移除这条' + scope + '内容？不会删除题库原题。')) return;
         const idx = Number(pktDelBtn.dataset.artPktIdx);
         const gIdx = Number(pktDelBtn.dataset.artPktG || 0);
         if (kind === 'practice') {

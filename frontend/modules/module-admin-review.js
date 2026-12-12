@@ -61,6 +61,10 @@
     async function send(action, plan) {
       return api().requestJson(`${base}plan-manage`,{method:'POST',timeoutMs:65000,body:{studentId:student.studentId,action,plan}});
     }
+    function confirmReplacement(plan) {
+      const owner = (student.displayAlias || student.displayName || '学员') + '（' + student.studentId + '）· ' + label(plan);
+      return window.MrxuDialogs.replaceSchedule(owner, lessons, plan.subject);
+    }
     function setScope() {
       editRevision++;
       const plan = scopes.get(form.elements.scope.value);
@@ -118,7 +122,9 @@
         result.innerHTML = `<p role="status">${Math.round(candidate.startScore)} → ${Math.round(candidate.targetScore)} 分${esc(effort)} · ${esc(candidate.feasibility?.message)}</p>
           ${candidate.feasible ? '<button type="button" class="v2-btn v2-btn-primary" data-adm-target-commit data-staff-icon="check">确认更新目标与排课</button>' : ''}`;
         result.querySelector('[data-adm-target-commit]')?.addEventListener('click', async event => {
-          event.currentTarget.disabled = true;
+          const commit = event.currentTarget;
+          if (!await confirmReplacement(plan) || !commit.isConnected || requestedRevision !== editRevision) return;
+          commit.disabled = true;
           try { await send('commit',{...input,previewToken:data.previewToken,expectedRevisions:data.currentRevisions});
             app().toast('已更新学员目标与排课。','success'); onSaved?.(); }
           catch (error) { result.textContent=error.message; }
@@ -129,6 +135,7 @@
     host.querySelectorAll('[data-adm-plan-action]').forEach(button=>button.onclick=async()=>{
       if (button.disabled) return;
       const plan = scopes.get(button.dataset.admPlanScope);
+      if (!await confirmReplacement(plan) || !button.isConnected) return;
       button.disabled=true;
       try { await send(button.dataset.admPlanAction,{stage:plan.stage,subject:plan.subject,planId:plan.planId,expectedRevision:plan.revision});
         app().toast('已应用教务调整。','success');onSaved?.(); }

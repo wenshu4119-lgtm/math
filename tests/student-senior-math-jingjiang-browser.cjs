@@ -192,11 +192,45 @@ async function verifyReader(page, handouts) {
   await question(5).locator('[data-submit]').waitFor();
   await countRevealed(0);
   assert.ok(requests.slice(direct).every(({ body }) => !body.includes('解析步骤')));
+  // Leaving the native dialog must not finish this practice on another device.
+  const round = () => handouts.prepare('SELECT practice_id FROM senior_math_handout_student_practice').get()?.practice_id;
+  const started = round();
+  assert.ok(started);
+  const finishes = () => requests.filter(({ url }) => url.pathname === api + '/finish').length;
+  const before = finishes();
+  await question(3).getByRole('textbox').fill('未提交草稿');
+  for (const option of ['A', 'C']) await question(4).locator('[data-choice=' + option + ']').click();
+  await dialog.locator('.sh-search input').fill('空间向量');
+  await dialog.locator('[data-handout-doc=doc2]').click();
+  await question(6).getByRole('textbox').fill('0');
+  await dialog.getByRole('button', { name: '暂离（保留当前位置与进度）' }).click();
+  await dialog.waitFor({ state: 'detached' });
+  await page.locator('[data-today-step=handouts]').click();
+  await question(6).getByRole('textbox').waitFor();
+  assert.equal(await question(6).getByRole('textbox').inputValue(), '0');
+  assert.equal(round(), started);
+  assert.equal(finishes(), before);
+  await countRevealed(0);
+  await dialog.locator('.sh-search input').fill('集合');
+  await dialog.locator('[data-handout-doc=doc1]').click();
+  assert.equal(await question(3).getByRole('textbox').inputValue(), '未提交草稿');
+  assert.deepEqual(await question(4).locator('[data-choice][aria-pressed=true]').allTextContents(), ['A', 'C']);
   await submit(5, 'check');
   await question(5).locator('[data-self=true]').click();
   await question(5).locator('[data-result=correct]').waitFor();
   await countRevealed(1);
-  await dialog.locator('[data-handout-end]').click();
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'detached' });
+  await page.locator('[data-today-step=handouts-practice]').click();
+  await question(5).getByText('本轮已提交，可重做').waitFor();
+  assert.match(await dialog.locator('[data-handout-counter]').innerText(), /1\s*\/\s*5/);
+  assert.equal(round(), started);
+  assert.equal(finishes(), before);
+  await countRevealed(0);
+  await dialog.getByRole('button', { name: /结束本轮自测/ }).click();
+  await dialog.locator('[data-handout-start]').waitFor();
+  assert.equal(round(), undefined);
+  assert.equal(finishes(), before + 1);
   await dialog.locator('[data-handout-start]').waitFor();
   await close();
   await page.locator('[data-today-metric=handouts]').filter({ hasText: '5/6' }).waitFor();
@@ -242,6 +276,60 @@ async function verifyMobile(page) {
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
 }
 
+async function verifyManual(page, env) {
+  const { manualQuestionAction } = await import('../src/manual-question-admin.mjs');
+  const store = new Map();
+  const packed = env.SENIOR_MATH_HANDOUT_ASSETS;
+  env.SENIOR_MATH_HANDOUT_ASSETS = {
+    async put(key, data, metadata) { store.set(key, { bytes: await new Response(data).arrayBuffer(), ...metadata }); },
+    async head(key) { return store.has(key) ? { size: store.get(key).bytes.byteLength } : null; },
+    async get(key, options) {
+      if (options) return packed.get(key, options);
+      const asset = store.get(key);
+      return asset && { ...asset, size: asset.bytes.byteLength, body: new Response(asset.bytes).body };
+    },
+    async delete(key) { store.delete(key); }
+  };
+  const draft = {
+    requestId: crypto.randomUUID(), target: 'handout', runId: 'demo', docId: 'doc1', afterId: 'q1',
+    type: 'multiple', options: ['$1$', '$2$', '$3$', '$4$', '$5$', '$6$'], answers: ['A', 'F'],
+    stem: '求方程 $x^2-7x+6=0$ 的根。', knowledge: '一元二次方程', guide: '找两数之积',
+    analysis: '因式分解 $$(x-1)(x-6)=0$$', pitfall: '两根都要选', images: {}
+  };
+  for (const slot of ['stem', 'analysis']) {
+    const { image } = await manualQuestionAction(env, 'upload', {
+      ...draft, slot, dataUrl: 'data:image/png;base64,' + png.toString('base64')
+    });
+    draft.images[slot] = image;
+  }
+  const { id } = await manualQuestionAction(env, 'save', draft);
+  assert.equal(store.size, 2);
+  await page.locator('[data-today-step=handouts-practice]').click();
+  const dialog = page.locator('dialog[data-handouts]');
+  const question = dialog.locator('article[data-question-id="' + id + '"]');
+  await question.locator('[data-submit]').waitFor();
+  assert.equal(await question.locator('h3').innerText(), '第 1-1 题');
+  assert.equal(await question.locator('[data-answer],[data-explanation]').count(), 0);
+  await question.scrollIntoViewIfNeeded();
+  await question.locator('[data-stem] .katex').waitFor();
+  assert.equal(await question.locator('.sh-options .katex').count(), 6);
+  await question.locator('[data-stem] img').evaluate(img => img.decode());
+  await question.locator('[data-choice=F]').focus();
+  await page.keyboard.press('f');
+  await page.keyboard.press('1');
+  await question.locator('[data-submit]').click();
+  await question.locator('[data-result=correct]').waitFor();
+  await question.locator('[data-explanation] .katex-display').waitFor();
+  await question.locator('[data-explanation] img').evaluate(img => img.decode());
+  assert.equal(await question.locator('[data-explanation]').count(), 4);
+  assert.equal(await dialog.locator('[data-answer]').count(), 1);
+  await capture(page, 'desktop-manual-handout');
+  await dialog.locator('[data-handout-end]').click();
+  await dialog.locator('[data-handout-start]').waitFor();
+  await dialog.locator('[data-handout-close]').click();
+  await dialog.waitFor({ state: 'detached' });
+}
+
 async function main() {
   const { default: worker } = await import('../paper-worker.mjs');
   const { registerAccount } = await import('../unified-account-store.mjs');
@@ -276,12 +364,14 @@ async function main() {
     assert.equal(first.documents.length, 2);
     assert.ok(first.documents.every(doc => !doc.completedCount && !doc.wrongCount));
     await verifyMobile(phone);
+    await verifyManual(page, env);
     for (const { url, body, status, submitted } of requests) {
       assert.equal(status, 200, url.pathname);
       if (url.searchParams.get('mode') === 'practice') assert.doesNotMatch(body, /"answer"|"explanation"|解析步骤/);
       if (submitted) {
         assert.equal(JSON.parse(body).question.id, submitted);
-        assert.deepEqual([...new Set(body.match(/第\d+题解析步骤/g))], ['第' + submitted.slice(1) + '题解析步骤']);
+        if (submitted.startsWith('manual_')) assert.match(body, /两根都要选/);
+        else assert.deepEqual([...new Set(body.match(/第\d+题解析步骤/g))], ['第' + submitted.slice(1) + '题解析步骤']);
       }
     }
     assert.deepEqual(errors, []);

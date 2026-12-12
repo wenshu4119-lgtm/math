@@ -8133,6 +8133,7 @@
           const qId = delQBtn.dataset.qDelete;
           const tagBadge = drillPanel.querySelector(`[data-q-tag-badge="${CSS.escape(qId)}"]`);
           const labelDesc = tagBadge ? tagBadge.textContent : '该道题目';
+          if (!confirm(`将永久移除题库中的【${labelDesc}】。取消可保留原题，继续核对？`)) return;
           if (!confirm(`确认从云端 D1 题库永久删除【${labelDesc}】？删除后不可恢复。`)) return;
           delQBtn.disabled = true;
           try {
@@ -8159,6 +8160,7 @@
           const docId = delKbBtn.dataset.kbDelete;
           const docObj = (d1DrillState.lastKbItems || []).find(x => x.doc_id === docId);
           const docTitle = docObj?.title || '该份知识库讲义';
+          if (!confirm(`将移除云端讲义《${docTitle}》。取消可保留原讲义，继续核对？`)) return;
           if (!confirm(`确认从云端知识库永久删除讲义《${docTitle}》？删除后不可恢复。`)) return;
           delKbBtn.disabled = true;
           try {
@@ -8688,6 +8690,7 @@
         const noteId = delBtn.dataset.noteDelete;
         const targetNote = studyNotesState.notes.find(note => note.id === noteId);
         const isWrong = targetNote?.noteType === 'wrong_question';
+        if (!confirm(isWrong ? '将移除当前错题记录，题库原题不变。继续核对？' : '将移除当前收藏，其他学习笔记不受影响。继续核对？')) return;
         if (!confirm(isWrong ? '确认从错题本中移除这道题吗？' : '确认从我的学习笔记中删除该条收藏吗？')) return;
         delBtn.disabled = true;
         try {

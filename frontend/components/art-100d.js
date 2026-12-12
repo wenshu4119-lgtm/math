@@ -396,19 +396,22 @@
       const controls = recite ? ['highlight', 'mask'].map((value, index) => button(index ? '遮罩自查' : '重点词高亮', `data-aids="${value}" aria-pressed="${ui.aids === value}"`)).join('') :
         Object.entries(modes).map(([value, name]) => button(name, `data-mode="${value}" aria-pressed="${ui.mode === value}"`)).join('');
       const paper = !recite && ui.mode === 'paper' && group;
+      const waiting = group?.progress?.canRetest === false;
       const guide = recite ? '按完整知识卡背诵，可遮住答案自查。' : paper ?
         '可核对并打印纸卷，成绩由授课老师录入。' :
-        '开始闭卷后按顺序作答，提交整份答卷后查看对错。';
+        waiting ? `正式复测于 ${escape(group.progress.nextReviewAt)} 开放。当堂订正不计分、不改变灯色。` :
+        day && group?.progress?.light === 'pending' ? '建议先学卡片，也可以直接检测。交卷后查看结果。' :
+        '正式复测计入成绩，按最新正确率更新灯色。';
       const quizMode = day ? (group?.progress?.light !== 'pending' ? 'full_retry' : 'initial') : 'wrong_only';
       const quizButtons = !recite && !paper && group ? `<div class="art100d-actions">
-        ${ui.data.canGrade && group.items.length ? button(day && quizMode === 'full_retry' ? '全科重新过关' :
+        ${!waiting && ui.data.canGrade && group.items.length ? button(day && quizMode === 'full_retry' ? '全科重新过关' :
           day ? '开始闭卷作答' : '开始错题闭卷复测', `data-open-quiz="${quizMode}"`, true) : ''}
         ${day && group.progress?.light !== 'pending' ? button('查看过关结果', 'data-open-quiz="result"') : ''}
       </div>` : '';
       const groupMarkup = group ? `<section class="art100d-group"><h3>${day ? '' : `Day ${escape(group.dayIndex)} · `}${escape(group.label)}</h3>
         <p class="art100d-meta">${guide}</p><div class="art100d-actions">${controls}</div>
         ${recite || paper ? `<ol class="art100d-item-list">${group.items.map(item => itemMarkup(ui, item)).join('')}</ol>` : quizButtons}
-        ${!recite && day && ['red', 'yellow'].includes(group.progress?.light) ? `<div class="art100d-actions">${button('进入错题复盘', 'data-open-review', true)}</div>` : ''}
+        ${!recite && day && !waiting && ['red', 'yellow'].includes(group.progress?.light) ? `<div class="art100d-actions">${button('进入错题复盘', 'data-open-review', true)}</div>` : ''}
         ${!recite && day && !ui.data.canGrade ? '<p class="art100d-meta">当天及之后的过关日可提交，周一安排错题复盘。</p>' : ''}</section>` : '';
       body.innerHTML = `${tabs}${day && ui.data.sealed ? '<p class="art100d-badge is-green" role="status">六科全绿 · 通关印章已点亮</p>' : ''}${legend}${print}
         ${groups.length ? `<div class="art100d-subjects" role="group" aria-label="${day ? '今日六科' : '错题复盘科目'}">${subjectButtons}</div>${groupMarkup}` : '<p>当前没有待复盘的红灯或黄灯错题。</p>'}`;

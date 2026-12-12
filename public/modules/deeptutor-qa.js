@@ -372,7 +372,13 @@ function attachmentCard(file, { description, remove } = {}) {
     const action = button('×', 'plain');
     action.title = '移除 ' + file.name;
     action.setAttribute('aria-label', action.title);
-    action.addEventListener('click', remove);
+    action.addEventListener('click', async () => {
+      const detail = '将从本次提问移除附件「' + file.name + '」，本机原文件不受影响。';
+      const approved = window.MrxuDialogs ? await window.MrxuDialogs.ask({
+        title: '移除附件？', detail, accept: '移除附件', destructive: true
+      }) : window.confirm(detail) && window.confirm('确认移除本次提问中的这个附件？');
+      if (approved && action.isConnected) remove();
+    });
     card.append(action);
   }
   return card;
@@ -422,7 +428,7 @@ function workbenchTurn(turn, { copy, redLight, simplify, grade }) {
   }
   add('复制解析', copy);
   if (turn.canAddRedLight || turn.redLightAdded) {
-    add(turn.redLightAdded ? '✓ 已加入红灯错题本' : '加入我的红灯错题本', redLight).disabled = Boolean(turn.redLightAdded);
+    add(turn.redLightAdded ? '✓ 已标记待复习' : '标记为待复习', redLight).disabled = Boolean(turn.redLightAdded);
   }
   add('讲得再通俗基础一点', simplify);
   answer.append(actions);
@@ -1028,7 +1034,7 @@ export function mountDeepTutorQA(root, { context, onProgress, onLogin, onUpgrade
     editInput.value = rename ? historyTitle(item) : '';
     editMessage.hidden = rename;
     editMessage.textContent = rename ? '' : '删除“' + historyTitle(item) + '”及其中的答疑记录？';
-    editConfirm.textContent = rename ? '保存' : '删除';
+    editConfirm.textContent = rename ? '保存' : '继续确认';
     editDialog.showModal();
     (rename ? editInput : editCancel).focus();
     if (rename) editInput.select();
@@ -1040,6 +1046,10 @@ export function mountDeepTutorQA(root, { context, onProgress, onLogin, onUpgrade
     const title = editInput.value.trim();
     if (mode === 'rename' && !title) return;
     editDialog.close();
+    if (mode !== 'rename' && !await window.MrxuDialogs.ask({ title: '最终确认 · 删除会话',
+      detail: `将永久删除「${historyTitle(item)}」及该会话内的全部答疑记录。`,
+      accept: '删除会话', final: true })) return;
+    if (lifetime.signal.aborted || isBusy()) return;
     actionPending = true;
     updateControls();
     status(feedback, mode === 'rename' ? '正在保存会话名称…' : '正在删除会话…');
@@ -1138,8 +1148,7 @@ export function mountDeepTutorQA(root, { context, onProgress, onLogin, onUpgrade
   }
 
   async function addRedLight(turn) {
-    const data = await updateTurn('/red-light', turn, {}, '正在同步红灯错题本…', '已同步到红灯错题本。', '红灯错题本同步失败。');
-    if (data) onProgress?.({ session: data.session, turn, result: data });
+    await updateTurn('/red-light', turn, {}, '正在保存复习标记…', '已标记本条答疑，练习灯色不变。', '复习标记保存失败，请重试。');
   }
 
   function simplifyTurn(turn) {

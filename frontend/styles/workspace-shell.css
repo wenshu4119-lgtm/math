@@ -593,3 +593,89 @@
   .shell-global-header .shell-brand-domain { display: none; }
   .shell-global-header .shell-download-button { width: 36px; min-height: 36px; }
 }
+
+/* One white bar for student, teaching and administration workspaces. */
+#v2TopNavRoot .shell-global-header:not(.has-product-nav) {
+  box-sizing: border-box;
+  min-height: 56px;
+  height: 56px;
+  padding-block: 6px;
+  background: #fff;
+}
+#v2TopNavRoot .shell-learning-header {
+  position: relative;
+  max-width: 1360px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+.shell-learning-header .shell-brand-copy { display: flex; align-items: center; gap: 12px; }
+.shell-learning-header .shell-brand-name { font-size: 17px; }
+.shell-learning-header .shell-brand-domain { display: block; font-size: 14px; padding-left: 12px; border-left: 1px solid var(--shell-border); margin: 0; }
+.shell-learning-header .shell-account-name { display: block; max-width: 8em; font-size: 14px; }
+.shell-learning-header .shell-account { order: 1; }
+.shell-student-logout, .shell-student-links button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding-inline: 10px;
+  border: 1px solid var(--shell-border);
+  border-radius: var(--site-radius-sm);
+  background: #fff;
+  color: var(--shell-ink);
+  font: inherit;
+  font-size: 14px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.shell-student-logout { order: 2; }
+.shell-student-links button { display: none; }
+.shell-student-links nav { display: flex; justify-content: center; gap: 3px; }
+.shell-student-links a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 42px;
+  border-radius: var(--site-radius-sm);
+  padding-inline: clamp(8px, .72vw, 13px);
+  color: var(--shell-muted);
+  text-decoration: none;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.shell-student-links a[aria-current], .shell-student-links a:hover, .shell-student-logout:hover,
+.shell-student-links button:hover { background: var(--site-tint); color: var(--site-accent); }
+@media (max-width: 1360px) {
+  .shell-learning-header .command-trigger :is(span,kbd),
+  .shell-learning-header .shell-download-button > span:not(.downloads-count-badge) { display: none; }
+  .shell-learning-header .shell-download-button { width: 38px; }
+}
+@media (max-width: 1050px) {
+  .shell-student-links button { display: inline-flex; }
+  .shell-student-links button[aria-expanded="false"] + nav { display: none; }
+  .shell-student-links nav {
+    position: absolute;
+    inset: 100% var(--shell-gutter) auto;
+    z-index: 2;
+    flex-direction: column;
+    padding: 8px;
+    border: 1px solid var(--shell-border);
+    border-radius: var(--site-radius);
+    background: #fff;
+    box-shadow: var(--site-shadow);
+  }
+  .shell-student-links a { min-height: 44px; justify-content: start; padding-inline: 16px; }
+}
+@media (max-width: 650px) {
+  #v2TopNavRoot .shell-learning-header { gap: 6px; grid-template-columns: auto auto minmax(0,1fr); }
+  .shell-learning-header .shell-brand-copy { display: block; white-space: nowrap; }
+  .shell-learning-header .shell-brand-name { font-size: 14px; }
+  .shell-learning-header .shell-brand-domain { display: block; font-size: 11px; padding: 0; border: 0; }
+  .shell-learning-header .shell-global-actions { gap: 2px; max-width: 100%; }
+  .shell-learning-header :is(.shell-avatar,.shell-disclosure) { display: none; }
+  .shell-learning-header .shell-account-name { font-size: 13px; max-width: 6em; }
+  .shell-student-logout, .shell-student-links button { font-size: 13px; padding-inline: 6px; }
+}
+@media (max-width: 375px) {
+  .shell-learning-header .shell-brand-mark { display: none; }
+}

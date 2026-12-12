@@ -39,6 +39,7 @@ package-lock.json
 *.sql
 *.mjs
 !public/shared/grade-answer-smart.mjs
+!public/shared/manual-question.mjs
 !public/shared/smart-grade-science.mjs
 platform-ui/
 research/
@@ -53,6 +54,7 @@ tmp_ocr/
 GPT精切题库/
 已入库/
 output/
+outputs/
 /parsed_output/
 *.ndjson
 progress_*.json

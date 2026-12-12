@@ -5,7 +5,6 @@
   font-family: var(--site-font, system-ui, sans-serif);
 }
 
-#v2AppShell[data-student-today] .shell-chrome,
 #v2AppShell[data-student-today] #v2DynamicPlanBanner,
 #v2AppShell[data-student-today] .shell-student-nav { display: none; }
 
@@ -72,6 +71,24 @@
 
 .student-today-signout { color: var(--site-muted, #6e6e73); }
 .student-today-grid { min-width: 0; }
+.student-personal-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-block: 18px; }
+.student-personal-actions .student-today-tool {
+  padding: 8px 14px;
+  border-radius: 10px;
+  border-color: #dce0e4;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: start;
+}
+.student-personal-actions small { display: block; font-size: 12px; color: var(--site-muted); font-weight: 400; }
+.student-personal-actions .student-today-tool:is(:hover, [aria-expanded="true"]) { background: var(--site-green-bg, #ecf7f2); }
+#studentRecords[hidden] { display: none; }
+#studentRecords { scroll-margin-block-start: 70px; }
+#studentRecords [data-student-notices] { display: grid; gap: 8px; }
+#studentRecords [data-student-notices] button { height: auto; white-space: normal; text-align: left; justify-content: flex-start; }
+@media (max-width: 540px) {
+  .student-personal-actions .student-today-tool { flex: 1 1 145px; padding-inline: 6px; }
+}
 
 .student-today-card {
   position: relative;
@@ -232,6 +249,7 @@ body:has(#v2AppShell[data-student-today]) :is(.art100d-badge.is-red, .art-quiz-l
 /* The four enrolled modules share one layout, including the art and general dashboards. */
 .student-today:has([data-modules]) {
   width: min(100% - 64px, 1248px);
+  padding-top: 24px;
   color: #0f172a;
   font-variant-numeric: tabular-nums;
 }
@@ -381,4 +399,33 @@ body:has(#v2AppShell[data-student-today]) :is(.art100d-badge.is-red, .art-quiz-l
   [data-modules] .student-today-card-main { gap: 2px 13px; }
   [data-modules] .student-today-card-tools { padding-top: 3px; }
   [data-modules] .student-today-tool { min-height: 42px; padding-inline: 6px; }
+}
+
+#v2AppShell .student-today-grid[hidden], #studentRecords[hidden] { display: none; }
+[data-modules] .student-handout-heading { grid-area: title; min-width: 0; }
+[data-modules] .student-lesson-subtitle { display: block; font-weight: 550; font-size: 14px; line-height: 1.5; margin-top: 3px; color: var(--site-text); }
+[data-modules] .student-handout-count {
+  grid-area: icon;
+  margin-inline-start: 56px;
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--tone);
+  white-space: nowrap;
+}
+[data-modules] .student-handout-count summary { cursor: pointer; padding-block: 8px; }
+[data-modules] .student-handout-count > div { white-space: normal; color: var(--site-text); line-height: 1.55; }
+[data-modules] .student-handout-count p { margin: 3px 0 6px; }
+[data-student-reports] { max-width: 100%; overflow-wrap: anywhere; }
+[data-student-reports] .v2-card { min-width: 0; max-width: 100%; }
+@media (max-width: 767px) {
+  [data-modules] .student-handout-count { grid-area: title; justify-self: end; margin-inline-start: 0; font-size: 12px; }
+}
+@media (max-width: 767px) {
+  [data-modules] .student-today-card-main:has(.student-handout-count) {
+    grid-template-areas: 'icon title' 'icon subtitle' 'icon metric' 'action action';
+  }
+  [data-modules] .student-handout-count { grid-area: subtitle; justify-self: start; }
+}
+@media (max-width: 767px) {
+  .student-today-grid[data-modules] { grid-auto-rows: auto; }
 }

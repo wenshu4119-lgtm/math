@@ -14,7 +14,7 @@
   let subjectOrder = JSON.parse(JSON.stringify(window.MingshiV2Data?.SUBJECT_ORDER || { junior: [], senior: [] }));
   let nodeQuestionCounts = {};
   const listeners = new Set();
-  let cloudSyncTimer = null;
+  const sendingAttempts = new Map();
   let accountId = '';
   let sceneContext = { activeScene: 'guest_landing', sceneCategory: '', scenePreset: null, lockedStage: '', sceneSubjects: [], scenePreview: false };
   let artDefaultSubject = '';
@@ -105,6 +105,8 @@
       dailyTasks: [],
       wrongBank: [],
       examReports: [],
+      trainingVersion: 0,
+      trainingPending: [],
       externalMockScores: [],
       battleReports: [],
       plannedDraft: [],
@@ -399,10 +401,7 @@
         ...parsed,
         initializedReal: true,
         stage: VALID_STAGES.has(parsed?.stage) ? parsed.stage : 'art_culture',
-        thresholds: {
-          greenMin: Number(parsed?.thresholds?.greenMin || 90),
-          yellowMin: Number(parsed?.thresholds?.yellowMin || 80)
-        },
+        thresholds: { ...DEFAULT_THRESHOLDS },
         nodeStats: parsed?.nodeStats && typeof parsed.nodeStats === 'object' ? parsed.nodeStats : {},
         teacherHelpMap: parsed?.teacherHelpMap && typeof parsed.teacherHelpMap === 'object' ? parsed.teacherHelpMap : {},
         dailyTasks: Array.isArray(parsed?.dailyTasks) ? parsed.dailyTasks : [],
@@ -441,16 +440,8 @@
     const durable = durableLearningState(state);
     try {
       localStorage.setItem(getStorageKey(), JSON.stringify({ ...durable, initializedReal: true }));
-    } catch (_) {}
-    if (accountId && accountId !== 'admin' && !localOnlyUpdates.has(reason)) {
-      clearTimeout(cloudSyncTimer);
-      const snapshot = JSON.parse(JSON.stringify(durable));
-      cloudSyncTimer = setTimeout(() => {
-        if (window.MingshiV2Api.getSessionAuth()?.studentId === snapshot.studentId) {
-          window.MingshiV2Api.syncToCloudD1(snapshot).catch(() => {});
-        }
-      }, 1500);
-    }
+      return true;
+    } catch (_) { return false; }
   }
 
   function durableLearningState(snapshot) {
@@ -482,7 +473,7 @@
 
   async function hydrateSceneProfile(studentId) {
     const response = await window.MingshiV2Api.loadCloudSceneProfile(studentId).catch(() => null);
-    if (accountId !== studentId || isDemoMode || !response?.workspace) return;
+    if (accountId !== studentId || isDemoMode || !response?.workspace || response.studentId && response.studentId !== studentId) return;
     const cloud = response.workspace;
     const { coldStartSubjectAssessments, ...restored } = cloud.v2State || {};
     const localUpdate = Date.parse(state.lastLocalChangeAt || '') || 0;
@@ -490,6 +481,11 @@
     const cloudUpdate = Date.parse(cloudTimestamp.includes('T') ? cloudTimestamp : cloudTimestamp.replace(' ', 'T') + 'Z') || 0;
     if (cloudUpdate >= localUpdate && VALID_STAGES.has(restored.stage)) {
       const { lastRuminationDate, studyMode, ...progress } = restored;
+      // 个人设置沿用原有更新时间规则。训练按服务端版本合并，保留本机未交卷和失败重试队列。
+      delete progress.trainingPending;
+      if (state.trainingVersion || restored.trainingVersion) {
+        for (const key of ['trainingVersion','nodeStats','wrongBank','dailyTasks','examReports']) delete progress[key];
+      }
       const selectedArtSubject = artDefaultSubject && state.selectedSubject;
       const bridgeLocation = juniorMathBridge ? {
         stage: state.stage, selectedSubject: state.selectedSubject, lightFilter: state.lightFilter
@@ -513,6 +509,7 @@
       else if (cloud.manualSubject) state.selectedSubject = cloud.manualSubject;
       if (bridgeLocation) Object.assign(state, bridgeLocation);
     }
+    if (restored.trainingVersion) mergeTrainingResults(restored);
     state.coldStartSubjectAssessments = mergeColdStartAssessments(state.coldStartSubjectAssessments, coldStartSubjectAssessments);
     if (cloud.profile?.studentName) state.studentAlias = cloud.profile.studentName;
     applySceneFields();
@@ -538,7 +535,6 @@
       sceneSubjects: nextDemoMode && activeScene === 'weekend_burst' && !sceneSubjects.length ? ['math'] : sceneSubjects,
       scenePreview: Boolean(scenePreview) };
     if (rebuild) {
-      clearTimeout(cloudSyncTimer);
       accountId = nextId;
       isDemoMode = nextDemoMode;
       savedRealStateBackup = null;
@@ -549,6 +545,10 @@
       }
     }
     if (studentAlias && !isDemoMode) state.studentAlias = studentAlias;
+    if (rebuild && !isDemoMode) {
+      // 旧版断网时可能缓存过补位示例，不能把它当成仍可提交的正式日练。
+      state.dailyTasks = state.dailyTasks.filter(t => t.status === 'completed' || validTrainingQuestions(t.questions));
+    }
     applySceneFields();
     if (enteringArtScope) state.selectedSubject = artDefaultSubject;
     ensureValidSelectedSubject();
@@ -922,7 +922,7 @@
     const prior = studentBlindOwner === state.studentId ? studentBlindLights : new Map();
     const next = replace ? new Map() : new Map(prior);
     for (const row of rows) {
-      if (!row?.nodeId || !['yellow', 'green'].includes(row.light)) continue;
+      if (!row?.nodeId || !['red', 'yellow', 'green'].includes(row.light) || !(row.total > 0)) continue;
       if (eventTime(row.updatedAt) < eventTime(prior.get(row.nodeId)?.updatedAt)) next.set(row.nodeId, prior.get(row.nodeId));
       else next.set(row.nodeId, row);
     }
@@ -991,8 +991,7 @@
       };
     }
 
-    const greenMin = Number(state.thresholds.greenMin || 90);
-    const yellowMin = Number(state.thresholds.yellowMin || 80);
+    const { greenMin, yellowMin } = DEFAULT_THRESHOLDS;
     const qbank = state.qbankNodeProgress?.[nodeId];
     const classroom = classroomLightsOwner === state.studentId ? classroomLights.get(nodeId) : null;
     const blind = studentBlindEnabled() && studentBlindOwner === state.studentId ? studentBlindLights.get(nodeId) : null;
@@ -1003,29 +1002,24 @@
         wrongBankCount:getWrongCountForNode(nodeId),examVeto:false,examDirectGreen:false,
         needTeacher:light === 'red' && needTeacher,teacherHelpTags,reviewQueueStatus,lockedGray:false,badgeNote:'授课老师课堂验收' };
     }
-    if (studentBlindEnabled()) {
-      const newExamRed = rec?.studentBlindRequired && eventTime(rec.studentBlindRequired) > eventTime(blind?.updatedAt);
-      const color = newExamRed ? 'red' : blind?.light;
-      if (color) return {
-        light: color, label: { red: '薄弱红灯', yellow: '已看解析·待变式盲测', green: '独立过关' }[color],
-        accuracy: qbank?.masteryAccuracy ?? rec?.lastDailyAccuracy ?? null,
-        attempts: qbank?.attempts || rec?.attempts || 0, wrong: qbank?.wrong || rec?.wrong || 0,
-        wrongBankCount: getWrongCountForNode(nodeId), examVeto: Boolean(newExamRed), examDirectGreen: false,
-        needTeacher: color === 'red' && needTeacher, teacherHelpTags, reviewQueueStatus, lockedGray: false,
-        badgeNote: color === 'red' ? '先看原题解析，再做变式盲测' : color === 'yellow' ? '变式盲测待通过' : '变式盲测已通过'
-      };
+    // A pending blind retest is a separate review state, never a score override.
+    if (blind?.total > 0 && eventTime(blind.updatedAt) >= Math.max(eventTime(qbank?.lastAttemptAt), eventTime(rec?.lastUpdatedAt))) {
+      const light = blind.light;
+      return { light, label:{ green:'独立过关', yellow:'待巩固', red:'薄弱红灯' }[light],
+        accuracy:100 * blind.correct / blind.total, attempts:blind.total, wrong:blind.total - blind.correct,
+        wrongBankCount:getWrongCountForNode(nodeId), examVeto:false, examDirectGreen:false,
+        needTeacher:light === 'red' && needTeacher, teacherHelpTags, reviewQueueStatus, lockedGray:false,
+        badgeNote:light === 'green' ? '变式盲测已通过' : '变式盲测待巩固' };
     }
     if (qbank && eventTime(qbank.lastAttemptAt) >= eventTime(rec?.lastUpdatedAt)) {
-      const vetoed = rec?.examOverride === 'red';
-      const afterExam = vetoed && eventTime(qbank.lastAttemptAt) > eventTime(rec.lastExamAt);
-      const light = vetoed ? (afterExam && qbank.light === 'green' ? 'yellow' : 'red') : qbank.light;
+      const light = qbank.attempts ? (qbank.masteryAccuracy >= 90 ? 'green' : qbank.masteryAccuracy >= 80 ? 'yellow' : 'red') : 'gray';
       return {
         light, label: { green: '已过关', yellow: '待巩固', red: '薄弱红灯' }[light],
         accuracy: Number(qbank.masteryAccuracy ?? (qbank.correct / Math.max(1, qbank.attempts) * 100)),
         attempts: qbank.attempts, wrong: qbank.wrong, wrongBankCount: getWrongCountForNode(nodeId),
-        examVeto: vetoed, examDirectGreen: false, needTeacher: light === 'red' && needTeacher,
+        examVeto: false, examDirectGreen: false, needTeacher: light === 'red' && needTeacher,
         teacherHelpTags, reviewQueueStatus, lockedGray: false,
-        badgeNote: vetoed ? (light === 'yellow' ? '重练达标·待考评复验' : '大考一票否决') : '九维题库刷题'
+        badgeNote: '九维题库刷题'
       };
     }
 
@@ -1050,71 +1044,16 @@
     const attempts = Number(rec.attempts || 0);
     const correct = Number(rec.correct || 0);
     const wrong = Number(rec.wrong || 0);
-    const acc = attempts > 0 ? Math.round((correct / attempts) * 100) : null;
+    const acc = attempts > 0 ? correct * 100 / attempts : null;
     const wrongBankCount = getWrongCountForNode(nodeId);
-
-    if (rec.examOverride === 'red') {
-      const practicedAfterExam = Boolean(rec.lastDailyAt && rec.lastExamAt && rec.lastDailyAt > rec.lastExamAt);
-      const dailyAcc = Number(rec.lastDailyAccuracy ?? 0);
-      if (practicedAfterExam && dailyAcc >= greenMin) {
-        return {
-          light: 'yellow',
-          label: '待巩固(待复考)',
-          accuracy: acc,
-          attempts,
-          wrong,
-          wrongBankCount,
-          examVeto: true,
-          examDirectGreen: false,
-          needTeacher,
-          teacherHelpTags,
-          reviewQueueStatus,
-          lockedGray: false,
-          badgeNote: '重练达标·待考评复验'
-        };
-      }
-      return {
-        light: 'red',
-        label: '薄弱红灯',
-        accuracy: acc,
-        attempts,
-        wrong,
-        wrongBankCount,
-        examVeto: true,
-        examDirectGreen: false,
-        needTeacher,
-        teacherHelpTags,
-        reviewQueueStatus,
-        lockedGray: false,
-        badgeNote: needTeacher ? '待面授攻坚' : '大考一票否决'
-      };
-    }
-
-    if (rec.examOverride === 'green' && (!rec.lastDailyAt || (rec.lastExamAt && rec.lastExamAt >= rec.lastDailyAt))) {
-      return {
-        light: 'green',
-        label: '已过关',
-        accuracy: acc !== null ? Math.max(acc, greenMin) : 100,
-        attempts,
-        wrong,
-        wrongBankCount,
-        examVeto: false,
-        examDirectGreen: true,
-        needTeacher: false,
-        teacherHelpTags: [],
-        reviewQueueStatus: 'cleared',
-        lockedGray: false,
-        badgeNote: '试卷做对直通绿灯'
-      };
-    }
 
     if (attempts > 0 && acc !== null) {
       let light = 'red';
       let label = '薄弱红灯';
-      if (acc >= greenMin) {
+      if (correct * 100 >= attempts * greenMin) {
         light = 'green';
         label = '已过关';
-      } else if (acc >= yellowMin) {
+      } else if (correct * 100 >= attempts * yellowMin) {
         light = 'yellow';
         label = '待巩固';
       }
@@ -1135,25 +1074,6 @@
       };
     }
 
-    if (rec.baselineLight) {
-      const mapLabel = { red: '薄弱红灯', yellow: '待巩固', green: '已过关' };
-      const mapAcc = { red: Math.max(40, yellowMin - 12), yellow: yellowMin + 4, green: Math.max(greenMin, 92) };
-      return {
-        light: rec.baselineLight,
-        label: mapLabel[rec.baselineLight] || '待巩固',
-        accuracy: mapAcc[rec.baselineLight] ?? null,
-        attempts: 0,
-        wrong: 0,
-        wrongBankCount,
-        examVeto: false,
-        examDirectGreen: false,
-        needTeacher: rec.baselineLight === 'red' ? needTeacher : false,
-        teacherHelpTags,
-        reviewQueueStatus,
-        lockedGray: false,
-        badgeNote: (rec.baselineLight === 'red' && needTeacher) ? '待面授攻坚' : '初始分数定级'
-      };
-    }
 
     return {
       light: 'gray',
@@ -1508,11 +1428,8 @@
     notify('light_filter_change');
   }
 
-  function setThresholds({ greenMin, yellowMin }) {
-    const g = Math.max(60, Math.min(100, Math.round(Number(greenMin || 90))));
-    const y = Math.max(40, Math.min(g - 1, Math.round(Number(yellowMin || 80))));
-    state.thresholds = { greenMin: g, yellowMin: y };
-    notify('thresholds_change');
+  function setThresholds() {
+    state.thresholds = { ...DEFAULT_THRESHOLDS };
     return state.thresholds;
   }
 
@@ -1593,6 +1510,8 @@
   }
 
   function applyQuickQuizResult({ stage = state.stage, subjectKey, questionResults = [] }) {
+    if (!isDemoMode && questionResults.some(q => q.isFallback || q.needsBankReplenish ||
+        ['template_supplement','builtin_bank'].includes(q.sourceType) || /^(?:fb_|gen_|seed_|demo_|qz_)/.test(q.qId))) return;
     if (!VALID_STAGES.has(stage) || !/^[a-z]+$/.test(subjectKey || '') || !isAllowedSceneStage(stage) || !isAllowedSceneSubject(subjectKey)) return;
     state.stage = stage;
     if (sceneContext.activeScene === 'weekend_burst') state.selectedSubject = subjectKey;
@@ -1722,6 +1641,7 @@
   }
 
   async function pushPlanToDaily(draftItems = state.plannedDraft) {
+    const owner = state;
     const selected = (draftItems || []).filter(d => d.selected !== false);
     if (!selected.length) return [];
 
@@ -1739,7 +1659,8 @@
         item.nodeTitle,
         3
       );
-      if (item.nodeId.startsWith('junior_math_pep_') && !questions.length) continue;
+      if (state !== owner) return [];
+      if (!questions.length || !isDemoMode && !validTrainingQuestions(questions)) continue;
       const task = {
         taskId: `task_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
         stage: item.stage || state.stage,
@@ -1761,6 +1682,7 @@
     }
 
     if (createdTasks.length) state.activeModule = 'daily';
+    else window.MingshiV2App?.toast?.('该考点暂无可用真题，请重试。', 'warn');
     notify('plan_pushed_to_daily');
     return createdTasks;
   }
@@ -1787,7 +1709,10 @@
       3
     );
     if (accountId !== owner || state.stage !== targetStage || juniorMathBridge !== bridge) return null;
-    if (nodeId.startsWith('junior_math_pep_') && !questions.length) return null;
+    if (!questions.length || !isDemoMode && !validTrainingQuestions(questions)) {
+      window.MingshiV2App?.toast?.('该考点暂无可用真题，请重试。', 'warn');
+      return null;
+    }
     const task = {
       taskId: `task_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
       stage: targetStage,
@@ -1812,7 +1737,7 @@
 
   function setDailyTaskMode(taskId, mode) {
     const task = state.dailyTasks.find(t => t.taskId === taskId);
-    if (!task) return;
+    if (!task || task.status === 'completed') return;
     task.mode = mode === 'print' ? 'print' : 'handwriting';
     notify('task_mode_changed');
   }
@@ -1851,9 +1776,108 @@
     });
   }
 
-  function submitDailyTaskResult({ taskId, mode, questionResults = [] }) {
+  function validTrainingQuestions(rows) {
+    return Array.isArray(rows) && rows.length > 0 && new Set(rows.map(q => q?.qId)).size === rows.length &&
+      rows.every(q => q?.qId && !q.isFallback && !q.needsBankReplenish &&
+        !['template_supplement','builtin_bank'].includes(q.sourceType) && !/^(?:fb_|gen_|seed_|demo_)/.test(q.qId));
+  }
+
+  function mergeTrainingResults(cloud) {
+    if (!cloud.trainingVersion || cloud.trainingVersion < (state.trainingVersion || 0)) return;
+    state.trainingVersion = cloud.trainingVersion;
+    const reports = new Map((cloud.examReports || []).map(r => [r.reportId, r]));
+    const tasks = new Map((cloud.dailyTasks || []).map(t => [t.taskId, t]));
+    const previousTasks = new Map(state.dailyTasks.map(t => [t.taskId, t]));
+    for (const [id, task] of tasks) {
+      const local = previousTasks.get(id);
+      if (local?.questions?.length && task.attemptId) tasks.set(id, { ...local, ...task, questions:local.questions });
+    }
+    state.examReports = [...reports.values(), ...state.examReports.filter(r => !reports.has(r.reportId))]
+      .sort((a,b) => eventTime(b.createdAt) - eventTime(a.createdAt));
+    state.dailyTasks = [...state.dailyTasks.filter(t => !tasks.has(t.taskId)), ...tasks.values()];
+    state.nodeStats = { ...state.nodeStats, ...cloud.nodeStats };
+    const wrong = new Map((cloud.wrongBank || []).map(w => [w.qId, w]));
+    for (const local of state.wrongBank) {
+      const other = wrong.get(local.qId);
+      if (!local.trainingSequence && (!other || local.qbankTracked &&
+        eventTime(local.qbankLastAttempt) > eventTime(other.updatedAt || other.addedAt))) wrong.set(local.qId, local);
+    }
+    state.wrongBank = [...wrong.values()];
+    state.trainingPending = (state.trainingPending || []).filter(p => {
+      const saved = p.type === 'daily' ? tasks.get(p.attemptId) : reports.get('rep_' + p.attemptId);
+      return !(saved?.revision >= p.revision);
+    });
+  }
+
+  function sendAttempt(body) {
+    const key = body.studentId + ':' + body.attemptId;
+    if (sendingAttempts.has(key)) return sendingAttempts.get(key);
+    const owner = state;
+    const pending = (state.trainingPending ||= []);
+    const index = pending.findIndex(p => p.attemptId === body.attemptId);
+    if (index >= 0) pending[index] = body;
+    else pending.push(body);
+    const durable = persistState('training_pending');
+    const request = (async () => {
+      try {
+        const data = await window.MingshiV2Api.submitTrainingResult(body);
+        if (owner !== state || accountId !== data.studentId || isDemoMode) return null;
+        if (!data.saved || data.attemptId !== body.attemptId || !data.trainingVersion) throw new Error('云端未确认收卷。');
+        mergeTrainingResults(data);
+        generateSmartPlan({ stage:state.stage, subjectFilter:'all', limit:6, silent:true });
+        const record = body.type === 'daily' ? state.dailyTasks.find(t => t.taskId === body.attemptId)
+          : state.examReports.find(r => r.attemptId === body.attemptId);
+        if (!record?.revision) throw new Error('未收到成绩。');
+        notify('training_saved');
+        window.MingshiV2App?.toast?.('已同步云端', 'success');
+        return body.type === 'daily' ? { ...record.result, nodeId:record.nodeId, nodeTitle:record.nodeTitle, synced:true } : record;
+      } catch (error) {
+        if (owner !== state) return null;
+        if (error.status === 409) await hydrateSceneProfile(body.studentId);
+        const tip = durable ? '本机已存' : '本机空间不足，请勿关闭页面';
+        window.MingshiV2App?.toast?.(`同步失败待重试 · ${tip}。${error.message || ''}`, 'warn');
+        return null;
+      }
+    })().finally(() => sendingAttempts.delete(key));
+    sendingAttempts.set(key, request);
+    return request;
+  }
+
+  function mountTrainingRetry(host, refresh) {
+    if (!host || isDemoMode) return;
+    const pending = (state.trainingPending || []).filter(item => item.studentId === state.studentId &&
+      !sendingAttempts.has(item.studentId + ':' + item.attemptId));
+    if (!pending.length) return;
+    host.innerHTML = `<div class="notice-box warn" role="status">同步失败待重试 · ${pending.length} 份作答
+      <button type="button" class="v2-btn v2-btn-sm">重试同步</button></div>`;
+    host.querySelector('button').onclick = async event => {
+      const button = event.currentTarget;
+      button.disabled = true;
+      for (const item of pending) {
+        if (item.studentId !== state.studentId || isDemoMode) break;
+        await sendAttempt(item);
+      }
+      button.disabled = false;
+      if (host.isConnected) refresh();
+    };
+  }
+
+  function saveTraining({ attemptId, revision = 1, type, stage, subjectKey, questionResults, mode, checked }) {
+    const answers = questionResults.map(q => ({
+      qId:q.qId, nodeId:q.nodeId || q.manualNodeId, ...(mode !== 'print' && q.picked != null
+        ? { choice:q.picked } : { selfMark:q.isCorrect ? 'right' : 'wrong' })
+    }));
+    return sendAttempt({ studentId:state.studentId, attemptId, revision, type, stage, subjectKey, answers, mode, checked });
+  }
+
+  function submitDailyTaskResult({ taskId, mode, questionResults = [], checked = false }) {
     const task = state.dailyTasks.find(t => t.taskId === taskId);
-    if (!task || !questionResults.length || (juniorMathBridge && !juniorMathBridge.nodeIds.includes(task.nodeId))) return null;
+    if (!task || task.status === 'completed' || !questionResults.length || mode === 'print' && !checked ||
+      (juniorMathBridge && !juniorMathBridge.nodeIds.includes(task.nodeId))) return null;
+    if (!isDemoMode && (!validTrainingQuestions(questionResults) || !validTrainingQuestions(task.questions) ||
+        questionResults.length !== task.questions.length || questionResults.some((q,i) => q.qId !== task.questions[i].qId))) return null;
+    if (studentBlindEnabled()) return saveTraining({ attemptId:taskId, type:'daily', stage:task.stage,
+      subjectKey:task.subjectKey, questionResults, mode, checked });
 
     const now = new Date().toISOString();
     const prevLight = getNodeLightInfo(task.nodeId).light;
@@ -1861,7 +1885,7 @@
     const wrongItems = questionResults.filter(q => !q.isCorrect);
     const wrongCount = wrongItems.length;
     const correctCount = total - wrongCount;
-    const taskAccuracy = Math.round((correctCount / total) * 100);
+    const taskAccuracy = 100 * correctCount / total;
 
     const rec = ensureNodeRecord(task.nodeId);
     if (studentBlindEnabled() && prevLight === 'red') rec.studentBlindRequired ||= now;
@@ -1925,8 +1949,15 @@
     };
   }
 
-  function submitExamDiagnosis({ type = 'targeted', title = '阶段实战诊断报告', stage = state.stage, subjectKey = 'math', questionResults = [] }) {
-    if (!questionResults.length) return null;
+  function submitExamDiagnosis({ type = 'targeted', title = '阶段实战诊断报告', stage = state.stage, subjectKey = 'math',
+    questionResults = [], attemptId = crypto.randomUUID(), revision = 1, mode = 'handwriting', checked = false }) {
+    if (!questionResults.length || mode === 'print' && !checked || !isDemoMode && !validTrainingQuestions(questionResults)) return null;
+    const prior = state.examReports.find(r => r.attemptId === attemptId);
+    if (prior && revision <= (prior.revision || 1)) return prior;
+    if (studentBlindEnabled() && ['targeted','weekend_burst','daily_review'].includes(type)) {
+      return saveTraining({ attemptId, revision, type, stage, subjectKey, questionResults, mode, checked });
+    }
+    if (prior) return prior;
     const now = new Date().toISOString();
 
     const byNode = new Map();
@@ -1974,38 +2005,17 @@
       rec.lastExamAt = now;
       rec.lastUpdatedAt = now;
 
-      let ruleTag = '正常刷新';
-      if (b.wrong > 0) {
-        if (studentBlindEnabled()) rec.studentBlindRequired = now;
-        rec.examOverride = 'red';
-        rec.examVeto = true;
-        weakNodeIds.push(nid);
-        if (before.light === 'green') {
-          vetoDowngradedCount += 1;
-          ruleTag = '大考一票否决（绿灯降红灯）';
-        } else {
-          ruleTag = '大考出错锁定红灯';
-        }
-      } else {
-        rec.examOverride = 'green';
-        rec.examVeto = false;
-        if (before.light === 'gray') {
-          directGreenCount += 1;
-          ruleTag = '试卷直接做对（灰灯直通绿灯）';
-        } else if (before.light === 'red' || before.light === 'yellow') {
-          ruleTag = '考评复验通过消灯转绿';
-        } else {
-          ruleTag = '保持绿灯过关';
-        }
-      }
+      rec.examOverride = null;
+      rec.examVeto = false;
+      if (b.wrong) weakNodeIds.push(nid);
+      let ruleTag = b.wrong ? '错题待订正' : '本次全部答对';
 
       rec.history.push({ at: now, type: `exam_${type}`, total: b.total, wrong: b.wrong });
       const after = getNodeLightInfo(nid);
-      if (!b.wrong && after.light !== 'green' && studentBlindEnabled() && ['red', 'yellow'].includes(before.light)) {
-        ruleTag = '继续完成变式盲测';
-      }
+      if (before.light === 'green' && after.light === 'red') vetoDowngradedCount++;
+      if (before.light === 'gray' && after.light === 'green') directGreenCount++;
       rec.redSinceAt = after.light === 'red' ? priorRedSince || now : '';
-      const examAcc = Math.round(((b.total - b.wrong) / b.total) * 100);
+      const examAcc = 100 * (b.total - b.wrong) / b.total;
       nodeChanges.push({
         nodeId: nid,
         nodeTitle: b.nodeTitle,
@@ -2020,7 +2030,7 @@
 
     const totalQ = questionResults.length;
     const wrongQ = questionResults.filter(q => !q.isCorrect).length;
-    const scoreRate = Math.round(((totalQ - wrongQ) / totalQ) * 100);
+    const scoreRate = 100 * (totalQ - wrongQ) / totalQ;
 
     const suggestions = [];
     if (vetoDowngradedCount > 0) {
@@ -2037,7 +2047,7 @@
     }
 
     const report = {
-      reportId: `rep_${Date.now().toString(36)}`,
+      reportId: `rep_${attemptId}`, attemptId, revision,
       type,
       title,
       stage,
@@ -2178,6 +2188,8 @@
     setDailyTaskMode,
     submitDailyTaskResult,
     submitExamDiagnosis,
+    validTrainingQuestions,
+    mountTrainingRetry,
     clearDailyCompleted,
     resetAllData
   };

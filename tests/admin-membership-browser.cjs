@@ -9,6 +9,7 @@ async function main() {
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.setContent('<div id="admin" data-active-module="admin"></div>');
+    await page.addStyleTag({ path: 'frontend/styles/app-v2.css' });
     await page.addStyleTag({ path: 'frontend/styles/role-accounts.css' });
     await page.addStyleTag({ path: 'frontend/styles/family-binding.css' });
     await page.evaluate(() => {
@@ -28,7 +29,7 @@ async function main() {
       window.MingshiV2Api = {
         getSessionAuth: () => ({ accountId: 'test-admin', role: 'admin' }), isLoggedIn: () => true, getRole: () => 'admin',
         escapeHtml: value => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;'),
-        listAdminMemberCodes: async () => ({ codes: [] }),
+        listAdminMemberCodes: async () => { throw Error('旧台账不应再被挂载'); },
         async requestJson(path, { body } = {}) {
           if (body) window.adminWrites.push({ path, body });
           if (path === '/api/v1/combat/admin/workbench') return { placement: [], lessons: [], redLag: [], unsigned: [] };
@@ -56,7 +57,14 @@ async function main() {
             directStudents[0].familyBindCode = 'P90437';
             return { ok:true, familyBindCode:'P90437' };
           }
-          if (path === admin) return { plans, codes: [], requests: [] };
+          if (path === admin) return { plans, codes: [
+            { code_id: 'act_test', kind: 'plan', status: 'unused', code_suffix: '5237' },
+            { code_id: 'familycode_historical', kind: 'family', status: 'unused', code_suffix: '9432', readOnly: true }
+          ], requests: [] };
+          if (path === admin + '/revoke' || path === '/api/admin/accounts/status') return { ok: true };
+          if (path.startsWith('/api/admin/accounts?')) return { accounts: [
+            { accountId: 'sample-teacher', role: 'teacher', username: 'class-teacher', displayName: '测试赵老师', status: 'active' }
+          ] };
           if (path.startsWith(admin + '/subscriptions?')) return { subscriptions };
           if (path === admin + '/plan') { plans.push({ ...body, planId: body.planCode }); return { ok: true }; }
           if (path === admin + '/codes') return { codes: ['KDXD-AAAA-BBBB-CCCC-DDDD-EEEE-FFFF'] };
@@ -76,6 +84,7 @@ async function main() {
       window.MingshiV2Store = { getState: () => ({}) };
       window.WYJMotion = { openDrawer: node => node.showModal(), closeDrawer: node => node.close() };
     });
+    await page.addScriptTag({ path: 'frontend/components/site-icons.js' });
     await page.addScriptTag({ path: 'frontend/components/enrolled-subject-picker.js' });
     await page.addScriptTag({ path: 'frontend/components/family-binding.js' });
     await page.addScriptTag({ path: 'frontend/modules/module-admin-accounts.js' });
@@ -164,6 +173,9 @@ async function main() {
     await page.locator('[data-direct-password=direct-account]').click();
     await editor.locator('[name=password]').fill('New-local-2026!');
     await editor.getByRole('button', { name: '重置密码' }).click();
+    const passwordCheck = page.locator('dialog.site-confirm[open]');
+    await passwordCheck.getByRole('button', { name:'继续确认' }).click();
+    await passwordCheck.getByRole('button', { name:'重置密码' }).click();
     await page.locator('[data-direct-credential]').getByText('New-local-2026!').waitFor();
     const [, , , , directGrant, appendGrant, reset] = await page.evaluate(() => window.adminWrites.map(entry => entry.body));
     assert.deepEqual(directGrant.allowed_subjects, ['math','en','phys']);
@@ -174,13 +186,58 @@ async function main() {
     await list.getByText('P83921', { exact:true }).waitFor();
     await list.getByRole('button', { name:'复制家长链接' }).click();
     assert.equal(await page.evaluate(() => window.copiedDirectCredential), 'https://mrxu.uk/parent?code=P83921');
-    page.once('dialog', dialog => dialog.accept());
-    await list.getByRole('button', { name:'重置绑定码' }).click();
+    const resetCode = list.getByRole('button', { name:'重置绑定码' });
+    const first = page.locator('dialog.site-confirm[open]:not([data-final])');
+    const final = page.locator('dialog.site-confirm[open][data-final]');
+    const beforeReset = await page.evaluate(() => window.adminWrites.length);
+    await resetCode.click();
+    await first.getByText(/P83921.*将失效/).waitFor();
+    await first.getByRole('button', { name:'继续确认' }).click();
+    await final.getByRole('button', { name:'取消' }).click();
+    assert.equal(await page.evaluate(() => window.adminWrites.length), beforeReset);
+    await resetCode.click();
+    await first.getByRole('button', { name:'继续确认' }).click();
+    await final.getByRole('button', { name:'重置绑定码' }).click();
     await list.getByText('P90437', { exact:true }).waitFor();
     await page.locator('[data-direct-credential]').getByRole('link', { name:'https://mrxu.uk/parent?code=P90437' }).waitFor();
     assert.deepEqual((await page.evaluate(() => window.adminWrites.at(-1))).body, {
       accountId:'direct-account', expectedFamilyBindCode:'P83921'
     });
+    await page.locator('[data-adm-tab="codes"]').first().click();
+    const ledger = page.locator('[data-code-ledger]');
+    await ledger.getByText('旧版只读').waitFor();
+    assert.equal(await ledger.locator('[data-revoke-membership-code]').count(), 1);
+    assert.equal(await page.locator('[data-adm-legacy-membership], [data-code-generate], #admGenerateCodesBtn').count(), 0);
+    const kind = codeForm.locator('[name=kind]');
+    assert.equal(await codeForm.locator('[data-issue]:visible').count(), 1);
+    await kind.selectOption('access');
+    assert.equal(await codeForm.locator('[data-issue]:visible').count(), 1);
+    await codeForm.locator('[name=userScene]').selectOption('senior_burst');
+    await codeForm.locator('[data-access-subjects] [value=en]').check();
+    await codeForm.getByRole('button', { name: '生成激活码' }).click();
+    assert.deepEqual(await page.evaluate(() => window.adminWrites.at(-1).body.subjectKeys), ['math','en']);
+    await kind.selectOption('family');
+    await codeForm.locator('[name=durationDays]').fill('60');
+    await codeForm.getByRole('button', { name: '生成激活码' }).click();
+    assert.equal(await page.evaluate(() => window.adminWrites.at(-1).body.kind), 'family');
+    const confirm = async (action, label, title, route) => {
+      const count = await page.evaluate(() => window.adminWrites.length);
+      await action.click();
+      await first.getByText(label).waitFor();
+      await first.getByRole('button', { name: '取消' }).click();
+      await action.click();
+      await first.getByRole('button', { name: '继续确认' }).click();
+      await final.getByRole('button', { name: '取消' }).click();
+      assert.equal(await page.evaluate(() => window.adminWrites.length), count);
+      await action.click();
+      await first.getByRole('button', { name: '继续确认' }).click();
+      await final.getByRole('button', { name: title }).click();
+      await page.waitForFunction(n => window.adminWrites.length === n + 1, count);
+      assert.equal(await page.evaluate(() => window.adminWrites.at(-1).path), route);
+    };
+    await confirm(ledger.locator('[data-revoke-membership-code]'), /尾号 5237.*将失效/, '作废激活码', '/api/v1/membership/admin/revoke');
+    await page.locator('[data-adm-tab="accounts"]').click();
+    await confirm(page.locator('[data-account-status="sample-teacher"]'), /测试赵老师.*class-teacher.*将失效/, '停用账号', '/api/admin/accounts/status');
     assert.deepEqual(errors, []);
     console.log('Admin membership browser checks passed.');
   } finally { await browser.close(); }

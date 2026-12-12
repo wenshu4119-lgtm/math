@@ -1877,7 +1877,7 @@ export async function searchQuestionsForTaskEdit(db, {
 export async function updateSingleDayScheduleAndTasks(db, {
   taskRow,
   profileRow,
-  offlineLessons = [],
+  offlineLessons,
   refreshQuestions = true
 } = {}) {
   if ((profileRow.study_mode || 'full_time') !== 'full_time') {

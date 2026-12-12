@@ -1,3 +1,4 @@
+import { measuredArtLight } from './art-measured-lights.mjs';
 import { addDaysIso, defaultTodayShanghaiIso } from '../art-sprint-engine.mjs';
 import { DocxDocument, sanitizeDocxFileName } from '../docx-builder.mjs';
 import { loadPublishedKnowledgeLessons } from '../knowledge-lesson-guides.mjs';
@@ -43,7 +44,7 @@ function paramsOf(params) {
 }
 
 function marks(score, total) {
-  return total ? classroomLightForRate(100 * score / total) : 'gray';
+  return classroomLightForRate(score, total);
 }
 
 function sourceDay(start, date) {
@@ -274,9 +275,9 @@ async function matrix(db, roster, schedule) {
       FROM art_weekly_exam_items a JOIN roster USING(student_id) WHERE a.week_index=?
     ) SELECT student_id,subject_key,SUM(score) AS score,SUM(total) AS total FROM progress GROUP BY student_id,subject_key`)
       .bind(teachingWindows(roster,schedule),schedule.week),
-    db.prepare(`SELECT a.profile_id,a.subject_key,a.current_light,COUNT(*) AS count
+    db.prepare(`SELECT a.profile_id,a.subject_key,CASE WHEN ${measuredArtLight} THEN a.current_light ELSE 'gray' END AS current_light,COUNT(*) AS count
       FROM art_node_light_table a WHERE a.profile_id IN (SELECT value FROM json_each(?))
-      GROUP BY a.profile_id,a.subject_key,a.current_light`).bind(JSON.stringify(roster.map(({ profileId }) => profileId).filter(Boolean)))
+      GROUP BY a.profile_id,a.subject_key,3`).bind(JSON.stringify(roster.map(({ profileId }) => profileId).filter(Boolean)))
   ]);
   const byStudent = new Map((stats.results || []).map(row => [`${row.student_id}:${row.subject_key}`, row]));
   const nodeCounts = new Map();
@@ -293,7 +294,7 @@ async function matrix(db, roster, schedule) {
       const score = Number(a?.score || 0) + Number(b?.score || 0);
       const total = Number(a?.total || 0) + Number(b?.total || 0);
       const counts = nodeCounts.get(`${student.profileId}:${subject}`) || {};
-      const light = total ? marks(score, total) : (counts.red ? 'red' : counts.yellow ? 'yellow' : counts.green ? 'green' : 'gray');
+      const light = marks(score, total);
       return { subject, light, counts, total, score, permitted:true };
     }) }));
 }

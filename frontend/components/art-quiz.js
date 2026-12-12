@@ -332,7 +332,7 @@
 
   async function abandon(state) {
     if (!state.attempt || !await ask(state, {
-      title: '放弃本次作答？', detail: '本次 ' + state.attempt.items.length + ' ' + state.config.unit + '的未提交答案与手写内容将被清除，无法恢复。已提交的记录不受影响。',
+      title: '放弃本次作答？', detail: [state.config.title, state.config.periodLabel || 'Day ' + state.config.dayIndex, state.config.subjectLabel].filter(Boolean).join(' · ') + '\n本次 ' + state.attempt.items.length + ' ' + state.config.unit + '的未提交答案与手写内容将被清除，无法恢复。已提交的记录不受影响。',
       cancel: '继续作答', accept: '放弃作答', destructive: true
     })) return;
     state.busy = true;
@@ -357,6 +357,7 @@
     state.attempt = null;
     state.result = result;
     state.selfWrong.clear();
+    state.processRight = new Set();
     state.filter = state.resultFilter ||
       (!state.config.showAllResults && result.wrong > 0 && !result.items.some(item => item.graded === false) ? 'wrong' : 'all');
     state.resultFilter = null;
@@ -377,8 +378,23 @@
         ${handwritingImage && index === 0 ? `<img src="${esc(handwritingImage)}" alt="你的手写作答">` : ''}
         <span>${esc(part.submitted || (item.carriedForward && part.correct === null ? '沿用纸笔判定' : '未作答'))}</span></div>
         <div><strong>标准答案</strong><span>${esc(part.expected || '见下方原文与解析')}</span></div>
-        ${part.correct === false && part.feedback ? `<p class="art-quiz-meta">${esc(part.feedback)}</p>` : ''}</dd></div>`).join('')}</dl>
+        ${(part.correct === false || part.pendingReview) && part.feedback ? `<p class="art-quiz-meta">${esc(part.feedback)}</p>` : ''}</dd></div>`).join('')}</dl>
       ${positive ? `<p class="art-quiz-meta">${esc(positive)}</p>` : ''}`;
+  }
+
+  function needsProcessReview(item) {
+    return item.graded === false && item.parts?.some(part => part.pendingReview);
+  }
+
+  function selfControls(state, item) {
+    if (!needsProcessReview(item)) return `<label><input type="checkbox" data-quiz-self-wrong="${esc(item.id)}"
+      ${state.selfWrong.has(item.id) ? 'checked' : ''}> 本题有错</label>`;
+    return `<label>核对推导
+      <select data-quiz-process="${esc(item.id)}">
+        <option value="">请选择过程核对结果</option>
+        <option value="right" ${state.processRight.has(item.id) ? 'selected' : ''}>过程完整且正确</option>
+        <option value="wrong" ${state.selfWrong.has(item.id) ? 'selected' : ''}>过程缺失或有误</option>
+      </select></label>`;
   }
 
   function renderResult(state) {
@@ -394,26 +410,37 @@
     const blankSummary = blank ? `<p class="art-quiz-meta">填空 ${esc(blank.correct)} 对 · ${esc(blank.wrong)} 错${blank.unknown ?
       ` · ${esc(blank.unknown)} 空沿用纸笔判定` : ''}</p>` : '';
     const light = pending.length ? 'pending' : Object.hasOwn(lights, result.light) ? result.light : 'pending';
+    const daily = ['100d', '120d'].includes(config.course);
+    const waiting = daily && result.canRetest === false;
+    const reviewNote = daily && !pending.length && result.nextReviewAt ?
+      `<p class="art-quiz-meta">${waiting ? esc(result.nextReviewAt) + ' 开放正式复测' : '正式复测已开放'}，复测成绩更新灯色。当堂订正不计分。</p>` : '';
     targetBody(state).innerHTML = `<section class="art-quiz-summary" aria-label="本科过关结果">
       <span class="art-quiz-light is-${light}">${lights[light]}</span>
       <p>${pending.length ? canSelfScore ? `${esc(pending.length)} ${config.unit}待核对` : '已交卷，待教师确认主观题' : `正确率 ${esc(rate)}%`}
       · ${esc(counts.correct)} 正确 · ${esc(counts.wrong)} 错误 · 共 ${esc(counts.all)} ${config.unit}
       ${result.attemptCount ? ` · 第 ${esc(result.attemptCount)} 次尝试` : ''}</p>${blankSummary}
-      </section><div class="art-quiz-actions art-quiz-filters" aria-label="筛选逐题结果">
+      ${reviewNote}</section><div class="art-quiz-actions art-quiz-filters" aria-label="筛选逐题结果">
       ${Object.keys(actions).map(key => button(`${actions[key]}（${counts[key]}）`, 'filter-' + key, { pressed: filter === key })).join('')}</div>
       ${entries.length ? `<ol class="art-quiz-list">${entries.map((item, index) => `
         <li class="art-quiz-item"><h3>第 ${esc(item.sequence ?? index + 1)} ${config.unit}
           <span class="art-quiz-result-flag ${item.graded === false ? '' : item.correct ? 'is-correct' : 'is-wrong'}">${item.graded === false ? '待核对' : item.correct ? '正确' : '错误'}</span>
           <small>${esc(item.chapter || item.module || '')}</small></h3>
           ${config.renderQuestion(item, index, false)}${answerMarkup(item, ink?.[item.id])}${config.renderReference(item, result)}
-          ${canSelfScore && item.graded === false ? `<label><input type="checkbox" data-quiz-self-wrong="${esc(item.id)}"
-            ${state.selfWrong.has(item.id) ? 'checked' : ''}> 本题有错</label>` : ''}</li>`).join('')}</ol>` : '<p class="art-quiz-empty">' + (filter === 'wrong' ? '暂无错题。可切换到「全部明细」查看每题反馈。' : '此筛选下没有题目，试试「全部明细」。') + '</p>'}
+          ${canSelfScore && item.graded === false ? selfControls(state, item) : ''}</li>`).join('')}</ol>` : '<p class="art-quiz-empty">' + (filter === 'wrong' ? '暂无错题。可切换到「全部明细」查看每题反馈。' : '此筛选下没有题目，试试「全部明细」。') + '</p>'}
       <footer class="art-quiz-actions art-quiz-footer">
         ${canSelfScore ? button('完成主观题核对并出分', 'self-score', { primary: true }) : pending.length ? '' :
-          `${counts.wrong ? button(`仅重测本次错题（${counts.wrong} 题）`, 'wrong-retry', { primary: true }) : ''}
-          ${button('全科重新过关', 'full-retry', { primary: !counts.wrong })}`}
+          `${daily && counts.wrong ? button('当堂即时订正（不计分）', 'correct-now', { primary: waiting }) : ''}
+          ${!waiting && counts.wrong ? button(`仅重测本次错题（${counts.wrong} 题）`, 'wrong-retry', { primary: true }) : ''}
+          ${waiting ? '' : button('全科重新过关', 'full-retry', { primary: !counts.wrong })}`}
         ${button('返回今日任务', 'return')}
       </footer>`;
+    targetBody(state).querySelectorAll('[data-quiz-process]').forEach(control => control.onchange = () => {
+      const id = control.dataset.quizProcess;
+      state.selfWrong.delete(id);
+      state.processRight.delete(id);
+      if (control.value === 'right') state.processRight.add(id);
+      if (control.value === 'wrong') state.selfWrong.add(id);
+    });
     targetBody(state).querySelectorAll('[data-quiz-self-wrong]').forEach(control => control.onchange = () => {
       if (control.checked) state.selfWrong.add(control.dataset.quizSelfWrong);
       else state.selfWrong.delete(control.dataset.quizSelfWrong);
@@ -422,14 +449,42 @@
     config.onResultRendered?.(targetBody(state), result);
   }
 
+  function correctNow(state) {
+    const { config, result } = state;
+    if (state.attempt || !result || result.items.some(item => item.graded === false)) return;
+    const questions = result.items.filter(item => item.correct === false);
+    const body = targetBody(state);
+    body.innerHTML = `<h3>当堂即时订正</h3>
+      <p class="art-quiz-meta">请重新作答，再展开参考答案自行核对。本次订正不保存、不计分、不改变灯色。</p>
+      <ol class="art-quiz-list">${questions.map((item, i) => `
+        <li class="art-quiz-item"><h3>第 ${esc(item.sequence ?? i + 1)} ${config.unit}</h3>
+          ${config.renderQuestion(item, i, true)}
+          <details><summary>核对参考答案</summary>
+          ${(item.parts || []).map(part => `<p>${esc(part.expected || '见解析')}</p>`).join('')}
+          ${config.renderReference(item, result)}</details>
+        </li>`).join('')}</ol>
+      <footer class="art-quiz-actions art-quiz-footer">${button('返回过关结果', 'correction-back', { primary: true })}</footer>`;
+    renderContent(state);
+    body.querySelector('input,textarea,summary')?.focus();
+  }
+
   async function selfScore(state, control) {
-    if (!window.confirm('请确认已逐题对照标准答案，未勾选的待核对题会计为正确。')) return;
+    const unchecked = state.result.items.find(item => needsProcessReview(item) &&
+      !state.processRight.has(item.id) && !state.selfWrong.has(item.id));
+    if (unchecked) {
+      state.filter = 'all';
+      renderResult(state);
+      status(state, '请逐题核对待评过程后再出分。', true);
+      [...targetBody(state).querySelectorAll('[data-quiz-process]')].find(el => el.dataset.quizProcess === unchecked.id)?.focus();
+      return;
+    }
+    if (!window.confirm('请确认已逐题对照标准答案。过程题按所选结果计分，其余未勾选有错的待核对题会计为正确。')) return;
     state.busy = true;
     exitButton(state);
     control.disabled = true;
     status(state, '正在提交核对结果…');
     try {
-      const result = await state.config.selfScore(state.result.attemptId, [...state.selfWrong]);
+      const result = await state.config.selfScore(state.result.attemptId, [...state.selfWrong], [...state.processRight]);
       if (state.dialog.open) showResult(state, result);
     } catch (error) {
       if (state.dialog.open) status(state, error.message || '核对结果暂时无法保存。', true);
@@ -454,6 +509,8 @@
     else if (action === 'submit') await submit(state, control);
     else if (action === 'restart') await start(state, state.mode);
     else if (action === 'view-result') await viewResult(state);
+    else if (action === 'correct-now') correctNow(state);
+    else if (action === 'correction-back') renderResult(state);
     else if (action === 'wrong-retry') await start(state, 'wrong_only');
     else if (action === 'full-retry') await start(state, 'full_retry');
     else if (action === 'self-score') await selfScore(state, control);

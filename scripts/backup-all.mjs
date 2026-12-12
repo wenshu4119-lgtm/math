@@ -14,6 +14,15 @@ const state = path.join(runtime, 'encrypted');
 const latest = path.join(state, 'latest.json');
 const lockPath = path.join(state, 'run.lock');
 const batchPattern = /^[0-9]{8}T[0-9]{9}Z$/;
+const databases = [
+  { database: 'mingshi-planning-db', group: 'main', snapshot: 'key-tables.sqlite3' },
+  { database: 'mingshi-senior-math-handouts-db', group: 'handouts', snapshot: 'handouts-key-tables.sqlite3' },
+];
+
+function coversDatabases(report) {
+  return databases.every(({ database }) => report?.databases?.some(item =>
+    item.database === database && item.sqlBytes > 0 && item.tableCount > 0 && item.sqlSha256));
+}
 const projectPaths = [
   'parsed_output', 'q_images', 'geometry_handout', 'pilot-output', 'pilot-gaokao-en', 'research', 'migrations',
   'scratch/kb_junior5_rebuild', 'scratch/art100d-v2-prod-stage',
@@ -75,6 +84,12 @@ function save(report) {
   const next = latest + '.' + process.pid + '.new';
   fs.writeFileSync(next, JSON.stringify(report, null, 2) + '\n', { mode: 0o600 });
   fs.renameSync(next, latest);
+  // Keep a durable per-run receipt even when another operator starts the next backup.
+  if (batchPattern.test(report.batchId)) {
+    const receipt = path.join(state, report.batchId, 'receipt.json');
+    fs.writeFileSync(receipt + '.new', JSON.stringify(report, null, 2) + '\n', { mode: 0o600 });
+    fs.renameSync(receipt + '.new', receipt);
+  }
 }
 
 function plainDirectory(directory) {
@@ -138,21 +153,33 @@ async function prepareArchive(batchId, directory, report) {
     const password = await ensureBackupKey(path.join(project, '.env'));
     const d1 = path.join(stage, 'd1');
     fs.mkdirSync(d1);
-    const sql = path.join(d1, 'mingshi-planning-db.sql');
-    log('Exporting current remote D1 database');
-    await wrangler(['d1', 'export', 'mingshi-planning-db', '--remote', '--skip-confirmation', '--output', sql],
-      { label: 'Remote D1 export' });
-    if (!fs.statSync(sql).size) throw new Error('Remote D1 SQL export is empty');
-    const snapshot = path.join(d1, 'key-tables.sqlite3');
-    const stats = JSON.parse(await python([path.join(scriptDir, 'backup-d1.py'), sql, snapshot], { label: 'D1 restore and key-table snapshot' }));
+    const exports = [];
+    for (const { database, group, snapshot } of databases) {
+      const sql = path.join(d1, database + '.sql');
+      log('Exporting remote D1 ' + database);
+      await wrangler(['d1', 'export', database, '--remote', '--skip-confirmation', '--output', sql],
+        { label: database + ' remote export' });
+      const data = await digest(sql);
+      if (!data.bytes) throw new Error(database + ' SQL export is empty');
+      const stats = JSON.parse(await python([path.join(scriptDir, 'backup-d1.py'), sql, path.join(d1, snapshot), group],
+        { label: database + ' restore and key-table snapshot' }));
+      const snapshotFile = await digest(path.join(d1, snapshot));
+      if (!snapshotFile.bytes || !stats.tableCount || !Object.keys(stats.snapshotRows || {}).length) {
+        throw new Error(database + ' key-table snapshot is incomplete');
+      }
+      exports.push({ database, sqlFile: data.name, sqlBytes: data.bytes, sqlSha256: data.sha256, snapshot,
+        snapshotBytes: snapshotFile.bytes, snapshotSha256: snapshotFile.sha256,
+        verifiedAt: new Date().toISOString(), ...stats });
+      log(database + ' SQLite restore verified (' + stats.tableCount + ' tables)');
+    }
     const scope = localSourcePaths();
     if (!scope.includes('.env') || !scope.includes('parsed_output') || !scope.includes('q_images')) {
       throw new Error('Required private source directories or .env are unavailable');
     }
     const sourceTar = path.join(stage, 'project.tar.gz');
     const companion = path.join(path.dirname(project), 'lesson-mrxu-uk');
-    const companionFiles = ['wrangler.jsonc', 'worker.mjs', 'public/index.html', 'public/schedule.css',
-      'public/site-design.css', 'public/_headers'].filter(file => fs.lstatSync(
+    const companionFiles = ['wrangler.jsonc', 'worker.mjs', 'version-assets.mjs', 'public/index.html', 'public/schedule.css',
+      'public/site-design.css', 'public/schedule-rules.js', 'public/_headers'].filter(file => fs.lstatSync(
       path.join(companion, file), { throwIfNoEntry: false })?.isFile());
     const args = ['-czf', sourceTar, '--exclude=__pycache__', '--exclude=node_modules', '-C', stage, 'd1'];
     const recovery = path.join(stage, 'recovery');
@@ -163,14 +190,19 @@ async function prepareArchive(batchId, directory, report) {
       for (const name of companionFiles) fs.copyFileSync(path.join(companion, name), path.join(lesson, name));
     }
     fs.writeFileSync(path.join(recovery, 'inventory.json'), JSON.stringify({
-      batchId, database: 'mingshi-planning-db', ...stats, paths: scope, companionFiles,
+      batchId, ...exports[0], databases: exports, paths: scope, companionFiles,
       note: 'The full D1 SQL retains schema. The separate SQLite snapshot contains copies of selected key tables.',
     }, null, 2) + '\n');
     args.push('recovery', '-C', project, ...scope);
-    log('Compressing private files and the validated D1 snapshot');
+    log('Compressing private files and both validated D1 snapshots');
     await tar(args, { label: 'Private tar compression' });
-    // Reading through gzip and listing all members detects truncation before encryption.
-    await tar(['-tzf', sourceTar], { label: 'Private tar integrity check', capture: false });
+    // Read to EOF and check exact members. A valid tar can still lack a database.
+    const required = ['recovery/inventory.json', ...exports.flatMap(item =>
+      ['d1/' + item.sqlFile, 'd1/' + item.snapshot]), ...companionFiles.map(name => 'recovery/lesson-mrxu-uk/' + name)];
+    const inventory = await tar(['-tzf', sourceTar, ...required], { label: 'Private tar integrity check' });
+    const included = new Set(inventory.replaceAll('\\', '/').split(/\r?\n/));
+    if (required.some(name => !included.has(name))) throw new Error('Private archive lacks a required member');
+    report.verifiedMembers = required;
     const archive = path.join(directory, 'mrxu-backup-' + batchId + '.tar.gz.enc');
     await encryptArchive(sourceTar, archive, password);
     await verifyArchive(archive, password);
@@ -178,7 +210,8 @@ async function prepareArchive(batchId, directory, report) {
     const sidecarPath = archive + '.sha256';
     fs.writeFileSync(sidecarPath, sealed.sha256 + '  ' + sealed.name + '\n', { flag: 'wx', mode: 0o600 });
     const sidecar = await digest(sidecarPath);
-    report.d1 = { database: 'mingshi-planning-db', sqlBytes: fs.statSync(sql).size, ...stats };
+    report.d1 = exports[0]; // Retain the primary database receipt for older readers.
+    report.databases = exports;
     report.artifacts = [sealed, sidecar].map(({ path: _localPath, ...file }) => file);
     log('Local AES-256-GCM authentication and SHA-256 verified (' + sealed.bytes + ' bytes)');
     save(report);
@@ -208,15 +241,16 @@ async function main() {
   try {
     const previous = readJson(latest);
     const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(new Date());
-    if (trigger === 'Scheduled' && !option && previous?.complete && previous.day === day) return;
-    if (trigger === 'Hook' && !option && previous?.complete && previous.day === day) {
+    const current = coversDatabases(previous) && previous.complete && previous.day === day;
+    if (trigger === 'Scheduled' && !option && current) return;
+    if (trigger === 'Hook' && !option && current) {
       previous.targets.GitHub = { ...await publishGit(), status: 'verified', verifiedAt: new Date().toISOString() };
       save(previous);
       log('GitHub public source verified for ' + previous.batchId);
       return;
     }
     const resume = (option === 'Resume' || trigger !== 'Manual' && option !== 'Fresh')
-      && previous?.artifacts && !previous.complete && (option === 'Resume' || previous.day === day);
+      && coversDatabases(previous) && previous?.artifacts && !previous.complete && (option === 'Resume' || previous.day === day);
     const batchId = resume ? previous.batchId : new Date().toISOString().replace(/[-:.]/g, '');
     if (!batchPattern.test(batchId)) throw new Error('Invalid backup batch ID');
     const directory = path.join(state, batchId);

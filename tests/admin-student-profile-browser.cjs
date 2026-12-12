@@ -116,6 +116,13 @@ async function main() {
     await trash.hover();
     assert.equal(await page.locator('.staff-tooltip').innerText(), '永久删除学员');
     await trash.click();
+    const first = page.getByRole('dialog', { name: '永久删除学员？' });
+    await first.getByText(/已更名艺考学员.*学号.*排课.*精品.*云端文件/).waitFor();
+    await first.getByRole('button', { name: '取消' }).click();
+    await page.locator('.admin-student-profile').waitFor({ state: 'detached' });
+    assert.equal(await page.evaluate(() => window.profileWrites.length), 1);
+    await trash.click();
+    await first.getByRole('button', { name: '继续核对姓名' }).click();
     const remove = page.getByRole('dialog', { name: '删除学员' });
     await remove.getByText('累计打卡 13 天').waitFor();
     await remove.getByText('已更名艺考学员', { exact: true }).waitFor();
@@ -127,6 +134,12 @@ async function main() {
     assert.equal(await page.evaluate(() => window.profileWrites.length), 1);
     await remove.getByLabel('输入学员姓名确认').fill('已更名艺考学员');
     assert.equal(await confirm.isEnabled(), true);
+    await remove.getByRole('button', { name: '取消' }).click();
+    await remove.waitFor({ state: 'hidden' });
+    assert.equal(await page.evaluate(() => window.profileWrites.length), 1);
+    await trash.click();
+    await first.getByRole('button', { name: '继续核对姓名' }).click();
+    await remove.getByLabel('输入学员姓名确认').fill('已更名艺考学员');
     await confirm.click();
     await remove.waitFor({ state: 'hidden' });
     await studentSelector.locator('option[value="art-learner"]').waitFor({ state: 'detached' });

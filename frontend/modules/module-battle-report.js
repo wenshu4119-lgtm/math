@@ -368,8 +368,11 @@
       localUi.saving = true;
       rerender();
       try {
-        const sync = await window.MingshiV2Api.syncToCloudD1(store.getState());
-        if (sync?.error) throw new Error('学习记录同步失败，请稍后重试。');
+        if (store.getState().trainingPending?.length) throw new Error('还有未同步的训练，请在靶向检测中重试同步，再生成战报。');
+        if (window.MingshiV2Api.getRole() === 'admin') {
+          const sync = await window.MingshiV2Api.syncToCloudD1(store.getState());
+          if (sync?.error) throw new Error('学习记录同步失败，请稍后重试。');
+        }
         const res = await window.MingshiV2Api.generateBattleReport({
           studentId: state.studentId || 'stu_v2_local',
           studentAlias: state.studentAlias,

@@ -31,7 +31,7 @@ async function main() {
       const card = { id: 'k', sequence: 1, content: '二倍的 3 是 {{blank}}', chapter: '乘法', blankCount: 1 };
       const image = `/api/v1/art-120d/images/${'a'.repeat(64)}.webp`;
       const answerImage = `/api/v1/art-120d/images/${'b'.repeat(64)}.webp`;
-      const training = { id: 't', sequence: 1, stem: '哪一个数字最大？', options: ['A. 1', 'B. 3'], gradingMode: 'choice' };
+      const training = { id: 't', selectionMode: 'single', multipleChoice: false, sequence: 1, stem: '哪一个数字最大？', options: ['A. 1', 'B. 3'], gradingMode: 'choice' };
       const written = { id: 't2', sequence: 2, stem: '说明 3 比 1 大的原因。', gradingMode: 'rubric', question_image_url: image };
       const explanation = { hook_line: '先比较两个数，差为正数说明被减数更大。', formula_or_model: '当 $a-b>0$ 时，$a>b$。',
         step_by_step: [{ step_title: '写出差', action: '计算 $3-1=2$。', pitfall: '减法的顺序会改变正负。' },
@@ -62,7 +62,7 @@ async function main() {
       const report = { attemptId: attempt.id, light: 'red', attemptCount: 1, correct: 1, wrong: 1, total: 2,
         items: [{ ...weeklyQuestions[0], correct: true, graded: true, submitted: ['6'], expected: ['6'] },
           { ...weeklyQuestions[1], correct: false, graded: true, submitted: 'A', expected: 'B', analysis: '3 最大。' }] };
-      const dailyReport = { attemptId: 'recite', light: 'red', correct: 0, wrong: 1, total: 1, attemptCount: 1,
+      const dailyReport = { attemptId: 'recite', canRetest: false, nextReviewAt: '2026-12-13', light: 'red', correct: 0, wrong: 1, total: 1, attemptCount: 1,
         items: [{ ...card, correct: false, teacherContent: '二倍的 3 是 6', parts: [{ incorrect: true, submitted: '5', expected: '6', correct: false }] }] };
       window.requests = [];
       window.cycleFixture = cycle;
@@ -207,6 +207,14 @@ async function main() {
     await closed.getByText(/正确率 0%/).waitFor();
     assert.equal(await closed.getByText('你的作答').count(), 1);
     assert.equal(await closed.getByText('标准答案', { exact: true }).count(), 1);
+    assert.equal(await closed.getByRole('button', { name: /仅重测|全科重新/ }).count(), 0);
+    const callsBeforeCorrection = await page.evaluate(() => requests.length);
+    await closed.getByRole('button', { name: /当堂即时订正/ }).click();
+    await closed.getByRole('textbox', { name: '第 1 卡第 1 空' }).fill('6');
+    await closed.getByText('核对参考答案').click();
+    await closed.getByRole('button', { name: '返回过关结果' }).click();
+    await closed.getByText(/正确率 0%/).waitFor();
+    assert.equal(await page.evaluate(() => requests.length), callsBeforeCorrection);
     await closed.getByRole('button', { name: '返回今日任务' }).click();
     const knowledge = page.locator('dialog.art100d-knowledge-dialog');
     await knowledge.getByRole('button', { name: '查看纸卷' }).click();
@@ -223,7 +231,9 @@ async function main() {
     await closed.getByRole('button', { name: '放弃作答' }).click();
     await daily.getByRole('button', { name: '在线作答' }).click();
     await daily.getByRole('button', { name: '开始闭卷作答', exact: true }).click();
-    await closed.getByRole('checkbox', { name: 'B. 3' }).check();
+    await closed.getByRole('radio', { name: 'A. 1' }).check();
+    await closed.getByRole('radio', { name: 'B. 3' }).check();
+    assert.equal(await closed.getByRole('radio', { name: 'A. 1' }).isChecked(), false);
     await closed.getByRole('textbox', { name: '第 2 题作答' }).fill('差为 2');
     await closed.locator('img[data-question-image]').waitFor();
     assert.equal(await closed.getByText('标准答案').count(), 0);
@@ -315,14 +325,14 @@ async function main() {
     assert.equal(await page.getByRole('button', { name: '开始正式周测' }).count(), 0);
     await page.getByRole('button', { name: '本周随练' }).click();
     await closed.getByRole('textbox', { name: '第 1 题第 1 空' }).fill('6');
-    await closed.getByRole('checkbox', { name: 'A. 1' }).check();
+    await closed.getByRole('radio', { name: 'A. 1' }).check();
     assert.equal(await closed.locator('p.art-quiz-meta').filter({ hasText: /本周已分配 · Day (3|5)/ }).count(), 2);
     await closed.getByRole('button', { name: '提交答卷并查看对错' }).click();
     await closed.getByText(/正确率 50%/).waitFor();
     await closed.getByRole('button', { name: '只看答对（1）' }).click();
     assert.equal(await closed.locator('.art-quiz-item').count(), 1);
     await closed.getByRole('button', { name: '仅重测本次错题（1 题）' }).click();
-    await closed.getByRole('checkbox', { name: 'B. 3' }).waitFor();
+    await closed.getByRole('radio', { name: 'B. 3' }).waitFor();
     assert.equal(await closed.locator('[data-quiz-question]').count(), 1);
     await closed.getByRole('button', { name: '放弃作答' }).click();
     await page.locator('dialog.art-mock-dialog').getByRole('button', { name: '关闭', exact: true }).click();
@@ -336,7 +346,7 @@ async function main() {
     await page.getByRole('button', { name: '本周所学周测', exact: true }).click();
     await page.getByRole('button', { name: '开始正式周测' }).click();
     await closed.getByRole('textbox', { name: '第 1 题第 1 空' }).fill('6');
-    await closed.getByRole('checkbox', { name: 'B. 3' }).check();
+    await closed.getByRole('radio', { name: 'B. 3' }).check();
     await closed.getByRole('button', { name: '提交答卷并查看对错' }).click();
     await closed.getByText(/已交卷，待教师确认主观题/).waitFor();
     assert.equal(await closed.getByRole('button', { name: '完成主观题核对并出分' }).count(), 0);
@@ -373,7 +383,8 @@ async function main() {
     assert.equal(await page.locator('.student-today-card').count(), 4);
     assert.equal(await page.locator('[data-today-step]').count(), 7);
     assert.equal(await page.locator('[data-today-metric="handouts"]').textContent(), '4/30');
-    assert.equal(await page.locator('#compact-today nav, #compact-today p').count(), 0);
+    assert.equal(await page.locator('#compact-today nav, #compact-today p:visible').count(), 0);
+    assert.equal(await page.locator('#compact-today .student-handout-count summary').textContent(), '高中数学 · 366份精讲');
     assert.equal(await page.locator('#v2AppShell').evaluate(element => getComputedStyle(element).backgroundColor), 'rgb(250, 249, 246)');
     const artCards = page.locator('.student-today-card');
     assert.deepEqual(await artCards.evaluateAll(cards => cards.map(element => getComputedStyle(element).backgroundColor)),
@@ -443,7 +454,7 @@ async function main() {
     await trainingDialog.getByText('已学懂 1/2 题').waitFor();
     await cta.click();
     await trainingDialog.waitFor({ state: 'detached' });
-    await closed.getByRole('checkbox', { name: 'B. 3' }).waitFor();
+    await closed.getByRole('radio', { name: 'B. 3' }).waitFor();
     assert.equal(await page.locator('[data-knowledge-preview], [data-detail-dimension], img[data-answer-image]').count(), 0);
     const cachedImage = closed.getByRole('img', { name: '原题图第 1 段' });
     await cachedImage.waitFor();
@@ -453,7 +464,7 @@ async function main() {
       .map(request => [new URLSearchParams(request.search).get('subject'), request.cache])),
     [['math', 'no-store'], ['math', 'no-store'], ['geo', 'no-store'], ['math', 'no-store']]);
     assert.equal(imageRequests, 1);
-    await closed.getByRole('checkbox', { name: 'B. 3' }).check();
+    await closed.getByRole('radio', { name: 'B. 3' }).check();
     await closed.getByRole('textbox', { name: '第 2 题作答' }).fill('差为 2');
     const submitCount = () => page.evaluate(() => requests.filter(item => item.route.endsWith('/art-120d/submit')).length);
     const beforeSubmit = await submitCount();
@@ -489,7 +500,7 @@ async function main() {
     assert.equal(await closed.getByRole('button', { name: '只看错题（1）' }).getAttribute('aria-pressed'), 'true');
     await closed.getByRole('heading', { name: '零基础详解与知识关联' }).waitFor();
     await closed.getByRole('button', { name: '仅重测本次错题（1 题）' }).click();
-    await closed.getByRole('checkbox', { name: 'B. 3' }).waitFor();
+    await closed.getByRole('radio', { name: 'B. 3' }).waitFor();
     assert.equal(await closed.locator('[data-detail-question]').count(), 0);
     assert.equal(await closed.locator('img[data-answer-image]').count(), 0);
     assert.equal(await page.evaluate(() => new URLSearchParams(requests.filter(item => item.route.endsWith('art-120d/quiz')).at(-1).search)

@@ -30,6 +30,22 @@ function eligible(row, account, available) {
     (row.subject_key !== 'en' || !excludedEnglish.test([row.category, row.title, row.content_text, row.manual_node_id].join(' ')));
 }
 
+export function canClaimRecitation(row, account) {
+  return eligible(row, account, availableSubjects(account));
+}
+
+// No daily seeding or course-wide access check is needed to show an individual's counts.
+export async function recitationSummary(db, studentId, account, date = defaultTodayShanghaiIso()) {
+  const allowed = availableSubjects(account);
+  const { results } = await db.prepare(`SELECT r.verify_status, r.subject_key, r.item_id, r.title,
+      r.content_text, b.manual_node_id, b.category FROM art_recitation_logs r
+    JOIN art_student_profiles p USING(profile_id)
+    LEFT JOIN art_recitation_bank b ON b.item_id = r.item_id
+    WHERE p.student_id = ? AND p.is_demo = 0 AND r.assigned_date = ?`).bind(studentId, date).all();
+  const visible = results.filter(row => eligible(row, account, allowed));
+  return { ok: true, date, total: visible.length, passed: visible.filter(row => row.verify_status === 'passed').length };
+}
+
 function material(row, ordinal) {
   const enriched = enrichAndOrderRecitationEntry({ itemId: row.item_id, subjectKey: row.subject_key,
     title: row.title, category: row.category, promptText: row.prompt_text, contentText: row.content_text,
@@ -122,8 +138,8 @@ export async function syncOfflineRecitation(db, studentId, account, body, onPass
     return { error: 'invalid_recitation_answer', status: 400 };
   }
   const row = await db.prepare(`${assignableRecitationQuery} AND p.student_id = ? AND p.is_demo = 0
-    ${online ? '' : 'AND r.assigned_date BETWEEN ? AND ?'}`)
-    .bind(logId, studentId, ...(online ? [] : [addDaysIso(today, -7), today])).first();
+    ${online ? 'AND r.assigned_date <= ?' : 'AND r.assigned_date BETWEEN ? AND ?'}`)
+    .bind(logId, studentId, ...(online ? [today] : [addDaysIso(today, -7), today])).first();
   if (!row || !eligible(fromBank(row), account, availableSubjects(account))) {
     return { error: 'recitation_not_found', status: 404 };
   }

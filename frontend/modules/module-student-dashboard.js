@@ -518,15 +518,35 @@
     if (!artCycle) refreshMetrics(ui, state, !previousTask);
   }
 
+  function mountPersonal(root, state) {
+    const account = app().getSession();
+    if (!root || account?.role !== 'student' || !account.accountId || account.trial || state.scenePreview) return;
+    if (view?.root === root && view.accountId === account.accountId) {
+      mountTeacherQueue(view, state);
+      return;
+    }
+    const ui = view = { root, accountId: account.accountId };
+    root.innerHTML = `<section class="workbench-card"><h2>通知</h2><div data-student-notices></div></section>
+      <section class="workbench-card" data-student-consolidation hidden></section>
+      <div data-workbench-archive></div>
+      <section class="workbench-card workbench-diagnoses" data-student-diagnoses></section>`;
+    window.MingshiV2Components.WorkbenchNotices?.mountInbox(root.querySelector('[data-student-notices]'));
+    ui.fileArchive = window.MingshiV2Components.FileArchive?.mount(root.querySelector('[data-workbench-archive]'));
+    mountDiagnosisArchive(ui);
+    mountTeacherQueue(ui, state);
+  }
+
   async function openArchive(fileId, studentId) {
     const account = app().getSession();
-    if (account?.role === 'student' && (!studentId || account.studentId === studentId) && view?.fileArchive?.isConnected) {
+    if (account?.role !== 'student' || (studentId && account.studentId !== studentId)) return;
+    document.querySelector('[data-student-records][aria-expanded="false"]')?.click();
+    if (view?.fileArchive?.isConnected) {
       await window.MingshiV2Components.FileArchive?.open(view.fileArchive, fileId);
     }
   }
 
   window.MingshiV2Modules = window.MingshiV2Modules || {};
-  window.MingshiV2Modules.ModuleStudentDashboard = { render, openArchive, unmount: () => {
+  window.MingshiV2Modules.ModuleStudentDashboard = { render, mountPersonal, openArchive, unmount: () => {
     if (view) view.reviewKey = '';
     if (nodeDrawer?.open) window.WYJMotion.closeDrawer(nodeDrawer);
     if (diagnosisDrawer?.open) window.WYJMotion.closeDrawer(diagnosisDrawer);

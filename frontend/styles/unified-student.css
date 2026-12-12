@@ -1,0 +1,153 @@
+/* Formal students share one dashboard. The public art trial has its own task list. */
+.student-today:has([data-modules]) {
+  padding-block: clamp(18px, 2.4vw, 34px) 36px;
+  color: var(--site-text);
+  font-variant-numeric: tabular-nums;
+}
+.student-today:has([data-modules]) .student-today-head h1 {
+  font-size: clamp(21px, 1.8vw, 24px);
+  font-weight: 700;
+}
+.student-today [data-modules] .student-today-card {
+  background: var(--site-surface);
+  border: 1px solid var(--site-border);
+  border-radius: var(--site-radius);
+}
+.student-today [data-modules] .student-today-card:focus-within { border-color: var(--tone); }
+.student-today [data-modules] .student-today-card-main { flex: auto; align-content: start; }
+.student-today [data-modules] .student-today-card-main h2 { font-size: 18px; }
+.student-today [data-modules] .student-today-metric:not([data-pending]) { font-weight: 650; }
+.student-today [data-modules] .student-today-tool,
+.student-today .student-personal-actions .student-today-tool { border-radius: var(--site-radius-sm); }
+.student-today [data-modules] .student-today-card-tools { gap: 4px 8px; }
+.student-today [data-modules] .student-today-tool { gap: 4px; }
+.student-today [data-lesson-count] { font-size: 12px; margin-inline: -5px; }
+
+/* The controls use their shared color labels even inside the art light board. */
+.student-today .student-today-lights:has([data-light-filter]) {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0;
+  margin: 0;
+}
+.student-today > .student-today-lights:has([data-light-filter]),
+#studentLightResults {
+  padding: 8px;
+  background: var(--site-surface);
+  border: 1px solid var(--site-border);
+  border-radius: var(--site-radius);
+  margin-block-end: var(--site-section);
+}
+.student-today .student-today-lights li:has([data-light-filter]) {
+  position: relative;
+  display: block;
+  background: transparent;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+.student-today-lights li + li:has([data-light-filter])::before {
+  content: "";
+  position: absolute;
+  inset: 20% auto 20% 0;
+  border-left: 1px solid var(--site-border);
+}
+.student-today [data-light-filter] {
+  display: flex;
+  align-items: center;
+  gap: clamp(6px, 1vw, 12px);
+  width: calc(100% - 8px);
+  min-height: 52px;
+  padding-inline: clamp(8px, 2vw, 24px);
+  margin-inline: 4px;
+  color: var(--site-body);
+  background: transparent;
+  border: 0;
+  border-radius: var(--site-radius-sm);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background-color var(--site-speed);
+}
+.student-today [data-light-filter]:is(:hover, [aria-expanded="true"]) { background: var(--tone-bg); color: var(--tone); }
+.student-today [data-light-filter]:focus-visible { outline-offset: -2px; }
+.student-today .student-today-lights [data-light-filter] i { background: var(--lamp-tone, var(--tone)); border-radius: 50%; }
+.student-today .student-today-lights [data-light-filter] span { font-size: 14px; font-weight: 550; }
+.student-today .student-today-lights [data-light-filter] strong {
+  margin-inline-start: auto;
+  color: var(--tone);
+  font-size: 23px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.student-today [data-light-filter] svg { color: var(--site-muted); }
+.student-today [data-light-filter][aria-expanded="true"] svg { transform: rotate(180deg); }
+.student-today .art-overview:has([data-light-filter]) { margin-bottom: var(--site-section); }
+.student-today .art-light-board:has([data-light-filter]) { padding-inline: 18px; }
+.student-today .art-light-board:has([data-light-filter]) .art-light-bar { margin-block: 12px 8px; }
+.student-today .art-light-board:has([data-light-filter]) .art-light-matrix { margin-top: 8px; }
+
+#studentLightResults { margin-top: -12px; padding: 16px 20px; }
+#studentLightResults [hidden], #studentLightResults[hidden] { display: none; }
+#studentLightResults :is(header, footer) { display: flex; align-items: center; gap: 12px; }
+#studentLightResults h2 { font-size: 16px; margin: 0 auto 0 0; font-weight: 650; }
+#studentLightResults :is(button, input) {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 38px;
+  padding: 0 12px;
+  background: var(--site-surface);
+  border: 1px solid var(--site-border);
+  border-radius: var(--site-radius-sm);
+  font: inherit;
+  font-size: 14px;
+  color: var(--site-body);
+}
+#studentLightResults input { width: min(100%, 260px); }
+#studentLightResults button:not(:disabled) { cursor: pointer; color: var(--site-accent); }
+#studentLightResults button:disabled { opacity: .55; }
+#studentLightResults button:enabled:hover { background: var(--site-tint); }
+#studentLightResults [data-light-list] {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 20px;
+  margin-top: 12px;
+  overflow-wrap: anywhere;
+}
+#studentLightResults [data-light-list] div { border-top: 1px solid var(--site-border); padding-block: 10px; }
+#studentLightResults [data-light-list] small { display: block; font-size: 13px; color: var(--site-muted); }
+#studentLightResults [data-light-list] strong { font-size: 15px; font-weight: 600; }
+#studentLightResults [data-light-list] p { grid-column: 1 / -1; color: var(--site-muted); margin: 8px 0; }
+#studentLightResults footer { justify-content: center; margin-top: 12px; color: var(--site-muted); font-size: 14px; }
+
+/* Keep the original reader in the top layer and give its header a dedicated row. */
+body dialog.sh-dialog[data-handouts][open]:has(> #v2TopNavRoot) {
+  display: grid;
+  grid-template-rows: 56px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+}
+.sh-dialog > #v2TopNavRoot { position: relative; z-index: 6; }
+.sh-dialog > #v2TopNavRoot + .sh-layout { width: 100%; min-height: 0; }
+@media (max-width: 767px) {
+  .student-today .student-today-lights:has([data-light-filter]) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 4px;
+  }
+  .student-today > .student-today-lights:has([data-light-filter]) { padding: 6px 2px; margin-bottom: 18px; }
+  .student-today-lights li:nth-child(3):has([data-light-filter])::before { display: none; }
+  .student-today .student-today-lights [data-light-filter] { min-height: 44px; gap: 6px; padding-inline: 8px; }
+  .student-today .student-today-lights [data-light-filter] span { font-size: 13px; }
+  .student-today .student-today-lights [data-light-filter] strong { font-size: 18px; }
+  .student-today .art-light-board:has([data-light-filter]) { padding-inline: 10px; }
+  .student-today .art-overview:has([data-light-filter]) { margin-bottom: 18px; }
+  #studentLightResults { padding: 12px; margin-top: -8px; }
+  #studentLightResults header { flex-wrap: wrap; gap: 8px; }
+  #studentLightResults input { order: 1; width: 100%; font-size: 16px; }
+  #studentLightResults [data-light-list] { grid-template-columns: minmax(0, 1fr); max-height: 32dvh; overflow-y: auto; }
+  #studentLightResults :is(input, button) { min-height: 44px; }
+}
+@media (max-width: 365px) {
+  .student-today .student-today-lights [data-light-filter] { gap: 4px; padding-inline: 4px; }
+  .student-today [data-light-filter] svg { display: none; }
+  .student-today .student-today-lights [data-light-filter] strong { font-size: 16px; }
+}

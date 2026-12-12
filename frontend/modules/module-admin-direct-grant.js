@@ -65,9 +65,14 @@
       event.preventDefault();
       const data = new FormData(form);
       const button = form.querySelector('[type=submit]');
+      if (button.disabled) return;
       button.disabled = true;
       try {
         if (reset) {
+          if (!await window.MrxuDialogs.ask({
+            title: '重置密码？', detail: student.displayName + '（' + student.username + '）的原密码将失效。请妥善保管新密码。',
+            accept: '重置密码', destructive: true
+          }) || !dialog.open || !form.isConnected) return;
           await post('/api/admin/accounts/reset-password', { accountId: student.accountId, newPassword: data.get('password') });
           credential(host.querySelector('[data-direct-credential]'), student, data.get('password'), selected?.title, true);
         } else {

@@ -389,7 +389,7 @@
       options.length > 1 && labels.every(Boolean) && new Set(labels).size === labels.length;
     const optionsToShow = options.map((option, i) => {
       if (!optionControls) return option.inScan ? '' : `<li class="art100d-content">${option.html}</li>`;
-      const type = item.multipleChoice === false ? 'radio' : 'checkbox';
+      const type = item.selectionMode === 'multiple' || item.multipleChoice === true ? 'checkbox' : 'radio';
       return `<li><label class="art120d-option"><input type="${type}" name="art120d-option-${index}" data-option
         value="${labels[i]}"><span class="art100d-content">${option.inScan ? labels[i] : option.html}</span></label></li>`;
     }).join('');
@@ -403,7 +403,8 @@
     const number = esc(item.sequence);
     if (item.gradingMode === 'rubric') return `<label data-quiz-typed-label>第 ${number} 题作答<textarea
       class="v2-input" data-typed maxlength="4096" rows="3"></textarea></label>`;
-    const label = item.gradingMode === 'choice' ? '选项字母（多选连写）' : '填空答案';
+    const label = item.gradingMode === 'choice'
+      ? (item.multipleChoice || item.selectionMode === 'multiple' ? '多选字母（连写）' : '单选字母') : '填空答案';
     return `<label data-quiz-typed-label>第 ${number} 题${label}<input type="text" class="v2-input" data-typed
       maxlength="4096" autocomplete="off" spellcheck="false"></label>`;
   }
@@ -718,7 +719,9 @@
     body.innerHTML = `${subjects ? `<div class="art100d-subjects" role="group" aria-label="逐题详解科目">${subjects}</div>` : ''}${panel}`;
     const footer = ui.dialog.querySelector('[data-study-footer]');
     footer.hidden = !group?.items.length || !ui.data.canGrade;
-    footer.innerHTML = footer.hidden ? '' : button(`${icon('play', 18)} 我已学懂，开始闭卷过关`, 'data-start-training', true);
+    footer.innerHTML = footer.hidden ? '' : group.progress?.canRetest === false ?
+      `<p>正式复测于 ${esc(group.progress.nextReviewAt)} 开放。可先查看结果并订正。</p>` :
+      button(`${icon('play', 18)} 我已学懂，开始闭卷过关`, 'data-start-training', true);
     updateStudyProgress(ui, group);
     updateStudyRetry(ui);
     renderMath(body);
@@ -745,7 +748,7 @@
     updateStudyProgress(ui);
     const slot = day ? ui.view.calendar.calendar.find(row => row.dayIndex === ui.day) : current;
     ui.dialog.querySelector('[data-caption]').textContent = day ? `Day ${ui.day} · ${slot?.date || ''}` :
-      review ? '红灯逐题重刷 · 黄灯错题后续复测' : 'Day 1–120 训练安排';
+      review ? '当堂订正不计分 · 次日可正式复测消灯' : 'Day 1–120 训练安排';
     const nav = ui.view.compact ? '' : `<div class="art100d-actions" aria-label="训练导航">
       ${button('训练日历', `data-pane="calendar" aria-pressed="${ui.pane === 'calendar'}"`)}
       ${current?.dayIndex ? button('今日训练', `data-day="${esc(current.dayIndex)}" aria-pressed="${day && ui.day === current.dayIndex}"`) : ''}
@@ -789,7 +792,8 @@
 
   function groupMarkup(ui, group) {
     const review = ui.pane === 'review';
-    const canStart = group.items.length && ui.data.canGrade && (!review || group.canGrade !== false);
+    const waiting = group.progress?.canRetest === false;
+    const canStart = group.items.length && ui.data.canGrade && !waiting && (!review || group.canGrade !== false);
     const paper = ui.mode === 'paper';
     const controls = group.items.length ? `<div class="art100d-actions" aria-label="作答方式">${Object.entries(modes).map(([mode, label]) =>
       button(label, `data-mode="${mode}" aria-pressed="${ui.mode === mode}"`)).join('')}</div>` : '';
@@ -807,7 +811,9 @@
     let note = '';
     if (!group.items.length) note = '本科本日无分配题目。';
     else if (paper) note = '可核对并打印纸卷，成绩由授课老师录入。';
-    else if (canStart && !ui.view.compact) note = '开始闭卷后按顺序作答，提交整份答卷后查看对错。';
+    else if (waiting) note = `正式复测于 ${esc(group.progress.nextReviewAt)} 开放。当堂订正不计分、不改变灯色。`;
+    else if (canStart && quizMode === 'initial') note = '建议先学详解，也可以直接检测。交卷后查看结果。';
+    else if (canStart) note = '正式复测计入成绩，按最新正确率更新灯色。';
     else if (!ui.data.canGrade && group.progress.light === 'pending') note = ui.view.calendar.current?.rest ?
       '周一安排错题复盘，训练日可提交新任务。' : '安排的训练日开始后可提交。';
     return `<section class="art100d-group"><h3>${review ? `Day ${esc(group.dayIndex)} · ` : ''}${esc(group.label)}
@@ -819,7 +825,7 @@
         ${!paper && canStart ? button(quizMode === 'full_retry' ? '全科重新过关' : review ? (ui.view.compact ? '重测消灯' : '开始错题闭卷复测') : '开始闭卷作答',
           `data-open-quiz="${quizMode}"`, true) : ''}
         ${!paper && !review && group.progress.light !== 'pending' && group.items.length ? button('查看过关结果', 'data-open-quiz="result"') : ''}
-        ${!review && ['red', 'yellow'].includes(group.progress.light) ? button('进入错题复盘', 'data-pane="review"', true) : ''}
+        ${!review && !waiting && ['red', 'yellow'].includes(group.progress.light) ? button('进入错题复盘', 'data-pane="review"', true) : ''}
       </div></section>`;
   }
   function zoomScan(control) {
@@ -902,7 +908,8 @@
       onResultRendered: (root, result) => refreshPendingDetails(root, result, course),
       readAnswer: element => element.querySelector('[data-typed]')?.value ??
         [...element.querySelectorAll('[data-option]:checked')].map(option => option.value).join(''),
-      selfScore: (attemptId, wrongIds) => request('self-score', { attemptId, wrongIds }),
+      selfScore: (attemptId, wrongIds, processRight = []) => request('self-score',
+        { attemptId, wrongIds, ...(processRight.length ? { processRight } : {}) }),
       handleQuestionAction: control => {
         if (control.hasAttribute('data-scan-zoom')) zoomScan(control);
         else if (control.hasAttribute('data-detail-link')) openKnowledgePreview(control);

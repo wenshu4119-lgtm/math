@@ -10,6 +10,7 @@ import { getPublicCatalogPayload } from '../manual-catalog.mjs';
 import { GAOKAO_QUESTION_GRAPH } from '../gaokao-question-graph.mjs';
 import { GAOKAO_PAPER_BLUEPRINTS } from '../art-strategy-engine.mjs';
 import { defaultTodayShanghaiIso, addDaysIso } from '../art-sprint-engine.mjs';
+import { cleanupFixtures } from './helpers/student-cleanup.mjs';
 import { artStudyAnchorDate } from '../src/art-study-cycle.mjs';
 
 const origin = 'https://mrxu.uk';
@@ -193,7 +194,70 @@ test('统一登录由 D1 决定四类工作台，跨子域识别会话并拒绝�
     teacherId, studentId: student.id, subjectKey: 'math', status: 'active'
   } }));
   assert.match((await call('/api/teacher/roster', { cookie: sessions.teacher })).text, new RegExp(student.student_id));
+  const setStatus = status => call('/api/admin/accounts/status', { cookie: sessions.admin,
+    body: { accountId: student.id, status } });
+  successful(await setStatus('disabled'));
+  assert.equal((await call('/api/auth/session', { cookie: sessions.student })).res.status, 401);
+  successful(await setStatus('active'));
+  assert.equal((await call('/api/auth/session', { cookie: sessions.student })).res.status, 401);
+  successful(await login('suite-student', password));
   assert.equal((await call('/api/parent/bind', { cookie: sessions.parent, body: {}, requestOrigin: 'https://other.example' })).res.status, 403);
+});
+
+test('家长端按会话分流，跨域保留登录后的绑定、兑换和周报催签，分享令牌仍只读', async t => {
+  const { env, call, register } = fixture(t);
+  const parent = await register('parent', 'parent-route');
+  const student = await register('student', 'student-route');
+  env.ASSETS.fetch = async request => new Response(new URL(request.url).pathname);
+  assert.equal((await call('/parent?code=AB1CD2')).text, '/public/parent-learning');
+  const signed = await call('/parent?code=AB1CD2&redeem=1', { cookie: parent.cookie });
+  assert.equal(signed.text, '/');
+  assert.equal(signed.res.headers.get('Referrer-Policy'), 'no-referrer');
+  const login = await call('/parent?redeem=1&code=ab1cd2&next=https://example.invalid');
+  assert.equal(login.res.headers.get('Location'), origin + '/login?redeem=1&role=parent&code=AB1CD2');
+  const auth = await call('/login?role=parent&code=AB1CD2&redeem=1', { cookie: parent.cookie });
+  assert.equal(auth.res.headers.get('Location'), origin + '/parent?redeem=1&code=AB1CD2');
+  const cross = await call('/parent?sign=weekly&studentId=child-1', { cookie: parent.cookie, base: junior });
+  assert.equal(cross.res.headers.get('Location'), origin + '/parent?sign=weekly&studentId=child-1');
+  const other = await call('/parent?code=AB1CD2&sign=weekly&studentId=child-1', { cookie: student.cookie });
+  assert.equal(other.res.headers.get('Location'), origin + '/student');
+  const readOnly = await call('/parent?token=fake&redeem=1&code=AB1CD2', { cookie: parent.cookie });
+  assert.equal(readOnly.res.status, 200);
+  assert.doesNotMatch(readOnly.text, /data-parent-sign|parent-learning|module-parent-portal|api\/parent\/bind/);
+});
+
+test('从孩子链接注册的家长不生成重复学员，确认前没有访问权，绑定后只增加家庭关系', async t => {
+  const { sql, call, register } = fixture(t);
+  const child = successful(await register('student', 'family-existing-child'));
+  const bad = await register('parent', 'family-new-parent', { body: { registrationForm: 'parent-bind', bindCode: '000000' } });
+  assert.equal(bad.res.status, 400);
+  assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM users WHERE role='parent'").get().n, 0);
+  const parent = await register('parent', 'family-new-parent', { body: { registrationForm: 'parent-bind', bindCode: child.bindCode } });
+  assert.equal(successful(parent).childCredentials, undefined);
+  assert.equal(successful(await call('/api/parent/students', { cookie: parent.cookie })).students.length, 0);
+  assert.equal((await call('/api/parent/report?studentId=' + child.studentId, { cookie: parent.cookie })).res.status, 403);
+  const link = successful(await call('/api/parent/bind', { cookie: parent.cookie, body: { bindCode: child.bindCode } }));
+  assert.equal(link.student.studentId, child.studentId);
+  const used = await register('parent', 'family-other-parent', { body: { registrationForm: 'parent-bind', bindCode: child.bindCode } });
+  assert.equal(used.res.status, 400);
+  assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM users WHERE role='parent'").get().n, 1);
+  assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM users WHERE role='student'").get().n, 1);
+  assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM parent_student_links').get().n, 1);
+});
+
+test('艺考旧拍卷与样卷链接单独转发到主站阅读器，普通转介绍留在试学页', async t => {
+  const { env, call } = fixture(t);
+  const base = 'https://art.mrxu.uk';
+  env.ASSETS.fetch = async request => new Response(new URL(request.url).pathname);
+  for (const pair of ['report=diag_x.y.z', 'sample=math']) {
+    for (const method of ['GET', 'HEAD']) {
+      const { res } = await call('/?' + pair + '&ref=A&via=B&track=junior', { base, method });
+      assert.equal(res.status, 302);
+      assert.equal(res.headers.get('Location'), origin + '/exam-photo-diagnosis?track=art&' + pair);
+      assert.equal(res.headers.get('Referrer-Policy'), 'no-referrer');
+    }
+  }
+  assert.match((await call('/?ref=TEST&via=fake', { base })).text, /art-guest-trial/);
 });
 
 test('艺考 100 天通过主站账号访问，招生域只跳转并保全旧题库', async t => {
@@ -480,8 +544,8 @@ test('报名诊断归入孩子档案，多个绑定孩子同时激活，到期�
   assert.equal(freeExport.json.error, 'membership_required');
 
   const admin = await login('suite-admin', adminPassword);
-  const makeCode = () => call('/api/admin/activation-codes', { cookie: admin.cookie, body: {
-    planName: '学期靶向消灯卡', durationDays: 30, count: 1
+  const makeCode = () => call('/api/v1/membership/admin/codes', { cookie: admin.cookie, body: {
+    kind: 'family', planName: '学期靶向消灯卡', durationDays: 30, count: 1
   } });
   const issued = successful(await makeCode()).codes[0];
   const code = typeof issued === 'string' ? issued : issued.code;
@@ -505,6 +569,40 @@ test('报名诊断归入孩子档案，多个绑定孩子同时激活，到期�
   const renewed = successful(await makeCode()).codes[0];
   successful(await redeem(typeof renewed === 'string' ? renewed : renewed.code, childLogin.cookie));
   assert.equal(successful(await call('/api/auth/session', { cookie: childLogin.cookie })).membershipStatus, 'active');
+});
+
+test('统一会员台只读旧台账、保留旧码核销并可签发和作废三种新码', async t => {
+  const { env, call, login, register, sql } = fixture(t);
+  const admin = await login('suite-admin', adminPassword);
+  const student = await register('student', 'family-code-archive', { body: { gradeBand: 'senior' } });
+  const request = (path, body) => call(path, { cookie: admin.cookie, body });
+  const center = '/api/v1/membership/admin';
+  const legacy = '/api/admin/activation-codes';
+  for (const path of [legacy, legacy + '/revoke']) assert.equal((await request(path, {})).res.status, 410);
+  const { createActivationCodes } = await import('../unified-account-store.mjs');
+  const original = await createActivationCodes(env.DB, { role: 'admin', accountId: adminId, sessionAccount: true },
+    { count: 1, durationDays: 30, planName: '历史家庭卡' });
+  const issued = [];
+  for (const details of [
+    { kind: 'family', planName: '家庭权益', durationDays: 30 }, { kind: 'plan', planCode: 'senior_single', allowedSubject: 'math' },
+    { kind: 'access', planLevel: 'camp_member', userScene: 'art_full', subjectKeys: ['math'] }
+  ]) issued.push(successful(await request(center + '/codes', details)).codes[0]);
+  assert.deepEqual(issued.map(code => code.split('-')[0]), ['MX','KDXD','MXU']);
+  const data = successful(await request(center));
+  assert.equal(data.codes.length, 4);
+  const older = data.codes.find(code => code.readOnly);
+  assert.equal(older.plan_name, '历史家庭卡');
+  assert.equal((await request(center + '/revoke', { codeId: older.code_id })).res.status, 409);
+  assert.equal(successful(await request(legacy)).codes.length, 1);
+  for (const code of issued.concat(original.codes)) assert.equal(JSON.stringify(data.codes).includes(code), false);
+  for (const row of data.codes.filter(code => !code.readOnly)) {
+    successful(await request(center + '/revoke', { codeId: row.code_id }));
+    assert.equal((await request(center + '/revoke', { codeId: row.code_id })).res.status, 409);
+  }
+  assert.equal(successful(await request(center + '?codeStatus=revoked')).codes.length, 3);
+  assert.equal(sql.prepare("SELECT count(*) n FROM member_activation_codes WHERE status='revoked'").get().n, 1);
+  assert.equal((await call('/api/membership/activate', { cookie: student.cookie, body: { code: issued[0] } })).res.status, 409);
+  successful(await call('/api/membership/activate', { cookie: student.cookie, body: { code: original.codes[0] } }));
 });
 
 test('统一登录只有账号和密码，公开文案合规，英文学科题型只含笔试', () => {
@@ -714,6 +812,11 @@ test('管理员修改艺考学员资料，更新周历与选科，保留成绩�
   } })).student.access_code_expires_at, null);
   assert.equal((await login('art-profile-regression', 'Manual-edit-code-2026')).res.status, 200);
   const confirmed = { confirm_name: saved.name };
+  const old = await call('/api/v1/cloud/student?studentId=' + student.studentId,
+    { cookie: admin.cookie, method: 'DELETE', body: {} });
+  assert.equal(old.res.status, 410);
+  assert.equal((await call(path, { cookie: admin.cookie, method: 'DELETE', body: confirmed })).res.status, 503);
+  Object.assign(env, cleanupFixtures(t).env);
   assert.equal((await call(path, { cookie: learner.cookie, method: 'DELETE', body: confirmed })).res.status, 403);
   assert.equal((await call(path, { cookie: admin.cookie, method: 'DELETE', body: confirmed, requestOrigin: junior })).res.status, 403);
   assert.equal((await call(path, { cookie: admin.cookie, method: 'DELETE', body: { confirm_name: '错误姓名' } })).res.status, 400);
