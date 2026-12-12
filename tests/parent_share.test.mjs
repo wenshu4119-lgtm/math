@@ -112,6 +112,7 @@ test('管理员签发家长链接，免登查看报表课评和本人的讲义�
   const page = await call(link, { cookie: 'mrxu_session=unknown' });
   assert.equal(page.status, 200);
   assert.equal(page.headers.get('Referrer-Policy'), 'no-referrer');
+  assert.equal(page.headers.get('Cache-Control'), 'private, no-store, no-transform');
   assert.match(page.headers.get('Content-Security-Policy'), /default-src 'none'/u);
   const html = await page.text();
   for (const text of ['四色灯盘', '大白话提分战报', '老师课后简评', '档案柜讲义', 'history.replaceState']) assert.ok(html.includes(text));

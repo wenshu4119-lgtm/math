@@ -29,7 +29,7 @@ test('替换的艺考客端模板省略联系栏时，公开 Worker 路由仍交
   const env = source('', '');
   const response = await worker.fetch(new Request(publicEntry), env);
   assert.equal(response.status, 200);
-  assert.equal(response.headers.get('Cache-Control'), 'private, no-store');
+  assert.equal(response.headers.get('Cache-Control'), 'private, no-store, no-transform');
   for (const name of ['ETag', 'Last-Modified', 'Content-Length', 'Content-Encoding']) {
     assert.equal(response.headers.has(name), false, name);
   }

@@ -342,3 +342,43 @@ body:has(#v2AppShell[data-student-today]) :is(.art100d-badge.is-red, .art-quiz-l
   [data-modules] .student-today-card-actions { margin-top: 9px; }
   [data-modules] .student-today-card-tools { padding-top: 11px; }
 }
+
+/* Four task cards share the same content rhythm and baseline. */
+.student-today-grid[data-modules] { grid-auto-rows: 1fr; }
+[data-modules] .student-today-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 15px;
+  border-radius: var(--site-radius);
+  box-shadow: none;
+  transition: border-color var(--site-speed);
+}
+[data-modules] .student-today-card:focus-within { border-color: var(--tone); }
+[data-modules] .student-today-card-icon { border-radius: 6px; }
+[data-modules] .student-today-card .student-today-metric:not([data-pending]) {
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--tone);
+  letter-spacing: normal;
+  font-size: 1rem;
+  min-width: 0;
+}
+[data-modules] .student-today-card .student-today-metric::after { color: var(--site-muted); font-size: .8125rem; }
+[data-modules] .student-today-card .student-today-action { min-width: 0; border-radius: 6px; }
+[data-modules] .student-today-card .student-today-action:not([data-primary-action]):hover { background: var(--tone-bg); }
+[data-modules] .student-today-action:active { filter: brightness(.91); }
+[data-modules] .student-today-card-tools { border-top: 1px solid var(--site-border); padding-top: 8px; gap: 4px 10px; }
+[data-modules] .student-today-tool { min-height: 38px; padding: 0 4px; border: 0; background: transparent; border-radius: 4px; font-weight: 550; }
+@media (min-width: 768px) {
+  [data-modules] .student-today-card-main { gap: 8px; }
+  [data-modules] .student-today-card-main h2 { margin-top: 8px; }
+  [data-modules] .student-today-card-actions { margin-top: 12px; }
+}
+@media (max-width: 767px) {
+  [data-modules] .student-today-card { gap: 10px; padding-bottom: 8px; }
+  [data-modules] .student-today-card-main { gap: 2px 13px; }
+  [data-modules] .student-today-card-tools { padding-top: 3px; }
+  [data-modules] .student-today-tool { min-height: 42px; padding-inline: 6px; }
+}

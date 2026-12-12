@@ -576,3 +576,19 @@ details > summary { cursor: pointer; }
   .trial-diagram { break-inside: avoid; }
   .trial-exercise { padding-block: .4rem; }
 }
+
+#catalog-content mark { padding: 0; color: var(--primary); background: var(--site-tint); box-shadow: inset 0 -1px currentColor; }
+#chapter-tabs :is(button,details)[hidden] { display: none; }
+#chapter-tabs .chapter-group > summary, #chapter-tabs button { line-height: 1.55; min-height: 42px; }
+#chapter-tabs { overscroll-behavior-y: contain; scrollbar-width: thin; scrollbar-gutter: stable; }
+#chapter-tabs .chapter-group > summary { padding-block: 10px; }
+#catalog .filter-button { transition: background-color var(--site-speed), border-color var(--site-speed); }
+#catalog .filter-button:not([aria-pressed="true"]):active { background-color: var(--site-tint); }
+#catalog .catalog-empty { margin: 14px 0 10px; color: var(--site-muted); line-height: 1.75; }
+#catalog .catalog-table tbody tr:hover { background-color: var(--site-canvas); }
+#catalog .catalog-table tbody td { line-height: 1.7; }
+@media (max-width: 700px) {
+  #catalog .catalog-card summary { padding-block: 13px; line-height: 1.55; }
+  #catalog .catalog-card summary strong { margin-top: 3px; font-weight: 600; }
+  #chapter-tabs button, #subject-tabs .filter-button { min-height: 44px; }
+}

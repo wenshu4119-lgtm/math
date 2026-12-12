@@ -66,6 +66,15 @@
       else returnToTask(state);
     };
     dialog.onclick = event => void onClick(state, event);
+    dialog.addEventListener('input', event => updateProgress(state, event.target));
+    dialog.addEventListener('pointerup', event => {
+      if (event.target.matches('canvas')) requestAnimationFrame(() => updateProgress(state, event.target));
+    });
+    dialog.addEventListener('keydown', event => {
+      if (!state.attempt || state.busy || event.repeat || event.isComposing || event.key !== 'Enter' || !(event.ctrlKey || event.metaKey)) return;
+      event.preventDefault();
+      dialog.querySelector('[data-quiz-action="submit"]')?.click();
+    });
     document.body.append(dialog);
     dialog.showModal();
     window.addEventListener('beforeunload', preventUnload);
@@ -128,6 +137,35 @@
     </div>`;
   }
 
+  async function ask(state, options) {
+    if (state.confirming || state.busy) return false;
+    state.confirming = true;
+    try {
+      const ok = window.MrxuDialogs
+        ? await window.MrxuDialogs.ask(options)
+        : window.confirm(options.title + '\n' + options.detail) && (!options.destructive || window.confirm('再次确认 · ' + options.detail));
+      return ok && current === state && state.dialog.open;
+    } finally { state.confirming = false; }
+  }
+
+  function filled(value) {
+    return Array.isArray(value) ? value.length > 0 && value.every(part => part.trim()) : !!value.trim();
+  }
+
+  function updateProgress(state, control) {
+    const row = control.closest('[data-quiz-question]');
+    if (!row || !state.attempt || !row.isConnected) return;
+    const item = state.attempt.items[Number(row.dataset.quizQuestion)];
+    const pen = state.config.inputMode === 'pen' && state.config.submitInk;
+    const pad = pen && row.querySelector('canvas')?.__hwController;
+    const complete = pen ? pad && !pad.isEmpty() : filled(state.config.readAnswer(row, item));
+    row.toggleAttribute('data-filled', !!complete);
+    const count = state.dialog.querySelectorAll('[data-quiz-question][data-filled]').length;
+    const progress = state.dialog.querySelector('[data-quiz-progress]');
+    const next = '已作答 ' + count + ' / ' + state.attempt.items.length;
+    if (progress && progress.textContent !== next) progress.textContent = next;
+  }
+
   function renderAttempt(state) {
     const { attempt, config } = state;
     const usePen = config.inputMode === 'pen';
@@ -142,6 +180,8 @@
             <small>${esc(item.chapter || item.module || '')}</small></h3>
           ${config.renderQuestion(item, index, !sendInk, sendInk)}${usePen ? padMarkup(item, item.sequence ?? index + 1, config.unit) : ''}</li>`).join('')}</ol>
       </fieldset><footer class="art-quiz-actions art-quiz-footer">
+        <span class="art-quiz-progress" data-quiz-progress role="status">已作答 0 / ${attempt.items.length}</span>
+        <small class="art-quiz-hint"><kbd>Ctrl</kbd> + <kbd>Enter</kbd> 核对答卷</small>
         ${button('提交答卷并查看对错', 'submit', { primary: true })}</footer>`;
     if (usePen) {
       for (const canvas of state.dialog.querySelectorAll('[data-hw-canvas]')) {
@@ -233,7 +273,7 @@
         else handwritingImages[item.id] = pad.toDataURL({ mimeType: 'image/png', maxWidth: 1000 });
       } else {
         const value = config.readAnswer(element, item);
-        const complete = Array.isArray(value) ? value.length > 0 && value.every(part => part.trim()) : value.trim();
+        const complete = filled(value);
         if (!complete) unanswered++;
         answers[item.id] = value;
       }
@@ -252,10 +292,23 @@
       status(state, error.message, true);
       return;
     }
-    if (collected.unanswered && !window.confirm(`还有 ${collected.unanswered} ${state.config.unit}未完成。未作答部分计错，仍要提交答卷吗？`)) return;
+    const total = state.attempt.items.length;
+    const unit = state.config.unit;
+    const detail = '已作答 ' + (total - collected.unanswered) + ' / ' + total + ' ' + unit + '。' +
+      (collected.unanswered ? '还有 ' + collected.unanswered + ' ' + unit + '未完成，未作答部分计错。' : '已全部作答。') +
+      '\n交卷后本次答案将锁定，可查看逐题反馈。';
+    if (!await ask(state, { title: '确认提交答卷？', detail, accept: '确认交卷', cancel: '继续作答' })) {
+      if (collected.unanswered) {
+        const next = state.dialog.querySelector('[data-quiz-question]:not([data-filled])');
+        next?.scrollIntoView({ block: 'center' });
+        next?.querySelector('input, textarea')?.focus({ preventScroll: true });
+      }
+      return;
+    }
     state.busy = true;
     exitButton(state);
     control.disabled = true;
+    control.setAttribute('aria-busy', 'true');
     const fields = state.dialog.querySelector('[data-quiz-fields]');
     fields.disabled = true;
     status(state, '正在提交整份答卷…');
@@ -272,12 +325,16 @@
       state.busy = false;
       fields.disabled = false;
       control.disabled = false;
+      control.removeAttribute('aria-busy');
       if (state.dialog.open) exitButton(state);
     }
   }
 
   async function abandon(state) {
-    if (!state.attempt || state.busy || !window.confirm('确定放弃本次作答？本次未提交的答案将清除。')) return;
+    if (!state.attempt || !await ask(state, {
+      title: '放弃本次作答？', detail: '本次 ' + state.attempt.items.length + ' ' + state.config.unit + '的未提交答案与手写内容将被清除，无法恢复。已提交的记录不受影响。',
+      cancel: '继续作答', accept: '放弃作答', destructive: true
+    })) return;
     state.busy = true;
     exitButton(state);
     status(state, '正在退出闭卷答卷…');
@@ -350,7 +407,7 @@
           <small>${esc(item.chapter || item.module || '')}</small></h3>
           ${config.renderQuestion(item, index, false)}${answerMarkup(item, ink?.[item.id])}${config.renderReference(item, result)}
           ${canSelfScore && item.graded === false ? `<label><input type="checkbox" data-quiz-self-wrong="${esc(item.id)}"
-            ${state.selfWrong.has(item.id) ? 'checked' : ''}> 本题有错</label>` : ''}</li>`).join('')}</ol>` : '<p>此筛选下没有题目。</p>'}
+            ${state.selfWrong.has(item.id) ? 'checked' : ''}> 本题有错</label>` : ''}</li>`).join('')}</ol>` : '<p class="art-quiz-empty">' + (filter === 'wrong' ? '暂无错题。可切换到「全部明细」查看每题反馈。' : '此筛选下没有题目，试试「全部明细」。') + '</p>'}
       <footer class="art-quiz-actions art-quiz-footer">
         ${canSelfScore ? button('完成主观题核对并出分', 'self-score', { primary: true }) : pending.length ? '' :
           `${counts.wrong ? button(`仅重测本次错题（${counts.wrong} 题）`, 'wrong-retry', { primary: true }) : ''}
@@ -390,7 +447,7 @@
 
   async function onClick(state, event) {
     const control = event.target.closest('button');
-    if (!control || state.busy) return;
+    if (!control || state.busy || state.confirming) return;
     const action = control.dataset.quizAction;
     if (action === 'close') returnToTask(state);
     else if (action === 'abandon') await abandon(state);
@@ -406,7 +463,11 @@
       renderResult(state);
       state.dialog.querySelector(`[data-quiz-action="${action}"]`)?.focus();
     } else if (action === 'undo' || action === 'clear') {
+      if (action === 'clear' && !await ask(state, {
+        title: '清空本题手写内容？', detail: '仅删除这道题的全部笔画，其他题不受影响。清空后无法撤销。', accept: '清空手写', destructive: true
+      })) return;
       control.closest('[data-hw-wrap]').querySelector('canvas').__hwController?.[action]();
+      updateProgress(state, control);
     } else state.config.handleQuestionAction?.(control);
   }
 

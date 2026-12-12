@@ -376,7 +376,10 @@
     }
     const tabs = `<div class="art100d-actions" aria-label="过关任务导航">${button('过关日历', `data-open-calendar aria-pressed="${ui.pane === 'calendar'}"`)}
       ${recite ? '' : button('错题复盘', `data-open-review aria-pressed="${ui.pane === 'review'}"`)}</div>`;
-    if (ui.pane === 'calendar') body.innerHTML = tabs + calendarMarkup(calendar);
+    if (ui.pane === 'calendar') {
+      body.innerHTML = tabs + calendarMarkup(calendar);
+      window.MingshiV2Components.ArtStudyCycle?.addCalendarJump(body, '100 天背诵');
+    }
     else if (!ui.data) body.innerHTML = tabs + (ui.pending
       ? '<div class="student-task-skeleton" role="status" aria-label="读取任务"><span></span><span></span></div>'
       : button('重新读取', 'data-retry-panel'));

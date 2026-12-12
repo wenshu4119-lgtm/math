@@ -36,6 +36,66 @@
     ['green', '过关', '≥ 90%']
   ];
 
+  // The course API provides counts, not an ordering of knowledge points.
+  // Render a count matrix only on demand, without assigning it artificial IDs.
+  function renderLightMatrix(details, counts) {
+    const plot = details.querySelector('svg');
+    const total = counts.reduce((sum, n) => sum + n, 0);
+    const columns = details.clientWidth < 480 ? 48 : 88;
+    const key = [columns, ...counts].join('/');
+    if (plot.dataset.counts === key) return;
+    plot.dataset.counts = key;
+    plot.setAttribute('viewBox', '0 0 ' + columns * 8 + ' ' + Math.ceil(total / columns) * 8);
+    let offset = 0;
+    const paths = [];
+    for (const [index, count] of counts.entries()) {
+      if (!count) continue;
+      const shape = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      shape.dataset.tone = lightScale[index][0];
+      let squares = '';
+      for (let i = 0; i < count; ++i, ++offset) {
+        const x = (offset % columns) * 8 + 1;
+        const y = Math.floor(offset / columns) * 8 + 1;
+        squares += 'M' + x + ' ' + y + 'h6v6h-6Z';
+      }
+      shape.setAttribute('d', squares);
+      paths.push(shape);
+    }
+    plot.replaceChildren(...paths);
+  }
+
+  function addCalendarJump(body, name) {
+    const grid = body.querySelector('.art100d-calendar');
+    const weeks = [...grid.querySelectorAll('.art100d-week')];
+    if (!weeks.length) return;
+    const bar = document.createElement('div');
+    bar.className = 'course-jump';
+    const label = document.createElement('strong');
+    label.textContent = name;
+    const pick = document.createElement('select');
+    pick.setAttribute('aria-label', '跳转至课程周');
+    pick.add(new Option('选择周次', ''));
+    weeks.forEach((week, i) => pick.add(new Option(week.querySelector('h3').textContent, String(i))));
+    function go(target) {
+      if (!target) return;
+      target.tabIndex = -1;
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: 'center', behavior: 'instant' });
+      pick.value = '';
+    }
+    pick.onchange = () => { if (pick.value !== '') go(weeks[Number(pick.value)]); };
+    const today = grid.querySelector('[aria-current="date"]');
+    const jump = document.createElement('button');
+    jump.type = 'button';
+    jump.textContent = today ? '回到本周' : '回到首周';
+    jump.onclick = event => {
+      event.stopPropagation();
+      go(today?.closest('.art100d-week') || weeks[0]);
+    };
+    bar.append(label, pick, jump);
+    grid.before(bar);
+  }
+
   function drawLightBoard(root) {
     const list = root.querySelector('.student-today-lights');
     if (!list) return;
@@ -50,6 +110,11 @@
       list.before(overview);
       overview.append(board);
       board.append(list);
+      const detail = document.createElement('details');
+      detail.className = 'art-light-matrix';
+      detail.innerHTML = '<summary>查看灯盘明细</summary><small>每格代表 1 个考点，按灯色汇总。</small>' +
+        '<svg aria-hidden="true" focusable="false"></svg>';
+      board.append(detail);
       for (const [tone, label, threshold] of lightScale) {
         const item = list.querySelector(`li[data-tone="${tone}"]`);
         item.querySelector('span').textContent = label;
@@ -63,6 +128,11 @@
     const total = counts.reduce((sum, count) => sum + count, 0);
     const known = Number.isFinite(total) && total > 0;
     board.querySelector('[data-pass-total]').textContent = known ? `已过关 ${counts[3]} / ${total}` : '';
+    const detail = board.querySelector('.art-light-matrix');
+    detail.hidden = !known || !counts.every(n => Number.isSafeInteger(n) && n >= 0);
+    const update = () => { if (detail.open && !detail.hidden) renderLightMatrix(detail, counts); };
+    detail.ontoggle = update;
+    update();
     board.querySelectorAll('.art-light-bar i').forEach((segment, index) => {
       segment.style.flexGrow = known ? String(counts[index]) : '0';
     });
@@ -350,5 +420,5 @@
     void load(view);
   }
 
-  components.ArtStudyCycle = { mount, mountToday, eligible: mock.artStudent };
+  components.ArtStudyCycle = { mount, mountToday, addCalendarJump, eligible: mock.artStudent };
 })();

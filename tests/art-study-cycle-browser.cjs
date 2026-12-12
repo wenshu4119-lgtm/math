@@ -455,8 +455,19 @@ async function main() {
     assert.equal(imageRequests, 1);
     await closed.getByRole('checkbox', { name: 'B. 3' }).check();
     await closed.getByRole('textbox', { name: '第 2 题作答' }).fill('差为 2');
+    const submitCount = () => page.evaluate(() => requests.filter(item => item.route.endsWith('/art-120d/submit')).length);
+    const beforeSubmit = await submitCount();
     await closed.getByRole('button', { name: '提交答卷并查看对错' }).click();
+    const confirmQuiz = page.getByRole('dialog', { name: '确认提交答卷？' });
+    await confirmQuiz.getByText(/已作答 2 \/ 2/).waitFor();
+    assert.equal(await submitCount(), beforeSubmit);
+    assert.equal(await closed.getByText('标准答案', { exact: true }).count(), 0);
+    await confirmQuiz.getByRole('button', { name: '继续作答' }).click();
+    assert.equal(await closed.getByRole('textbox', { name: '第 2 题作答' }).inputValue(), '差为 2');
+    await closed.getByRole('button', { name: '提交答卷并查看对错' }).click();
+    await confirmQuiz.getByRole('button', { name: '确认交卷' }).click();
     await closed.getByText('标准答案', { exact: true }).first().waitFor();
+    assert.equal(await submitCount(), beforeSubmit + 1);
     await closed.getByRole('button', { name: '完成主观题核对并出分' }).click();
     await closed.getByText('绿灯 · 已过关').waitFor();
     await closed.getByRole('button', { name: '返回今日任务' }).click();
@@ -484,6 +495,9 @@ async function main() {
     assert.equal(await page.evaluate(() => new URLSearchParams(requests.filter(item => item.route.endsWith('art-120d/quiz')).at(-1).search)
       .get('attemptId')), 'training-red');
     await closed.getByRole('button', { name: '放弃作答' }).click();
+    const leave = page.locator('dialog.site-confirm[open]');
+    await leave.getByRole('button', { name: '继续确认' }).click();
+    await leave.getByRole('button', { name: '放弃作答' }).click();
     await trainingDialog.getByRole('button', { name: /语文/ }).click();
     await trainingDialog.getByText('答案 中心句在首段。').waitFor();
     await trainingDialog.getByRole('button', { name: '关联讲义：第2.2节' }).click();

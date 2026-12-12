@@ -81,7 +81,7 @@ test('艺考体验入口禁用共享缓存和过期验证器', async () => {
   } }) } };
   const response = await worker.fetch(new Request('https://art.mrxu.uk/'), env);
   assert.equal(response.status, 200);
-  assert.equal(response.headers.get('Cache-Control'), 'private, no-store');
+  assert.equal(response.headers.get('Cache-Control'), 'private, no-store, no-transform');
   assert.equal(response.headers.has('ETag'), false);
   assert.equal(response.headers.has('Last-Modified'), false);
 });

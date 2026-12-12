@@ -1918,3 +1918,51 @@ html, body {
     max-width: 100% !important;
   }
 }
+
+@media screen {
+  .katex-display[data-pan] {
+    display: block;
+    overflow-x: auto;
+    overflow-y: hidden;
+    max-width: 100%;
+    overscroll-behavior-inline: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--site-line-strong) transparent;
+  }
+  .katex-display[data-pan]::after {
+    content: "公式较长，可左右滚动";
+    display: block;
+    position: sticky;
+    left: 0;
+    width: fit-content;
+    margin-top: 6px;
+    text-align: start;
+    font: 400 .8125rem/1.55 var(--site-font);
+    color: var(--site-muted);
+  }
+  .katex-display[data-pan]:focus-visible { outline: 2px solid var(--site-focus); outline-offset: 2px; }
+}
+
+body dialog.site-confirm[open] {
+  width: min(26rem, 100% - 28px);
+  padding: clamp(18px, 4vw, 26px);
+  margin: auto;
+  color: var(--site-text);
+  background: #fff;
+  font: 1rem/1.7 var(--site-font);
+  font-variant-numeric: tabular-nums;
+  border: 1px solid var(--site-border);
+  border-radius: var(--site-radius);
+}
+.site-confirm h2 { margin: 0; font: 680 1.125rem/1.45 var(--site-font); overflow-wrap: anywhere; }
+.site-confirm p { margin: 12px 0 22px; font-size: .9375rem; color: var(--site-body); white-space: pre-line; overflow-wrap: anywhere; }
+.site-confirm footer { display: flex; flex-wrap: wrap; gap: 10px; justify-content: end; }
+.site-confirm button { min-height: 44px; padding: 8px 16px; border-radius: 6px; border: 1px solid var(--site-line-strong); background: white; color: var(--site-text); font: 600 .9rem/1.4 var(--site-font); cursor: pointer; }
+.site-confirm [data-accept] { border-color: transparent; color: #fff; background: var(--site-accent); }
+.site-confirm[data-destructive] [data-accept] { background: var(--site-red); }
+.site-confirm [data-cancel]:is(:hover,:active) { background-color: var(--site-tint); }
+.site-confirm [data-accept]:hover { filter: brightness(.92); }
+.site-confirm [data-accept]:disabled { opacity: .55; cursor: wait; }
+@media (max-width: 500px) {
+  .site-confirm footer button { flex: 1 1 auto; }
+}

@@ -64,7 +64,7 @@ test('公开首页按账号 Cookie 隔离，艺考体验页和招生页采用各
   assert.equal(authenticated.headers.get('Vary'), 'Cookie');
   assert.equal(authenticated.headers.get('Cache-Control'), cacheControl);
   const trial = await worker.fetch(new Request('https://art.mrxu.uk/'), env);
-  assert.equal(trial.headers.get('Cache-Control'), 'private, no-store');
+  assert.equal(trial.headers.get('Cache-Control'), 'private, no-store, no-transform');
   const admissions = await worker.fetch(new Request('https://art.mrxu.uk/admissions'), env);
   assert.equal(admissions.headers.get('Cache-Control'), cacheControl);
 });

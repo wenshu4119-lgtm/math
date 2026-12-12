@@ -66,13 +66,16 @@ a:active { scale:.98; }
   .brand-mark { display:none; }
   .nav a, .button { gap:6px; }
 }
-  .score { padding:clamp(16px, 2.2vw, 28px); background:var(--site-accent); color:#fff; }
+  .score { padding:clamp(16px, 2.2vw, 28px); background:var(--site-surface); color:var(--site-text); border-top:3px solid var(--site-accent); }
   .score .site-icon { stroke-width:1.5; }
-  .score > p { color:#d7e7e0; font-size:.875rem; }
+  .score > p { color:var(--site-muted); font-size:.875rem; }
   .score h2 { font-size:.94rem; font-weight:500; }
 
   .scoreline { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-top:10px; font-size:clamp(2.1rem, 4vw, 3.3rem); font-weight:650; line-height:1.15; letter-spacing:-.02em; font-variant-numeric:tabular-nums; }
-  .scoreline strong { color:#c1efd4; }
+  .scoreline strong { color:var(--site-accent); }
+  .score .site-icon { color:var(--site-muted); }
+  .score .goal-scale { height:7px; background:var(--site-border); margin-top:15px; border-radius:2px; }
+  .score .goal-scale::before { content:""; display:block; width:calc(100% * 350 / 520); height:100%; background:var(--site-accent); border-radius:inherit; }
   .scoreline small { font-size:.4em; letter-spacing:0; align-self:end; margin-bottom:.4em; }
   .score p { margin-top:13px; }
   .cards { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:13px; list-style:none; padding:0; }
@@ -105,7 +108,7 @@ a:active { scale:.98; }
   <link rel="stylesheet" href="/public/styles/art-referral.css?v=sha256-0d7ac84ccc1d181e7aee">
   <link rel="stylesheet" href="/public/styles/site-contact.css?v=sha256-4c88e36c2e4a2d236da3">
   <link rel="stylesheet" href="/public/shared/trial-access.css?v=sha256-68c55b4c4c3fe66cf119">
-  <script src="/frontend/components/site-icons.js?v=sha256-2d650182dbdf6b97828e" defer></script>
+  <script src="/frontend/components/site-icons.js?v=sha256-5f792934e03952f64bb7" defer></script>
   <script src="/public/shared/trial-access.js?v=sha256-b5df0be57191d5c8edaf" defer></script>
   <script src="/public/js/art-referral.js?v=sha256-e39c039523035aa84389" defer></script>
   <script src="/public/js/site-contact.js?v=sha256-cca3289d1ce1c17d847b" defer></script>
@@ -146,6 +149,7 @@ a:active { scale:.98; }
       <section class="surface score" aria-labelledby="score-title">
         <h2 id="score-title">目标分规划示例</h2>
         <div class="scoreline"><b>350</b><svg aria-hidden="true" focusable="false" class="site-icon" width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14" /><path d="m12 5 7 7-7 7" /></svg><strong>520</strong><small>分</small></div>
+        <div class="goal-scale" aria-hidden="true"></div>
         <p>目标差距 170 分，按阶段模考结果调整训练。</p>
       </section>
     </section>

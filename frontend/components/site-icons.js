@@ -112,3 +112,60 @@ SOFTWARE.
 
   window.MrxuIcons = Object.freeze({ icon });
 })();
+
+// Shared dialog primitive for pages using this UI bundle, including the standalone course.
+(() => {
+  'use strict';
+  let openPrompt = false;
+
+  function ask({ title, detail, accept = '确认', cancel = '取消', destructive = false }) {
+    if (openPrompt) return Promise.resolve(false);
+    const dialog = document.createElement('dialog');
+    if (typeof dialog.showModal !== 'function') {
+      return Promise.resolve(window.confirm(title + '\n' + detail) &&
+        (!destructive || window.confirm('再次确认 · ' + accept + '\n' + detail)));
+    }
+    openPrompt = true;
+    const trigger = document.activeElement;
+    dialog.className = 'site-confirm';
+    dialog.setAttribute('aria-labelledby', 'site-confirm-heading');
+    dialog.setAttribute('aria-describedby', 'site-confirm-detail');
+    dialog.innerHTML = '<h2 id="site-confirm-heading"></h2><p id="site-confirm-detail"></p>' +
+      '<footer><button type="button" autofocus data-cancel></button><button type="button" data-accept></button></footer>';
+    const heading = dialog.querySelector('h2');
+    const stop = dialog.querySelector('[data-cancel]');
+    const proceed = dialog.querySelector('[data-accept]');
+    heading.textContent = title;
+    dialog.querySelector('p').textContent = detail;
+    stop.textContent = cancel;
+    proceed.textContent = destructive ? '继续确认' : accept;
+    dialog.toggleAttribute('data-destructive', destructive);
+    return new Promise(resolve => {
+      let approved = false;
+      stop.onclick = () => dialog.close();
+      proceed.onclick = () => {
+        if (destructive && !dialog.hasAttribute('data-final')) {
+          dialog.setAttribute('data-final', '');
+          heading.textContent = '再次确认 · ' + accept;
+          proceed.textContent = accept;
+          // Do not let a double click or held Enter complete both steps.
+          proceed.disabled = true;
+          stop.focus();
+          setTimeout(() => { if (dialog.open) proceed.disabled = false; }, 400);
+          return;
+        }
+        approved = true;
+        dialog.close();
+      };
+      dialog.onclose = () => {
+        openPrompt = false;
+        dialog.remove();
+        if (trigger?.isConnected) trigger.focus({ preventScroll: true });
+        resolve(approved);
+      };
+      document.body.append(dialog);
+      dialog.showModal();
+    });
+  }
+  window.MrxuDialogs = { ask };
+})();

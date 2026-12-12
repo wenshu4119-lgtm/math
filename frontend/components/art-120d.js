@@ -754,6 +754,7 @@
     </div>`;
     if (ui.pane === 'calendar') {
       body.innerHTML = nav + calendarMarkup(ui.view.calendar);
+      window.MingshiV2Components.ArtStudyCycle?.addCalendarJump(body, '120 天训练');
       return;
     }
     if (!ui.data) {

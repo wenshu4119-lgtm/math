@@ -355,6 +355,13 @@
     return scale;
   }
 
+  function markMatch(node, label) {
+    const query = catalogSearch.value.trim();
+    const start = query && label.toLowerCase().indexOf(query.toLowerCase());
+    if (!query || start < 0) node.textContent = label;
+    else node.append(label.slice(0, start), element('mark', '', label.slice(start, start + query.length)), label.slice(start + query.length));
+  }
+
   function renderCatalogRows(rows) {
     const table = element('table', 'catalog-table');
     const head = table.createTHead().insertRow();
@@ -372,8 +379,8 @@
     for (const row of rows) {
       const tr = body.insertRow();
       if (row.id === activeNode) tr.setAttribute('aria-current', 'true');
-      tr.insertCell().textContent = row.chapter.title;
-      tr.insertCell().textContent = row.title;
+      markMatch(tr.insertCell(), row.chapter.title);
+      markMatch(tr.insertCell(), row.title);
       if (hasFrequency) tr.insertCell().append(frequencyScale(row.frequency));
       tr.insertCell().textContent = row.questionCount ?? '—';
       tr.insertCell().textContent = row.knowledgeCount ?? '—';
@@ -382,7 +389,11 @@
       const card = element('details', 'catalog-card');
       card.open = Boolean(row.id === activeNode);
       const summary = element('summary');
-      summary.append(element('span', 'catalog-meta', row.chapter.title), element('strong', '', row.title));
+      const chapterTitle = element('span', 'catalog-meta');
+      const point = element('strong');
+      markMatch(chapterTitle, row.chapter.title);
+      markMatch(point, row.title);
+      summary.append(chapterTitle, point);
       const content = element('div', 'catalog-card-body');
       const meta = element('dl');
       const fields = [['母题数', row.questionCount ?? '—'], ['知识卡数', row.knowledgeCount ?? '—']];
@@ -445,7 +456,9 @@
     for (const { key, title, group } of chapters.values()) {
       const name = group || '其他考点';
       if (!groups.has(name)) groups.set(name, []);
-      groups.get(name).push(chapterControl(key, title));
+      const control = chapterControl(key, title);
+      control.dataset.chapterKey = key;
+      groups.get(name).push(control);
     }
     // Keep the textbook volumes ahead of the supplemental exercises.
     const ordered = [...groups].sort(([a], [b]) => Number(a === '专题练习') - Number(b === '专题练习'));
@@ -461,6 +474,7 @@
       controls.push(group);
     }
     chapterTabs.replaceChildren(...(chapters.size ? controls : []));
+
     const current = chapterTabs.querySelector('[aria-pressed="true"]');
     chapterTabs.scrollTop = current ? current.offsetTop - 8 : 0;
     syncCatalog();
@@ -474,6 +488,23 @@
     const query = catalogSearch.value.trim().normalize('NFKC').toLowerCase();
     const rows = allRows.filter(row => (!activeChapter || row.chapter.key === activeChapter)
       && (!query || `${row.chapter.group} ${row.chapter.title} ${row.title}`.normalize('NFKC').toLowerCase().includes(query)));
+    // Keep matching chapters discoverable even when a narrower range is selected.
+    const visible = new Set(allRows.filter(row => !query ||
+      [row.chapter.group, row.chapter.title, row.title].join(' ').normalize('NFKC').toLowerCase().includes(query)).map(row => String(row.chapter.key)));
+    for (const control of chapterTabs.querySelectorAll('[data-chapter-key]')) {
+      control.hidden = !!query && !visible.has(control.dataset.chapterKey) && control.getAttribute('aria-pressed') !== 'true';
+    }
+    for (const group of chapterTabs.querySelectorAll('details')) {
+      if (query) {
+        group.dataset.wasOpen ??= String(group.open);
+        group.hidden = !group.querySelector('button:not([hidden])');
+        group.open = !group.hidden;
+      } else if (group.dataset.wasOpen !== undefined) {
+        group.hidden = false;
+        group.open = group.dataset.wasOpen === 'true' || !!group.querySelector('[aria-pressed="true"]');
+        delete group.dataset.wasOpen;
+      }
+    }
     const ranked = [...rows].sort((a, b) => Number(b.id === activeNode) - Number(a.id === activeNode) || (b.sourceExamCount ?? b.frequency ?? 0) - (a.sourceExamCount ?? a.frequency ?? 0)
       || (b.questionCount ?? 0) - (a.questionCount ?? 0));
     const limited = rows.length > CATALOG_LIMIT && !expandedCatalog;
@@ -487,14 +518,29 @@
     catalogExpand.textContent = expandedCatalog ? `收起至 ${CATALOG_LIMIT} 个考点`
       : `展开全部 ${rows.length} 个考点`;
     if (rows.length) renderCatalogRows(displayed);
-    else catalogContent.replaceChildren();
+    else if (query) {
+      const outside = activeChapter && visible.size;
+      const restore = button(outside ? '在本学科全部章节中查找' : '返回当前目录', 'button button-secondary', () => {
+        if (outside) { activeChapter = ''; activeNode = ''; }
+        else catalogSearch.value = '';
+        renderCatalog();
+        catalogSearch.focus({ preventScroll: true });
+      });
+      restore.dataset.searchRecover = '';
+      catalogContent.replaceChildren(element('p', 'catalog-empty', outside
+        ? '当前章节没有匹配项，其他 ' + visible.size + ' 个章节有相关内容。'
+        : '可以试试更短的关键词，或切换学科。'), restore);
+    } else catalogContent.replaceChildren();
     renderBank(displayed);
   }
 
-  catalogSearch.addEventListener('input', () => {
+  function updateCatalogSearch(event) {
+    if (event.isComposing) return;
     expandedCatalog = false;
     renderFilteredRows(catalog.get(activeSubject) || []);
-  });
+  }
+  catalogSearch.addEventListener('input', updateCatalogSearch);
+  catalogSearch.addEventListener('compositionend', updateCatalogSearch);
   catalogExpand.addEventListener('click', () => {
     expandedCatalog = !expandedCatalog;
     renderFilteredRows(catalog.get(activeSubject) || []);
@@ -970,11 +1016,14 @@
         let href;
         if (diagId) {
           ({ url: href } = await request('share', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ diagId }) }));
-        } else if (payload.sample) {
-          const target = new URL('/', diagnosisView ? `https://${subdomain}` : location.origin);
-          target.searchParams.set('sample', payload.subjectKey || activeSubject);
+        } else {
+          const origin = ['localhost', '127.0.0.1'].includes(hostname) ? location.origin : `https://${HOST}`;
+          const target = new URL('/exam-photo-diagnosis', origin);
+          target.searchParams.set('track', track);
+          if (payload.sample) target.searchParams.set('sample', payload.subjectKey || activeSubject);
+          else target.searchParams.set('report', parameters.get('report'));
           href = target.href;
-        } else href = location.href;
+        }
         await commands.copyLink(href);
       } catch (error) { commands.toast(error.message || '分享链接暂时无法生成。'); }
       finally { copy.disabled = false; }
@@ -1233,8 +1282,15 @@
   }
   const report = parameters.get('report');
   const sample = parameters.get('sample');
-  const linkedReport = report ? `share?${new URLSearchParams({ report })}`
+  if (diagnosisView && (parameters.has('report') || parameters.has('sample'))) {
+    const back = element('a', 'button button-secondary button-small', '返回首页');
+    back.href = '/';
+    back.target = '_top';
+    byId('diagnosis').append(back);
+  }
+  const linkedReport = report ? `share?${new URLSearchParams({ report, track })}`
     : subjects.includes(sample) ? `sample?${new URLSearchParams({ subdomain: track, subjectKey: sample })}` : '';
+  if (!linkedReport && (parameters.has('report') || parameters.has('sample'))) sampleStatus.textContent = '诊断分享链接无效或已过期。';
   if (linkedReport) void request(linkedReport).then(renderDiagnosis).catch(error => {
     trialAccess?.openForError(error, { trackBand: track });
     sampleStatus.textContent = error.message || '诊断链接暂时无法打开。';

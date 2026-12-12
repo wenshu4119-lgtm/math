@@ -30,6 +30,10 @@ function eligible(row, account, available) {
     (row.subject_key !== 'en' || !excludedEnglish.test([row.category, row.title, row.content_text, row.manual_node_id].join(' ')));
 }
 
+export function canClaimRecitation(row, account) {
+  return eligible(row, account, availableSubjects(account));
+}
+
 function material(row, ordinal) {
   const enriched = enrichAndOrderRecitationEntry({ itemId: row.item_id, subjectKey: row.subject_key,
     title: row.title, category: row.category, promptText: row.prompt_text, contentText: row.content_text,
@@ -122,8 +126,8 @@ export async function syncOfflineRecitation(db, studentId, account, body, onPass
     return { error: 'invalid_recitation_answer', status: 400 };
   }
   const row = await db.prepare(`${assignableRecitationQuery} AND p.student_id = ? AND p.is_demo = 0
-    ${online ? '' : 'AND r.assigned_date BETWEEN ? AND ?'}`)
-    .bind(logId, studentId, ...(online ? [] : [addDaysIso(today, -7), today])).first();
+    ${online ? 'AND r.assigned_date <= ?' : 'AND r.assigned_date BETWEEN ? AND ?'}`)
+    .bind(logId, studentId, ...(online ? [today] : [addDaysIso(today, -7), today])).first();
   if (!row || !eligible(fromBank(row), account, availableSubjects(account))) {
     return { error: 'recitation_not_found', status: 404 };
   }
@@ -136,7 +140,4 @@ export async function syncOfflineRecitation(db, studentId, account, body, onPass
     if (!grade.correct) return { error: 'incorrect_recitation_answer', status: 422, ...grade };
     const result = await verifySingleRecitationItem(db, { logId, status: 'passed', idempotentPass: true });
     if (result.status !== 'passed') return { error: 'recitation_already_verified', status: 409 };
-    await onPassed?.(result.updated.profile_id);
-  }
-  return { ok: true, logId, passed: true, ...(grade ? { feedback: grade.feedback } : {}) };
-}
+   

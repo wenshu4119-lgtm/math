@@ -232,3 +232,40 @@ textarea.answer-field { min-height: 72px; resize: vertical; }
   .contact-pill button { gap: 5px; padding-inline: 8px; font-size: 13px; }
   .dial { min-width: 37px; padding-inline: 9px; }
 }
+
+html.art-guest-trial body, .art-guest-trial :is(.plan-range, .pill, .stat dd, time, .task-count) { font-variant-numeric: tabular-nums; }
+.trial-plan {
+  border: 1px solid var(--site-border);
+  border-top: 3px solid var(--site-accent);
+  background: var(--site-surface);
+  color: var(--site-text);
+  gap: 14px;
+  padding: clamp(17px, 1.9vw, 25px);
+}
+.trial-plan .plan-heading { display: flex; justify-content: space-between; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-weight: 650; color: var(--site-body); }
+.trial-plan .plan-heading span { color: var(--site-muted); font-size: .8125rem; font-weight: 450; }
+.trial-plan .plan-range strong { color: var(--site-accent); }
+.trial-plan .plan-range .site-icon { color: var(--site-muted); }
+.trial-plan .goal-scale { height: 6px; background: var(--site-border); border-radius: 2px; }
+.trial-plan .goal-scale i { display: block; height: 100%; width: calc(100% * 350 / 520); background: var(--site-accent); border-radius: inherit; }
+.trial-plan a { color: var(--site-accent); border-color: var(--site-border); font-weight: 600; min-height: 42px; }
+.trial-plan a:focus-visible { outline-color: var(--site-focus); }
+.art-guest-trial .header-controls .pill { border-radius: 6px; min-height: 42px; }
+.art-guest-trial .clock-pill { color: var(--site-green); background: var(--site-green-bg); }
+.art-guest-trial .clock-pill[data-status="expired"] { background: var(--site-red-bg); color: var(--site-red); }
+.art-guest-trial .student-today-card-tools button { min-height: 40px; }
+.art-guest-trial .student-today-card-actions:has(> :only-child) { grid-template-columns: 1fr; }
+.art-guest-trial #page-contact .contact-phone { border-radius: 6px; min-height: 42px; }
+.art-guest-trial .task-actions .button:active { filter: brightness(.9); }
+@media (max-width: 700px) {
+  .trial-plan { grid-template-columns: 1fr auto; align-items: center; gap: 10px 8px; padding: 13px 15px 16px; }
+  .trial-plan .plan-heading { grid-area: 1 / 1 / 2 / -1; font-size: .875rem; }
+  .trial-plan .plan-range { grid-area: 2 / 1; font-size: clamp(24px, 7.2vw, 33px); }
+  .trial-plan .goal-scale { grid-area: 3 / 1 / 4 / -1; }
+  .trial-plan a { grid-area: 2 / 2; min-height: 42px; border: 0; padding: 0; }
+  .art-guest-trial .student-today-card-tools { gap: 8px 16px; }
+}
+@media (max-width: 359px) {
+  .trial-plan { grid-template-columns: 1fr; gap: 8px; padding: 13px 15px 6px; }
+  .trial-plan a { grid-area: 4 / 1; width: 100%; font-size: .875rem; }
+}

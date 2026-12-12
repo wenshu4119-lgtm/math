@@ -157,3 +157,30 @@
   .art-light-board .student-today-lights li { padding-left: 5px; }
   .student-today [data-art-task] .student-today-action { padding-inline: 7px; }
 }
+
+.art-overview:has(.art-light-matrix[open]) { align-items: start; }
+.art-light-board [data-tone="green"] { --lamp-tone: #1d7757; }
+.art-light-board [data-tone="yellow"] { --lamp-tone: #ae7209; }
+.art-light-board [data-tone="red"] { --lamp-tone: #b64540; }
+.art-light-board [data-tone="gray"] { --lamp-tone: #818d99; }
+.art-light-board .art-light-bar { height: 9px; border-radius: 2px; }
+.art-light-board .student-today-lights i { width: 9px; height: 9px; }
+.art-light-board .student-today-lights strong { font-variant-numeric: tabular-nums; letter-spacing: 0; }
+.art-light-board .student-today-lights small { color: var(--site-body); }
+.art-light-matrix { border-top: 1px solid var(--site-border); margin-top: 15px; }
+.art-light-matrix summary { display: flex; justify-content: space-between; gap: 6px; align-items: center; min-height: 42px; cursor: pointer; color: var(--site-accent); font-size: .875rem; font-weight: 600; list-style: none; }
+.art-light-matrix summary::-webkit-details-marker { display: none; }
+.art-light-matrix summary::after { content: ""; width: 7px; height: 7px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; rotate: 45deg; margin-right: 5px; transition: rotate var(--site-speed); }
+.art-light-matrix[open] summary::after { rotate: 225deg; }
+.art-light-matrix small { display: block; margin: 0 0 10px; color: var(--site-muted); font-size: .8125rem; }
+.art-light-matrix svg { display: block; width: 100%; height: auto; }
+.art-light-matrix path { fill: var(--lamp-tone); }
+.art-light-board:has(.art-light-matrix:not([hidden]):not([open])) { padding-bottom: 4px; }
+@media (max-width: 440px) {
+  .art-light-board .student-today-lights strong { font-size: clamp(20px, 5.8vw, 24px); }
+  .art-light-board .student-today-lights small { font-size: .75rem; }
+}
+@media (max-width: 359px) {
+  .art-light-board .student-today-lights { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 14px; }
+  .art-light-board .student-today-lights li:nth-child(3) { border-left: none; padding-left: 0; }
+}

@@ -531,7 +531,16 @@
         ...item.origQuestion, qId: item.qId, nodeId: item.manualNodeId, nodeTitle: item.nodeTitle,
         subjectKey: item.subjectKey, wrongCount: item.wrongCount, stage: state.stage
       })));
-    }).catch(error => { if (root.isConnected) writeStatus(root, error.message || '错题本读取失败。'); });
+    }).catch(error => {
+      if (!root.isConnected) return;
+      writeStatus(root, error.message || '错题本读取失败，请检查网络。');
+      const retry = document.createElement('button');
+      retry.type = 'button';
+      retry.className = 'v2-btn';
+      retry.textContent = '重新加载错题本';
+      retry.onclick = () => mountWrongBook(root, state, options);
+      root.append(retry);
+    });
   }
 
   function render(root, state, options = {}) {

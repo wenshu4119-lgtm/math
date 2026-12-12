@@ -33,6 +33,13 @@ export function isArtGuestTrialPath(path) {
 }
 
 export async function serveArtGuestTrial(request, env, url) {
+  if (url.hostname === 'art.mrxu.uk' && ['/', '/index.html'].includes(url.pathname) &&
+      ['GET', 'HEAD'].includes(request.method) && (url.searchParams.has('report') || url.searchParams.has('sample'))) {
+    const target = new URL('https://mrxu.uk/exam-photo-diagnosis?track=art');
+    const key = url.searchParams.has('report') ? 'report' : 'sample';
+    target.searchParams.set(key, url.searchParams.get(key));
+    return new Response(null, { status: 302, headers: { ...PRIVATE, Location: target.href } });
+  }
   const localOrMain = url.hostname !== 'art.mrxu.uk' && HOSTS.has(url.hostname);
   const entry = localOrMain ? /^\/art\/?$/.test(url.pathname)
     : ['/', '/index.html', '/art', '/art/'].includes(url.pathname);

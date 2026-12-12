@@ -1044,9 +1044,9 @@ async function createReportShare(request, env, url, identity) {
   const expiry = Math.floor(Date.now() / 1000) + COOKIE_AGE;
   const signature = hex(await crypto.subtle.sign('HMAC', await reportShareKey(env), shareMessage(id, expiry)));
   const isLocal = ['localhost', '127.0.0.1'].includes(url.hostname);
-  const publicUrl = new URL('/', isLocal ? url.origin : `https://${row.subdomain}.mrxu.uk`);
+  const publicUrl = new URL('/exam-photo-diagnosis', isLocal ? url.origin : 'https://mrxu.uk');
+  publicUrl.searchParams.set('track', row.subdomain);
   publicUrl.searchParams.set('report', `${id}.${expiry}.${signature}`);
-  if (isLocal) publicUrl.searchParams.set('track', row.subdomain);
   return { ok: true, url: publicUrl.href, expiresAt: new Date(expiry * 1000).toISOString() };
 }
 
@@ -1061,7 +1061,8 @@ async function readSharedReport(env, url) {
   const row = await env.DB.prepare('SELECT subdomain, subject_key, four_color_summary_json FROM exam_photo_diagnoses WHERE diag_id = ?')
     .bind(id).first();
   const track = /^(junior|senior|art)\.mrxu\.uk$/u.exec(url.hostname)?.[1];
-  if (!row || (track && row.subdomain !== track)) reportMissing();
+  const requested = url.searchParams.get('track');
+  if (!row || (track && row.subdomain !== track) || (requested && row.subdomain !== requested)) reportMissing();
   const summary = parseJson(row.four_color_summary_json, {});
   const directory = new Map();
   const ids = [...new Set((Array.isArray(summary.topics) ? summary.topics : []).map(topic => topic?.nodeId).filter(Boolean))];

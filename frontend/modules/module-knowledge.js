@@ -177,6 +177,37 @@
         section.id === filters.sectionId, book.id, chapter.id)).join('')}</ul></details></li>`;
   }
 
+  // Filter only the loaded directory. The full-text search and route remain untouched.
+  function filterDirectory(view) {
+    const format = value => value.normalize('NFKC').toLowerCase().replace(/\s+/g, '');
+    const key = format(view.index.value);
+    let hits = 0;
+    for (const item of view.tree.querySelectorAll('li:not(:has(>details))')) {
+      const label = item.querySelector('button > span');
+      let match = !key || label && format(label.textContent).includes(key);
+      for (let parent = item.closest('details[data-kb-branch]'); !match && parent; parent = parent.parentElement.closest('details[data-kb-branch]')) {
+        match = !!label && format(parent.querySelector('summary > span').textContent).includes(key);
+      }
+      item.hidden = !match;
+      if (label && match) hits++;
+    }
+    for (const branch of [...view.tree.querySelectorAll('details[data-kb-branch]')].reverse()) {
+      if (key) {
+        branch.dataset.originalOpen ??= String(branch.open);
+        branch.hidden = !branch.querySelector('li:not([hidden]) > button');
+        branch.open = !branch.hidden;
+      } else {
+        branch.hidden = false;
+        if (branch.dataset.originalOpen !== undefined) {
+          branch.open = branch.dataset.originalOpen === 'true';
+          delete branch.dataset.originalOpen;
+        }
+      }
+    }
+    view.found.textContent = key ? (hits ? '找到 ' + hits + ' 个目录项' : '没有匹配项，试试更短的词。') : '';
+    view.tree.scrollTop = 0;
+  }
+
   function renderTree(view) {
     const { subject, subjects, books, stages } = scope(view);
     const focused = view.tree.contains(document.activeElement) ? document.activeElement : null;
@@ -205,6 +236,10 @@
       rows = `<ul>${stages.map(row => treeRow(row.title, row.cardCount, 'tree-stage', row.key, false)).join('')}</ul>`;
     }
     view.tree.innerHTML = `${rows || '<p class="kb-muted">正在读取目录…</p>'}`;
+    view.index.value = '';
+    view.found.textContent = '';
+    view.index.disabled = !rows;
+    view.index.placeholder = subject ? '查找分册、章或课' : subjects.length ? '查找学科' : '查找学段';
     if (focused?.dataset.kbAction) {
       const { kbAction, kbValue, kbBook } = focused.dataset;
       view.tree.querySelector(`[data-kb-action="${CSS.escape(kbAction)}"][data-kb-value="${CSS.escape(kbValue)}"][data-kb-book="${CSS.escape(kbBook)}"]`)?.focus({ preventScroll: true });
@@ -1157,6 +1192,11 @@
     const trigger = event.target.closest('[data-kb-action]');
     if (!trigger) return;
     const { kbAction: action, kbValue: value } = trigger.dataset;
+    if (action.startsWith('tree-') && !view.wide.matches && trigger.closest('.kb-tree') && ['tree-section', 'tree-chapter', 'tree-book'].includes(action)) {
+      const drawer = view.tree.closest('details');
+      drawer.open = false;
+      drawer.querySelector('summary').focus({ preventScroll: true });
+    }
     switch (action) {
       case 'detail':
         resumeCard = '';
@@ -1234,7 +1274,11 @@
         <input type="search" maxlength="80" placeholder="试搜 导数、缘木求鱼、原因类" aria-label="检索知识卡" spellcheck="false"></label></header>
       <dl class="kb-metrics" aria-label="知识库统计"></dl>
       <div class="kb-library">
-        <details class="kb-directory"><summary><span>教材目录</span><span class="kb-toggle-hint" aria-hidden="true"></span></summary><nav class="kb-tree" aria-label="教材目录"></nav></details>
+        <details class="kb-directory"><summary><span>教材目录</span><span class="kb-toggle-hint" aria-hidden="true"></span></summary>
+          <div class="kb-index-search">
+            <input type="search" data-kb-index maxlength="60" aria-label="筛选教材目录" aria-controls="kbIndexTree" autocomplete="off" spellcheck="false">
+            <small data-kb-found role="status"></small>
+          </div><nav class="kb-tree" id="kbIndexTree" aria-label="教材目录"></nav></details>
         <section class="kb-browser" aria-label="教材知识浏览">
           <div class="kb-facets" aria-label="按教材范围筛选"></div>
           <div class="kb-view-controls"></div>
@@ -1250,7 +1294,7 @@
     wide.addEventListener?.('change', updateDirectory);
     const find = name => host.querySelector(`.kb-${name}`);
     const view = mounted = { actor, canSaveState: false, host, wide, updateDirectory, search: find('query').querySelector('input'), metrics: find('metrics'),
-      tree: find('tree'), facetControls: find('facets'), viewControls: find('view-controls'), exportHost: find('export'),
+      tree: find('tree'), index: host.querySelector('[data-kb-index]'), found: host.querySelector('[data-kb-found]'), facetControls: find('facets'), viewControls: find('view-controls'), exportHost: find('export'),
       countHost: find('result-count'), resultTitle: host.querySelector('[data-kb-result-title]'), results: find('results'),
       pager: find('pager'), catalogSequence: 0, listSequence: 0,
       cache: new Map(), cards: [], total: 0 };
@@ -1266,6 +1310,24 @@
       clearTimeout(view.searchTimer);
       view.searchTimer = setTimeout(() => void loadList(view), 120);
     }
+    const narrowIndex = event => { if (!event.isComposing) filterDirectory(view); };
+    view.index.addEventListener('input', narrowIndex);
+    view.index.addEventListener('compositionend', narrowIndex);
+    view.index.addEventListener('keydown', event => {
+      if (event.isComposing) return;
+      if (event.key === 'Escape' && view.index.value) {
+        event.preventDefault();
+        event.stopPropagation();
+        view.index.value = '';
+        filterDirectory(view);
+      } else if (event.key === 'ArrowDown' || event.key === 'Enter') {
+        const first = [...view.tree.querySelectorAll('button')].find(node => node.getClientRects().length);
+        if (!first) return;
+        event.preventDefault();
+        if (event.key === 'Enter' && view.index.value) first.click();
+        else first.focus();
+      }
+    });
     view.search.addEventListener('input', queueSearch);
     view.search.addEventListener('compositionend', queueSearch);
     view.search.addEventListener('keydown', event => {
