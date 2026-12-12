@@ -167,4 +167,11 @@ test('首练绑定最弱考点，学生跨设备续学，隔日更换题目，�
   assert.equal(mixed.data.questions[0].id,'v3');
   assert.equal(fresh.data.questions.length,2);
   assert.equal((await ask('verify',submit(mixed.data))).data.practice.completed,true);
+  const {readEvidence}=await import('../src/mastery-evidence.mjs');
+  const mastery=await readEvidence(env.DB,'fit-1');
+  assert.equal(mastery.stableCount,1);
+  assert.equal(mastery.events.filter(e=>e.kind==='screen').length,5);
+  assert.equal(mastery.events.filter(e=>e.kind==='screen' && e.stable).length,0);
+  assert.equal(mastery.events.find(e=>e.stable).sampleSize,2);
+  assert.equal((await readEvidence(env.DB,'fit-2')).events.length,0);
 });

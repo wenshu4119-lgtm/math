@@ -21,6 +21,7 @@ export function classifyEvidence(record) {
   const light=d>0 ? accuracyLight(n,d) : 'gray';
   const items=record.items || [];
   const title=findManualNodeById(record.nodeId)?.title || record.topic || record.nodeId;
+  const stamp=record.recordedAt?.includes(' ') ? record.recordedAt.replace(' ','T')+'Z' : record.recordedAt;
   const independent=record.kind==='independent' && record.retestStatus==='delayed' && record.source!=='学生自评';
   const certain=items.length && items.every(i=>i.correct!=null && !i.unsure && !i.carriedForward && i.novel===true);
   const stable=Boolean(independent && certain && light==='green' && record.sampleSize>=2 &&
@@ -28,7 +29,7 @@ export function classifyEvidence(record) {
   const status=record.kind==='self' ? '待复核' : stable ? '已通过隔日复测' :
     items.some(i=>i.unsure) ? '含不确定作答' : independent && light!=='green' ? '复测未通过' :
     independent && record.sampleSize<2 ? '样本不足，需再测' : record.retestStatus==='due' ? '已安排复测' : '待独立复测';
-  return { ...record,title,light,stable,status,
+  return { ...record,recordedAt:stamp,title,light,stable,status,
     label:labels[record.kind]+(stable || record.kind==='screen' && light==='green' && certain && !items.some(i=>i.unsure) ? '通过' : '') };
 }
 

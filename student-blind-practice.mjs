@@ -231,9 +231,7 @@ export async function runStudentBlindPractice(db, {
   const grading = assigned.map((question, index) => ({ number: index + 1, ...grade(question, given.get(question.q_id)) }));
   const correctCount = grading.filter(result => result.correct).length;
   const progress = blindScore({ ...row, total: assigned.length, correct_count: correctCount, submitted_at: now });
-  const passed = progress.light === 'green';
-  if (passed) progress.passedAt = now;
-  const queue = passed ? await practiceQueue(db, studentId, now) : { available: false };
+  const queue = await practiceQueue(db,studentId,now);
   const due = queue.results?.some(item => item.nodeId === nodeId);
   const baseline = await db.prepare(`SELECT MIN(created_at) AS first_at FROM user_question_logs
     WHERE user_id=? AND node_id=? AND is_correct=0`).bind(studentId,nodeId).first();
@@ -243,6 +241,11 @@ export async function runStudentBlindPractice(db, {
   const evidence={sourceId:'blind:'+row.challenge_id,nodeId,stage,subjectKey,kind:delayed?'independent':'practice',recordedAt:now,
     verifiedBy:'系统',sampleSize:assigned.length,numerator:correctCount,denominator:assigned.length,
     retestStatus:delayed?'delayed':'waiting',source:'自动核验',items:details};
+  const passed = progress.light==='green' && delayed && details.length>=2 && details.every(d=>d.novel&&!d.unsure);
+  const provisional = progress.light==='green' && !passed;
+  if (passed) progress.passedAt=now;
+  progress.stable=passed;
+  if (provisional) progress.evidenceStatus = delayed ? '样本不足或含不确定作答，待复测' : '当堂练习通过，待隔日独立复测';
   await ensureEvidence(db);
   const statements = [
     db.prepare(`INSERT OR IGNORE INTO student_blind_attempts
@@ -255,17 +258,17 @@ export async function runStudentBlindPractice(db, {
         studentId, nodeId, expectedAuthority[1]),
     db.prepare(`UPDATE student_blind_mastery SET state=?,passed_at=?,updated_at=?,authority_updated_at=?,authority_light=?
       WHERE changes()=1 AND student_id=? AND node_id=? AND challenge_id=? AND state='yellow' AND updated_at=?`)
-      .bind(passed ? 'green' : 'yellow', passed ? now : null, now, now, progress.light,
+      .bind(passed ? 'green' : 'yellow', passed ? now : null, now, provisional ? expectedAuthority[0] : now, provisional ? expectedAuthority[1] : progress.light,
         studentId, nodeId, row.challenge_id, row.updated_at),
     db.prepare(`INSERT INTO student_manual_progress
         (progress_id,student_id,node_id,light_status,is_passed,last_diagnosed_at,updated_at)
       SELECT ?,student_id,node_id,authority_light,authority_light='green',?,? FROM student_blind_mastery
-      WHERE changes()=1 AND student_id=? AND node_id=? AND challenge_id=? AND updated_at=?
+      WHERE changes()=1 AND student_id=? AND node_id=? AND challenge_id=? AND updated_at=? AND ?=0
       ON CONFLICT(student_id,node_id) DO UPDATE SET
         light_status=excluded.light_status,is_passed=excluded.is_passed,last_diagnosed_at=excluded.last_diagnosed_at,
         updated_at=excluded.updated_at
       WHERE julianday(student_manual_progress.updated_at)<=julianday(excluded.updated_at)`)
-      .bind(crypto.randomUUID(), now, now, studentId, nodeId, row.challenge_id, now)
+      .bind(crypto.randomUUID(), now, now, studentId, nodeId, row.challenge_id, now,Number(provisional))
   ];
   if (passed && queue.available !== false) {
     statements.push(db.prepare(`UPDATE teacher_lesson_practice_queue SET completed_at=?

@@ -141,7 +141,7 @@
       <dl class="parent-gain-metrics">
         <div><dt>近 7 天独立过关</dt><dd>${Number(gains.greenCount)} 个</dd></div>
         <div><dt>课堂已懂待练</dt><dd>${Number(gains.yellowCount)} 个</dd></div>
-        <div><dt>累计绿灯占比</dt><dd>${Number(gains.cumulativeGreenPercent)}%</dd></div>
+        <div><dt>当前绿灯占比</dt><dd>${Number(gains.cumulativeGreenPercent)}%</dd></div>
       </dl>
       <div class="parent-lesson-comment"><strong>老师最新课后学情简评</strong>
         <p>${esc(gains.latestComment?.text || '老师提交结课简评后会显示在这里。')}</p>

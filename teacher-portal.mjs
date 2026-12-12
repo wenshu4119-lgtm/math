@@ -6,8 +6,8 @@ import { buildSceneHandoutDocx, buildScoreLessonHandoutDocx } from './art-docx-e
 import { buildSceneHandoutData, buildScoreLessonHandout, getStudentHelpAndDispatches, isNodeStrategicLockedGray, loadReportProgress } from './combat-upgrade-engine.mjs';
 import { findManualNodeById, FULL_MANUAL_CATALOG } from './manual-catalog.mjs';
 import { readArtFirstLesson, withKickoffAcceptance } from './art-lesson1-kickoff.mjs';
-import { loadLessonClosure, readLessonEvidenceVersions, writeLessonClosure } from './teacher-lesson-closure.mjs';
-import { classroomLightForRate } from './teacher-classroom-store.mjs';
+import { correctionSchema, getSavedClosure, syncPractice, loadLessonClosure, readLessonEvidenceVersions, writeLessonClosure } from './teacher-lesson-closure.mjs';
+import { classroomLightForRate, getTeacherLessonOutcomes } from './teacher-classroom-store.mjs';
 
 export const teacherLink = (actor, student, subject) => actor.sessionAccount ? `EXISTS(
   SELECT 1 FROM lesson_active_assignments a
@@ -288,7 +288,8 @@ function outcomesFor(unitRows, payload) {
     const questions = unit.acceptanceQuestions.map(question => {
       const score = scores.get(question.qId);
       if (!Number.isInteger(score) || score < 0 || score > 100) fail(422, 'teacher_acceptance_grade_invalid', '验收题编号应与讲义一致，得分应为 0 至 100 的整数。');
-      return { qId: question.qId, sourceNodeId: question.manualNodeId, score };
+      return { qId: question.qId, sourceNodeId: question.manualNodeId, score,
+        status:score===100?'满分':score>=90?'部分得分，考点达标':score>0?'部分得分，需复练':'未掌握' };
     });
     const earned = questions.reduce((sum, question) => sum + question.score, 0);
     const accuracy = earned / questions.length;
@@ -307,12 +308,38 @@ export async function recordTeacherAcceptance(db, actor, payload) {
   const { row, student, handout } = await buildTeacherLesson(db, actor, studentId, lessonId);
   const outcomes = outcomesFor(handout.units, payload.outcomes);
   const body = JSON.stringify(outcomes);
+  const closed=await getSavedClosure(db,studentId,lessonId);
+  const correction=String(payload.correctionReason || '').trim();
+  const already=await db.prepare('SELECT * FROM teacher_classroom_assessments WHERE teacher_account_id=? AND client_submission_id=?')
+    .bind(actor.accountId,clientId).first();
+  if (already) {
+    if (already.lesson_id!==lessonId || already.student_id!==studentId || already.outcomes_json!==body)
+      fail(409,'teacher_acceptance_conflict','提交编号已用于其他成绩。');
+    if (completeLesson && row.status!=='done') fail(409,'teacher_lesson_conflict','原提交未办理结课。');
+    return {assessmentId:already.assessment_id,outcomes,recordedAt:already.recorded_at,...(completeLesson?
+      {lesson:{lessonId,status:'done',completedAt:row.completed_at}}:{})};
+  }
+  const adjusting=!!closed || row.status==='done';
+  if (adjusting && (!correction || correction.length>240 || payload.confirmCorrection!==true))
+    fail(409,'correction_required','该课已结课。请确认更正并填写更正原因，原记录将保留。');
+  if (adjusting && payload.closureVersion && payload.closureVersion!==closed?.recorded_at)
+    fail(409,'correction_stale','已有更正，请刷新本课。');
+  const previous=closed ? JSON.parse(closed.outcomes_json) :
+    adjusting ? Object.values(await getTeacherLessonOutcomes(db,studentId,lessonId)) : [];
+  const corrected=new Map(previous.map(node=>[node.nodeId,node]));
+  for (const outcome of outcomes) {
+    const prior=corrected.get(outcome.nodeId);
+    corrected.set(outcome.nodeId,{...prior,...outcome,beforeLight:prior?.beforeLight || 'gray'});
+  }
+  const comment=String(payload.comment || closed?.comment || '').trim();
+  if (comment.length>240) fail(422,'comment_too_long','课后简评不超过 240 字。');
+  if (adjusting) await db.prepare(correctionSchema).run();
   const assessmentId = 'ta_' + crypto.randomUUID().replace(/-/g, '');
   const now = new Date().toISOString();
   const events = "SELECT assessment_id,student_id,teacher_account_id,stage,subject_key,recorded_at,outcomes_json FROM teacher_classroom_assessments WHERE assessment_id=?";
   const statements = [
-    db.prepare("INSERT INTO teacher_classroom_assessments(assessment_id,teacher_account_id,student_id,lesson_id,stage,subject_key,client_submission_id,outcomes_json,recorded_at) SELECT ?,?,l.user_id,l.lesson_id,l.stage,l.subject,?,?,? FROM user_lesson_plans l INNER JOIN user_subject_plans p ON p.plan_id=l.plan_id AND p.user_id=l.user_id AND p.subject=l.subject WHERE l.lesson_id=? AND l.user_id=? AND l.status<>'cancelled' AND l.lesson_json=? AND " + teacherLink(actor, 'l.user_id', 'l.subject') + " ON CONFLICT(teacher_account_id,client_submission_id) DO NOTHING")
-      .bind(assessmentId, actor.accountId, clientId, body, now, row.lesson_id, studentId, row.lesson_json, actor.accountId),
+    db.prepare("INSERT INTO teacher_classroom_assessments(assessment_id,teacher_account_id,student_id,lesson_id,stage,subject_key,client_submission_id,outcomes_json,recorded_at) SELECT ?,?,l.user_id,l.lesson_id,l.stage,l.subject,?,?,? FROM user_lesson_plans l INNER JOIN user_subject_plans p ON p.plan_id=l.plan_id AND p.user_id=l.user_id AND p.subject=l.subject WHERE l.lesson_id=? AND l.user_id=? AND l.status=? AND l.lesson_json=? AND " + teacherLink(actor, 'l.user_id', 'l.subject') + " AND COALESCE((SELECT recorded_at FROM teacher_lesson_closures WHERE lesson_id=l.lesson_id),'')=? ON CONFLICT(teacher_account_id,client_submission_id) DO NOTHING")
+      .bind(assessmentId, actor.accountId, clientId, body, now, row.lesson_id, studentId, row.status, row.lesson_json, actor.accountId, closed?.recorded_at || ''),
     db.prepare("WITH events AS ("+events+") INSERT INTO student_manual_progress(progress_id,student_id,node_id,light_status,need_teacher,is_passed,teacher_note,last_diagnosed_at,updated_at) "
       +"SELECT e.assessment_id||':'||(j.value->>'$.nodeId'),e.student_id,j.value->>'$.nodeId',j.value->>'$.nextLight',CASE WHEN j.value->>'$.passed'=1 THEN 0 ELSE 1 END,CASE WHEN j.value->>'$.nextLight'='green' THEN 1 ELSE 0 END,NULL,e.recorded_at,e.recorded_at FROM events e,json_each(e.outcomes_json) j WHERE 1 "
       +"ON CONFLICT(student_id,node_id) DO UPDATE SET light_status=excluded.light_status,need_teacher=excluded.need_teacher,is_passed=excluded.is_passed,teacher_note=CASE WHEN excluded.need_teacher=0 THEN NULL ELSE student_manual_progress.teacher_note END,last_diagnosed_at=excluded.last_diagnosed_at,updated_at=excluded.updated_at").bind(assessmentId),
@@ -324,13 +351,25 @@ export async function recordTeacherAcceptance(db, actor, payload) {
       +" teacher_note=CASE WHEN nodes.result->>'$.passed'=1 THEN NULL ELSE light.teacher_note END, review_queue_status=CASE WHEN nodes.result->>'$.passed'=1 THEN 'cleared' ELSE 'second_review' END,variant_passed=nodes.result->>'$.passed', "
       +" cleared_at=CASE WHEN nodes.result->>'$.nextLight'='green' THEN date(nodes.recorded_at) ELSE light.cleared_at END,updated_at=nodes.recorded_at FROM nodes WHERE light.node_id=nodes.result->>'$.nodeId' AND light.profile_id IN (SELECT profile_id FROM art_student_profiles WHERE student_id=nodes.student_id AND is_demo=0)").bind(assessmentId),
     db.prepare("WITH events AS ("+events+") INSERT INTO user_question_logs(id,user_id,question_id,node_id,stage,subject,practice_mode,is_correct,created_at,submission_id,grading_method) "
-      +"SELECT e.assessment_id||':'||(q.value->>'$.qId'),e.student_id,q.value->>'$.qId',q.value->>'$.sourceNodeId',e.stage,e.subject_key,'offline_fill',CASE WHEN q.value->>'$.score'=100 THEN 1 ELSE 0 END,e.recorded_at,e.assessment_id,'teacher_classroom' FROM events e,json_each(e.outcomes_json) j,json_each(j.value,'$.questions') q WHERE 1 "
+      +"SELECT e.assessment_id||':'||(q.value->>'$.qId'),e.student_id,q.value->>'$.qId',q.value->>'$.sourceNodeId',e.stage,e.subject_key,'offline_fill',CASE WHEN q.value->>'$.score'>=90 THEN 1 ELSE 0 END,e.recorded_at,e.assessment_id,'teacher_classroom' FROM events e,json_each(e.outcomes_json) j,json_each(j.value,'$.questions') q WHERE 1 "
       +"ON CONFLICT(user_id,submission_id,question_id) DO NOTHING").bind(assessmentId)
   ];
   await ensureEvidence(db);
   statements.push(evidenceWrite(db,studentId,classroomEvents(actor.accountId,assessmentId,row,outcomes,now),{
     sql:`EXISTS(${events})`,args:[assessmentId]}));
-  if (completeLesson) statements.push(
+  const taskSource = 'SELECT assessment_id AS closure_id,student_id,subject_key,stage,recorded_at,outcomes_json FROM teacher_classroom_assessments WHERE assessment_id=?';
+  statements.push(...syncPractice(db,taskSource,assessmentId,now));
+  if (adjusting) statements.push(
+    db.prepare(`INSERT INTO lesson_grade_corrections (id,student_id,teacher_id,lesson_id,reason,before_json,after_json,recorded_at)
+      SELECT ?,?,?,?,?,?,?,? WHERE EXISTS(${events})`).bind(assessmentId,studentId,actor.accountId,lessonId,correction,
+        JSON.stringify({nodes:previous,comment:closed?.comment || ''}),JSON.stringify({nodes:[...corrected.values()],comment}),now,assessmentId));
+  if (completeLesson || adjusting) statements.push(
+    db.prepare(`INSERT INTO teacher_lesson_closures(closure_id,student_id,lesson_id,teacher_account_id,stage,subject_key,comment,outcomes_json,recorded_at)
+      SELECT ?,student_id,?,teacher_account_id,stage,subject_key,?,?,recorded_at FROM teacher_classroom_assessments WHERE assessment_id=?
+      ON CONFLICT(lesson_id) DO UPDATE SET outcomes_json=excluded.outcomes_json,recorded_at=excluded.recorded_at,
+        teacher_account_id=excluded.teacher_account_id,comment=excluded.comment`)
+      .bind(assessmentId,lessonId,comment,JSON.stringify([...corrected.values()]),assessmentId));
+  if (completeLesson && !adjusting) statements.push(
     db.prepare(`UPDATE user_lesson_plans SET status='done',completed_at=?,completed_by='teacher',updated_at=?
       WHERE lesson_id=? AND user_id=? AND status='pending'
         AND EXISTS(SELECT 1 FROM teacher_classroom_assessments WHERE assessment_id=?)`)
@@ -341,7 +380,7 @@ export async function recordTeacherAcceptance(db, actor, payload) {
   const written = await db.batch(statements);
   const completion = async () => {
     if (!completeLesson) return {};
-    const completedAt = Number(written.at(-2)?.meta?.changes) > 0 ? now :
+    const completedAt = !adjusting && Number(written.at(-2)?.meta?.changes) > 0 ? now :
       (await teacherLessonScope(db, actor, studentId, lessonId)).row.completed_at;
     if (!completedAt) fail(409, 'teacher_lesson_conflict', '排课或验收记录已变化，请刷新此课次后重试。');
     return { lesson: { lessonId, status: 'done', completedAt } };

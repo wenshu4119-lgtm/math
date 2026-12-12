@@ -12,7 +12,7 @@ const studentTables = [
   'light_clear_packs', 'member_activation_codes:redeemed_by_student_id', 'paper_upload_records',
   'parent_report_signatures', 'planning_reports', 'points_ledger', 'rbac_student_links',
   'rumination_daily_logs', 'scene_handout_trials', 'school_exam_scores', 'student_advisor_contacts',
-  'student_blind_attempts', 'student_blind_mastery', 'student_file_archives', 'lesson_material_deliveries', 'student_first_practice', 'mastery_evidence', 'student_manual_progress',
+  'student_blind_attempts', 'student_blind_mastery', 'student_file_archives', 'lesson_material_deliveries', 'student_first_practice', 'lesson_grade_corrections', 'mastery_evidence', 'student_manual_progress',
   'student_study_notes', 'teacher_classroom_assessments', 'teacher_dispatch_acceptances',
   'teacher_help_requests', 'teacher_lesson_practice_queue', 'teacher_lesson_closures',
   'user_daily_tasks:user_id', 'user_download_files:user_id', 'user_en_radiation_pool',
