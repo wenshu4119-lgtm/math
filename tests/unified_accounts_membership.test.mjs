@@ -287,6 +287,10 @@ test('艺考 100 天通过主站账号访问，招生域只跳转并保全旧题
   const oldApi = await call(prefix + 'calendar', { base: art, cookie: artStudent.cookie });
   assert.equal(oldApi.res.status, 302);
   assert.equal(oldApi.res.headers.get('Location'), origin + prefix + 'calendar');
+  for (const route of ['view=handouts','view=report','task=first-practice','library=qbank&band=senior&qid=mock-09']) {
+    assert.equal((await call('/student?'+route+'&next=https%3A%2F%2Finvalid.local')).res.headers.get('location'),origin+'/login?'+route);
+    assert.equal((await call('/login?'+route, asArt)).res.headers.get('location'),origin+'/student?'+route);
+  }
   const oldLogin = await call('/login?task=art-100d', { base: art, cookie: artStudent.cookie });
   assert.equal(oldLogin.res.headers.get('Location'), origin + '/login?task=art-100d');
   for (const task of ['art-100d', 'art-120d']) {

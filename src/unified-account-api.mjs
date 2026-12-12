@@ -80,6 +80,17 @@ export async function guardWorkspace(request, env, url) {
       target.searchParams.set('jingjiang', '1');
     }
     if (source.get('redeem') === '1' && ['student', 'parent'].includes(destination)) target.searchParams.set('redeem', '1');
+    if (destination === 'student' && (role === 'student' || authPage)) {
+      if (['report','handouts','resources','review'].includes(source.get('view'))) target.searchParams.set('view',source.get('view'));
+      if (/^diag_[a-f0-9]{32}$/i.test(source.get('diagId') || '')) target.searchParams.set('diagId',source.get('diagId'));
+      if (['knowledge','qbank','deeptutor'].includes(source.get('library'))) {
+        target.searchParams.set('library',source.get('library'));
+        for (const key of ['node','band','sub','card','qid']) {
+          const value=source.get(key);
+          if (/^[\w.:-]{1,160}$/.test(value||'')) target.searchParams.set(key,value);
+        }
+      }
+    }
     if (destination !== 'parent' || !(authPage || role === 'parent')) return;
     if (target.pathname === '/login') target.searchParams.set('role', 'parent');
     const codes = source.getAll('code');

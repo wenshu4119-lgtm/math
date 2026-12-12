@@ -122,12 +122,15 @@ async function run(browser,width) {
   try {
     await goto('/');
     const skeleton=await skeletonOfHome();
-    assert.equal(await loc('[data-home-start]').innerText(),'开始学习');
-    assert.equal(await loc('[data-home-trial]').innerText(),'免费体验');
-    for(const id of ['test','practice','review','plan']) {
+    assert.equal(await loc('[data-home-start]').innerText(),'免费做 5 题，约 3 分钟');
+    assert.equal(await loc('[data-home-trial]').innerText(),'拍卷诊断');
+    for(const id of ['test','practice','review']) {
       await loc('[data-home-next]').click();
       assert.equal(await loc('#'+id).isChecked(),true);
     }
+    assert.match(await loc('[data-home-next]').innerText(),/免费做 5 题/);
+    assert.match(await loc('[data-home-start]').getAttribute('href'),/quick=1/);
+    await loc('label:has(#plan)').click();
     const graph = loc('[data-plot-open]');
     await graph.focus();
     await page.keyboard.press('Enter');

@@ -87,6 +87,7 @@ async function verifyGrid(page, width, columns) {
       titles: cards.map(card => card.querySelector('h2').innerText),
       columns: getComputedStyle(grid).gridTemplateColumns.split(' ').length,
       widths: cards.map(card => card.getBoundingClientRect().width),
+      baselines:cards.map(card=>card.querySelector('[data-primary-action]').getBoundingClientRect().top),
       heights: cards.map(card => card.getBoundingClientRect().height),
       rows: cards.map(card => card.getBoundingClientRect().top),
       styles: cards.map(card => {
@@ -104,6 +105,7 @@ async function verifyGrid(page, width, columns) {
   assert.equal(new Set(geometry.rows).size, 4 / columns);
   assert.ok(Math.max(...geometry.widths) - Math.min(...geometry.widths) < 1);
   if (columns === 4) assert.equal(new Set(geometry.heights).size, 1);
+  if (columns===4) assert.ok(Math.max(...geometry.baselines)-Math.min(...geometry.baselines)<2,JSON.stringify(geometry.baselines));
   assert.ok(geometry.overflow <= 1);
   assert.deepEqual(geometry.styles[0].slice(0, 2), ['rgb(255, 255, 255)', '1px']);
   for (const style of geometry.styles) assert.deepEqual(style, geometry.styles[0]);

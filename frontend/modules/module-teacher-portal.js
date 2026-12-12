@@ -406,6 +406,40 @@
       '<button class="v2-btn v2-btn-primary" type="submit" data-staff-icon="send">提交反馈</button><p role="status"></p></form>';
   }
 
+  function loadControl(detail) {
+    const allow = detail?.subjects?.filter(s=>['cn','math','en','hist','geo','politics'].includes(s.key))||[];
+    if (!allow.length || (detail.student?.sceneMode!=='art_full' && detail.student?.stage!=='art_culture' &&
+      !/艺考/.test(detail.student?.categoryLabel || ''))) return '';
+    return `<details class="teacher-card v2-card"><summary>按学员调整背诵量</summary>
+      <form class="teacher-stack" data-reduce-load>
+        <label>科目<select name="subject" class="v2-select">${allow.map(s=>`<option value="${esc(s.key)}">${esc(subjects[s.key])}</option>`).join('')}</select></label>
+        <label>课程日<input type="number" name="day" min="1" max="100" value="1" class="v2-input" required></label>
+        <label>必练小段数<input type="number" name="limit" min="1" max="12" value="3" class="v2-input" required></label>
+        <p>每段最多 8 空，其他段仍可自主选练。学员下次打开当天任务即可看到安排。</p>
+        <button class="v2-btn" type="button" data-lookup>查看当天负荷</button>
+        <button class="v2-btn v2-btn-primary" type="submit">保存减量安排</button><p role="status"></p>
+      </form></details>`;
+  }
+
+  function bindLoad(view,studentId) {
+    const form=view.root.querySelector('[data-reduce-load]');
+    if (!form) return;
+    const status=form.querySelector('[role=status]');
+    const refresh=async save=>{
+      const input={studentId,subjectKey:form.elements.subject.value,dayIndex:form.elements.day.value,limit:form.elements.limit.value};
+      const btn=form.querySelector('button[type=submit]');
+      btn.disabled=true;
+      try {
+        const data=await request(save?'art-load':'art-load?'+new URLSearchParams(input),save?input:undefined);
+        const load=data.workload;
+        status.textContent=(save?'已保存。':'')+`原量 ${load.cards} 卡、${load.blanks} 空，必练 ${load.required.count} 段、${load.required.blanks} 空，约 ${load.required.minutes} 分钟。`;
+      } catch(e) {status.textContent=e.message || '请重新核对任务。';}
+      finally {btn.disabled=false;}
+    };
+    form.onsubmit=e=>{e.preventDefault();void refresh(true);};
+    form.querySelector('[data-lookup]').onclick=()=>refresh(false);
+  }
+
   async function loadReviews(view,studentId) {
     const root=view.root.querySelector('[data-teacher-review]');
     if (!root) return;
@@ -459,10 +493,11 @@
       + tool('刷新工作台','refresh') + '</div></header><p data-teacher-message role="status">' + esc(view.error || '') + '</p>'
       + todayBoard(view) + '<div class="teacher-grid">' + card('我的名下学员', rosterMarkup(view) + (!panel && detail ? closureMarkup(detail.closeLights) : ''))
       + '<div class="teacher-stack" data-teacher-acceptance tabindex="-1">'
-      + content + (selectedStudent ? '<div data-teacher-review></div><div data-workbench-archive></div><div data-teacher-pitfall-export></div><div data-teacher-deeptutor-hotspots></div>' : '') + '</div></div></div>';
+      + content + (selectedStudent ? loadControl(detail)+'<div data-teacher-review></div><div data-workbench-archive></div><div data-teacher-pitfall-export></div><div data-teacher-deeptutor-hotspots></div>' : '') + '</div></div></div>';
     if (restoreRefresh) view.root.querySelector('[data-teacher-action="refresh"]')?.focus({ preventScroll: true });
     if (restorePicker) view.root.querySelector('[data-teacher-student]')?.focus({ preventScroll: true });
     if (selectedStudent) {
+      bindLoad(view,selectedStudent);
       void loadReviews(view,selectedStudent);
       view.fileArchive = window.MingshiV2Components?.FileArchive?.mount(view.root.querySelector('[data-workbench-archive]'), { studentId: selectedStudent, previous: view.fileArchive });
       window.ContentFeedback?.mountExport(view.root.querySelector('[data-teacher-pitfall-export]'), {

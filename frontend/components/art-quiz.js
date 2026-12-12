@@ -288,6 +288,10 @@
     try {
       const params = query(state);
       params.set('mode', mode);
+      if (state.config.short && mode==='initial') {
+        params.set('short',state.config.short);
+        params.set('page',String(state.config.page || 0));
+      }
       if (mode === 'wrong_only' && previousAttempt) params.set('attemptId', previousAttempt);
       const data = await (state.config.startAttempt ? state.config.startAttempt(mode, previousAttempt) :
         state.config.request(`quiz?${params}`));
@@ -499,7 +503,7 @@
       ` · ${esc(blank.unknown)} 空沿用纸笔判定` : ''}</p>` : '';
     const light = pending.length ? 'pending' : Object.hasOwn(lights, result.light) ? result.light : 'pending';
     const daily = ['100d', '120d'].includes(config.course);
-    const waiting = daily && result.canRetest === false;
+    const waiting = result.short || daily && result.canRetest === false;
     const reviewNote = daily && !pending.length && result.nextReviewAt ?
       `<p class="art-quiz-meta">${waiting ? esc(result.nextReviewAt) + ' 开放正式复测' : '正式复测已开放'}，复测成绩更新灯色。当堂订正不计分。</p>` : '';
     targetBody(state).innerHTML = `<section class="art-quiz-summary" aria-label="本科过关结果">
@@ -507,7 +511,7 @@
       <p>${pending.length ? canSelfScore ? `${esc(pending.length)} ${config.unit}待核对` : '已交卷，待教师确认主观题，自评不计正确' : `正确率 ${esc(rate)}%`}
       · ${esc(counts.correct)} 正确 · ${esc(counts.wrong)} 错误 · 共 ${esc(counts.all)} ${config.unit}
       ${result.attemptCount ? ` · 第 ${esc(result.attemptCount)} 次尝试` : ''}</p>${blankSummary}
-      ${reviewNote}</section><div class="art-quiz-actions art-quiz-filters" aria-label="筛选逐题结果">
+      ${result.short?'<p class="art-quiz-meta">分段短练 · 按本次填写的空数核对。不替代整科闭卷，不会提前改变正式灯色。</p>':reviewNote}</section><div class="art-quiz-actions art-quiz-filters" aria-label="筛选逐题结果">
       ${Object.keys(actions).map(key => button(`${actions[key]}（${counts[key]}）`, 'filter-' + key, { pressed: filter === key })).join('')}</div>
       ${entries.length ? `<ol class="art-quiz-list">${entries.map((item, index) => `
         <li class="art-quiz-item"><h3>第 ${esc(item.sequence ?? index + 1)} ${config.unit}

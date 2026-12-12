@@ -163,7 +163,18 @@ def gatebatch(kind,table,before,edits,runid=None,added=None,retain_isolation=Fal
                     p=(ROOT/url.lstrip('/')).resolve()
                     require(p.is_relative_to(ROOT/'q_images') and p.is_file() and p.stat().st_size>0,'Image file missing '+i)
             for k in (edits.get(i) or {}):
-                if k.endswith('_json'):json.loads(q[k])
+                if k.endswith('_json'):
+                    payload=json.loads(q[k])
+                    def checked_inline(v):
+                        if isinstance(v,dict):return sum(checked_inline(p) for p in v.values())
+                        if isinstance(v,list):return sum(checked_inline(p) for p in v)
+                        return svgcheck(v) if isinstance(v,str) and v.lstrip().startswith('<svg') else 0
+                    numsvg+=checked_inline(payload)
+                    if k=='math_study_json' and isinstance(payload,dict) and payload.get('version')=='2.0-9dim':
+                        prior=json.loads(before[i][k])
+                        require(prior['primaryNode']==payload['primaryNode'] and prior['subject']==payload['subject'],'Knowledge mapping changed '+i)
+                        require(all(any(col.startswith('dim'+str(j)+'_') and value for col,value in payload.items()) for j in range(1,10)),'Incomplete math dimensions '+i)
+                        require(all(s['stepTitle'].strip() and s['content'].strip() for s in payload['dim5_standardSolution']['steps']),'Empty solution step '+i)
     aux=table not in [PRIMARY,HANDOUT]
     payload=list(after.values()) if not aux else [{'id':i,'fields':{k:json.loads(v) for k,v in edit.items()}} for i,edit in edits.items()]
     gate=nodegate(kind,payload,list(after) if added else [],extra=aux)

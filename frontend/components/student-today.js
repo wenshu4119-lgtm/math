@@ -259,7 +259,7 @@
           <details class="student-handout-count"><summary class="student-handout-subtitle" title="高中数学 · 366份精讲（含教师版和学生版）">高中数学 · 366份精讲</summary>
           <div><strong>学生目录 · 183讲</strong><p data-handout-breakdown aria-live="polite"></p>
           <p>正式学生账号均可选学，高中数学以外的学段和科目无需完成。</p>
-          <p>每讲含学生版和教师版各一份，目录按讲次合并展示。已作答包含错题，精讲错题按最后一次结果单独统计。</p></div></details>` : ''}
+          <p>183 讲 × 师生双版＝366 份。每讲含学生版和教师版各一份，目录按讲次合并展示。已作答包含错题，精讲错题按最后一次结果单独统计。</p></div></details>` : ''}
         <span class="student-today-metric" id="student-${key}-metric" data-today-metric="${key}" data-pending title="${metric}" role="status">读取中</span>
         <div class="student-today-card-actions">${actions.map(([action, label, symbol], index) => `
           <button type="button" class="student-today-action" ${index === 0 ? 'data-primary-action' : ''} data-today-step="${action}"
@@ -358,8 +358,8 @@
     }
   }
 
-  function openHandouts(ui, entry, opener) {
-    const reader = ui.dialog = components.StudentHandouts.open({ entry, opener, onClose() {
+  function openHandouts(ui, entry, opener,shortCount=0) {
+    const reader = ui.dialog = components.StudentHandouts.open({ entry, opener,shortCount, onClose() {
       if (home !== ui || ui.dialog !== reader) return;
       ui.dialog = null;
       ui.restoreNav = null;
@@ -498,6 +498,54 @@
     });
   }
 
+  function bindPriority(ui,account) {
+    const root=ui.root.querySelector('[data-priority]');
+    if (!root) return;
+    const esc=api().escapeHtml;
+    const student=account.studentId;
+    const weak=ui.state.wrongBank?.find(item=>!item.resolved && (!item.stage || item.stage===ui.state.stage));
+    const secondary=ui.state.stage!=='junior';
+    let minutes=5;
+    const key='mrxu.today.minutes.'+student;
+    try {const last=Number(sessionStorage.getItem(key)); if ([5,15,30].includes(last)) minutes=last;}catch{}
+    function update() {
+      const shortCount=({5:2,15:5,30:10})[minutes];
+      const subject=weak?.subjectKey || account.enrolledSubjects?.[0] || account.subscriptions?.find(s=>s.allowedSubject)?.allowedSubject ||
+        (ui.state.selectedSubject!=='all' && ui.state.selectedSubject) || 'math';
+      const art=!!ui.art;
+      const handout=secondary && !art && account.membershipStatus==='free' && minutes!==5;
+      const free=account.membershipStatus==='free';
+      const title=art ? (minutes===5?'先学三张卡':minutes===15?'读例题，再练同类题':'完成一组闭卷训练') :
+        handout?'高中数学精品自测':weak?'先补最早未订正的考点':free?'做五题摸底，找到第一处失分':'完成一组基础练习';
+      const condition=art ? (minutes===5?'翻卡后做 3 卡短练，按空核对。':minutes===15?'学完一个考点，独立练一题。':'完成当科训练，正确率达到 90% 亮绿灯。') :
+        handout?`先做 ${shortCount} 题，核验后订正错项。` : free ? '提交 5 题，再练报告推荐的薄弱项。' :
+        `最多 ${shortCount} 题，独立作答后核对过程，正确率达到 90% 亮绿灯。`;
+      root.innerHTML=`<div class="priority-copy"><span>今日优先 · 约 ${minutes} 分钟</span>
+        <h2>${esc(title)}</h2><p>${esc(condition)}</p></div>
+        <div class="priority-actions"><div role="group" aria-label="选择练习时长">${[5,15,30].map(n=>`<button type="button"
+          aria-pressed="${minutes===n}" data-duration="${n}">${n} 分钟</button>`).join('')}</div>
+        <button type="button" data-priority-start>${art && ui.art.freeArt?'进入免费体验':'开始这项任务'}</button></div>`;
+      for (const choice of root.querySelectorAll('[data-duration]')) choice.onclick=()=>{
+        minutes=Number(choice.dataset.duration);
+        try{sessionStorage.setItem(key,String(minutes));}catch{}
+        update();root.querySelector('[aria-pressed=true]')?.focus({preventScroll:true});
+      };
+      const begin=root.querySelector('[data-priority-start]');
+      begin.onclick=()=>{
+        if (home!==ui || api().getSessionAuth()?.studentId!==student) return;
+        if (art) return ui.art.open(minutes===5?'read':minutes===15?'study':'practice',begin);
+        if (handout) {
+          ui.handoutEntry={entry:'practice',opener:begin,shortCount};
+          return window.MingshiV2App.navigateStudentView('handouts');
+        }
+        if (!free && window.MingshiV2Modules.ModuleQbank?.openScope?.({stage:ui.state.stage,subjectKey:subject,
+          nodeId:weak?.nodeId||'',shortCount,scopeLabel:minutes+' 分钟短练'})) return;
+        location.assign('/exam-photo-diagnosis?'+new URLSearchParams({quick:'1',track:secondary?'senior':'junior',subject}));
+      };
+    }
+    update();
+  }
+
   async function resumeScreening(ui,claim=false) {
     const box=ui.root.querySelector('[data-first-practice]');
     if (!box) return;
@@ -507,8 +555,10 @@
       const data=await api().requestJson('/api/public/enrollment/quick-progress',{method:'POST',body:{claim},upgradeOnLocked:false});
       if (home!==ui || !box.isConnected || !data?.practice) return;
       const {saved,topic,nextOn,completed,label,steps,track}=data.practice;
+      const recommended=ui.root.querySelector('[data-priority]');
       const due = nextOn && nextOn<=new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Shanghai'});
       const text=completed?'已完成三轮练习':due?'今天可做，约 3 分钟':nextOn+' 开放';
+      if (recommended && (due || !saved)) recommended.hidden=true;
       const safe=api().escapeHtml;
       box.innerHTML=`<div class="student-practice-progress"><div><strong>${safe(label)} · ${safe(topic)}</strong>
         <p>${safe(text)}　进度 ${steps}/3</p></div>
@@ -539,11 +589,12 @@
     if (home?.key !== key || home.root !== root || !root.querySelector('[data-student-today]')) {
       close();
       root.innerHTML = `<section class="student-today" data-student-today data-study-stage="${art ? 'art' : api().escapeHtml(state.stage || '')}" aria-labelledby="v2WorkspaceTitle">
+        ${enrolled && !report ? '<section data-priority class="student-priority" aria-label="今日优先任务"></section>':''}
         ${lightSummary(enrolled, account.anonymousCourse)}
         <div class="student-today-head"><h1 id="v2WorkspaceTitle" tabindex="-1">${report ? '学习报告' : '今日任务'}</h1>
           ${enrolled || account.anonymousCourse ? '' : `<button type="button" class="student-today-signout" data-today-signout aria-label="退出登录" title="退出登录">${icon('log-out', 24)}</button>`}</div>
         ${enrolled ? '<section hidden data-first-practice aria-label="摸底后的首练与复测"></section>' : ''}
-        ${art?.freeArt && !report ? '<div class="student-practice-progress"><div><strong>免费体验 · 先学 3 张卡</strong><p>打开任务后点开始才计时，体验 72 小时。复盘会保留本次错题。</p></div><a class="v2-btn v2-btn-primary" href="/art?activity=read">进入免费背诵</a><a class="v2-btn" href="/student?redeem=1">开通正式课程</a></div>' : ''}
+        ${art?.freeArt && !report ? '<div class="scene-actions"><span>进入体验后主动开始，计时 72 小时。</span><a href="/student?redeem=1">开通正式课程</a></div>' : ''}
         ${enrolled ? '<div data-training-pending></div>' : ''}
         ${report ? '<section data-student-reports></section><section data-student-daily></section>' : ''}
         ${!report && account.membershipStatus === 'free' && !art ? `<nav class="scene-actions" aria-label="免费体验">
@@ -561,6 +612,7 @@
         ${!account.anonymousCourse && !document.getElementById('v2WorkspaceLegalFooter') && window.MrxuLegal?.footerMarkup
           ? `<footer class="site-legal-footer no-print" aria-label="合规与公开致谢">${window.MrxuLegal.footerMarkup()}</footer>` : ''}</section>`;
       home = { root, key, state, art };
+      if (enrolled && !report) bindPriority(home,account);
       if (enrolled && !account.trial) void resumeScreening(home);
       if (enrolled && !report) void refreshHandouts(home);
       root.querySelector('[data-student-today]').onclick = event => {
@@ -604,9 +656,9 @@
     home.state = state;
     home.art = art;
     if (enrolled && state.studentView === 'handouts' && !home.dialog?.open) {
-      const { entry = 'browse', opener } = home.handoutEntry || {};
+      const { entry = 'browse', opener,shortCount } = home.handoutEntry || {};
       home.handoutEntry = null;
-      openHandouts(home, entry, opener || root.querySelector('[data-today-step="handouts"]'));
+      openHandouts(home,entry,opener || root.querySelector('[data-today-step="handouts"]'),shortCount);
     } else if (state.studentView !== 'handouts' && home.dialog?.matches('[data-handouts][open]')) {
       home.restoreNav?.();
       home.dialog.close();

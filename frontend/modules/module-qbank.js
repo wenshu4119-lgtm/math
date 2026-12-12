@@ -531,6 +531,11 @@
       view.limit = Number(data.limit || pageSize);
       view.hasMore = Boolean(data.hasMore ?? (view.offset + view.rows.length < view.total));
       view.fallbackUsed = Boolean(data.fallbackUsed);
+      if (view.shortCount && view.rows.length && !view.membershipLocked && view===renderedView) {
+        const short=view.rows.slice(0,view.shortCount);
+        view.shortCount=0;
+        queueMicrotask(()=>{if(view===renderedView && view.root?.isConnected) void openPractice(view,short);});
+      }
     } catch (error) {
       if (view.questionSequence !== sequence) return;
       view.accessDenied=[401,402,403].includes(error.status);view.error=view.accessDenied?'当前账号没有此科目权限。':'题库服务暂时不可用，当前筛选已保留。';
@@ -1512,7 +1517,7 @@
     if (view.root?.isConnected) applyLinkedScope(view, event.detail);
   });
 
-  function openScope({ stage, subjectKey, questionIds, chapterId = '', nodeId = '', preferVariants = false, motherOnly = false, scopeLabel = '', lessonHref = '' } = {}) {
+  function openScope({ stage, subjectKey, questionIds, chapterId = '', nodeId = '', preferVariants = false, motherOnly = false, scopeLabel = '', lessonHref = '', shortCount=0 } = {}) {
     const state = store().getState();
     const view = getView(state);
     if (!view.member || !subjectKey) return false;
@@ -1528,6 +1533,7 @@
     view.nodeId = nodeId;
     view.planQuestionIds = Array.isArray(questionIds) ? [...new Set(questionIds.filter(Boolean))].slice(0, 120) : [];
     view.scopeLabel = scopeLabel;
+    view.shortCount = Math.min(12, Math.max(0,Number(shortCount)||0));
     view.lessonHref = typeof lessonHref === 'string' && lessonHref.startsWith('/knowledge?') ? lessonHref : '';
     view.filter = motherOnly ? 'mother' : preferVariants ? 'variant' : 'all';
     view.offset = 0;
