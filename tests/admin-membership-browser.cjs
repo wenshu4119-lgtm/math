@@ -34,6 +34,7 @@ async function main() {
           if (body) window.adminWrites.push({ path, body });
           if (path === '/api/v1/combat/admin/workbench') return { placement: [], lessons: [], redLag: [], unsigned: [] };
           if (path === '/api/admin/enrollment') return { tracks: [] };
+          if (path.startsWith('/api/admin/accounts/affected?')) return {rows:[]};
           if (path.startsWith('/api/admin/accounts?role=teacher')) return { accounts: [
             { accountId: 'math-teacher', displayName: '测试老师', active: true, subjectKeys: ['math'] }
           ] };
@@ -234,12 +235,23 @@ async function main() {
       assert.equal(await page.evaluate(() => window.adminWrites.length), count);
       await action.click();
       await first.getByRole('button', { name: '继续确认' }).click();
+      if (title==='停用账号') {
+        assert.equal(await page.locator('dialog[open]').count(),1);
+        await final.getByLabel('停用原因').selectOption('security');
+        const name=final.getByLabel('输入姓名确认');
+        await name.fill('测试赵老师');
+        assert.equal(await final.getByRole('button',{name:title}).isEnabled(),true);
+        await name.fill('');
+        assert.equal(await final.getByRole('button',{name:title}).isDisabled(),true);
+        await name.fill('测试赵老师');
+      }
       await final.getByRole('button', { name: title }).click();
       await page.waitForFunction(n => window.adminWrites.length === n + 1, count);
       assert.equal(await page.evaluate(() => window.adminWrites.at(-1).path), route);
     };
     await confirm(ledger.locator('[data-revoke-membership-code]'), /尾号 5237.*将失效/, '作废激活码', '/api/v1/membership/admin/revoke');
     await page.locator('[data-adm-tab="accounts"]').click();
+    await page.locator('.account-risk-zone').filter({has:page.locator('[data-account-status="sample-teacher"]')}).locator('summary').click();
     await confirm(page.locator('[data-account-status="sample-teacher"]'), /测试赵老师.*class-teacher.*将失效/, '停用账号', '/api/admin/accounts/status');
     assert.deepEqual(errors, []);
     console.log('Admin membership browser checks passed.');

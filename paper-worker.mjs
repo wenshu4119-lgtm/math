@@ -1,3 +1,4 @@
+import {teacherWorkload} from './src/art-workload.mjs';
 import { deliverySummary, completionCheck } from './src/lesson-fulfilment.mjs';
 // 考点消灯｜自主提分规划与学习效果检测系统 (mrxu.uk)
 // Cloudflare Worker 后端引擎：版权接口隔离 + 常量时间访问校验 + AI仅抽题干结构红线 + 三大业务引擎API
@@ -758,6 +759,10 @@ async function readWithOptionalEdgeCache(request, ctx, { edgeKey, useEdgeCache, 
 }
 
 function reply(data, status = 200, extra = {}) {
+  if (status>=400 && /(?:D1_ERROR|SQLITE_|no such (?:column|table)|constraint failed|near ".*": syntax|database is locked|SQL logic error|at (?:async )?\w+ \(|SELECT .+ FROM |INSERT INTO )/i.test([data?.message,data?.error].join(' '))) {
+    data={error:'service_unavailable',message:'服务暂时无法读取数据，请保留当前条件并重试。'};
+    status=503;
+  }
   return Response.json(data, {
     status,
     headers: {
@@ -5105,7 +5110,7 @@ async function handleApiV1(request, env, url, ctx) {
         const body = await readJsonBody(request,MAX_SMALL_JSON);
         const student = await lessonBoardStudent(env.DB,body?.studentId);
         const scope = enforceSceneScope(student,body.stage || student.stage,body.subject || body.subjectKey);
-        return serveScoreLesson(env,path,{ ...body,userId:student.studentId,studentAlias:student.displayAlias,actorId:identity.accountId,lessonReader:env.LESSON_BUSY,
+        return await serveScoreLesson(env,path,{ ...body,userId:student.studentId,studentAlias:student.displayAlias,actorId:identity.accountId,lessonReader:env.LESSON_BUSY,
           stage:scope.stage,subject:scope.subjectKey,allowedSubjects:student.allowedSubjects,admin:true });
       }
 
@@ -10130,7 +10135,7 @@ async function handleDynamicStudyPlan(request, env, url) {
       if (selectedSubject) body.subject = scope.subjectKey;
       const lessonRequest = { ...body,userId:actor.userId,studentAlias:actor.studentAlias,
         subject:scope.subjectKey,allowedSubjects,admin:false,actorId:identity.accountId || actor.userId,lessonReader:env.LESSON_BUSY };
-      if (url.pathname.startsWith('/api/plan/lesson-')) return serveScoreLesson(env,url.pathname,lessonRequest);
+      if (url.pathname.startsWith('/api/plan/lesson-')) return await serveScoreLesson(env,url.pathname,lessonRequest);
       if (url.pathname === '/api/plan/recitation') {
         const rows = await withExplicitRecitationFields(env.DB,await getAssignedPlanRecitations(env.DB,lessonRequest));
         return reply({ok:true,items:rows.map(row => {
@@ -10418,8 +10423,16 @@ async function handleTeacherPortal(request, env, url) {
     const studentId = url.searchParams.get('studentId') || '';
     switch (route) {
       case 'GET /api/teacher/roster': return reply({ ok: true, ...(await loadTeacherRoster(env.DB, actor)) });
+      case 'GET /api/teacher/art-load': return reply(await teacherWorkload(env.DB,actor,Object.fromEntries(url.searchParams)));
       case 'GET /api/teacher/reviews': return reply(await pendingTeacherReviews(env,actor,studentId),200,{'Cache-Control':'private, no-store'});
-      case 'GET /api/teacher/student': return reply({ ok: true, ...(await loadTeacherStudent(env.DB, actor, studentId)) });
+      case 'GET /api/teacher/student': {
+        const data=await loadTeacherStudent(env.DB,actor,studentId);
+        if (data.closeLights) {
+          const row=await env.DB.prepare('SELECT * FROM user_lesson_plans WHERE user_id=? AND lesson_id=?').bind(studentId,data.closeLights.lessonId).first();
+          if (row) data.closeLights.usage=await completionCheck(env.DB,row,{reader:env.LESSON_BUSY,teacherId:actor.accountId});
+        }
+        return reply({ok:true,...data});
+      }
       case 'GET /api/teacher/deeptutor': {
         const target = new URL(url);
         target.pathname = '/api/v1/deeptutor/sessions';
@@ -10447,6 +10460,7 @@ async function handleTeacherPortal(request, env, url) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return reply({ error: 'invalid_teacher_request' }, 400);
   const { studentId, lessonId, subjectKey, nodeIds } = input;
   switch (route) {
+    case 'POST /api/teacher/art-load': return reply(await teacherWorkload(env.DB,actor,input,true));
     case 'POST /api/teacher/reviews': return reply(await applyTeacherReview(env,actor,input));
     case 'POST /api/teacher/acceptance': return reply({ ok: true, ...(await recordTeacherAcceptance(env.DB, actor, input,env.LESSON_BUSY)) });
     case 'POST /api/teacher/feedback': return reply(await recordTeacherFeedback(env.DB, actor, input));
@@ -10839,7 +10853,10 @@ const worker = {
       try {
         return await handleApiV1(request, env, url, ctx);
       } catch (err) {
-        return reply({ error: err.code || err.message || 'server_error', ...(err.code ? {message:err.message} : {}) }, err.status || 500);
+        if (url.pathname.startsWith('/api/v1/knowledge/') && (!err.status || err.status>=500)) {
+          return reply({error:'knowledge_unavailable',message:'知识库服务暂不可用，请稍后重试。'},503);
+        }
+        return reply({ error: err.code || 'server_error', ...(err.code && err.status && err.status<500 ? {message:err.message} : {}) }, err.status || 500);
       }
     }
 

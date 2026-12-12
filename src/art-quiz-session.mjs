@@ -77,7 +77,7 @@ export async function getSubmittedQuiz(db, course, studentId, { dayIndex, subjec
   const sql = `SELECT * FROM ${courseTables(course).attempts} WHERE course = ? AND student_id = ? AND day_index = ? AND subject_key = ? AND state = 'submitted'`;
   const query = attemptId
     ? db.prepare(sql + ' AND attempt_id = ?').bind(course, studentId, dayIndex, subjectKey, attemptId)
-    : db.prepare(sql + ' ORDER BY submitted_at DESC, progress_version DESC LIMIT 1').bind(course, studentId, dayIndex, subjectKey);
+    : db.prepare(sql + ` AND json_extract(result_json,'$.short') IS NOT 1 ORDER BY submitted_at DESC, progress_version DESC LIMIT 1`).bind(course, studentId, dayIndex, subjectKey);
   return rowToAttempt(await query.first());
 }
 

@@ -42,9 +42,9 @@
   <link rel="stylesheet" href="/frontend/styles/scene-study.css?v=sha256-5948ad1f9e191cbc729f">
   <link rel="stylesheet" href="/frontend/styles/nine-dimensions.css?v=sha256-b90bf608e2ae9ebfbfd3">
   <link rel="stylesheet" href="/frontend/styles/family-report.css?v=sha256-56d449b0969a6a103e32">
-  <link rel="stylesheet" href="/frontend/styles/role-accounts.css?v=sha256-b7bb6328abc3f4a77288">
+  <link rel="stylesheet" href="/frontend/styles/role-accounts.css?v=sha256-0f54aad8bf019b29f6db">
   <link rel="stylesheet" href="/frontend/styles/family-binding.css?v=sha256-6b6e18bc063932bf23c1">
-  <link rel="stylesheet" href="/frontend/styles/teacher-portal.css?v=sha256-23e7b70035eb4ff559ca">
+  <link rel="stylesheet" href="/frontend/styles/teacher-portal.css?v=sha256-893acd799cd5b1f43d21">
   <link rel="stylesheet" href="/frontend/styles/art-foundation.css?v=sha256-847a1c84648991160250">
   <link rel="stylesheet" href="/frontend/styles/art-quiz.css?v=sha256-f50df2616cb6194287d1">
   <link rel="stylesheet" href="/frontend/styles/art-100d.css?v=sha256-1da32447962608af5e9a">
@@ -286,7 +286,9 @@
 
   <!-- 既有公共能力脚本（防误触手写板 & R2 下载中心） -->
   <script src="/public/shared/accuracy-light.js?v=sha256-a2dc26cdd13aecae469b" defer></script>
-  <script src="/frontend/components/site-icons.js?v=sha256-fe8161cddb9ff5145b20" defer></script>
+  <link rel="stylesheet" href="/frontend/styles/figure-reader.css?v=sha256-2814d4132eb39fd49100">
+  <script src="/public/shared/figure-reader.js?v=sha256-7ef3022bfe1d8f268c98" defer></script>
+  <script src="/frontend/components/site-icons.js?v=sha256-9ca0d847135d964c88d4" defer></script>
   <script src="/frontend/components/workspace-confirm.js?v=sha256-03e7a5b75e97d46c599d" defer></script>
 
   <script src="/public/shared/trial-access.js?v=sha256-12d3c905a885b0d70ca5" defer></script>
@@ -297,7 +299,7 @@
 
   <!-- 重构后的四大模块与实战升级前端脚本 -->
   <script src="/frontend/data/catalog-fallback.js?v=sha256-5a064013ea3c40de6a6c" defer></script>
-  <script src="/frontend/services/api-bridge.js?v=sha256-dfb44eb058de0d419a2a" defer></script>
+  <script src="/frontend/services/api-bridge.js?v=sha256-80f5ba456912f7285553" defer></script>
   <script type="module" src="/frontend/services/junior-math-answer.js?v=sha256-33fcc112cfa90e3ab446"></script>
   <script src="/frontend/store/learning-store.js?v=sha256-de20c678bc182f03715c" defer></script>
   <script src="/public/js/wyj-home-plan.js?v=sha256-89d143739927cf571072" defer></script>
@@ -318,7 +320,7 @@
   <script src="/frontend/components/nine-dimensions.js?v=sha256-ac64a7e2844dd0af48e1" defer></script>
   <script src="/frontend/components/english-daily-pass.js?v=sha256-1cdea15f09b4157ca606" defer></script>
   <script src="/frontend/components/art-foundation.js?v=sha256-1905cb6eab8d3afb5cbd" defer></script>
-  <script src="/frontend/components/art-quiz.js?v=sha256-0b0f7f7ecd7175822c1f" defer></script>
+  <script src="/frontend/components/art-quiz.js?v=sha256-c86578a2dcea45460a7a" defer></script>
   <script src="/frontend/components/art-100d.js?v=sha256-503303f14008d6652ab6" defer></script>
   <script src="/frontend/components/art-120d.js?v=sha256-93bcaee9569c4683ee04" defer></script>
   <script src="/frontend/components/art-mock.js?v=sha256-c80cacd219412cb44aca" defer></script>
@@ -326,8 +328,8 @@
   <script src="/frontend/components/art-weekly.js?v=sha256-63eb10dad235061d05a3" defer></script>
   <script src="/frontend/components/art-gaokao-weekly.js?v=sha256-3b9ba58542af973d36aa" defer></script>
   <script src="/frontend/components/art-study-cycle.js?v=sha256-3fb56f22478d6af75e2a" defer></script>
-  <script src="/frontend/components/student-handouts.js?v=sha256-5a326746732211fca77b" defer></script>
-  <script src="/frontend/components/student-today.js?v=sha256-afa82a4606b0a0fcf9bd" defer></script>
+  <script src="/frontend/components/student-handouts.js?v=sha256-87df79024637ad1674d2" defer></script>
+  <script src="/frontend/components/student-today.js?v=sha256-bb6153bf996f079354e6" defer></script>
   <script src="/frontend/components/art-mock-staff.js?v=sha256-47f740d993b342569d4d" defer></script>
   <script src="/frontend/components/art-teaching.js?v=sha256-cd452d241bdcd6064409" defer></script>
   <script src="/frontend/components/parent-study-report.js?v=sha256-6283254b8e79f5ba40c5" defer></script>
@@ -343,23 +345,23 @@
   <script src="/frontend/modules/module-member.js?v=sha256-5208299dd612bb0fe795" defer></script>
   <script src="/public/shared/content-feedback.js?v=sha256-a06d20bd0f5cdc6bc9dd" defer></script>
   <script src="/frontend/components/enrolled-subject-picker.js?v=sha256-15eca835d4daac922e5b" defer></script>
-  <script src="/frontend/components/admin-student-profile.js?v=sha256-6dc4700016fc678dd654" defer></script>
-  <script src="/frontend/modules/module-admin-accounts.js?v=sha256-6e021edcf2e2d348a7d0" defer></script>
+  <script src="/frontend/components/admin-student-profile.js?v=sha256-39e1aa6136ead20afb74" defer></script>
+  <script src="/frontend/modules/module-admin-accounts.js?v=sha256-68bef3fdfd5a4722be5d" defer></script>
   <script src="/frontend/modules/module-admin-review.js?v=sha256-6821d6464b295b887ee5" defer></script>
   <script src="/frontend/modules/module-admin-direct-grant.js?v=sha256-bbdd8307876d962f57e3" defer></script>
   <script src="/frontend/modules/module-admin-referrals.js?v=sha256-c57931bc3b9ee8fab986" defer></script>
-  <script src="/frontend/components/lesson-reservations.js?v=sha256-1171691ec4e3a7205d97" defer></script>
-  <script src="/frontend/modules/module-admin.js?v=sha256-93a3a968dac9be05b338" defer></script>
+  <script src="/frontend/components/lesson-reservations.js?v=sha256-19cf989358504843efdc" defer></script>
+  <script src="/frontend/modules/module-admin.js?v=sha256-6683441c94f9cae38a41" defer></script>
   <script src="/frontend/modules/module-scene-foundation.js?v=sha256-02f3f69c8ef6f4a9e047" defer></script>
   <script src="/frontend/modules/module-scene-planning.js?v=sha256-40dbe670126d0e5d9699" defer></script>
   <script src="/frontend/modules/module-scene-study.js?v=sha256-6ebb276e8a45196d7f2b" defer></script>
   <script src="/frontend/modules/module-family-report.js?v=sha256-0d5834b4e129ef1df8ed" defer></script>
-  <script src="/frontend/modules/module-parent-portal.js?v=sha256-95126ca21c639c10526b" defer></script>
-  <script src="/frontend/modules/module-teacher-portal.js?v=sha256-e202e43b82646e5504e7" defer></script>
+  <script src="/frontend/modules/module-parent-portal.js?v=sha256-88b35b87f837994cdd65" defer></script>
+  <script src="/frontend/modules/module-teacher-portal.js?v=sha256-597aef087772d2723e9b" defer></script>
   <script src="/frontend/modules/module-scene-assessment.js?v=sha256-c0a46c62dfcabdf17c85" defer></script>
-  <script src="/frontend/modules/module-dynamic-plan.js?v=sha256-e4ed9c0f52ec06905403" defer></script>
-  <script src="/frontend/modules/module-qbank.js?v=sha256-5eefceae92a55da2d75f" defer></script>
-  <script src="/frontend/modules/module-knowledge.js?v=sha256-e0b90d2c492e89a775e6" defer></script>
+  <script src="/frontend/modules/module-dynamic-plan.js?v=sha256-1173b08373089845bf2e" defer></script>
+  <script src="/frontend/modules/module-qbank.js?v=sha256-d1097b1c41fd076f075d" defer></script>
+  <script src="/frontend/modules/module-knowledge.js?v=sha256-613247cc25f04699db48" defer></script>
   <script src="/frontend/components/student-blind-practice.js?v=sha256-c24c1ac8dce27abe1b8d" defer></script>
   <script src="/frontend/modules/module-student-dashboard.js?v=sha256-908c32340a22d6593baf" defer></script>
   <script src="/frontend/modules/module-scene-workspaces.js?v=sha256-475f91c7a2a39c017a61" defer></script>

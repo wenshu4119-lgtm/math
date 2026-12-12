@@ -19,6 +19,7 @@ async function fixture(t) {
   sqlite.exec(load('schema.sql'));
   sqlite.exec(load('migrations/20261204_four_role_accounts.sql'));
   sqlite.exec(load('migrations/20261208_teacher_classroom.sql'));
+  sqlite.exec(load('migrations/20261221_teacher_lesson_closure.sql'));
   sqlite.exec(load('migrations/20261211_art_kickoff_en_assessment.sql'));
   sqlite.exec(load('migrations/20261220_student_file_archives.sql'));
   sqlite.exec(`CREATE TABLE art_foundation_items(item_id TEXT, track TEXT, stage TEXT,subject_key TEXT,q_id TEXT,node_id TEXT,

@@ -215,8 +215,13 @@
 
   function cards(view) {
     if (view.pending) return '<p class="qb-empty" role="status">正在读取题库…</p>';
-    if (view.error) return `<div class="qb-empty"><p role="alert">${esc(view.error)}</p>${button('重新加载', 'reload')}</div>`;
-    if (!view.rows.length) return '<p class="qb-empty">当前范围没有匹配的问题。</p>';
+    if (view.error) return `<div class="qb-empty"><p role="alert">${esc(view.error)}</p>${view.accessDenied?'<a class="v2-btn" href="/student?redeem=1">登录或开通权限</a>':button('重新加载', 'reload')}</div>`;
+    if (!view.rows.length) {
+      if (view.membershipLocked) return '<p class="qb-empty">该学科尚未开通。<a href="/student?redeem=1">查看权益</a></p>';
+      const filtered=view.nodeId || view.chapterId || view.volumeId || view.filter!=='all' || view.planQuestionIds?.length;
+      return filtered?'<p class="qb-empty">当前筛选没有匹配的问题，请调整考点或筛选条件。</p>':
+        '<p class="qb-empty">本学科还没有已发布的试题。</p>';
+    }
     return `<ul class="qb-list" data-wyj-reveal>${view.rows.map((question, index) => {
       const [name, tone] = questionStatus(question);
       const source = [question.source?.year, question.source?.region, question.source?.fileName].filter(Boolean).join(' ');
@@ -308,7 +313,7 @@
         ${canPractice(view) ? button('生成今日刷题战报', 'report', { disabled: !view.stats }) : !view.member ? button(app()?.getSession?.() ? '查看练习权益' : '登录记录练习', 'login') : ''}
       </div></div>
       <div data-qb-stats></div>
-      ${view.planQuestionIds?.length || view.scopeLabel ? `<div class="qb-actions qb-message"><strong>${esc(view.scopeLabel || '定量计划题组')}${view.pending ? '' : ` · ${view.total} 道`}</strong>
+      ${view.planQuestionIds?.length || view.scopeLabel ? `<div class="qb-actions qb-message"><strong>${esc(view.scopeLabel || '定量计划题组')}${view.pending || view.error ? '' : ` · ${view.total} 道`}</strong>
         ${view.lessonHref && view.planQuestionIds?.length ? `<a class="v2-btn v2-btn-sm" href="${esc(view.lessonHref)}">返回本节教材帮</a>` : ''}
         ${button(view.knowledgeBridge ? '返回本学段题库' : '查看完整题库', 'clear-plan')}</div>` : ''}
       ${!canPractice(view) ? '<p class="qb-hint">每科可完整查看首道题的解析。</p>' : ''}
@@ -323,7 +328,7 @@
         ${nodeDirectory(view, nodes)}
         <div class="qb-filter-strip"><div class="qb-filter-tabs" role="group" aria-label="题目状态" data-wyj-pill>
           ${filters.filter(([key]) => canPractice(view) || !['new','wrong'].includes(key)).map(([key, caption]) => `<button type="button" data-qb-filter="${key}" aria-pressed="${key === view.filter}">${caption}</button>`).join('')}
-        </div><span>${view.pending ? '' : `共 ${Number(view.total || 0)} 题`}</span></div>
+        </div><span>${view.pending || view.error ? '' : `共 ${Number(view.total || 0)} 题`}</span></div>
         ${!view.pending && view.fallbackUsed && view.rows.length ? '<p class="qb-hint" role="status">当前考点使用同章节的关联母题练习。</p>' : ''}
       </div>
       ${canPractice(view) ? `<div class="qb-actions qb-selection">
@@ -464,7 +469,7 @@
     view.error = '';
     if (!view.knowledgeBridge && view.allowed && !view.allowed.length) {
       view.pending = false;
-      view.error = '请联系老师为账号绑定练习科目。';
+      view.accessDenied=true;view.error = '请联系老师为账号绑定练习科目。';
       draw(view);
       return;
     }
@@ -482,7 +487,7 @@
         view.subjectKey = visibleSubjects(view)[0]?.key || '';
         view.pending = false;
         if (view.subjectKey) return loadScope(view);
-        view.error = '请联系老师为账号绑定练习科目。';
+        view.accessDenied=true;view.error = '请联系老师为账号绑定练习科目。';
         draw(view);
         return;
       }
@@ -498,7 +503,7 @@
     } catch (error) {
       if (view.scopeSequence !== sequence) return;
       view.pending = false;
-      view.error = error.message || '题库目录暂时无法读取。';
+      view.accessDenied=[401,402,403].includes(error.status);view.error=view.accessDenied?'当前账号没有此科目权限。':'题库目录暂时无法读取，当前筛选已保留。';
       draw(view);
     }
   }
@@ -528,7 +533,7 @@
       view.fallbackUsed = Boolean(data.fallbackUsed);
     } catch (error) {
       if (view.questionSequence !== sequence) return;
-      view.error = error.message || '读取题目失败。';
+      view.accessDenied=[401,402,403].includes(error.status);view.error=view.accessDenied?'当前账号没有此科目权限。':'题库服务暂时不可用，当前筛选已保留。';
       view.rows = [];
     } finally {
       if (view.questionSequence === sequence) {
@@ -551,7 +556,7 @@
       view.statsError = '';
     } catch (error) {
       if (view.statsSequence !== sequence) return;
-      view.statsError = error.message || '刷题统计暂时无法读取。';
+      view.statsError = '刷题统计暂时无法读取。';
     }
     if (view === renderedView && view.root?.isConnected) renderStats(view.root, view);
   }

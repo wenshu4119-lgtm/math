@@ -1,5 +1,6 @@
+import {workload,taskSlices,pieceId,piecesForAttempt,limitsFor} from './art-workload.mjs';
 import { reviewedRecitation } from './reviewed-curriculum.mjs';
-import { attachDraft, attachStudyMarks, checkReplay, markStudyItem, saveDraft, submissionDigest } from './art-study-progress.mjs';
+import { attachDraft, attachStudyMarks, checkReplay, markStudyItem, saveDraft, submissionDigest, draftGuard, staleDraft } from './art-study-progress.mjs';
 import { accuracyLight } from './accuracy-light.mjs';
 import { addDaysIso, defaultTodayShanghaiIso, diffDaysIso, getIsoWeekday } from '../art-sprint-engine.mjs';
 import { AiServiceError, createAiService } from '../ai-service.mjs';
@@ -297,7 +298,8 @@ function scoreQuiz({ answers, keys }, rows) {
         ...(actual && (!grade.correct || grade.feedback === SMART_PASS_HINT)
           ? { feedback: grade.feedback, missing: grade.missing } : {}) };
     });
-    const correct = parts.every(part => part.correct);
+    const earned=parts.filter(part=>part.correct).length;
+    const correct = accuracyLight(earned,parts.length)==='green';
     return { ...item, correct, parts, teacherContent: teacher.content, analysis: '', solutionImages: teacher.images };
   });
 }
@@ -357,6 +359,7 @@ function checkQuizDate(startDate, today, dayIndex, mode, progress) {
 }
 
 function quizScopeRows(attempt, rows) {
+  if (attempt.itemIds.every(id=>id.startsWith('part:'))) return piecesForAttempt(rows,attempt.itemIds);
   const allowed = new Set(attempt.itemIds);
   const selected = rows.filter(row => allowed.has(row.item_id));
   if (selected.length !== allowed.size || !selected.length) staleWorksheet();
@@ -365,7 +368,7 @@ function quizScopeRows(attempt, rows) {
 
 function activeQuizPacket(attempt, rows) {
   const items = quizScopeRows(attempt, rows).map(row => ({ ...quizItem(row), answerMode: 'auto' }));
-  return { ...publicQuiz(attempt), items, total: items.length };
+  return { ...publicQuiz(attempt), items, total: items.length,...(attempt.itemIds[0]?.startsWith('part:')?{short:true}:{}) };
 }
 
 async function startQuiz(db, studentId, startDate, today, params) {
@@ -389,8 +392,22 @@ async function startQuiz(db, studentId, startDate, today, params) {
   ]);
   const rows = questionRows.results;
   const progress = progressRows.results[0];
+  const short=params.get('short');
   checkQuizDate(startDate, today, dayIndex, mode, progress);
   if (!rows.length) invalid('items_unavailable', '该科目内容暂不可用。', 503);
+  if (short) {
+    if (dayIndex>100 || mode!=='initial' || !['starter','assigned','0','1','2'].includes(short)) invalid('invalid_short','请选择分段短练。');
+    const all=taskSlices(rows);
+    const units=/^[0-2]$/.test(short)?all.filter(u=>u.level===Number(short)):all;
+    const index=Number(params.get('page')||0);
+    const limit=(await limitsFor(db,studentId,dayIndex)).get(subjectKey);
+    const batch=short==='assigned'?Math.min(limit||3,12):Math.min(limit||3,3);
+    if (!Number.isInteger(index) || index<0 || batch*index>=units.length || short==='assigned' && index!==0)
+      invalid('invalid_short','请选择本次短练的有效分组。');
+    const itemIds=units.slice(index*batch,index*batch+batch).map(pieceId);
+    const attempt=await openQuiz(db,{course,studentId,dayIndex,subjectKey,mode,itemIds,progressVersion:progress?.version||0});
+    return attachDraft(db,studentId,course,activeQuizPacket(attempt,rows));
+  }
   if (mode === 'initial' && progress) invalid('quiz_already_submitted', '该科已有成绩，请选择仅重测错题或全量重测。', 409);
   if (mode === 'full_retry' && !progress) invalid('quiz_not_submitted', '请先完成该科的首次过关。', 409);
   if (params.has('attemptId')) {
@@ -445,6 +462,24 @@ async function submitQuiz(request, env, db, studentId, today, input, decodeImage
   }
   if (attempt.mode !== 'initial') requireReviewDate(progress, today);
   const selected = quizScopeRows(attempt, rows);
+  if (attempt.itemIds[0]?.startsWith('part:')) {
+    const answers=await transcribeQuizAnswers(request,env,studentId,input,selected,decodeImage);
+    const items=scoreQuiz(answers,selected);
+    const wrongIds=items.filter(i=>!i.correct).map(i=>i.id);
+    const correct=items.length-wrongIds.length;
+    const result=withBlankStats({short:true,attemptId:attempt.attemptId,dayIndex,subjectKey,mode:attempt.mode,items,answerDigest,
+      wrongIds,correct,wrong:wrongIds.length,total:items.length,canRetest:false});
+    result.light=accuracyLight(result.blankStats.correct,result.blankStats.total);
+    result.accuracy=result.blankStats.correct*100/result.blankStats.total;
+    const guard=draftGuard(attempt.course,studentId,attempt.attemptId,input.revision);
+    const written=await db.prepare(`UPDATE art_quiz_attempts SET state='submitted',result_json=?,submitted_at=datetime('now')
+      WHERE course='100d' AND attempt_id=? AND student_id=? AND state='active' ${guard.sql}`)
+      .bind(JSON.stringify(result),attempt.attemptId,studentId,...guard.params).run();
+    if (written.meta?.changes) return result;
+    const replay=await getQuizAttempt(db,attempt.course,studentId,attempt.attemptId);
+    if (replay?.state==='submitted') return checkReplay(replay.result,answerDigest);
+    staleDraft();
+  }
   const itemIds = rows.map(row => row.item_id);
   if (attempt.mode === 'wrong_only') {
     if (worksheetIds(selected) !== progress?.wrong_ids) staleWorksheet();
@@ -460,7 +495,7 @@ async function submitQuiz(request, env, db, studentId, today, input, decodeImage
 function latestAttempts(db, studentId, dayIndex = null) {
   const updates = 'day_index,subject_key,attempt_id,submitted_at,progress_version';
   const sql = `SELECT ${updates} FROM (SELECT ${updates} FROM art_quiz_attempts
-    WHERE course='100d' AND student_id=? AND state='submitted'
+    WHERE course='100d' AND student_id=? AND state='submitted' AND json_extract(result_json,'$.short') IS NOT 1
     UNION ALL SELECT ${updates} FROM art_100d_review_attempts WHERE student_id=? AND state='submitted') `;
   const order = 'ORDER BY submitted_at DESC, progress_version DESC';
   return dayIndex === null
@@ -540,11 +575,12 @@ async function studyDay(db, studentId, startDate, today, dayIndex, stage, assign
     progressStatement(db, studentId, dayIndex), latestAttempts(db, studentId, dayIndex)
   ]);
   const latest = indexLatest(attempts.results);
+  const limits=await limitsFor(db,studentId,dayIndex);
   const available = assigned.filter(({ key }) => items.results.some(item => item.subject_key === key));
   const subjects = await Promise.all(available.map(async subject => {
     const rows = items.results.filter(row => row.subject_key === subject.key);
     const record = progress.results.find(row => row.subject_key === subject.key);
-    return { ...subject, progress: { ...progressResponse(record, rows.length), ...reviewTiming(record, today) },
+    return { ...subject, workload:workload(rows,limits.get(subject.key)), progress: { ...progressResponse(record, rows.length), ...reviewTiming(record, today) },
       items: rows.map(row => itemResponse(row, stage)), worksheetToken: await worksheetToken(worksheetIds(rows)),
       latestAttemptId: latest.get(dayIndex + ':' + subject.key) ?? null };
   }));

@@ -196,7 +196,8 @@ test('统一登录由 D1 决定四类工作台，跨子域识别会话并拒绝�
   } }));
   assert.match((await call('/api/teacher/roster', { cookie: sessions.teacher })).text, new RegExp(student.student_id));
   const setStatus = status => call('/api/admin/accounts/status', { cookie: sessions.admin,
-    body: { accountId: student.id, status } });
+    body: { accountId: student.id,status,confirmed:true,reason:'request',
+      confirm_name:sql.prepare("SELECT display_name FROM users WHERE id=?").get(student.id).display_name } });
   successful(await setStatus('disabled'));
   assert.equal((await call('/api/auth/session', { cookie: sessions.student })).res.status, 401);
   successful(await setStatus('active'));
@@ -812,7 +813,7 @@ test('管理员修改艺考学员资料，更新周历与选科，保留成绩�
     access_code_expires_at: null
   } })).student.access_code_expires_at, null);
   assert.equal((await login('art-profile-regression', 'Manual-edit-code-2026')).res.status, 200);
-  const confirmed = { confirm_name: saved.name };
+  const confirmed = { confirm_name:saved.name,reason:'request',confirmed:true };
   const old = await call('/api/v1/cloud/student?studentId=' + student.studentId,
     { cookie: admin.cookie, method: 'DELETE', body: {} });
   assert.equal(old.res.status, 410);

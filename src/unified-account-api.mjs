@@ -218,7 +218,20 @@ async function enrollmentSummary(db) {
   }) };
 }
 
+async function affectedBookings(db,identity,{accountId,studentId}) {
+  if (identity.role!=='admin' || !identity.sessionAccount) return {rows:[]};
+  const {results=[]}=await db.prepare(`SELECT r.lesson_id lessonId,r.task_id taskId,r.subject,r.lesson_date date,
+      r.start_minute start,r.end_minute end,t.display_name teacher,s.display_name student
+    FROM lesson_reservations r JOIN users t ON t.id=r.teacher_id LEFT JOIN users s ON s.student_id=r.student_id
+      LEFT JOIN user_lesson_plans l ON l.lesson_id=r.lesson_id
+    WHERE ((?1<>'' AND (t.id=?1 OR s.id=?1)) OR (?2<>'' AND r.student_id=?2))
+      AND (l.status='pending' OR (l.status IS NULL AND r.lesson_date>=date('now','+8 hours')))
+    ORDER BY r.lesson_date,r.start_minute`).bind(accountId||'',studentId||'').all();
+  return {ok:true,rows:results};
+}
+
 const ADMIN_READ = new Map([
+  ['/api/admin/accounts/affected',affectedBookings],
   ['/api/admin/accounts', listUnifiedAccounts], ['/api/admin/assignments', listTeacherAssignments],
   ['/api/admin/students/direct-list', listDirectStudents],
   ['/api/admin/activation-codes', listActivationCodes], ['/api/admin/audit', listAccountAudit]
@@ -262,7 +275,7 @@ async function handleAdmin(request, env, url, services) {
     const write = ADMIN_WRITE.get(path);
     if (write) return reply(await write(env.DB, identity, input), 200, PRIVATE);
     if (path === '/api/admin/accounts/status' && input.accountId) {
-      return reply(await writeUnifiedAccount(env.DB, identity, { accountId: input.accountId, status: input.status, active: input.active }), 200, PRIVATE);
+      return reply(await writeUnifiedAccount(env.DB, identity, { accountId: input.accountId, status: input.status, active: input.active,confirm_name:input.confirm_name,reason:input.reason,confirmed:input.confirmed }), 200, PRIVATE);
     }
     if (path === '/api/admin/accounts/reset-password' || path === '/api/admin/password') {
       const self = path === '/api/admin/password';
@@ -283,7 +296,11 @@ async function handleAdminStudent(request, env, url, id, services) {
   const actor = identity?.sessionAccount && identity.role === 'admin' ? identity :
     await verifyStudentAdminCode?.(request, env) ? { role: 'admin', studentId: 'admin' } : null;
   if (!actor) return reply({ error: 'admin_required', message: '请以管理员身份登录后继续。' }, identity ? 403 : 401, PRIVATE);
-  if (request.method === 'GET') return reply(await getAdminStudentProfile(env.DB, id), 200, PRIVATE);
+  if (request.method === 'GET') {
+    const result=await getAdminStudentProfile(env.DB,id);
+    const impact=actor.sessionAccount ? await affectedBookings(env.DB,actor,{studentId:result.student.student_id}) : {rows:[]};
+    return reply({...result,affected:impact.rows},200,PRIVATE);
+  }
   if (!['PUT', 'DELETE'].includes(request.method)) {
     return reply({ error: 'method_not_allowed' }, 405, { ...PRIVATE, Allow: 'GET, PUT, DELETE' });
   }
@@ -304,6 +321,8 @@ async function handleAdminStudent(request, env, url, id, services) {
     invalidateWorkerReadCache?.(env.DB);
     return reply(result, 200, PRIVATE);
   }
+  if (input.confirmed!==true || !['duplicate','withdrawn','request','mistake'].includes(input.reason))
+    return reply({error:'student_confirmation_required',message:'请核对学员身份、选择原因并完成两次确认。'},400,PRIVATE);
   const result = await deleteAdminStudent(env.DB, id, input, { actor, env });
   if (result.status === 200 || result.status === 202) invalidateWorkerReadCache?.(env.DB);
   return reply(result.body, result.status, PRIVATE);

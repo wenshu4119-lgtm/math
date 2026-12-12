@@ -11,7 +11,7 @@
   function actions(studentId) {
     if (!studentId) return '';
     return `<button type="button" class="v2-btn v2-btn-sm" data-edit-student-profile="${esc(studentId)}" data-staff-icon="pencil" data-staff-tool>编辑资料</button>
-      <button type="button" class="v2-btn v2-btn-sm v2-btn-danger" data-delete-student-profile="${esc(studentId)}" data-staff-icon="trash-2" data-staff-tool data-staff-tip="永久删除学员" data-staff-tone="danger">删除</button>`;
+      <details class="account-risk-zone"><summary>高危操作</summary><button type="button" class="v2-btn v2-btn-sm v2-btn-danger" data-delete-student-profile="${esc(studentId)}" data-staff-icon="trash-2" data-staff-tool data-staff-tip="永久删除学员" data-staff-tone="danger">删除</button></details>`;
   }
 
   function cycleLabel(cycle) {
@@ -74,10 +74,13 @@
   function deleteForm(student) {
     return `<form class="admin-student-profile-form">
       <div class="admin-student-delete-warning">
-        <strong>${esc(student.name)}</strong>（学号 ${esc(student.student_id)}）
         <p>累计打卡 ${Number(student.checkin_days || 0)} 天</p>
         <p>此操作会永久删除该学员、全部学习记录及家长绑定。删除后无法恢复。</p>
       </div>
+      <label>删除原因<select class="v2-select" name="reason" required>
+        <option value="">请选择</option><option value="duplicate">重复建档</option><option value="withdrawn">退课清理</option>
+        <option value="request">本人申请</option><option value="mistake">误建档案</option>
+      </select></label>
       <label>输入学员姓名确认
         <input type="text" class="v2-input" name="confirm_name" required autocomplete="off" autofocus>
       </label>
@@ -144,15 +147,32 @@
 
     let student;
     try {
-      ({ student } = await api().requestJson(endpoint));
+      const info=await api().requestJson(endpoint);
+      student=info.student;
       if (!dialog.open) return;
       if (!isCurrent()) return dialog.close();
       if (!student?.student_id || !student?.name) throw new Error('学员资料不完整，请刷新学员列表。');
       if (remove) {
-        const approved = await window.MrxuDialogs.ask({ title: '永久删除学员？',
-          detail: `${student.name}（学号 ${student.student_id}）的账号、全部学习记录、排课、家长绑定、高中数学精品练习和个人云端文件将永久清除。此操作无法撤销。`,
-          accept: '继续核对姓名' });
-        if (!approved || !dialog.open || !isCurrent()) return dialog.close();
+        const title=dialog.querySelector('h2');
+        title.textContent='永久删除学员？';
+        dialog.classList.add('account-risk-dialog');
+        const target=document.createElement('div');
+        target.className='risk-identity';
+        target.innerHTML=`<strong>${esc(student.name)}</strong><code>学号 ${esc(student.student_id)}</code>`;
+        title.after(target);
+        const affected=info.affected || [];
+        content.innerHTML=`<p>${esc(student.name)}（学号 ${esc(student.student_id)}）的账号、全部学习记录、排课、家长绑定、高中数学精品练习和个人云端文件将永久清除。此操作无法撤销。</p>
+          <details ${affected.length?'open':''}><summary>涉及 ${affected.length} 节待上课程</summary>
+          <ul>${affected.map(s=>`<li>${esc(s.date)} · ${esc(s.teacher)} · ${esc(s.lessonId || s.taskId)}</li>`).join('')}</ul></details>
+          <div class="scene-actions"><button type="button" class="v2-btn" data-close-student-profile>取消</button>
+            <button type="button" class="v2-btn v2-btn-danger" data-delete-next>继续核对姓名</button></div>`;
+        const approved=await new Promise(resolve=>{
+          content.querySelector('[data-delete-next]').onclick=()=>resolve(true);
+          dialog.addEventListener('close',()=>resolve(false),{once:true});
+        });
+        if (!approved || !dialog.open || !isCurrent()) return;
+        title.textContent='删除学员';
+        dialog.dataset.final='';
       }
       content.innerHTML = remove ? deleteForm(student) : editForm(student);
     } catch (error) {
@@ -173,8 +193,8 @@
     let regenerate = false;
     const code = form.elements.access_code;
     const confirm = form.elements.confirm_name;
-    const updateConfirm = () => { submit.disabled = saving || confirm.value.trim() !== student.name; };
-    if (confirm) confirm.addEventListener('input', updateConfirm);
+    const updateConfirm = () => { submit.disabled = saving || !form.elements.reason.value || confirm.value.trim() !== student.name; };
+    if (confirm) {confirm.addEventListener('input',updateConfirm);form.elements.reason.onchange=updateConfirm;}
     else {
       const codeStatus = form.querySelector('#adminStudentCodeStatus');
       form.querySelector('[data-regenerate-student-code]').addEventListener('click', () => {
@@ -187,11 +207,11 @@
     form.querySelector('[autofocus]')?.focus();
     form.addEventListener('submit', async event => {
       event.preventDefault();
-      if (saving || (remove && confirm.value.trim() !== student.name)) return;
+      if (saving || (remove && (!form.elements.reason.value || confirm.value.trim() !== student.name))) return;
       if (!isCurrent()) return dialog.close();
       errorMessage.textContent = '';
       try {
-        const body = remove ? { confirm_name: confirm.value.trim() } : editChanges(form, initial, regenerate);
+        const body = remove ? { confirm_name:confirm.value.trim(),reason:form.elements.reason.value,confirmed:true } : editChanges(form, initial, regenerate);
         if (!Object.keys(body).length) {
           dialog.close();
           return;

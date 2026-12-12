@@ -359,3 +359,31 @@ test('主站候选与落库执行同一可用窗、单日例外和特批条件�
   assert.equal((await save()).reservations.length,1);
   assert.equal((await readSchoolBusy(db,actor,{slots:[{studentId:'s1',date,start:810,end:930}]})).conflict.code,'student_outside_window');
 });
+
+test('正式课次计划 2 待约 1 已约 1 完成 0，未来与冲突拦截，消课幂等并可授权冲正',async t=>{
+  const {sql,db,save}=fixture(t);
+  const {lessonRegister,completionCheck,requireCompletion,reverseCompletion,usageStatement}=await import('../src/lesson-fulfilment.mjs');
+  sql.exec("UPDATE user_lesson_plans SET status='cancelled' WHERE lesson_id IN ('L3','L4')");
+  const read=()=>sql.prepare("SELECT * FROM user_lesson_plans WHERE lesson_id='L1'").get();
+  assert.equal((await completionCheck(db,read())).eligible,false);
+  const booking=(await save()).reservations[0];
+  assert.deepEqual((await lessonRegister(db,'s1')).summary,{planned:2,awaiting:1,reserved:1,completed:0});
+  const stamp=date+'T03:00:00.000Z';
+  const args={now:stamp,confirmed:true,expectedVersion:booking.version};
+  await assert.rejects(requireCompletion(db,read(),{...args,now:date+'T02:29:59.999Z'}),{code:'lesson_completion_blocked'});
+  await assert.rejects(requireCompletion(db,read(),{...args,reader:{check:async()=>({ok:true,conflict:{role:'student',index:0}})}}),{code:'lesson_completion_blocked'});
+  const info=await requireCompletion(db,read(),args);
+  assert.equal(info.after,1);
+  const {confirmTeacherLesson}=await import('../teacher-portal.mjs');
+  await assert.rejects(confirmTeacherLesson(db,{role:'student'},'s1','L1'),{status:403});
+  sql.prepare("UPDATE user_lesson_plans SET status='done',completed_at=? WHERE lesson_id='L1'").run(stamp);
+  await usageStatement(db,info,actor.accountId,stamp).run();
+  await usageStatement(db,info,actor.accountId,stamp).run();
+  assert.equal(sql.prepare("SELECT sum(delta_minutes) n FROM lesson_usage_events").get().n,120);
+  const input={studentId:'s1',lessonId:'L1',confirmed:true,completedAt:stamp,reason:'核对签到单后撤回误记'};
+  await assert.rejects(reverseCompletion(db,{...actor,role:'teacher'},input),{status:403});
+  assert.equal((await reverseCompletion(db,actor,input)).deltaMinutes,-120);
+  await assert.rejects(reverseCompletion(db,actor,input),{status:409});
+  assert.equal(read().status,'pending');
+  assert.equal(sql.prepare("SELECT sum(delta_minutes) n FROM lesson_usage_events").get().n,0);
+});

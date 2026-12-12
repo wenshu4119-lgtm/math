@@ -153,6 +153,61 @@ SOFTWARE.
     });
   }
 
+  async function confirmAccount({name,identifier,detail,impact=[],accept,destructive},opener) {
+    if (!destructive || openPrompt) return false;
+    openPrompt=true;
+    const dialog=document.createElement('dialog');
+    dialog.className='site-confirm account-risk-dialog';
+    dialog.setAttribute('aria-labelledby','account-risk-title');
+    dialog.dataset.destructive='';
+    dialog.innerHTML='<header><h2 id="account-risk-title">停用账号？</h2><strong></strong><code></code></header>'+
+      '<p data-impact-text></p><details><summary></summary><ul></ul></details>'+
+      '<section hidden><label>停用原因<select class="v2-select" required><option value="">请选择</option>'+
+      '<option value="withdrawn">课程结束</option><option value="request">本人申请</option>'+
+      '<option value="security">账号安全</option><option value="transfer">调岗或转班</option></select></label>'+
+      '<label>输入姓名确认<input class="v2-input" autocomplete="off" required></label></section>'+
+      '<footer><button type="button" data-cancel autofocus>取消</button><button type="button" data-accept>继续确认</button></footer>';
+    const find=s=>dialog.querySelector(s);
+    find('strong').textContent=name;
+    find('code').textContent='编号 '+identifier;
+    find('[data-impact-text]').textContent=detail;
+    find('summary').textContent='受影响的课次（'+impact.length+'）';
+    find('details').open=impact.length>0;
+    for(const text of impact) {
+      const li=document.createElement('li');li.textContent=text;find('ul').append(li);
+    }
+    const value=find('input'),reason=find('select'),proceed=find('[data-accept]');
+    const ready=()=>value.value.trim()===name && !!name && reason.value;
+    const check=()=>{proceed.disabled=!ready();};
+    try {
+      return await new Promise(resolve=>{
+        find('[data-cancel]').onclick=()=>dialog.close();
+        proceed.onclick=()=>{
+          if (!dialog.hasAttribute('data-final')) {
+            dialog.dataset.final='';
+            find('h2').textContent='最终确认 · '+accept;
+            find('section').hidden=false;
+            proceed.textContent=accept;
+            value.oninput=reason.onchange=check;
+            check();reason.focus();
+            return;
+          }
+          if (ready()) dialog.close('approved');
+        };
+        dialog.onclose=()=>{
+          const decision=dialog.returnValue==='approved' && ready()?
+            {confirmed:true,reason:reason.value,confirm_name:value.value.trim()}:false;
+          dialog.remove();resolve(decision);
+        };
+        document.body.append(dialog);
+        dialog.showModal();
+      });
+    } finally {
+      openPrompt=false;
+      if (opener?.isConnected) opener.focus({preventScroll:true});
+    }
+  }
+
   async function ask({ title, detail, accept = '确认', cancel = '取消', destructive = false, final = false }) {
     if (openPrompt) return false;
     openPrompt = true;
@@ -199,7 +254,7 @@ SOFTWARE.
     const confirmed = await ask({ title: accept + '？', detail, accept, destructive: true });
     return confirmed && control.isConnected && !control.disabled;
   }
-  window.MrxuDialogs = { ask, revokeCode, replaceSchedule, confirmReset };
+  window.MrxuDialogs = { ask, revokeCode, replaceSchedule, confirmReset, confirmAccount };
 })();
 
 // Shared compliance footer and structured reader dialog for student and parent views.

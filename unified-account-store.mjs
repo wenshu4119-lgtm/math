@@ -869,17 +869,28 @@ export async function writeUnifiedAccount(db, actor, input = {}) {
   if (!['active', 'disabled'].includes(status)) fail(400, 'invalid_account_state', '请选择启用或停用。');
   if (row.role === 'admin') fail(403, 'admin_account_locked', '管理员账号不可停用，请使用专用密码入口。');
   if (password != null) fail(400, 'reset_endpoint_required', '请使用「修改/重置密码」入口。');
+  if (status==='disabled' && (input.confirmed!==true || text(input.confirm_name)!==(row.display_name||row.username||id) ||
+      !['withdrawn','request','security','transfer'].includes(input.reason))) {
+    fail(400,'account_confirmation_required','请核对姓名、选择停用原因并完成两次确认。');
+  }
   if (row.status === status) return { ok: true, account: publicAccount(row) };
   const statements = [
-    db.prepare('UPDATE users SET status=?,updated_at=? WHERE id=?').bind(status, time, id),
-    db.prepare('UPDATE rbac_accounts SET active=?,updated_at=? WHERE account_id=?').bind(status === 'active' ? 1 : 0, time, id)
+    db.prepare(`UPDATE users SET status=?,updated_at=? WHERE id=? AND status=? AND role=? AND
+      COALESCE(NULLIF(display_name,''),NULLIF(username,''),id)=? AND EXISTS(SELECT 1 FROM users a WHERE a.id=? AND a.status='active' AND a.role='admin')`)
+      .bind(status,time,id,row.status,row.role,row.display_name||row.username||id,actor.accountId),
+    db.prepare('UPDATE rbac_accounts SET active=?,updated_at=? WHERE account_id=? AND changes()=1').bind(status === 'active' ? 1 : 0, time, id)
   ];
   if (status === 'disabled') {
-    statements.push(db.prepare('DELETE FROM account_sessions WHERE account_id=?').bind(id));
-    if (row.role === 'student') statements.push(db.prepare('DELETE FROM student_login_sessions WHERE account_id=?').bind(id));
+    const disabled=" AND EXISTS(SELECT 1 FROM users WHERE id=? AND status='disabled' AND updated_at=?)";
+    statements.push(db.prepare('DELETE FROM account_sessions WHERE account_id=?'+disabled).bind(id,id,time));
+    if (row.role === 'student') statements.push(db.prepare('DELETE FROM student_login_sessions WHERE account_id=?'+disabled).bind(id,id,time));
   }
-  statements.push(audit(db, actor.accountId, status === 'active' ? 'account_enabled' : 'account_disabled', id, time));
-  await db.batch(statements);
+  const target=status==='disabled'?JSON.stringify({accountId:id,reason:input.reason}):id;
+  statements.push(db.prepare(`INSERT INTO account_audit_log(id,actor_id,action,target_id,created_at)
+    SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM users WHERE id=? AND status=? AND updated_at=?)`)
+    .bind(newId('audit_'),actor.accountId,status==='active'?'account_enabled':'account_disabled',target,time,id,status,time));
+  const [changed]=await db.batch(statements);
+  if (!changes(changed)) fail(409,'account_changed','账号状态或姓名已更改，请重新读取。');
   const saved = await db.prepare(`${accountSql} WHERE id=?`).bind(id).first();
   return { ok: true, account: publicAccount(saved) };
 }

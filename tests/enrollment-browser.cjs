@@ -222,10 +222,25 @@ const recognizedItems = [{ itemId:'choice-21', questionNumber: '21', stemText: '
   await page.locator('dialog.mrxu-conversion button[aria-label="关闭弹窗"]').click();
   await page.locator('#try-sample').click();
   await page.waitForSelector('#diagnosis-results');
+  await page.waitForFunction(()=>document.querySelector('#result-title').getBoundingClientRect().top>=
+    document.querySelector('.site-header').getBoundingClientRect().bottom+8);
   assert.equal(await page.locator('.diagnosis-metric').count(), 4);
   assert.equal(await page.locator('.trial-solution').getAttribute('open'), null);
   await page.locator('.trial-solution summary').click();
   assert.equal(await page.locator('.trial-solution svg').isVisible(), true);
+  const openImage=page.locator('.trial-solution .figure-expand');
+  await openImage.scrollIntoViewIfNeeded();
+  const anchor=await page.evaluate(()=>scrollY);
+  await openImage.click();
+  const reader=page.locator('[data-figure-reader]');
+  await reader.getByRole('button',{name:'放大',exact:true}).click();
+  assert.equal(await reader.locator('[data-reset]').textContent(),'150%');
+  await reader.getByRole('button',{name:'横屏旋转'}).click();
+  await page.keyboard.press('Escape');
+  await reader.waitFor({state:'detached'});
+  assert.equal(await openImage.evaluate(node=>node===document.activeElement),true);
+  assert.ok(Math.abs(await page.evaluate(()=>scrollY)-anchor)<2);
+
   await page.locator('#download-handout').click();
   const wechatGuide = page.locator('dialog.wechat-doc-download');
   await wechatGuide.getByRole('heading', { name:'在默认浏览器中保存文档' }).waitFor();
