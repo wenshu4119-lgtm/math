@@ -180,9 +180,19 @@ def pack(stage):
         # Stable filename grouping keeps most volumes reusable after a rename.
         group = int(hashlib.sha256(file.encode()).hexdigest()[:8], 16) % 12
         groups.setdefault(group, []).append(file)
-    groups['code'] = code_files()
+    source_files = code_files()
+    for file in source_files:
+        ext = PurePosixPath(file).suffix.lower()
+        if ext in {'.docx', '.doc', '.png', '.webp', '.jpg', '.jpeg', '.gif', '.ico',
+                   '.svg', '.woff', '.woff2', '.pdf', '.gz', '.zip'}:
+            category = 'assets'
+        elif ext in {'.sql', '.ndjson', '.csv', '.tsv', '.json'} and not file.startswith('migrations/'):
+            category = 'datasets'
+        else:
+            category = 'source'
+        groups.setdefault(category, []).append(file)
     for key, files in groups.items():
-        kind = 'code' if key == 'code' else 'documents'
+        kind = 'documents' if isinstance(key, int) else 'code'
         group, size = [], 0
         for file in files:
             contents = read(regular(ROOT / file, ROOT))
@@ -215,9 +225,9 @@ def pack(stage):
         retire_export_copy(stage, name, parts[offset:], catalog[name])
     inventory = {'files': catalog, 'format': 1, 'kinds': [p['kind'] for p in parts]}
     write_volume(stage, parts, [('inventory.json', canonical(inventory), 0o600)], 'inventory')
-    return {'parts': parts, 'sourceCount': len(groups['code']),
+    return {'parts': parts, 'sourceCount': len(source_files),
             'sql': {db: catalog['d1/' + db + '.sql'] for db in DBS},
-            'sourceSha256': hashlib.sha256(canonical({n: catalog[n] for n in groups['code']})).hexdigest()}
+            'sourceSha256': hashlib.sha256(canonical({n: catalog[n] for n in source_files})).hexdigest()}
 
 
 def unpack(stage, count, output=None):

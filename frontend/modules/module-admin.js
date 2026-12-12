@@ -65,20 +65,27 @@
   let jingjiangProbe;
   let jingjiangWorkspace;
   let manualEditor;
+  let insertAnchor;
+  function directInsert(host) {
+    if(!insertAnchor||!host?.openAt)return;
+    const anchor=insertAnchor;insertAnchor=null;
+    void host.openAt(anchor);
+  }
+
 
   function mountManualEditor(rootEl) {
     const host = rootEl.querySelector('[data-admin-manual-question]');
     if (!host) return;
     // Keep an unfinished entry in memory across workbench tabs for this administrator only.
     if (manualEditor) {
-      host.replaceWith(manualEditor);
+      host.replaceWith(manualEditor);directInsert(manualEditor);
       return;
     }
     manualEditor = host;
     host.innerHTML = skeleton('正在加载录入工作区', 2);
-    void import('/frontend/components/admin-manual-question.js?v=sha256-dee7e095e0672e50dc2f').then(({ mountManualQuestion }) => {
+    void import('/frontend/components/admin-manual-question.js?v=sha256-c946d48d96c96d9eb2b8').then(({ mountManualQuestion }) => {
       if (host !== manualEditor) return;
-      return mountManualQuestion(host, window.MingshiV2Api, () => void loadWorkbench(rootEl));
+      return mountManualQuestion(host, window.MingshiV2Api, () => void loadWorkbench(rootEl)).then(()=>directInsert(host));
     }).catch(() => {
       if (host !== manualEditor) return;
       host.innerHTML = '<p role="alert">录入工作区加载失败。</p><button type="button" class="v2-btn">重新加载</button>';
@@ -143,8 +150,16 @@
     void verifyJingjiangAccess().then(allowed => {
       if (!current()) return;
       if (!allowed) { failed('管理员权限暂不可用，请返回后重新登录或稍后重试。'); return; }
-      return import('/public/js/admin-senior-math-jingjiang.js?v=sha256-7c9edf27588680321689').then(module => {
-        if (current()) entry.dispose = module.mountSeniorMathJingjiang(host, { api: window.MingshiV2Api, close });
+      return import('/public/js/admin-senior-math-jingjiang.js?v=sha256-83eed006256b4eacb025').then(module => {
+        if (current()) entry.dispose = module.mountSeniorMathJingjiang(host, { api: window.MingshiV2Api,close,
+          addAfter(anchor){
+            if(!current())return;
+            insertAnchor=anchor;
+            localUi.activeTab='inventory';
+            localUi.assetTab='manual';
+            close();
+          }
+        });
       });
     }).catch(() => failed('讲义页面暂时无法加载，请返回后重试。'));
   }
@@ -1219,6 +1234,7 @@
 
     if (!isAdmin()) {
       manualEditor = null;
+      insertAnchor = null;
       disposeJingjiang();
       rootEl.innerHTML = `
         <div class="v2-module-guide">
@@ -1672,6 +1688,7 @@
     const owner = adminOwner();
     if (localUi.workbenchOwner !== owner) {
       manualEditor = null;
+      insertAnchor = null;
       localUi.workbenchOwner = owner;
       localUi.workbench = null;
       localUi.workbenchLoading = false;

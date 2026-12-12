@@ -77,6 +77,12 @@ async function main(){
     }
     for(const width of [390,1440]){
       const page=await windowFor(teacher,'teacher',width);
+      const check=await page.evaluate(async()=>{
+        const response=await fetch('/api/teacher/prep/question?stage=senior&subjectKey=math&qId=tr-multi&analysis=1');
+        const data=await response.json();return {status:response.status,key:data.question?.answer};
+      });
+      assert.equal(check.status,200);
+      assert.equal(check.key,'AC');
       await page.evaluate(()=>{window.print=()=>{window.printed=true;};});
       await page.locator('[data-teacher-action=preparation]').click();
       const root=page.locator('dialog[aria-label="只读备课"]');

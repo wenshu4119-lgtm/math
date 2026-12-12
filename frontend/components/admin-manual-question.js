@@ -119,6 +119,35 @@ function loadMath() {
 const button = (action, text, extra = '') =>
   `<button type="button" class="v2-btn v2-btn-sm ${extra}" data-mq-action="${action}">${text}</button>`;
 
+// Each destination already enforces requestId uniqueness in its own D1.
+// Keep a separate receipt so a slow or unavailable second database can be
+// retried without touching the accepted submission or its R2 objects.
+export async function commitPair(api,draft,urls,state) {
+  const targets=['main','handout'];
+  const attempt=async target=>{
+    if(state[target]?.saved)return;
+    const payload={...draft,target,images:{...draft.images}};
+    try{
+      if(target==='handout'){
+        payload.images={};
+        for(const slot of Object.keys(draft.images)){
+          if(!urls[slot])throw new Error('配图不可用，请重新上传。');
+          const response=await api.manualQuestion('upload',{slot,runId:draft.runId,target,
+            requestId:draft.requestId,dataUrl:urls[slot]});
+          payload.images[slot]=response.image;
+        }
+      }
+      const result=await api.manualQuestion('save',payload);
+      if(!result.id||result.target!==target||result.id!=='manual_'+draft.requestId)throw new Error('未取得正确的入库回执。');
+      state[target]={saved:result};
+    }catch(error){
+      state[target]={error:error.status>=400&&error.status<500?error.message:'未确认写入，请重试此目标。'};
+    }
+  };
+  await Promise.all(targets.map(attempt));
+  return state;
+}
+
 export async function mountManualQuestion(host, api, onChanged) {
   const [shared, katex] = await Promise.all([import('/public/shared/manual-question.mjs?v=sha256-26b6adb53ed2aa0d8679'), loadMath()]);
   host.className = 'mq-space';
@@ -127,6 +156,13 @@ export async function mountManualQuestion(host, api, onChanged) {
       `<button type="button" data-mq-target="${id}" aria-pressed="false">${label}</button>`).join('')}</div>
     <span data-mq-hint>请先选择入库目标</span></section><div data-mq-work></div>`;
   const sessions = new Map();
+  host.openAt=async anchor=>{
+    const tab=host.querySelector('[data-mq-target=handout]');
+    tab.click();
+    const editor=sessions.get('handout');
+    await editor?.locate?.(anchor);
+  };
+
   for (const btn of host.querySelectorAll('[data-mq-target]')) btn.onclick = () => {
     const target = btn.dataset.mqTarget;
     host.querySelector('[data-mq-hint]').textContent = target === 'main' ? '按教材章节或考点归档' : '学生题面与教师精讲同步入库';
@@ -147,6 +183,9 @@ function createEditor(target, api, onChanged, { gradeManualAnswer, splitManualMa
   const title = name => !handout && name === 'analysis' ? '核心解析' : !handout && name === 'pitfall' ? '易错点' : labels[name];
   const cols = handout ? ['knowledge', 'guide', 'analysis', 'pitfall'] : ['analysis', 'pitfall'];
   let draft = freshDraft(target);
+  let paired=false,receipts={},extras=[],positions=[];
+  const pairedFields=['knowledge','guide'];
+
   let catalog = {}, questions = [], urls = {}, mode = 'student', busy = false, receipt;
   const selection = (name, label, list, prompt = '') => `<label>${label}<select class="v2-select" name="${name}">
     ${prompt ? `<option value="">${prompt}</option>` : ''}${list.map(([id, value]) =>
@@ -163,6 +202,9 @@ function createEditor(target, api, onChanged, { gradeManualAnswer, splitManualMa
     root.innerHTML = `<fieldset class="mq-shell">
       <div class="mq-card mq-target">
         <div data-mq-catalog></div>
+        ${handout?'':`<div class="mq-both" data-mq-both hidden>
+          <label><input type="checkbox" name="pair" ${paired?'checked':''}> 同时写入高中数学精品讲义</label>
+          <div data-mq-extra hidden></div></div>`}
         ${selection('type', '题型', Object.entries(types))}
         ${handout ? '' : selection('isMother', '同源母题', [[false, '否'], [true, '是']])}
       </div>
@@ -194,12 +236,48 @@ function createEditor(target, api, onChanged, { gradeManualAnswer, splitManualMa
         </aside>
       </div>
       <div class="mq-card mq-submit"><span>上传图片支持 PNG、JPEG、WebP，每张不超过 3 MB。</span>
+        <strong role="status" data-mq-location></strong>
         ${button('save', '确认写入题库', 'v2-btn-primary')}</div>
     </fieldset>
-    <div class="mq-notice" data-mq-notice role="status"></div>`;
+    <div class="mq-notice" data-mq-notice role="status"></div>
+    <section class="mq-notice" data-mq-receipts role="status" hidden></section>`;
     drawCatalog();
     drawAnswers();
     preview();
+  }
+
+  function showTarget(){
+    if(!panel('location'))return;
+    if(!handout){
+      panel('both').hidden=!(draft.stage==='senior'&&draft.subjectKey==='math');
+      if(panel('both').hidden&&paired){paired=false;field('pair').checked=false;panel('extra').hidden=true;}
+    }
+    const name=field(handout?'docId':'nodeId')?.selectedOptions[0]?.textContent;
+    const valid=!!draft[handout?'docId':'nodeId'];
+    panel('location').textContent=(handout?'精品讲义':paired?'主库和精品讲义':'主库')+' · '+
+      (valid?name:'请选择位置')+(paired?' · '+(draft.docId?field('docId')?.selectedOptions[0]?.textContent:'请选择讲次'):'');
+    if(!Object.values(receipts).some(r=>r.saved)){
+      find('[data-mq-action=save]').textContent=paired?'确认写入两库':handout?'确认写入讲义':'确认写入题库';
+    }
+  }
+  function drawExtra() {
+    const box=panel('extra');
+    if(!box)return;
+    box.hidden=!paired;
+    if(!paired)return;
+    box.innerHTML=selection('docId','精品讲次',extras.map(d=>[d.id,d.chapter+' · '+d.title]),'选择讲次')+
+      selection('afterId','精品插入位置',positions.map(q=>[q.id,'第 '+q.ordinal+' 题后 · '+q.stem.slice(0,34)]),'追加到本讲末尾')+
+      pairedFields.map(k=>area(k,'学生版只显示题面，教师版收录此栏',2)).join('')+
+      button('draft','根据本题草拟精讲')+'<p>两库共用当前题干、选项、答案和图片。两份回执分别记录，失败时只重试未确认的一端。</p>';
+    if(receipts.main?.saved)box.querySelector('[data-mq-action=draft]').disabled=true;
+    showTarget();
+  }
+  async function locateExtra(){
+    const {runId,docId}=draft;
+    const result=await api.manualQuestion('catalog',{target:'handout',runId,docId});
+    if(docId)positions=result.questions||[];
+    else {extras=result.documents||[];draft.runId=result.runId;positions=[];}
+    drawExtra();
   }
 
   function drawCatalog(query = '') {
@@ -227,11 +305,13 @@ function createEditor(target, api, onChanged, { gradeManualAnswer, splitManualMa
     }
     panel('node').innerHTML = selection(id, handout ? '具体讲义' : '教材章节 / 考点节点', matches,
       matches.length ? `请选择（${matches.length}）` : field('search').value.trim() ? '没有匹配结果' : handout ? '请选择讲义' : '请先选择学科');
+    showTarget();
   }
 
   async function loadCatalog() {
     const { stage, subjectKey, runId, docId } = draft;
     const result = await api.manualQuestion('catalog', { target, stage, subjectKey, runId, docId });
+    if (handout&&docId!==draft.docId) return;
     if (handout) {
       draft.runId = result.runId;
       if (docId) questions = result.questions;
@@ -305,6 +385,10 @@ function createEditor(target, api, onChanged, { gradeManualAnswer, splitManualMa
 
   function validate(forSave) {
     const errors = validateManualQuestion(draft, katex);
+    if(paired&&forSave){
+      if(!draft.docId||!draft.runId)errors.unshift({field:'docId',message:'请先选定精品讲次。'});
+      errors.push(...validateManualQuestion({...draft,target:'handout'},katex));
+    }
     if (forSave) {
       const missing = handout ? [['docId', '请选择具体讲义。']] :
         [['stage', '请选择学段。'], ['subjectKey', '请选择学科。'], ['nodeId', '请选择教材章节或考点节点。']];
@@ -357,6 +441,7 @@ function createEditor(target, api, onChanged, { gradeManualAnswer, splitManualMa
   function upload(slot, file) {
     if (!file || busy || receipt) return;
     if (urls[slot]) return showNotice('请先删除已有配图，再上传新图。', true);
+    if(Object.values(receipts).some(r=>r.saved))return;
     if (handout && !draft.runId) return showNotice('请先加载讲义目录。', true);
     if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 3 * 1024 * 1024)
       return showNotice('请上传 3 MB 以内的 PNG、JPEG 或 WebP 图片。', true);
@@ -407,6 +492,8 @@ function createEditor(target, api, onChanged, { gradeManualAnswer, splitManualMa
       }
       const {stage,subjectKey,runId,docId}=draft;
       draft={...freshDraft(target),stage,subjectKey,runId,docId};
+      if(paired){draft.docId='';positions=[];drawExtra();}
+      showTarget();
       for (const name of ['nodeId','afterId','search','trial']) if(field(name)) field(name).value='';
       if(field('isMother')) field('isMother').value='false';
       panel('result').textContent='';
@@ -418,6 +505,31 @@ function createEditor(target, api, onChanged, { gradeManualAnswer, splitManualMa
     preview();
     find('details').open = false;
     showNotice(changed ? '已切换新题。请重新核对考点、插入位置、配图和解析后入库。' : '已拆分，请核对题型、选项和答案。多空答案请逐行检查。');
+  }
+
+  async function savePair() {
+    const state=await commitPair(api,structuredClone(draft),urls,receipts);
+    const complete=Boolean(state.main.saved&&state.handout.saved);
+    const partial=!!(state.main.saved||state.handout.saved);
+    const result=['main','handout'].map(key=>{
+      const {saved,error}=state[key];
+      return `<p><strong>${targetNames[key]}</strong>　${saved?`已写入 · ${esc(saved.label)} · ${esc(saved.id)}${saved.replayed?'（原回执）':''}`:esc(error)}</p>`;
+    }).join('');
+    if(partial)onChanged();
+    const output=panel('receipts');
+    output.hidden=false;
+    output.innerHTML=result+(partial?button('next','继续录入下一题'):'');
+    if(partial){
+      const keep=['trial',...(complete?[]:state.main.saved?['knowledge','guide','docId','afterId']:['nodeId','search','isMother'])];
+      for(const ctl of root.querySelectorAll('fieldset input,fieldset select,fieldset textarea,fieldset button')){
+        if(keep.includes(ctl.name)||['save','teacher','student','grade'].includes(ctl.dataset.mqAction)) continue;
+        ctl.disabled=true;
+      }
+    }
+    const action=find('[data-mq-action=save]');
+    action.disabled=complete;
+    action.textContent=complete?'两库已写入':partial?'只重试未确认目标':'重试两库写入';
+    output.scrollIntoView({block:'nearest'});
   }
 
   async function save() {
@@ -461,6 +573,10 @@ function createEditor(target, api, onChanged, { gradeManualAnswer, splitManualMa
 
   async function next() {
     closeReceipt();
+    if(paired&&(receipts.main?.saved||receipts.handout?.saved)&&!(receipts.main?.saved&&receipts.handout?.saved)){
+      if(!await window.MrxuDialogs.ask({title:'离开未完成的双库录入？',detail:'已成功目标会保留，未确认目标将停止重试。',accept:'开始下一题',destructive:true}))return;
+    }
+    receipts={};
     const { stage, subjectKey, nodeId, isMother, docId, runId } = draft;
     draft = { ...freshDraft(target), stage, subjectKey, nodeId, isMother, docId, runId };
     urls = {};
@@ -470,6 +586,7 @@ function createEditor(target, api, onChanged, { gradeManualAnswer, splitManualMa
     layout();
     if (handout) await loadCatalog();
     field('stem').focus();
+    if(paired)drawExtra();
   }
 
   async function remove() {
@@ -486,7 +603,7 @@ function createEditor(target, api, onChanged, { gradeManualAnswer, splitManualMa
 
   root.addEventListener('input', ({ target: control }) => {
     if (busy || control.matches('select, [type="file"], [type="checkbox"], [type="radio"]')) return;
-    showNotice();
+    if(!Object.values(receipts).some(row=>row.saved)) showNotice();
     const [name, index] = control.name.split('.');
     if (name === 'search') return drawNodes();
     if (name === 'trial') { panel('result').textContent = ''; return; }
@@ -503,6 +620,17 @@ function createEditor(target, api, onChanged, { gradeManualAnswer, splitManualMa
       const file = control.files[0];
       control.value = '';
       return upload(control.closest('[data-mq-image]').dataset.mqImage, file);
+    }
+    if(name==='pair'){
+      paired=control.checked;panel('extra').hidden=!paired;
+      if(paired){draft.docId='';draft.afterId='';void run(locateExtra,'正在读取精品目录…');}
+      else showTarget();
+      return;
+    }
+    if(paired&&name==='docId'){
+      draft.docId=value;draft.afterId='';positions=[];
+      if(value)void run(locateExtra,'正在读取插入位置…');else drawExtra();
+      return;
     }
     if (name === 'choice') {
       draft.answers = [...root.querySelectorAll('[name="choice"]:checked')].map(item => item.value);
@@ -521,6 +649,7 @@ function createEditor(target, api, onChanged, { gradeManualAnswer, splitManualMa
       drawCatalog(handout ? field('search').value : '');
       if (value) void refreshCatalog();
     }
+    showTarget();
     if (name === 'type') {
       draft.answerMode = 'ordered';
       if (isChoice(value) && isChoice(former)) {
@@ -546,7 +675,7 @@ function createEditor(target, api, onChanged, { gradeManualAnswer, splitManualMa
     const btn = event.target.closest('button');
     if (!btn || busy) return;
     const { mqAction: action, mqSymbol: symbol } = btn.dataset;
-    showNotice();
+    if(!Object.values(receipts).some(row=>row.saved))showNotice();
     try {
       if (symbol != null) {
         const stem = field('stem');
@@ -590,13 +719,33 @@ function createEditor(target, api, onChanged, { gradeManualAnswer, splitManualMa
         panel('result').textContent = (grade.correct ? '判定正确' : '判定错误') + (grade.feedback ? ' · ' + grade.feedback : '');
       } else if (action === 'save') {
         validate(true);
-        void run(save, '正在写入，请稍候…');
+        void run(paired?savePair:save, '正在写入，请稍候…');
       } else if (action === 'view') void run(view, '正在读取已入库题目…');
       else if (action === 'next') void run(next, '正在读取目录…');
       else if (action === 'delete') void run(remove);
     } catch (error) { showNotice(error.message, true); }
   });
 
+  if(handout)root.locate=async anchor=>{
+    if(receipt||['stem','analysis','guide','knowledge','pitfall'].some(k=>draft[k].trim())||draft.answers.some(Boolean)||draft.options.some(Boolean)||field('raw').value.trim()||Object.keys(draft.images).length){
+      showNotice('这份录入草稿还没有处理完。已保留原稿，请先保存，随后再从预览定位。',true);return;
+    }
+    const request=draft.requestId;
+    try{
+      const results=await api.manualQuestion('catalog',{target:'handout',runId:anchor.runId});
+      if(request!==draft.requestId||draft.stem.trim())return;
+      const doc=results.documents.find(d=>d.id===anchor.docId||d.teacherId===anchor.docId);
+      if(!doc)throw Error('讲次已更新，请从目录重新选择。');
+      const list=await api.manualQuestion('catalog',{target:'handout',runId:results.runId,docId:doc.id});
+      if(request!==draft.requestId||draft.stem.trim())return;
+      const pos=list.questions.find(q=>q.id===anchor.id)||list.questions.find(q=>String(q.ordinal)===String(anchor.ordinal));
+      if(!pos)throw Error('找不到原题位置，请核对版本后重试。');
+      catalog=results;questions=list.questions;
+      Object.assign(draft,{runId:results.runId,docId:doc.id,afterId:pos.id});
+      drawCatalog();showNotice('已定位到'+doc.title+'第 '+pos.ordinal+' 题之后。');
+      field('stem').focus();
+    }catch(error){showNotice(error.message||'插入位置暂时无法读取。',true);}
+  };
   layout();
   if (handout) void refreshCatalog();
   return root;

@@ -50,7 +50,7 @@ for(const q of rows){
   for(const flag of s.issues[0]?.flags||[]){
     // A Word symbol in an immutable source must stay byte-identical. Require
     // separate, rendered notation in the explanation for the reviewed cases.
-    if(handle&&flag==='garbled'&&(/^jj-doc-(?:002|050)-q-(?:003|007|010|012|013|016|017|018|027|037|049|051|072)$/.test(id)||/^jj-doc-(004|052)-q-001$/.test(id))){
+    if(handle&&flag==='garbled'&&(/^jj-doc-(?:002|050)-q-(?:003|007|010|012|013|016|017|018|027|037|049|051|072)$/.test(id)||/^jj-doc-(004|052)-q-001$/.test(id)||/^jj-doc-(007|055)-q-006$/.test(id))){
       const original=db.prepare('SELECT stem_json,options_json FROM senior_math_handout_questions WHERE id=? AND run_id=?').get(id,q.run_id);
       const symbols=[...(q.stem_json+q.options_json).matchAll(/[\uF0DC\uF0DE]/gu)];
       const src={stem:json(q.stem_json),options:json(q.options_json)};
@@ -62,6 +62,24 @@ for(const q of rows){
          /\\subsetneq(?![a-zA-Z])/.test(visible)&&!s.formulas.some(f=>f.failures?.length)){
         warnings.push([id,'protectedWordSymbol',symbols.map(m=>'U+'+m[0].codePointAt(0).toString(16))]);
         checks.push('immutable original and explicit proper subset in explanation');
+        continue;
+      }
+    }
+    if(handle&&((flag==='wideOperator'&&/^jj-doc-(006|054)-q-012$/.test(id))||
+        (flag==='inferredKaTeX'&&/^jj-doc-(007|055)-q-020$/.test(id)))){
+      const orig=db.prepare('SELECT stem_json,options_json FROM senior_math_handout_questions WHERE id=? AND run_id=?').get(id,q.run_id);
+      const all=s.formulas.flatMap(v=>[...v.warns,...v.failures]);
+      const immutable=orig?.stem_json===q.stem_json&&orig?.options_json===q.options_json;
+      const panel=flatten(json(q.explanation_json)).replace(/\s+/gu,'');
+      const full=check({stem:json(q.stem_json),options:json(q.options_json)});
+      const scores=check({answer:json(q.answer_json),analysis:json(q.explanation_json)},{raw:true});
+      const reviewed=flag==='wideOperator'?
+        all.length>0&&all.every(v=>v.at.startsWith('stem[')&&v.kind===flag&&v.part.includes('＜'))&&panel.includes('T(m-3)<M')&&panel.includes('x<2'):
+        all.length===2&&all.every(v=>v.kind===flag&&/^stem\[(0|2)\]\.text#/.test(v.at))&&!full.warns.length&&
+        panel.includes('(x-1)a^2+7ax+x^2+3x-4=0');
+      if(immutable&&reviewed&&!full.failures.length&&!scores.failures.length&&!scores.warns.length){
+        warnings.push([id,'protectedSourceNotation',flag]);
+        checks.push('displayable protected original with corrected reading in solution');
         continue;
       }
     }

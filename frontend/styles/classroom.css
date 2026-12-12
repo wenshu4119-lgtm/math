@@ -62,3 +62,12 @@
   .classroom-print .classroom-explanation {break-inside:avoid;padding:1mm 0;}
   .classroom-print button {display:none!important;}
 }
+
+.mq-space .mq-submit { position:sticky;bottom:0;z-index:3;background:#fff;border-top:1px solid var(--site-border,#d6d3cc);padding:10px 14px; }
+.mq-space .mq-submit [data-mq-location] { font-size:14px;line-height:1.45;max-width:54ch;overflow-wrap:anywhere; }
+.mq-space .mq-submit button {min-height:44px;}
+.mq-space .mq-both {grid-column:1 / -1;}
+.mq-space .mq-both[hidden],.mq-space [data-mq-extra][hidden] {display:none;}
+.mq-space [data-mq-extra] {display:grid;gap:12px;margin-top:12px;min-width:0;}
+.mq-space .mq-both input[type=checkbox] {width:20px;height:20px;vertical-align:middle;}
+@media(max-width:720px){.mq-space .mq-submit span {display:none;}.mq-space .mq-submit [data-mq-location] {max-height:70px;overflow:auto;}}
