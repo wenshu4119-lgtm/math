@@ -216,13 +216,13 @@ async function archiveIfExpired(db, row, time) {
   return updated || await db.prepare(`${accountSql} WHERE id=?`).bind(row.id).first();
 }
 
-export async function resolveAccountSession(db, token) {
+export async function resolveAccountSession(db, token, { readOnly = false } = {}) {
   if (!db || !TOKEN.test(token || '')) return null;
   const time = now();
   const row = await db.prepare(`${accountSql} WHERE status='active' AND role IS NOT NULL
     AND id=(SELECT account_id FROM account_sessions WHERE token_hash=? AND expires_at>?)`)
     .bind(await hash(`account-session:${token}`), time).first();
-  return row ? unifiedIdentity(await archiveIfExpired(db, row, time)) : null;
+  return row ? unifiedIdentity(readOnly ? row : await archiveIfExpired(db, row, time)) : null;
 }
 
 export async function revokeAccountSession(db, token) {

@@ -55,3 +55,8 @@ output/
 /wrangler.jsonc
 /wrangler.toml
 /.backup/
+
+# Private original senior mathematics documents
+/data/senior-math-jingjiang/
+
+!/migrations/20270101_senior_math_handouts.sql

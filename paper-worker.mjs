@@ -264,6 +264,7 @@ import { handleArtReferral, isArtReferralPath } from './src/art-referrals.mjs';
 import { handleArtGuestTrial, isArtGuestTrialPath, serveArtGuestTrial } from './src/art-guest-trial.mjs';
 import { ART_GUEST_COURSE_PREFIX, handleArtGuestCourse } from './src/art-guest-course.mjs';
 import { hasSiteSession, isMainSiteHost, isPublicHome, publicArtGuestShell, publicHome, staticAssetCache } from './src/site-shell.mjs';
+import { handleSeniorMathHandouts, isSeniorMathHandoutPath } from './src/senior-math-handouts.mjs';
 import { GLOBAL_SEARCH_PATHS, handleGlobalSearch } from './src/global-search.mjs';
 import * as enrollmentApi from './src/enrollment-api.mjs';
 import { archiveStudentFile, canArchiveForStudent, handleStudentFileArchive, isPrivateStudentFileKey,
@@ -10590,6 +10591,9 @@ const worker = {
   },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    if (isSeniorMathHandoutPath(url.pathname)) {
+      return handleSeniorMathHandouts(request, env, url, { verifyStudentAdminCode, readJsonBody, sameOrigin });
+    }
     if (isArtReferralPath(url.pathname)) {
       return handleArtReferral(request, env, url, { resolveAccessIdentity, readJsonBody, reply, sameOrigin });
     }

@@ -56,3 +56,6 @@ output/
 /parsed_output/
 *.ndjson
 progress_*.json
+
+# Private original senior mathematics documents
+/data/senior-math-jingjiang/

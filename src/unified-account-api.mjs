@@ -28,16 +28,18 @@ const AUTH_ROUTES = new Map([
   ['/api/membership/activate', 'POST']
 ]);
 const sessionLookups = new WeakMap();
+const readOnlySessionLookups = new WeakMap();
 
-export function cookieSession(request, db) {
+export function cookieSession(request, db, { readOnly = false } = {}) {
   const entries = (request.headers.get('Cookie') || '').split(';').map(value => value.trim())
     .filter(value => value.startsWith(SESSION_COOKIE + '='));
   if (!entries.length) return undefined;
-  if (!sessionLookups.has(request)) {
+  const lookups = readOnly ? readOnlySessionLookups : sessionLookups;
+  if (!lookups.has(request)) {
     const token = entries.length === 1 ? entries[0].slice(SESSION_COOKIE.length + 1) : '';
-    sessionLookups.set(request, token && db ? resolveAccountSession(db, token) : Promise.resolve(null));
+    lookups.set(request, token && db ? resolveAccountSession(db, token, { readOnly }) : Promise.resolve(null));
   }
-  return sessionLookups.get(request);
+  return lookups.get(request);
 }
 
 export function sessionCookie(url, value = '', maxAge = SESSION_AGE_SECONDS) {

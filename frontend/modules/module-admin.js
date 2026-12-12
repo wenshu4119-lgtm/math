@@ -69,6 +69,88 @@
     return session?.accountId || session?.studentId;
   }
 
+  let jingjiangProbe;
+  let jingjiangWorkspace;
+
+  function jingjiangRoute() {
+    return window.location.pathname === '/admin' && new URLSearchParams(window.location.search).get('jingjiang') === '1';
+  }
+
+  function verifyJingjiangAccess() {
+    const api = window.MingshiV2Api;
+    if (!isAdmin() || api.getSessionAuth()?.trial) return Promise.resolve(false);
+    const owner = adminOwner();
+    if (!jingjiangProbe || jingjiangProbe.owner !== owner || jingjiangProbe.expires < Date.now()) {
+      jingjiangProbe = { owner, expires: Date.now() + 15000,
+        promise: api.requestJson('/api/admin/senior-math-jingjiang/access', { cache: 'no-store', upgradeOnLocked: false })
+          .then(response => response.ok === true && response.role === 'admin').catch(() => false) };
+    }
+    return jingjiangProbe.promise;
+  }
+
+  function disposeJingjiang() {
+    jingjiangWorkspace?.dispose?.();
+    jingjiangWorkspace = null;
+  }
+
+  function navigateJingjiang(rootEl, opening) {
+    if (!isAdmin() || window.MingshiV2Api.getSessionAuth()?.trial) return;
+    const url = new URL('/admin', location.origin);
+    if (opening) url.searchParams.set('jingjiang', '1');
+    url.hash = '/admin';
+    history.pushState(null, '', url.pathname + url.search + url.hash);
+    render(rootEl, window.MingshiV2Store.getState());
+  }
+
+  function mountJingjiang(rootEl) {
+    const owner = adminOwner();
+    if (jingjiangWorkspace?.root === rootEl && jingjiangWorkspace.owner === owner && rootEl.contains(jingjiangWorkspace.host)) return;
+    disposeJingjiang();
+    const host = document.createElement('div');
+    host.setAttribute('data-admin-jingjiang-workspace', '');
+    host.innerHTML = skeleton('正在验证管理员权限', 2);
+    rootEl.replaceChildren(host);
+    const entry = { root: rootEl, host, owner };
+    jingjiangWorkspace = entry;
+    const current = () => jingjiangWorkspace === entry && host.isConnected && jingjiangRoute() && isAdmin() && adminOwner() === owner;
+    const close = () => navigateJingjiang(rootEl, false);
+    const failed = message => {
+      if (!current()) return;
+      const notice = document.createElement('p');
+      notice.setAttribute('role', 'alert');
+      notice.textContent = message;
+      const back = document.createElement('button');
+      back.type = 'button';
+      back.className = 'v2-btn';
+      back.textContent = '返回教务工作台';
+      back.addEventListener('click', close);
+      host.replaceChildren(notice, back);
+    };
+    void verifyJingjiangAccess().then(allowed => {
+      if (!current()) return;
+      if (!allowed) { failed('管理员权限暂不可用，请返回后重新登录或稍后重试。'); return; }
+      return import('/public/js/admin-senior-math-jingjiang.js?v=1').then(module => {
+        if (current()) entry.dispose = module.mountSeniorMathJingjiang(host, { api: window.MingshiV2Api, close });
+      });
+    }).catch(() => failed('讲义页面暂时无法加载，请返回后重试。'));
+  }
+
+  function bindJingjiangEntry(rootEl) {
+    const adminTools = rootEl.querySelector('.staff-admin-head .staff-tools');
+    if (!adminTools) return;
+    const owner = adminOwner();
+    void verifyJingjiangAccess().then(allowed => {
+      if (!allowed || !adminTools.isConnected || !isAdmin() || adminOwner() !== owner || window.MingshiV2Api.getSessionAuth()?.trial) return;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'v2-btn';
+      button.setAttribute('data-admin-jingjiang-open', '');
+      button.textContent = '高中数学精品讲义';
+      button.addEventListener('click', () => navigateJingjiang(rootEl, true), { once: true });
+      adminTools.prepend(button);
+    });
+  }
+
   function prefetchUsers(root) {
     const owner = adminOwner();
     window.MrxuStaffConsole?.idle(() => {
@@ -923,6 +1005,7 @@
     const store = window.MingshiV2Store;
 
     if (!isAdmin()) {
+      disposeJingjiang();
       rootEl.innerHTML = `
         <div class="v2-module-guide">
           <div>
@@ -943,6 +1026,8 @@
       rootEl.querySelector('#admOpenLoginBtn')?.addEventListener('click', () => window.MingshiV2App.openLogin());
       return;
     }
+    if (jingjiangRoute() && !window.MingshiV2Api.getSessionAuth()?.trial) { mountJingjiang(rootEl); return; }
+    disposeJingjiang();
     if (localUi.activeTab === 'direct' && rootEl.querySelector('[data-adm-direct-host]')) return;
     if (localUi.activeTab === 'referrals' && rootEl.querySelector('[data-adm-referral-host]')) return;
     const focusedTab = document.activeElement?.closest?.('[data-adm-tab]');
@@ -1185,6 +1270,7 @@
       ${tabHtml}</div>`;
     if (restoreTab) rootEl.querySelector(`[data-adm-tab="${restoreTab}"]`)?.focus({ preventScroll: true });
 
+    bindJingjiangEntry(rootEl);
     window.ContentFeedback?.mountAdmin(rootEl.querySelector('[data-admin-errata]'));
     rootEl.querySelector('[data-admin-reload]')?.addEventListener('click', () => void loadWorkbench(rootEl));
     rootEl.querySelectorAll('[data-admin-queue]').forEach(button => button.addEventListener('click', () => openQueue(rootEl, button.dataset.adminQueue, button)));
@@ -1501,7 +1587,7 @@
       else if (localUi.activeTab === 'direct') localUi.activeTab = 'today';
     }
     renderContent(rootEl, state);
-    if (isAdmin()) {
+    if (isAdmin() && !jingjiangRoute()) {
       if (!localUi.workbench && !localUi.workbenchError) void loadWorkbench(rootEl);
       if (localUi.activeTab === 'today') prefetchUsers(rootEl);
       if (localUi.activeTab === 'codes' && !localUi.codesList.length && !localUi.loadingCodes) {

@@ -39,7 +39,7 @@ export const siteAssetVersions = {
   "/frontend/modules/module-admin-direct-grant.js": "sha256-f5198d8a285681cec7d4",
   "/frontend/modules/module-admin-referrals.js": "sha256-c57931bc3b9ee8fab986",
   "/frontend/modules/module-admin-review.js": "sha256-78ce2ac57e03abc71878",
-  "/frontend/modules/module-admin.js": "sha256-91e4a080eb4df9110769",
+  "/frontend/modules/module-admin.js": "sha256-701323521429f40ddf9a",
   "/frontend/modules/module-battle-report.js": "sha256-03651c1fa393fff3d5f4",
   "/frontend/modules/module-deeptutor.js": "sha256-c33eaaa584a5052858e9",
   "/frontend/modules/module-dynamic-plan.js": "sha256-63fa384e09176c667209",
