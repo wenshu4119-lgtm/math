@@ -95,7 +95,10 @@ async function main(){
       const show=page.locator('[aria-label="课堂演示模式"]');
       assert.equal(await show.locator('.classroom-explanation').count(),0);
       assert.equal(await show.locator('[data-class-question]').count(),1);
-      for(const step of ['提示','推导','结论','变式'])await show.getByRole('button',{name:'显示'+step}).click();
+      for(const step of ['提示','推导','结论','变式']){
+        await show.getByRole('button',{name:'显示'+step}).click();
+        if(['提示','推导'].includes(step))assert.doesNotMatch(await show.innerText(),/核对结果|参考答案|故选\s*[A-D]/);
+      }
       assert.equal(await show.locator('[data-class-question]').count(),3);
       assert.equal(await show.locator('article:first-of-type h4').filter({hasText:'结论'}).count(),1);
       assert.equal(await show.evaluate(n=>n.scrollWidth-n.clientWidth),0);

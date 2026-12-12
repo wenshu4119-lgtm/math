@@ -13,6 +13,7 @@ import {createHash} from 'node:crypto';
 const {kind,rows,added=[],extra=false}=JSON.parse(readFileSync(0,'utf8'));
 const issues=[],warnings=[],checks=[],hashes={},diff=[],bySubject={};
 const handle=kind==='handouts',newIds=new Set(added);
+const handoutService=handle?await(await import('./service-grade.mjs')).handoutScorer():null;
 const db=new DatabaseSync(path.join(state,kind+'.sqlite'),{readOnly:true});
 const assets=handle?new Set(db.prepare('SELECT id FROM senior_math_handout_assets').all().map(r=>r.id)):null;
 const stats={inline:0,display:0,runs:0,inferred:0};
@@ -79,10 +80,16 @@ for(const q of rows){
       for(const key of keys){
         test(id,/^[A-H]+$/.test(key)&&gradeAnswerSmart([...key].reverse().join(''),key,opt).correct,'choice');
         test(id,!keys.some(k=>gradeAnswerSmart('Z',k,opt).correct),'reject wrong');
+        test(id,handoutService.grade(q,[...key].reverse().join('')).correct,'service choice');
       }
+      const allowed=keys.map(x=>[...x].sort().join(''));
+      const wrong=JSON.parse(q.options_json).map(v=>v.label).find(k=>!allowed.includes(k));
+      if(wrong)test(id,!handoutService.grade(q,wrong).correct,'reject different option');
+      if(meta.mode==='alternatives'&&q.type==='single_choice'&&keys.length>1)test(id,!handoutService.grade(q,keys.join('')).correct,'one alternative only');
     }else if(Array.isArray(ref)&&meta.mode==='ordered'){
       test(id,gradeSmartFields(ref,ref,{subject:'math'}).correct,'ordered reference');
       test(id,!gradeSmartFields(ref.slice(1),ref,{subject:'math'}).correct,'blank omitted');
+      test(id,handoutService.grade(q,ref.join('；')).correct&&!handoutService.grade(q,ref.slice(1)).correct,'service blank control');
       if(/^jj-doc-(002|050)-q-075$/.test(id)){
         for(const answer of ['0.25','1/4','\\frac{1}{4}'])
           test(id,gradeSmartFields(['a<0或a=1',answer],ref,{subject:'math'}).correct,'ordered equivalent');
@@ -192,5 +199,6 @@ for(const q of rows){
 db.close();
 function subjectIsIon(q){return q.subject_key==='chem'&&q.stem_text.includes('离子电荷前输入')&&/[⁺⁻]/u.test(q.answer_text)}
 const graders=Object.fromEntries(['public/shared/grade-answer-smart.mjs','public/shared/smart-grade-science.mjs','frontend/services/junior-math-answer.js'].map(n=>[n,createHash('sha256').update(readFileSync(n)).digest('hex')]));
+if(handoutService)displayed.handoutEvaluatorSha256=handoutService.digest;
 const replay=globalThis[Symbol.for('qa.release')]?.();
 console.log(JSON.stringify({ok:issues.length===0,version,katexDigest,graders:replay?.digests??graders,graderSource:replay?.origins,rows:rows.length,subjects:bySubject,stats,displayed,gradeTests:checks.length,issues,warnings,hashes,diff}));

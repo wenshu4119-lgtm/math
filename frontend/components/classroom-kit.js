@@ -49,16 +49,33 @@
     });
   }
 
+  function processOnly(runs) {
+    if (!Array.isArray(runs)) return runs;
+    const lines=[[]];
+    for(const run of runs) {
+      if(run.type==='break')lines.push([]);else lines.at(-1).push(run);
+    }
+    const safe=lines.filter(line=>{
+      const text=line.map(r=>r.text||r.latex||'').join('').trim().replace(/^第\s*\d+\s*步[。．、：: ]*/,'');
+      return text&&!/^(?:核对结果|参考答案|答案为|解答结果|本题选|所以选|因此选|故选|结论[：:])/u.test(text);
+    });
+    return safe.flatMap((line,i)=>i?[{type:'break'},...line]:line);
+  }
+
   function question(q,index,level=0) {
     const card=create('article',null,'classroom-question');
     card.dataset.classQuestion=q.id;
     card.append(create('h3',(index+1)+'　'+typeName(q.role)),readable(q.stem));
+    const options=create('div',null,'classroom-options');
+    const compact=q.options?.every(opt=>JSON.stringify(opt).length<320&&!JSON.stringify(opt).includes('assetId'));
+    if(compact)options.classList.add('is-compact');
     for (const opt of q.options||[]) {
       const line=create('div',null,'classroom-option');
       if(typeof opt==='string')line.append(create('span',opt));
       else line.append(create('b',opt.label||''),readable(opt.runs||opt.text));
-      card.append(line);
+      options.append(line);
     }
+    if(options.childNodes.length)card.append(options);
     if(q.diagramSvg?.trim().startsWith('<svg')&&q.diagramSvg.length<140000){
       const image=create('img');image.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(q.diagramSvg);image.alt='题图';card.append(image);
     }
@@ -68,7 +85,7 @@
       block.append(create('h4',label),readable(body,q.stem));card.append(block);
     };
     if(level>=1) show('提示',q.hint||q.explanation?.[1]?.runs||q.explanation?.[0]?.runs||'圈出题设条件，判断有哪些限制。');
-    if(level>=2) show('推导',q.work||q.explanation?.[2]?.runs||q.analysis);
+    if(level>=2) show('推导',processOnly(q.work||q.explanation?.[2]?.runs||q.analysis));
     if(level>=3) {
       show('结论',q.answerText??q.answer);
       show('核对易错点',q.explanation?.[3]?.runs);
@@ -150,7 +167,7 @@
 
   let defaultPrint=null;
   function printNode(title,items,solutions) {
-    const sheet=create('main',null,'classroom-print');
+    const sheet=create('div',null,'classroom-print');
     sheet.dataset.edition=solutions?'teacher':'student';
     sheet.append(create('h1',title),create('p',solutions?'教师版 · 含提示、推导与结论':'学生版　姓名 ______________　日期 ____________'));
     for(const [i,q] of unique(items).entries()){
@@ -161,12 +178,16 @@
     return sheet;
   }
   function mountPrint(sheet) {
-    document.querySelector(':scope > body > .classroom-print')?.remove();
+    endPrint();
+    const style=create('style','@page { size:A4 portrait; margin:14mm 16mm; }');
+    style.id='classroom-page-rule';
+    document.head.append(style);
     document.body.append(sheet);
     document.body.classList.add('classroom-printing');
   }
   function endPrint(){
     document.body.classList.remove('classroom-printing');
+    document.getElementById('classroom-page-rule')?.remove();
     document.body.querySelector(':scope > .classroom-print')?.remove();
   }
   async function print(title,items,solutions=false) {

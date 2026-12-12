@@ -43,19 +43,21 @@
   .prep-index {position:static;max-height:156px;}
   .prep-card {padding:12px;}
 }
-@page classroom-sheet { size: A4 portrait; margin:15mm 16mm; }
 @media print {
   html:has(>body.classroom-printing), body.classroom-printing { height:auto!important;min-height:0!important;width:auto!important;
     margin:0!important;padding:0!important;overflow:visible!important;display:block!important;background:#fff!important;position:static!important; }
   body.classroom-printing>:not(.classroom-print),body.classroom-printing dialog::backdrop {display:none!important;}
-  body.classroom-printing>.classroom-print {page:classroom-sheet;display:block!important;position:static!important;visibility:visible!important;
+  body.classroom-printing>.classroom-print {display:block!important;position:static!important;visibility:visible!important;
     color:#171717;font:11.5pt/1.63 "Microsoft YaHei",sans-serif;width:auto!important;padding:0!important;margin:0!important; }
   .classroom-print h1 {font-size:15pt;margin:0 0 .25em;break-after:avoid;}
   .classroom-print .classroom-question {padding:2mm 0 4mm;line-height:1.65;border-top:1px solid #a9a9a9;break-inside:avoid-page;}
   .classroom-print .classroom-question h3,.classroom-print .classroom-question h4 {color:black;break-after:avoid;margin:1mm 0;}
   .classroom-print .classroom-question .katex-display {overflow:visible;font-size:95%;}
   .classroom-print .classroom-question img {max-height:72mm;max-width:100%;page-break-inside:avoid;}
-  .classroom-print .classroom-writing {min-height:32mm;border-bottom:1px dotted #a4a4a4;break-before:avoid;}
+  .classroom-print .classroom-options.is-compact {display:grid;grid-template-columns:1fr 1fr;gap:0 5mm;}
+  .classroom-print .classroom-options.is-compact .sh-rich {margin:0;}
+  .classroom-print .classroom-question:has(.classroom-options) .classroom-writing {min-height:22mm;}
+  .classroom-print .classroom-writing {min-height:36mm;border-bottom:1px dotted #a4a4a4;break-before:avoid;}
   .classroom-print .classroom-question:last-child {margin-bottom:0;padding-bottom:0;}
   .classroom-print .classroom-explanation {break-inside:avoid;padding:1mm 0;}
   .classroom-print button {display:none!important;}
