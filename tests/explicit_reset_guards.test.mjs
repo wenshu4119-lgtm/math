@@ -149,4 +149,3 @@ test('重置入口必须调用两步确认，不能只在弹窗组件中保留�
     assert.doesNotMatch(action, /viewOnly\s*:\s*true/, start);
   }
 });
-

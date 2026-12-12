@@ -64,3 +64,33 @@
     if (target.href !== link.href) link.href = target.href;
   }
 })();
+
+// Keep the demo and its selected radio in place while inspecting the diagram.
+(() => {
+  const launch = document.querySelector('[data-plot-open]');
+  const reader = document.getElementById('plot-reader');
+  const plot = document.querySelector('.plot-frame .plot');
+  if (!launch || !plot || typeof reader?.showModal !== 'function') return;
+  const detail = reader.querySelector('[data-plot-detail]');
+  launch.hidden = false;
+  launch.addEventListener('click', () => {
+    if (reader.open) return;
+    if (!detail.firstElementChild) {
+      const figure = plot.cloneNode(true);
+      figure.querySelector('pattern').id = 'plot-squares-detail';
+      figure.querySelector('rect').setAttribute('fill', 'url(#plot-squares-detail)');
+      detail.append(figure);
+    }
+    reader.showModal();
+    reader.scrollTop = 0;
+  });
+  reader.querySelector('[data-plot-close]').addEventListener('click', () => reader.close());
+  reader.addEventListener('click', event => {
+    if (event.target !== reader) return;
+    const box = reader.getBoundingClientRect();
+    if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) reader.close();
+  });
+  reader.addEventListener('close', () => {
+    if (!reader.open && launch.isConnected && document.activeElement === document.body) launch.focus({ preventScroll: true });
+  });
+})();

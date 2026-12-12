@@ -113,7 +113,7 @@ h1 { font-size: clamp(2.5rem, 4vw, 3.65rem); letter-spacing: .015em; }
 .example h3 { margin-block: 7px 14px; font-size: clamp(1.125rem, 1.65vw, 1.45rem); }
 .example .formula { font: italic clamp(1.15rem, 1.7vw, 1.5rem)/1.55 Georgia, serif; color: var(--site-accent); }
 .plot { width: 100%; max-height: 184px; color: var(--site-accent); }
-.plot text { font: 15px Georgia, serif; fill: currentColor; }
+.plot text { font-size: 15px; font-family: Georgia, serif; fill: currentColor; font-variant-numeric: tabular-nums; }
 .plot .vertex { fill: var(--lamp); transition: fill var(--site-speed); }
 .steps { border: none; padding: 0; min-width: 0; }
 .choices { display: grid; grid-template-columns: repeat(4, 1fr); border-block: 1px solid var(--site-border); }
@@ -366,4 +366,44 @@ summary { color: var(--site-accent); cursor: pointer; }
     border-top: 0;
     border-bottom: 1px solid var(--site-border);
   }
+}
+
+/* The original SVG stays in the two-column example. The reader reuses its vector paths. */
+.report .formula, .report-head [data-home-next], #plot-reader, #plot-reader :is(.formula,dd) { font-variant-numeric: tabular-nums; }
+.plot-frame { position: relative; min-width: 0; }
+.plot-frame .plot { display: block; }
+.plot-frame [data-plot-open]:not([hidden]) {
+  display: flex; align-items: start; justify-content: end; position: absolute; inset: 0;
+  width: 100%; height: 100%; padding: 0; border: 0; border-radius: 4px; background: transparent;
+  cursor: zoom-in; color: var(--site-muted);
+}
+[data-plot-open] svg { background: white; border-radius: 2px; }
+.plot-frame [data-plot-open]:hover { color: var(--site-accent); outline: 1px solid var(--site-border); outline-offset: 3px; }
+.plot-frame [data-plot-open]:focus-visible { outline: 2px solid var(--site-focus); outline-offset: 3px; }
+body:has(#plot-reader[open]) { overflow: hidden; }
+.report:has(#plot-reader[open]) .plot .vertex { transition: none; }
+#plot-reader {
+  width: min(38rem, calc(100% - 24px)); max-width: none; max-height: calc(100dvh - 28px); overflow: auto;
+  margin: auto; padding: 0; border: 1px solid var(--site-border); border-radius: var(--site-radius);
+  background: white; color: var(--site-text); text-align: left; overscroll-behavior: contain;
+}
+#plot-reader::backdrop { background: rgb(15 23 42 / 40%); }
+.plot-toolbar { display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 1; background: #fff; padding: 9px 18px; border-bottom: 1px solid var(--site-border); }
+.plot-toolbar h2 { font-size: 1.125rem; }
+.plot-toolbar button { font: inherit; font-size: .875rem; min-width: 52px; min-height: 44px; padding: 4px 10px; background: white; color: var(--site-accent); border: 1px solid var(--site-line-strong); border-radius: 6px; cursor: pointer; }
+.plot-toolbar button:hover { background: var(--site-canvas); }
+#plot-reader figure { padding: 20px 18px 12px; }
+#plot-reader .formula { font-family: Georgia, serif; font-style: italic; font-size: clamp(1.1rem, 3.6vw, 1.45rem); text-align: center; margin: 0 auto 12px; }
+#plot-reader .formula span, #plot-reader dd span { white-space: nowrap; display: inline-block; }
+#plot-reader .plot { display: block; width: min(100%, 60dvh); max-height: none; min-width: min(100%, 16rem); margin-inline: auto; }
+#plot-reader .plot text { font-size: 15px; }
+.plot-values { display: grid; grid-template-columns: 1fr 1fr 1.5fr; margin: 0; border-top: 1px solid var(--site-border); padding: 14px 0 max(16px,env(safe-area-inset-bottom)); }
+.plot-values > div { min-width: 0; text-align: center; padding-inline: 3px; }
+.plot-values > div + div { border-left: 1px solid var(--site-border); }
+.plot-values dt { font-size: .8125rem; color: var(--site-muted); }
+.plot-values dd { font-family: Georgia, serif; font-size: clamp(1rem, 3.5vw, 1.1875rem); margin: 3px 0 0; }
+@media (max-width: 400px) {
+  #plot-reader figure { padding: 14px 8px 10px; }
+  #plot-reader .formula span { display: block; }
+  .plot-values { grid-template-columns: .9fr 1fr 1.65fr; }
 }

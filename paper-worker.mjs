@@ -233,7 +233,8 @@ import {
   archiveExpiredMemberships, createActivationCodes as createFamilyCodes, isRbacAccessCode, legacyStudentHasNamedAccount, listRbacAccounts, resolveRbacAccount, writeRbacAccount,
   listRoleStudents as listParentStudents, requireRoleStudent as requireParentStudent
 } from './rbac-account-store.mjs';
-import { buildTeacherLesson, confirmTeacherLesson, loadTeacherRoster, loadTeacherStudent, recordTeacherAcceptance,
+import { worksheet, deliveryState, handleMaterial } from './src/lesson-materials.mjs';
+import { buildTeacherLesson, teacherLink, confirmTeacherLesson, loadTeacherRoster, loadTeacherStudent, recordTeacherAcceptance,
   recordTeacherFeedback, teacherBurstWord, teacherLessonWord, markTeacherLessonViewed,
   readTeacherLessonClosure, closeTeacherLessonLights } from './teacher-portal.mjs';
 import { accountRoleDenied, bindParentAccount, cookieSession, guardUnifiedApi, guardWorkspace,
@@ -788,8 +789,8 @@ function insertDownload(db, { fileId, userId, profileName, fileType, fileName, f
     fileSize, r2Key, ...(membershipScope ? [membershipScope.band, membershipScope.subject] : []));
 }
 
-async function archiveSceneDocx(env, { studentId, studentAlias, docx, fileType = 'scene_handout', membershipScope, cabinetFile }) {
-  if (!env.DOWNLOADS_BUCKET && !cabinetFile) return;
+async function archiveSceneDocx(env, { studentId, studentAlias, docx, fileType = 'scene_handout', membershipScope }) {
+  if (!env.DOWNLOADS_BUCKET) return;
   const fileId = `dl_${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`;
   const protectedFile = fileType === ART_LESSON1_KICKOFF_TYPE;
   const r2Key = protectedFile ? privateStudentFileKey(fileId) : `downloads/${studentId}/${fileId}.docx`;
@@ -797,18 +798,12 @@ async function archiveSceneDocx(env, { studentId, studentAlias, docx, fileType =
   else await env.DOWNLOADS_BUCKET.put(r2Key, docx.bytes, {
     httpMetadata: { contentType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }
   });
-  let archive;
   try {
     const download = insertDownload(env.DB, { fileId, userId: studentId, profileName: studentAlias || '', fileType,
       fileName: docx.fileName, fileSize: docx.bytes.byteLength, r2Key, membershipScope });
-    if (cabinetFile) {
-      archive = await prepareStudentFileArchive(env, { ...docx, ...cabinetFile });
-      await env.DB.batch([download, archive.statement]);
-    } else {
-      await download.run();
-    }
+    await download.run();
   } catch (err) {
-    await Promise.allSettled([env.DOWNLOADS_BUCKET.delete(r2Key), ...(archive ? [archive.cleanup()] : [])]);
+    await env.DOWNLOADS_BUCKET.delete(r2Key).catch(() => {});
     throw err;
   }
 }
@@ -9994,9 +9989,10 @@ async function serveScoreLesson(env,path,options) {
   if (path.endsWith('/lesson-complete')) return reply(await completeDynamicPlanLesson(env.DB,{
     ...options,completedBy:options.admin ? 'teacher' : 'student' }));
   const {stage,lesson} = await getDynamicPlanLesson(env.DB,options);
-  const handout = await buildScoreLessonHandout(env.DB,{ studentId:options.userId,displayName:options.userAlias || options.studentAlias,
+  const sourceLesson = await buildScoreLessonHandout(env.DB,{ studentId:options.userId,displayName:options.userAlias || options.studentAlias,
     teacherName:await reservationSignature(env.DB,options.userId,lesson.lessonId,options.admin ? options.teacherName : ''),stage,subjectKey:lesson.subjectKey,lesson,
     edition:options.admin ? 'teacher' : 'student' });
+  const handout = options.admin ? sourceLesson : worksheet(sourceLesson);
   if (path.endsWith('/preview')) return reply({ok:true,handout});
   if (!env.DOWNLOADS_BUCKET) return reply({error:'downloads_unavailable',message:'讲义下载暂不可用。'},503);
   const docx = buildScoreLessonHandoutDocx({handout});
@@ -10300,6 +10296,9 @@ async function handleQbank(request, env, url, ctx) {
       const body = await readJsonBody(request, MAX_SMALL_JSON);
       assertScope(body);
       const selected = qbankScope(actor, scopedPlan ? { ...body, stage: stageFor(body) } : body);
+      if (identity?.role === 'student' && Array.isArray(body.questionIds)) {
+        await guardActiveBlindQuestions(env.DB, actor.userId, body.questionIds);
+      }
       const prepareArchive = canArchiveForStudent(identity) ? file => prepareStudentFileArchive(env, {
         ...file, studentId: identity.studentId, category: 'practice_paper', createdByRole: 'student', source: '学员导出'
       }) : null;
@@ -10433,7 +10432,7 @@ async function handleTeacherPortal(request, env, url) {
         return reply({ ok: true, handout, lesson: { lessonId, status: lesson.status, completedAt: lesson.completedAt,
           startTime:lesson.startTime, endTime:lesson.endTime, teacherId:lesson.teacherId,
           teacherName:lesson.teacherName, signature:lesson.signature },
-          artKickoff, closeLights, latestOutcomes });
+          artKickoff, closeLights, latestOutcomes, delivery: await deliveryState(env.DB, actor, scoped) });
       }
       default: return reply({ error: 'teacher_route_not_found' }, 404);
     }
@@ -10447,12 +10446,17 @@ async function handleTeacherPortal(request, env, url) {
     case 'POST /api/teacher/feedback': return reply(await recordTeacherFeedback(env.DB, actor, input));
     case 'POST /api/teacher/lesson/complete': return reply({ ok: true, ...(await confirmTeacherLesson(env.DB, actor, studentId, lessonId)) });
     case 'POST /api/teacher/lesson/close-lights': return reply({ ok: true, closeLights: await closeTeacherLessonLights(env.DB, actor, input) });
+    case 'POST /api/teacher/lesson/student-docx':
+    case 'POST /api/teacher/lesson/dispatch':
+    case 'POST /api/teacher/lesson/release': {
+      const scoped = await buildTeacherLesson(env.DB, actor, studentId, lessonId);
+      return handleMaterial(env, actor, scoped, input, url.pathname.split('/').at(-1),
+        teacherLink(actor, 'l.user_id', 'l.subject'), replyDocx, reply);
+    }
     case 'POST /api/teacher/lesson/kickoff/docx': {
       const handout = await buildArtLesson1Kickoff(env.DB, actor, { studentId, subjectKey, lessonId });
       const docx = buildArtLesson1KickoffDocx({ handout });
-      await archiveSceneDocx(env, { studentId: actor.studentId, studentAlias: docx.profileName, docx, fileType: ART_LESSON1_KICKOFF_TYPE,
-        cabinetFile: { studentId, subject: subjectKey, stage: 'art_culture', category: 'lesson_handout',
-          createdByRole: 'teacher', source: '授课老师派发' } });
+      await archiveSceneDocx(env, { studentId: actor.studentId, studentAlias: docx.profileName, docx, fileType: ART_LESSON1_KICKOFF_TYPE });
       return replyDocx(docx);
     }
     case 'POST /api/teacher/lesson/docx':
@@ -10460,8 +10464,6 @@ async function handleTeacherPortal(request, env, url) {
       const burst = route.includes('/burst/');
       const docx = burst ? await teacherBurstWord(env.DB, actor, studentId, subjectKey, nodeIds)
         : await teacherLessonWord(env.DB, actor, studentId, lessonId);
-      await archiveStudentFile(env, { ...docx, studentId, subject: docx.subjectKey, stage: docx.stage,
-        category: 'lesson_handout', createdByRole: 'teacher', source: '授课老师派发' });
       if (docx.row) await markTeacherLessonViewed(env.DB, actor, docx.row);
       return replyDocx(docx);
     }

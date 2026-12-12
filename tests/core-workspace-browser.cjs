@@ -128,6 +128,18 @@ async function run(browser,width) {
       await loc('[data-home-next]').click();
       assert.equal(await loc('#'+id).isChecked(),true);
     }
+    const graph = loc('[data-plot-open]');
+    await graph.focus();
+    await page.keyboard.press('Enter');
+    await loc('#plot-reader[open]').waitFor();
+    assert.equal(await loc('#plot-reader .plot').count(),1);
+    assert.equal(await loc('#squares').count(),1);
+    assert.ok(await page.evaluate(() => [...document.querySelectorAll('.plot text, .formula, .plot-values dd')].every(node =>
+      getComputedStyle(node).fontVariantNumeric.includes('tabular-nums'))));
+    await page.keyboard.press('Escape');
+    await loc('#plot-reader').waitFor({state:'hidden'});
+    assert.ok(await graph.evaluate(el=>el===document.activeElement));
+    assert.ok(await loc('#plan').isChecked());
     await layout('guest');
     await page.context().addCookies([{name:'mrxu_session',value:'expired',domain:phone?'mrxu.uk':'.mrxu.uk',path:'/',httpOnly:true,secure:true}]);
     await goto('/?utm_source=local&legacy=1');

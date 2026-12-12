@@ -8,7 +8,7 @@ import { readArtFirstLesson, withKickoffAcceptance } from './art-lesson1-kickoff
 import { loadLessonClosure, readLessonEvidenceVersions, writeLessonClosure } from './teacher-lesson-closure.mjs';
 import { classroomLightForRate } from './teacher-classroom-store.mjs';
 
-const teacherLink = (actor, student, subject) => actor.sessionAccount ? `EXISTS(
+export const teacherLink = (actor, student, subject) => actor.sessionAccount ? `EXISTS(
   SELECT 1 FROM lesson_active_assignments a
   WHERE a.teacher_id=? AND a.student_id=${student} AND a.subject=${subject}
     AND NOT EXISTS (SELECT 1 FROM lesson_reservations r WHERE r.lesson_id=l.lesson_id AND r.teacher_id<>a.teacher_id)
