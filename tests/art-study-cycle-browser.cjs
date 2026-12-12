@@ -390,7 +390,13 @@ async function main() {
       mountCompact();
     });
     await knowledge.getByRole('heading', { name: '正面 · 语境提示' }).waitFor();
+    await page.evaluate(() => {
+      document.addEventListener('click', () => {
+        window.artTitlesAtClose = document.querySelectorAll('#art100d-dialog-title').length;
+      }, { once: true });
+    });
     await knowledge.getByRole('button', { name: '关闭', exact: true }).click();
+    assert.equal(await page.evaluate(() => window.artTitlesAtClose), 0);
     await page.evaluate(() => history.replaceState(null, '', '/student'));
     await page.getByRole('heading', { name: '今日任务' }).waitFor();
     assert.equal(await page.locator('#v2ArtCycleRoot').isVisible(), false);

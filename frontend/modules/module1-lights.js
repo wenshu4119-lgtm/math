@@ -488,7 +488,7 @@
         </details>`;
     }).join('') || '<div class="lights-empty"><p>当前筛选条件下暂无匹配考点。</p><button class="v2-btn v2-btn-sm" type="button" id="m1ClearFiltersBtn">重置筛选</button></div>';
     listEl.querySelector('#m1ClearFiltersBtn')?.addEventListener('click', async event => {
-      onReset();
+      if (await window.MrxuDialogs.confirmReset(event.currentTarget, 'lights')) onReset();
     });
     listEl.querySelectorAll('[data-m1-card]').forEach(container => {
       bindNodePopup(container, cardItems.get(container.dataset.m1Card), state, guestCatalog);

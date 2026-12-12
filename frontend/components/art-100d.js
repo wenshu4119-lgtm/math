@@ -113,6 +113,8 @@
 
   function openDialog(view, action, opener) {
     if (view.dialog?.open) return;
+    // A native close event is queued. Never leave its title alongside the next card.
+    view.dialog?.remove();
     const dialog = document.createElement('dialog');
     const ui = { view, dialog, pane: 'calendar', stage: action === 'recite' ? 'recite' : 'test',
       allowRecite: action === 'recite', mode: 'type', group: '', aids: 'highlight',
@@ -123,11 +125,24 @@
     dialog.innerHTML = `<header class="art100d-dialog-header"><div><h2 id="art100d-dialog-title">知识背诵过关</h2>
       <p class="art100d-meta" data-art100d-caption></p><p class="art100d-dialog-status" data-art100d-status role="status"></p></div>${button('关闭', 'data-art100d-close')}</header>
       <div class="art100d-dialog-body" data-art100d-body></div>`;
-    dialog.onclose = () => {
+    const finishClose = () => {
+      if (ui.closed) return;
+      ui.closed = true;
       dialog.remove();
+      if (view.dialog !== dialog) return;
       view.dialog = null;
       if (opener?.isConnected) opener.focus();
       else if (focusAction && views.get(view.host) === view) view.host.querySelector(`[data-art100d-open="${focusAction}"]`)?.focus();
+    };
+    ui.close = () => {
+      if (dialog.open) dialog.close();
+      finishClose();
+    };
+    dialog.onclose = finishClose;
+    dialog.oncancel = event => {
+      if (event.defaultPrevented) return;
+      event.preventDefault();
+      ui.close();
     };
     dialog.onclick = event => handleClick(ui, event);
     if (view.compact && action === 'recite') addStudySwipe(ui);
@@ -429,7 +444,7 @@
   async function handleClick(ui, event) {
     const target = event.target.closest('button');
     if (!target) return;
-    if (target.hasAttribute('data-art100d-close')) return ui.dialog.close();
+    if (target.hasAttribute('data-art100d-close')) return ui.close();
     if (target.hasAttribute('data-study-test')) {
       ui.dialog.querySelector('[data-art100d-body]').replaceChildren();
       return void loadPanel(ui, 'day', 'test');

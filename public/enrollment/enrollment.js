@@ -264,6 +264,9 @@
   const bankStatus = byId('bank-status');
   const bankContent = byId('bank-content');
   const catalog = new Map();
+  const pendingCatalog = new Map();
+  let catalogSequence = 0;
+  let waitingSubject = '';
   const entry = commands?.readState();
   let activeSubject = [entry?.sub, diagnosisView ? parameters.get('subject') : '', 'math']
     .find(key => subjects.includes(key)) || subjects[0];
@@ -360,7 +363,7 @@
 
   directory.addEventListener('toggle', () => { if (directory.open) revealCurrentChapter(); });
   byId('catalog-jump')?.addEventListener('click', () => {
-    if (!catalog.size) { alignCatalog(byId('catalog')); return; }
+    if (!catalog.has(activeSubject)) { alignCatalog(catalogHost); return; }
     directory.open = true;
     revealCurrentChapter();
     directory.querySelector('summary').focus({ preventScroll: true });
@@ -369,6 +372,7 @@
 
   function renderSubjectFilters() {
     const controls = combinations[activeCombination][1].map(key => filterControl(subjectLabels[key], key === activeSubject, event => {
+      if (key === activeSubject) return;
       activeSubject = key;
       activeChapter = '';
       activeNode = '';
@@ -493,6 +497,11 @@
   }
 
   function renderCatalog() {
+    if (!catalog.has(activeSubject)) { void loadCatalog(); return; }
+    waitingSubject = '';
+    catalogContent.removeAttribute('aria-busy');
+    bankContent.removeAttribute('aria-busy');
+    chapterTabs.removeAttribute('aria-busy');
     const allRows = catalog.get(activeSubject) || [];
     const chapters = new Map(allRows.map(row => [row.chapter.key, row.chapter]));
     byId('chapter-count').textContent = chapters.size ? String(chapters.size) : '';
@@ -596,7 +605,7 @@
   }
 
   function updateCatalogSearch(event) {
-    if (event.isComposing) return;
+    if (event.isComposing || !catalog.has(activeSubject)) return;
     expandedCatalog = false;
     renderFilteredRows(catalog.get(activeSubject) || []);
   }
@@ -633,41 +642,69 @@
   }
 
   async function loadCatalog() {
-    catalogStatus.textContent = '正在加载考点目录…';
+    const key = activeSubject;
+    if (waitingSubject === key) return;
+    waitingSubject = key;
+    const sequence = ++catalogSequence;
+    const isCurrent = () => sequence === catalogSequence && key === activeSubject && waitingSubject === key;
+    const label = subjectLabels[key];
+    byId('current-range').textContent = label + ' · 全部章节';
+    document.querySelector('[data-open-quick-assessment]').dataset.subjectKey = key;
+    byId('chapter-count').textContent = '';
+    catalogExpand.hidden = true;
+    catalogExpand.setAttribute('aria-expanded', 'false');
+    catalogStatus.textContent = '正在加载' + label + '目录…';
     bankStatus.textContent = '正在加载题干预览…';
-    setCatalogLoading(catalogContent);
-    setCatalogLoading(bankContent);
+    for (const region of [chapterTabs, catalogContent, bankContent]) setCatalogLoading(region);
+    const slow = setTimeout(() => {
+      if (isCurrent()) catalogStatus.textContent = label + '目录仍在加载，可先切换学科。搜索词会保留。';
+    }, 2600);
     try {
-      const { subjects: result } = await request(`catalog?${new URLSearchParams({ subdomain: track })}`);
-      if (!Array.isArray(result)) throw new Error();
-      for (const subject of result) {
-        const key = subject.subjectKey;
-        if (subjects.includes(key)) catalog.set(key, collectChapters(subject));
+      // Ask only for the visible subject. A quick switch back reuses the same read.
+      if (!pendingCatalog.has(key)) {
+        const query = new URLSearchParams({ subdomain: track, subjectKey: key });
+        const pending = request('catalog?' + query, { timeoutMs: 60_000 })
+          .then(({ subjects: result }) => {
+            if (!Array.isArray(result) || !result.some(item => item.subjectKey === key)) throw new Error();
+            for (const item of result) {
+              if (subjects.includes(item.subjectKey) && !catalog.has(item.subjectKey)) {
+                catalog.set(item.subjectKey, collectChapters(item));
+              }
+            }
+          }).finally(() => pendingCatalog.delete(key));
+        pendingCatalog.set(key, pending);
       }
-      if (!catalog.get(activeSubject)?.length) activeSubject = subjects.find(key => catalog.get(key)?.length) || subjects[0];
+      await pendingCatalog.get(key);
+      if (!isCurrent()) return;
       selectNode(activeNode);
-      renderCombinations();
-      renderSubjectFilters();
       renderCatalog();
     } catch {
-      catalogStatus.textContent = '暂时无法加载考点目录。';
-      bankStatus.textContent = '题干预览暂时无法加载。';
+      if (!isCurrent()) return;
+      waitingSubject = '';
+      for (const region of [chapterTabs, catalogContent, bankContent]) region.removeAttribute('aria-busy');
+      chapterTabs.replaceChildren();
+      catalogStatus.textContent = label + '目录暂时无法加载。';
+      bankStatus.textContent = '本学科目录恢复后会同步显示题干。';
       bankContent.replaceChildren();
-      const retry = button('重试加载', 'button button-secondary', loadCatalog);
+      const retry = button('重试加载', 'button button-secondary', event => {
+        if (!event.currentTarget.isConnected || activeSubject !== key || waitingSubject) return;
+        event.currentTarget.disabled = true;
+        void loadCatalog();
+      });
       retry.dataset.catalogRetry = '';
-      catalogContent.replaceChildren(element('p', 'catalog-empty', '请检查网络连接，再重新加载本学科目录。'), retry);
-    } finally {
-      catalogContent.removeAttribute('aria-busy');
-      bankContent.removeAttribute('aria-busy');
-    }
+      const note = catalogSearch.value ? '搜索词已保留。请检查网络后重试，或切换学科。' : '请检查网络后重试，或切换学科。';
+      catalogContent.replaceChildren(element('p', 'catalog-empty', note), retry);
+    } finally { clearTimeout(slow); }
   }
 
   function locateCatalog(subject, node) {
     if (subjects.includes(subject)) activeSubject = subject;
     if (!combinations[activeCombination][1].includes(activeSubject)) activeCombination = 'all';
     catalogSearch.value = '';
-    if (!catalog.size) { activeNode = node || ''; return; }
-    selectNode(node);
+    activeNode = node || '';
+    activeChapter = '';
+    expandedCatalog = false;
+    if (catalog.has(activeSubject)) selectNode(activeNode);
     renderCombinations();
     renderSubjectFilters();
     renderCatalog();
@@ -1342,6 +1379,8 @@
   retryDiagnosis.addEventListener('click', () => { void analyzePaper(); });
 
   if (!diagnosisView) {
+    renderCombinations();
+    renderSubjectFilters();
     void loadCatalog();
     const target = commands?.currentTarget();
     if (target) void commands.openDetail(target);

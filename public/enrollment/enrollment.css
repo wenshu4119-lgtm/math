@@ -674,3 +674,26 @@ details > summary { cursor: pointer; }
   #catalog-jump [data-icon] { display: none; }
   .mobile-actions .button { font-size: .8125rem; }
 }
+
+/* Catalogue loading states use the same row alignment as the ready list. */
+#chapter-tabs[aria-busy] { display: grid; }
+#catalog #chapter-tabs .enrollment-skeleton { width: 100%; padding-block: 8px; }
+#catalog .enrollment-skeleton { display: grid; gap: 0; padding-block: 5px; }
+#catalog .enrollment-skeleton span {
+  display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 56px; border-radius: 0;
+  background: transparent; border-bottom: 1px solid var(--line); animation: none;
+}
+#catalog .enrollment-skeleton span::before, #catalog .enrollment-skeleton span::after {
+  content: ""; height: 10px; background: var(--site-gray-bg); border-radius: 2px;
+}
+#catalog .enrollment-skeleton span::before { width: 54%; }
+#catalog .enrollment-skeleton span:nth-child(2)::before { width: 43%; }
+#catalog .enrollment-skeleton span::after { width: 16%; }
+#catalog #chapter-tabs .enrollment-skeleton span { min-height: 44px; border: 0; }
+#catalog #chapter-tabs .enrollment-skeleton span::after { display: none; }
+#catalog [data-catalog-retry] { min-height: 44px; }
+@media (max-width: 43rem) {
+  #catalog #catalog-content .enrollment-skeleton span { min-height: 76px; }
+  #catalog #catalog-content .enrollment-skeleton span::before { height: 12px; width: 62%; }
+  #catalog #catalog-content .enrollment-skeleton span::after { width: 21%; }
+}

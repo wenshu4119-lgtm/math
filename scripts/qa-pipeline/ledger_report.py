@@ -2,12 +2,13 @@ NAMES={'referenceOnly':'答案仅指向解析','missingStem':'题干为空','mis
 def markdown(p,aliases):
     s=p['summary'];m=p['main'];h=p['handouts'];a=p['assets'];c=p['coverage']
     out=['# 题库与讲义查缺补漏台账','',f"更新于 {p['updated']}（北京时间） · KaTeX {m['version']} · 双库内容巡检",'',
-         '## 进度','',f"已验收 **{s['batches'].get('done',0)}** 批，主库更新 **{s['modified']}** 题，新增 **{s['added']}** 题。讲义精修 **{s['sources']}** 道源题，共 **{s['records']}** 条双版记录，还余 **{s['remaining']:,}** 道。",'',
+         '## 进度','',f"已验收 **{s['batches'].get('done',0)}** 批。主库现有 **{s['mainRows']:,}** 题，累计更新 **{s['modified']:,}** 题次，涉及 **{s['uniqueModified']:,}** 道原题，新增 **{s['added']:,}** 题。另核修扩展内容 **{s['supplemental']}** 项。讲义精修 **{s['sources']:,}** 道源题，共 **{s['records']:,}** 条双版记录，还余 **{s['remaining']:,}** 道。",'',
+         "每批提交前检查字段、公式、图形、引用及重复执行结果，提交后逐条核对线上 D1。公开接口只抽查可读取的题。受限讲义核对学生视图和访问权限。批改测试使用回读字段及与线上核对过的客户端代码，在本地执行，不提交学生答案。",'',
          '| 批次 | 范围 | 状态 | 更新 | 新增 | 讲义源题 | 验收时间 |','|---|---|---|---:|---:|---:|---|']
     for r in p['batches']:
         if r['status']!='pending':out.append(f"| {r['id']} | {r['description']} | {r['status']} | {r.get('modified','—')} | {r.get('added','—')} | {r.get('sources','—')} | {r.get('completed',r.get('claimed','—'))} |")
     if not any(r['status']!='pending' for r in p['batches']):out.append('| — | 已完成双库只读扫描 | 待领取 | — | — | — | — |')
-    out+=['','## 全量体检','',f"主库 {m['rows']:,} 题，{len(c['cards']):,} 张卡片。隔离区 {len(p['quarantine'])} 题保留原状态。讲义库 {len(p['lectures'])} 讲，{h['rows']//2:,} 道源题，{h['rows']:,} 条记录。6 道样板单列保护。",
+    out+=['','## 全量体检','',f"首轮主库 {m['rows']:,} 题，{len(c['cards']):,} 张卡片。隔离区 {len(p['quarantine'])} 题保留原状态。讲义库 {len(p['lectures'])} 讲，{h['rows']//2:,} 道源题，{h['rows']:,} 条记录。6 道样板单列保护。",
           '',f"讲义每对抽取教师版计 {a['perSource']:,} 次图片引用，双版共 {a['recordReferences']:,} 次。资产映射 {a['mappings']:,} 条，失配 {len(a['missing'])} 条。按来源与题序配对，{len(p['pairedDifferences'])} 对的原始字段有差异，逐版保留。只核索引与局部回读，未全量下载 R2 文件。",'',
           f"主库显式公式 {sum(m['stats'].values()):,} 处。双版讲义含结构化公式 {h['stats']['runs']:,} 处。另将普通文字中的潜在公式独立筛查，省略号、文本截断和前端补全逻辑都可能影响结果。下表按题目记录去重，同一题可命中多项。",'',
           '| 检查项 | 主库基线 | 主库复扫 | 讲义基线（条） | 讲义复扫（条） |','|---|---:|---:|---:|---:|']
@@ -15,7 +16,10 @@ def markdown(p,aliases):
         return p['rescan'][db]['totals'].get(k,0) if db in p['rescan'] else '—'
     for k in dict.fromkeys([*NAMES,*m['totals'],*h['totals']]):
         out.append(f"| {NAMES.get(k,k)} | {m['totals'].get(k,0)} | {after('main',k)} | {h['totals'].get(k,0)} | {after('handouts',k)} |")
-    out+=['','## 教材和考点','',f"全站教材共 {len(c['books'])} 册、{len(c['chapters'])} 章、{len(c['sections']):,} 节。{c['totals']['sections']['unmapped']:,} 节未找到明确的题目或节点关联。未关联不代表教材没有相关习题，保留单独的映射状态。",'',
+    if p['rescan'].get('confirmedAt'):
+        now=p['rescan'];v=now['svg'];actual=now['main']
+        out+=['',f"全量复扫与下方题量统计截至 {now['confirmedAt']}，按已与线上逐批核对的本地内容快照计算。主库复扫 {actual['rows']:,} 题，检查 {sum(actual['stats'].values()):,} 处公式。独立图示中题库 {v['question_bank']['valid']:,} 幅、知识卡 {v['knowledge_base']['valid']:,} 幅通过 XML 检查，失败 {sum(len(v[t]['invalid']) for t in ['question_bank','knowledge_base'])} 幅。"]
+    out+=['','## 教材和考点','',f"全站教材共 {len(c['books'])} 册、{len(c['chapters'])} 章、{len(c['sections']):,} 节。{c['totals']['sections']['unmapped']:,} 节未找到明确的题目或节点关联，另有 {c['totals']['sections'].get('referenceOnly',0):,} 节只有间接关联。未关联不代表教材没有相关习题，保留单独的映射状态。",'',
           '按前台目录和节点关联计数，排除已隔离及题干、答案、解析缺失的记录。艺考使用共享高中六科，并套用项目的抽题检查。弱节点含 1 至 2 题。共用节点补量取两者最大缺口。章节、节、知识卡、课程模块与全部节点明细见同名 JSON。','',
           '| 学段 | 科目 | 节点 | 空节点 | 弱节点 | 补至 3 题所需 |','|---|---|---:|---:|---:|---:|']
     for r in c['summary']:out.append(f"| {aliases[r['stage']]} | {aliases[r['subject']]} | {r['total']} | {r['empty']} | {r['weak']} | {r['gap']} |")
@@ -30,7 +34,8 @@ def markdown(p,aliases):
     out+=['','## 风险与复核','', '选择题字母后带标点、多空答案为单一字符串、题干提到图示，均需结合原题和实际控件判定。补充表的检测仅作线索，部分答案可能由独立原图或其他受保护来源提供。']
     for x in p['reviews']+p['openItems']:out+=['',f"- {x['id']}　{x['note']}"]
     out+=['','## 加密备份','']
-    for x in p['backups']:out += [f"- {x['id']}　{x['note']}"]
+    for x in sorted(p['backups'],key=lambda r:r['through']):out += [f"- {x['id']}　{x['note']} 公共代码提交 `{x.get('commit','')}`。"]
+    if s.get('backupCheckpointsDue'):out+=['','等待独立双库加密回执的批次节点为 '+'、'.join(map(str,s['backupCheckpointsDue']))+'。']
     if not p['backups']:out+=['尚无本轮写入后的双库回执。']
     out+=['','## 断点与证据','', 'JSON 中的 batches 记录领取状态和题号，sourceQueue 按原讲次排列，lectures 保存双版配对。main、handouts、supplemental 保留首轮明细，rescan 记录复扫结果，receipts 记录每批门禁和验收。','']
     for wave in range(2,6):

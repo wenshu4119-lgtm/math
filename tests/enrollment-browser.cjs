@@ -9,6 +9,7 @@ const topics = Array.from({ length: 18 }, (_, i) => ({
   sourceExamCount: i, motherQuestionCount: i, knowledgeCardCount: 2,
   questionPreview: { questionId: i, stemPreview: '计算 $x^2$' }
 }));
+const catalogReads = [];
 const catalog = { ok:true, subjects: ['math','phys','chem','bio','hist','geo','politics','cn','en'].map(subjectKey => ({
   subjectKey, nodes: [{ nodeId:'topic-' + subjectKey, title:'立体几何', children: topics }]
 })) };
@@ -118,7 +119,11 @@ const recognizedItems = [{ itemId:'choice-21', questionNumber: '21', stemText: '
         'Content-Disposition':url.pathname.endsWith('.pdf') ? 'attachment; filename="test-handout.pdf"' : 'attachment; filename="diagnosis.docx"'
       }, body:'test-document' });
     }
-    if (url.pathname.endsWith('/catalog')) return route.fulfill({ json: catalog });
+    if (url.pathname.endsWith('/catalog')) {
+      const key = url.searchParams.get('subjectKey');
+      catalogReads.push([url.hostname,key]);
+      return route.fulfill({ json:{...catalog, subjects:catalog.subjects.filter(subject => subject.subjectKey === key)} });
+    }
     if (url.pathname.endsWith('/sample')) return route.fulfill({ json: payload });
     if (url.pathname.endsWith('/diagnose')) {
       const body = request.postDataBuffer();
@@ -187,13 +192,26 @@ const recognizedItems = [{ itemId:'choice-21', questionNumber: '21', stemText: '
   assert.match(await page.title(), /高中九科/);
   assert.match(await page.locator('[data-track-scope]').innerText(), /高中全脱产/);
   assert.equal(await page.locator('#catalog-content .catalog-card').count(), 12);
+  assert.deepEqual(catalogReads.at(-1), ['senior.mrxu.uk', 'math']);
+  const summaryList = page.locator('.catalog-card summary strong');
+  const initial = await summaryList.allTextContents();
   await page.locator('#expand-catalog').click();
+  assert.deepEqual((await summaryList.allTextContents()).slice(0, 12), initial);
+  assert.ok(await page.locator('.catalog-card').nth(12).locator('summary').evaluate(el => el === document.activeElement));
   assert.equal(await page.locator('#catalog-content .catalog-card').count(), 18);
   await page.locator('#catalog-search').fill('核心考点 17');
   assert.equal(await page.locator('#catalog-content .catalog-card').count(), 1);
   await page.locator('#catalog-search').fill('');
   await page.getByRole('button', { name: '物化生' }).click();
   assert.deepEqual(await page.locator('#subject-tabs button').allTextContents(), ['物理','化学','生物']);
+  await page.locator('#catalog-content .catalog-card').first().waitFor();
+  assert.deepEqual(catalogReads.at(-1), ['senior.mrxu.uk','phys']);
+  const readsBefore = catalogReads.length;
+  await page.locator('#subject-tabs [aria-pressed=true]').click();
+  assert.equal(catalogReads.length, readsBefore);
+  await page.locator('#catalog-jump').click();
+  assert.ok(await page.locator('#chapter-directory').evaluate(e=>e.open));
+  await page.locator('#chapter-directory > summary').click();
   await page.locator('.track-switcher summary').click();
   assert.equal(await page.getByRole('navigation', { name:'切换招生学段' }).isVisible(), true);
   await page.keyboard.press('Escape');
@@ -408,6 +426,7 @@ const recognizedItems = [{ itemId:'choice-21', questionNumber: '21', stemText: '
   await page.setViewportSize({ width:320, height:690 });
   await page.goto('https://junior.mrxu.uk/');
   await page.waitForSelector('#catalog-content .catalog-card');
+  assert.deepEqual(catalogReads.at(-1), ['junior.mrxu.uk','math']);
   assert.match(await page.locator('[data-track-scope]').innerText(), /武汉/);
   await page.goto('https://mrxu.uk/_browser-deeptutor-fixture');
   await page.getByRole('button', { name:/完整试卷诊断/ }).click();

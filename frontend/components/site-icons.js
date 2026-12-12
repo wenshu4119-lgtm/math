@@ -185,7 +185,21 @@ SOFTWARE.
       detail: `${owner} 的 ${pending.length} 节待授课安排将重新计算（${examples}${pending.length > 3 ? '等' : ''}）。新计划未保留的课次将取消，关联任务会更新。已上课记录保留。` });
   }
 
-  window.MrxuDialogs = { ask, revokeCode, replaceSchedule };
+  // Explicit resets also cover filters and unsaved demos. Each mounted control calls this once.
+  const resetScopes = new Map([
+    ['lights', ['重置灯盘筛选', '将恢复全部灯色并清除搜索词，不会更改考点灯色或学习进度。']],
+    ['knowledge', ['清除知识库筛选', '将移除当前搜索词和教材范围，保留已学记录和个人笔记。']],
+    ['example', ['重置学情演示', '将恢复示例题原来的红灯和示例得分，真实成绩不受影响。']],
+    ['plan', ['清空演示规划', '将退出当前演示，清空这次模拟的学情与任务。保留当前学段，随后进入个人规划。']]
+  ]);
+  async function confirmReset(control, operation) {
+    const reset = resetScopes.get(operation);
+    if (!reset || !control?.isConnected || control.disabled) return false;
+    const [accept, detail] = reset;
+    const confirmed = await ask({ title: accept + '？', detail, accept, destructive: true });
+    return confirmed && control.isConnected && !control.disabled;
+  }
+  window.MrxuDialogs = { ask, revokeCode, replaceSchedule, confirmReset };
 })();
 
 // Shared compliance footer and structured reader dialog for student and parent views.

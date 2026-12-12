@@ -56,7 +56,7 @@ def invoke(n):
     marker=DATA/'checkpoints'/('pending-'+str(n)+'.json')
     atomic(marker,dict(requested=date(),through=n,cutoff=stamp))
     prev='';start=time.monotonic();attempt=0
-    while time.monotonic()-start<14400:
+    while time.monotonic()-start<57600:
         earlier=[f for f in (DATA/'checkpoints').glob('pending-*.json') if int(f.stem.split('-')[1])<n]
         if earlier:
             if prev!='earlier':print('Previous checkpoint pending',n,flush=True);prev='earlier'
@@ -81,7 +81,12 @@ def invoke(n):
         resume=latest.get('batchId','')[:15]>cutoff and bool(latest.get('artifacts')) and len(latest.get('databases',[]))==2 and not latest.get('complete')
         option='-Resume' if resume else '-RefreshD1'
         print('Calling scripts/backup-all.ps1',option,'checkpoint',n,date(),flush=True)
-        result=subprocess.run(['powershell.exe','-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File','scripts/backup-all.ps1',option],cwd=ROOT,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,creationflags=subprocess.CREATE_NO_WINDOW)
+        # Windows PowerShell must resolve its own Security module. A parent
+        # pwsh may have put the incompatible Core module at the head of the path.
+        env={k:v for k,v in os.environ.items() if k.upper()!='PSMODULEPATH'}
+        result=subprocess.run(['powershell.exe','-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File','scripts/backup-all.ps1',option],cwd=ROOT,env=env,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,creationflags=subprocess.CREATE_NO_WINDOW)
+        if result.returncode and b'CouldNotAutoloadMatchingModule' in result.stderr:
+            raise RuntimeError('Windows PowerShell could not load a required module')
         print('Backup process returned',result.returncode,flush=True)
         if result.returncode!=0 and not (runtime/'run.lock').exists():time.sleep(20)
     raise TimeoutError('Backup queue, check lock owner and the log')

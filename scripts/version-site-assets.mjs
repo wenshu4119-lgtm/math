@@ -8,22 +8,28 @@ const revisions = new Map();
 const site = 'https://mrxu.uk';
 const check = process.argv.includes('--check');
 
-// These actions only alter filters or unpublished previews. Check actual
-// handlers before updating hashes, including builds triggered by Wrangler.
-for (const [path, markers] of [
-  ['frontend/modules/module1-lights.js', ["querySelector('#m1ClearFiltersBtn')"]],
-  ['frontend/modules/module-knowledge.js', ["case 'clear':"]],
-  ['frontend/modules/module2-planner.js', ["querySelector('#m2ClearDemoRealBtn')"]],
-  ['frontend/modules/module3-daily.js', ["querySelector('#m3ExitDemoBtn')", "querySelector('#v2ScStartRealBtn')"]],
-  ['public/js/wyj-home.js', ["querySelector('[data-home-reset]')?.addEventListener"]]
+// Explicit resets include filters and unsaved demos. A one-stroke undo is independent.
+// Verify the scope and ordering at the same entry points used by the UI before stamping assets.
+const dialogCode = readFileSync(new URL('frontend/components/site-icons.js', project), 'utf8');
+const scopeStart = dialogCode.indexOf('async function confirmReset(');
+if (scopeStart < 0 || !/await ask\([\s\S]*?destructive:\s*true/.test(dialogCode.slice(scopeStart, scopeStart + 520))) {
+  throw new Error('Explicit resets must request two decisions');
+}
+for (const [path, marker, scope, effect] of [
+  ['frontend/modules/module1-lights.js', "querySelector('#m1ClearFiltersBtn')", 'lights', 'onReset()'],
+  ['frontend/modules/module-knowledge.js', "case 'clear':", 'knowledge', 'Object.assign(filters'],
+  ['frontend/modules/module2-planner.js', "querySelector('#m2ClearDemoRealBtn')", 'plan', 'store.exitDemoMode('],
+  ['frontend/modules/module3-daily.js', "querySelector('#m3ExitDemoBtn')", 'plan', 'store.exitDemoMode('],
+  ['frontend/modules/module3-daily.js', "querySelector('#v2ScStartRealBtn')", 'plan', 'store.exitDemoMode('],
+  ['public/js/wyj-home.js', "querySelector('[data-home-reset]')?.addEventListener", 'example', 'setDemo(root, false)']
 ]) {
   const script = readFileSync(new URL(path, project), 'utf8');
-  for (const marker of markers) {
-    const start = script.indexOf(marker);
-    const handler = script.slice(start, start + 320).split(/(?:\r?\n\s*}\);|\r?\n\s*case ')/)[0];
-    if (start < 0 || /MrxuDialogs|confirm\s*\(|data-confirm-reset/.test(handler)) {
-      throw new Error('Check single-step filters and demo controls: ' + path + ' ' + marker);
-    }
+  const start = script.indexOf(marker);
+  const handler = script.slice(start, start + 380);
+  const checkAt = handler.indexOf('await window.MrxuDialogs.confirmReset(');
+  const applyAt = handler.indexOf(effect);
+  if (start < 0 || checkAt < 0 || checkAt >= applyAt || !handler.slice(checkAt, applyAt).includes(", '" + scope + "')")) {
+    throw new Error('Verify both confirmation steps before resetting ' + path + ' ' + marker);
   }
 }
 

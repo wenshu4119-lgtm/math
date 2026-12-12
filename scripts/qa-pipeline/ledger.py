@@ -68,7 +68,10 @@ def lock():
 def summary(p):
     done=[b for b in p['batches'] if b['status']=='done']
     metric=lambda k:sum(b.get(k,0) for b in done)
-    return dict(batches=dict(Counter(b['status'] for b in p['batches'])),modified=metric('modified'),added=metric('added'),sources=metric('sources'),records=metric('records'),remaining=len(p['sourceQueue'])-metric('sources'),backups=len(p['backups']))
+    distinct={q for b in done if b.get('modified') for q in b['ids']}
+    required=set(range(5,len(done)+1,5))
+    verified={x['through'] for x in p['backups']}
+    return dict(batches=dict(Counter(b['status'] for b in p['batches'])),modified=metric('modified'),uniqueModified=len(distinct),added=metric('added'),mainRows=p['main']['rows']+metric('added'),supplemental=metric('supplemental'),sources=metric('sources'),records=metric('records'),remaining=len(p['sourceQueue'])-metric('sources'),backups=len(p['backups']),backupCheckpointsDue=sorted(required-verified))
 def save(p):
     p['updated']=date();p['summary']=summary(p)
     md=markdown(p,LABEL)

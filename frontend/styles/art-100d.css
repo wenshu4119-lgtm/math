@@ -294,3 +294,28 @@
   .art100d-dialog .course-jump :is(select,button) { flex: 1 1 auto; padding-inline: 6px; }
   .art100d-dialog .course-jump select { width: auto; min-width: 80px; }
 }
+
+/* A single reading column keeps the title, card and controls on one baseline. */
+.art100d-knowledge-dialog:has(.art100d-study) { width: min(47rem, calc(100% - 1.5rem)); }
+.art100d-knowledge-dialog .art100d-dialog-header { align-items: center; background: white; }
+.art100d-knowledge-dialog :is(.art100d-dialog-status,.art100d-meta):empty { display: none; }
+.art100d-study-face { grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
+.art100d-study-face h3 { width: fit-content; font-size: .9375rem; line-height: 1.55; }
+.art100d-study-face .art100d-content { font-size: 1.0625rem; line-height: 1.85; }
+.art100d-study-face .art120d-knowledge-tags { display: flex; flex-wrap: wrap; margin-top: 4px; gap: 6px; }
+.art100d-study-face span.art120d-knowledge-tag { min-height: 0; border: 0; background: transparent; padding: 0; color: var(--site-muted); font-size: .8125rem; }
+.art100d-study-face .art120d-knowledge-tags::before { content: "关联知识"; color: var(--site-muted); font-size: .8125rem; }
+.art100d-knowledge-dialog [data-art100d-close], .art100d-study-nav .v2-btn {
+  border: 1px solid var(--site-line-strong); border-radius: 6px; min-height: 44px; padding-inline: 12px;
+  color: var(--site-text); background: #fff; font-family: inherit; font-size: .9375rem; box-shadow: none;
+}
+.art100d-knowledge-dialog [data-art100d-close] { min-width: 56px; }
+.art100d-study-nav .v2-btn:disabled { opacity: 1; background: var(--site-canvas-alt); border-color: var(--site-border); color: var(--site-muted); }
+.art100d-study-nav .v2-btn:enabled:hover, .art100d-knowledge-dialog [data-art100d-close]:hover { background: var(--site-tint); border-color: var(--site-accent); }
+.art100d-study-nav .v2-btn:enabled:active { background: var(--site-canvas-alt); }
+@media (max-width: 490px) {
+  .art100d-study { gap: 12px; }
+  .art100d-study-nav { gap: 6px; }
+  .art100d-study-nav .v2-btn { min-width: 0; gap: 2px; padding-inline: 2px; font-size: .875rem; }
+  .art100d-study-footer { padding-bottom: env(safe-area-inset-bottom); }
+}

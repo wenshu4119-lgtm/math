@@ -45,6 +45,23 @@ for(const q of rows){
   const s=handle?inspectHandout(q,assets):inspectMain(q);
   for(const [k,v] of Object.entries(s.stats))stats[k]+=v;
   for(const flag of s.issues[0]?.flags||[]){
+    // A Word symbol in an immutable source must stay byte-identical. Require
+    // separate, rendered notation in the explanation for the reviewed cases.
+    if(handle&&flag==='garbled'&&/^jj-doc-(?:002|050)-q-(?:003|007|010|012|013|016|017|018|027|037|049|051|072)$/.test(id)){
+      const original=db.prepare('SELECT stem_json,options_json FROM senior_math_handout_questions WHERE id=? AND run_id=?').get(id,q.run_id);
+      const symbols=[...(q.stem_json+q.options_json).matchAll(/[\uF0DC\uF0DE]/gu)];
+      const src={stem:json(q.stem_json),options:json(q.options_json)};
+      const copy=check(JSON.parse(JSON.stringify(src).replace(/[\uF0DC\uF0DE]/gu,'⊊')));
+      const authored=check({analysis:json(q.explanation_json),answer:json(q.answer_json)},{raw:true});
+      const visible=flatten(json(q.explanation_json));
+      if(original?.stem_json===q.stem_json&&original?.options_json===q.options_json&&symbols.length&&
+         !copy.warns.length&&!copy.failures.length&&!authored.warns.length&&!authored.failures.length&&
+         /\\subsetneq(?![a-zA-Z])/.test(visible)&&!s.formulas.some(f=>f.failures?.length)){
+        warnings.push([id,'protectedWordSymbol',symbols.map(m=>'U+'+m[0].codePointAt(0).toString(16))]);
+        checks.push('immutable original and explicit proper subset in explanation');
+        continue;
+      }
+    }
     if(fatal.has(flag))issues.push([id,flag,s.formulas[0]?.failures?.[0]||s.formulas[0]?.warns?.[0]||'']);
     else warnings.push([id,flag]);
   }
@@ -63,6 +80,13 @@ for(const q of rows){
       }
     }else if(Array.isArray(ref)&&meta.mode==='ordered'){
       test(id,gradeSmartFields(ref,ref,{subject:'math'}).correct,'ordered reference');
+      test(id,!gradeSmartFields(ref.slice(1),ref,{subject:'math'}).correct,'blank omitted');
+      if(/^jj-doc-(002|050)-q-075$/.test(id)){
+        for(const answer of ['0.25','1/4','\\frac{1}{4}'])
+          test(id,gradeSmartFields(['a<0或a=1',answer],ref,{subject:'math'}).correct,'ordered equivalent');
+        for(const wrong of [['a=1','0.25'],['a<0','1/4'],['1/4',ref[0]]])
+          test(id,!gradeSmartFields(wrong,ref,{subject:'math'}).correct,'incomplete or reversed');
+      }
     }
     continue;
   }
@@ -77,6 +101,15 @@ for(const q of rows){
     test(id,gradeQbankAnswer(q,[...key].reverse().join('')).correct,'qbank positive');
     test(id,!gradeQbankAnswer(q,key.length>1?key.slice(1):key==='A'?'B':'A').correct,'qbank negative');
     if(key.length>1)test(id,/多选|多项/.test(q.question_type),'multiple control');
+  }
+  if(q.question_type==='填空'&&['math','phys','bio','chem'].includes(q.subject_key)&&/[;；]/.test(q.answer_text)){
+    const fields=q.answer_text.split(/[;；]/).map(x=>x.trim());
+    if(fields.length>1&&fields.every(f=>f&&f.length<=60)){
+      test(id,gradeQbankAnswer(q,fields.join(';')).correct,'ordered semicolon');
+      test(id,gradeQbankAnswer(q,fields.join('；')).correct,'ordered Chinese semicolon');
+      test(id,!gradeQbankAnswer(q,fields.slice(1).join('；')).correct,'reject fewer blanks');
+      if(fields.length===new Set(fields).size)test(id,!gradeQbankAnswer(q,fields.reverse().join('；')).correct,'reject reversed blanks');
+    }
   }
   if(q.question_type==='完形填空'){
     const prompts=json(q.en_study_json)?.questionAnalyses;

@@ -1,4 +1,4 @@
-// Filters, single-stroke undo and unsaved previews are direct actions.
+// Filter clears and demo resets are confirmed by their own handlers. Single-stroke undo stays immediate.
 // Guard the remaining bulk clear actions here. An ordinary undo is one step.
 // Cloud operations use their own resource-specific confirmation and validation.
 (() => {
