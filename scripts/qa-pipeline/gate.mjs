@@ -34,6 +34,10 @@ for(const q of rows){
   const id=q.q_id||q.id;
   if(extra){
     const result=check(q.fields);
+    if(q.fields.detail_analysis_json){
+      const {validateArt120dDetail}=await import('../../src/art-120d-explanations.mjs');
+      test(id,validateArt120dDetail(q.fields.detail_analysis_json).ok,'four-part art explanation');
+    }
     for(const [k,v] of Object.entries(result.stats))stats[k]+=v;
     if(result.failures.length||result.warns.length)issues.push([id,result.failures,result.warns]);
     continue;

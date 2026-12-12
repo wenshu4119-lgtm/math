@@ -13,6 +13,8 @@ def coverage(reload=True):
     if reload:subprocess.run(['node','scripts/qa-pipeline/catalog.mjs'],cwd=ROOT,check=True)
     catalog=read(STATE/'catalog.json')
     art=set(catalog['available'])
+    published={x['q_id'] for x in catalog['published']}
+    real={x['q_id'] for x in catalog['published'] if x['exam']}
     db=connect('main')
     nodes={r['node_id']:dict(r) for r in db.execute('SELECT * FROM manual_nodes')}
     public={i['node']:i for i in catalog['tree']}
@@ -40,7 +42,7 @@ def coverage(reload=True):
             for n,p in public.items():
                 if p['stage']!=('senior' if stage=='art' else stage) or sub!=p['subject']:continue
                 found=ids(n,stage,sub)
-                rows.append(record(n,stage,sub,found,title=p['title'],chapter=p['chapter'],raw=len(direct[n]),d1=n in nodes))
+                rows.append(record(n,stage,sub,found,title=p['title'],chapter=p['chapter'],raw=len(direct[n]),published=len(found&published),exam=len(found&real),d1=n in nodes))
                 c=chapters.setdefault((stage,p['chapter']),dict(subject=sub,title=p['chapterTitle'],group=p['group'],members=set(),qs=set()))
                 c['members'].add(n);c['qs'].update(found)
     chrows=[record(c,st,r['subject'],r['qs'],title=r['title'],group=r['group'],nodes=len(r['members'])) for (st,c),r in chapters.items()]
@@ -66,6 +68,9 @@ def coverage(reload=True):
         found=ids(n,st,sub) | kq[k] if n else kq[k]
         cardRows.append(record(k,st,sub,found,title=p['title'],node=n,explicit=len(kq[k]),art120=len(artCards[k]),textbook=p['textbook_ref']))
     sections=defaultdict(set)
+    legacy=defaultdict(set)
+    for pair in catalog['legacy']:
+        legacy[pair['section']].add(pair['card'])
     sq=defaultdict(set)
     sk=defaultdict(set)
     for s,n in db.execute('select section_id,node_id from knowledge_lesson_node_links'):sections[s].add(n)
@@ -101,18 +106,24 @@ def coverage(reload=True):
         p=chap[c];b=books[p['book']]
         stage,sub=b['stage'],b['subject']
         found=union(ids(n,stage,sub) for n in sections[s]) | {q for q in sq[s] if subjects.get(q)==(stage,sub)}
-        linked=bool(sections[s] or sq[s])
+        directCount=len(found)
+        indirect=union(kq[k] for k in legacy[s])|union(ids(kb[k]['node_id'],stage,sub) for k in legacy[s] if kb[k]['node_id'])
+        practices={str(v.get('id') or (str(i)+'-'+str(j))) for i,model in enumerate(guides.get(s,{}).get('models',[])) for j,v in enumerate(model.get('authoredPractice',[])) if isinstance(v,dict)}
+        for key in practices:found.add('practice/'+s+'/'+key)
+        linked=bool(sections[s] or sq[s] or practices)
+        mode='linked' if linked else 'unmapped'
+        if not linked and legacy[s]:mode='referenceOnly'
         for target in (p,b):
             target['qs'].update(found)
             target['sections']+=1
             target['covered']+=int(linked)
-        sects.append(record(s,stage,sub,found,chapter=c,title=title,nodes=sorted(sections[s]),linkStatus='linked' if linked else 'unmapped',guide=s in guides,art120=len(artGuides[s]),modelQuestions=len(sq[s])))
+        sects.append(record(s,stage,sub,found,chapter=c,title=title,nodes=sorted(sections[s]),linkStatus=mode,guide=s in guides,art120=len(artGuides[s]),modelQuestions=len(sq[s]),directBank=directCount,authored=len(practices),legacyCards=sorted(legacy[s]),relatedBank=len(indirect)))
     def grouped(k,g):
         b=books[g['book']] if 'book' in g else g
         link='unmapped' if not g['covered'] else 'complete' if g['covered']==g['sections'] else 'partial'
         return record(k,b['stage'],b['subject'],g['qs'],linkStatus=link,**{kk:v for kk,v in g.items() if kk not in ['stage','subject','qs']})
     def summarize(r):
-        return dict(total=len(r),empty=sum(x['count']==0 for x in r),weak=sum(0<x['count']<3 for x in r),gap=sum(max(0,3-x['count']) for x in r),unmapped=sum(x.get('linkStatus')=='unmapped' for x in r))
+        return dict(total=len(r),empty=sum(x['count']==0 for x in r),weak=sum(0<x['count']<3 for x in r),gap=sum(max(0,3-x['count']) for x in r),unmapped=sum(x.get('linkStatus')=='unmapped' for x in r),referenceOnly=sum(x.get('linkStatus')=='referenceOnly' for x in r))
     summary=[dict(stage=st,subject=sub,**summarize([r for r in rows if r['stage']==st and r['subject']==sub])) for st,subs in CORE.items() for sub in subs]
     courses=[]
     for name,table,group in [('100d','art_100d_items','chapter'),('120d','art_120d_questions','module')]:

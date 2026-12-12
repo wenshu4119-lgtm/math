@@ -37,7 +37,7 @@
 
   function button(label, action, options = {}) {
     const { primary, disabled, pressed, value, modelId } = options;
-    return `<button type="button" class="kb-button${primary ? ' kb-primary' : ''}" ${action === 'clear' ? 'data-confirm-reset="filters" ' : ''}data-kb-action="${action}"${value != null ? ` data-kb-value="${escape(value)}"` : ''}${modelId ? ` data-kb-model="${escape(modelId)}"` : ''}${disabled ? ' disabled' : ''}${pressed != null ? ` aria-pressed="${pressed}"` : ''}>${escape(label)}</button>`;
+    return `<button type="button" class="kb-button${primary ? ' kb-primary' : ''}" data-kb-action="${action}"${value != null ? ` data-kb-value="${escape(value)}"` : ''}${modelId ? ` data-kb-model="${escape(modelId)}"` : ''}${disabled ? ' disabled' : ''}${pressed != null ? ` aria-pressed="${pressed}"` : ''}>${escape(label)}</button>`;
   }
 
   function select(label, name, options, disabled = false) {
@@ -1188,7 +1188,7 @@
     }
   }
 
-  function handleAction(view, event) {
+  async function handleAction(view, event) {
     const trigger = event.target.closest('[data-kb-action]');
     if (!trigger) return;
     const { kbAction: action, kbValue: value } = trigger.dataset;
@@ -1223,6 +1223,7 @@
         return void loadList(view);
       }
       case 'clear':
+        if (!await window.MrxuDialogs.confirmReset(trigger, 'knowledge') || !active(view)) return;
         Object.assign(filters, { bookId: '', chapterId: '', nodeId: '', q: '', category: '', state: '' });
         view.search.value = '';
         view.search.focus();

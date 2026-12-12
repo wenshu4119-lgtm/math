@@ -9,8 +9,9 @@ const result={static:[],samples:[],kind,mode:'D1 API + public GET + digest-match
 async function get(p){
  if(!p.startsWith('/')||p.startsWith('//'))throw Error('Invalid path');
  for(let i=0;i<3;i++){
-  try{const res=await fetch(origin+p,{signal:AbortSignal.timeout(18000),redirect:'manual',headers:{'User-Agent':'mrxu-content-qa/1.0','Cache-Control':'no-cache'}});
-    if(res.status<500&&res.status!==429||i===2)return res;
+  try{const res=await fetch(origin+p,{signal:AbortSignal.timeout(42000),redirect:'manual',headers:{'User-Agent':'mrxu-content-qa/1.0','Cache-Control':'no-cache'}});
+    const buffer=await res.arrayBuffer();
+    if(res.status<500&&res.status!==429||i===2)return {status:res.status,arrayBuffer:async()=>buffer,json:async()=>JSON.parse(Buffer.from(buffer).toString('utf8'))};
   }catch{if(i===2)throw Error('Site read failed')}
   await new Promise(r=>setTimeout(r,1000*(i+1)));
  }
@@ -21,7 +22,13 @@ for(const [file,digest] of Object.entries({'public/vendor/katex-0.19.1/katex.min
   result.static.push({file,status:response.status,equal:sha===digest,sha});
 }
 if(kind==='main'){
-  const publicRows=samples.filter(s=>['approved','verified'].includes(s.review_status));
+  const publicRows=samples.filter(s=>s.q_id&&['approved','verified'].includes(s.review_status));
+  if(samples[0]?.section_id){
+    const res=await get('/api/v1/knowledge/catalog?stage=junior&subjectKey=chem');
+    const data=await res.json().catch(()=>({}));
+    result.directory={status:res.status,linked:samples.filter(s=>JSON.stringify(data).includes(s.section_id)).length};
+    if(res.status!==200)throw Error('Catalogue unavailable HTTP '+res.status);
+  }
   for(const q of publicRows.slice(0,6)){
     const params=new URLSearchParams({qId:q.q_id,stage:q.stage,subjectKey:q.subject_key,nodeId:q.manual_node_id,questionIds:q.q_id});
     const res=await get('/api/qbank/question?'+params);

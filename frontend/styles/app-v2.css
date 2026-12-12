@@ -1948,3 +1948,73 @@ html, body {
   }
   .katex-display[data-pan]:focus-visible { outline: 2px solid var(--site-focus); outline-offset: 2px; }
 }
+
+/* Empty-state recovery and explicit reset targets. */
+body :is(#m1ClearFiltersBtn, [data-kb-action="clear"], #m2ClearDemoRealBtn, #m3ClearDoneBtn, #v2ScStartRealBtn, #m3ExitDemoBtn, .wyj-home [data-home-reset]) {
+  min-height: 44px;
+  font-variant-numeric: tabular-nums;
+  border-radius: var(--site-radius-sm);
+  font-size: var(--site-small);
+  line-height: 1.45;
+}
+body :is(.kb-empty,.lights-empty) { line-height: 1.75; color: var(--site-muted); }
+body .wyj-home [data-home-reset] { text-decoration: underline; text-underline-offset: 4px; }
+@media screen and (max-width: 420px) {
+  body :is(#m1ClearFiltersBtn, [data-kb-action="clear"], #m2ClearDemoRealBtn) { width: 100%; }
+}
+
+/* Practice and diagnostic examples. Retain the table for desktop and print. */
+:is(#v2M3DemoShowcaseCard,#m4SampleReportSection) {
+  padding: clamp(14px, 2.4vw, 28px);
+  border: 1px solid var(--site-border);
+  border-radius: var(--site-radius);
+  background: var(--site-surface);
+  box-shadow: none;
+  line-height: 1.7;
+  min-width: 0;
+}
+.sample-title { margin: 6px 0 0; font-size: clamp(1.15rem,1rem + .65vw,1.55rem); line-height: 1.45; text-wrap: pretty; }
+.sample-kicker, .sample-caption { color: var(--site-muted); font-size: var(--site-small); font-weight: 500; }
+.sample-subtitle { margin: 28px 0 10px; font-size: var(--site-lead); }
+#v2M3DemoShowcaseCard .v2-provenance-bar { padding: 12px 0; font-size: .9rem; font-weight: 500; color: var(--site-body); border: none; border-block: 1px solid var(--site-border); border-radius: 0; background: transparent; }
+#v2M3DemoShowcaseCard .v2-tab-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+#v2M3DemoShowcaseCard .v2-tab-pill { min-height: 42px; border-radius: 5px; }
+#v2M3DemoShowcaseCard .v2-mother-card { border-color: var(--site-border); border-left: 2px solid var(--site-accent); background: var(--site-canvas); }
+#v2M3DemoShowcaseCard .v2-question-stem { line-height: 1.9; }
+:is(#v2M3DemoShowcaseCard,#m4SampleReportSection) .v2-loop-flow-card {
+  margin-top: 24px; background: white; border: 0; border-radius: 0;
+  border-top: 1px solid var(--site-border); padding: 18px 0 0;
+}
+#m4SampleReportSection .v2-kpi-grid { border: 1px solid var(--site-border); border-radius: var(--site-radius-sm); gap: 0; }
+#m4SampleReportSection .v2-kpi-box { padding: 14px; border: 0; border-radius: 0; background: white; min-width: 0; }
+#m4SampleReportSection .v2-kpi-box + .v2-kpi-box { border-left: 1px solid var(--site-border); }
+#m4SampleReportSection .v2-kpi-value { font-size: clamp(1.18rem,1.8vw,1.6rem); font-weight: 680; letter-spacing: 0; line-height: 1.4; }
+#m4SampleReportSection .v2-loss-split-track { height: 9px; border-radius: 2px; }
+.sample-changes { min-width: 0; }
+.sample-changes table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.sample-changes .v2-table :is(th,td) { white-space: normal; overflow-wrap: anywhere; line-height: 1.7; padding: 12px; text-align: left; border-bottom: 1px solid var(--site-border); }
+.sample-changes th:nth-child(1) { width: 30%; }
+.sample-changes th:nth-child(2) { width: 27%; }
+.sample-change-arrow { margin-inline: 3px; color: var(--site-muted); }
+.sample-tag { margin-top: 4px; }
+.sample-analysis { font-size: var(--site-small); color: var(--site-body); }
+@media screen and (max-width: 900px) {
+  #m4SampleReportSection .v2-kpi-box:nth-child(3) { border-left: 0; }
+  #m4SampleReportSection .v2-kpi-box:nth-child(n+3) { border-top: 1px solid var(--site-border); }
+}
+@media screen and (max-width: 740px) {
+  .sample-changes :is(table.v2-table,tbody,tr,td) { display: block; min-width: 0; width: 100%; }
+  .sample-changes thead { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+  .sample-changes tr { border-top: 1px solid var(--site-border); padding-block: 14px; }
+  .sample-changes tr:last-child { border-bottom: 1px solid var(--site-border); }
+  .sample-changes .v2-table td { padding: 0; border-bottom: 0; }
+  .sample-changes .v2-table .sample-change { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-block: 9px; }
+  .sample-change .v2-badge { padding: 3px 6px; border: 0; border-radius: 3px; }
+  .sample-change .sample-tag { margin: 0; }
+  #m4SampleReportSection .v2-kpi-box { padding: 12px 10px; }
+  #m4SampleReportSection .v2-kpi-label { font-size: .8125rem; min-height: 2.9em; }
+  #m4SampleReportSection .v2-kpi-value { font-size: clamp(1rem,4.7vw,1.2rem); }
+  :is(#v2M3DemoShowcaseCard,#m4SampleReportSection) .v2-btn { min-height: 42px; max-width: 100%; white-space: normal; }
+  #v2M3DemoShowcaseCard .v2-tab-pill { flex: 1 1 15rem; font-size: .875rem; }
+  #m4ExportSampleWordBtn { width: 100%; }
+}

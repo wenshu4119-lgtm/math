@@ -11,6 +11,9 @@ SAFE={PRIMARY:set('stem_text options_json diagram_svg analysis_text answer_text 
       'art_120d_explanations':{'detail_analysis_json'}}
 KEY={PRIMARY:'q_id',HANDOUT:'id','knowledge_textbook_lesson_guides':'section_id','art_120d_questions':'question_id','art_120d_explanations':'question_id'}
 GUARD={PRIMARY:'stage subject_key manual_node_id question_type stem_text options_json answer_text analysis_text diagram_svg image_url review_status text_hash semantic_sig'.split(), HANDOUT:'run_id document_id ordinal type stem_json options_json answer_json grading_json explanation_json'.split()}
+GUARD['art_120d_questions']='stem options answer analysis images solution_images grading_mode subject_key'.split()
+GUARD['art_120d_explanations']='source_hash lease_token lease_until generated_at'.split()
+GUARD['knowledge_textbook_lesson_guides']='review_status updated_at'.split()
 def require(test,why):
     if not test:raise ValueError(why)
 def stmt(sql,*params):

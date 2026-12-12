@@ -200,8 +200,8 @@
     const tabsHtml = showcases.map(item => `
       <button type="button"
               class="v2-tab-pill ${item.key === sc.key ? 'active' : ''}"
-              data-m3-sc-key="${esc(item.key)}">
-        ${esc(item.tabLabel)}
+              data-m3-sc-key="${esc(item.key)}" aria-pressed="${item.key === sc.key}">
+        ${esc(item.tabLabel.replace(/^(?:📐|🔤)\s*/u, ''))}
       </button>
     `).join('');
 
@@ -259,27 +259,27 @@
       <section class="v2-showcase-card" id="v2M3DemoShowcaseCard">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
           <div>
-            <span class="v2-badge blue">${isEmptyRealPreview ? '做题界面实录预览（以 350➔520 典型考点为例 · 零 AI 消耗）' : '350分 ➔ 520分 全链路实录演示 · 零 AI 额度消耗'}</span>
-            <h3 style="margin:6px 0 0;font-size:19px;font-weight:800;">靶向执行全流程实录演示卡：${esc(sc.topicTitle)}</h3>
+            <span class="sample-kicker">${isEmptyRealPreview ? '练习预览' : '练习示例'} · 350 → 520 分</span>
+            <h3 class="sample-title">${esc(sc.topicTitle)}</h3>
           </div>
           <div class="v2-tab-pills">${tabsHtml}</div>
         </div>
 
         <!-- ① 靶向任务由来标签 -->
         <div class="v2-provenance-bar">
-          <span>① 任务由来：${esc(sc.provenanceTag)}</span>
+          <span>${esc(sc.provenanceTag)}</span>
           <span class="v2-badge red">当前待消：红灯 (${sc.beforeAccuracy}%)</span>
         </div>
 
         <!-- ② 精选真题与母题精讲区 -->
         <div style="margin-bottom:16px;">
-          <h4 style="margin:0 0 10px;font-size:16px;font-weight:800;">② 精选真题与母题精讲区（教材页码定位 + 思维破题口诀）</h4>
+          <h4 style="margin:0 0 10px;font-size:16px;font-weight:800;">真题与解题方法</h4>
           ${questionsHtml}
         </div>
 
         <!-- ③ 双轨做题实景演示（左轨手写批改 + 右轨打印讲义与3秒回填） -->
         <div style="margin-bottom:16px;">
-          <h4 style="margin:0 0 8px;font-size:16px;font-weight:800;">③ 双轨做题实景演示（线上手写直做 / 线下打印 + 3秒回填任选）</h4>
+          <h4 style="margin:0 0 8px;font-size:16px;font-weight:800;">选择作答方式</h4>
           <div class="v2-dual-track">
             <!-- 左轨：线上手写直做实录 -->
             <div class="v2-track-panel">
@@ -352,18 +352,18 @@
 
         <!-- ④ 实时闭环去向提示框 -->
         <div class="v2-loop-flow-card">
-          <strong style="font-size:16px;color:#166534;">④ 实时闭环去向提示（练习提交后自动联动模块一 & 模块四）</strong>
+          <strong style="font-size:16px;color:#166534;">本组练习反馈</strong>
           <div class="v2-loop-row">
             <span>本组 ${totalM} 题对 ${rightCount} 题（本次正确率 ${groupAcc}%）</span>
             <span>➔</span>
-            <span><strong>【回传模块一】：</strong>该考点由 <span class="v2-badge red">红灯</span> 升级为 ${nextLightBadge}</span>
+            <span><strong>灯色变化　</strong>该考点由 <span class="v2-badge red">红灯</span> 升级为 ${nextLightBadge}</span>
           </div>
           <div class="v2-loop-row">
             <span>${wrongItems.length
               ? wrongItems.map(w => `第 ${esc(w.no)} 题（${esc(w.wrongReason || w.nodeTitle)}）`).join('、')
-              : '本组全部答对，零遗留错题'}</span>
+              : '本组全部答对'}</span>
             <span>➔</span>
-            <span><strong>【自动入库模块四】：</strong>${wrongItems.length
+            <span><strong>复习安排　</strong>${wrongItems.length
               ? `已自动打上高优先级标签，加入 ${esc(sc.examTargetTitle)}！`
               : '已标记过关，待后续阶段检测抽查巩固！'}</span>
           </div>
@@ -372,8 +372,8 @@
               登录后可解锁全科 2,006 考点真实手写 AI 批改与 Word 讲义无限导出
             </span>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <button type="button" class="v2-btn v2-btn-sm" id="v2ScJumpLightsBtn">查看 ① 考点消灯盘</button>
-              <button type="button" class="v2-btn v2-btn-sm" id="v2ScJumpExamBtn">查看 ④ 周测与诊断报告</button>
+              <button type="button" class="v2-btn v2-btn-sm" id="v2ScJumpLightsBtn">查看考点灯盘</button>
+              <button type="button" class="v2-btn v2-btn-sm" id="v2ScJumpExamBtn">周测与诊断报告</button>
               ${isEmptyRealPreview
                 ? `<button type="button" class="v2-btn v2-btn-primary v2-btn-sm" id="v2ScGoPlannerNowBtn">前往 ② 智能任务规划生成任务 →</button>`
                 : `<button type="button" class="v2-btn v2-btn-primary v2-btn-sm" id="v2ScStartRealBtn">开启我的专属规划</button>`}
@@ -445,7 +445,8 @@
     containerEl.querySelector('#v2ScJumpLightsBtn')?.addEventListener('click', () => store.setActiveModule('lights'));
     containerEl.querySelector('#v2ScJumpExamBtn')?.addEventListener('click', () => store.setActiveModule('exam'));
     containerEl.querySelector('#v2ScGoPlannerNowBtn')?.addEventListener('click', () => store.setActiveModule('planner'));
-    containerEl.querySelector('#v2ScStartRealBtn')?.addEventListener('click', () => {
+    containerEl.querySelector('#v2ScStartRealBtn')?.addEventListener('click', async event => {
+      if (!await window.MrxuDialogs.confirmReset(event.currentTarget, 'plan')) return;
       store.exitDemoMode({ targetModule: 'planner', preserveStage: true, restoreReal: false });
       window.MingshiV2App?.toast?.('已清空演示数据，请开启您的专属学习规划', 'success');
     });
@@ -624,7 +625,8 @@
       localUi.showEmptyRealShowcase = !localUi.showEmptyRealShowcase;
       rerender();
     });
-    rootEl.querySelector('#m3ExitDemoBtn')?.addEventListener('click', () => {
+    rootEl.querySelector('#m3ExitDemoBtn')?.addEventListener('click', async event => {
+      if (!await window.MrxuDialogs.confirmReset(event.currentTarget, 'plan')) return;
       store.exitDemoMode({ targetModule: 'planner', preserveStage: true, restoreReal: false });
       window.MingshiV2App?.toast?.('已清空演示数据，请开启您的专属学习规划', 'success');
     });
@@ -636,7 +638,25 @@
     rootEl.querySelector('#m3OpenRuminationBtn')?.addEventListener('click', () => {
       window.MingshiV2Components?.RuminationGate?.checkAndPromptIfNeeded?.();
     });
-    rootEl.querySelector('#m3ClearDoneBtn')?.addEventListener('click', () => store.clearDailyCompleted());
+    rootEl.querySelector('#m3ClearDoneBtn')?.addEventListener('click', async event => {
+      const button = event.currentTarget;
+      const completed = () => (store.getState().dailyTasks || []).filter(item => item.status === 'completed');
+      const before = completed();
+      if (!before.length) return;
+      const allIds = rows => JSON.stringify(rows.map(item => [item.stage, item.taskId]));
+      const keys = allIds(before);
+      const owner = store.getState().studentId;
+      const elsewhere = before.filter(item => item.stage !== state.stage).length;
+      const detail = '将从今日任务列表移除所有学段共 ' + before.length + ' 项已完成任务' +
+        (elsewhere ? '，其中 ' + elsewhere + ' 项属于其他学段' : '') + '。未完成任务保留，清理后无法从列表恢复。';
+      if (!await window.MrxuDialogs.ask({ title: '清理已完成的任务？', detail, accept: '确认清理', destructive: true })) return;
+      if (!button.isConnected || store.getState().studentId !== owner) return;
+      if (allIds(completed()) !== keys) {
+        window.MingshiV2App?.toast?.('已完成的任务发生变化，请重新核对。', 'info');
+        return;
+      }
+      store.clearDailyCompleted();
+    });
 
     if (scoped) {
       const task = tasks.find(candidate => candidate.taskId === options.taskId);

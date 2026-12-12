@@ -83,7 +83,7 @@
         <div class="wyj-demo-legend" aria-label="状态灯含义">${lights.map(([key, label, description]) =>
           `<span class="wyj-lamp" data-light="${key}" title="${label}">${description}</span>`).join('')}</div>
         <div class="wyj-demo-feedback"><p data-home-demo-status role="status">点击第一条红灯，模拟完成一次母题练习。</p>
-          <button type="button" class="wyj-home-text-button" data-confirm-reset="demo-lamps" data-home-reset hidden>重置演示</button></div>
+          <button type="button" class="wyj-home-text-button" data-home-reset hidden>重置演示</button></div>
       </section>
     </section>
     <section class="wyj-home-section" aria-labelledby="wyjHomePlanTitle">
@@ -233,7 +233,9 @@
     root.querySelector('[data-home-clear]')?.addEventListener('click', event => {
       if (event.currentTarget.dataset.cleared !== 'true') setDemo(root, true);
     });
-    root.querySelector('[data-home-reset]')?.addEventListener('click', () => setDemo(root, false));
+    root.querySelector('[data-home-reset]')?.addEventListener('click', async event => {
+      if (await window.MrxuDialogs.confirmReset(event.currentTarget, 'example')) setDemo(root, false);
+    });
     root.querySelector('[data-v2-home-quick]')?.addEventListener('click', event => {
       if (!plainClick(event)) return;
       event.preventDefault();

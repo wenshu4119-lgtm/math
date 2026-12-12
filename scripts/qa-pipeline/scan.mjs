@@ -93,6 +93,7 @@ function grade(o,fields,flags,type,subject,meta={}){
 export function inspectMain(q,o=obj()){
   const fields=mainFields(q),id=q.q_id;
   const flags=common(fields,/^(?:单选|选择题?|多选题?)$/.test(q.question_type),!compact(q.image_url)&&!/<svg(?:\s|>)/iu.test([q.diagram_svg,q.stem_text,q.options_json].join(''))&&!/<img\b|!\[.*?\]\(/u.test(q.stem_text));
+  if(flags.has('figureCue')&&/<svg\b/i.test(fields.math_study_json?.dim5_standardSolution?.diagramSvg||''))flags.delete('figureCue');
   if(!Array.isArray(fields.options))flags.add('invalidOptionsJSON');
   if(q.question_type==='七选五'&&fields.options?.length<7)flags.add('shortSeven');
   if(compact(q.diagram_svg)&&!/<svg\b/i.test(q.diagram_svg))flags.add('nonSvgDiagram');

@@ -44,8 +44,8 @@ async function verify(page) {
   const clicks = await page.evaluate(() => {
     let count = 0;
     // Use the actual shell selector so capture-phase guards run in this test.
-    document.body.id = 'v2AppShell';
-    for (const attr of ['data-confirm-reset id="m1ClearFiltersBtn"', 'data-confirm-reset data-kb-action="clear"', 'data-confirm-reset data-home-reset', 'data-confirm-reset id="m2ClearDemoRealBtn"',
+    if (!document.querySelector('#draft').closest('#v2AppShell')) throw Error('missing application shell');
+    for (const attr of ['data-confirm-reset="filters" id="m1ClearFiltersBtn"', 'data-confirm-reset="filters" data-kb-action="clear"', 'data-confirm-reset="demo-lamps" data-home-reset', 'data-confirm-reset="demo-plan" id="m2ClearDemoRealBtn"',
       'data-m4-hw-undo="q1"', 'data-m3-hw-undo="q2"', 'data-enrolled-toggle="none"', 'data-qb-action="clear-selection"']) {
       document.querySelector('#draft').innerHTML = '<button ' + attr + '>重置</button>';
       const button = document.querySelector('#draft button');
@@ -55,6 +55,19 @@ async function verify(page) {
     return count;
   });
   assert.equal(clicks, 8);
+  const resetFlow = await page.evaluate(async () => {
+    const button = document.querySelector('#draft button');
+    const results = [];
+    for (const kind of ['lights', 'knowledge', 'example', 'plan']) {
+      const result = window.MrxuDialogs.confirmReset(button, kind);
+      if (document.querySelector('dialog[open]')) throw Error('Extra confirmation for ' + kind);
+      results.push(await result);
+    }
+    button.remove();
+    results.push(await window.MrxuDialogs.confirmReset(button, 'plan'));
+    return results;
+  });
+  assert.deepEqual(resetFlow, [true, true, true, true, false]);
   assert.equal(await page.locator('dialog[open]').count(), 0);
   await page.evaluate(() => {
     window.choice = MrxuDialogs.replaceSchedule('学员甲', [

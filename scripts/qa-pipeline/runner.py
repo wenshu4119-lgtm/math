@@ -20,7 +20,7 @@ def inspect_remote(kind,ops,runid):
     queries=[]
     for op in ops:
         table=op['table']
-        queries.extend([stmt(f"SELECT count(*) AS n,(SELECT COUNT(*) FROM sqlite_schema WHERE type=? AND tbl_name=?) AS triggers FROM {table}",'trigger',table),selectrows(table,list(op['after']),runid)])
+        queries.extend([stmt(f"SELECT count(*) AS n,(SELECT COALESCE(json_group_array(json_object('name',name,'sql',sql)),'[]') FROM sqlite_schema WHERE type=? AND tbl_name=?) AS triggers FROM {table}",'trigger',table),selectrows(table,list(op['after']),runid)])
     if kind=='handouts':
         queries+=[stmt("SELECT * FROM senior_math_handout_assets WHERE run_id=? ORDER BY id",runid),stmt("SELECT * FROM senior_math_handout_documents WHERE run_id=? ORDER BY id",runid),
                   stmt("SELECT * FROM senior_math_handout_student_questions WHERE run_id=? AND id IN (SELECT value FROM json_each(?)) ORDER BY id",runid,dump([k for op in ops for k in op['after']]))]
@@ -28,7 +28,8 @@ def inspect_remote(kind,ops,runid):
     report=[];copies=[]
     for index,op in enumerate(ops):
         t=op['table'];meta=results[index*2]['rows'][0]
-        require(meta['triggers']==0,'Unexpected trigger '+t)
+        triggers=sorted(json.loads(meta['triggers']),key=lambda t:t['name'])
+        require(triggers==(read(DATA/'evidence/art-projection.json') if t=='art_120d_explanations' else []),'Unexpected trigger '+t)
         rows={r[KEY[t]]:r for r in results[index*2+1]['rows']}
         before,after=op['before'],op['after']
         isBefore=rows==before and meta['n']==op['count']
@@ -54,7 +55,7 @@ def inspect_remote(kind,ops,runid):
 def smoke(kind,ops,gate):
     rows=[q for op in ops for q in op['after'].values()]
     rows.sort(key=lambda q:('stem_text' not in q or q.get('review_status')!='approved',-len(q.get('stem_text',''))))
-    inp=dump(dict(kind=kind,samples=[{k:r.get(k) for k in ['q_id','stage','subject_key','manual_node_id','stem_text','review_status']} for r in rows],graders=gate['graders'],katexDigest=gate['katexDigest'])).encode()
+    inp=dump(dict(kind=kind,samples=[{k:r.get(k) for k in ['q_id','section_id','question_id','stage','subject_key','manual_node_id','stem_text','review_status']} for r in rows],graders=gate['graders'],katexDigest=gate['katexDigest'])).encode()
     s=json.loads(subprocess.check_output(['node','scripts/qa-pipeline/smoke.mjs'],input=inp,cwd=ROOT,timeout=490))
     print('site',s['ok'],[(i['file'],i['equal']) for i in s['static']],s['samples'],flush=True)
     return s
@@ -78,9 +79,13 @@ def prepare(p,b):
     else:
         before=localrows(db,PRIMARY,b['ids'])
         require(len(before)==len(set(b['ids']))==len(b['ids']),'Missing or duplicate primary row')
-        source=DATA/(b['id']+'.py')
-        require(source.is_file(),'No reviewed edit set for '+b['id'])
-        edits=runpy.run_path(str(source))['create'](before)
+        if b.get('mode')=='canonical':
+            from canonical import edit
+            edits=edit(before)
+        else:
+            source=DATA/(b['id']+'.py')
+            require(source.is_file(),'No reviewed edit set for '+b['id'])
+            edits=runpy.run_path(str(source))['create'](before)
         require(set(edits)==set(b['ids']),'Unreviewed batch members')
         op,gate=gatebatch(kind,PRIMARY,before,edits,runid)
         ops.append(op);gates.append(gate)
@@ -105,14 +110,20 @@ def publish(p,b,verifyOnly=False):
     changes=[]
     if any(r['state']=='ready' for r in before):
         dryrun(kind,ops,runid)
+        artProjection=[o['table'] for o in ops]==['art_120d_questions','art_120d_explanations']
+        if artProjection:
+            from supplement import projection
+            require(all(r['state']=='ready' for r in before),'Projection already partially changed')
+            source=projection(ops)
+            atomic(d/'forward.json',[source])
         b.update(status='verifying',writeAttempt=date())
         save(p)
         pending=[op for op,r in zip(ops,before) if r['state']=='ready']
-        results=remote(kind,[[op['statement'] for op in pending]],publish=True)[0]
+        results=remote(kind,[[source] if artProjection else [op['statement'] for op in pending]],publish=True)[0]
         changes=[r['changes'] for r in results]
         atomic(d/'write.json',results)
         print('D1 changes',changes,flush=True)
-        require(len(changes)==len(pending) and all(v==len(o['after']) for v,o in zip(changes,pending)),'Unexpected affected count, verify with readback')
+        require(changes in [[1],[2]] if artProjection else len(changes)==len(pending) and all(v==len(o['after']) for v,o in zip(changes,pending)),'Unexpected affected count, verify with readback')
         after,copies=inspect_remote(kind,ops,runid)
     else:
         after=before
@@ -141,7 +152,8 @@ def publish(p,b,verifyOnly=False):
             require(localrows(db,table,list(c),runid)==c,'Local reconciliation failed')
     added=sum(o['added'] for o in ops)
     n=len(rows)
-    b.update(status='done',completed=date(),added=added,modified=n-added if kind=='main' and ops[0]['table']!= 'knowledge_textbook_lesson_guides' else 0,records=n if kind=='handouts' else 0,sources=n//2 if kind=='handouts' else 0)
+    b.update(status='done',completed=date(),added=added,modified=n-added if ops[0]['table']==PRIMARY else 0,records=n if kind=='handouts' else 0,sources=n//2 if kind=='handouts' else 0)
+    if 'table' in b:b.update(supplemental=len(b['ids']),touched=n)
     receipt=dict(batch=b['id'],database=DBS[kind],at=b['completed'],digest=b['digest'],changes=changes,postflight=after,site=site,localGates=x['gates'],remoteGate=dict(stats=replay['stats'],gradeTests=replay['gradeTests'],errors=0))
     atomic(d/'receipt.json',receipt)
     p['receipts'].append(receipt)

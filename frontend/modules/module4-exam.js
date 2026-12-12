@@ -89,6 +89,8 @@
     };
   }
 
+  const sampleLampText = label => String(label ?? '').replace(/^(?:🟢|🔴|🟡|⚪)\s*/u, '');
+
   function renderSampleDiagnosticReport(containerEl, state, hasRealReports) {
     const store = window.MingshiV2Store;
     const sample = window.MingshiV2Data?.MODULE4_SAMPLE_DIAGNOSTIC_REPORT;
@@ -102,7 +104,7 @@
         primary: 'var(--brand-primary)',
         red: 'var(--light-red)',
         green: 'var(--light-green)',
-        amber: '#D97706'
+        amber: 'var(--site-yellow)'
       };
       return `
         <div class="v2-kpi-box">
@@ -115,17 +117,17 @@
 
     const changesHtml = (sample.nodeChanges || []).map(item => `
       <tr>
-        <td style="min-width:210px;">
+        <td class="sample-topic">
           <div style="font-weight:800;font-size:14.5px;color:var(--text-main);">${esc(item.code)}《${esc(item.nodeTitle)}》</div>
           <div style="font-size:12.5px;color:var(--brand-primary);font-weight:700;margin-top:3px;">${esc(item.questionRef)}</div>
         </td>
-        <td style="white-space:nowrap;">
-          <span class="v2-badge ${esc(item.beforeLight)}">${esc(item.beforeLabel)}</span>
-          <span style="margin:0 4px;font-weight:800;">➔</span>
-          <span class="v2-badge ${esc(item.afterLight)}">${esc(item.afterLabel)}</span>
-          <div style="margin-top:4px;"><span class="v2-badge ${item.afterLight === 'red' ? 'red' : 'green'}">${esc(item.tag)}</span></div>
+        <td class="sample-change">
+          <span class="v2-badge ${esc(item.beforeLight)}">${esc(sampleLampText(item.beforeLabel))}</span>
+          <span class="sample-change-arrow" aria-label="变更为">→</span>
+          <span class="v2-badge ${esc(item.afterLight)}">${esc(sampleLampText(item.afterLabel))}</span>
+          <div class="sample-tag"><span class="v2-badge ${item.afterLight === 'red' ? 'red' : 'green'}">${esc(item.tag)}</span></div>
         </td>
-        <td style="font-size:14px;color:var(--text-sub);line-height:1.6;">${esc(item.diagnosis)}</td>
+        <td class="sample-analysis">${esc(item.diagnosis)}</td>
       </tr>
     `).join('');
 
@@ -136,10 +138,10 @@
         <!-- 1. 报告头与核心考情总览条 -->
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
           <div>
-            <h3 style="margin:0 0 4px;font-size:19.5px;font-weight:800;color:var(--text-main);">${esc(sample.title)}</h3>
+            <span class="sample-kicker">诊断示例 · 艺考文化课</span><h3 class="sample-title">阶段学习报告</h3>
           </div>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-            <span class="v2-badge blue" style="padding:5px 12px;font-size:13px;">${esc(sample.sampleBadge)}</span>
+            <span class="sample-caption">完成组卷检测或上传试卷后，可查看个人报告。</span>
             ${hasRealReports ? `<button type="button" class="v2-btn v2-btn-primary v2-btn-sm" id="m4SwitchToRealReportBtn">回到我的报告</button>` : ''}
           </div>
         </div>
@@ -148,14 +150,14 @@
 
         <!-- 2. 失分重灾区与“考点正确率”灯态变更明细表 -->
         <div style="margin-bottom:18px;">
-          <h4 style="margin:0 0 10px;font-size:16px;font-weight:800;">失分重灾区与“考点正确率”灯态变更明细表</h4>
-          <div style="overflow-x:auto;border:1px solid var(--border-main);border-radius:10px;">
-            <table class="v2-table">
+          <h4 id="sample-light-title" class="sample-subtitle">考点变化与错因</h4>
+          <div class="sample-changes">
+            <table class="v2-table" aria-labelledby="sample-light-title">
               <thead>
                 <tr>
-                  <th>代表性考点与人教版教材页码定位</th>
-                  <th>大考灯态变更</th>
-                  <th>错因诊断与调度动作</th>
+                  <th scope="col">考点与教材页码</th>
+                  <th scope="col">灯色变化</th>
+                  <th scope="col">错因与下一步</th>
                 </tr>
               </thead>
               <tbody>${changesHtml}</tbody>
@@ -165,7 +167,7 @@
 
         <!-- 3. 丢分性质拆解 -->
         <div style="margin-bottom:18px;">
-          <h4 style="margin:0 0 10px;font-size:16px;font-weight:800;">丢分性质拆解（看清分数丢在哪里 · 哪些能抢回、哪些该战略舍弃）</h4>
+          <h4 style="margin:0 0 10px;font-size:16px;font-weight:800;">失分分布与复习重点</h4>
           <div class="v2-loss-split-track" title="基础中档抢救区 ${ls.rescuePct}% vs 压轴舍弃区 ${ls.skipPct}%">
             <div class="v2-loss-split-rescue" style="width:${ls.rescuePct}%;"></div>
             <div class="v2-loss-split-skip" style="width:${ls.skipPct}%;"></div>
@@ -184,7 +186,7 @@
 
         <!-- 4. 闭环联动去向提示栏 -->
         <div class="v2-loop-flow-card">
-          <strong style="font-size:16px;color:#166534;">闭环联动去向（考评报告自动驱动全站四模块调优）</strong>
+          <strong style="font-size:16px;color:#166534;">本次练习后的安排</strong>
           ${(sample.loopActions || []).map(act => `
             <div class="v2-loop-row" style="font-size:14.5px;">
               <span class="v2-badge green">${esc(act.label)}</span>
@@ -193,11 +195,11 @@
           `).join('')}
           <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding-top:8px;border-top:1px solid rgba(22,163,74,0.2);">
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <button type="button" class="v2-btn v2-btn-sm" id="m4SampleGoLightsBtn">查看 ① 考点消灯盘</button>
-              <button type="button" class="v2-btn v2-btn-sm" id="m4SampleGoPlannerBtn">查看 ① 起点测算与排课</button>
+              <button type="button" class="v2-btn v2-btn-sm" id="m4SampleGoLightsBtn">查看考点灯盘</button>
+              <button type="button" class="v2-btn v2-btn-sm" id="m4SampleGoPlannerBtn">查看学习规划</button>
             </div>
             <button type="button" class="v2-btn v2-btn-primary v2-btn-sm" id="m4ExportSampleWordBtn">
-              导出本份诊断报告与错题重练卷（Word）
+              导出报告与错题卷（Word）
             </button>
           </div>
         </div>

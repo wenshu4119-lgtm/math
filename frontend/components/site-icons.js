@@ -185,7 +185,13 @@ SOFTWARE.
       detail: `${owner} 的 ${pending.length} 节待授课安排将重新计算（${examples}${pending.length > 3 ? '等' : ''}）。新计划未保留的课次将取消，关联任务会更新。已上课记录保留。` });
   }
 
-  window.MrxuDialogs = { ask, revokeCode, replaceSchedule };
+  // View-only operations keep the caller's active-control guard and require no dialog.
+  // Destructive operations on saved data use ask({ destructive: true }) separately.
+  const viewResets = new Set(['lights', 'knowledge', 'example', 'plan']);
+  function confirmReset(control, operation) {
+    return viewResets.has(operation) && Boolean(control?.isConnected && !control.disabled);
+  }
+  window.MrxuDialogs = { ask, revokeCode, replaceSchedule, confirmReset };
 })();
 
 // Shared compliance footer and structured reader dialog for student and parent views.

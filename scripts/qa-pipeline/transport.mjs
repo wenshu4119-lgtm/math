@@ -56,7 +56,7 @@ async function main(){
    if(!Array.isArray(request.batch)||!request.batch.length)fail('Invalid batch');
    for(const {sql,params} of request.batch){
      if(typeof sql!=='string'||/;|--|\/\*|\b(?:DROP|PRAGMA|ATTACH|DETACH|ALTER|DELETE|REPLACE|CREATE|TRIGGER|VACUUM)\b/i.test(sql))fail('Invalid SQL type');
-     const wants=[...sql.matchAll(/\b(?:UPDATE|INSERT INTO)\s+([a-z_]+)/ig)];
+     const wants=[...sql.matchAll(/\b(?:UPDATE|INSERT INTO)\s+([a-z_][a-z_0-9]*)\b/ig)];
      if(wants.length){
        if(!process.argv.includes('--publish')||wants.length!==1||!tables[kind].includes(wants[0][1])||!/^(?:WITH |UPDATE |INSERT INTO )/.test(sql))fail('Outside content scope');
      }else if(!/^SELECT /.test(sql))fail('Expected read-only query');

@@ -451,7 +451,7 @@
     }
 
     const threeEntriesHtml = `
-      <section class="v2-card" style="${isColdStart ? 'border:2px solid #BFDBFE;background:#F8FBFF;' : ''}">
+      <section class="v2-card" style="${isColdStart ? 'border:1px solid var(--site-border);background:var(--site-surface);' : ''}">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
           <div>
             <h3 style="margin:0;font-size:18px;font-weight:800;">
@@ -462,7 +462,7 @@
             </p>
           </div>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-            ${isDemo ? `<button type="button" class="v2-btn v2-btn-primary v2-btn-sm" data-confirm-reset="demo-plan" id="m2ClearDemoRealBtn">清空演示 · 从零开启专属规划</button>` : ''}
+            ${isDemo ? `<button type="button" class="v2-btn v2-btn-primary v2-btn-sm" id="m2ClearDemoRealBtn">清空演示 · 从零开启专属规划</button>` : ''}
             <div class="v2-seg-group">
               <button type="button" class="v2-seg-btn ${state.stage === 'junior' ? 'active' : ''}" data-m2-stage="junior">初中</button>
               <button type="button" class="v2-seg-btn ${state.stage === 'senior' ? 'active' : ''}" data-m2-stage="senior">高中</button>
@@ -641,7 +641,8 @@
       });
     });
 
-    rootEl.querySelector('#m2ClearDemoRealBtn')?.addEventListener('click', () => {
+    rootEl.querySelector('#m2ClearDemoRealBtn')?.addEventListener('click', async event => {
+      if (!await window.MrxuDialogs.confirmReset(event.currentTarget, 'plan') || !store.isDemoMode?.()) return;
       store.exitDemoMode({ targetModule: 'planner', preserveStage: true });
       window.MingshiV2App?.toast?.('已清空演示数据，请选择定级方式建立您的真实灯盘', 'success');
     });
