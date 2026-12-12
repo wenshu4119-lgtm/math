@@ -56,7 +56,7 @@ def update(table,before,edits,expected):
     setters=','.join(f"{c}=CASE WHEN json_type(a.v,'$.edit.{c}') IS NULL THEN d.{c} ELSE json_extract(a.v,'$.edit.{c}') END" for c in changes)
     runfilter=" AND q.run_id=(SELECT id FROM senior_math_handout_runs WHERE status='published' ORDER BY published_at DESC,id DESC LIMIT 1)" if table==HANDOUT else ''
     sql=f"""WITH accepted AS MATERIALIZED (
-      SELECT q.rowid AS rid,j.value AS v FROM json_each(?) AS j JOIN {table} AS q ON q.{key}=json_extract(j.value,'$.id')
+      SELECT q.rowid AS rid,j.value AS v FROM json_each(?) AS j CROSS JOIN {table} AS q ON q.{key}=json_extract(j.value,'$.id')
       WHERE {verify}{runfilter})
     UPDATE {table} AS d SET {setters} FROM accepted AS a
     WHERE d.rowid=a.rid AND (SELECT count(*) FROM accepted)={len(values)}
