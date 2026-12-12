@@ -37,7 +37,7 @@ def loop(spec):
         n=execute_one(code)
         if n is None:break
         if n%5==0:
-            invoke(n,intermediate=True)
+            invoke(n)
     print('Cycle complete',date(),flush=True)
 if __name__=='__main__':
     parser=argparse.ArgumentParser()

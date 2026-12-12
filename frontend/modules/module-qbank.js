@@ -54,7 +54,7 @@
   const post = (path, body) => request(path, { method: 'POST', body, timeoutMs: 30000 });
   const trialAccess = () => window.MrxuTrialAccess;
   const stages = [['junior', '初中'], ['senior', '高中'], ['art_culture', '艺考文化课']];
-  const filters = [['all', '全部题目'], ['new', '未做新题'], ['wrong', '历史错题'], ['mother', '核心母题'], ['real', '真题优先'], ['variant', '变式优先'], ['variants-only','仅看变式']];
+  const filters = [['all', '全部题目'], ['new', '未做新题'], ['wrong', '历史错题'], ['mother', '核心母题'], ['real', '真题优先'], ['variant', '变式优先']];
   const pageSize = 12;
   const selectionLimit = 30;
   const views = new Map();
@@ -228,7 +228,7 @@
       return `<li class="qb-question">
         <div class="qb-card-top">
           <div class="qb-tags">
-            ${isMother(question) ? '<span class="qb-tag qb-tag-mother">核心母题</span>' : ''}${question.isVariant?'<span class="qb-tag">变式</span>':''}
+            ${isMother(question) ? '<span class="qb-tag qb-tag-mother">核心母题</span>' : ''}
             ${question.isReal ? '<span class="qb-tag">真题</span>' : ''}
             ${name ? `<span class="qb-tag qb-tag-${tone}">${name}</span>` : ''}
             <span>${esc([question.questionType, question.difficulty].filter(Boolean).join(' · '))}</span>
@@ -517,8 +517,7 @@
     draw(view);
     try {
       const params = { stage: view.stage, subjectKey: view.subjectKey, volumeId: view.volumeId,
-        chapterId: view.chapterId, nodeId: view.nodeId, filter:view.filter==='variants-only'?'variant':view.filter,
-        ...(view.filter==='variants-only'?{strict:'1'}:{}),offset:view.offset,limit:view.limit,
+        chapterId: view.chapterId, nodeId: view.nodeId, filter: view.filter, offset: view.offset, limit: view.limit,
         questionIds: view.planQuestionIds?.join(',') || '' };
       const data = await request(query('questions', params), { publicPreview: view.publicPreview });
       if (view.questionSequence !== sequence) return;

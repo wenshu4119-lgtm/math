@@ -1,4 +1,3 @@
-import {assignmentImpact,checkIntake,attachIntake} from './staff-intake.mjs';
 import {recordEnrollment,enrollmentPeople} from './enrollment-ledger.mjs';
 import { saveFollowUp } from './family-followup.mjs';
 import { isStudentFileArchivePath } from './student-file-archive.mjs';
@@ -248,7 +247,6 @@ async function affectedBookings(db,identity,{accountId,studentId}) {
 }
 
 const ADMIN_READ = new Map([
-  ['/api/admin/assignments/impact',assignmentImpact], ['/api/admin/intake',checkIntake],
   ['/api/admin/enrollment-ledger',enrollmentPeople],
   ['/api/admin/accounts/affected',affectedBookings],
   ['/api/admin/accounts', listUnifiedAccounts], ['/api/admin/assignments', listTeacherAssignments],
@@ -256,7 +254,6 @@ const ADMIN_READ = new Map([
   ['/api/admin/activation-codes', listActivationCodes], ['/api/admin/audit', listAccountAudit]
 ]);
 const ADMIN_WRITE = new Map([
-  ['/api/admin/intake',attachIntake],
   ['/api/admin/enrollment-ledger',recordEnrollment],
   ['/api/admin/family-followup',saveFollowUp],
   ['/api/admin/accounts', writeUnifiedAccount], ['/api/admin/assignments', writeTeacherAssignment],

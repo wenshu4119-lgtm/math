@@ -565,107 +565,7 @@
     form.querySelector('input').focus();
   }
 
-  function bindPlacement(panel,reload,target) {
-    const form=panel.querySelector('[data-person-picker]'),fields=form.elements;
-    const status=form.querySelector('[data-placement-status]');
-    const impact=form.querySelector('[data-placement-impact]');
-    const pending={},timers={};
-    const available={student:[],teacher:[]};
-    let sequence=0,state=null,started=false;
-    if(target?.subjectKey&&Object.hasOwn(subjects,target.subjectKey))fields.subjectKey.value=target.subjectKey;
-    const input=role=>form.querySelector('[data-person-search="'+role+'"]');
-    const label=(r,role)=>[r.displayName,r.username,'尾号 '+String(role==='student'?r.studentId:r.accountId).slice(-6),
-      role==='teacher'?(r.subjectKeys?.length?r.subjectKeys.map(k=>subjects[k]||k).join('、'):'不限科目'):bands[r.gradeBand]||'学段待定'].join(' · ');
-    const selected=role=>available[role].find(p=>p.accountId===fields[role+'Id'].value);
-    function description(role) {
-      const person=selected(role);
-      const p=form.querySelector('[data-person-detail="'+role+'"]');
-      if(!person){p.textContent='';return;}
-      p.textContent=label(person,role)+'。当前 '+Number(person.assignmentCount||0)+' 项派师，未来 7 天已约 '+
-        Number(person.weekLoad||0)+' 节。可用时段　'+(person.availability||'未设置，预约前核对');
-    }
-    const details=r=>[r.date,String(Math.floor(r.start/60)).padStart(2,'0')+':'+String(r.start%60).padStart(2,'0'),
-      r.teacherName,r.lessonId||r.taskId].join(' · ');
-    async function inspect() {
-      const turn=++sequence;
-      state=null;impact.textContent='';
-      for(const role of ['teacher','student'])description(role);
-      const payload={subjectKey:fields.subjectKey.value,studentId:fields.studentId.value,teacherId:fields.teacherId.value};
-      if(!payload.studentId||!payload.teacherId)return;
-      try{
-        const value=await get('assignments/impact',payload);
-        if(turn!==sequence||!form.isConnected)return;
-        const names=value.assignments.map(r=>r.teacherName+' · '+r.teacherId.slice(-5)).join('，');
-        impact.innerHTML=`<p>${names?'该科已有任教老师　'+esc(names):'该科暂无其他任教老师。'}</p>
-          ${fields.action.value==='replace'?`<strong>换师涉及 ${value.affected.length} 节待上课，原时段将释放，课次回到待约。</strong>
-            <ul>${value.affected.map(row=>`<li>${esc(details(row))}</li>`).join('')}</ul>`:''}`;
-        state={...value,payload};
-      }catch{
-        if(turn===sequence)impact.textContent='预约影响暂时无法核对，请重新选择人员。';
-      }
-    }
-    async function list(role,query=''){
-      const version=pending[role]=(pending[role]||0)+1;
-      ++sequence;
-      const field=fields[role+'Id'],old=field.value;
-      field.disabled=true;field.replaceChildren(new Option('正在读取…',''));state=null;
-      try{
-        const {accounts,hasMore}=await get('accounts',{role,query,schedule:1,offset:0,
-          ...(role==='teacher'?{teaches:fields.subjectKey.value}:{})});
-        if(version!==pending[role]||!field.isConnected)return;
-        const rows=available[role]=(accounts||[]).filter(p=>enabled(p)&&(role!=='teacher'||!p.subjectKeys?.length||p.subjectKeys.includes(fields.subjectKey.value)));
-        field.replaceChildren(new Option(rows.length?'选择人员'+(hasMore?'（请搜索以缩小范围）':''):'没有匹配的在用账号',''),
-          ...rows.map(p=>new Option(label(p,role),p.accountId)));
-        const previous=rows.find(r=>old?r.accountId===old:target?.studentId&&role==='student'&&[r.studentId,r.accountId].includes(target.studentId));
-        if(previous)field.value=previous.accountId;
-        await inspect();
-      }catch{if(version===pending[role])field.replaceChildren(new Option('读取失败，请重新搜索',''));}
-      finally{if(version===pending[role])field.disabled=false;}
-    }
-    for(const role of ['student','teacher']){
-      input(role).oninput=()=>{
-        clearTimeout(timers[role]);pending[role]=(pending[role]||0)+1;state=null;++sequence;
-        fields[role+'Id'].replaceChildren();impact.replaceChildren();
-        timers[role]=setTimeout(()=>list(role,input(role).value.trim()),180);
-      };
-      fields[role+'Id'].onchange=inspect;
-    }
-    fields.subjectKey.onchange=()=>list('teacher',input('teacher').value.trim());
-    fields.action.onchange=inspect;
-    const start=()=>{
-      if(!started){
-        started=true;
-        void list('student',target?.studentId||'');void list('teacher');
-      }
-      void reload();
-    };
-    panel.ontoggle=()=>{if(panel.open)start();};
-    if(target){panel.open=true;panel.scrollIntoView({block:'start'});}
-    form.onsubmit=async e=>{
-      e.preventDefault();
-      const button=form.querySelector('button[type=submit]');
-      if(button.disabled)return;
-      button.disabled=true;
-      try{
-        if(!state)await inspect();
-        if(!state||!form.isConnected){status.textContent='请先选择两位有效人员并核对受影响课程。';return;}
-        const {payload,version,affected,assignments}=state;
-        const replace=fields.action.value==='replace';
-        if(replace&&assignments.length){
-          const pair=selected('student').displayName+' · '+state.studentId+'，'+subjects[payload.subjectKey]+'改由'+selected('teacher').displayName+'授课。';
-          if(!await window.MrxuDialogs.ask({title:'确认更换授课老师？',accept:'确认换师',
-            detail:pair+'原老师的有效分配将结束。以下 '+affected.length+' 节待上课需重新预约。\n'+affected.map(details).join('\n'),destructive:true}))return;
-          if(!form.isConnected||state?.version!==version)return;
-        }
-        await post('assignments',{...payload,status:'active',replace,version,confirmed:replace});
-        status.textContent='派师已保存。排课站正式课表可刷新核对。';
-        await reload();await inspect();
-      }catch(error){status.textContent=error.message||'派师未保存，请重试。';}
-      finally{button.disabled=false;}
-    };
-  }
-
-  function render(root, onProfileSaved, placementTarget) {
+  function render(root, onProfileSaved) {
     const account = api().getSessionAuth();
     if (!root || account?.role !== 'admin') return;
     root.innerHTML = `<section class="workbench-card account-admin-tools">
@@ -679,16 +579,10 @@
       <div data-admin-account-rows class="workbench-table-wrap"></div>
       <button type="button" class="v2-btn" data-admin-account-more hidden>更多账号</button>
       <details class="workbench-card" data-account-assignments><summary>按学科分配授课老师</summary>
-        <form data-person-picker>
-          <div class="role-account-fields">
+        <form class="v2-filter-row"><label>学生编号 <input class="v2-input" name="studentId" required></label>
+          <label>老师编号 <input class="v2-input" name="teacherId" required></label>
           <label>学科 <select class="v2-select" name="subjectKey">${options(subjects)}</select></label>
-          <label>派师方式<select class="v2-select" name="action"><option value="add">新增任教关系</option><option value="replace">更换本科学员的老师</option></select></label></div>
-          ${['student','teacher'].map(role=>`<fieldset><legend>${role==='teacher'?'授课老师':'学员'}</legend>
-            <label>按姓名、账号或尾号搜索<input type="search" class="v2-input" data-person-search="${role}" autocomplete="off"></label>
-            <label>选择${role==='teacher'?'授课老师':'学员'}<select class="v2-select" name="${role}Id" required></select></label>
-            <p data-person-detail="${role}"></p></fieldset>`).join('')}
-          <section data-placement-impact></section><button type="submit" class="v2-btn v2-btn-primary">保存派单</button>
-          <p data-placement-status role="status"></p></form>
+          <button type="submit" class="v2-btn v2-btn-primary">保存派单</button></form>
         <div class="workbench-table-wrap" data-assignment-rows></div></details>
       <details class="workbench-card" data-account-audit><summary>关键操作审计</summary><div class="workbench-table-wrap" data-audit-rows></div></details>
       </section>`;
@@ -827,7 +721,18 @@
     };
     form.onsubmit = event => { event.preventDefault(); void load(); };
     more.onclick = () => void load(true);
-    bindPlacement(assignment,loadAssignments,placementTarget);
+    assignment.ontoggle = () => { if (assignment.open) void loadAssignments(); };
+    assignment.querySelector('form').onsubmit = async event => {
+      event.preventDefault();
+      const button = event.currentTarget.querySelector('button');
+      button.disabled = true;
+      try {
+        await post('assignments', { ...Object.fromEntries(new FormData(event.currentTarget)), status: 'active' });
+        message.textContent = '教学派单已保存。';
+        await loadAssignments();
+      } catch (error) { message.textContent = error.message; }
+      finally { button.disabled = false; }
+    };
     audit.ontoggle = () => { if (audit.open) void loadAudit(); };
     void load();
   }

@@ -145,11 +145,10 @@
     document.body.append(dialog);
     dialog.showModal();
 
-    let student, affected=[];
+    let student;
     try {
       const info=await api().requestJson(endpoint);
       student=info.student;
-      affected=info.affected||[];
       if (!dialog.open) return;
       if (!isCurrent()) return dialog.close();
       if (!student?.student_id || !student?.name) throw new Error('学员资料不完整，请刷新学员列表。');
@@ -191,19 +190,6 @@
     const submit = form.querySelector('[type=submit]');
     const errorMessage = form.querySelector('[role=alert]');
     const initial = new FormData(form);
-    const editTarget=button.closest('[data-adm-user]')?.querySelector('[data-adm-target][data-dirty="1"]');
-    if(!remove&&editTarget&&form.elements.target_score){
-      form.elements.target_score.value=editTarget.value;
-      const hint=document.createElement('p');
-      hint.textContent='已带入列表中未提交的目标分，点击保存资料后生效。';
-      form.elements.target_score.parentElement.after(hint);
-    }
-    if(!remove&&affected.length){
-      const info=document.createElement('details');
-      info.innerHTML=`<summary>调整班期或科目前，核对 ${affected.length} 节待上课程</summary>
-        <ul>${affected.map(s=>`<li>${esc(s.date)} · ${esc(s.teacher)} · ${esc(s.lessonId||s.taskId)}</li>`).join('')}</ul>`;
-      form.prepend(info);
-    }
     let regenerate = false;
     const code = form.elements.access_code;
     const confirm = form.elements.confirm_name;
@@ -232,11 +218,6 @@
         }
         saving = true;
         closeButton.disabled = submit.disabled = true;
-        if(!remove&&affected.length&&(body.subject_keys||body.start_date)){
-          const detail=affected.map(s=>[s.date,s.teacher,s.lessonId||s.taskId].join(' · ')).join('\n');
-          if(!await window.MrxuDialogs.ask({title:'更改学员班期或科目？',detail:student.name+' · '+studentId+'。请核对受影响的课次。\n'+detail,
-            accept:'确认调整',destructive:true}))return;
-        }
         if (!remove && (body.access_code || body.regenerate_access_code || body.access_code_expires_at)) {
           const accepted = await window.MrxuDialogs.ask({
             title: '变更学员访问码？',

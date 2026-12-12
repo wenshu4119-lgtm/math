@@ -8,8 +8,6 @@ async function main() {
     const page = await browser.newPage();
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
-    await page.route('**/*',route=>route.request().isNavigationRequest()?route.fulfill({contentType:'text/html',body:'<!DOCTYPE html><html></html>'}):route.abort());
-    await page.goto('https://isolated.invalid/fixture');
     await page.setContent('<div id="admin" data-active-module="admin"></div>');
     await page.addStyleTag({ path: 'frontend/styles/app-v2.css' });
     await page.addStyleTag({ path: 'frontend/styles/role-accounts.css' });
@@ -36,7 +34,6 @@ async function main() {
           if (body) window.adminWrites.push({ path, body });
           if (path === '/api/v1/combat/admin/workbench') return { placement: [], lessons: [], redLag: [], unsigned: [] };
           if (path === '/api/admin/enrollment') return { tracks: [] };
-          if (path.startsWith('/api/admin/intake?'))return {matches:[]};
           if (path.startsWith('/api/admin/accounts/affected?')) return {rows:[]};
           if (path.startsWith('/api/admin/accounts?role=teacher')) return { accounts: [
             { accountId: 'math-teacher', displayName: '测试老师', active: true, subjectKeys: ['math'] }
@@ -161,24 +158,6 @@ async function main() {
     await direct.locator('[name=target_score]').fill('90');
     for (const key of ['en','phys']) await direct.locator(`[name=allowed_subjects][value=${key}]`).check();
     await direct.locator('[name=teacher_id]').selectOption('math-teacher');
-    await direct.locator('[name=allowed_subjects][value=cn]').check();
-    assert.equal(await direct.locator('[data-teacher-subject=math]').inputValue(),'math-teacher');
-    await direct.locator('[name=allowed_subjects][value=cn]').uncheck();
-    assert.equal(await direct.locator('[data-teacher-subject=math]').inputValue(),'math-teacher');
-    const draft=await page.evaluate(()=>sessionStorage.getItem('mrxu.intake.test-admin'));
-    assert.ok(draft?.includes('math-teacher'));
-    assert.doesNotMatch(draft,/direct-learner|Local-pass|直通验收学员|password/);
-    await page.locator('[data-adm-tab=accounts]').click();
-    await page.locator('[data-adm-tab=direct]').click();
-    await direct.getByText(/老师草稿已恢复/).waitFor();
-    assert.equal(await direct.locator('[data-teacher-subject=math]').inputValue(),'math-teacher');
-    assert.equal(await direct.locator('[name=password]').inputValue(),'');
-    assert.equal(await direct.locator('[name=username]').inputValue(),'');
-    await direct.locator('[name=student_name]').fill('直通验收学员');
-    await direct.locator('[name=username]').fill('direct-learner');
-    await direct.locator('[name=password]').fill('Local-pass-2026!');
-    await direct.locator('[name=current_score]').fill('45');
-    await direct.locator('[name=target_score]').fill('90');
     await direct.getByRole('button', { name: '确认建档并立即生效授权' }).click();
     await page.locator('[data-copy-direct]').click();
     assert.match(await page.evaluate(() => window.copiedDirectCredential), /direct-learner[\s\S]*Local-pass-2026![\s\S]*高中单科爆破卡 · 数学、英语、物理/);
@@ -205,7 +184,6 @@ async function main() {
     const [, , , , directGrant, appendGrant, reset] = await page.evaluate(() => window.adminWrites.map(entry => entry.body));
     assert.deepEqual(directGrant.allowed_subjects, ['math','en','phys']);
     assert.equal(directGrant.teacher_id, 'math-teacher');
-    assert.deepEqual(directGrant.teachersBySubject,{math:'math-teacher'});
     assert.deepEqual(appendGrant.allowed_subjects, ['chem']);
     assert.equal(reset.accountId, 'direct-account');
     const list = page.locator('[data-direct-rows]');

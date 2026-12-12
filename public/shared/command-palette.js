@@ -170,9 +170,7 @@
     const params = new URLSearchParams({ qId: row.id, analysis: '1' });
     if (stage) params.set('stage', stage);
     if (row.subject) params.set('subjectKey', row.subject);
-    const role=window.MingshiV2App?.getSession?.()?.role;
-    const base=role==='teacher'?'/api/teacher/prep/question':'/api/qbank/question';
-    const result = await window.MingshiV2Api.requestJson(`${base}?${params}`, { upgradeOnLocked: false });
+    const result = await window.MingshiV2Api.requestJson(`/api/qbank/question?${params}`, { upgradeOnLocked: false });
     return !result.question || result.previewOnly ? null : { ...result.question, trial: result.trial };
   }
 
@@ -237,11 +235,6 @@
         try {
           const detail = row.authorized || await authorizedQuestion(row);
           if (!detail) throw new Error('解析暂时无法读取。');
-          if(dialog.open&&window.ClassroomKit&&window.MingshiV2App?.getSession?.()?.role==='teacher'){
-            const lesson=document.createElement('div');
-            host.append(lesson);
-            window.ClassroomKit.mount(lesson,row.title||'课堂讲义',[{...detail,id:row.id,role:detail.isVariant?'variant':'mother'}]);
-          }
           if (dialog.open) qp.renderSharedAnalysis(analysis, detail);
         } catch (error) {
           if (!dialog.open) return;

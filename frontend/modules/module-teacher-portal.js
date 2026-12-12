@@ -7,7 +7,7 @@
   const colours = { green:'过关', yellow:'待巩固', red:'薄弱', gray:'灰灯' };
   const base = '/api/teacher/';
   const actionIcons = {
-    variant:'book-open',preparation:'library-big',
+    variant:'book-open',
     worksheet:'file-down', dispatch:'send', release:'clock', 'today-send':'send',
     refresh: 'refresh-cw', lesson: 'folder-open', burst: 'file-down', close: 'x', word: 'file-down',
     complete: 'check', 'art-kickoff': 'file-down', 'today-word': 'file-down', 'today-grade': 'file-pen-line',
@@ -554,7 +554,6 @@
     const restoreRefresh = view.root.contains(activeControl) && activeControl.dataset?.teacherAction === 'refresh';
     const restorePicker = view.root.contains(activeControl) && activeControl.hasAttribute('data-teacher-student');
     view.root.innerHTML = '<div class="teacher-portal workbench-page"><header class="workbench-page-head"><h1>授课老师工作台</h1><div class="teacher-actions">'
-      + tool('只读备课','preparation')+'<a class="v2-btn v2-btn-sm" href="/knowledge">知识库投屏</a>'
       + tool('刷新工作台','refresh') + '</div></header><p data-teacher-message role="status">' + esc(view.error || '') + '</p>'
       + todayBoard(view) + reviewTodos(view) + '<div class="teacher-grid">' + card('我的名下学员', rosterMarkup(view) + (!panel && detail ? closureMarkup(detail.closeLights) : ''))
       + '<div class="teacher-stack" data-teacher-acceptance tabindex="-1">'
@@ -574,7 +573,6 @@
     view.root.querySelectorAll('[data-teacher-subject]').forEach(details => details.addEventListener('toggle', () => {
       if (details.open) view.openSubject = details.dataset.teacherSubject;
     }));
-    invoke(view,'preparation',button=>window.TeacherPreparation?.open(button));
     invoke(view,'variant',button=>openVariant(view,button));
     invoke(view,'refresh',() => load(view));
     invoke(view, 'art-mock', button => window.MingshiV2Components.ArtMock?.openStaff(button));

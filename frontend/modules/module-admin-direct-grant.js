@@ -28,7 +28,7 @@
     const teachers = [];
     let page;
     do {
-      page = await api().requestJson(`/api/admin/accounts?role=teacher&offset=${teachers.length}&schedule=1`);
+      page = await api().requestJson(`/api/admin/accounts?role=teacher&offset=${teachers.length}`);
       teachers.push(...page.accounts);
     } while (page.hasMore && page.accounts.length);
     return teachers;
@@ -83,7 +83,7 @@
     dialog.showModal();
   }
 
-  function render(host, onProfileSaved, sourceKey='') {
+  function render(host, onProfileSaved) {
     host.innerHTML = `<section class="workbench-card direct-grant" aria-labelledby="directGrantTitle">
       <h2 id="directGrantTitle">极速建档授权</h2>
       <form data-direct-create>
@@ -100,14 +100,8 @@
           <label>有效天数<input class="v2-input" name="valid_days" type="number" min="0" max="1095" required></label>
           <label>当前分数<input class="v2-input" name="current_score" type="number" min="0" step="0.5" required></label>
           <label>目标分数<input class="v2-input" name="target_score" type="number" min="0.5" step="0.5" required></label>
+          <label>首科授课老师<select class="v2-select" name="teacher_id"><option value="">暂不指派</option></select></label>
         </div>${picker().markup('senior', ['math'], 'data-direct-subjects')}</fieldset>
-        <fieldset><legend>按科派师</legend>
-          <label>筛选在岗老师<input type="search" class="v2-input" data-teacher-search placeholder="姓名、学科或编号尾号" autocomplete="off"></label>
-          <div class="direct-grant-grid" data-direct-staff></div>
-          <small>可单独为每科选老师。显示未来 7 天已约课次，上课前仍须核对师生时间。</small>
-        </fieldset>
-        <p data-safe-draft>切换页面会保留学段、模式、套餐、学科和派师。姓名、账号、分数、密码、备注不会进入草稿。</p>
-        <section data-intake-check aria-live="polite"></section>
         <p class="direct-grant-status" role="status" data-direct-status></p>
         <button type="submit" class="v2-btn v2-btn-primary direct-grant-submit" data-staff-icon="shield-check" disabled>确认建档并立即生效授权</button>
       </form>
@@ -134,92 +128,13 @@
     let query = '';
     let requestNumber = 0;
 
-    const actor=api().getSessionAuth()?.accountId;
-    const draftKey='mrxu.intake.'+actor;
-    let restored=null,assigned={},ready=false,checking=0,matches=[],source=null;
-    const checkBox=form.querySelector('[data-intake-check]');
-    const choices=form.querySelector('[data-direct-staff]');
-    const searchStaff=form.querySelector('[data-teacher-search]');
-    const selected=()=>new FormData(form).getAll('allowed_subjects');
-    try{if(!sourceKey&&actor)restored=JSON.parse(sessionStorage.getItem(draftKey));}catch{}
-    const writeDraft=()=>{
-      if(!ready||!actor||api().getSessionAuth()?.accountId!==actor)return;
-      const draft={band:fields.band.value,mode:fields.study_mode.value,plan:fields.plan_code.value,
-        subjects:selected(),teachers:Object.fromEntries(Object.entries(assigned).filter(([,id])=>typeof id==='string'&&id))};
-      try{sessionStorage.setItem(draftKey,JSON.stringify(draft));}catch{}
-    };
     function refreshTeachers() {
-      const keys=selected(),term=searchStaff.value.trim().toLowerCase();
-      choices.innerHTML=keys.map((subject,index)=>{
-        const name=names[subject]||subject;
-        const key=fields.band.value+':'+subject;
-        const keep=assigned[key];
-        const eligible=teachers.filter(p=>p.active&&(!p.subjectKeys?.length||p.subjectKeys.includes(subject)));
-        const label=p=>`${p.displayName} · ${name} · 尾号 ${p.accountId.slice(-5)} · 已约 ${p.weekLoad??'—'} 节 · ${p.availability||'时段待核对'}`;
-        const options=eligible.filter(p=>p.accountId===keep||!term||label(p).toLowerCase().includes(term));
-        return `<label>${escape(name)}老师<select class="v2-select" data-teacher-subject="${escape(subject)}" name="${index?'teacher_'+subject:'teacher_id'}">
-          ${option('',eligible.length?'暂不指派':'暂无可选老师')}${options.map(p=>option(p.accountId,label(p))).join('')}</select>
-          <small data-staff-brief></small></label>`;
-      }).join('')||'<p>请先选择学科。</p>';
-      for(const select of choices.querySelectorAll('select')){
-        const key=fields.band.value+':'+select.dataset.teacherSubject;
-        const keep=assigned[key];
-        if(keep&&[...select.options].some(o=>o.value===keep))select.value=keep;
-        const summary=select.nextElementSibling;
-        const reflect=()=>{summary.textContent=select.value?select.selectedOptions[0].textContent:keep&&teachers.length?'原老师已不可选，请重新确认。':'';};
-        select.onchange=()=>{assigned[key]=select.value;reflect();writeDraft();};
-        reflect();
-      }
-    }
-    searchStaff.oninput=refreshTeachers;
-    form.addEventListener('change',writeDraft);
-    function currentPicks(){
-      return Object.fromEntries([...choices.querySelectorAll('select')].filter(s=>s.value).map(s=>[s.dataset.teacherSubject,s.value]));
-    }
-    function renderMatches() {
-      const clash=matches.some(m=>['login','linked'].includes(m.reason));
-      checkBox.innerHTML=`${source?`<p>带入来源　${escape(source.channel||'艺考报名')} · 联系方式尾号 ${escape(source.contactSuffix)}。请核对孩子姓名，另设学员账号。</p>`:''}
-        ${matches.length?`<h3>已有相似档案 · ${matches.length}</h3><ul>${matches.map((m,i)=>`<li>
-          <strong>${escape(m.displayName)}</strong>　${escape(bands[m.band]||'')} · ${escape(m.username)} · 学号尾号 ${escape(m.studentId.slice(-6))}
-          ${m.status==='active'?`<button type="button" class="v2-btn v2-btn-sm" data-same-person="${i}">使用此档案</button>`:'已停用'}</li>`).join('')}</ul>
-          ${clash?'<p>账号或线索已存在，请使用原档案。</p>':'<label><input type="checkbox" data-distinct> 已核对，确为不同学员</label>'}`:source?'<p>未发现同名或同联系方式的学员。</p>':''}`;
-      for(const btn of checkBox.querySelectorAll('[data-same-person]'))btn.onclick=async()=>{
-        const person=matches[btn.dataset.samePerson];
-        if(!person)return;
-        try{
-          if(source&&person.reason!=='linked'){
-            if(!await window.MrxuDialogs.ask({title:'关联已有档案？',detail:person.displayName+' · '+person.username+' · '+person.studentId+'。保留原权益与课表。',accept:'确认关联'}))return;
-            await post('/api/admin/intake',{sourceKey,studentId:person.studentId,confirmed:true});
-          }
-          host.dispatchEvent(new CustomEvent('admin:existing',{bubbles:true,detail:{studentId:person.studentId}}));
-        }catch(error){message(status,error.message||'关联未完成，请核对学员。',true);}
-      };
-    }
-    let checkedKey='';
-    async function match(initial=false) {
-      const version=++checking;
-      const params=new URLSearchParams({name:fields.student_name.value.trim(),username:fields.username.value.trim()});
-      if(sourceKey)params.set('sourceKey',sourceKey);
-      if(!initial&&checkedKey===params.toString())return;
-      const res=await api().requestJson('/api/admin/intake?'+params,{upgradeOnLocked:false});
-      if(!host.isConnected||version!==checking||actor!==api().getSessionAuth()?.accountId)return;
-      checkedKey=params.toString();
-      matches=res.matches||[];
-      if(initial&&res.source) {
-        source=res.source;
-        fields.student_name.value=source.name||'';
-        fields.band.value=source.band;
-        updateBand();
-        fields.current_score.value=source.currentScore??'';
-        fields.target_score.value=source.targetScore??'';
-        form.querySelector('[data-enrolled-options]').innerHTML=picker().choices(source.band,source.subjects);
-        refreshTeachers();
-      }
-      renderMatches();
-    }
-    for(const field of [fields.student_name,fields.username]){
-      field.oninput=()=>{checkedKey='';++checking;};
-      field.onblur=()=>match().catch(()=>message(status,'同人查重暂未完成，提交时将再次核对。',true));
+      const subject = new FormData(form).get('allowed_subjects');
+      const previous = fields.teacher_id.value;
+      fields.teacher_id.innerHTML = option('', '暂不指派') + teachers.filter(person => subject && person.active &&
+        (!person.subjectKeys?.length || person.subjectKeys.includes(subject)))
+        .map(person => option(person.accountId, `${person.displayName} · ${names[subject]}`)).join('');
+      if ([...fields.teacher_id.options].some(item => item.value === previous)) fields.teacher_id.value = previous;
     }
     function updatePlan() {
       const plan = plans.find(item => item.planCode === fields.plan_code.value);
@@ -238,7 +153,7 @@
       fields.plan_code.innerHTML = options.map(plan => option(plan.planCode, plan.title)).join('');
       const single = options.find(plan => plan.scopeType === 'single_subject');
       if (single) fields.plan_code.value = single.planCode;
-      updatePlan();writeDraft();
+      updatePlan();
     }
     async function list(append = false) {
       const number = ++requestNumber;
@@ -290,9 +205,6 @@
       const data = new FormData(form);
       const input = Object.fromEntries(data);
       input.allowed_subjects = data.getAll('allowed_subjects');
-      input.teachersBySubject=currentPicks();
-      if(input.allowed_subjects.length)input.teacher_id=input.teachersBySubject[input.allowed_subjects[0]]||'';
-      if(sourceKey)input.sourceKey=sourceKey;
       for (const key of ['valid_days', 'current_score', 'target_score']) input[key] = Number(input[key]);
       if (!input.allowed_subjects.length || input.current_score >= input.target_score) {
         message(status, '请选择授权学科，并填写高于当前分数的目标分数。', true);
@@ -301,43 +213,21 @@
       submit.disabled = true;
       message(status, '正在建档并开通授权…');
       try {
-        await match();
-        if(!host.isConnected||actor!==api().getSessionAuth()?.accountId)return;
-        if(matches.length&&!checkBox.querySelector('[data-distinct]')?.checked){
-          message(status,'请先核对已有档案。',true);checkBox.scrollIntoView({block:'center'});return;
-        }
-        input.distinctPerson=!!matches.length;
-        const { student,teacherAssignments=[] } = await post(`${base}/direct-grant`, input);
+        const { student } = await post(`${base}/direct-grant`, input);
         if (!host.isConnected) return;
         credential(host.querySelector('[data-direct-credential]'), student, input.password,
           plans.find(plan => plan.planCode === input.plan_code)?.title);
-        ready=false;assigned={};source=null;sourceKey='';matches=[];checkedKey='';checking++;
-        try{sessionStorage.removeItem(draftKey);}catch{}
-        form.reset();renderMatches();
-        updateBand();ready=true;
-        message(status, '建档成功，学员可以立即登录。已派师 '+teacherAssignments.length+' 科。');
+        form.reset();
+        updateBand();
+        message(status, '建档成功，学员可以立即登录。');
         void list();
       } catch (error) { message(status, error.message || '建档暂未完成，请重试。', true); }
       finally { submit.disabled = false; }
     });
-    void api().requestJson('/api/v1/membership/admin').then(async data => {
-      plans=data.plans||[];
-      if(restored&&Object.hasOwn(bands,restored.band))fields.band.value=restored.band;
-      updateBand();
-      if(restored){
-        if([...fields.study_mode.options].some(o=>o.value===restored.mode))fields.study_mode.value=restored.mode;
-        if([...fields.plan_code.options].some(o=>o.value===restored.plan))fields.plan_code.value=restored.plan;
-        if(Array.isArray(restored.subjects))form.querySelector('[data-enrolled-options]').innerHTML=picker().choices(fields.band.value,restored.subjects);
-        assigned=restored.teachers||{};
-        updatePlan();
-        form.querySelector('[data-safe-draft]').textContent='学段、方案、学科和老师草稿已恢复。请核对后重新填写个人信息。';
-      }
-      if(sourceKey)await match(true);
-      ready=true;
-    })
+    void api().requestJson('/api/v1/membership/admin').then(data => { plans = data.plans || []; updateBand(); })
       .catch(error => message(status, error.message || '会员等级暂时无法读取。', true));
     void loadTeachers().then(data => { teachers = data; refreshTeachers(); })
-      .catch(() => { message(status,'授课老师名单暂不可用，请稍后再选。',true); });
+      .catch(() => { fields.teacher_id.options[0].textContent = '授课老师名单暂不可用'; });
     void list();
   }
 

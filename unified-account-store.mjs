@@ -1,4 +1,3 @@
-import {assignmentImpact,validateLead,intakeWrites,scheduleHints} from './src/staff-intake.mjs';
 import { linkTrialStatements } from './src/trial-ownership.mjs';
 import { validPassword, passwordHint } from './public/shared/password-policy.mjs';
 import { configureLearnerCategory, LEARNER_CATEGORIES, sceneAccount, sceneCategory } from './scene-routing.mjs';
@@ -527,15 +526,12 @@ export async function listUnifiedAccounts(db, actor, filters = {}) {
   const offset = Math.min(100_000, Math.max(0, Math.trunc(Number(filters.offset) || 0)));
   const { results = [] } = await db.prepare(`${accountSql} WHERE id IS NOT NULL AND (?1 IN ('','all') OR role=?1)
     AND (?2='' OR instr(lower(username),lower(?2))>0 OR instr(COALESCE(phone,''),?2)>0
-      OR instr(display_name,?2)>0 OR instr(student_id,?2)>0 OR instr(id,?2)>0)
-    AND (?4='' OR (role='teacher' AND (json_array_length(teaching_subjects_json)=0
-      OR EXISTS (SELECT 1 FROM json_each(teaching_subjects_json) WHERE value=?4))))
-    ORDER BY status,role,username LIMIT 31 OFFSET ?3`).bind(role,term,offset,role==='teacher'?text(filters.teaches):'').all();
+      OR instr(display_name,?2)>0 OR instr(student_id,?2)>0)
+    ORDER BY status,role,username LIMIT 31 OFFSET ?3`).bind(role, term, offset).all();
   const page = results.slice(0, 30);
   const expiries = await subscriptionExpiries(db, page.filter(row => row.role === 'student').map(row => row.id));
   const accounts = page.map(row => ({ ...publicAccount(withSubscriptionExpiry(row, expiries)),
     ...(row.role === 'admin' ? { canResetPassword: row.id !== actor.accountId && row.created_by === actor.accountId } : {}) }));
-  if(filters.schedule==='1')await scheduleHints(db,accounts);
   const accountIds = JSON.stringify(accounts.map(account => account.accountId));
   const { results: links = [] } = await db.prepare(`SELECT l.parent_id,l.student_id,l.relation_label,p.display_name AS parent_name,
     s.display_name AS student_name,s.student_id AS profile_id FROM parent_student_links l
@@ -702,21 +698,13 @@ export async function directGrantStudent(db, actor, input = {}) {
   const target = { accountId: student.id, gradeBand: band };
   const grant = await prepareDirectMembership(db, target, submittedGrant(input), { now: time });
   const placement = directMode(input.study_mode ?? input.studyMode, band, grant.planSubjects);
-  const lead=await validateLead(db,actor,input,student);
+  const teacherId = text(input.teacher_id ?? input.teacherId);
   const firstSubject = grant.planSubjects[0];
-  const legacyTeacher=text(input.teacher_id??input.teacherId);
-  const map=input.teachersBySubject??(legacyTeacher?{[firstSubject]:legacyTeacher}:{});
-  if(!map||Array.isArray(map)||typeof map!=='object'||Object.keys(map).some(k=>!grant.planSubjects.includes(k))){
-    fail(400,'invalid_teacher_assignment','只能为当前授权的学科选择老师。');
-  }
-  const picks=[];
-  for(const [subjectKey,teacherId] of Object.entries(map)) {
-    if(!teacherId)continue;
-    const teacher=ID.test(teacherId)&&await db.prepare(`SELECT 1 FROM users
+  if (teacherId) {
+    const teacher = ID.test(teacherId) && await db.prepare(`SELECT 1 FROM users
       WHERE id=?1 AND role='teacher' AND status='active' AND (json_array_length(teaching_subjects_json)=0
-        OR EXISTS(SELECT 1 FROM json_each(teaching_subjects_json) WHERE value=?2))`).bind(teacherId,subjectKey).first();
-    if(!teacher)fail(400,'invalid_teacher_assignment','所选老师不在岗或没有该科授课范围，请重新核对。');
-    picks.push({id:newId('assign_'),teacherId,subjectKey});
+        OR EXISTS(SELECT 1 FROM json_each(teaching_subjects_json) WHERE value=?2))`).bind(teacherId, firstSubject).first();
+    if (!teacher) fail(400, 'invalid_teacher_assignment', '请选择能教授第一门所选学科的在用老师。');
   }
   const [passwordHash, study] = await Promise.all([
     newPassword(input.password),
@@ -724,6 +712,7 @@ export async function directGrantStudent(db, actor, input = {}) {
       startScore: currentScore, targetScore, studyMode: placement.studyMode, now: Date.parse(time) })
   ]);
   student.passwordHash = passwordHash;
+  const assignmentId = teacherId ? newId('assign_') : null;
   for (let attempt = 0; attempt < 5; attempt++) {
     student.bindCode = bindingCode();
     const statements = [
@@ -732,14 +721,14 @@ export async function directGrantStudent(db, actor, input = {}) {
         .bind(placement.userScene, JSON.stringify(placement.subjectKeys), student.id),
       db.prepare(`UPDATE student_profiles SET baseline_score=?,target_score_tier=?,study_rhythm=?,available_hours_per_day=?
         WHERE student_id=?`).bind(currentScore, targetScore, placement.studyMode, placement.studyMode === 'full_time' ? 10.5 : 2, student.studentId),
-      ...grant.statements, ...study.statements,...intakeWrites(db,actor,lead,student.studentId,time)
+      ...grant.statements, ...study.statements
     ];
-    for (const picked of picks) statements.push(db.prepare(`INSERT INTO teacher_student_assignments
+    if (assignmentId) statements.push(db.prepare(`INSERT INTO teacher_student_assignments
       (id,teacher_id,student_id,subject_key,status,assigned_by,created_at)
       VALUES (?1,(SELECT id FROM users WHERE id=?2 AND role='teacher' AND status='active'
         AND (json_array_length(teaching_subjects_json)=0
         OR EXISTS(SELECT 1 FROM json_each(teaching_subjects_json) WHERE value=?4))),?3,?4,'active',?5,?6)`)
-      .bind(picked.id, picked.teacherId, student.id, picked.subjectKey, actor.accountId, time));
+      .bind(assignmentId, teacherId, student.id, firstSubject, actor.accountId, time));
     statements.push(db.prepare(`INSERT INTO account_audit_log(id,actor_id,action,target_id,created_at)
       VALUES (?1,?2,CASE WHEN EXISTS(SELECT 1 FROM user_subscriptions WHERE account_id=?3)
         AND (SELECT count(*) FROM user_subject_plans WHERE user_id=?4)=?5 THEN 'student_direct_granted' END,?6,?7)`)
@@ -750,9 +739,8 @@ export async function directGrantStudent(db, actor, input = {}) {
       return { ok: true, student: await directStudentView(db, student.id),
         familyBindCode: student.bindCode,
         studyPlan: { planId: study.planId, subjects: grant.planSubjects, feasible: study.feasible },
-        teacherAssignments:picks,...(picks.length?{teacherAssignment:picks[0]}:{}) };
+        ...(assignmentId ? { teacherAssignment: { id: assignmentId, teacherId, subjectKey: firstSubject } } : {}) };
     } catch (error) {
-      if (/student_intake_sources\.source_key/.test(error?.message||''))fail(409,'lead_linked','该线索已经建档，请重新读取。');
       if (/teacher_student_assignments\.teacher_id/.test(error?.message || '')) {
         fail(409, 'invalid_teacher_assignment', '老师的派单资格已变化，请重新选择。');
       }
@@ -939,15 +927,6 @@ export async function writeTeacherAssignment(db, actor, input = {}) {
   }
   const time = now();
   const id = newId('assign_');
-  const replace=input.replace===true&&status==='active';
-  let impact;
-  if(replace||status==='completed'){
-    impact=await assignmentImpact(db,actor,{studentId,teacherId:replace?teacherId:'',subjectKey});
-    const affected=impact.affected.filter(r=>replace||r.teacherId===teacherId);
-    if((replace||affected.length)&&(input.confirmed!==true||input.version!==impact.version)){
-      fail(409,'assignment_guard','请先核对换师或结束派单影响的课次，再确认操作。');
-    }
-  }
   const assignment = db.prepare(`INSERT INTO teacher_student_assignments(id,teacher_id,student_id,subject_key,status,assigned_by,created_at)
     SELECT ?1,t.id,s.id,?4,?5,?6,?7 FROM users t JOIN users s ON (s.id=?3 OR s.student_id=?3) AND s.role='student'
     WHERE t.id=?2 AND t.role='teacher' AND (?5='completed' OR (t.status='active' AND s.status='active'
@@ -957,23 +936,9 @@ export async function writeTeacherAssignment(db, actor, input = {}) {
          WHERE teacher_id=t.id AND student_id=s.id AND subject_key=?4))
     ON CONFLICT(teacher_id,student_id,subject_key) DO UPDATE SET status=excluded.status,assigned_by=excluded.assigned_by`)
     .bind(id, teacherId, studentId, subjectKey, status, actor.accountId, time);
-  const statements=[assignment];
-  if(replace){
-    // End the old assignment only in the transaction that persisted a valid
-    // new teacher. The existing reservation triggers release its obsolete slots.
-    statements.push(db.prepare(`UPDATE teacher_student_assignments SET status='completed',assigned_by=?
-      WHERE changes()=1 AND student_id=? AND subject_key=? AND teacher_id<>? AND status='active'
-      AND id IN (SELECT value FROM json_each(?))`).bind(actor.accountId,impact.accountId,subjectKey,teacherId,
-        JSON.stringify(impact.assignments.map(row=>row.id))));
-  }
-  statements.push(db.prepare(`INSERT INTO account_audit_log(id,actor_id,action,target_id,created_at)
-    SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM teacher_student_assignments a JOIN users u ON u.id=a.student_id
-      WHERE a.teacher_id=? AND (u.id=? OR u.student_id=?) AND a.subject_key=? AND a.status=? AND a.assigned_by=?)`)
-    .bind(newId('audit_'),actor.accountId,replace?'teacher_reassigned':status==='active'?'teacher_assigned':'teacher_assignment_completed',
-      replace?JSON.stringify({teacherId,studentId,subjectKey,from:impact.assignments.map(a=>a.teacherId),
-        lessons:impact.affected.map(r=>r.lessonId||r.taskId)}):`${teacherId}/${studentId}/${subjectKey}`,
-      time,teacherId,studentId,studentId,subjectKey,status,actor.accountId));
-  const [result]=await db.batch(statements);
+  const [result] = await db.batch([assignment, db.prepare(`INSERT INTO account_audit_log(id,actor_id,action,target_id,created_at)
+    SELECT ?,?,?,?,? WHERE changes()>0`).bind(newId('audit_'), actor.accountId,
+      status === 'active' ? 'teacher_assigned' : 'teacher_assignment_completed', `${teacherId}/${studentId}/${subjectKey}`, time)]);
   if (!changes(result)) fail(400, 'invalid_assignment', '账号或科目不符合教学派单条件。');
   const list = await listTeacherAssignments(db, actor, { teacherId, studentId });
   return { ok: true, assignment: list.assignments.find(item => item.subjectKey === subjectKey) };

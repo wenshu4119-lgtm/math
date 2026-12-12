@@ -3,7 +3,6 @@ from project import *
 from delta import require,fingerprint
 from collections import Counter
 import re
-from coverage import reviewed_links
 def additions(p,b,db):
     source=read(DATA/(b['id']+'.json'))
     lookup={r['id']:r for r in p['coverage']['nodes'] if r['stage']!='art'}
@@ -13,11 +12,9 @@ def additions(p,b,db):
     series=source['edition']
     when=datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d %H:%M:%S')
     created=[]
-    held=reviewed_links()
     for n in b['ids']:
         m=lookup[n]
-        existing=[r[0] for r in db.execute("SELECT q_id FROM question_bank WHERE stage=? AND subject_key=? AND manual_node_id=? AND review_status NOT IN ('discarded','invalid_incomplete','rejected','invalid_listening') AND trim(stem_text)<>'' AND trim(answer_text)<>'' AND trim(analysis_text)<>''",(m['stage'],m['subject'],n)) if held.get(r[0],{}).get('node')!=n]
-        before=len(existing)
+        before=db.execute("SELECT count(*) FROM question_bank WHERE stage=? AND subject_key=? AND manual_node_id=? AND review_status NOT IN ('discarded','invalid_incomplete','rejected','invalid_listening') AND trim(stem_text)<>'' AND trim(answer_text)<>'' AND trim(analysis_text)<>''",(m['stage'],m['subject'],n)).fetchone()[0]
         needs=b['needs'][n]
         require(before+needs==3,(n,before,needs,'Deficit changed'))
     for x in authored:

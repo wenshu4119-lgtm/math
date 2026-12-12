@@ -54,7 +54,6 @@ function run(executable, args, { env = gitEnvironment, input, stdio, codes = [0]
     input,
     stdio,
     maxBuffer: 160 * 1024 * 1024,
-    timeout: 600_000,
     windowsHide: true,
   });
   if (!codes.includes(result.status)) throw new Error(`${label} failed (${result.error?.code || result.status || 'terminated'}).`);
@@ -283,7 +282,7 @@ function verifiedRemoteTip() {
 }
 
 function main() {
-  if (!['Check', 'Publish', 'Hourly'].includes(mode) || !path.isAbsolute(project) || !path.isAbsolute(stateDirectory)) throw new Error('Invalid Git backup arguments.');
+  if (!['Check', 'Publish'].includes(mode) || !path.isAbsolute(project) || !path.isAbsolute(stateDirectory)) throw new Error('Invalid Git backup arguments.');
   const localPrivate = path.join(project, '.backup');
   const scanner = path.join(localPrivate, 'tools', 'gitleaks', 'gitleaks.exe');
   if (!fs.existsSync(scanner) || sha256(fs.readFileSync(scanner)) !== scannerHash
@@ -298,7 +297,7 @@ function main() {
   const workingFiles = splitPaths(git(['ls-files', '--cached', '--others', '--exclude-standard', '-z']));
   // In a release backup the allowlist and both scans still apply, but source
   // bytes come from the same immutable Git tree as the encrypted archive.
-  const release = mode === 'Hourly' ? null : process.env.MRXU_RELEASE_COMMIT;
+  const release = process.env.MRXU_RELEASE_COMMIT;
   if (release && !/^[a-f0-9]{40}$/.test(release)) throw new Error('Invalid release revision.');
   const frozen = release ? parseTree(release) : null;
   const files = (frozen ? [...frozen.keys()] : [...new Set(workingFiles)]).filter(isSafeRelative);
@@ -369,10 +368,7 @@ function main() {
       persistAuditedTree(tree, auditHome, indexEnv);
       const parents = commit ? ['-p', commit] : [];
       const parent = commit;
-      const timestamp = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', year: 'numeric',
-        month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date());
-      const subject = mode === 'Hourly' ? 'chore(auto-backup): ' + timestamp + ' hourly sync' : 'Back up audited public project source';
-      commit = gitText(['commit-tree', tree, ...parents, '-m', subject], {
+      commit = gitText(['commit-tree', tree, ...parents, '-m', 'Back up audited public project source'], {
         env: { ...gitEnvironment, ...backupIdentity },
       });
       fs.mkdirSync(stateDirectory, { recursive: true });
@@ -384,7 +380,7 @@ function main() {
     if (commit !== remote) git(['push', '--porcelain', '--no-verify', 'origin', `${commit}:${publicRef}`]);
     if (verifiedRemoteTip() !== commit) throw new Error('GitHub ref verification did not match the audited commit.');
     verifyRemoteSnapshot(commit, receipt, auditHome);
-    return { ...receipt, commit, pushed: commit !== remote, remoteVerified: true, remoteManifestVerified: true };
+    return { ...receipt, commit, remoteVerified: true, remoteManifestVerified: true };
   } finally {
     fs.rmSync(auditHome, { force: true, recursive: true });
   }

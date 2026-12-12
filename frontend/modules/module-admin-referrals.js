@@ -86,7 +86,6 @@
         <select class="v2-select" data-referral-status aria-label="${esc(lead.studentName || '学员')}的线索状态">
           ${Object.entries(statuses).map(([key, label]) => `<option value="${key}" ${key === selected ? 'selected' : ''}>${label}</option>`).join('')}
         </select>
-        ${action('带入建档','user-round','data-intake-source="art:'+esc(lead.id)+'"',true)}
         ${action('保存线索状态', 'check', 'data-referral-save data-staff-tone="success"', true)}
         <span class="v2-badge ${tones[selected]}" data-referral-status-badge>${statuses[selected]}</span>
       </div></td>
