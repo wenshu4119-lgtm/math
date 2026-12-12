@@ -514,11 +514,14 @@
         (ui.state.selectedSubject!=='all' && ui.state.selectedSubject) || 'math';
       const art=!!ui.art;
       const handout=secondary && !art && account.membershipStatus==='free' && minutes!==5;
+      const sample=!secondary && !art && account.membershipStatus==='free' && minutes===30;
       const free=account.membershipStatus==='free';
       const title=art ? (minutes===5?'先学三张卡':minutes===15?'读例题，再练同类题':'完成一组闭卷训练') :
-        handout?'高中数学精品自测':weak?'先补最早未订正的考点':free?'做五题摸底，找到第一处失分':'完成一组基础练习';
+        handout?'高中数学精品自测':sample?'读样卷，独立重做一题':free?(minutes===15?'五题摸底后再做针对练习':'做五题摸底，找到第一处失分'):
+          weak?'先补最早未订正的考点':'完成一组基础练习';
       const condition=art ? (minutes===5?'翻卡后做 3 卡短练，按空核对。':minutes===15?'学完一个考点，独立练一题。':'完成当科训练，正确率达到 90% 亮绿灯。') :
-        handout?`先做 ${shortCount} 题，核验后订正错项。` : free ? '提交 5 题，再练报告推荐的薄弱项。' :
+        handout?`先做 ${shortCount} 题，核验后订正错项。` : sample?'读一份样卷讲义，遮住答案写出关键步骤，再核对错因。':
+          free ? (minutes===15?'提交 5 题，再练报告推荐的薄弱项，写出错因。':'答完 5 题并找出最需要补的考点。') :
         `最多 ${shortCount} 题，独立作答后核对过程，正确率达到 90% 亮绿灯。`;
       root.innerHTML=`<div class="priority-copy"><span>今日优先 · 约 ${minutes} 分钟</span>
         <h2>${esc(title)}</h2><p>${esc(condition)}</p></div>
@@ -540,7 +543,8 @@
         }
         if (!free && window.MingshiV2Modules.ModuleQbank?.openScope?.({stage:ui.state.stage,subjectKey:subject,
           nodeId:weak?.nodeId||'',shortCount,scopeLabel:minutes+' 分钟短练'})) return;
-        location.assign('/exam-photo-diagnosis?'+new URLSearchParams({quick:'1',track:secondary?'senior':'junior',subject}));
+        location.assign('/exam-photo-diagnosis?'+new URLSearchParams({
+          ...(sample?{sample:subject}:{quick:'1',minutes}),track:secondary?'senior':'junior',subject}));
       };
     }
     update();

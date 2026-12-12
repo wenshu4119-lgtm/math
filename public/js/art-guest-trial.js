@@ -304,7 +304,9 @@
     const hours = Math.floor(minutes / 60) % 24;
     const remainder = days ? `${days} 天${hours ? ` ${hours} 小时` : ''}` :
       hours ? `${hours} 小时 ${minutes % 60} 分钟` : `${minutes} 分钟`;
-    countdown.textContent = `${days ? '免登录体验 · ' : ''}剩余 ${remainder}`;
+    const trialDay=Math.max(1,Math.min(3,Math.floor((72*3600000-ms)/86400000)+1));
+    countdown.textContent = `试学第 ${trialDay} 天 · 剩余 ${remainder}`;
+    todayRoot.dataset.trialDay=String(trialDay);
   }
 
   function errorText(error) {

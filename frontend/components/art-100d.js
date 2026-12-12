@@ -25,7 +25,7 @@
   }
 
   function labelDay(slot) {
-    if (slot?.dayIndex) return `第 ${slot.week} 周 · Day ${slot.dayIndex}${slot.dayIndex > 100 ? ' · 高频复盘' : ''}`;
+    if (slot?.dayIndex) return `第 ${slot.week} 周 · 课程日 Day ${slot.dayIndex}${slot.dayIndex > 100 ? ' · 高频复盘' : ''}`;
     if (slot?.finished) return '一轮知识卡排期已结束';
     if (slot?.rest) return `第 ${slot.week} 周 · 周一休息／自主复盘`;
     return '每周六天过关，周一休息／自主复盘';

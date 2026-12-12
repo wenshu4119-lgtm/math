@@ -55,7 +55,7 @@ def inspect_remote(kind,ops,runid):
 def smoke(kind,ops,gate):
     rows=[q for op in ops for q in op['after'].values()]
     rows.sort(key=lambda q:('stem_text' not in q or q.get('review_status')!='approved',-len(q.get('stem_text',''))))
-    inp=dump(dict(kind=kind,samples=[{k:r.get(k) for k in ['q_id','section_id','question_id','stage','subject_key','manual_node_id','stem_text','review_status']} for r in rows],graders=gate['graders'],katexDigest=gate['katexDigest'])).encode()
+    inp=dump(dict(kind=kind,samples=[{k:r.get(k) for k in ['q_id','section_id','question_id','stage','subject_key','manual_node_id','stem_text','review_status','question_type']} for r in rows],graders=gate['graders'],katexDigest=gate['katexDigest'])).encode()
     s=json.loads(subprocess.check_output(['node','scripts/qa-pipeline/smoke.mjs'],input=inp,cwd=ROOT,timeout=490))
     print('site',s['ok'],[(i['file'],i['equal']) for i in s['static']],s['samples'],flush=True)
     return s

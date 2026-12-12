@@ -175,6 +175,17 @@ a:active { scale:.98; }
         <div class="funnel-form-grid funnel-score-fields">
           <label>当前总分<input type="number" inputmode="numeric" min="0" max="750" step="1" name="currentScore" placeholder="如 350" required></label>
           <label>目标总分<input type="number" inputmode="numeric" min="0" max="750" step="1" name="targetScore" placeholder="如 520" required></label>
+          <label>还剩多少自然日<input type="number" name="remainingDays" min="60" max="150" value="120" required inputmode="numeric" aria-describedby="calendar-tip"></label>
+          <label>每天可用分钟<input type="number" name="dailyMinutes" min="30" max="300" value="90" required inputmode="numeric"></label>
+          <label>最想补的科目<select name="lossSubject"><option value="math">数学</option></select></label>
+          <label>主要失分原因<select name="lossType"><option value="foundation">基础不牢</option><option value="methods">方法不熟</option><option value="time">时间不够</option></select></label>
+        </div>
+        <p class="funnel-help" id="calendar-tip">适用于还剩 60 至 150 个自然日的考生。每周留 1 天休整，第 14 天用新题复评。</p>
+        <details class="funnel-fields"><summary>按最近一次试卷补充各科失分（选填）</summary>
+          <p class="funnel-help">填写各科满分减去该科实得分，未知项留空。排课先比较各科失分比例。</p>
+          <div class="funnel-form-grid" data-loss-fields></div>
+        </details>
+        <div class="funnel-help" data-plan-notice>先看建议课表，再决定是否调整训练强度。
         </div>
         <button class="button primary" type="submit"><svg class="funnel-icon" aria-hidden="true"><use href="#art-target"/></svg>生成专属消灯提分方案</button>
         <p class="funnel-status" role="status" data-diagnose-status></p>

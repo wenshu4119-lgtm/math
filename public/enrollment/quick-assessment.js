@@ -282,6 +282,10 @@
       const practice=element('button', '针对薄弱点开始首练', 'button primary');
       practice.type='button';
       practice.dataset.quickPractice='';
+      if (new URLSearchParams(location.search).get('minutes')==='15') {
+        practice.textContent='第 2 步 · 针对薄弱点开始首练';
+        title.textContent+=' · 第 1 步已完成';
+      }
       practice.addEventListener('click',()=>void withBusy([practice],()=>beginPractice(localState.bookingProof)));
       summary.after(element('p','先练「'+report.recommended.topic+'」。初筛不代表稳定掌握，不确定的题暂不计入灯色。','section-status'),practice);
     }
