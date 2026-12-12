@@ -66,7 +66,7 @@ async function main(){
    for(let i=0;;i++){
      try {result=await send(request);break}
      catch(err){
-       if(process.argv.includes('--publish')||i>=4||!/(?:429|7429|overloaded|502|503|504|fetch failed|timeout)/i.test(err.message))throw err;
+       if(process.argv.includes('--publish')||i>=4||!/(?:429|7429|overloaded|500|502|503|504|fetch failed|timeout)/i.test(err.message))throw err;
        await new Promise(r=>setTimeout(r,3500*2**i));
      }
    }

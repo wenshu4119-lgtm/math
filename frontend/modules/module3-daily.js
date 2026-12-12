@@ -443,8 +443,8 @@
     containerEl.querySelector('#v2ScJumpLightsBtn')?.addEventListener('click', () => store.setActiveModule('lights'));
     containerEl.querySelector('#v2ScJumpExamBtn')?.addEventListener('click', () => store.setActiveModule('exam'));
     containerEl.querySelector('#v2ScGoPlannerNowBtn')?.addEventListener('click', () => store.setActiveModule('planner'));
-    containerEl.querySelector('#v2ScStartRealBtn')?.addEventListener('click', event => {
-      if (!event.currentTarget.isConnected) return;
+    containerEl.querySelector('#v2ScStartRealBtn')?.addEventListener('click', async event => {
+      if (!await window.MrxuDialogs.confirmReset(event.currentTarget, 'plan')) return;
       store.exitDemoMode({ targetModule: 'planner', preserveStage: true, restoreReal: false });
       window.MingshiV2App?.toast?.('已清空演示数据，请开启您的专属学习规划', 'success');
     });
@@ -623,8 +623,8 @@
       localUi.showEmptyRealShowcase = !localUi.showEmptyRealShowcase;
       rerender();
     });
-    rootEl.querySelector('#m3ExitDemoBtn')?.addEventListener('click', event => {
-      if (!event.currentTarget.isConnected) return;
+    rootEl.querySelector('#m3ExitDemoBtn')?.addEventListener('click', async event => {
+      if (!await window.MrxuDialogs.confirmReset(event.currentTarget, 'plan')) return;
       store.exitDemoMode({ targetModule: 'planner', preserveStage: true, restoreReal: false });
       window.MingshiV2App?.toast?.('已清空演示数据，请开启您的专属学习规划', 'success');
     });

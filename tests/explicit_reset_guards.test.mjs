@@ -50,7 +50,7 @@ test('已移除、禁用或未知的重置控件不得执行', async () => {
   assert.deepEqual(messages, []);
 });
 
-test('轻量豁免：筛选与未提交演示单步生效，六处入口不触发删除弹窗', () => {
+test('清空筛选、重置未提交演示时先确认两次，保留原有操作及影响范围', () => {
   const entries = [
     ['frontend/modules/module1-lights.js', "querySelector('#m1ClearFiltersBtn')", 'lights'],
     ['frontend/modules/module-knowledge.js', "case 'clear':", 'knowledge'],
@@ -71,7 +71,28 @@ test('轻量豁免：筛选与未提交演示单步生效，六处入口不触�
       plan: /store\.exitDemoMode\(/
     };
     assert.match(action, requiredAction[type], start);
-    assert.doesNotMatch(action, /MrxuDialogs\.(?:confirmReset|ask)\(|window\.confirm\(/, start);
+    assert.ok(action.indexOf('await window.MrxuDialogs.confirmReset(') >= 0, start);
+    assert.ok(action.indexOf('await window.MrxuDialogs.confirmReset(') < action.search(requiredAction[type]), start);
+  }
+});
+
+test('重置入口必须调用两步确认，不能只在弹窗组件中保留保护', () => {
+  const entries = [
+    ['frontend/modules/module1-lights.js', "querySelector('#m1ClearFiltersBtn')", 'lights'],
+    ['frontend/modules/module-knowledge.js', "case 'clear':", 'knowledge'],
+    ['public/js/wyj-home.js', "querySelector('[data-home-reset]')?.addEventListener", 'example'],
+    ['frontend/modules/module2-planner.js', "querySelector('#m2ClearDemoRealBtn')", 'plan'],
+    ['frontend/modules/module3-daily.js', "querySelector('#m3ExitDemoBtn')", 'plan'],
+    ['frontend/modules/module3-daily.js', "querySelector('#v2ScStartRealBtn')", 'plan']
+  ];
+  for (const [file, start, type] of entries) {
+    const code = readFileSync(new URL('../' + file, import.meta.url), 'utf8');
+    const pos = code.indexOf(start);
+    assert.notEqual(pos, -1, start);
+    const action = code.slice(pos, pos + 340);
+    assert.match(action, /await window\.MrxuDialogs\.confirmReset\(/, start);
+    assert.ok(action.includes(", '" + type + "')"), start);
+    assert.doesNotMatch(action, /viewOnly\s*:\s*true/, start);
   }
 });
 
