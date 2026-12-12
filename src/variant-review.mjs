@@ -29,13 +29,65 @@ async function assigned(db,actor,studentId,node) {
   return account;
 }
 
+// Keep a reference only. A deleted DeepTutor conversation, disabled teacher or
+// changed assignment can never be reconstructed from a copied prompt here.
+const reteachSchema=`CREATE TABLE IF NOT EXISTS teacher_reteach_items (
+ teacher_id TEXT NOT NULL,student_id TEXT NOT NULL,node_id TEXT NOT NULL,subject_key TEXT NOT NULL,
+ session_id TEXT NOT NULL REFERENCES deeptutor_sessions(session_id) ON DELETE CASCADE,
+ added_at TEXT NOT NULL,covered_at TEXT,
+ PRIMARY KEY(teacher_id,student_id,session_id)
+);`;
+export async function reteachQueue(db,actor,roster){
+  if(!actor?.sessionAccount||actor.role!=='teacher'||!roster?.length)return [];
+  const data=await optionalRows(()=>db.prepare(`SELECT r.student_id AS studentId,r.node_id AS nodeId,
+      r.subject_key AS subjectKey,r.session_id AS sessionId,d.followup_count AS count,r.added_at AS addedAt,
+      (SELECT l.lesson_date FROM user_lesson_plans l JOIN user_subject_plans p ON p.user_id=l.user_id
+         AND p.plan_id=l.plan_id AND p.subject=l.subject
+       LEFT JOIN lesson_reservations s ON s.lesson_id=l.lesson_id
+       WHERE l.user_id=r.student_id AND l.subject=r.subject_key AND l.status='pending'
+       AND (s.teacher_id IS NULL OR s.teacher_id=r.teacher_id) AND (l.lesson_date>date('now','+8 hours') OR
+         l.lesson_date=date('now','+8 hours') AND (s.lesson_id IS NULL OR
+           s.start_minute>strftime('%H','now','+8 hours')*60+CAST(strftime('%M','now','+8 hours') AS INTEGER)))
+       ORDER BY l.lesson_date,COALESCE(s.start_minute,1440),l.lesson_id LIMIT 1) AS nextDate
+    FROM teacher_reteach_items r JOIN deeptutor_sessions d ON d.session_id=r.session_id AND d.user_id=r.student_id
+      AND d.node_id=r.node_id AND d.subject_key=r.subject_key AND d.role='student'
+    WHERE r.teacher_id=? AND r.covered_at IS NULL AND r.student_id IN (SELECT value FROM json_each(?))
+      AND EXISTS(SELECT 1 FROM lesson_active_assignments a WHERE a.teacher_id=r.teacher_id
+        AND a.student_id=r.student_id AND a.subject=r.subject_key)
+    ORDER BY r.added_at,r.session_id LIMIT 100`).bind(actor.accountId,JSON.stringify(roster.map(row=>row.studentId))));
+  const people=new Map(roster.map(s=>[s.studentId,s.studentAlias]));
+  return data.map(row=>({...row,topic:findManualNodeById(row.nodeId)?.title||'复讲考点',studentAlias:people.get(row.studentId)}));
+}
+
+async function changeReteach(db,actor,studentId,node,action,sessionId,time) {
+  if(!actor.sessionAccount||typeof sessionId!=='string'||!sessionId||sessionId.length>160)
+    fail(403,'请选择所授学员的高频追问。');
+  await db.prepare(reteachSchema).run();
+  const adding=action==='pin';
+  const guard=`EXISTS(SELECT 1 FROM lesson_active_assignments WHERE teacher_id=? AND student_id=? AND subject=?)`;
+  const result=adding?await db.prepare(`INSERT INTO teacher_reteach_items(teacher_id,student_id,node_id,subject_key,session_id,added_at)
+    SELECT ?,user_id,node_id,subject_key,session_id,? FROM deeptutor_sessions
+    WHERE user_id=? AND session_id=? AND role='student' AND stage=? AND node_id=? AND subject_key=?
+      AND is_stuck_hotspot=1 AND ${guard}
+    ON CONFLICT(teacher_id,student_id,session_id) DO UPDATE SET covered_at=NULL,
+      added_at=CASE WHEN covered_at IS NULL THEN added_at ELSE excluded.added_at END`)
+    .bind(actor.accountId,time,studentId,sessionId,node.stage,node.nodeId,node.subjectKey,actor.accountId,studentId,node.subjectKey).run():
+    await db.prepare(`UPDATE teacher_reteach_items SET covered_at=coalesce(covered_at,?)
+      WHERE teacher_id=? AND student_id=? AND node_id=? AND subject_key=? AND session_id=? AND ${guard}`)
+      .bind(time,actor.accountId,studentId,node.nodeId,node.subjectKey,sessionId,actor.accountId,studentId,node.subjectKey).run();
+  if(!result.meta?.changes)fail(409,'追问会话或任教关系已变化，请重新打开记录。');
+  await assigned(db,actor,studentId,node);
+  return {ok:true,pinned:adding,sessionId};
+}
+
 // The source and the learner's own written answer are joined by both node and
 // submission. Older logs have no original text; never substitute a model answer.
-export async function teacherVariant(db,actor,{studentId,nodeId,questionId},send=false,time=new Date().toISOString()) {
+export async function teacherVariant(db,actor,{studentId,nodeId,questionId,action,sessionId},send=false,time=new Date().toISOString()) {
   const node=findManualNodeById(nodeId);
   await assigned(db,actor,studentId,node);
+  if(send&&['pin','covered'].includes(action))return changeReteach(db,actor,studentId,node,action,sessionId,time);
   const read=(sql,...args)=>optionalRows(()=>db.prepare(sql).bind(...args));
-  const [logs,evidence,help,hotspots,cycles,legacy]=await Promise.all([
+  const [logs,evidence,help,hotspots,cycles,legacy,selected]=await Promise.all([
     read(`SELECT l.question_id,l.submission_id,l.created_at,l.is_correct,
       SUM(CASE WHEN l.is_correct=0 THEN 1 ELSE 0 END) OVER (PARTITION BY l.question_id) failures
       FROM user_question_logs l WHERE l.user_id=? AND l.node_id=? AND l.stage=? AND l.subject=?
@@ -46,10 +98,12 @@ export async function teacherVariant(db,actor,{studentId,nodeId,questionId},send
       WHERE student_id=? AND node_id=? AND subject_key=?`,studentId,nodeId,node.subjectKey),
     read(`SELECT session_id,title,followup_count,messages_json,updated_at FROM deeptutor_sessions
       WHERE user_id=? AND node_id=? AND subject_key=? AND stage=? AND is_stuck_hotspot=1
-      ORDER BY followup_count DESC,updated_at DESC LIMIT 5`,studentId,nodeId,node.subjectKey,node.stage),
+      ORDER BY session_id=? DESC,followup_count DESC,updated_at DESC LIMIT 5`,studentId,nodeId,node.subjectKey,node.stage,String(sessionId||'')),
     read('SELECT * FROM student_variant_reviews WHERE student_id=? AND node_id=?',studentId,nodeId),
     read(`SELECT j.value raw FROM student_profiles p,json_each(p.workspace_state_json,'$.v2State.wrongBank') j
-      WHERE p.student_id=? AND j.value->>'$.nodeId'=? LIMIT 40`,studentId,nodeId)
+      WHERE p.student_id=? AND j.value->>'$.nodeId'=? LIMIT 40`,studentId,nodeId),
+    read(`SELECT session_id FROM teacher_reteach_items WHERE teacher_id=? AND student_id=? AND node_id=? AND covered_at IS NULL`,
+      actor.accountId,studentId,nodeId)
   ]);
   const cases=new Map();
   for (const row of logs) {
@@ -92,7 +146,7 @@ export async function teacherVariant(db,actor,{studentId,nodeId,questionId},send
       latest:record.latest,available:!!q,...(q?{...prompt(q),answer:q.answer_text,analysis:q.analysis_text}:
         {stem:record.prompt||'旧版题面暂不可用'})};
   }).sort((a,b)=>b.times-a.times||String(b.latest).localeCompare(String(a.latest)));
-  const frequent=hotspots.map(h=>({sessionId:h.session_id,title:h.title,count:h.followup_count,
+  const frequent=hotspots.map(h=>({sessionId:h.session_id,title:h.title,count:h.followup_count,pinned:selected.some(s=>s.session_id===h.session_id),
     questions:parse(h.messages_json).filter(m=>!m.nodeId||m.nodeId===nodeId).slice(-3)
       .map(m=>String(m.studentPrompt||m.questionText||'').slice(0,200)).filter(Boolean)}));
   await assigned(db,actor,studentId,node);
@@ -111,7 +165,7 @@ export async function teacherVariant(db,actor,{studentId,nodeId,questionId},send
     current=await variant(db,studentId,nodeId);
     if (!current) fail(409,'分配关系已更新，请重新选择学员。');
   }
-  return {ok:true,topic:node.title,nodeId,items,frequent,reasons:parse(help[0]?.reason_tags_json),
+  return {ok:true,topic:node.title,nodeId,subjectKey:node.subjectKey,items,frequent,reasons:parse(help[0]?.reason_tags_json),
     note:help[0]?.note_text||'',cycle:current?variantSummary(current,time):null,
     history:evidence.filter(r=>r.source_id.startsWith('cycle:')).slice(0,6).map(r=>({
       at:r.recorded_at,items:parse(r.items_json).map(i=>({questionId:i.id,given:i.given,correct:i.correct,unsure:i.unsure}))}))};

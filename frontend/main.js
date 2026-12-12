@@ -152,7 +152,7 @@
       const task = params.get('task');
       const diagId = params.get('diagId');
       const query = new URLSearchParams();
-      if (current.pathname === '/student' && ['report', 'handouts'].includes(params.get('view'))) query.set('view', params.get('view'));
+      if (current.pathname === '/student' && ['report','handouts','resources','review'].includes(params.get('view'))) query.set('view', params.get('view'));
       if (['art-100d', 'art-120d', 'first-practice'].includes(task)) query.set('task', task);
       if (/^diag_[a-f0-9]{32}$/i.test(diagId || '')) query.set('diagId', diagId);
       const destination = '/student' + (query.size ? `?${query}` : '');
@@ -393,6 +393,7 @@
   // Use the same URL and account checks for workspace tabs, deep links and history.
   const studentPaths = Object.freeze({
     today: '/student', handouts: '/student?view=handouts',
+    resources:'/student?view=resources', review:'/student?view=review',
     knowledge: '/knowledge', qbank: '/qbank', report: '/student?view=report'
   });
 
@@ -453,6 +454,11 @@
   async function signOut() {
     try {
       await window.MingshiV2Api.logout();
+      if(session?.role==='admin'){
+        for(const group of ['ledger','people','panel']){
+          try{sessionStorage.removeItem('mrxu.admin.'+group+'.'+(session.accountId||session.studentId));}catch{}
+        }
+      }
       session = null;
       demoView = '';
       $('v2ModalRoot')?.replaceChildren();
@@ -474,6 +480,7 @@
         const value=params.get(key);
         if (/^[\w.:-]{1,160}$/.test(value||'')) safe.set(key,value);
       }
+      if(library==='qbank'&&safe.has('qid')&&params.get('note')==='1')safe.set('note','1');
     }
     return safe;
   }
@@ -1057,6 +1064,19 @@
     else if (!session && (entryMode === 'login' || workspaceRoles.has(entryPath.slice(1)))) openLogin();
     else if (upgrade && session?.role !== 'student') openMembership();
     resumeRedemption();
+    // Guest catalogs are only needed if the visitor leaves authentication
+    // without signing in. Successful authentication loads its own scoped data.
+    const authDialogs = [$('authModalBackdrop'), $('accountRegisterDialog'), $('parentRegisterDialog')].filter(Boolean);
+    if (!session && authDialogs.some(dialog => dialog.open)) {
+      const controller = new AbortController();
+      const continueGuest = () => {
+        if (authDialogs.some(dialog => dialog.open)) return;
+        controller.abort();
+        if (!session) void loadAccountData();
+      };
+      for (const dialog of authDialogs) dialog.addEventListener('close', continueGuest, { signal: controller.signal });
+      return;
+    }
     await loadAccountData();
   }
 

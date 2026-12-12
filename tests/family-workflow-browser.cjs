@@ -26,7 +26,7 @@ async function fixture() {
   const { sql, env, studentId, password, student, accepted, call } = f;
   f.handouts = new DatabaseSync(':memory:');
   env.SENIOR_MATH_HANDOUT_DB = d1(f.handouts, ['migrations/20270101_senior_math_handouts.sql',
-    'migrations/20270102_senior_math_handout_students.sql']);
+    'migrations/20270102_senior_math_handout_students.sql','migrations/20261212_handout_student_sync.sql']);
   loadQuestions(f.handouts);
   Object.assign(env, { ASSETS: { fetch: assets }, ENROLLMENT_RATE_LIMIT_SECRET: crypto.randomUUID(),
     TRIAL_QUOTA_SECRET: crypto.randomUUID(), PARENT_REPORT_LINK_SECRET: crypto.randomUUID() });
@@ -36,6 +36,10 @@ async function fixture() {
     '20261222_student_blind_practice']) {
     sql.exec(readFileSync(resolve(root, 'migrations/' + name + '.sql'), 'utf8'));
   }
+  // This table is provisioned by the application on production D1, outside schema.sql.
+  const ddl=readFileSync(resolve(root,'paper-worker.mjs'),'utf8').match(/CREATE TABLE IF NOT EXISTS art_node_light_table .*?(?=`)/);
+  assert.ok(ddl,'Missing production art light schema');
+  sql.exec(ddl[0]);
   const guardian = await accepted(call('/api/auth/register', '', { role: 'parent', username: 'family-test',
     displayName: '验收家长', studentDisplayName: '第一位孩子', gradeBand: 'junior', password }));
   const { bindCode } = await accepted(call('/api/student/bind-code', student));

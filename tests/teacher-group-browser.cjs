@@ -72,7 +72,7 @@ function seedLesson(sqlite, studentId, lessonId, ids, extra = []) {
     if(i<=1)sql.prepare(`INSERT INTO lesson_reservations(id,source,student_id,teacher_id,lesson_id,subject,lesson_date,start_minute,end_minute)
       VALUES(?,'score',?,?,?,'math',date('now','+8 hours','+1 day'),?,?)`).run('booking_'+i,id,teacherId,lesson,510+i*135,630+i*135);
   }
-  const posts=[];
+  const posts=[], detailStatuses=[];
   const browser=await chromium.launch({executablePath:process.env.CHROME_PATH,headless:true});
   const errors=[];
   try{
@@ -91,6 +91,7 @@ function seedLesson(sqlite, studentId, lessonId, ids, extra = []) {
         const res=actual||p==='/teacher'||p==='/student'?await worker.fetch(req,env):
           api?Response.json({items:[],sessions:[],documents:[],files:[],ok:true}):asset(req);
         const body=Buffer.from(await res.arrayBuffer());
+        if(p==='/api/teacher/student')detailStatuses.push(res.status);
         if(actual&&!res.ok)errors.push([p,res.status,body.toString().slice(0,120)]);
         if(p==='/api/teacher/acceptance'&&res.ok){
           posts.push(incoming.postDataJSON());
@@ -141,6 +142,14 @@ function seedLesson(sqlite, studentId, lessonId, ids, extra = []) {
         await page.keyboard.press('Escape');
         console.log('PASS own-day, booked, cancel stage two, block and unblock, unrelated teacher denied');
       }
+      if(width===430) {
+        await page.evaluate(()=>new Promise(r=>requestIdleCallback(()=>r(),{timeout:1500})));
+        assert.deepEqual(detailStatuses,[],'Never fetch an unselected student in the background');
+        await page.locator('[data-teacher-student]').selectOption(studentId);
+        await page.locator('[data-teacher-subject]').first().waitFor();
+        assert.deepEqual(detailStatuses,[200]);
+        await page.locator('[data-teacher-student]').selectOption('');
+      }
       if(width!==1440){await page.close();continue;}
       await page.locator('[data-agenda]').selectOption('recent');
       await page.reload();
@@ -186,10 +195,19 @@ function seedLesson(sqlite, studentId, lessonId, ids, extra = []) {
       assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM teacher_classroom_assessments').get().n,6);
       assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM user_question_logs').get().n,36);
       assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM teacher_lesson_closures').get().n,0);
+      const refreshed=page.waitForResponse(res=>new URL(res.url()).pathname==='/api/teacher/roster'&&res.ok());
       await dialog.locator('[data-close]').click();
+      await refreshed;
+      // Switch accounts in the same tab only after leaving the old workspace.
+      // A later in-flight read under the new cookie must not access the old child.
+      const prior=page.url();
+      await page.goto('about:blank');
       const value=other.headers.getSetCookie()[0].split(';')[0];
+      const denied=await call('/api/teacher/student?studentId='+encodeURIComponent(people[0]),value);
+      assert.equal(denied.status,403);
+      assert.doesNotMatch(await denied.text(),/演示学员|fixture_|课堂验收草稿甲/);
       await page.context().addCookies([{name:value.split('=')[0],value:value.slice(value.indexOf('=')+1),url:ORIGIN,httpOnly:true,secure:true}]);
-      await page.reload();
+      await page.goto(prior);
       await page.locator('[data-agenda]').waitFor();
       assert.equal(await page.locator('[data-agenda]').inputValue(),'today');
       await page.locator('[data-teacher-action=group]').click();
@@ -198,6 +216,10 @@ function seedLesson(sqlite, studentId, lessonId, ids, extra = []) {
       console.log('PASS 36 values, reload, one confirmation, lost receipt, idempotent replay, distinct accounts');
       await page.close();
     }
+    assert.deepEqual(detailStatuses,[200],'Switching accounts must not request details from the previous roster');
+    const denied=await call('/api/teacher/student?'+new URLSearchParams({studentId}),other.headers.getSetCookie()[0].split(';')[0]);
+    assert.equal(denied.status,403);
+    assert.equal((await denied.json()).error,'student_not_assigned');
     assert.deepEqual(errors,[]);
   }catch(e){
     for(const c of browser.contexts())for(const p of c.pages())console.log(p.url(),(await p.locator('body').innerText()).slice(-520));

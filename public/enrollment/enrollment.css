@@ -711,3 +711,22 @@ details > summary { cursor: pointer; }
   #handout-content .katex-display {max-width:100%; overflow-x:auto;overflow-y:hidden; padding-block:5px;}
   #close-sample,#close-handout {min-height:44px}
 }
+
+/* Keep one contact in the sticky area on phones. The diagnosis-only view
+   has no global footer or action bar and keeps its own contact. */
+@media(max-width:43rem) {
+  html:not([data-enrollment-view="diagnosis"]) :is(.site-footer,.conversion-card) [data-offline-enrollment] {display:none;}
+}
+@media(min-width:43.01rem) {
+  html:has(.conversion-card):not(:has([hidden] .conversion-card)) .site-footer .footer-contact {display:none;}
+}
+
+.site-header .site-login {display:inline-flex;align-items:center;min-height:44px;}
+.site-footer {flex-wrap:wrap;}
+.site-footer > .public-legal {flex-basis:100%;}
+.site-header .command-trigger {min-height:44px;}
+.site-header .track-switcher > summary {min-height:44px;display:flex;align-items:center;}
+.site-header .brand {min-height:44px;}
+@media(max-width:359px){
+  .site-header-inner .brand .brand-mark {width:22px;height:22px;flex-basis:22px;gap:3px;grid-template:repeat(2,4px)/repeat(2,4px);}
+}

@@ -63,7 +63,7 @@
   }
 
   function lightsMarkup(report) {
-    const colors = [['green', '已掌握'], ['yellow', '待巩固'], ['red', '要重点练'], ['gray', '未作答']];
+    const colors = [['gray', '未作答'], ['red', '要重点练'], ['yellow', '待巩固'], ['green', '已掌握']];
     return `<section class="family-block"><h3>各科掌握情况</h3><div class="family-subjects">
       ${report.subjects.map(subject => `<article class="family-subject"><header><strong>${esc(subject.label)}</strong>
         <span>${subject.rate == null ? '暂无有效考点' : '过关 ' + subject.rate + '%'}${subject.targetScore == null ? '' : ' · 目标 ' + subject.targetScore + ' 分'}</span></header>
@@ -124,7 +124,7 @@
   }
 
   function phaseResultLines(report) {
-    return (report.phaseScores || []).map(grade => `${grade.number ? `第 ${grade.number} 阶段` : '历史阶段'} · ${grade.subject} · ${grade.score} / ${grade.maxScore} 分 · ${formatAck(grade)}`);
+    return (report.phaseScores || []).map(grade => `${grade.number ? `第 ${grade.number} 阶段` : '历史阶段'} · ${grade.subject} · ${grade.verification?'教师复核':'学生自评，待核对'} · ${grade.score} / ${grade.maxScore} 分 · ${formatAck(grade)}`);
   }
 
   function clearedTopicsText(count) {
@@ -164,7 +164,7 @@
       { text: reportSubtitle(report), color: '#506267', weight: 'normal', size: 30, gap: 14 },
       ...(progress.length ? block('本周进展和提分目标', progress) : []),
       ...block('各科掌握情况', report.subjects.map(({ label, counts, rate, deferred }) =>
-        `${label} 已掌握 ${counts.green} · 待巩固 ${counts.yellow} · 要重点练 ${counts.red} · 未作答 ${counts.gray} · 暂缓 ${deferred || 0}${rate == null ? '' : ' · 过关 ' + rate + '%'}`)),
+        `${label} 未作答 ${counts.gray} · 要重点练 ${counts.red} · 待巩固 ${counts.yellow} · 已掌握 ${counts.green} · 暂缓 ${deferred || 0}${rate == null ? '' : ' · 过关 ' + rate + '%'}`)),
       ...block('每天的学习任务完成了多少', report.days.map((day, index) => `${weekdays[(new Date(day.date).getUTCDay()+6)%7]} ${shortDate(day.date)}   ${day.future ? '未到' :
         day.rate == null ? '无安排' : day.rate + '%（' + day.completed + ' / ' + day.planned + '）'}`)),
       ...block('两小时面授课', [`累计已上 ${report.lessonsCompleted} / 已安排 ${report.lessonsScheduled} 次`,
@@ -324,7 +324,7 @@
         title, stage: ui.stage, subjectKey: part.key, examType: 'stage_mock', questions,
         saveGrading: async results => {
           const { grade } = await api().requestJson(endpoint + '/phase-mocks/grade', {
-            method: 'POST', body: { stage: ui.stage, checkpointId: checkpoint.id, subjectKey: part.key,
+            method: 'POST', body: { stage: ui.stage, checkpointId: checkpoint.id, subjectKey: part.key,expectedVersion:part.grade?.recordedAt||'',
               grades: results.map(question => ({ questionId: question.qId, isCorrect: question.isCorrect })) }
           });
           part.grade = grade;
@@ -332,6 +332,7 @@
             const current = ui.data.checkpoints.find(entry => entry.id === checkpoint.id)?.parts.find(entry => entry.key === part.key);
             if (current) current.grade = grade;
           }
+          return grade;
         }
       };
     } catch (error) { ui.message = error.message; }
@@ -354,9 +355,9 @@
         : data?.checkpoints.length ? `<div class="family-checkpoints">${[...data.checkpoints].reverse().map(checkpoint =>
           `<article class="family-checkpoint"><h4>第 ${checkpoint.number} 阶段 · 第 ${checkpoint.firstLesson}–${checkpoint.lastLesson} 次面授</h4>
             ${checkpoint.parts.map(part => `<div><span>${esc(part.label)} · ${part.questionIds.length} 题${part.uncoveredNodes ? ' · ' + part.uncoveredNodes + ' 个考点暂无题' : ''}
-              ${part.grade ? ` · <strong>上次 ${part.grade.score} / ${part.grade.maxScore}</strong>` : ''}</span>
+              ${part.grade ? ` · <strong>${part.grade.gradingMode==='teacher_verified'?'教师复核':'学生回填，待复核'} ${part.grade.score} / ${part.grade.maxScore}</strong>` : ''}</span>
               <button type="button" class="v2-btn v2-btn-sm" data-family-open-mock="${esc(checkpoint.id)}" data-family-subject="${esc(part.key)}"
-                ${part.questionIds.length && !ui.opening ? '' : 'disabled'}>${ui.opening ? '组卷中…' : part.grade ? '重新检测' : '打开阶段检测卷'}</button></div>`).join('')}
+                ${part.questionIds.length && !ui.opening&&part.grade?.gradingMode!=='teacher_verified' ? '' : 'disabled'}>${ui.opening ? '组卷中…' : part.grade?.gradingMode==='teacher_verified'?'教师已核验':part.grade?'修订回填':'打开阶段检测卷'}</button></div>`).join('')}
           </article>`).join('')}</div>` : ''}
     </section>`;
     root.querySelector('[data-family-mock-refresh]')?.addEventListener('click', () => loadPhaseMocks(ui));

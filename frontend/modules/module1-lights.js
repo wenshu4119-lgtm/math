@@ -552,7 +552,7 @@
       panel.volumeKey = '';
       panel.search = '';
     }
-    const filters = [['all', '全部'], ['red', '红灯'], ['yellow', '黄灯'], ['green', '绿灯'], ['gray', '未学']];
+    const filters = [['all', '全部'], ['gray', '未学'], ['red', '红灯'], ['yellow', '黄灯'], ['green', '绿灯']];
     if (camp) filters.push(['need_teacher', '待面授攻坚']);
     rootEl.innerHTML = `
       <div class="lights-panel">

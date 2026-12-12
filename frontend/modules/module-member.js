@@ -54,7 +54,7 @@
     </div>`;
   }
 
-  function renderForm(root, { feature, message, trackBand, studentId, redeem, onActivated, onLogin } = {}) {
+  function renderForm(root, { feature, message, trackBand, studentId, redeem, onActivated, onLogin,afterActivation } = {}) {
     const account = api().getSessionAuth();
     const internalArt = isInternalArt(account);
     const canRedeem = ['student', 'parent'].includes(account?.role);
@@ -234,6 +234,7 @@
         onActivated?.();
         await app().refreshSession();
         app().toast('会员权益已更新。', 'success');
+        afterActivation?.();
         if (root.isConnected && !onActivated) await load();
       } catch (error) {
         if (error.code === 'activation_subject_required' && error.data?.subjects?.length) {

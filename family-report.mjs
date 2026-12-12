@@ -1,4 +1,6 @@
 import {familyWindow,courseWeekSummary} from './src/family-week.mjs';
+import {parentGradeDetails,parentGrowth} from './src/stage-growth.mjs';
+import {guardLessonAnswers} from './src/lesson-answer-guard.mjs';
 import {readEvidence} from './src/mastery-evidence.mjs';
 import { isNodeStrategicLockedGray, loadReportProgress } from './combat-upgrade-engine.mjs';
 import { DocxDocument, sanitizeDocxFileName } from './docx-builder.mjs';
@@ -285,18 +287,21 @@ async function parentPhaseGrades(db, scope) {
     .bind(scope.userId, scope.stage, scope.allowedSubjects ? JSON.stringify(scope.allowedSubjects) : null,
       JSON.stringify(scope.allowedSubjects || [])).all();
   const labels = new Map(subjectsFor(scope.stage, scope.allowedSubjects, []).map(subject => [subject.key, subject.short]));
-  return results.map(row => {
+  const grades=results.map(row => {
     const grade = parseObject(row.result_json);
     return { checkpointId: row.checkpoint_id, number: whole(grade.checkpointNumber) || null, subjectKey: row.subject_key,
       subject: labels.get(row.subject_key) || row.subject_key, score: whole(grade.score), maxScore: whole(grade.maxScore),
-      correct: whole(grade.correct), total: whole(grade.total), gradingMode: grade.gradingMode, recordedAt: row.recorded_at };
+      correct: whole(grade.correct), total: whole(grade.total), gradingMode: grade.gradingMode, recordedAt: row.recorded_at,
+      ...(parentGradeDetails(grade)?{verification:parentGradeDetails(grade)}:{}) };
   });
+  return {grades,results};
 }
 
 export async function loadParentReport(db, scope, parentAccountId, now = Date.now()) {
-  const [report, grades] = await Promise.all([
+  const [report, {grades,results:rawGrades}] = await Promise.all([
     loadFamilyReport(db, { ...scope, parentAccountId }, now), parentPhaseGrades(db, scope)
   ]);
+  const growth=await parentGrowth(db,scope,report,rawGrades,now);
   const signatures = report.parentSignatureHistory;
   const snapshots = Object.fromEntries(Object.entries(report.snapshots).filter(([kind]) => report.tokens[kind]));
   if (report.pendingReplan.length) snapshots.lag = { id: await digest(report.pendingReplan), value: report.pendingReplan };
@@ -308,7 +313,7 @@ export async function loadParentReport(db, scope, parentAccountId, now = Date.no
   }));
   const findSignature = (kind, id) => signatures.find(row => row.kind === kind && row.snapshotId === id) || null;
   const parentAcknowledgement = Object.fromEntries(Object.entries(snapshots).map(([kind, entry]) => [kind, findSignature(kind, entry.id)]));
-  return { ...report, tokens: Object.fromEntries(Object.entries(snapshots).map(([kind, entry]) => [kind, entry.id])),
+  return { ...report, growth, tokens: Object.fromEntries(Object.entries(snapshots).map(([kind, entry]) => [kind, entry.id])),
     phaseScores: phases.map(entry => ({ ...entry.value, snapshotId: entry.id, acknowledgement: findSignature('phase', entry.id) })),
     parentAcknowledgement, signatureHistory: signatures, snapshots, phaseSnapshots: phases };
 }
@@ -370,9 +375,14 @@ async function selectMockQuestions(db, stage, checkpointNodes) {
     FROM question_bank q JOIN target ON target.node_id=q.manual_node_id AND target.subject=q.subject_key
     WHERE q.stage=? AND COALESCE(q.review_status,'pending') NOT IN ('discarded','invalid_incomplete','invalid_listening','rejected')
       AND length(trim(COALESCE(q.stem_text,'')))>0 AND length(trim(COALESCE(q.answer_text,'')))>0
-  ) SELECT q_id,manual_node_id,subject_key FROM candidates WHERE position=1`)
+  ) SELECT q_id,manual_node_id,subject_key FROM candidates WHERE position<=16 ORDER BY manual_node_id,position`)
     .bind(JSON.stringify(checkpointNodes), bankStage(stage)).all();
-  return new Map(results.map(row => [row.manual_node_id, row.q_id]));
+  const byNode=new Map();
+  for(const row of results){
+    if(!byNode.has(row.manual_node_id))byNode.set(row.manual_node_id,[]);
+    byNode.get(row.manual_node_id).push(row.q_id);
+  }
+  return byNode;
 }
 
 export async function loadFamilyPhaseMocks(db, scope) {
@@ -385,21 +395,32 @@ export async function loadFamilyPhaseMocks(db, scope) {
   const groups = mockGroups(completed);
   const nodes = groups.flatMap(group => group.flatMap(lesson => lesson.nodeIds.map(nodeId => ({ nodeId, subjectKey: lesson.subjectKey }))));
   const questions = nodes.length ? await selectMockQuestions(db, scope.stage, nodes) : new Map();
-  const saved = new Map(grades.results.map(row => [`${row.checkpoint_id}/${row.subject_key}`,
-    { ...parseObject(row.result_json), recordedAt: row.recorded_at }]));
+  // Do not serialize the teacher's identity or correction history to pupils.
+  const saved = new Map(grades.results.map(row => {
+    const {correct,total,score,maxScore,gradingMode,questionIds,checkpointNumber}=parseObject(row.result_json);
+    return [`${row.checkpoint_id}/${row.subject_key}`,{correct,total,score,maxScore,gradingMode,questionIds,checkpointNumber,recordedAt:row.recorded_at}];
+  }));
+  const used=new Set();
+  const references=await Promise.all(groups.map(phaseCheckpointId));
   const labels = new Map(subjectsFor(scope.stage, scope.allowedSubjects, []).map(subject => [subject.key, subject.short]));
   const checkpoints = await Promise.all(groups.map(async (group, index) => {
-    const id = await phaseCheckpointId(group);
+    const id = references[index];
     const bySubject = new Map();
     for (const lesson of group) {
       if (!bySubject.has(lesson.subjectKey)) bySubject.set(lesson.subjectKey, new Set());
       for (const nodeId of lesson.nodeIds) bySubject.get(lesson.subjectKey).add(nodeId);
     }
     const parts = [...bySubject].map(([key, nodeIds]) => {
-      const questionIds = [...new Set([...nodeIds].map(nodeId => questions.get(nodeId)).filter(Boolean))];
+      const grade=saved.get(`${id}/${key}`)||null;
+      const questionIds=[];
+      for(const nodeId of nodeIds){
+        const candidates=questions.get(nodeId)||[];
+        const selected=candidates.find(q=>grade?.questionIds?.includes(q))||
+          candidates.find(q=>!used.has(q))||candidates[0];
+        if(selected){questionIds.push(selected);used.add(selected);}
+      }
       return { key, label: labels.get(key) || key, questionIds,
-        uncoveredNodes: [...nodeIds].filter(nodeId => !questions.has(nodeId)).length,
-        grade: saved.get(`${id}/${key}`) || null };
+        uncoveredNodes: [...nodeIds].filter(nodeId => !questions.has(nodeId)).length,grade };
     });
     return { id, number: index + 1, firstLesson: index * 4 + 1, lastLesson: index * 4 + 4,
       availableOn: group.at(-1).completedDate, parts };
@@ -412,6 +433,9 @@ export async function recordFamilyPhaseGrade(db, scope, body, now = Date.now()) 
   const checkpoint = checkpoints.find(entry => entry.id === body?.checkpointId);
   const part = checkpoint?.parts.find(entry => entry.key === body?.subjectKey);
   if (!part?.questionIds.length) fail(404, 'phase_mock_not_ready', '该阶段检测卷暂不可用。');
+  if(part.grade?.gradingMode==='teacher_verified')fail(409,'phase_already_reviewed','教师已核验此卷，成绩更正须由任课教师留痕办理。');
+  if(body.expectedVersion!==undefined&&body.expectedVersion!==(part.grade?.recordedAt||''))fail(409,'phase_stale','回填已在其他设备更新，请重新打开。');
+  await guardLessonAnswers(db,scope.userId,part.questionIds);
   const rows = Array.isArray(body?.grades) ? body.grades : [];
   const valid = new Set(part.questionIds);
   const seen = new Set();
@@ -424,10 +448,12 @@ export async function recordFamilyPhaseGrade(db, scope, body, now = Date.now()) 
   const result = { correct, total: rows.length, score: whole(100 * correct / rows.length), maxScore: 100,
     gradingMode: 'student_recorded', questionIds: part.questionIds, checkpointNumber: checkpoint.number };
   const recordedAt = new Date(now).toISOString();
-  await db.prepare(`INSERT INTO family_phase_mock_results(user_id,stage,checkpoint_id,subject_key,result_json,recorded_at)
+  const saved=await db.prepare(`INSERT INTO family_phase_mock_results(user_id,stage,checkpoint_id,subject_key,result_json,recorded_at)
     VALUES(?,?,?,?,?,?) ON CONFLICT(user_id,stage,checkpoint_id,subject_key)
-    DO UPDATE SET result_json=excluded.result_json,recorded_at=excluded.recorded_at`)
-    .bind(scope.userId, scope.stage, checkpoint.id, part.key, JSON.stringify(result), recordedAt).run();
+    DO UPDATE SET result_json=excluded.result_json,recorded_at=excluded.recorded_at
+    WHERE family_phase_mock_results.recorded_at=? AND coalesce(family_phase_mock_results.result_json->>'$.gradingMode','')<>'teacher_verified'`)
+    .bind(scope.userId,scope.stage,checkpoint.id,part.key,JSON.stringify(result),recordedAt,part.grade?.recordedAt||'').run();
+  if(!saved.meta?.changes)fail(409,'phase_stale','成绩已更新，请重新打开核对。');
   return { ...result, recordedAt };
 }
 
@@ -449,8 +475,9 @@ export function buildFamilyReportDocx(report) {
     rows: report.weekLessons.map(lesson => [lesson.completedDate, lesson.subject, `第 ${lesson.number} 次 · ${lesson.minutes} 分钟`, lesson.topics.join('、') || '—']) });
   if (report.phaseScores) {
     doc.addHeading(2, '阶段全真模考成绩单');
-    if (report.phaseScores.length) doc.addTable({ headers: ['阶段', '学科', '成绩', '出分时间'],
-      rows: report.phaseScores.map(grade => [grade.number || '历史阶段', grade.subject, `${grade.score} / ${grade.maxScore}`, grade.recordedAt]) });
+    if (report.phaseScores.length) doc.addTable({ headers: ['阶段', '学科', '成绩来源', '记录时间'],
+      rows: report.phaseScores.map(grade => [grade.number || '历史阶段', grade.subject,
+        (grade.verification?'教师复核 ':'自评待核对 ')+grade.score+' / '+grade.maxScore,grade.recordedAt]) });
     else doc.addParagraph('暂无出分记录。');
   }
   doc.addHeading(2, '家长知晓与重排确认');

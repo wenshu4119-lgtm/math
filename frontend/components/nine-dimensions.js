@@ -360,6 +360,42 @@
     </section>`;
   }
 
+  // Preserve the printed sequence and the original section boundaries.
+  // Moving between reading levels never copies solution text or changes a grade.
+  const readingLevels={start:[2,5],method:[1,2,3,5,6],extend:[4,7,8,9],all:[1,2,3,4,5,6,7,8,9]};
+  function connectLevels(){
+    if(typeof document==='undefined'||document.__nineReading)return;
+    document.__nineReading=true;
+    document.addEventListener('click',event=>{
+      const key=event.target.closest?.('[data-reading-level]');
+      const panel=key?.closest('[data-nine-dimensions]');
+      const level=key?.dataset.readingLevel;
+      if(!panel||!Object.hasOwn(readingLevels,level))return;
+      for(const button of panel.querySelectorAll('[data-reading-level]')){
+        button.setAttribute('aria-pressed',String(button===key));
+      }
+      for(const part of panel.querySelectorAll('[data-study-dimension]')){
+        part.open=readingLevels[level].includes(Number(part.dataset.studyDimension));
+      }
+      panel.querySelector('[data-reading-tip]').textContent={
+        start:'读完题意，遮住步骤，独立写下第一行。',
+        method:'对照题设条件检查用到的公式，再核对易错点。',
+        extend:'换一个条件做变式，再解释原方法是否仍然成立。',
+        all:'按原顺序展开了九个维度，可逐项折叠。'
+      }[level];
+    });
+    let saved=[];
+    window.addEventListener?.('beforeprint',()=>{
+      if(saved.length)return;
+      saved=[...document.querySelectorAll('[data-nine-dimensions] details:not([open])')];
+      for(const entry of saved)entry.open=true;
+    });
+    window.addEventListener?.('afterprint',()=>{
+      for(const entry of saved)entry.open=false;
+      saved=[];
+    });
+  }
+
   function renderNineLegacy(sections, { print = false } = {}) {
     if (!Array.isArray(sections) || sections.length !== 9) return '';
     const dimensions = sections.map(section => {
@@ -370,13 +406,17 @@
     if (dimensions.some((section, index) => section.dimension !== index + 1 || !section.heading || !section.body)) return '';
 
     const esc = window.MingshiV2Api.escapeHtml;
+    if(!print)connectLevels();
     return `<section class="nine-dimensions-panel" aria-label="九维完整解析" data-nine-dimensions>
       <h4>九维完整解析</h4>
-      ${dimensions.map(({ dimension, heading, body }) => dimension === 9
-        ? `<details class="nine-dimension nine-micro-note" data-study-dimension="9"${print ? ' open' : ''}>
-          <summary>${esc(heading)}</summary><p>${esc(body)}</p></details>`
-        : `<section class="nine-dimension" data-study-dimension="${dimension}">
-          <h5>${esc(heading)}</h5><p>${esc(body)}</p></section>`).join('')}
+      ${print?'':`<div class="study-levels no-print" role="group" aria-label="选择阅读层次">
+        <button type="button" data-reading-level="start" aria-pressed="true">题意与步骤</button>
+        <button type="button" data-reading-level="method" aria-pressed="false">方法与易错点</button>
+        <button type="button" data-reading-level="extend" aria-pressed="false">多解与变式</button>
+        <button type="button" data-reading-level="all" aria-pressed="false">全部展开</button>
+      </div><p data-reading-tip class="no-print" role="status">读完题意，遮住步骤，独立写下第一行。</p>`}
+      ${dimensions.map(({dimension,heading,body})=>`<details class="nine-dimension${dimension===9?' nine-micro-note':''}" data-study-dimension="${dimension}"${print||readingLevels.start.includes(dimension)?' open':''}>
+        <summary>${esc(heading)}</summary><p>${esc(body)}</p></details>`).join('')}
     </section>`;
   }
 

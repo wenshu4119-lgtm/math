@@ -422,3 +422,14 @@ body:has(#plot-reader[open]) { overflow: hidden; }
   #enrollment .actions {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px}
   #enrollment .actions [data-home-start] {padding-inline:8px;font-size:clamp(.9rem,3.9vw,1.04rem)}
 }
+
+#open-source.section {padding-block:10px;margin-block:8px;}
+#open-source summary {cursor:pointer;min-height:44px;padding-block:11px;color:var(--site-muted,#4f5855);font-size:14px;}
+
+.site-head .brand,.site-head .accounts>a,.site-head .nav a {min-height:44px;display:inline-flex;align-items:center;}
+.site-head .accounts>a {justify-content:center;}
+.site-head .accounts>a.primary {min-height:44px;}
+@media(max-width:359px){.site-head .head-row .brand-mark {width:22px;height:22px;flex-basis:22px;gap:3px;}}
+
+.section-head>a,.stage-guides a,.contact-line a {display:inline-flex;align-items:center;min-height:44px;}
+.stage-guides a {max-width:100%;overflow-wrap:anywhere;}

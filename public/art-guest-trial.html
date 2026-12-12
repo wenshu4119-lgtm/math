@@ -9,34 +9,34 @@
   <meta property="og:title" content="艺考生文化课消灯过关">
   <title>艺考生文化课消灯过关</title>
   <link rel="icon" href="/favicon.svg?v=sha256-2c510402ca1ab9486b0f">
-  <link rel="stylesheet" href="/public/styles/art-guest-trial.css?v=sha256-b92f8c75e8ddaef5344e">
+  <link rel="stylesheet" href="/public/styles/art-guest-trial.css?v=sha256-ae440db38cf88f1a03b1">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
   <link rel="stylesheet" href="/frontend/styles/app-v2.css?v=sha256-660a0f134760bb27daad">
-  <link rel="stylesheet" href="/frontend/styles/site-design.css?v=sha256-e6c12eaad70947bc8327">
-  <link rel="stylesheet" href="/frontend/styles/art-quiz.css?v=sha256-f50df2616cb6194287d1">
+  <link rel="stylesheet" href="/frontend/styles/site-design.css?v=sha256-eb51ea0735b4fb7120fc">
+  <link rel="stylesheet" href="/frontend/styles/art-quiz.css?v=sha256-3f699ded22100b438f24">
   <link rel="stylesheet" href="/frontend/styles/art-100d.css?v=sha256-6eb8d1f1cdbdcb049503">
   <link rel="stylesheet" href="/frontend/styles/art-120d.css?v=sha256-2b927ec3fab52acb56a3">
   <link rel="stylesheet" href="/frontend/styles/art-mock.css?v=sha256-77574cce66a617ef95d0">
   <link rel="stylesheet" href="/frontend/styles/art-study-cycle.css?v=sha256-07b047ce3e14d4054990">
   <link rel="stylesheet" href="/frontend/styles/art-gaokao-weekly.css?v=sha256-1334f0548700f436ae46">
-  <link rel="stylesheet" href="/frontend/styles/student-today.css?v=sha256-1deb858956265199a60b">
+  <link rel="stylesheet" href="/frontend/styles/student-today.css?v=sha256-acd72cdb04d90d3dcf7b">
   <link rel="stylesheet" href="/public/styles/site-contact.css?v=sha256-4c88e36c2e4a2d236da3">
   <link rel="stylesheet" href="/frontend/styles/figure-reader.css?v=sha256-2814d4132eb39fd49100">
   <script src="/public/shared/figure-reader.js?v=sha256-7ef3022bfe1d8f268c98" defer></script>
   <script src="/public/shared/art-workload.js?v=sha256-0b69db016583f3be6ba2" defer></script>
-  <script src="/frontend/components/site-icons.js?v=sha256-9ca0d847135d964c88d4" defer></script>
+  <script src="/frontend/components/site-icons.js?v=sha256-8f6bae69557dbfaf901a" defer></script>
   <script src="/frontend/components/site-math.js?v=sha256-5e650581fefbc4d9d6ef" defer></script>
-  <script src="/handwriting-pad.js?v=sha256-a5bab37fb380bdc90608" defer></script>
-  <script src="/frontend/services/api-bridge.js?v=sha256-80f5ba456912f7285553" defer></script>
-  <script src="/frontend/components/art-quiz.js?v=sha256-c23531fbac99e1bbe1f3" defer></script>
+  <script src="/handwriting-pad.js?v=sha256-926cd7c2de7c3646af0e" defer></script>
+  <script src="/frontend/services/api-bridge.js?v=sha256-7d1cdbd440577e863036" defer></script>
+  <script src="/frontend/components/art-quiz.js?v=sha256-66ff022ef4ef65f07849" defer></script>
   <script src="/frontend/components/art-100d.js?v=sha256-8ad058b0a2ac6dd08c9d" defer></script>
   <script src="/frontend/components/art-120d.js?v=sha256-97a1aab19250d3970b5f" defer></script>
   <script src="/frontend/components/art-mock.js?v=sha256-c80cacd219412cb44aca" defer></script>
-  <script src="/frontend/components/art-mock-student.js?v=sha256-1e9cf2edb07dcee6bacd" defer></script>
+  <script src="/frontend/components/art-mock-student.js?v=sha256-a2ee654b94b70d0855cb" defer></script>
   <script src="/frontend/components/art-weekly.js?v=sha256-63eb10dad235061d05a3" defer></script>
   <script src="/frontend/components/art-gaokao-weekly.js?v=sha256-3b9ba58542af973d36aa" defer></script>
-  <script src="/frontend/components/art-study-cycle.js?v=sha256-3fb56f22478d6af75e2a" defer></script>
-  <script src="/frontend/components/student-today.js?v=sha256-d08c037e85ae364127dd" defer></script>
+  <script src="/frontend/components/art-study-cycle.js?v=sha256-ead3789ae18be4453c94" defer></script>
+  <script src="/frontend/components/student-today.js?v=sha256-19bd32735afbd93d9823" defer></script>
   <script src="/public/js/art-guest-trial.js?v=sha256-5cb889156b25348d06a5" defer></script>
   <script src="/public/js/site-contact.js?v=sha256-cca3289d1ce1c17d847b" defer></script>
   <script type="module" src="/public/shared/password-policy.mjs?v=sha256-54234f945278ad3164ae"></script>
@@ -100,10 +100,10 @@
       <div class="console-heading"><h2 id="console-title">3 天体验记录</h2><a class="text-button trial-section-link" id="trial-course" href="?" hidden>返回今日任务</a></div>
       <p>按旧体验记录中的考点统计，与课程日历中的学科任务分开计算。</p>
       <dl class="lamp-stats" aria-label="体验记录考点灯态">
-        <div class="stat surface sage"><dt><i></i>已过关</dt><dd data-stat="green">—</dd></div>
-        <div class="stat surface amber"><dt><i></i>待巩固</dt><dd data-stat="yellow">—</dd></div>
-        <div class="stat surface red"><dt><i></i>待消灯</dt><dd data-stat="red">—</dd></div>
         <div class="stat surface gray"><dt><i></i>未开始</dt><dd data-stat="gray">—</dd></div>
+        <div class="stat surface red"><dt><i></i>待消灯</dt><dd data-stat="red">—</dd></div>
+        <div class="stat surface amber"><dt><i></i>待巩固</dt><dd data-stat="yellow">—</dd></div>
+        <div class="stat surface sage"><dt><i></i>已过关</dt><dd data-stat="green">—</dd></div>
       </dl>
       <div class="tasks">
         <article class="task surface sage">
@@ -154,6 +154,7 @@
       <h2 id="page-contact-title">武汉百步亭</h2>
       <a class="button contact-phone" href="tel:18986280310" data-contact-phone><span data-icon="phone" aria-hidden="true"></span><span>许老师，18986280310（微信同号）</span></a>
     </div>
+    <div class="site-legal-footer public-legal no-print" data-site-legal-footer role="group" aria-label="隐私协议与公开致谢"></div>
     <div class="contact-toast" data-contact-toast role="status"></div>
   </footer>
   <output class="toast" id="page-toast" role="status" hidden></output>

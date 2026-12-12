@@ -771,9 +771,9 @@
 
   const workQueues = [
     ['placement', '待建档定级新学员', '办理建档', 'user-round', 'gray'],
-    ['lessons', '今日待派单 / 确认课次', '处理今日排课', 'calendar-days', 'gray'],
-    ['redLag', '红灯滞后需预警学员', '查看预警名单', 'activity', 'red'],
-    ['unsigned', '本周待催签家校周报', '查看待签名单', 'file-pen-line', 'yellow']
+    ['lessons', '今日待派单 / 确认课次', '办理排课', 'calendar-days', 'gray'],
+    ['redLag', '红灯滞后需预警学员', '查看预警', 'activity', 'red'],
+    ['unsigned', '本周待催签家校周报', '跟进签收', 'file-pen-line', 'yellow']
   ];
 
   const adminTabs = [
@@ -781,11 +781,48 @@
     ['dispatch', '按科聚合派单', 'list-checks'], ['lessons', '教务总控与排课台', 'calendar-days'],
     ['accounts', '学员与账号管理', 'users'], ['users', '学员档案', 'user-round'],
     ['codes', '会员等级与激活码管理', 'ticket'], ['inventory', '题库与讲义资产中心', 'library-big'],
-    ['referrals', '招生渠道', 'chart-column']
+    ['referrals', '招生渠道', 'chart-column'], ['settings','设置','activity']
   ];
 
   const promotionSites = [['junior', '初中诊断'], ['senior', '高中诊断'], ['art', '艺考诊断']];
   const funnelSiteLabel = { main: 'mrxu.uk', junior: 'junior.mrxu.uk', senior: 'senior.mrxu.uk', art: 'art.mrxu.uk' };
+
+  const panelKey=()=> 'mrxu.admin.panel.'+adminOwner();
+  function rememberPanel(){
+    if(!isAdmin()||localUi.workbenchOwner!==adminOwner())return;
+    const {activeTab,assetTab,usersQuery,lessonQuery,lessonSubject,lessonStudentId,subjectFilter,categoryFilter,enrollmentDays}=localUi;
+    try{sessionStorage.setItem(panelKey(),JSON.stringify({activeTab,assetTab,usersQuery,lessonQuery,lessonSubject,
+      lessonStudentId,subjectFilter,categoryFilter,enrollmentDays}));}catch{}
+  }
+  function restorePanel(){
+    localUi.lessonSubject=localUi.subjectFilter=localUi.categoryFilter='all';
+    localUi.enrollmentDays='7';
+    if(window.performance?.getEntriesByType?.('navigation')?.[0]?.type!=='reload')return;
+    let saved;
+    try{saved=JSON.parse(sessionStorage.getItem(panelKey()));}catch{}
+    if(!saved||typeof saved!=='object')return;
+    if(adminTabs.some(([id])=>id===saved.activeTab))localUi.activeTab=saved.activeTab;
+    if(['manual','jinkaojuan','summary'].includes(saved.assetTab))localUi.assetTab=saved.assetTab;
+    for(const k of ['lessonSubject','subjectFilter'])if(Object.hasOwn(subjects,saved[k]))localUi[k]=saved[k];
+    if(Object.hasOwn(scenes,saved.categoryFilter))localUi.categoryFilter=saved.categoryFilter;
+    if(saved.enrollmentDays==='30')localUi.enrollmentDays='30';
+    for(const k of ['usersQuery','lessonQuery','lessonStudentId']){
+      if(typeof saved[k]==='string'&&saved[k].length<=128)localUi[k]=saved[k];
+    }
+  }
+  function maintenanceMarkup(){
+    return `<section class="staff-settings" aria-labelledby="admin-settings-title">
+      <h2 id="admin-settings-title">设置与运维</h2>
+      <p>查看系统状态或核对备份。只有点击一键探测才会运行健康检查。</p>
+    <div class="staff-operations-side"><section class="workbench-card" aria-labelledby="adminHealthTitle">
+      <div class="staff-section-head"><h2 id="adminHealthTitle">系统健康</h2>
+      <button class="v2-btn v2-btn-primary" type="button" data-system-health-run data-staff-icon="activity" data-staff-tool>一键探测</button></div>
+      <p role="status" data-system-health-summary></p>
+      <ul data-system-health-results></ul>
+    </section>
+    <div data-admin-r2-backups></div></div>
+    </section>`;
+  }
 
   function promotionMarkup() {
     return `<div class="staff-operations"><section class="workbench-card" aria-labelledby="adminFunnelTitle">
@@ -814,13 +851,6 @@
       </details>
       <div class="workbench-table-wrap" data-enrollment-table></div>
     </section>
-    <div class="staff-operations-side"><section class="workbench-card" aria-labelledby="adminHealthTitle">
-      <div class="staff-section-head"><h2 id="adminHealthTitle">系统健康</h2>
-      <button class="v2-btn v2-btn-primary" type="button" data-system-health-run data-staff-icon="activity" data-staff-tool>一键探测</button></div>
-      <p role="status" data-system-health-summary></p>
-      <ul data-system-health-results></ul>
-    </section>
-    <div data-admin-r2-backups></div></div>
     <section class="workbench-card workbench-promotion" aria-labelledby="adminPromotionTitle">
       <h2 id="adminPromotionTitle">招生站二维码</h2>
       <div class="workbench-grid workbench-grid-three">
@@ -848,7 +878,7 @@
       const value=key==='diagnostic'?row.records+' 份':key==='gift'?row.hours+' 课时':
         ['renewal','paid','quote'].includes(key)?yuan(row.cents):row.people+' 人';
       return `<div><dt>${label}</dt><dd>${esc(value)}</dd>
-        ${['gift','renewal','paid','quote'].includes(key)?`<small>${Number(row.people)} 人 · ${Number(row.records)} 笔</small>`:''}</div>`;
+        ${['gift','renewal','paid','quote'].includes(key)?`<dd class="stage-count"><small>${Number(row.people)} 人 · ${Number(row.records)} 笔</small></dd>`:''}</div>`;
     }).join('')}</dl>`;
   }
 
@@ -918,6 +948,8 @@
     const feedback = root.querySelector('[data-enrollment-summary]');
     if (!feedback) return;
     const select = root.querySelector('[data-enrollment-window]');
+    select.value=localUi.enrollmentDays||'7';
+    select.onchange=()=>{localUi.enrollmentDays=select.value;rememberPanel();};
     const table = root.querySelector('[data-enrollment-table]');
     try {
       let { windows } = await window.MingshiV2Api.requestJson('/api/admin/enrollment-funnel');
@@ -1009,6 +1041,9 @@
       } catch (error) { bookingList.textContent = error.message || '预约暂时无法读取。'; }
     });
     void loadEnrollmentFunnel(root);
+  }
+
+  function bindMaintenance(root){
     bindSystemHealth(root);
     const backupHost = root.querySelector('[data-admin-r2-backups]');
     void import('/frontend/components/admin-r2-backups.js').then(({ createR2BackupCard }) => {
@@ -1046,7 +1081,7 @@
   function workbenchMarkup() {
     const board = localUi.workbench;
     return `<section class="workbench-card staff-summary" aria-labelledby="adminTodayTitle">
-      <div class="staff-section-head"><div><h2 id="adminTodayTitle">教务销号看板</h2>
+      <div class="staff-section-head"><div><h2 id="adminTodayTitle">今日待办</h2>
         ${board?.today ? `<time datetime="${esc(board.today)}">${esc(board.today)}</time>` : ''}</div>
         <div class="staff-tools" role="group" aria-label="班级督导操作">
           <button type="button" class="v2-btn v2-btn-sm" data-admin-art-teaching data-staff-icon="graduation-cap">本周教学同步督导台</button>
@@ -1059,8 +1094,9 @@
         <tbody>${workQueues.map(([key, title, label, icon, tone]) => {
           const count = board?.[key]?.length;
           const value = count ?? '—';
-          return `<tr><th scope="row">${title}</th><td><span class="v2-badge ${count > 0 ? tone : 'gray'}${count == null && !localUi.workbenchError ? ' staff-placeholder' : ''}" ${count == null && !localUi.workbenchError ? 'aria-label="正在读取"' : ''}>${value}</span></td>
-            <td><button type="button" class="v2-btn v2-btn-sm" data-admin-queue="${key}" data-staff-icon="${icon}" data-staff-tool>${label}</button></td></tr>`;
+          const owner={placement:'建档教务',lessons:'排课教务与任课教师',redLag:'任课教师',unsigned:'家校跟进教务'}[key];
+          return `<tr><th scope="row">${title}<small class="queue-owner">${owner}</small></th><td><span class="v2-badge ${count > 0 ? tone : 'gray'}${count == null && !localUi.workbenchError ? ' staff-placeholder' : ''}" ${count == null && !localUi.workbenchError ? 'role="status" aria-label="正在读取"' : ''}>${value}</span></td>
+            <td><button type="button" class="v2-btn v2-btn-sm" data-admin-queue="${key}" data-staff-icon="${icon}">${label}</button></td></tr>`;
         }).join('')}</tbody>
       </table></div>
     </section>`;
@@ -1147,7 +1183,8 @@
     dialog.setAttribute('aria-label', queue[1]);
     dialog.innerHTML = `<header class="workbench-page-head"><h2>${queue[1]}</h2><button type="button" class="v2-btn" data-wyj-drawer-close data-staff-icon="x" data-staff-tool autofocus>关闭</button></header>
       ${rows?.length ? `<div class="workbench-table-wrap"><table class="workbench-table"><thead><tr><th>学员</th><th>处理事项</th><th>操作</th></tr></thead><tbody>
-      ${rows.map((row,i) => `<tr><th scope="row">${esc(row.studentAlias || row.studentId)}</th>
+      ${rows.map((row,i) => `<tr><th scope="row">${esc(row.studentAlias || row.studentId)}
+          <small class="queue-owner">跟进 · ${esc(row.follow?.operator||row.teacherName||row.staffNames||'教务待分配')}</small></th>
         <td>${esc(key === 'lessons' ? `${subjects[row.subjectKey] || row.subjectKey} 第 ${row.lessonNumber} 节 · ${row.teacherName || '待派单'}`
           : key === 'unsigned' ? row.parentName : key === 'redLag' ? '红灯滞后' : '尚未保存分科学习计划')}${key==='unsigned'?followUpControls(row,i):''}</td>
         <td><button type="button" class="v2-btn v2-btn-sm" data-admin-row="${esc(row.studentId)}" data-admin-lesson="${esc(row.lessonId || '')}" data-staff-icon="${key === 'unsigned' ? 'copy' : 'folder-open'}"${key === 'unsigned' ? ' aria-live="polite"' : ' data-staff-tool'}>${key === 'unsigned' ? row.follow?.action==='copied'?'已复制 · 再次复制':'复制催签提醒' : '打开处理'}</button></td></tr>`).join('')}
@@ -1261,6 +1298,7 @@
     if (localUi.activeTab === 'inventory' && localUi.assetTab === 'manual' && manualEditor && rootEl.contains(manualEditor)) return;
     if (localUi.activeTab === 'direct' && rootEl.querySelector('[data-adm-direct-host]')) return;
     if (localUi.activeTab === 'referrals' && rootEl.querySelector('[data-adm-referral-host]')) return;
+    rememberPanel();
     const focusedTab = document.activeElement?.closest?.('[data-adm-tab]');
     const restoreTab = focusedTab && rootEl.contains(focusedTab) ? focusedTab.dataset.admTab : '';
     window.MingshiEnrolledSubjects?.bind(rootEl);
@@ -1274,6 +1312,8 @@
       tabHtml = '<div data-adm-referral-host></div>';
     } else if (localUi.activeTab === 'today') {
       tabHtml = promotionMarkup();
+    } else if (localUi.activeTab==='settings') {
+      tabHtml=maintenanceMarkup();
     } else if (localUi.activeTab === 'inventory') {
       tabHtml = `<div class="v2-seg-group" role="group" aria-label="题库与讲义资产中心">
         ${[['summary', '题库与知识库概览'], ['jinkaojuan', '金考卷5年真题库'], ['manual', '手动录入题目']].map(([key, label]) =>
@@ -1444,10 +1484,10 @@
         <button type="button" class="v2-btn" data-admin-errata data-staff-icon="file-pen-line">教研内容勘误待处理 <span class="shell-light-stat">—</span></button>
         <button type="button" class="v2-btn" data-admin-reload data-staff-icon="refresh-cw" data-staff-tool ${localUi.workbenchLoading ? 'disabled' : ''}>更新待办</button>
       </div></header>
+      ${localUi.activeTab === 'today' ? workbenchMarkup() : ''}
       <nav class="staff-admin-nav" aria-label="教务栏目">
         ${adminTabs.map(([tab, label, icon]) => `<button type="button" data-adm-tab="${tab}" data-staff-icon="${icon}" aria-pressed="${localUi.activeTab === tab}">${label}</button>`).join('')}
       </nav>
-      ${localUi.activeTab === 'today' ? workbenchMarkup() : ''}
       ${tabHtml}</div>`;
     if (restoreTab) rootEl.querySelector(`[data-adm-tab="${restoreTab}"]`)?.focus({ preventScroll: true });
 
@@ -1472,11 +1512,14 @@
     rootEl.querySelectorAll('[data-adm-tab]').forEach(btn => {
       btn.addEventListener('click', () => {
         localUi.activeTab = btn.getAttribute('data-adm-tab');
+        rememberPanel();
+        if(localUi.activeTab!=='lessons'&&new URLSearchParams(location.search).get('tab')==='lessons')history.replaceState(null,'','/admin#/admin');
         if (window.location.pathname === '/admin' && (localUi.activeTab === 'direct' || window.location.hash === '#direct-grant')) {
           window.history.pushState(null, '', localUi.activeTab === 'direct' ? '/admin#direct-grant' : '/admin#/admin');
           const nav = document.getElementById('v2TopNavRoot');
           if (nav) window.MingshiV2Components?.TopNav?.render(nav, store.getState());
         }
+        if(localUi.activeTab==='today')rootEl.scrollIntoView({block:'start'});
         if (localUi.activeTab === 'direct') return renderContent(rootEl, store.getState());
         if (localUi.activeTab === 'codes') renderContent(rootEl,store.getState());
         else if (localUi.activeTab === 'users') loadUsers(rootEl);
@@ -1486,7 +1529,7 @@
         } else if (localUi.activeTab === 'today' && !localUi.workbench) {
           renderContent(rootEl,store.getState());
           void loadWorkbench(rootEl);
-        } else if (['accounts', 'today', 'inventory', 'referrals'].includes(localUi.activeTab)) renderContent(rootEl,store.getState());
+        } else if (['accounts', 'today', 'inventory', 'referrals','settings'].includes(localUi.activeTab)) renderContent(rootEl,store.getState());
         else loadDispatchBoard(rootEl);
       });
     });
@@ -1503,6 +1546,7 @@
       studentProfile()?.bind(rootEl, onProfileSaved);
     }
     if (localUi.activeTab === 'today') bindAdminOperations(rootEl);
+    if(localUi.activeTab==='settings')bindMaintenance(rootEl);
     if (localUi.activeTab === 'codes') {
       void window.MingshiV2Modules.ModuleAdminAccounts.renderMembership(rootEl.querySelector('[data-adm-membership-host]'));
     }
@@ -1706,9 +1750,10 @@
       localUi.lessonBoard = null;
       localUi.lessonLoading = false;
       localUi.lessonRequest++;
+      restorePanel();
     }
     const navQuery=new URLSearchParams(location.search);
-    if (navQuery.get('tab')==='lessons' && !localUi.lessonStudentId && /^[\w.:-]{1,128}$/.test(navQuery.get('studentId')||'')) {
+    if (navQuery.get('tab')==='lessons' && localUi.lessonStudentId!==navQuery.get('studentId') && /^[\w.:-]{1,128}$/.test(navQuery.get('studentId')||'')) {
       localUi.activeTab='lessons';
       localUi.lessonStudentId=navQuery.get('studentId');
       const requested=navQuery.get('lessonId');
@@ -1731,6 +1776,7 @@
         loadUsers(rootEl);
       } else if (localUi.activeTab === 'lessons' && !localUi.lessonStudentsLoaded && !localUi.lessonStudentsLoading) {
         loadLessonStudents(rootEl);
+        if(localUi.lessonStudentId&&!localUi.lessonBoard&&!localUi.lessonLoading&&!navQuery.has('studentId'))void loadLessonBoard(rootEl);
       } else if (localUi.activeTab === 'dispatch' && !localUi.boardData && !localUi.loadingBoard) {
         loadDispatchBoard(rootEl);
       }

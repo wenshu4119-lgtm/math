@@ -200,25 +200,25 @@ test('各工作台共用唯一四步导航，四色数量、课次和总提分�
   }
 });
 
-test('正式学员从今日任务和子页面共用五项顶栏，选中位置、本人姓名和退出入口明确', () => {
+test('正式学员从今日学习和子页面共用四项顶栏，选中位置、本人姓名和退出入口明确', () => {
   const { nodes, element, window, setAccount } = bootNav();
   const root = element();
   const sidebar = element();
   nodes.set('v2StudentProductNav', sidebar);
   const account = { role:'student', accountId:'account', studentId:'learner', displayName:'真实姓名', studentAlias:'备用称呼' };
-  const urls = ['/student', '/student?view=handouts', '/knowledge', '/qbank', '/student?view=report'];
-  const labels = ['今日任务', '高中数学精品', '知识库', '题库', '学习报告'];
+  const urls = ['/student', '/student?view=resources', '/student?view=review', '/student?view=report'];
+  const labels = ['今日学习','学习资料','错题复盘','学习报告'];
   for (const membershipStatus of ['active','free']) {
     setAccount({ ...account, membershipStatus });
     for (const [index, [activeModule, studentView]] of [
-      ['dashboard', null], ['dashboard','handouts'], ['knowledge'], ['qbank'], ['dashboard','report']
+      ['dashboard', null], ['dashboard','resources'], ['dashboard','review'], ['dashboard','report'], ['dashboard','handouts'], ['knowledge'], ['qbank'], ['deeptutor']
     ].entries()) {
       window.MingshiV2Components.TopNav.render(root, { sceneCategory:'senior_full', activeModule, studentView });
       const nav = root.innerHTML.match(/<nav id="studentSections"[^>]*>([\s\S]*?)<\/nav>/)[1];
       const links = [...nav.matchAll(/<a href="([^"]+)"([^>]*)>([^<]+)<\/a>/g)];
       assert.deepEqual(links.map(m => m[1]), urls);
       assert.deepEqual(links.map(m => m[3]), labels);
-      assert.deepEqual(links.filter(m => m[2].includes('aria-current="page"')).map(m => m[3]), [labels[index]]);
+      assert.deepEqual(links.filter(m => m[2].includes('aria-current="page"')).map(m => m[3]), [labels[index>3?1:index]]);
       assert.match(root.innerHTML, /考点消灯[\s\S]*学生学习台[\s\S]*真实姓名/);
       assert.equal((root.innerHTML.match(/退出登录/g) || []).length, 1);
       assert.equal(sidebar.hidden, true);

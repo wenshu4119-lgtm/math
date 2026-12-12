@@ -47,7 +47,7 @@
     root.innerHTML = `<div class="workbench-notice-bar">
       <span class="workbench-notice-icon" aria-hidden="true">${window.MrxuIcons?.icon('clipboard-list', 18) || ''}</span>
       <button type="button" class="workbench-notice-action" data-notice-action title="${esc(notice.message)}">${esc(notice.message)}</button>
-      ${notices.length > 1 ? `<button type="button" class="workbench-notice-next" data-notice-next aria-label="下一条通知 · 第 ${index + 1} 条，共 ${notices.length} 条">${index + 1}/${notices.length} <span aria-hidden="true">›</span></button>` : ''}
+      ${notices.length > 1 ? `<button type="button" class="workbench-notice-next" data-notice-next aria-label="${index + 1}/${notices.length} · 下一条通知">${index + 1}/${notices.length} <span aria-hidden="true">›</span></button>` : ''}
       <button type="button" class="workbench-notice-toggle" data-notice-collapse aria-expanded="true">收起</button>
     </div>`;
     const action = root.querySelector('[data-notice-action]');

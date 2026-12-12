@@ -97,6 +97,7 @@ async function main() {
     await page.evaluate(() => MingshiV2Modules.ModuleAdmin.render(document.querySelector('#admin'), {}));
 
     await page.locator('[data-adm-tab="codes"]').click();
+    await page.locator('[data-code-view=plans]').click();
     await page.locator('[data-edit-membership-plan="senior_single"]').waitFor();
     assert.equal(await page.locator('[data-edit-membership-plan]').count(), 6);
     await page.locator('[data-add-membership-plan]').click();
@@ -107,6 +108,7 @@ async function main() {
     await planEditor.getByRole('button', { name: '保存等级' }).click();
     await page.locator('[data-edit-membership-plan="math_hotspot"]').waitFor();
 
+    await page.locator('[data-code-view=issue]').click();
     const codeForm = page.locator('[data-create-membership-code]');
     assert.equal(await codeForm.locator('[name=planCode]').inputValue(), 'free');
     assert.equal(await codeForm.locator('[name=durationDays]').isVisible(), false);
@@ -230,10 +232,12 @@ async function main() {
       accountId:'direct-account', expectedFamilyBindCode:'P83921'
     });
     await page.locator('[data-adm-tab="codes"]').first().click();
+    await page.locator('[data-code-view=lookup]').click();
     const ledger = page.locator('[data-code-ledger]');
     await ledger.getByText('旧版只读').waitFor();
     assert.equal(await ledger.locator('[data-revoke-membership-code]').count(), 1);
     assert.equal(await page.locator('[data-adm-legacy-membership], [data-code-generate], #admGenerateCodesBtn').count(), 0);
+    await page.locator('[data-code-view=issue]').click();
     const kind = codeForm.locator('[name=kind]');
     assert.equal(await codeForm.locator('[data-issue]:visible').count(), 1);
     await kind.selectOption('access');
@@ -271,6 +275,7 @@ async function main() {
       await page.waitForFunction(n => window.adminWrites.length === n + 1, count);
       assert.equal(await page.evaluate(() => window.adminWrites.at(-1).path), route);
     };
+    await page.locator('[data-code-view=lookup]').click();
     await confirm(ledger.locator('[data-revoke-membership-code]'), /尾号 5237.*将失效/, '作废激活码', '/api/v1/membership/admin/revoke');
     await page.locator('[data-adm-tab="accounts"]').click();
     await page.locator('.account-risk-zone').filter({has:page.locator('[data-account-status="sample-teacher"]')}).locator('summary').click();

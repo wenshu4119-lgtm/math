@@ -20,7 +20,7 @@ async function main(){
   const {DatabaseSync}=require('node:sqlite');
   const {d1,loadQuestions,png}=require('./helpers/senior-math-d1.cjs');
   const handouts=new DatabaseSync(':memory:');
-  env.SENIOR_MATH_HANDOUT_DB=d1(handouts,['migrations/20270101_senior_math_handouts.sql','migrations/20270102_senior_math_handout_students.sql']);
+  env.SENIOR_MATH_HANDOUT_DB=d1(handouts,['migrations/20270101_senior_math_handouts.sql','migrations/20270102_senior_math_handout_students.sql','migrations/20261212_handout_student_sync.sql']);
   loadQuestions(handouts);
   env.ART_QUIZ_ANSWERS={};
   env.SENIOR_MATH_HANDOUT_ASSETS={get:async(key,{range})=>({size:png.length*2,range,body:new Response(png).body})};

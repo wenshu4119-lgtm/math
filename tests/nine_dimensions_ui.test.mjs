@@ -71,6 +71,9 @@ test('非初中数学保留九维完整展示兼容', () => {
   const html = render({ deepStudy: { kind: 'math_9dim', sections } });
   assert.deepEqual([...html.matchAll(/data-study-dimension="(\d)"/g)].map(match => Number(match[1])), [1, 2, 3, 4, 5, 6, 7, 8, 9]);
   assert.match(html, /<details[^>]*data-study-dimension="9">/);
+  assert.deepEqual([...html.matchAll(/data-study-dimension="(\d)" open/g)].map(m=>Number(m[1])),[2,5]);
+  assert.match(html,/题意与步骤[\s\S]*方法与易错点[\s\S]*多解与变式[\s\S]*全部展开/);
+  assert.equal([...render({deepStudy:{sections}},{print:true}).matchAll(/data-study-dimension="\d" open/g)].length,9);
   assert.match(render({ deepStudy: { kind: 'math_9dim', sections } }, { print: true }), /<details[^>]*data-study-dimension="9" open>/);
 });
 

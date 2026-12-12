@@ -92,6 +92,7 @@ export async function guardWorkspace(request, env, url) {
           const value=source.get(key);
           if (/^[\w.:-]{1,160}$/.test(value||'')) target.searchParams.set(key,value);
         }
+        if(source.get('library')==='qbank'&&target.searchParams.has('qid')&&source.get('note')==='1')target.searchParams.set('note','1');
       }
     }
     if (destination !== 'parent' || !(authPage || role === 'parent')) return;
@@ -122,8 +123,16 @@ export async function guardWorkspace(request, env, url) {
     preserveIntent(target, identity.role);
     return redirect(target.href);
   }
-  const index = new URL('/', url);
-  const asset = await env.ASSETS.fetch(new Request(index, request));
+  // Keep the same role gate and response policy for both shells. The original
+  // index remains usable for local source checkouts and older static deployments.
+  const packed = new URL('/frontend/workspace-packs/', url);
+  let asset;
+  try {
+    const candidate = await env.ASSETS.fetch(new Request(packed, request));
+    if (candidate.status === 200 && /^text\/html\b/i.test(candidate.headers.get('Content-Type') || '')) asset = candidate;
+    else await candidate.body?.cancel().catch(()=>{});
+  } catch { /* Fall through to the independent source files. */ }
+  if (!asset) asset = await env.ASSETS.fetch(new Request(new URL('/',url), request));
   const headers = new Headers(asset.headers);
   headers.set('Cache-Control', authPage ? 'no-store, no-cache, must-revalidate' : 'private, no-store');
   if (authPage && !identity && session !== undefined && url.hostname === 'mrxu.uk') {
@@ -375,6 +384,11 @@ async function handleAuth(request, env, url, method, services) {
   }
   if (path === '/api/auth/session' || path === '/api/membership/activate') {
     const identity = await resolveAccessIdentity(request, env, url);
+    if (path === '/api/auth/session' && !identity?.sessionAccount &&
+        request.headers.get('X-Mrxu-Session-Probe')==='1' && !request.headers.has('Authorization') &&
+        !(request.headers.get('Cookie')||'').split(';').some(pair=>pair.trim().startsWith(SESSION_COOKIE+'='))) {
+      return reply({ ok:true, authenticated:false },200,{'Cache-Control':'private, no-store','Vary':'Cookie, X-Mrxu-Session-Probe'});
+    }
     if (!identity?.sessionAccount) return reply({ ok: false, verified: false, error: 'login_required' }, 401);
     if (path === '/api/auth/session') return reply({ ok: true, ...await getSessionAccount(env, identity) });
     if (!['student', 'parent'].includes(identity.role)) return accountRoleDenied(reply);

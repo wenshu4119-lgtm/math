@@ -46,7 +46,7 @@ async function check(browser, width) {
   };
   const env = { DB, RBAC_STRICT_ACCOUNTS:'true', ASSETS:{fetch:asset}, TRIAL_QUOTA_SECRET:randomUUID()+randomUUID(),
     ENROLLMENT_RATE_LIMIT_SECRET:randomUUID(), SENIOR_MATH_HANDOUT_DB: d1(new DatabaseSync(':memory:'),
-      ['migrations/20270101_senior_math_handouts.sql','migrations/20270102_senior_math_handout_students.sql']) };
+      ['migrations/20270101_senior_math_handouts.sql','migrations/20270102_senior_math_handout_students.sql','migrations/20261212_handout_student_sync.sql']) };
   const api = (path, body, cookie='') => worker.fetch(new Request(origin+path, { method:body?'POST':'GET',
     headers:{Origin:origin, Cookie:cookie,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined }),env);
   const errors = [], steps = [];

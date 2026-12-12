@@ -25,7 +25,7 @@
     const pendingReplan = [{ subject: '数学', targetScore: 90, forecastScore: 84, overdueDays: 2 }];
     return { ...base, completedLessons: base.weekLessons, pendingReplan, tokens: { weekly: 'sample-weekly', replan: 'sample-replan', lag: 'sample-lag' },
       weeklyGains: { since: base.week.start, through: base.week.end, greenCount: 4, yellowCount: 2, clearedRedCount: 4,
-        cumulativeGreenPercent: 56, summary: '本周有 4 个考点独立过关，另有 2 个课堂已懂。下周优先练熟 2 个待练考点。'},
+        cumulativeGreenPercent: 56, summary: '本周有 4 个考点达到绿灯标准，另有 2 个课堂已懂。下周优先练熟 2 个待练考点。'},
       weeklyClearedRedCount: 4, targetProgress: [{ subject: '数学', startScore: 60, currentScore: 84, targetScore: 90 }],
       phaseScores: [{ number: 1, subject: '数学', score: 84, maxScore: 100, recordedAt: new Date().toISOString(), snapshotId: 'sample-score' }],
       parentAcknowledgement: {}, signatureHistory: [] };
@@ -60,7 +60,8 @@
   function gradesMarkup(ui, report) {
     return `<section class="family-block" data-parent-phase-scores><h3>阶段全真模考成绩单</h3>
       ${report.phaseScores.length ? `<div class="family-checkpoints">${report.phaseScores.map(grade => `<article class="family-checkpoint">
-        <h4>${grade.number ? `第 ${grade.number} 阶段` : '历史阶段'} · ${esc(grade.subject)}</h4><p><strong>${grade.score} / ${grade.maxScore} 分</strong> · ${esc(family().formatAck(grade))}</p>
+        <h4>${grade.number ? `第 ${grade.number} 阶段` : '历史阶段'} · ${esc(grade.subject)}</h4><p><strong>${grade.verification?'教师复核':'学生回填，待复核'} · ${grade.score} / ${grade.maxScore} 分</strong> · ${esc(family().formatAck(grade))}</p>
+        ${grade.verification?`<p>限时 ${esc(grade.verification.minutes)} 分钟 · ${esc(grade.verification.profile?.join('、')||'难度待核对')}</p>`:'<p>此项只表示已收到自评，未纳入实测成绩。</p>'}
         ${signatureForm(ui, 'phase', grade.snapshotId, grade.acknowledgement)}</article>`).join('')}</div>` : '<p>暂无出分记录。</p>'}
     </section>`;
   }
@@ -109,39 +110,35 @@
       : lanes.map(target).join('');
     return `<section class="workbench-card"><h2>本周孩子学得怎样</h2>
       <p>${esc(family().clearedTopicsText(report.weeklyClearedRedCount))}</p>
-      <h3 class="parent-target-heading">离目标还有多少分</h3>${targets || '<p>确认现在的水平和目标分后，这里会显示进度。</p>'}</section>`;
+      <h3 class="parent-target-heading">规划估计与目标分</h3>${targets || '<p>确认现在的水平和目标分后，这里会显示进度。</p>'}</section>`;
   }
 
-  function trendSvg(previous, latest) {
-    if (!previous) return '';
-    const a = 37 - Math.max(0, Math.min(1, previous.score / previous.maxScore)) * 32;
-    const b = 37 - Math.max(0, Math.min(1, latest.score / latest.maxScore)) * 32;
-    return '<svg class="account-trend-svg" viewBox="0 0 100 42" role="img" aria-label="两次模考得分率变化">' +
-      '<path d="M5 37 H95" stroke="#cbd5e1"/><path d="M8 ' + a + ' L92 ' + b + '" stroke="currentColor" stroke-width="2" fill="none"/>' +
-      '<circle cx="8" cy="' + a + '" r="3" fill="currentColor"/><circle cx="92" cy="' + b + '" r="3" fill="currentColor"/></svg>';
+  function growthMarkup(ui,report){
+    if(!window.MrxuGrowth?.render)return '';
+    return window.MrxuGrowth.render(report,{allowExport:!ui.demo&&getAccount()?.role==='parent'&&
+      getAccount()?.membershipStatus!=='archived'&&ui.selected===report.studentId});
   }
 
-  function recentScores(report) {
-    const day = time => new Date(time).toLocaleDateString('sv-SE', { timeZone: 'Asia/Shanghai' });
-    const groups = new Map();
-    const recent = report.phaseScores.filter(grade => grade.maxScore > 0 && Number.isFinite(Date.parse(grade.recordedAt)))
-      .sort((left, right) => Date.parse(right.recordedAt) - Date.parse(left.recordedAt));
-    for (const grade of recent) {
-      const key = grade.subjectKey || grade.subject;
-      if (!groups.has(key)) groups.set(key, []);
-      groups.get(key).push(grade);
-    }
-    const ratio = grade => grade.score / grade.maxScore;
-    const result = grade => grade ? `<strong>${grade.score} / ${grade.maxScore} 分</strong><br>${esc(day(grade.recordedAt))}` : '—';
-    return `<section class="workbench-card"><h2>最近两次模考考得怎样</h2>
-      ${groups.size ? `<div class="workbench-table-wrap"><table class="workbench-table"><thead><tr><th>学科</th><th>上一次</th><th>最近一次</th><th>得分率变化</th></tr></thead><tbody>
-        ${[...groups.values()].map(([latest, previous]) => {
-          const delta = previous ? Math.round((ratio(latest) - ratio(previous)) * 1000) / 10 : null;
-          return `<tr><th scope="row">${esc(latest.subject)}</th><td>${result(previous)}</td><td>${result(latest)}</td>
-            <td>${delta === null ? '只有一次成绩' : delta === 0 ? '和上次一样' : `${delta > 0 ? '比上次高' : '比上次低'} ${Math.abs(delta)} 个百分点`}${trendSvg(previous, latest)}</td></tr>`;
-        }).join('')}</tbody></table></div>` : '<p>暂无模考记录。</p>'}</section>`;
+  async function exportGrowth(ui,trigger){
+    const {report,selected,version}=ui;
+    if(ui.demo||!isCurrent(ui)||!selected||report?.studentId!==selected||ui.busy||trigger.disabled)return;
+    const status=trigger.closest('[data-growth-archive]').querySelector('[data-export-notice]');
+    const live=()=>trigger.isConnected&&isCurrent(ui)&&ui.version===version&&ui.selected===selected&&ui.report===report;
+    trigger.disabled=true;
+    status.textContent='正在核对绑定关系和当前报告…';
+    try{
+      const query=new URLSearchParams({studentId:selected,periodStart:report.week.start});
+      const {report:fresh}=await api().requestJson(endpoint+'/report?'+query,{upgradeOnLocked:false});
+      if(!live())return;
+      if(fresh.studentId!==selected||fresh.week.start!==report.week.start||
+        JSON.stringify(fresh.growth)!==JSON.stringify(report.growth)){
+        status.textContent='孩子、周期或阶段记录已更新，请刷新报告后重新导出。';return;
+      }
+      window.MrxuGrowth.download(fresh.growth);
+      status.textContent='已生成本地脱敏案例。未上传或公开，请在对外展示前核对并取得同意。';
+    }catch(e){if(live())status.textContent='未能核对当前绑定和档案。请刷新后再导出。';}
+    finally{if(live())trigger.disabled=false;}
   }
-
 
   function gainsMarkup(gains) {
     if (!gains) return '';
@@ -151,7 +148,7 @@
       <h2 id="parentWeeklyGainsTitle">本周提分战报</h2>
       <p>${esc(gains.summary)}</p>
       <dl class="parent-gain-metrics">
-        <div><dt>近 7 天独立过关</dt><dd>${Number(gains.greenCount)} 个</dd></div>
+        <div><dt>本周达到绿灯标准</dt><dd>${Number(gains.greenCount)} 个</dd></div>
         <div><dt>课堂已懂待练</dt><dd>${Number(gains.yellowCount)} 个</dd></div>
         <div><dt>当前绿灯占比</dt><dd>${Number(gains.cumulativeGreenPercent)}%</dd></div>
       </dl>
@@ -202,7 +199,7 @@
       write(`${gains.cumulativeGreenPercent}%`, 490, 566, 74, '#116442', 700);
       context.fillStyle = '#d3eadc';
       context.fillRect(96, 635, 708, 2);
-      write(`独立过关 ${gains.greenCount} 个  ·  已懂待练 ${gains.yellowCount} 个`, 96, 719, 35, '#153e2b', 700);
+      write(`本周绿灯 ${gains.greenCount} 个  ·  已懂待练 ${gains.yellowCount} 个`, 96, 719, 35, '#153e2b', 700);
       write('扫码了解考点消灯', 96, 873, 32, '#153e2b', 700);
       write('mrxu.uk', 96, 931, 28, '#295b47');
       const modules = qr.getModuleCount();
@@ -260,10 +257,11 @@
   function reportMarkup(ui) {
     const report = ui.report;
     if (!report) return ui.busy ? '<p role="status">正在读取学情…</p>' : '';
-    if(report.hasLearningData===false&&!report.phaseScores?.length) return '<section class="workbench-card" data-report-empty><h2>等待第一份学习记录</h2><p>排好首周计划或完成第一次练习后，这里会显示学情周报和签字入口。已提交的试卷诊断可在下方档案中查看。</p></section>';
+    if(report.hasLearningData===false&&!report.phaseScores?.length&&!report.growth?.subjects?.length) return '<section class="workbench-card" data-report-empty><h2>等待第一份学习记录</h2><p>排好首周计划或完成第一次练习后，这里会显示学情周报和签字入口。已提交的试卷诊断可在下方档案中查看。</p></section>';
     return `${gainsMarkup(report.weeklyGains)}
-      <div class="workbench-grid workbench-grid-two" data-wyj-reveal>${scoreSummary(report)}${recentScores(report)}</div>
+      ${scoreSummary(report)}
       ${confirmationsMarkup(ui, report)}
+      ${growthMarkup(ui,report)}
       <p class="family-lesson-banner">两小时面授课 <strong>${report.lessonsScheduled?`已上 ${report.lessonsCompleted} / 已安排 ${report.lessonsScheduled} 次`:'尚未排期，正式预约后显示上课时间'}</strong></p>
       ${family().reportBody(report)}${evidenceMarkup(report)}${gradesMarkup(ui, report)}${lessonsMarkup(report)}
       <div class="scene-actions">
@@ -275,7 +273,7 @@
 
 
   const subjectNames = { cn: '语文', math: '数学', en: '英语', phys: '物理', chem: '化学', bio: '生物', politics: '政治', hist: '历史', geo: '地理' };
-  const lightNames = { red: '红灯', yellow: '黄灯', green: '绿灯', gray: '灰灯' };
+  const lightNames = { gray:'灰灯',red:'红灯',yellow:'黄灯',green:'绿灯' };
 
   function diagnosisMarkup(diagnosis) {
     const counts = diagnosis.fourColorSummary?.counts || {};
@@ -481,11 +479,17 @@
         ui.selected=studentId;
       },
       onBind: () => openBindDialog(ui),
-      onClassic: (studentId,periodStart) => {
+      onClassic: (studentId,periodStart,growth=false) => {
         ui.periodStart=periodStart||'';ui.wantedVersion='';
         study().unmount(host);
         ui.classic = true;
         ui.studentsRequest = loadStudents(ui, studentId);
+        if(growth)void ui.studentsRequest.then(()=>{
+          if(!isCurrent(ui)||ui.selected!==studentId)return;
+          const card=ui.root.querySelector('[data-growth-archive]')||ui.root.querySelector('[data-report-empty]');
+          card?.scrollIntoView({block:'start'});
+          card?.focus({preventScroll:true});
+        });
       }
     });
   }
@@ -539,10 +543,13 @@
     ui.root.querySelector('[data-parent-refresh]')?.addEventListener('click', () => { ui.notice = ''; void refreshReport(ui); });
     ui.root.querySelector('[data-parent-weekly-open]')?.addEventListener('click', () => {
       const target = ui.root.querySelector('[data-parent-weekly-sign]');
-      target?.scrollIntoView({ block: 'start' });
+      const group=target?.closest('[data-parent-confirmations]');
+      const showHeading=group&&target.getBoundingClientRect().bottom-group.getBoundingClientRect().top<window.innerHeight-140;
+      (showHeading?group:target)?.scrollIntoView({block:'start'});
       (target?.querySelector('input[name="confirmed"]') || target)?.focus({ preventScroll: true });
     });
     ui.root.querySelector('[data-parent-retry]')?.addEventListener('click', () => void loadStudents(ui));
+    ui.root.querySelector('[data-growth-export]')?.addEventListener('click',event=>void exportGrowth(ui,event.currentTarget));
     ui.root.querySelector('[data-parent-gain-poster]')?.addEventListener('click', event => void openGainsPoster(ui, event.currentTarget));
     ui.root.querySelector('[data-parent-png]')?.addEventListener('click', () => family().downloadImage(ui.report, { preview: true }).catch(error => {
       ui.notice = error.message || '周报长图未能导出。';

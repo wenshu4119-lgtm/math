@@ -506,3 +506,26 @@ body:has(#v2AppShell[data-student-today]) :is(.art100d-badge.is-red, .art-quiz-l
 .cycle-sheet input[type=checkbox] { width:18px; height:18px; vertical-align:middle; }
 .teacher-variant-view { overflow-wrap:anywhere; }
 .teacher-variant-view .workbench-card { min-width:0; }
+
+.student-learning-hub h1 {font-size:clamp(23px,2.1vw,31px);line-height:1.35;margin-block:0 18px;}
+.student-learning-hub h2 {font-size:20px;margin-block:30px 14px;}
+.study-sources {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;}
+.study-sources .study-source {display:grid;grid-template-columns:24px minmax(0,1fr) 20px;gap:14px;align-items:center;
+  min-width:0;font:inherit;text-decoration:none;cursor:pointer;text-align:left;background:var(--site-surface,#fff);padding:18px;
+  border:1px solid var(--site-border);border-radius:var(--site-radius);color:var(--site-text);}
+.study-source strong {font-weight:650;font-size:17px;}
+.study-source svg {color:var(--site-accent);}
+.study-source small,.study-memo {display:block;font-size:14px;line-height:1.65;color:var(--site-muted);margin-block-start:6px;}
+.study-source:is(:hover,:focus-visible) {border-color:var(--site-accent);background:var(--site-tint);}
+.student-learning-hub .review-hub {margin-top:12px;}
+.student-learning-hub .review-hub .v2-btn {min-height:44px;}
+@media(max-width:740px) {
+  .study-sources {grid-template-columns:minmax(0,1fr);gap:10px;}
+  .study-sources .study-source {padding:14px 12px;gap:10px;}
+  .study-source strong {font-size:16px;}
+}
+
+.study-sources .study-source>span {grid-column:2;grid-row:1;min-width:0;overflow-wrap:anywhere;}
+.study-sources .study-source>svg:first-child {grid-column:1;grid-row:1;}
+.study-sources .study-source>svg:last-child {grid-column:3;grid-row:1;}
+.student-today .priority-actions button,.student-today .student-today-tool {min-height:44px;}

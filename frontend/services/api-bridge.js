@@ -227,7 +227,8 @@
       setSessionAuth('');
     }
     try {
-      const result = await requestJson('/api/auth/session', { publicPreview: true, timeoutMs: 8000 });
+      const result = await requestJson('/api/auth/session', { publicPreview: true, timeoutMs: 8000,
+        headers: { 'X-Mrxu-Session-Probe':'1' } });
       if (result.authenticated !== false) {
         const restored = result.ok && acceptSession(result);
         if (!restored) throw new Error('无法确认账号身份，请重新连接。');

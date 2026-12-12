@@ -75,7 +75,7 @@
   function openStudent(opener, purpose = 'stage', initialPane = 'catalog') {
     const account = session();
     if (!artStudent(window.MingshiV2Store?.getState(), account)) return;
-    const ui = createExamSession(opener, purpose === 'placement' ? '模考定级' : title, { purpose });
+    const ui = createExamSession(opener, purpose === 'placement' ? '艺考全脱产摸底卷' : title, { purpose });
     if (!ui) return;
     ui.enrolled = new Set((account.enrolledSubjects?.length ? account.enrolledSubjects : account.allowedSubjectKeys || [])
       .map(subjectKey).filter(key => subjects[key]));
@@ -427,7 +427,7 @@
     };
     ui.pad = handwriting.mount(canvas, { onChange: onStroke });
     const onStrokeEnd = event => {
-      if (['pen', 'mouse'].includes(event.pointerType) && !ui.pad.isEmpty()) onStroke();
+      if (['pen', 'mouse','touch'].includes(event.pointerType) && !ui.pad.isEmpty()) onStroke();
     };
     canvas.addEventListener('pointerup', onStrokeEnd);
     canvas.addEventListener('pointercancel', onStrokeEnd);

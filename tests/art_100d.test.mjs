@@ -565,10 +565,17 @@ test('背诵学习标记与手写草稿支持换设备恢复，不含教师版�
   assert.deepEqual(day.subjects[0].learnedIds, ['cn-1-1']);
   const { attemptId } = (await request('quiz?day=1&subject=cn')).data;
   const strokes = { 'cn-1-1': [[[0.1, 0.3, 2], [0.2, 0.7, 3]]] };
-  const draft = { attemptId, inputMode: 'pen', revision: 0, answers: {}, strokes };
+  const draft = { attemptId, inputMode: 'pen', revision: 0, answers: {'cn-1-1':['本机文字']}, strokes,
+    channels:{'cn-1-1':'touch'},sizes:{'cn-1-1':[318,177]} };
+  for(const invalid of [{channels:{'foreign':'pen'}},{channels:{'cn-1-1':'both'}},{sizes:{'cn-1-1':[0,123]}}]){
+    assert.equal((await request('quiz/draft',{body:{...draft,...invalid}})).data.error,'invalid_draft');
+  }
   assert.equal((await request('quiz/draft', { body: draft })).data.revision, 1);
   const resumed = (await request('quiz/active')).data.activeQuiz;
   assert.deepEqual(resumed.draft.strokes, strokes);
+  assert.deepEqual(resumed.draft.sizes,draft.sizes);
+  assert.deepEqual(resumed.draft.channels,draft.channels);
+  assert.deepEqual(resumed.draft.answers,draft.answers);
   assert.ok(!JSON.stringify(resumed).includes('标准答案'));
   assert.equal((await request('quiz/draft', { body: draft })).data.error, 'draft_conflict');
   assert.equal((await request('quiz/abandon', { body: { attemptId } })).response.status, 200);

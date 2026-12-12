@@ -1,3 +1,4 @@
+import {issueBatch} from './src/activation-batches.mjs';
 import {assignmentImpact,validateLead,intakeWrites,scheduleHints} from './src/staff-intake.mjs';
 import { linkTrialStatements } from './src/trial-ownership.mjs';
 import { validPassword, passwordHint } from './public/shared/password-policy.mjs';
@@ -990,19 +991,24 @@ export async function createActivationCodes(db, actor, input = {}, managed = fal
   const codes = Array.from({ length: count }, () => 'MX-' + randomHex(12).toUpperCase());
   const { results = [] } = await db.prepare('PRAGMA table_info(activation_codes)').all();
   const legacyLayout = results.some(row => row.name === 'code_id');
+  const ids=[];
   const statements = await Promise.all(codes.map(async code => {
     const digest = await hash(`membership-activation:${code}`);
     const suffix = code.slice(-6);
+    const codeId=newId(managed?'act_family_':'familycode_');
+    if(legacyLayout)ids.push(codeId);
     if (legacyLayout) return db.prepare(`INSERT INTO activation_codes
       (code_id,code_hash,code,code_suffix,plan_id,plan_name,duration_days,created_by,created_at,expires_at)
-      VALUES(?,?,?,?,?,?,?,?,?,?)`).bind(newId(managed ? 'act_family_' : 'familycode_'), randomHex(32), digest, suffix, planName === MEMBERSHIP_PLANS.exam ? 'exam' : 'term',
+      VALUES(?,?,?,?,?,?,?,?,?,?)`).bind(codeId, randomHex(32), digest, suffix, planName === MEMBERSHIP_PLANS.exam ? 'exam' : 'term',
       planName, days, actor.accountId, time, time);
     return db.prepare(`INSERT INTO activation_codes
       (code,code_suffix,plan_name,duration_days,created_by,created_at) VALUES(?,?,?,?,?,?)`)
       .bind(digest, suffix, planName, days, actor.accountId, time);
   }));
+  const batch=managed&&ids.length?await issueBatch(db,ids,input.batchNote):null;
+  if(batch)statements.push(batch.statement);
   await db.batch([...statements, audit(db, actor.accountId, 'activation_codes_created', `${planName}/${count}`, time)]);
-  return { ok: true, codes, planName, durationDays: days };
+  return { ok: true, codes, planName, durationDays: days,...(batch?{batchId:batch.batchId}:{}) };
 }
 
 export async function listActivationCodes(db, actor, input = {}) {

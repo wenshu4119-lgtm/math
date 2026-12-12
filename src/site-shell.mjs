@@ -118,7 +118,10 @@ export function staticAssetCache(request, response, url) {
       request.headers.has('Authorization') || response.headers.has('Set-Cookie') ||
       /(?:private|no-store)/i.test(response.headers.get('Cache-Control') || '')) return response;
   const revision = Object.hasOwn(siteAssetVersions, url.pathname) && siteAssetVersions[url.pathname];
-  const immutable = revision && url.search === '?v=' + revision;
+  const bundle = /^\/frontend\/workspace-packs\/(css|js)-([a-f0-9]{20})\.\1$/.exec(url.pathname);
+  const immutable = revision && url.search === '?v=' + revision ||
+    bundle && url.search === '?v=sha256-' + bundle[2] && response.status === 200 &&
+    /^(?:text\/css|(?:application|text)\/javascript)\b/i.test(response.headers.get('Content-Type') || '');
   const isPublicBrand = url.pathname === '/favicon.svg' || url.pathname === '/public/shared/assets/wechat-contact-qr.png';
   if (!immutable && !isPublicBrand) return response;
   if (/^(?:text\/html|application\/json)\b/i.test(response.headers.get('Content-Type') || '')) return response;

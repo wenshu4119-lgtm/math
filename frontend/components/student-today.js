@@ -147,7 +147,7 @@
     }
   }
 
-  const lights = [['green', '已过关'], ['yellow', '待巩固'], ['red', '薄弱待消'], ['gray', '未开始']];
+  const lights = [['gray','未开始'], ['red','薄弱待消'], ['yellow','待巩固'], ['green','已过关']];
   const lightSubject = state => state.activeScene === 'weekend_burst' ? state.selectedSubject : 'all';
 
   function lightSummary(enrolled, anonymous) {
@@ -364,10 +364,11 @@
       ui.dialog = null;
       ui.restoreNav = null;
       if (ui.state.studentView === 'handouts') {
-        history.replaceState(history.state, '', '/student');
+        history.replaceState(history.state, '', ui.source?'/student?view='+ui.source:'/student');
         window.MingshiV2App.renderApp();
       }
-      void refreshHandouts(ui);
+      if(home===ui)void refreshHandouts(ui);
+      else if(ui.source)home?.root?.querySelector(ui.source==='resources'?'[data-resource=handouts]':'[data-from-handouts]')?.focus({preventScroll:true});
     } });
     // The native modal makes everything outside it inert. Keep the existing navigation
     // reachable and restore the same DOM node before the reader removes itself.
@@ -429,6 +430,10 @@
       <div data-ordinary-errors></div></section>`;
     const ordinary=host.querySelector('[data-ordinary-errors]');
     const openOrdinaryReview=()=>{
+      if(!paid){
+        ordinary.innerHTML='<p class="study-memo">正式复盘会在完成课程训练后开放。免费练习可回到今日学习查看首练记录，继续隔日复测。</p><a class="v2-btn" href="/student">查看今日学习</a>';
+        return;
+      }
       if (!ordinary.childElementCount)window.MingshiV2Modules.ModuleSceneStudy.renderTodayReview(ordinary, ui.state, {compact:true});
       ordinary.tabIndex=-1;
       ordinary.focus({preventScroll:true});
@@ -618,10 +623,70 @@
     }
   }
 
+  function openPhase(ui,opener) {
+    const d=document.createElement('dialog');
+    d.className='student-today-dialog phase-study';
+    d.setAttribute('aria-label','面授阶段检测');
+    d.innerHTML='<header><h2>面授阶段检测</h2><button type="button" data-task-close>返回</button></header><div data-phase-host></div>';
+    d.querySelector('[data-task-close]').onclick=()=>d.close();
+    ui.dialog=d;
+    d.addEventListener('close',()=>{if(ui.dialog===d)ui.dialog=null;d.remove();if(opener.isConnected)opener.focus({preventScroll:true});},{once:true});
+    document.body.append(d);d.showModal();
+    window.MingshiV2Modules.ModuleFamilyReport.renderPhaseMocks(d.querySelector('[data-phase-host]'),ui.state);
+  }
+
+  function learningHub(root,state,account,art,view) {
+    const key=cacheOwner+'/hub/'+view+'/'+state.stage+'/'+account.membershipStatus;
+    if(home?.key===key&&home.root===root&&root.querySelector('[data-learning-hub]')){
+      home.state=state;home.art=art;return;
+    }
+    close();
+    const review=view==='review';
+    const track=art?'art':state.stage==='junior'?'junior':'senior';
+    const quick='/exam-photo-diagnosis?quick=1&amp;track='+track;
+    const link=(route,title,desc,symbol,url)=>'<a class="study-source" href="'+url+'" '+
+      (route?'data-resource="'+route+'"':'')+'>'+icon(symbol,22)+'<span><strong>'+title+'</strong><small>'+desc+'</small></span>'+icon('chevron-right',18)+'</a>';
+    const resources=[
+      link('knowledge','知识库','按教材和章节查概念、例题与方法。','book-open','/knowledge'),
+      link('qbank','题库','选学科和考点，按题型完成练习。','library-big','/qbank'),
+      link('handouts','高中数学精品','183 讲，每讲含学生版和教师版，共 366 份。','book-open','/student?view=handouts'),
+      link('deeptutor','答疑','带着题目或步骤提问，查看之前的解答。','circle-help','/deeptutor')
+    ].join('');
+    const mock=art&&!art.freeArt?'<button type="button" class="study-source" data-placement>'+icon('shield-check',22)+
+      '<span><strong>艺考全脱产摸底卷</strong><small>已开通全脱产课程的学员按科计时作答，用于入学定级。</small></span>'+icon('chevron-right',18)+'</button>':
+      art?'<p class="study-memo">全脱产摸底卷用于入学定级，需开通艺考全脱产课程。当前可先完成三分钟快测。</p>':'';
+    root.innerHTML='<section class="student-today student-learning-hub" data-learning-hub="'+view+'" aria-labelledby="v2WorkspaceTitle">'+
+      '<h1 id="v2WorkspaceTitle" tabindex="-1">'+(review?'错题复盘':'学习资料')+'</h1><section hidden data-first-practice aria-label="已有快测与复测进度"></section>'+
+      (review?'<div data-review-home></div>':'<div class="study-sources">'+resources+'</div><h2>诊断与测评</h2><div class="study-sources">'+
+        link('','三分钟快测 · 免费 5 题','初步找出薄弱点，完成后可针对练习。','clock',quick)+
+        link('','拍卷诊断','上传已做试卷，查看失分位置。','file-pen-line','/exam-photo-diagnosis?track='+track)+mock+
+        (api().hasPremiumAccess?.(account)?'<button type="button" class="study-source" data-stage-exam>'+icon('clipboard-list',22)+
+          '<span><strong>面授阶段检测</strong><small>每完成 4 次两小时面授，按已学考点开卷。回填后请教师核验原卷。</small></span>'+icon('chevron-right',18)+'</button>':'')+'</div>')+
+      '</section>';
+    home={root,key,state,art,hub:view,owner:cacheOwner};
+    void resumeScreening(home);
+    if(review){
+      reviewHub(home,root.querySelector('[data-review-home]'),root.querySelector('h1'));
+    }else{
+      for(const a of root.querySelectorAll('[data-resource]'))a.onclick=e=>{
+        if(e.metaKey||e.altKey||e.shiftKey||e.ctrlKey||home?.key!==key)return;
+        e.preventDefault();
+        if(a.dataset.resource==='handouts')home.handoutEntry={entry:'browse',opener:a};
+        if(a.dataset.resource==='deeptutor')window.MingshiV2App.navigateModule('deeptutor');
+        else window.MingshiV2App.navigateStudentView(a.dataset.resource);
+      };
+      root.querySelector('[data-placement]')?.addEventListener('click',event=>components.ArtMock?.openStudent(event.currentTarget,'placement'));
+      root.querySelector('[data-stage-exam]')?.addEventListener('click',event=>openPhase(home,event.currentTarget));
+    }
+  }
+
   function render(root, state, account, art) {
     sync(account);
     if (!root) return;
     const enrolled = Boolean(cacheOwner && account.accountId && !account.trial && !account.anonymousCourse);
+    if(enrolled&&['resources','review'].includes(state.studentView))return learningHub(root,state,account,art,state.studentView);
+    const source=home?.owner===cacheOwner&&state.studentView==='handouts'?home.hub:null;
+    const transfer=source?home.handoutEntry:null;
     const report = enrolled && state.studentView === 'report';
     const key = `${cacheOwner}/${state.stage}/${Boolean(art)}/${enrolled}/${report}/${account.membershipStatus}`;
     if (home?.key !== key || home.root !== root || !root.querySelector('[data-student-today]')) {
@@ -629,7 +694,7 @@
       root.innerHTML = `<section class="student-today" data-student-today data-study-stage="${art ? 'art' : api().escapeHtml(state.stage || '')}" aria-labelledby="v2WorkspaceTitle">
         ${enrolled && !report ? '<section data-priority class="student-priority" aria-label="今日优先任务"></section>':''}
         ${lightSummary(enrolled, account.anonymousCourse)}
-        <div class="student-today-head"><h1 id="v2WorkspaceTitle" tabindex="-1">${report ? '学习报告' : '今日任务'}</h1>
+        <div class="student-today-head"><h1 id="v2WorkspaceTitle" tabindex="-1">${report ? '学习报告' : enrolled?'今日学习':'今日任务'}</h1>
           ${enrolled || account.anonymousCourse ? '' : `<button type="button" class="student-today-signout" data-today-signout aria-label="退出登录" title="退出登录">${icon('log-out', 24)}</button>`}</div>
         ${enrolled ? '<section hidden data-first-practice aria-label="摸底后的首练与复测"></section>' : ''}
         ${art?.freeArt && !report ? '<div class="scene-actions"><span>进入体验后主动开始，计时 72 小时。</span><a href="/student?redeem=1">开通正式课程</a></div>' : ''}
@@ -649,7 +714,7 @@
         </div><section id="studentRecords" class="workbench-page" aria-label="我的学习档案与通知" hidden></section>` : ''}
         ${!account.anonymousCourse && !document.getElementById('v2WorkspaceLegalFooter') && window.MrxuLegal?.footerMarkup
           ? `<footer class="site-legal-footer no-print" aria-label="合规与公开致谢">${window.MrxuLegal.footerMarkup()}</footer>` : ''}</section>`;
-      home = { root, key, state, art };
+      home = { root, key, state, art,source,handoutEntry:transfer };
       if (enrolled && !report) bindPriority(home,account);
       if (enrolled && !account.trial) void resumeScreening(home);
       if (enrolled && !report) void refreshHandouts(home);

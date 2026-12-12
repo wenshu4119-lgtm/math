@@ -182,6 +182,10 @@ async function report(request,env,actor,url,now) {
     mode='account';
   } else {
     child=await readBound(request,env,now);
+    if (!child && !url.search && !fromCookie(request) && !request.headers.has('Authorization') &&
+        request.headers.get('X-Mrxu-Session-Probe')==='1') {
+      return reply({ok:true,mode:'guest',student:null,students:[]},200,{'Vary':'Cookie, X-Mrxu-Session-Probe'});
+    }
     if (!child) noBinding();
     if (requested && requested!==child.student_id) fail(403,'student_not_assigned','该学员未绑定到当前家长页面。');
     students=[parentStudentView(child)];

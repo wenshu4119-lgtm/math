@@ -1,3 +1,4 @@
+import {issueBatch,issueNote} from './activation-batches.mjs';
 import { validPassword, passwordHint } from '../public/shared/password-policy.mjs';
 import { getStudentArtSubjectOverride } from './admin-student-profile.mjs';
 
@@ -650,19 +651,22 @@ async function createActivationCodes(db, identity, input) {
   const codes = await Promise.all(Array.from({ length: count }, async () => {
     const groups = randomHex(12).toUpperCase().match(/.{4}/g);
     const code = 'KDXD-' + groups.join('-');
-    return { code, statement: db.prepare(`INSERT INTO activation_codes
+    const codeId='act_'+randomHex(16);
+    return { code,codeId, statement: db.prepare(`INSERT INTO activation_codes
       (code_id,code_hash,code_suffix,plan_id,duration_days,assigned_account_id,created_by,created_at,expires_at,
        plan_code,plan_name,scope_type,allowed_band,allowed_subject)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind('act_' + randomHex(16), await hash('membership-activation', code),
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(codeId, await hash('membership-activation', code),
       groups.at(-1), plan.plan_id, duration, assigned?.accountId || null, identity.accountId || 'admin',
       now, expiry, plan.plan_code, plan.title, plan.scope_type, allowedBand, allowedSubject) };
   }));
-  await db.batch([...(assigned ? [ensureMembershipAccount(db, assigned, now)] : []), ...codes.map(entry => entry.statement)]);
-  return { ok: true, codes: codes.map(entry => entry.code) };
+  const batch=await issueBatch(db,codes.map(c=>c.codeId),input.batchNote);
+  await db.batch([...(assigned ? [ensureMembershipAccount(db, assigned, now)] : []), ...codes.map(entry => entry.statement),batch.statement]);
+  return { ok: true, batchId:batch.batchId,codes: codes.map(entry => entry.code) };
 }
 
 async function issueAdminCodes(db, identity, input, services) {
   const kind = input.kind ?? 'plan';
+  issueNote(input.batchNote);
   if (kind === 'plan') return createActivationCodes(db, identity, input);
   const count = Number(input.count ?? 1);
   const durationDays = Number(input.durationDays ?? 90);
@@ -671,7 +675,7 @@ async function issueAdminCodes(db, identity, input, services) {
   }
   if (kind === 'family') {
     if (!identity.sessionAccount) fail(403, 'admin_session_required', '请使用教务账号登录后再签发家庭码。');
-    return services.createFamilyCodes(db, identity, { planName: input.planName, count, durationDays }, true);
+    return services.createFamilyCodes(db, identity, { planName: input.planName, count, durationDays,batchNote:input.batchNote }, true);
   }
   if (kind !== 'access') fail(400, 'invalid_code_kind', '请选择激活码类型。');
   if (!['member', 'camp_member'].includes(input.planLevel) || !input.userScene ||
@@ -679,7 +683,7 @@ async function issueAdminCodes(db, identity, input, services) {
   await services.ensureD1Tables(db);
   const issued = await services.generateMemberCodes(db, { count, durationDays, planLevel: input.planLevel,
     userScene: input.userScene, subjectKeys: input.subjectKeys, batchNote: input.batchNote }, identity.accountId || 'admin');
-  return { ok: true, codes: issued.codes.map(row => row.code) };
+  return { ok: true, batchId:issued.batchId, codes: issued.codes.map(row => row.code) };
 }
 
 async function revokeActivationCode(db, input) {
@@ -809,6 +813,13 @@ async function adminOverview(db, params) {
   const offset = Math.min(100000, Math.max(0, Math.trunc(Number(params.get('offset')) || 0)));
   const filter = params.get('codeStatus') || 'all';
   if (!['all', 'unused', 'used', 'revoked', 'expired'].includes(filter)) fail(400, 'invalid_code_status', '请核对激活码状态。');
+  const suffix=(params.get('suffix')||'').trim().toUpperCase();
+  const batch=(params.get('batch')||'').trim(),recipient=(params.get('owner')||'').trim();
+  if(!/^[A-Z0-9]{0,6}$/.test(suffix)||batch.length>80||recipient.length>64||
+    /(?:KDXD|MXU|MX)-[a-z0-9]{4}/i.test(batch+recipient))
+    fail(400,'invalid_ledger_query','可输入 1 至 6 位尾号、批次或归属人。请勿填写完整激活码。');
+  const tagged=await db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='activation_issue_batches'").first();
+  const tags=tagged?'activation_issue_batches':'(SELECT NULL AS code_id,NULL AS batch_id,NULL AS note WHERE 0)';
   const [plans, codes, requests] = await Promise.all([
     listPlans(db),
     db.prepare(`WITH ledger AS (
@@ -821,21 +832,36 @@ async function adminOverview(db, params) {
       CASE WHEN c.code IS NULL THEN 'plan' ELSE 'family' END AS kind, c.plan_name,
       c.code IS NOT NULL AND c.code_id NOT GLOB 'act_family_*' AS read_only, '' AS batch_note,
       COALESCE(assigned_user.username,assigned.login_name) AS assigned_login,
-      COALESCE(redeemed_user.username,redeemed.login_name) AS redeemed_login
+      COALESCE(redeemed_user.username,redeemed.login_name,child.username,parent.username) AS redeemed_login,
+      COALESCE(redeemed_user.display_name,redeemed.display_name,child.display_name,parent.display_name,
+        assigned_user.display_name,assigned.display_name) AS owner_name,
+      COALESCE(creator.display_name,creator.username,'') AS issuer_name
       FROM activation_codes c LEFT JOIN rbac_accounts assigned ON assigned.account_id=c.assigned_account_id
       LEFT JOIN users assigned_user ON assigned_user.id=c.assigned_account_id
       LEFT JOIN rbac_accounts redeemed ON redeemed.account_id=c.redeemed_by_account_id
       LEFT JOIN users redeemed_user ON redeemed_user.id=c.redeemed_by_account_id
+      LEFT JOIN users child ON child.id=c.used_by_student_id
+      LEFT JOIN users parent ON parent.id=c.used_by_parent_id
+      LEFT JOIN users creator ON creator.id=c.created_by
       UNION ALL
       SELECT CASE WHEN a.created_by GLOB 'access_*/*' THEN substr(a.created_by,1,instr(a.created_by,'/')-1) END,
         substr(a.code,-4),NULL,NULL,NULL,s.user_scene,s.subject_keys_json,
         CASE WHEN a.status='redeemed' THEN 'used' ELSE a.status END,a.duration_days,a.created_at,
         NULL,NULL,NULLIF(a.redeemed_at,''),'access',CASE a.plan_level WHEN 'camp_member' THEN '全脱产会员' ELSE '自主提分会员' END,
-        a.created_by NOT GLOB 'access_*/*',a.batch_note,NULL,a.redeemed_by_alias
-      FROM member_activation_codes a LEFT JOIN member_activation_scene_presets s ON s.code=a.code)
-      SELECT * FROM ledger WHERE ?2='all' OR status=?2
-      ORDER BY julianday(created_at) DESC,code_id DESC,code_suffix DESC LIMIT 81 OFFSET ?3`)
-      .bind(new Date().toISOString(), filter, offset).all(),
+        a.created_by NOT GLOB 'access_*/*',a.batch_note,NULL,a.redeemed_by_alias,
+        NULLIF(a.redeemed_by_alias,''),COALESCE(ac.display_name,ac.username,'')
+      FROM member_activation_codes a LEFT JOIN member_activation_scene_presets s ON s.code=a.code
+        LEFT JOIN users ac ON ac.id=CASE WHEN a.created_by GLOB 'access_*/*'
+          THEN substr(a.created_by,instr(a.created_by,'/')+1) ELSE a.created_by END)
+      SELECT l.*,b.batch_id,b.note AS batch_label FROM ledger l LEFT JOIN ${tags} b ON b.code_id=l.code_id
+      WHERE (?2='all' OR status=?2)
+        AND (?4='' OR substr(upper(l.code_suffix),-length(?4))=?4)
+        AND (?5='' OR instr(lower(COALESCE(b.batch_id,'')||' '||COALESCE(b.note,'')||' '||COALESCE(l.batch_note,'')||
+          ' '||COALESCE(strftime('%Y-%m-%d %H:%M',l.created_at,'+8 hours'),'')),lower(?5))>0)
+        AND (?6='' OR instr(lower(COALESCE(l.owner_name,'')||' '||COALESCE(l.assigned_login,'')||
+          ' '||COALESCE(l.redeemed_login,'')||' '||COALESCE(l.issuer_name,'')),lower(?6))>0)
+      ORDER BY julianday(l.created_at) DESC,l.code_id DESC,l.code_suffix DESC LIMIT 81 OFFSET ?3`)
+      .bind(new Date().toISOString(), filter, offset,suffix,batch,recipient).all(),
     db.prepare(`SELECT r.request_id,r.plan_id,r.plan_code,r.allowed_band,r.allowed_subject,r.channel,r.status,r.amount_cents,r.created_at,r.completed_at,
       COALESCE(u.username,a.login_name) AS login_name,a.display_name
       FROM membership_opening_requests r JOIN rbac_accounts a ON a.account_id=r.account_id

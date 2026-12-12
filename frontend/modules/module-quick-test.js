@@ -89,10 +89,10 @@
     if (!quiz.report) return '';
     const { stats, score, results, label, assessment } = quiz.report;
     const statsHtml = [
-      ['green', '绿灯', stats.green],
-      ['yellow', '黄灯', stats.yellow],
+      ['gray', '灰灯', stats.gray],
       ['red', '红灯', stats.red],
-      ['gray', '灰灯', stats.gray]
+      ['yellow', '黄灯', stats.yellow],
+      ['green', '绿灯', stats.green]
     ].map(([color, title, value]) => `
       <div class="v2-kpi-box"><div class="v2-kpi-label"><span class="v2-dot ${color}"></span> ${title}</div>
         <div class="v2-kpi-value">${value}</div></div>

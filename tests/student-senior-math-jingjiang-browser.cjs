@@ -40,7 +40,7 @@ async function login(browser, worker, env, name, mobile) {
   const context = await browser.newContext({ serviceWorkers: 'block', hasTouch: mobile, isMobile: mobile,
     viewport: mobile ? { width: 390, height: 844 } : { width: 1440, height: 960 } });
   const page = await context.newPage();
-  page.setDefaultTimeout(8000);
+  page.setDefaultTimeout(Number(process.env.HANDOUT_TEST_TIMEOUT)||8000);
   page.on('pageerror', error => errors.push(error.message));
   await page.context().route('**/*', async route => {
     const incoming = route.request();
@@ -74,7 +74,7 @@ async function login(browser, worker, env, name, mobile) {
 async function capture(page, name) {
   if (!output) return;
   mkdirSync(output, { recursive: true });
-  await page.screenshot({ path: path.join(output, name + '.png'), animations: 'disabled', fullPage: name.startsWith('home-') });
+  await page.screenshot({ path: path.join(output, name + '.png'), timeout:45000,animations: 'disabled', fullPage: name.startsWith('home-') });
 }
 
 async function verifyGrid(page, width, columns) {
@@ -148,7 +148,7 @@ async function verifyTabRecovery(page) {
     key.startsWith('student-handouts:v2:') && key.endsWith('["doc2","q6"]')).split('["doc2","q6"]')[0]);
   await page.close();
   const fresh = await context.newPage();
-  fresh.setDefaultTimeout(10000);
+  fresh.setDefaultTimeout(Number(process.env.HANDOUT_TEST_TIMEOUT)||10000);
   fresh.on('pageerror', error => errors.push(error.message));
   await fresh.goto(origin + '/student');
   await fresh.locator('[data-today-step=handouts]').click();
@@ -269,7 +269,9 @@ async function verifyReader(page, handouts) {
   await dialog.locator('.sh-search input').fill('空间向量');
   await dialog.locator('[data-handout-doc=doc2]').click();
   await question(6).getByRole('textbox').fill('0');
-  await dialog.getByRole('button', { name: '暂离（保留当前位置与未交草稿）' }).click();
+  const leave=dialog.getByRole('button',{name:/暂离/});
+  assert.equal(await leave.getAttribute('aria-description'),'保留当前位置与未交草稿');
+  await leave.click();
   await dialog.waitFor({ state: 'detached' });
   await page.locator('[data-today-step=handouts]').click();
   await question(6).getByRole('textbox').waitFor();
@@ -324,11 +326,23 @@ async function verifyMobile(page) {
   await start.click();
   await dialog.locator('[data-choice=B]').first().waitFor();
   assert.ok(await start.isHidden());
-  assert.equal(await dialog.locator('[data-handout-end]').innerText(), '结束自测并看解析');
+  assert.equal(await dialog.locator('[data-handout-end]').textContent(), '结束自测并看解析');
+  assert.equal(await dialog.locator('[data-handout-end]').innerText(), '结束自测');
+  assert.match(await dialog.locator('[data-handout-end]').getAttribute('aria-label'), /查看全部解析/);
+  const header=(await dialog.locator('.sh-paper').boundingBox()).y;
+  const topic=await dialog.locator('.sh-scroll-title').boundingBox();
+  assert.ok(topic.y>=header&&topic.y+topic.height<150);
+  assert.equal(header,56);
+  for(const ctrl of ['[data-handout-end]','[data-handout-close]','[data-handout-directory]','.sh-jump']){
+    const box=await dialog.locator(ctrl).boundingBox();
+    assert.ok(box.height>=44&&box.y>=0&&box.y+box.height<=header+1);
+  }
+  console.log('mobile practice toolbar',header,'px');
   assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
   await capture(page, 'mobile-practice');
   const first = dialog.locator('[data-question-id=q1]');
-  await first.locator('[data-choice=B]').click();
+  await first.locator('.sh-options li').nth(1).locator('.sh-rich').click();
+  assert.equal(await first.locator('[data-choice=B]').getAttribute('aria-pressed'),'true');
   await first.locator('[data-submit]').click();
   await first.locator('[data-result=correct]').waitFor();
   assert.equal(await dialog.locator('[data-explanation]').count(), 4);
@@ -413,6 +427,14 @@ async function finishPractice(page) {
 async function verifyDeviceDrafts(browser,worker,env,db) {
   const desktop=await login(browser,worker,env,'test-cloud',false);
   const phone=await login(browser,worker,env,'test-cloud',true);
+  const sid=await phone.evaluate(()=>window.MingshiV2Api.getSessionAuth().studentId);
+  for(const device of [desktop,phone]){
+    await device.exposeFunction('readSyncedPage',()=>db.prepare(
+      "SELECT json_extract(value_text,'$.documentId') id FROM senior_math_handout_student_sync WHERE slot='@view' AND student_id=?"
+    ).get(sid)?.id||'');
+  }
+  // Poll the saved bookmark. Periodic credential and draft reads may keep
+  // the browser busy indefinitely without changing the learner's position.
   const open=async page=>{
     await page.locator('[data-today-step=handouts-practice]').click();
     await page.locator('dialog[data-handouts] [data-question-id] .sh-form').first().waitFor();
@@ -434,7 +456,7 @@ async function verifyDeviceDrafts(browser,worker,env,db) {
   await sync(desktop,'q6');
   await dialog(desktop).locator('[data-handout-close]').click();
   await dialog(desktop).waitFor({state:'detached'});
-  await desktop.waitForLoadState('networkidle');
+  await desktop.waitForFunction(async()=>await readSyncedPage()==='doc2');
   assert.ok(db.prepare("SELECT 1 FROM senior_math_handout_student_sync WHERE slot='@view' AND json_extract(value_text,'$.documentId')='doc2'").get());
   assert.equal(await phone.evaluate(()=>Object.keys(localStorage).filter(k=>k.startsWith('student-handouts:')).length),0);
   await phone.evaluate(()=>{
@@ -452,7 +474,7 @@ async function verifyDeviceDrafts(browser,worker,env,db) {
   assert.equal(await field(phone).inputValue(),'先试一个值');
   assert.deepEqual(await at(phone,'q4').locator('[data-choice][aria-pressed=true]').allTextContents(),['A','C']);
   assert.equal(await phone.locator('[data-answer],[data-explanation]').count(),0);
-  await phone.waitForLoadState('networkidle');
+  await phone.waitForFunction(async()=>await readSyncedPage()==='doc1');
   await open(desktop);
   if(await field(desktop).isHidden()) {
     await desktop.locator('.sh-search input').fill('集合');

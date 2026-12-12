@@ -3,7 +3,7 @@
 
   const names = [
     'activity', 'archive', 'arrow-right', 'book-open', 'calendar-days', 'chart-column', 'check', 'circle-help',
-    'clipboard-list', 'copy', 'download', 'external-link', 'file-down', 'file-pen-line', 'file-text', 'filter',
+    'clipboard-list','clock', 'copy', 'download', 'external-link', 'file-down', 'file-pen-line', 'file-text', 'filter',
     'folder-open', 'graduation-cap', 'key-round', 'layout-dashboard', 'library-big', 'list-checks', 'lock',
     'pencil', 'plus', 'printer', 'refresh-cw', 'search', 'send', 'shield-check', 'target', 'ticket', 'trash-2',
     'user-round', 'users', 'x', 'zap'

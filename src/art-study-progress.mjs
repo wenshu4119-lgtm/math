@@ -33,7 +33,7 @@ export async function attachDraft(db, studentId, course, packet) {
   return packet;
 }
 
-function validDraft({ inputMode, answers, strokes }, itemIds, course) {
+function validDraft({ inputMode, answers, strokes, channels, sizes }, itemIds, course) {
   const selected = new Set(itemIds);
   const record = data => data && typeof data === 'object' && !Array.isArray(data) &&
     Object.keys(data).every(key => selected.has(key));
@@ -42,7 +42,11 @@ function validDraft({ inputMode, answers, strokes }, itemIds, course) {
     p.every(n => Number.isFinite(n) && Math.abs(n) <= 100_000) && p[2] >= 0 && p[2] <= 100;
   const validMode = inputMode === 'pen' ? course !== 'weekly' :
     inputMode === (course.startsWith('100d') ? 'type' : 'online');
-  return validMode && record(answers) && record(strokes) &&
+  const modes=channels===undefined || course!=='weekly' && record(channels) &&
+    Object.values(channels).every(mode=>['touch','pen','type'].includes(mode));
+  const geometry=sizes===undefined||record(sizes)&&Object.values(sizes).every(pair=>
+    Array.isArray(pair)&&pair.length===2&&pair.every(n=>Number.isSafeInteger(n)&&n>0&&n<=10000));
+  return validMode && modes && geometry && record(answers) && record(strokes) &&
     Object.values(answers).every(answer => text(answer) || Array.isArray(answer) && answer.every(text)) &&
     Object.values(strokes).every(lines => Array.isArray(lines) && lines.every(line =>
       Array.isArray(line) && line.length && line.every(point)));
@@ -66,7 +70,7 @@ export function draftGuard(course, studentId, attemptId, revision) {
 export async function saveDraft(db, studentId, course, attempt, input) {
   if (!attempt || attempt.state !== 'active' || attempt.result || attempt.attemptId !== input.attemptId) staleDraft();
   const { inputMode, answers, strokes, revision } = input;
-  const payload = { inputMode, answers, strokes };
+  const payload = { inputMode, answers, strokes, channels:input.channels, sizes:input.sizes };
   if (!validDraft(payload, attempt.itemIds, course) || !Number.isSafeInteger(revision) || revision < 0) {
     fail('invalid_draft', '请只保存本次答卷的作答内容。');
   }

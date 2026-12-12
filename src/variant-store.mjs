@@ -13,7 +13,7 @@ export const ensureVariants=db=>db.prepare(variantSchema).run();
 export async function optionalRows(stmt) {
   try {return (await (typeof stmt==='function'?stmt():stmt).all()).results||[];}
   catch (error) {
-    if (/no such table: (?:main\.)?(?:student_variant_reviews|user_question_logs|student_blind_attempts|student_blind_mastery|mastery_evidence|deeptutor_messages|deeptutor_sessions|teacher_help_requests|lesson_material_deliveries)\b/i.test(error.message)) return [];
+    if (/no such table: (?:main\.)?(?:student_variant_reviews|teacher_reteach_items|user_question_logs|student_blind_attempts|student_blind_mastery|mastery_evidence|deeptutor_messages|deeptutor_sessions|teacher_help_requests|lesson_material_deliveries)\b/i.test(error.message)) return [];
     throw error;
   }
 }

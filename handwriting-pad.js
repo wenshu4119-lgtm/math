@@ -1,4 +1,4 @@
-// 通用平板防误触手写板组件 (Pointer Events: 仅响应 'pen' 与调试 'mouse'，严格忽略 'touch' 防误触)
+// 默认手写笔防误触。用户主动切换到手指模式才启用单指书写，鼠标可在两种模式使用。
 (() => {
   'use strict';
 
@@ -61,6 +61,16 @@
     const bgColor = options.bgColor || DEFAULT_BG;
     const wrapEl = canvasEl.closest?.('[data-hw-wrap]') || canvasEl.parentElement || null;
     const strokes = [];
+    let inputMode=options.inputMode==='touch'?'touch':'pen';
+    const accepts=ev=>inputMode==='touch'?
+      ev?.pointerType==='mouse'||(ev?.pointerType==='touch'&&ev.isPrimary!==false):isAllowedPointer(ev);
+    const syncMode=()=>{
+      if(canvasEl.dataset)canvasEl.dataset.inkMode=inputMode;
+      if(canvasEl.style)canvasEl.style.touchAction=inputMode==='touch'?'none':'pan-y';
+      for(const btn of modeBar?.querySelectorAll('button')||[])
+        btn.setAttribute('aria-pressed',String(btn.dataset.inkPick===inputMode));
+    };
+    let modeBar;
     let activeStroke = null;
     let activePointerId = null;
     let cssW = Math.max(1, Number(canvasEl.clientWidth || canvasEl.width || 320));
@@ -90,6 +100,11 @@
       const nextW = Math.round(rect.width || canvasEl.clientWidth || 0);
       const nextH = Math.round(rect.height || canvasEl.clientHeight || 0);
       if (nextW > 10 && nextH > 10) {
+        if(cssW>10&&cssH>10&&strokes.length&&(cssW!==nextW||cssH!==nextH)){
+          for(const line of strokes)for(const point of line.points){
+            point.x=point.x*nextW/cssW;point.y=point.y*nextH/cssH;
+          }
+        }
         cssW = nextW;
         cssH = nextH;
       }
@@ -115,8 +130,7 @@
     };
 
     const onPointerDown = (ev) => {
-      // 核心防误触规则：仅响应触控笔(pen)与电脑鼠标(mouse)，严格忽略手指/手掌触摸(touch)
-      if (!isAllowedPointer(ev)) return;
+      if (activePointerId!==null||!accepts(ev)||canvasEl.matches?.('fieldset:disabled canvas')) return;
       if (ev.pointerType === 'mouse' && typeof ev.button === 'number' && ev.button !== 0) return;
       if (typeof ev.preventDefault === 'function') ev.preventDefault();
       if (cssW <= 10 || cssH <= 10) resize();
@@ -134,7 +148,7 @@
     };
 
     const onPointerMove = (ev) => {
-      if (!activeStroke || !isAllowedPointer(ev)) return;
+      if (!activeStroke || !accepts(ev)) return;
       if (activePointerId !== null && ev.pointerId !== undefined && ev.pointerId !== activePointerId) return;
       if (typeof ev.preventDefault === 'function') ev.preventDefault();
       const pt = getLocalPoint(ev);
@@ -187,6 +201,12 @@
     resize();
 
     const controller = {
+      getInputMode(){return inputMode;},
+      setInputMode(mode){
+        if(mode!=='touch'&&mode!=='pen')return false;
+        if(activePointerId!==null)finishStroke({pointerId:activePointerId});
+        inputMode=mode;syncMode();return true;
+      },
       undo() {
         if (!strokes.length) return false;
         strokes.pop();
@@ -212,7 +232,11 @@
       getStrokes() {
         return strokes.map(s => ({ points: (s.points || []).map(p => ({ ...p })) }));
       },
-      setStrokes(saved = []) {
+      getSize(){ return [Math.round(cssW),Math.round(cssH)]; },
+      setStrokes(saved = [],size) {
+        if(Array.isArray(size)&&size.length===2&&size.every(n=>Number.isFinite(n)&&n>0)){
+          cssW=size[0];cssH=size[1];
+        }
         strokes.length = 0;
         if (Array.isArray(saved)) {
           for (const s of saved) {
@@ -223,7 +247,7 @@
         }
         activeStroke = null;
         activePointerId = null;
-        redraw();
+        resize();
       },
       resize,
       toDataURL(exportOpts = {}) {
@@ -252,10 +276,24 @@
         canvasEl.removeEventListener?.('pointerup', finishStroke);
         canvasEl.removeEventListener?.('pointercancel', finishStroke);
         resizeObserver?.disconnect?.();
+        modeBar?.remove();
         if (canvasEl.__hwController === controller) delete canvasEl.__hwController;
       }
     };
 
+    if(options.modeBar!==false&&canvasEl.ownerDocument&&canvasEl.before){
+      modeBar=canvasEl.ownerDocument.createElement('div');
+      modeBar.className='hw-mode-picker';
+      modeBar.setAttribute('role','group');modeBar.setAttribute('aria-label','选择书写工具');
+      for(const [key,label] of [['touch','手指触控'],['pen','手写笔']]){
+        const button=canvasEl.ownerDocument.createElement('button');
+        button.type='button';button.dataset.inkPick=key;button.textContent=label;
+        button.onclick=()=>controller.setInputMode(key);
+        modeBar.append(button);
+      }
+      canvasEl.before(modeBar);
+    }
+    syncMode();
     canvasEl.__hwController = controller;
     return controller;
   }

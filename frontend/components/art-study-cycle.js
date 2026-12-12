@@ -160,7 +160,7 @@
     const { setMetric, toolButton } = components.StudentToday;
     if (view.anonymousCourse) {
       const calendars = [view.recitationCalendar, view.practiceCalendar];
-      const counts = Object.fromEntries(['green', 'yellow', 'red', 'gray'].map(color => {
+      const counts = Object.fromEntries(['gray','red','yellow','green'].map(color => {
         const values = calendars.map(calendar => calendar?.lights?.[color]);
         return [color, values.every(Number.isFinite) ? values[0] + values[1] : null];
       }));
@@ -205,7 +205,7 @@
       Number.isFinite(reviews[0]) ? '背诵错卡 ' + reviews[0] : '背诵错卡', 'book-open') : '') +
       (view.practiceCalendar ? toolButton('practice-review',
         Number.isFinite(reviews[1]) ? '基础错题 ' + reviews[1] : '基础错题', 'clipboard-check') : '') +
-      (phase ? toolButton('exam', secondRound ? '模考' : '摸底', 'shield-check') : '') + trialProgress);
+      (phase ? toolButton('exam', secondRound ? '阶段模考' : '全脱产摸底卷', 'shield-check') : '') + trialProgress);
   }
 
   function warmCourse(view, key, calendar) {
@@ -415,9 +415,9 @@
     const completed = data?.phase === 'complete';
     view.host.dataset.cyclePhase = data?.phase || '';
     const phase = data ? statusText(data) : view.error || '正在读取学习周期…';
-    const notice = second || completed ? '' : '二轮 Day 121 解锁，可做冷启动摸底';
+    const notice = second || completed ? '' : '全脱产摸底卷用于入学定级，按科计时作答。二轮真题考场将在 Day 121 解锁。';
     const openMock = second ? button('进入《21–25金考卷》真题考场', 'mock', true) :
-      completed ? button('查看真题模考战报', 'history', true) : data ? button('开始冷启动摸底', 'placement') : '';
+      completed ? button('查看真题模考战报', 'history', true) : data ? button('开始全脱产摸底卷', 'placement') : '';
     const focus = target.contains(document.activeElement) ? document.activeElement.dataset.cycleAction : '';
     target.innerHTML = `<section class="art100d-card art-cycle-review" aria-labelledby="art-cycle-review-title">
       <div><h2 id="art-cycle-review-title">③ 错题反刍与二轮真题考场</h2><p role="status">${mock.esc(phase)}</p>

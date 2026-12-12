@@ -63,6 +63,7 @@ SOFTWARE.
     "chevron-right": "<path d=\"m9 18 6-6-6-6\" />",
     "circle-check": "<circle cx=\"12\" cy=\"12\" r=\"10\" /><path d=\"m16 9-5.5 5.5L8 12\" />",
     "circle-help": "<circle cx=\"12\" cy=\"12\" r=\"10\" /><path d=\"M9 9.5a3 2.5 0 0 1 6 0c0 2-2 2-3 3.5\" /><path d=\"M12 17h.01\" />",
+    "clock": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 7v5l3 2\"/>",
     "clipboard-list": "<rect width=\"8\" height=\"4\" x=\"8\" y=\"2\" rx=\"1\" ry=\"1\" /><path d=\"M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2\" /><path d=\"M12 11h4\" /><path d=\"M12 16h4\" /><path d=\"M8 11h.01\" /><path d=\"M8 16h.01\" />",
     "copy": "<rect width=\"14\" height=\"14\" x=\"8\" y=\"8\" rx=\"2\" ry=\"2\" /><path d=\"M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2\" />",
     "download": "<path d=\"M12 15V3\" /><path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\" /><path d=\"m7 10 5 5 5-5\" />",
@@ -137,12 +138,26 @@ SOFTWARE.
     dialog.toggleAttribute('data-destructive', destructive);
     dialog.toggleAttribute('data-final', Boolean(final));
     return new Promise(resolve => {
-      stop.onclick = () => dialog.close();
-      proceed.onclick = () => dialog.close('approved');
-      dialog.onclose = () => {
+      // The native close event runs in a later task. Complete this step before the next
+      // keystroke so a quick Escape always reaches the active confirmation.
+      let settled = false;
+      function finish(approved) {
+        if (settled) return;
+        settled = true;
+        if (dialog.open) dialog.close(approved ? 'approved' : '');
         dialog.remove();
-        resolve(dialog.returnValue === 'approved');
+        resolve(approved);
+      }
+      stop.onclick = () => finish(false);
+      proceed.onclick = () => { if (!proceed.disabled) finish(true); };
+      dialog.onclose = () => finish(false);
+      const dismiss = event => {
+        event.preventDefault();
+        event.stopPropagation();
+        finish(false);
       };
+      dialog.oncancel = dismiss;
+      dialog.onkeydown = event => { if (event.key === 'Escape') dismiss(event); };
       document.body.append(dialog);
       dialog.showModal();
       if (final) {
@@ -363,7 +378,7 @@ SOFTWARE.
     const items = order.map(key => {
       const doc = docs[key];
       return `<button type="button" class="site-legal-trigger" data-site-legal-doc="${key}" aria-haspopup="dialog">${icon(doc.icon, 15)}<span>${doc.label}</span></button>`;
-    }).join('<span class="site-legal-sep" aria-hidden="true">·</span>');
+    }).join('<span class="site-legal-sep" aria-hidden="true"></span>');
     return `<div class="site-legal-bar"><span class="site-legal-brand">考点消灯 · mrxu.uk</span><div class="site-legal-links" role="group" aria-label="隐私协议与公开致谢">${items}</div></div>`;
   }
 
@@ -382,7 +397,8 @@ SOFTWARE.
     dialog.querySelector('[data-site-legal-title]').textContent = doc.title;
     dialog.querySelector('[data-site-legal-subtitle]').textContent = doc.subtitle;
     const body = dialog.querySelector('[data-site-legal-body]');
-    body.innerHTML = doc.html;
+    body.setAttribute('aria-labelledby','site-doc-'+doc.key);
+    body.innerHTML=doc.html;
     body.scrollTop = 0;
     for (const tab of dialog.querySelectorAll('[data-site-legal-tab]')) {
       const selected = tab.dataset.siteLegalTab === doc.key;
@@ -413,11 +429,23 @@ SOFTWARE.
         <button type="button" class="site-legal-close" data-site-legal-close aria-label="关闭弹窗">${icon('x', 18)}</button>
       </header>
       <div class="site-legal-dialog-tabs" role="tablist" aria-label="合规与致谢内容切换">
-        ${order.map(key => `<button type="button" role="tab" class="site-legal-tab" data-site-legal-tab="${key}">${icon(docs[key].icon, 14)}<span>${docs[key].label}</span></button>`).join('')}
+        ${order.map(key => `<button type="button" role="tab" class="site-legal-tab" id="site-doc-${key}" aria-controls="site-legal-content" data-site-legal-tab="${key}">${icon(docs[key].icon, 14)}<span>${docs[key].label}</span></button>`).join('')}
       </div>
-      <div class="site-legal-dialog-body" data-site-legal-body tabindex="0"></div>
+      <div class="site-legal-dialog-body" data-site-legal-body id="site-legal-content" role="tabpanel" tabindex="0"></div>
     </div>`;
     applyDoc(dialog, docKey);
+    dialog.addEventListener('keydown',event=>{
+      const tab=event.target.closest('[data-site-legal-tab]');
+      if(!tab||event.altKey||event.ctrlKey||event.metaKey||event.isComposing)return;
+      const i=order.indexOf(tab.dataset.siteLegalTab);
+      const last=order.length-1;
+      const to={ArrowRight:(i+1)%order.length,ArrowDown:(i+1)%order.length,ArrowLeft:(i+last)%order.length,
+        ArrowUp:(i+last)%order.length,Home:0,End:last}[event.key];
+      if(!Number.isInteger(to))return;
+      event.preventDefault();
+      applyDoc(dialog,order[to]);
+      dialog.querySelector('[aria-selected="true"]')?.focus();
+    });
     dialog.addEventListener('click', event => {
       if (event.target === dialog) {
         dialog.close();
@@ -439,9 +467,19 @@ SOFTWARE.
     activeDialog = dialog;
     if (typeof dialog.showModal === 'function') dialog.showModal();
     else dialog.setAttribute('open', '');
-    dialog.querySelector('[data-site-legal-close]')?.focus({ preventScroll: true });
+    dialog.querySelector('[aria-selected="true"]')?.focus({preventScroll:true});
     return dialog;
   }
+
+  document.addEventListener('keydown',event=>{
+    const trigger=event.target?.closest?.('[data-site-legal-doc]');
+    if(!trigger||event.altKey||event.ctrlKey||event.metaKey)return;
+    const links=[...trigger.parentElement.querySelectorAll('[data-site-legal-doc]')];
+    const i=links.indexOf(trigger);
+    const to={ArrowRight:(i+1)%links.length,ArrowDown:(i+1)%links.length,ArrowLeft:(i+links.length-1)%links.length,
+      ArrowUp:(i+links.length-1)%links.length,Home:0,End:links.length-1}[event.key];
+    if(Number.isInteger(to)){event.preventDefault();links[to]?.focus();}
+  });
 
   document.addEventListener('click', event => {
     const trigger = event.target.closest?.('[data-site-legal-doc]');

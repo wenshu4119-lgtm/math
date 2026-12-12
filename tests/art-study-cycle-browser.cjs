@@ -197,7 +197,7 @@ async function main() {
       'frontend/components/art-mock.js', 'frontend/components/art-mock-student.js', 'frontend/components/art-weekly.js',
       'frontend/components/art-study-cycle.js']) await page.addScriptTag({ path });
     await page.evaluate(() => window.mountCycle());
-    await page.getByRole('button', { name: '开始冷启动摸底' }).waitFor();
+    await page.getByRole('button', { name: '开始全脱产摸底卷' }).waitFor();
     assert.equal(await page.locator('#v2ArtCycleRoot > div > section').count(), 3);
     const cycleColumns = () => page.locator('#v2ArtCycleRoot').evaluate(root => getComputedStyle(root).gridTemplateColumns.split(' ').length);
     assert.equal(await cycleColumns(), 3);
@@ -398,7 +398,7 @@ async function main() {
     await knowledge.getByRole('button', { name: '关闭', exact: true }).click();
     assert.equal(await page.evaluate(() => window.artTitlesAtClose), 0);
     await page.evaluate(() => history.replaceState(null, '', '/student'));
-    await page.getByRole('heading', { name: '今日任务' }).waitFor();
+    await page.getByRole('heading', { name: '今日学习' }).waitFor();
     assert.equal(await page.locator('#v2ArtCycleRoot').isVisible(), false);
     assert.equal(await page.locator('.student-today-lights li').count(), 4);
     assert.equal(await page.locator('.student-today-card').count(), 4);

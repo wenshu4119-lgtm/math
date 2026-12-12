@@ -24,23 +24,23 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js" defer crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js" defer crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <link rel="stylesheet" href="/public/styles/study-upgrades.css?v=sha256-d5340b9fba17085764b3">
-  <link rel="stylesheet" href="/frontend/styles/site-design.css?v=sha256-e6c12eaad70947bc8327">
-  <link rel="stylesheet" href="/public/enrollment/enrollment.css?v=sha256-ac9b699deb0fc8136ca8">
+  <link rel="stylesheet" href="/frontend/styles/site-design.css?v=sha256-eb51ea0735b4fb7120fc">
+  <link rel="stylesheet" href="/public/enrollment/enrollment.css?v=sha256-58658424fc7662ec43be">
   <script src="/public/js/wyj-motion.js?v=sha256-a71b5b4cc86db158edb2" defer></script>
   <script src="/public/shared/research-updates.js?v=sha256-35217ecaa6f9327aab3d" defer></script>
   <link rel="stylesheet" href="/frontend/styles/figure-reader.css?v=sha256-2814d4132eb39fd49100">
   <script src="/public/shared/figure-reader.js?v=sha256-7ef3022bfe1d8f268c98" defer></script>
-  <script src="/frontend/components/site-icons.js?v=sha256-9ca0d847135d964c88d4" defer></script>
+  <script src="/frontend/components/site-icons.js?v=sha256-8f6bae69557dbfaf901a" defer></script>
   <script src="/public/shared/trial-access.js?v=sha256-12d3c905a885b0d70ca5" defer></script>
-  <script src="/frontend/services/api-bridge.js?v=sha256-80f5ba456912f7285553" defer></script>
+  <script src="/frontend/services/api-bridge.js?v=sha256-7d1cdbd440577e863036" defer></script>
   <script src="/frontend/components/nine-dimensions.js?v=sha256-f29f6d797c4900edcdf2" defer></script>
   <script src="/frontend/modules/module-qbank.js?v=sha256-400e71cad3fa21f1e346" defer></script>
   <script src="/public/shared/conversion-modals.js?v=sha256-aad56fb0bd59c1ad87a8" defer></script>
-  <script src="/public/shared/command-palette.js?v=sha256-ccec90a75c9bba19f0b7" defer></script>
+  <script src="/public/shared/command-palette.js?v=sha256-3a5ccf1a760ac9389526" defer></script>
   <script src="/public/shared/content-feedback.js?v=sha256-a06d20bd0f5cdc6bc9dd" defer></script>
   <script src="/public/shared/enrollment-attribution.js?v=sha256-0ec94b5e9708a21cdf8d" defer></script>
   <script src="/public/shared/wechat-download.js?v=sha256-bc0c8d85819d20a08c87" defer></script>
-  <script src="/public/enrollment/enrollment.js?v=sha256-2c99b945da59c6b5fcc7" defer></script>
+  <script src="/public/enrollment/enrollment.js?v=sha256-25f4a160518a989b7adf" defer></script>
   <script src="/public/enrollment/quick-assessment.js?v=sha256-6493ebbeeddbacfd5ba3" defer></script>
   <script src="/public/shared/compact-header.js?v=sha256-5faaa38c86acb0273ed5" defer></script>
 </head>
@@ -185,9 +185,10 @@
   <footer class="page-width site-footer">
     <span>考点消灯</span>
     <button class="footer-contact" type="button" data-offline-enrollment>联系线下报名</button>
+    <div class="site-legal-footer public-legal no-print" data-site-legal-footer role="group" aria-label="隐私协议与公开致谢"></div>
   </footer>
 
-  <div class="mobile-actions" aria-label="快速操作">
+  <div class="mobile-actions" role="group" aria-label="快速操作">
     <button class="button button-secondary" type="button" id="catalog-jump" aria-controls="chapter-directory" aria-label="跳到章节目录"><span data-icon="book-open" aria-hidden="true"></span>目录</button>
     <button class="button button-primary" type="button" data-open-upload>拍照测薄弱点</button>
     <button class="button button-secondary" type="button" data-offline-enrollment>联系线下报名</button>

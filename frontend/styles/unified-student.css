@@ -151,3 +151,14 @@ body dialog.sh-dialog[data-handouts][open]:has(> #v2TopNavRoot) {
   .student-today [data-light-filter] svg { display: none; }
   .student-today .student-today-lights [data-light-filter] strong { font-size: 16px; }
 }
+
+/* The practice bar already contains leave, directory, progress and finish.
+   Restore site navigation as soon as the student returns to reading. */
+@media (max-width:767px) {
+  body dialog.sh-dialog[data-handouts][data-mode=practice][open]:has(> #v2TopNavRoot) {
+    grid-template-rows:minmax(0,1fr);
+  }
+  body dialog.sh-dialog[data-mode=practice][open] > #v2TopNavRoot {display:none!important;}
+  .sh-dialog[data-mode=practice] .sh-paper {scroll-padding-block-start:8px;}
+  .sh-dialog[data-mode=practice] .sh-scroll-title {margin-top:4px;}
+}

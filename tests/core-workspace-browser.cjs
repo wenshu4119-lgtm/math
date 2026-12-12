@@ -13,7 +13,7 @@ const password = crypto.randomUUID();
 
 function asset(request) {
   const path = new URL(request.url).pathname;
-  const file = { '/public/site-home':'public/site-home.html', '/public/parent-learning':'public/parent-learning.html',
+  const file = { '/frontend/workspace-packs/':'frontend/workspace-packs/index.html', '/public/site-home':'public/site-home.html', '/public/parent-learning':'public/parent-learning.html',
     '/':'index.html','/qbank':'index.html','/knowledge':'index.html','/deeptutor':'index.html' }[path] || path.slice(1);
   const type = { '.html':'text/html; charset=utf-8','.css':'text/css','.js':'text/javascript','.mjs':'text/javascript',
     '.svg':'image/svg+xml','.png':'image/png','.woff2':'font/woff2','.json':'application/json' }[extname(file)];
@@ -26,16 +26,28 @@ async function fixture() {
   const { getPublicCatalogPayload } = await import('../manual-catalog.mjs');
   const sql = new DatabaseSync(':memory:');
   const handouts = new DatabaseSync(':memory:');
-  const DB = d1(sql,['schema.sql', ...['20261204_four_role_accounts','20261216_unified_accounts','20261210_art_100d_universal',
+  const db = d1(sql,['schema.sql', ...['20261204_four_role_accounts','20261216_unified_accounts','20261210_art_100d_universal',
     '20261210_art_120d_foundation','20261210_art_closed_quiz','20270104_art_study_progress','20261210_art_recitation_review','20261210_art_parent_reports',
     '20261227_art_gaokao_weekly','20261214_exam_photo_diagnoses','20261220_student_file_archives',
-    '20261220_teacher_lesson_notice_reads','20261230_admin_student_settings','20261231_admin_student_access_expiry'].map(name => 'migrations/'+name+'.sql')]);
+    '20261220_teacher_lesson_notice_reads','20261208_teacher_classroom','20261221_teacher_lesson_closure',
+    '20261222_student_blind_practice','20261220_enrollment_operations','20261221_enrollment_quick_assessment',
+    '20261230_admin_student_settings','20261231_admin_student_access_expiry'].map(name => 'migrations/'+name+'.sql')]);
   const source = read('paper-worker.mjs').toString();
   for (const table of ['art_node_light_table','art_wrong_book']) sql.exec(source.match(new RegExp('CREATE TABLE IF NOT EXISTS '+table+' .*?(?='+'\\x60)'))[0]);
-  const env = { DB, RBAC_STRICT_ACCOUNTS:'true', PARENT_REPORT_LINK_SECRET: crypto.randomUUID(), ASSETS: { fetch: asset },
-    SENIOR_MATH_HANDOUT_DB: d1(handouts,['migrations/20270101_senior_math_handouts.sql','migrations/20270102_senior_math_handout_students.sql']),
+  const env = { DB: {
+    prepare(source) {
+      const bind = (...args) => {
+        const raw = db.prepare(source).bind(...args);
+        return { ...raw, raw, run:async () => raw.run() };
+      };
+      return { ...bind(), bind };
+    },
+    batch: rows => db.batch(rows.map(row => row.raw))
+  }, RBAC_STRICT_ACCOUNTS:'true', PARENT_REPORT_LINK_SECRET: crypto.randomUUID(), ASSETS: { fetch: asset },
+    SENIOR_MATH_HANDOUT_DB: d1(handouts,['migrations/20270101_senior_math_handouts.sql','migrations/20270102_senior_math_handout_students.sql','migrations/20261212_handout_student_sync.sql']),
     SENIOR_MATH_HANDOUT_ASSETS: { async get(key,{range}) { return { body:new Response(png).body, size:png.length*2, range }; } } };
   loadQuestions(handouts);
+  const DB=env.DB;
   const admin = await registerAccount(DB,{role:'student', username:'e2e-admin',password,displayName:'教务验收'});
   sql.prepare("UPDATE users SET role='admin' WHERE id=?").run(admin.identity.accountId);
   const actor = { ...admin.identity, role:'admin' };
@@ -53,10 +65,10 @@ async function run(browser,width) {
   const { default: worker } = await import('../paper-worker.mjs');
   const { env, sql, parent, child, code, close } = await fixture();
   const phone = width === 390;
-  const page = await browser.newPage({serviceWorkers:'block',viewport:{width,height:phone ? 844 : 960},isMobile:phone,hasTouch:phone});
+  const page = await browser.newPage({serviceWorkers:'block',viewport:{width,height:phone ? 844 : 900},isMobile:phone,hasTouch:phone});
   const errors = [];
   page.on('pageerror',error=>{ errors.push(error.message); console.error(error.message); });
-  page.setDefaultTimeout(15000);
+  page.setDefaultTimeout(30000);
   page.setDefaultNavigationTimeout(30000);
   await page.context().route('**/*',async route => {
     const incoming=route.request();
@@ -67,9 +79,10 @@ async function run(browser,width) {
       const req=new Request(url,{method:incoming.method(),headers:await incoming.allHeaders(),body:incoming.postDataBuffer()});
       // Background catalog/tasks and staff panels are outside this routing test.
       const api=/^\/api\/(?:auth\/|parent\/|student\/|workbench\/|membership\/|v1\/(?:membership|enrollment\/diagnoses|student-file-archives))/.test(path);
-      const res=api || !path.startsWith('/api/') && incoming.isNavigationRequest()
+      const staffRead=['/api/v1/combat/admin/workbench','/api/teacher/roster','/api/admin/enrollment-funnel','/api/admin/enrollment'].includes(path);
+      const res=api || staffRead || !path.startsWith('/api/') && incoming.isNavigationRequest()
         ? await worker.fetch(req,env) : path.startsWith('/api/') ? Response.json({ok:true}) : asset(req);
-      if (res.status>=500) console.error(path,res.status,(await res.clone().text()).slice(0,180));
+      if (res.status>=500){errors.push(path+' HTTP '+res.status);console.error(path,res.status,(await res.clone().text()).slice(0,180));}
       const headers=Object.fromEntries(res.headers);
       if (res.status >= 300 && res.status < 400) headers.location = new URL(headers.location,origin).href;
       await route.fulfill({status:res.status,headers,body:Buffer.from(await res.arrayBuffer())});
@@ -86,6 +99,17 @@ async function run(browser,width) {
     assert.ok(got.overflow<=0,name+' overflow '+got.overflow);
     if (bar) { assert.equal(got.bar,56,name); assert.equal(got.bg,'rgb(255, 255, 255)'); }
     console.log(width,name,'overflow',got.overflow,got.bar||'');
+    if(process.env.WORKSPACE_AXE&&['student','review','resources','handouts','parent','teacher','admin','admin settings','admin lookup after reload'].includes(name)){
+      if(!await page.evaluate(()=>!!window.axe))await page.evaluate(readFileSync(require.resolve('axe-core/axe.min.js'),'utf8'));
+      const stats=await page.evaluate(async()=>{
+        const result=await window.axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa']},resultTypes:['violations','incomplete']});
+        return {passed:result.passes.length,unresolved:result.incomplete.map(x=>[x.id,x.nodes.length]),
+          violations:result.violations.map(v=>({id:v.id,impact:v.impact,n:v.nodes.length,
+            nodes:v.nodes.slice(0,20).map(row=>[row.target.join(' '),String(row.failureSummary||'').slice(0,255)])}))};
+      });
+      require('node:fs').writeFileSync(resolve(process.env.WORKSPACE_AXE,width+'-'+name+'.json'),JSON.stringify({name,width,stats},null,2));
+      if(stats.violations.length)errors.push([name,stats.violations.map(v=>v.id)]);
+    }
     if(process.env.WORKSPACE_SCREENSHOTS) await page.screenshot({
       path:resolve(process.env.WORKSPACE_SCREENSHOTS,width+'-'+name+'.png'),animations:'disabled'
     });
@@ -150,6 +174,7 @@ async function run(browser,width) {
     assert.equal(await loc('.home-role').count(),0);
     await layout('stale-cookie');
     await loc('.accounts a[href="/login"]').click();
+    assert.equal(await loc('html').getAttribute('data-workspace-packs'),'1');
     await login('student');
     await loc('.student-today-grid').waitFor();
     const lessonLabel = loc('.student-handout-heading .student-lesson-subtitle');
@@ -160,7 +185,7 @@ async function run(browser,width) {
     assert.equal(await loc('.student-handout-subtitle').getAttribute('title'),'高中数学 · 366份精讲（含教师版和学生版）');
     assert.equal(await loc('.shell-account-name').innerText(),'学员乙');
     assert.equal(await loc('#v2SignOutBtn').innerText(),'退出登录');
-    assert.deepEqual(await loc('#studentSections a').allTextContents(),['今日任务','高中数学精品','知识库','题库','学习报告']);
+    assert.deepEqual(await loc('#studentSections a').allTextContents(),['今日学习','学习资料','错题复盘','学习报告']);
     await layout('student',true);
     for(const color of ['green','yellow','red','gray']) {
       const button=loc('[data-light-filter='+color+']');
@@ -184,16 +209,30 @@ async function run(browser,width) {
     await loc('#studentRecords [data-workbench-archive] summary').click();
     await loc('#studentRecords [data-student-diagnoses] h2').waitFor({state:'attached'});
     await layout('archives',true);
-    await choose('高中数学精品');
+    await choose('学习资料');
+    await loc('[data-resource=handouts]').click();
     await loc('dialog[data-handouts]').waitFor();
     await layout('handouts',true);
     await loc('[data-handout-close]').click();
-    await page.waitForURL(origin+'/student');
+    await page.waitForURL(origin+'/student?view=resources');
+    await loc('[data-learning-hub=resources]').waitFor();
+    assert.match(await loc('[data-learning-hub]').innerText(),/三分钟快测/);
+    await layout('resources',true);
+    const titleWidths=await loc('.study-source strong').evaluateAll(nodes=>nodes.map(e=>({w:e.parentElement.getBoundingClientRect().width,h:e.offsetHeight})));
+    assert.ok(titleWidths.length>=6&&titleWidths.every(e=>e.w>155&&e.h<58),JSON.stringify(titleWidths));
+
+    await choose('错题复盘');
+    await loc('[data-review-hub]').waitFor();
+    await layout('review',true);
     // Complete a slow catalog request only after the student has left the bank.
     const catalogRequest = Promise.withResolvers();
     await page.route('**/api/qbank/catalog?*', route=>catalogRequest.resolve(route), {times:1});
-    for (const [title,mod] of [['知识库','knowledge'],['题库','qbank'],['学习报告','dashboard'],['今日任务','dashboard']]) {
-      await choose(title);
+    for (const [title,mod] of [['知识库','knowledge'],['题库','qbank'],['学习报告','dashboard'],['今日学习','dashboard']]) {
+      if(['knowledge','qbank'].includes(mod)){
+        await choose('学习资料');
+        await loc('[data-resource='+mod+']').click();
+        assert.equal(new URL(page.url()).pathname,'/'+mod);
+      } else await choose(title);
       await loc('#v2ModuleRoot[data-active-module='+mod+']').waitFor();
       if (title==='学习报告') {
         await loc('[data-student-reports]').waitFor();
@@ -203,16 +242,17 @@ async function run(browser,width) {
         await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
         assert.equal(await loc('[data-student-reports]').isVisible(),true,'a late bank response must not overwrite the report');
       }
-      if (title==='今日任务') await loc('.student-today-grid').waitFor();
+      if (title==='今日学习') await loc('.student-today-grid').waitFor();
       await layout(title,true);
     }
     await page.goBack();
     await loc('[data-student-reports]').waitFor();
     await page.goForward();
     await loc('.student-today-grid').waitFor();
-    await choose('高中数学精品');
+    await choose('学习资料');
+    await loc('[data-resource=handouts]').click();
     await loc('dialog[data-handouts]').waitFor();
-    await choose('今日任务');
+    await choose('今日学习');
     await loc('dialog[data-handouts]').waitFor({state:'hidden'});
     await loc('.student-today-grid').waitFor();
     await loc('#v2SignOutBtn').click();
@@ -240,6 +280,9 @@ async function run(browser,width) {
     await loc('[data-parent-sign=weekly]').waitFor();
     assert.equal(await loc('[data-parent-student]').inputValue(),child.studentId);
     await layout('parent',true);
+    const heading=await loc('[data-parent-confirmations] h2').boundingBox();
+    assert.ok(heading.y>=55&&heading.y+heading.height<620,JSON.stringify(heading));
+
     await loc('[data-parent-sign=weekly] [name=confirmed]').check();
     await loc('[data-parent-sign=weekly] button[type=submit]').click();
     await loc('[data-parent-receipt=weekly]').waitFor();
@@ -258,7 +301,57 @@ async function run(browser,width) {
       await page.context().clearCookies();
       await goto('/login');
       await login(role);
+      if(role==='admin'){
+        await loc('.staff-summary time').waitFor();
+        await loc('[data-enrollment-table] table').waitFor();
+      }else await loc('[data-agenda]').waitFor();
       await layout(role,true);
+      if(role==='admin'){
+        await loc('#adminTodayTitle').waitFor();
+        assert.equal(await loc('#adminTodayTitle').innerText(),'今日待办');
+        assert.equal(await loc('[data-admin-queue]').count(),4);
+        assert.equal(await loc('[data-admin-r2-backups]').count(),0);
+        const top=await loc('#adminTodayTitle').boundingBox();
+        const first=await loc('[data-admin-queue]').first().boundingBox();
+        assert.ok(top.y<500&&first.y+first.height<780,JSON.stringify({top,first}));
+        await loc('[data-adm-tab=settings]').click();
+        await loc('[data-system-health-run]').waitFor();
+        await loc('[data-admin-r2-backups]').waitFor({state:'attached'});
+        await layout('admin settings',true);
+        await loc('[data-adm-tab=codes]').click();
+        const lookup=loc('[data-code-search]');
+        await lookup.waitFor();
+        assert.equal(await loc('[data-create-membership-code]').isVisible(),false);
+        await lookup.locator('[name=suffix]').fill('A2');
+        await lookup.locator('[name=owner]').fill('教务老师');
+        await lookup.locator('[name=batch]').fill('冬季一组');
+        const get=page.waitForRequest(req=>req.url().includes('membership/admin?')&&req.url().includes('suffix=A2'));
+        await lookup.locator('button[type=submit]').click();
+        const fields=new URL((await get).url()).searchParams;
+        assert.equal(fields.get('owner'),'教务老师');assert.equal(fields.get('batch'),'冬季一组');
+        await loc('[data-code-ledger]').getByText('没有符合全部条件的激活码。').waitFor();
+        await page.reload();
+        await lookup.waitFor();
+        assert.equal(await lookup.locator('[name=batch]').inputValue(),'冬季一组');
+        assert.equal(await lookup.locator('[name=owner]').inputValue(),'教务老师');
+        assert.equal(await lookup.locator('[name=suffix]').inputValue(),'A2');
+        await layout('admin lookup after reload',true);
+        await loc('[data-ledger-clear]').click();
+        await page.getByRole('button',{name:'继续确认',exact:true}).click();
+        const risk = loc('dialog.site-confirm[data-final][open]');
+        await risk.waitFor();
+        await page.keyboard.press('Escape');
+        await risk.waitFor({state:'detached'});
+        assert.equal(await lookup.locator('[name=owner]').inputValue(),'教务老师');
+        assert.equal(await lookup.locator('[name=batch]').inputValue(),'冬季一组');
+        assert.equal(await lookup.locator('[name=suffix]').inputValue(),'A2');
+        await loc('[data-ledger-clear]').click();
+        await page.getByRole('button',{name:'继续确认',exact:true}).click();
+        await page.getByRole('button',{name:'清空条件',exact:true}).click();
+        await loc('[data-code-ledger]').getByText('旧版只读').waitFor();
+        assert.equal(await lookup.locator('[name=suffix]').inputValue(),'');
+        await loc('[data-adm-tab=today]').click();
+      }
       await goto('/?source=staff');
       assert.equal(await loc('.accounts .primary').getAttribute('href'),'/'+role);
       assert.equal(await loc('.home-role').innerText(),role==='teacher'?'教师端':'教务工作台');
@@ -279,6 +372,8 @@ async function run(browser,width) {
 
 module.exports = { fixture, origin, asset, password };
 if (require.main === module) (async()=>{
+  const {buildWorkspace}=await import('../scripts/pack-workspace.mjs');
+  buildWorkspace(base);
   const browser=await chromium.launch({executablePath:process.env.ENROLLMENT_CHROMIUM_PATH});
   try { for (const width of [1440,390]) await run(browser,width); }
   finally { await browser.close(); }

@@ -70,6 +70,18 @@ async function main() {
     assert.ok(await subjects.isVisible());
     assert.equal(await subjectPanel.getAttribute('inert'), null);
     assert.equal(await subjectOptions.count(), 9);
+    await page.setViewportSize({width:390,height:500});
+    const close=dialog.locator('[data-account-close]');
+    const save=dialog.getByRole('button',{name:'创建账号'});
+    for(const position of [0,1,.5]){
+      await dialog.evaluate((d,frac)=>{d.scrollTop=(d.scrollHeight-d.clientHeight)*frac;},position);
+      const [top,exit,confirm]=await Promise.all([dialog.locator('h2').boundingBox(),close.boundingBox(),save.boundingBox()]);
+      assert.ok(top.y>=0&&top.y+top.height<100&&exit.y>=0&&exit.height>=44&&exit.y+exit.height<100,JSON.stringify({top,exit}));
+      assert.ok(confirm.y>=top.y+top.height&&confirm.y+confirm.height<=500&&confirm.height>=44,JSON.stringify(confirm));
+      assert.ok(await dialog.evaluate(n=>n.scrollWidth===n.clientWidth));
+    }
+    console.log('PASS 390x500 registration header, close and submit visible across all scroll positions');
+    await page.setViewportSize({width:320,height:690});
     await dialog.getByText('数学', { exact: true }).click();
     await dialog.getByText('物理', { exact: true }).click();
     await grade.selectOption('高二');

@@ -472,3 +472,8 @@
   .shell-work-area > .v2-main { min-width: 0; width: 100%; }
   .workbench-table-wrap, .role-overflow { min-width: 0; max-width: 100%; overflow-x: auto; }
 }
+
+[data-parent-confirmations] {scroll-margin-block-start:108px;}
+[data-parent-confirmations] .parent-signature :is(button,input[type=text]),
+[data-parent-confirmations] .parent-signature label {min-height:44px;}
+[data-parent-confirmations] .parent-signature label {display:inline-flex;align-items:center;gap:6px;}

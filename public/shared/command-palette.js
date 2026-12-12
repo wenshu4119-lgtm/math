@@ -258,7 +258,7 @@
     }
     const feedback = element('div', 'command-feedback');
     host.append(feedback);
-    window.ContentFeedback?.mount(feedback, row);
+    window.ContentFeedback?.mount(feedback,{...row,inlineNote:row.type==='question'&&!!window.ContentFeedback?.questionShortcut});
     app?.renderMath?.(host);
   }
 
@@ -452,7 +452,7 @@
     const trigger = button('', openPalette, 'command-trigger');
     const shortcut = /Mac|iPhone|iPad/.test(navigator.platform || '') ? '⌘ K' : 'Ctrl K';
     trigger.innerHTML = `${icon}<span>搜索考点 / 知识卡 / 母题…</span><kbd>${shortcut}</kbd>`;
-    trigger.setAttribute('aria-label', '搜索考点、知识卡和母题');
+    trigger.setAttribute('aria-label', '搜索考点 / 知识卡 / 母题… '+shortcut);
     trigger.setAttribute('aria-haspopup', 'dialog');
     container.append(trigger);
   }

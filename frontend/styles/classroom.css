@@ -110,3 +110,21 @@
 .teacher-availability [data-slots] {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(225px,100%),1fr));gap:12px;}
 .teacher-availability [data-slot] {min-height:48px;font-variant-numeric:tabular-nums;}
 .teacher-availability input {min-height:44px;max-width:100%;margin-inline:8px;}
+
+.phase-review .phase-list-row {display:flex;width:100%;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 16px;text-align:left;margin:12px 0;padding:14px;background:white;color:var(--site-text);border:1px solid var(--site-border);border-radius:8px;cursor:pointer;font:inherit;}
+.phase-review .phase-list-row span:last-child {color:var(--site-accent);font-weight:600;}
+.phase-review .phase-question {border:1px solid var(--site-border);background:white;border-radius:10px;min-width:0;padding:15px;overflow-wrap:anywhere;}
+.phase-review .phase-question legend {font-size:15px;font-weight:600;line-height:1.6;max-width:100%;}
+.phase-review .phase-marks,.phase-review .phase-marks label,.phase-review .phase-confirm {display:flex;align-items:center;gap:8px;min-height:44px;}
+.phase-review .phase-marks label {background:var(--site-canvas);border-radius:6px;padding-inline:12px;cursor:pointer;}
+.phase-review .phase-marks label:has(:checked) {background:var(--site-tint);outline:1px solid var(--site-accent);}
+.phase-review .classroom-bar strong {font-size:14px;overflow-wrap:anywhere;min-width:0;flex:1;}
+.phase-review .classroom-bar span {overflow-wrap:anywhere;}
+.phase-review .phase-question summary {min-height:44px;padding:10px 0;cursor:pointer;}
+.phase-review input.v2-input {display:block;box-sizing:border-box;width:100%;min-height:44px;}
+.phase-review [type=submit] {min-height:44px;}
+.phase-review :is([type=radio],[type=checkbox]) {width:20px;height:20px;flex:none;}
+.phase-study [data-phase-host] {min-width:0;overflow-wrap:anywhere;max-width:100%;}
+.phase-study .family-checkpoint>div {gap:8px;flex-wrap:wrap;}
+.phase-study button,.phase-study .v2-btn {min-height:44px;white-space:normal;line-height:1.5;}
+.phase-study :is(.v2-filter-row,.exam-paper-tools,.v2-seg-group) {display:flex;flex-wrap:wrap;max-width:100%;}

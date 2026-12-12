@@ -140,5 +140,25 @@
   .art-quiz-dialog .art-quiz-filters .v2-btn { flex: 1 1 auto; padding-inline: 6px; }
 }
 @media (max-height: 540px) {
-  .art-quiz-dialog :is(.art-quiz-header,.art-quiz-footer) { position: static; }
+  .art-quiz-dialog {max-height:calc(100dvh - 12px);scroll-padding-block:94px 78px;}
+  .art-quiz-dialog .art-quiz-header {padding-block:5px;position:sticky;top:0;}
+  .art-quiz-dialog .art-quiz-header h2 {font-size:16px;}
+  .art-quiz-dialog .art-quiz-footer {padding-block:6px;position:sticky;bottom:0;}
+  .art-quiz-dialog .art-quiz-status:not(:empty) {font-size:13px;margin:0;max-height:3.3em;overflow:auto;}
 }
+
+.hw-mode-picker {display:flex;align-items:stretch;justify-content:flex-start;gap:4px;flex-wrap:wrap;margin:10px 0;min-width:0;}
+.hw-mode-picker>button {border:1px solid var(--site-border,#b7c6d1);border-radius:8px;background:#fff;font:inherit;font-size:14px;
+  color:var(--site-text,#223440);cursor:pointer;min-height:44px;padding:6px 12px;}
+.hw-mode-picker>button[aria-pressed=true] {background:var(--site-accent,#295348);color:white;border-color:transparent;font-weight:650;}
+.art-quiz-dialog .art-quiz-item [hidden] {display:none!important;}
+.art-quiz-dialog .art-quiz-item .hw-mode-picker button {flex:1 0 auto;min-width:0;white-space:nowrap;padding-inline:5px;}
+.art-quiz-dialog .art-quiz-item .answer-source {display:block;color:var(--site-muted,#44585c);font-size:13px;line-height:1.55;}
+.art-quiz-dialog [data-ink-placeholder] {display:inline-block;min-width:44px;text-align:center;border-bottom:1px solid currentColor;}
+.art-quiz-dialog .art-quiz-actions button,.art-quiz-dialog .art-quiz-header .v2-btn {min-height:44px;}
+.art-quiz-dialog .art-quiz-item :is(input[type=text],textarea,.art120d-option) {min-height:44px;}
+.art-quiz-dialog .art-quiz-item :is(.katex-display,.math-display),.art100d-content .katex-display {display:block;overflow-x:auto;overflow-y:hidden;padding-block:4px;max-width:100%;overscroll-behavior-inline:contain;}
+.art-quiz-dialog .art-quiz-item .katex-display .katex {white-space:nowrap;}
+.art-quiz-dialog .art-quiz-item,.art-quiz-dialog .art-quiz-item .art100d-content {min-width:0;}
+.art-quiz-dialog .art-quiz-list {grid-template-columns:minmax(0,1fr);}
+@media(max-width:420px) {.hw-mode-picker>button{font-size:13px;padding-inline:5px;}}

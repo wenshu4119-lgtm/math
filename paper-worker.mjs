@@ -230,6 +230,7 @@ import { getPresetRecitation,withExplicitRecitationFields } from './preset-recit
 import { generateDynamicStudyPlan, getDynamicStudyPlan, adjustDynamicStudyPlan, completeDynamicPlanActivity,
   getDynamicPlanLesson, completeDynamicPlanLesson, getAssignedPlanRecitations, readLockedTargetScore, dynamicPlanSubject } from './dynamic-plan-store.mjs';
 import {scopeForFamily} from './src/family-week.mjs';
+import {teacherPhase} from './src/stage-growth.mjs';
 import { buildFamilyReportDocx, loadFamilyPhaseMocks, loadFamilyReport, loadParentReport, recordFamilyPhaseGrade, signParentReport } from './family-report.mjs';
 import { buildZipStore } from './docx-builder.mjs';
 import {
@@ -245,7 +246,7 @@ import { accountRoleDenied, bindParentAccount, cookieSession, guardUnifiedApi, g
   handleUnifiedAccountApi, unifiedMembershipRequired } from './src/unified-account-api.mjs';
 import { memberAccessCodeIsCurrent, resolveManagedLegacyStudent } from './src/admin-student-profile.mjs';
 import { getTeacherClassroomLights, getTeacherLessonOutcomes } from './teacher-classroom-store.mjs';
-import { variantSession,teacherVariant,teacherVariantTodos } from './src/variant-review.mjs';
+import { variantSession,teacherVariant,teacherVariantTodos,reteachQueue } from './src/variant-review.mjs';
 import { variantQueue } from './src/variant-store.mjs';
 import { getStudentBlindOverview, guardActiveBlindQuestions, runStudentBlindPractice } from './student-blind-practice.mjs';
 import { ART_FOUNDATION_SUBJECTS, findKnowledgeCards, listStudentFoundation, loadArtFoundationProcessFigures,
@@ -10430,8 +10431,10 @@ async function handleTeacherPortal(request, env, url) {
     switch (route) {
       case 'GET /api/teacher/roster': {
         const roster=await loadTeacherRoster(env.DB,actor);
-        return reply({ok:true,...roster,variantTodos:await teacherVariantTodos(env.DB,actor,roster.students)},200,{'Cache-Control':'private, no-store'});
+        const [variantTodos,teachNext]=await Promise.all([teacherVariantTodos(env.DB,actor,roster.students),reteachQueue(env.DB,actor,roster.students)]);
+        return reply({ok:true,...roster,variantTodos,teachNext},200,{'Cache-Control':'private, no-store'});
       }
+      case 'GET /api/teacher/stage-review': return reply(await teacherPhase(env.DB,actor,Object.fromEntries(url.searchParams)),200,{'Cache-Control':'private, no-store'});
       case 'GET /api/teacher/day': return reply(await ownTeachingDay(env.DB,actor,Object.fromEntries(url.searchParams),env.LESSON_BUSY),200,{'Cache-Control':'private, no-store'});
       case 'GET /api/teacher/variant': return reply(await teacherVariant(env.DB,actor,Object.fromEntries(url.searchParams)),200,{'Cache-Control':'private, no-store'});
       case 'GET /api/teacher/art-load': return reply(await teacherWorkload(env.DB,actor,Object.fromEntries(url.searchParams)));
@@ -10471,6 +10474,7 @@ async function handleTeacherPortal(request, env, url) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return reply({ error: 'invalid_teacher_request' }, 400);
   const { studentId, lessonId, subjectKey, nodeIds } = input;
   switch (route) {
+    case 'POST /api/teacher/stage-review': return reply(await teacherPhase(env.DB,actor,input,true));
     case 'POST /api/teacher/day': return reply(await ownTeachingDay(env.DB,actor,input,env.LESSON_BUSY,true));
     case 'POST /api/teacher/variant': return reply(await teacherVariant(env.DB,actor,input,true));
     case 'POST /api/teacher/art-load': return reply(await teacherWorkload(env.DB,actor,input,true));

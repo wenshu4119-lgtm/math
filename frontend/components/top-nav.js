@@ -159,13 +159,13 @@
   }
 
   function studentLinks(state) {
-    const current = state.activeModule === 'dashboard' ? state.studentView || 'today' : state.activeModule;
+    const page=state.activeModule==='dashboard'?state.studentView||'today':state.activeModule;
+    const current=['handouts','qbank','knowledge','deeptutor'].includes(page)?'resources':page;
     const links = [
-      ['today', '/student', '今日任务'],
-      ['handouts', '/student?view=handouts', '高中数学精品'],
-      ['knowledge', '/knowledge', '知识库'],
-      ['qbank', '/qbank', '题库'],
-      ['report', '/student?view=report', '学习报告']
+      ['today','/student','今日学习'],
+      ['resources','/student?view=resources','学习资料'],
+      ['review','/student?view=review','错题复盘'],
+      ['report','/student?view=report','学习报告']
     ];
     return `<div class="shell-student-links">
       <button type="button" data-student-menu aria-controls="studentSections" aria-expanded="false" aria-label="学习导航">导航</button>

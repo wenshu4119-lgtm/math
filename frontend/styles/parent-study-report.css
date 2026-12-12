@@ -522,3 +522,40 @@ body.parent-learning-page:has(#parentStudyRoot) { min-height: 100dvh; display: f
   .report-compact .report-scores thead { display: table-header-group; }
   .report-compact .study-parent-lamp { border: 1px solid currentColor; }
 }
+
+.study-parent .study-parent-header-actions .study-parent-link {min-height:44px;font-size:14px;}
+.growth-archive {scroll-margin-block-start:108px;min-width:0;overflow-wrap:anywhere;}
+.growth-archive > header {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;}
+.growth-archive header p {margin-bottom:0;}
+.growth-archive [data-growth-export] {min-height:44px;font-weight:650;}
+.growth-archive [data-export-notice] {font-size:14px;line-height:1.6;}
+.growth-layout {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(410px,100%),1fr));gap:16px;}
+.growth-subject {font-variant-numeric:tabular-nums;min-width:0;border:1px solid var(--site-border);border-radius:10px;padding:18px;}
+.growth-subject h3 {margin:0 0 15px;font-weight:650;font-size:19px;}
+.growth-subject h4 {font-size:16px;margin:0 0 6px;font-weight:650;}
+.growth-subject p {font-size:14px;line-height:1.65;margin-block:7px;}
+.growth-figures {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:10px;}
+.growth-figures>section {min-width:0;padding:14px;background:var(--site-canvas);border-radius:8px;}
+.growth-figures>section:first-child {background:#eaf3ef;color:#174d45;}
+.growth-figures>section strong {font-size:18px;}
+.growth-series {padding-top:14px;margin-top:15px;border-top:1px solid var(--site-border);}
+.growth-series summary {min-height:44px;padding:11px 0;color:var(--site-accent);cursor:pointer;}
+.growth-series li {font-size:14px;}
+.growth-chart {display:grid;gap:6px;margin-block:12px;}
+.growth-chart>div {display:grid;grid-template-columns:60px minmax(0,1fr) 62px;align-items:center;gap:10px;}
+.growth-chart strong {text-align:right;}
+.growth-chart progress {accent-color:#174d45;display:block;width:100%;height:14px;border-radius:5px;overflow:hidden;}
+.growth-chart progress::-webkit-progress-bar {background:#ebece9;}
+.growth-chart progress::-webkit-progress-value {background:#174d45;}
+.growth-chart>div:first-child progress::-webkit-progress-value {background:#687a89;}
+@media(max-width:650px) {
+  .study-parent-header {flex-wrap:wrap;gap:8px;}
+  .study-parent-header .study-parent-header-actions {justify-content:flex-start;}
+  .growth-subject {padding:12px;}
+  .growth-chart>div {gap:5px;}
+}
+@media print {
+  .growth-archive :is([data-growth-export],[data-export-notice]) {display:none;}
+  .growth-layout {display:block;}
+  .growth-subject {break-inside:avoid;}
+}

@@ -33,10 +33,23 @@ def svgcheck(text):
             a=k.split('}')[-1].lower()
             require(not a.startswith('on') and not(a in ('href','src') and not v.startswith('#')),'External or active SVG')
     return 1
-def nodegate(kind,rows,added=None,extra=False):
-    res=subprocess.run(['node','scripts/qa-pipeline/gate.mjs'],cwd=ROOT,input=dump(dict(kind=kind,rows=rows,added=added or [],extra=extra)).encode(),stdout=subprocess.PIPE,check=True,timeout=900)
+CLIENT=STATE/'observed-graders.json'
+def nodegate(kind,rows,added=None,extra=False,pin=None):
+    cmd=['node'];env=dict(os.environ)
+    if pin:
+        env['QA_CLIENT_DIGESTS']=dump(pin)
+        cmd+=['--import','./scripts/qa-pipeline/released.mjs']
+    res=subprocess.run(cmd+['scripts/qa-pipeline/gate.mjs'],cwd=ROOT,input=dump(dict(kind=kind,rows=rows,added=added or [],extra=extra)).encode(),env=env,stdout=subprocess.PIPE,check=True,timeout=900)
     gate=json.loads(res.stdout)
     require(gate['ok'] and not gate['issues'] and gate['version']=='0.19.1',dump(gate['issues'][:12]))
+    if pin:
+        require(gate['graders']==pin and gate.get('graderSource'),'Pinned module hook unavailable')
+    elif CLIENT.is_file():
+        release=read(CLIENT)
+        if release!=gate['graders']:
+            paired=nodegate(kind,rows,added,extra,pin=release)
+            require(gate['stats']==paired['stats'] and gate['rows']==paired['rows'],'Release replay differs in scope')
+            gate['dualRun']=dict(graders=paired['graders'],origins=paired['graderSource'],gradeTests=paired['gradeTests'],errors=0)
     return gate
 def selectrows(table,keys,runid=None,fields='*'):
     k=KEY[table]
@@ -79,6 +92,25 @@ def compare(db,s,table,changes,expected,added=0):
     run(db,s)
     require(db.total_changes-n==changes,(table,'change count',db.total_changes-n,changes))
     require(db.execute('SELECT count(*) FROM '+table).fetchone()[0]==expected+added,'Unexpected count')
+def primary_parts(before,edits,runid=None,retain_isolation=False):
+    """Keep one ledger batch and one D1 batch. Split oversized image bindings before all checks."""
+    require(set(before)==set(edits) and 0<len(before)<=50,'Invalid main patch size')
+    groups=[];keys=[]
+    # The bound JSON is escaped by both the SQL transport and the provider.
+    for k in edits:
+        candidate=keys+[k]
+        probe=update(PRIMARY,before,{i:edits[i] for i in candidate},0)
+        if keys and len(dump(probe['params']).encode())>1630000:
+            groups.append(keys);keys=[k]
+        else:keys=candidate
+    if keys:groups.append(keys)
+    ops=[];gates=[]
+    for group in groups:
+        op,g=gatebatch('main',PRIMARY,{k:before[k] for k in group},{k:edits[k] for k in group},runid,retain_isolation=retain_isolation)
+        ops.append(op);gates.append(g)
+    require(sum(len(op['after']) for op in ops)==len(before),'Patch split lost records')
+    require(len({op['count'] for op in ops})==1,'Local total changed during preparation')
+    return ops,gates
 def dryrun(kind,ops,runid):
     """Savepoint always rolls back. Trigger and scope checks are repeated immediately before publishing."""
     db=connect(kind,'rw')
@@ -131,7 +163,18 @@ def gatebatch(kind,table,before,edits,runid=None,added=None,retain_isolation=Fal
                     p=(ROOT/url.lstrip('/')).resolve()
                     require(p.is_relative_to(ROOT/'q_images') and p.is_file() and p.stat().st_size>0,'Image file missing '+i)
             for k in (edits.get(i) or {}):
-                if k.endswith('_json'):json.loads(q[k])
+                if k.endswith('_json'):
+                    payload=json.loads(q[k])
+                    def checked_inline(v):
+                        if isinstance(v,dict):return sum(checked_inline(p) for p in v.values())
+                        if isinstance(v,list):return sum(checked_inline(p) for p in v)
+                        return svgcheck(v) if isinstance(v,str) and v.lstrip().startswith('<svg') else 0
+                    numsvg+=checked_inline(payload)
+                    if k=='math_study_json' and isinstance(payload,dict) and payload.get('version')=='2.0-9dim':
+                        prior=json.loads(before[i][k])
+                        require(prior['primaryNode']==payload['primaryNode'] and prior['subject']==payload['subject'],'Knowledge mapping changed '+i)
+                        require(all(any(col.startswith('dim'+str(j)+'_') and value for col,value in payload.items()) for j in range(1,10)),'Incomplete math dimensions '+i)
+                        require(all(s['stepTitle'].strip() and s['content'].strip() for s in payload['dim5_standardSolution']['steps']),'Empty solution step '+i)
     aux=table not in [PRIMARY,HANDOUT]
     payload=list(after.values()) if not aux else [{'id':i,'fields':{k:json.loads(v) for k,v in edit.items()}} for i,edit in edits.items()]
     gate=nodegate(kind,payload,list(after) if added else [],extra=aux)

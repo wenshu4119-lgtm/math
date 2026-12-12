@@ -14,7 +14,7 @@ const studentTables = [
   'rumination_daily_logs', 'scene_handout_trials', 'school_exam_scores', 'student_advisor_contacts',
   'student_blind_attempts', 'student_blind_mastery', 'student_variant_reviews', 'student_file_archives', 'lesson_material_deliveries', 'student_first_practice', 'lesson_grade_corrections', 'lesson_window_overrides', 'lesson_usage_events', 'art_workload_adjustments', 'mastery_evidence', 'student_manual_progress',
   'student_study_notes', 'teacher_classroom_assessments', 'teacher_dispatch_acceptances',
-  'teacher_help_requests', 'teacher_lesson_practice_queue', 'teacher_lesson_closures',
+  'teacher_help_requests','teacher_reteach_items', 'teacher_lesson_practice_queue', 'teacher_lesson_closures',
   'user_daily_tasks:user_id', 'user_download_files:user_id', 'user_en_radiation_pool',
   'user_lesson_plans:user_id', 'user_pitfall_notes:user_id', 'user_plan_activity_logs:user_id',
   'user_qbank_node_progress:user_id', 'user_qbank_papers:user_id', 'user_qbank_submissions:user_id',

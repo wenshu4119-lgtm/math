@@ -141,6 +141,62 @@
     </div>`;
   }
 
+  function channelPicker(item,index,unit){
+    return `<div class="hw-mode-picker" role="group" aria-label="第 ${esc(index)} ${unit}作答方式">
+      <button type="button" data-channel="touch">手指触控</button>
+      <button type="button" data-channel="pen">手写笔</button>
+      <button type="button" data-channel="type">文字输入</button></div>
+      <small class="answer-source" data-channel-note></small>${padMarkup(item,index,unit)}`;
+  }
+
+  function channelFor(state,row){
+    return row.dataset.channel||(state.config.inputMode==='pen'?'pen':'type');
+  }
+  function mountPad(state,row,channel){
+    const canvas=row.querySelector('canvas');
+    if(!canvas)return;
+    if(canvas.__hwController)return canvas.__hwController;
+    const pad=window.MingshiHandwritingPad?.mount(canvas,{modeBar:false,inputMode:channel});
+    if(pad)state.pads.push(pad);
+    return pad;
+  }
+  function selectChannel(state,row,channel,changed=false){
+    if(!row||!['touch','pen','type'].includes(channel))return;
+    const wrap=row.querySelector('.art-quiz-pad');
+    if(!wrap)return;
+    const typing=channel==='type';
+    wrap.hidden=typing;
+    const pad=typing?null:mountPad(state,row,channel);
+    if(!typing&&!pad){
+      status(state,'手写板暂时不可用，已切换为文字输入。',true);
+      return selectChannel(state,row,'type',changed);
+    }
+    row.dataset.channel=channel;
+    for(const btn of row.querySelectorAll('button[data-channel]'))
+      btn.setAttribute('aria-pressed',String(btn.dataset.channel===channel));
+    for(const field of row.querySelectorAll('input,textarea')){
+      field.disabled=!typing;
+      if(field.hasAttribute('data-blank')){
+        if(!field.nextElementSibling?.matches('[data-ink-placeholder]')){
+          const blank=document.createElement('span');
+          blank.className='art100d-blank';blank.dataset.inkPlaceholder='';
+          blank.textContent='（'+(Number(field.dataset.blank)+1)+'）';field.after(blank);
+        }
+        field.nextElementSibling.hidden=typing;
+      }
+      field.hidden=!typing;
+      const label=field.closest('[data-quiz-typed-label]');if(label)label.hidden=!typing;
+    }
+    const note=row.querySelector('[data-channel-note]');
+    note.textContent=typing?'本题提交文字或选项，保留已有笔迹。':channel==='touch'?
+      '本题提交手写。用一根手指写，在画布外滑动翻页。':'本题提交手写。用笔或鼠标写，手指可翻页。';
+    if(!typing){pad.setInputMode(channel);pad.resize();}
+    if(changed){
+      updateProgress(state,row);
+      if(typing)row.querySelector('input,textarea')?.focus({preventScroll:true});
+    }
+  }
+
   async function ask(state, options) {
     if (state.confirming || state.busy) return false;
     state.confirming = true;
@@ -160,16 +216,20 @@
     const { config, attempt } = state;
     const answers = Object.create(null);
     const strokes = Object.create(null);
+    const channels=Object.create(null),sizes=Object.create(null);
     for (const row of state.dialog.querySelectorAll('[data-quiz-question]')) {
       const item = attempt.items[Number(row.dataset.quizQuestion)];
       const pad = row.querySelector('canvas')?.__hwController;
       if (pad && !pad.isEmpty()) {
+        const size=pad.getSize?.();
+        if(size)sizes[item.id]=size;
         strokes[item.id] = pad.getStrokes().map(line => line.points.map(({ x, y, w }) =>
           [x, y, w || 2].map(n => Math.round(n * 10000) / 10000)));
       }
-      if (config.inputMode !== 'pen' || !config.submitInk) answers[item.id] = config.readAnswer(row, item);
+      if(config.submitInk)channels[item.id]=channelFor(state,row);
+      answers[item.id] = config.readAnswer(row, item);
     }
-    return { attemptId: attempt.attemptId, inputMode: config.inputMode, revision: state.revision, answers, strokes };
+    return { attemptId: attempt.attemptId, inputMode: config.inputMode, revision: state.revision, answers, strokes, ...(config.submitInk?{channels,sizes}:{}) };
   }
 
   function restoreDraft(state) {
@@ -179,11 +239,12 @@
     if (!draft) return;
     for (const row of state.dialog.querySelectorAll('[data-quiz-question]')) {
       const item = state.attempt.items[Number(row.dataset.quizQuestion)];
-      const pen = row.querySelector('canvas')?.__hwController;
       const strokes = draft.strokes?.[item.id];
+      const pen = row.querySelector('canvas')?.__hwController||
+        (state.config.submitInk&&strokes&&mountPad(state,row,'pen'));
       if (pen && Array.isArray(strokes)) pen.setStrokes(strokes.map(line => ({
         points: line.map(([x, y, w]) => ({ x, y, w }))
-      })));
+      })),draft.sizes?.[item.id]);
       const answer = draft.answers?.[item.id];
       if (typeof answer === 'string' || Array.isArray(answer)) {
         row.querySelectorAll('input,textarea').forEach((input, index) => {
@@ -232,7 +293,7 @@
       state.draftTimer = setTimeout(() => flushDraft(state), 420);
     }
     const item = state.attempt.items[Number(row.dataset.quizQuestion)];
-    const pen = state.config.inputMode === 'pen' && state.config.submitInk;
+    const pen = channelFor(state,row)!=='type' && state.config.submitInk;
     const pad = pen && row.querySelector('canvas')?.__hwController;
     const complete = pen ? pad && !pad.isEmpty() : filled(state.config.readAnswer(row, item));
     row.toggleAttribute('data-filled', !!complete);
@@ -255,18 +316,22 @@
         <ol class="art-quiz-list">${attempt.items.map((item, index) => `
           <li class="art-quiz-item" data-quiz-question="${index}"><h3>第 ${esc(item.sequence ?? index + 1)} ${config.unit}
             <small>${esc(item.chapter || item.module || '')}</small></h3>
-          ${config.renderQuestion(item, index, !sendInk, sendInk)}${usePen ? padMarkup(item, item.sequence ?? index + 1, config.unit) : ''}</li>`).join('')}</ol>
+          ${config.renderQuestion(item, index, true, false)}${config.submitInk ? channelPicker(item,item.sequence ?? index + 1,config.unit) :
+            usePen ? padMarkup(item, item.sequence ?? index + 1, config.unit) : ''}</li>`).join('')}</ol>
       </fieldset><footer class="art-quiz-actions art-quiz-footer">
         <span class="art-quiz-progress" data-quiz-progress role="status">已作答 0 / ${attempt.items.length}</span>
         <small class="art-quiz-hint"><kbd>Ctrl</kbd> + <kbd>Enter</kbd> 核对答卷</small>
         ${button('提交答卷并查看对错', 'submit', { primary: true })}</footer>`;
-    if (usePen) {
+    if(config.submitInk) {
+      for(const row of state.dialog.querySelectorAll('[data-quiz-question]')){
+        const item=attempt.items[Number(row.dataset.quizQuestion)];
+        const saved=attempt.draft?.channels?.[item.id];
+        selectChannel(state,row,saved||(sendInk?'pen':'type'));
+      }
+    }else if (usePen) {
       for (const canvas of state.dialog.querySelectorAll('[data-hw-canvas]')) {
         const pad = window.MingshiHandwritingPad?.mount(canvas);
         if (pad) state.pads.push(pad);
-      }
-      if (sendInk && state.pads.length !== attempt.items.length) {
-        status(state, '手写板没有载入，请放弃本次作答后重新打开。', true);
       }
     }
     restoreDraft(state);
@@ -344,11 +409,10 @@
     const { attempt, config } = state;
     const answers = Object.create(null);
     const handwritingImages = Object.create(null);
-    const sendInk = config.inputMode === 'pen' && config.submitInk;
     let unanswered = 0;
     for (const element of state.dialog.querySelectorAll('[data-quiz-question]')) {
       const item = attempt.items[Number(element.dataset.quizQuestion)];
-      if (sendInk) {
+      if (config.submitInk&&channelFor(state,element)!=='type') {
         const pad = element.querySelector('canvas')?.__hwController;
         if (!pad) throw new Error('手写板没有载入，请重新打开本次答卷。');
         if (pad.isEmpty()) unanswered++;
@@ -361,7 +425,7 @@
       }
     }
     return {
-      unanswered, body: { attemptId: attempt.attemptId, answers, ...(sendInk ? { handwritingImages } : {}) }
+      unanswered, body: { attemptId: attempt.attemptId, answers, ...(Object.keys(handwritingImages).length ? { handwritingImages } : {}) }
     };
   }
 
@@ -601,6 +665,9 @@
     const control = event.target.closest('button');
     if (!control || state.busy || state.confirming) return;
     const action = control.dataset.quizAction;
+    if(control.dataset.channel && state.attempt){
+      selectChannel(state,control.closest('[data-quiz-question]'),control.dataset.channel,true);return;
+    }
     if (action === 'close') returnToTask(state);
     else if (action === 'abandon') await abandon(state);
     else if (action === 'submit') await submit(state, control);

@@ -542,6 +542,16 @@
       }
       localUi.savingPaper = true;
       try {
+        if(current.examType==='stage_mock'&&current.saveGrading){
+          const reply=await current.saveGrading(questionResults);
+          if(store.getState().studentId!==state.studentId||current!==localUi.activePaper||scope!==localUi.scope)return false;
+          current.reviewGrades=new Map(questionResults.map(q=>[q.qId,null]));
+          current.reviewChoices=new Map(questionResults.map(q=>[q.qId,q.picked]));
+          current.stageReceipt=reply;
+          localUi.examAnswers={};
+          if(rootEl.isConnected)rerender();
+          return true;
+        }
         if (current.saveGrading) await current.saveGrading(questionResults);
         if (store.getState().studentId !== state.studentId) return false;
         const report = await store.submitExamDiagnosis({
@@ -714,7 +724,7 @@
       }).join('') : '';
       tabBodyHtml = `
         <section class="v2-card">
-          <h3 class="v2-card-title">${coveredNodes.length || emergency ? '靶向组卷检测（已学考点与高优先级错题）' : '尚无已学考点，可先学习或自选摸底'}</h3>
+          <h3 class="v2-card-title">${paper?.examType==='stage_mock'?'阶段检测 · 核对原卷后回填':coveredNodes.length || emergency ? '靶向组卷检测（已学考点与高优先级错题）' : '尚无已学考点，可先学习或自选摸底'}</h3>
           <p style="margin:0 0 12px;font-size:14.5px;color:var(--text-sub);">
             ${emergency ? '考前急救 · 当前学科待练红黄灯' : '当前学科已覆盖非灰灯考点'} <strong>${coveredNodes.length}</strong> 个，未消错题 <strong style="color:var(--light-red);">${pendingWrong.length}</strong> 道。
           </p>
@@ -792,10 +802,11 @@
                     `;
                   }).join('')}
                   <div style="display:flex;justify-content:flex-end;margin-top:12px;">
-                    <button type="button" class="v2-btn v2-btn-primary" id="m4SubmitHwExamBtn">交卷并生成《阶段学情诊断报告》 →</button>
+                    <button type="button" class="v2-btn v2-btn-primary" id="m4SubmitHwExamBtn">${paper.examType==='stage_mock'?'提交阶段自评，等待教师核验':'交卷并生成《阶段学情诊断报告》 →'}</button>
                   </div>
                 </div>
               ` : `<div id="m4TargetedMatrixWrap"></div>`}
+              ${paper.stageReceipt?`<p role="status" data-phase-receipt>阶段回填已保存，等待教师核验。自评不计入实测变化，不直接改变灯色。</p>`:''}
               ${review ? `<section aria-label="交卷解析"><h4>交卷解析</h4>${review}</section>` : ''}
             </div>
           ` : ''}
@@ -1060,7 +1071,7 @@
         initialWrongIds:currentPaper.wrongIds,
         onChange:ids => { currentPaper.wrongIds = ids; },
         title: '靶向检测答题卡 · 请先核对纸卷',
-        submitLabel: '提交检测结果 · 生成诊断报告并联动消灯 →',
+        submitLabel:currentPaper.examType==='stage_mock'?'提交阶段自评，等待教师核验':'提交检测结果 · 生成诊断报告并联动消灯 →',
         onSubmit: ({ questionResults, checked }) => submitCurrentPaper(questionResults, 'print', checked)
       });
     }

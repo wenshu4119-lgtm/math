@@ -4,45 +4,29 @@
   const api = () => window.MingshiV2Api;
   const esc = value => api().escapeHtml(value ?? '');
   const subjects = {cn:'语文',math:'数学',en:'英语',phys:'物理',chem:'化学',bio:'生物',hist:'历史',geo:'地理',politics:'政治'};
-  const colours = { green:'过关', yellow:'待巩固', red:'薄弱', gray:'灰灯' };
+  const colours = { gray:'灰灯',red:'薄弱',yellow:'待巩固',green:'过关' };
   const base = '/api/teacher/';
   const actionIcons = {
-    'day-slots':'clock',group:'clipboard-list',variant:'book-open',preparation:'library-big',
+    'day-slots':'clock',group:'clipboard-list',reteach:'book-open',variant:'book-open',preparation:'library-big',
     worksheet:'file-down', dispatch:'send', release:'clock', 'today-send':'send',
     refresh: 'refresh-cw', lesson: 'folder-open', burst: 'file-down', close: 'x', word: 'file-down',
     complete: 'check', 'art-kickoff': 'file-down', 'today-word': 'file-down', 'today-grade': 'file-pen-line',
     'today-hotspots': 'circle-help', 'follow-up': 'users', 'art-teaching': 'graduation-cap', 'art-mock': 'clipboard-list'
   };
-  const prominent = new Set(['follow-up', 'art-teaching', 'art-mock']);
+  const prominent = new Set(['follow-up','art-teaching','art-mock','preparation','group','day-slots','today-word','today-grade','today-send','today-hotspots','worksheet','dispatch','release','word','variant','reteach']);
   const skeleton = (label, rows) => window.MrxuStaffConsole?.skeleton(label, rows) || `<p role="status">${label}</p>`;
   let current;
 
   function request(path, body) {
-    if (body && current) current.warmStudent = null;
     return api().requestJson(base + path, body ? { method:'POST', body } : {});
   }
 
   const studentPath = studentId => 'student?' + new URLSearchParams({ studentId });
 
-  function prefetchStudent(view) {
-    const studentId = todayLessons(view)[0]?.studentId || view.roster?.students?.[0]?.studentId;
-    if (!studentId || view.detail?.student?.studentId === studentId) return;
-    const sequence = view.sequence;
-    window.MrxuStaffConsole?.idle(() => {
-      if (!isCurrent(view) || view.sequence !== sequence || view.warmStudent) return;
-      // Lesson preview records a view on the server, so only warm the read-only student detail.
-      view.warmStudent = { studentId, expires: Date.now() + 15000, promise: request(studentPath(studentId)).catch(() => null) };
-    });
-  }
-
-  async function fetchStudent(view, studentId) {
-    const warm = view.warmStudent;
-    if (warm?.studentId === studentId && warm.expires > Date.now()) {
-      view.warmStudent = null;
-      const detail = await warm.promise;
-      if (detail) return detail;
-      if (!isCurrent(view)) return null;
-    }
+  // A roster can outlive its account cookie in another tab. Only ask for private
+  // student details when the teacher explicitly selects a learner or lesson.
+  function fetchStudent(view, studentId) {
+    if (!isCurrent(view)) return Promise.resolve(null);
     return request(studentPath(studentId));
   }
 
@@ -85,7 +69,7 @@
       + card('我的名下学员', '<p>演示学员 · 高中全脱产</p><p>数学 · 二次函数与图像</p>')
       + '<div class="teacher-stack">'
       + card('我的排课表', '<p>第 3 节 · 120 分钟 · 数学</p><details><summary>预览演示讲义</summary><p>函数零点与图像交点。先复习图像读法，再完成两道当堂验收。</p></details>')
-      + card('四色灯盘与卡壳待办', '<p><span class="teacher-status green">过关 12</span> <span class="teacher-status yellow">待巩固 4</span> <span class="teacher-status red">薄弱 2</span> <span class="teacher-status gray">灰灯 8</span></p><p>待讲解 · 函数零点与图像交点</p>')
+      + card('四色灯盘与卡壳待办', '<p><span class="teacher-status gray">灰灯 8</span> <span class="teacher-status red">薄弱 2</span> <span class="teacher-status yellow">待巩固 4</span> <span class="teacher-status green">过关 12</span></p><p>待讲解 · 函数零点与图像交点</p>')
       + card('本节课堂验收', '<form class="teacher-verify" data-teacher-demo-grade><p>练习录入两道验收题的分数。</p>'
         + '<label>第 1 题 <input class="v2-input" name="first" type="number" min="0" max="100" value="95" required></label> '
         + '<label>第 2 题 <input class="v2-input" name="second" type="number" min="0" max="100" value="85" required></label> '
@@ -369,7 +353,7 @@
         <strong data-next-time>${esc(first.startTime)}–${esc(first.endTime)}　${esc(first.studentAlias)} · ${esc(subjects[first.subjectKey]||first.subjectKey)}</strong>
         ${next?`<small>下节 ${esc(next.date===first.date?'':next.date)} ${esc(next.startTime)}　${esc(next.studentAlias)} · ${gap<0?'时段重叠':gap===0?'无间隔':'间隔 '+minutes(gap)}</small>`:''}`:
         '<strong>暂无后续正式预约</strong>'}
-       <small>本人本周完成 ${info.done}/${info.planned} 节计划 · 已约待上 ${info.booked} 节</small></div>
+       <small>${info.planned?'本人本周完成 '+info.done+'/'+info.planned+' 节计划 · 已约待上 '+info.booked+' 节':'本人本周暂无课次计划'}</small></div>
        <div class="teacher-actions"><label>本人课表 <select data-agenda class="v2-select">
        <option value="today">今天</option><option value="recent" ${view.window==='recent'?'selected':''}>近期</option></select></label>
        ${tool('我的空档','day-slots')}${tool('小班连续录分','group')}</div></section>`;
@@ -469,6 +453,51 @@
     deepTutor.renderHotspots(dialog.querySelector('[data-teacher-deeptutor-lesson]'), student.studentId);
   }
 
+  function teachNextMarkup(view) {
+    const list=view.roster?.teachNext||[];
+    if(!list.length)return '';
+    return card('下次复讲参考 · '+list.length,`<p>只对当前任课教师显示。打开原题可查看追问、作答和复测结果。</p>
+      <ul class="teacher-list">${list.map(item=>`<li>
+        <div><strong>${esc(item.studentAlias)} · ${esc(subjects[item.subjectKey]||item.subjectKey)} · ${esc(item.topic)}</strong>
+        <span>${esc(item.nextDate||'下次课待排')} · ${Number(item.count)} 次追问</span></div>
+        ${tool('查看复讲记录','reteach','data-node="'+esc(item.nodeId)+'" data-student="'+esc(item.studentId)+'" data-session="'+esc(item.sessionId)+'"')}
+      </li>`).join('')}</ul>`);
+  }
+
+  function reteachDraft(data){
+    const failed=data.items[0],test=data.history[0];
+    const evidence=failed?`同一道题有 ${Number(failed.times)} 次错误记录。`:'';
+    const examined=test?.items.filter(q=>q.correct!==null&&!q.unsure);
+    const performance=examined?.length?`最近复测 ${examined.length} 题，答对 ${examined.filter(q=>q.correct).length} 题。`:'';
+    const repeats=data.frequent.reduce((sum,h)=>sum+Number(h.count||0),0);
+    const topic=String(data.topic||'本课考点').replace(/^\s*(?:\d+|题型[一二三四五六七八九十]+)[.．、：\s]*/,'');
+    return `关于“${topic}”，${evidence}${performance}${repeats?'学习记录中有 '+repeats+' 次追问。':''}下次课我会请孩子先说清已知条件，再独立写出第一步。之后换一道题复测，核对能否独立完成。`;
+  }
+
+  function feedbackKey(view,studentId,subjectKey){
+    return JSON.stringify(['teacher-feedback',view.owner,studentId,subjectKey]);
+  }
+
+  async function putFeedbackDraft(view,studentId,data) {
+    if(!isCurrent(view))return;
+    if(view.selected!==studentId||view.panel)await selectStudent(view,studentId);
+    if(!isCurrent(view)||view.selected!==studentId)return;
+    const form=view.root.querySelector('[data-teacher-feedback]');
+    if(!form)return;
+    const choice=form.elements.subjectKey,field=form.elements.feedback;
+    choice.value=data.subjectKey;
+    if(choice.value!==data.subjectKey)return;
+    choice.dispatchEvent(new Event('change'));
+    const draft=reteachDraft(data);
+    if(!field.value.includes(draft)){
+      if(field.value.length+draft.length+1>2000){message(view,'原稿过长，已保留原稿。请缩短后再加入复讲建议。');return;}
+      field.value=[field.value,draft].filter(Boolean).join('\n');
+    }
+    field.dispatchEvent(new Event('input',{bubbles:true}));
+    form.querySelector('[role=status]').textContent='已根据本题记录草拟，核对并编辑后再提交。未向家长发送。';
+    field.focus({preventScroll:true});form.scrollIntoView({block:'center'});
+  }
+
   function reviewTodos(view) {
     const list=view.roster?.variantTodos||[];
     return list.length?card('复测待复讲 · '+list.length,`<ul class="teacher-list">${list.map(task=>`<li>
@@ -497,7 +526,7 @@
       for(const btn of content.querySelectorAll('button'))btn.disabled=true;
       try{
         const data=questionId?await request('variant',{studentId,nodeId,questionId}):
-          await request('variant?'+new URLSearchParams({studentId,nodeId}));
+          await request('variant?'+new URLSearchParams({studentId,nodeId,sessionId:opener.dataset.session||''}));
         if (!dialog.open||!isCurrent(view)) return;
         const task=data.cycle;
         status.textContent=(questionId?'安排已保存。':'')+(task?task.label+' · '+(task.step===8?'已结束':task.dueOn+' 开放'):'每个考点只保留一组待测任务。');
@@ -512,9 +541,40 @@
             <button type="button" data-set-variant="${esc(q.questionId)}" class="v2-btn v2-btn-primary"
               ${task?.assigned&&!task.needsTeacher?'disabled':''}>${task?.assigned&&!task.needsTeacher?'已布置复测':task?.needsTeacher&&task?.step===7?'记录复讲并保留第七天复测':'一键布置变式'}</button>`:''}
           </article>`).join('')||'<p>历史记录没有对应的题面，请在下次课堂验收时采集作答。</p>'}
-          <section><h3>DeepTutor 高频追问</h3>${data.frequent.map(h=>`<details open><summary>${esc(h.title)} · ${h.count} 次追问</summary>
-            ${h.questions.map(q=>`<p>${esc(q)}</p>`).join('')}</details>`).join('')||'<p>这个考点还没有高频追问。</p>'}</section>
+          <section><h3>DeepTutor 高频追问</h3>${data.frequent.map((h,i)=>`<details open><summary>${esc(h.title)} · ${h.count} 次追问</summary>
+            ${h.questions.map(q=>`<p>${esc(q)}</p>`).join('')}
+            <button type="button" class="v2-btn" data-plan-reteach="${i}">${h.pinned?'标为已复讲':'加入下次复讲'}</button></details>`).join('')||'<p>这个考点还没有高频追问。</p>'}</section>
+          ${data.items.length||data.frequent.length?`<section class="workbench-card"><h3>课后反馈草稿</h3>
+            <p>${esc(reteachDraft(data))}</p><p>仅带入考点、次数与复测结果，不复制学生对话或原答。</p>
+            <button type="button" class="v2-btn" data-use-reference>带入反馈并编辑</button></section>`:''}
           <section><h3>复测历程</h3>${data.history.map(h=>`<p>${esc(h.at.slice(0,10))}　${h.items.map(i=>esc(i.given)+'（'+(i.unsure?'不确定':i.correct===null?'待核对':i.correct?'正确':'有误')+'）').join('、')}</p>`).join('')||'<p>交卷后显示每次复测的作答。</p>'}</section>`;
+        const draft=content.querySelector('[data-use-reference]');
+        if(draft)draft.onclick=()=>{
+          dialog.addEventListener('close',()=>void putFeedbackDraft(view,studentId,data),{once:true});
+          dialog.close();
+        };
+        for(const control of content.querySelectorAll('[data-plan-reteach]')){
+          const h=data.frequent[Number(control.dataset.planReteach)];
+          control.onclick=async()=>{
+            control.disabled=true;
+            try{
+              const result=await request('variant',{studentId,nodeId,sessionId:h.sessionId,action:h.pinned?'covered':'pin'});
+              if(!isCurrent(view)||!dialog.open)return;
+              h.pinned=result.pinned;
+              control.textContent=result.pinned?'标为已复讲':'加入下次复讲';
+              status.textContent=result.pinned?'已加入下次复讲参考，打开课表即可查看。':'已标为复讲完成。复测和灯色不变。';
+              const roster=await request('roster');
+              if(!isCurrent(view)||!dialog.open)return;
+              view.roster=roster;
+              const slot=view.root.querySelector('[data-teach-next]');
+              if(slot){
+                slot.innerHTML=teachNextMarkup(view);
+                slot.querySelectorAll('[data-teacher-action=reteach]').forEach(b=>b.onclick=()=>openVariant(view,b));
+              }
+            }catch(e){if(dialog.open)status.textContent=e.message||'暂未确认保存，请刷新后核对。';}
+            finally{control.disabled=false;}
+          };
+        }
         if(questionId&&view.roster?.variantTodos&&!task?.needsTeacher) {
           view.roster.variantTodos=view.roster.variantTodos.filter(t=>t.nodeId!==nodeId||t.studentId!==studentId);
           dialog.addEventListener('close',()=>{if(isCurrent(view))void load(view);},{once:true});
@@ -629,7 +689,7 @@
     const panel = view.panel;
     const selectedStudent = !view.loading && detail?.student?.studentId === view.selected ? view.selected : '';
     const content = panel ? '<div data-teacher-handout tabindex="-1">' + card(esc(panel.handout.title), whenLesson(panel, view)) + '</div>'
-      : detail ? card('红灯滞后与课后反馈', followUpMarkup(detail) + feedbackMarkup(detail)) + card('学员灯盘与红灯清单', lightMarkup(view, detail)) + card('本学员排课表', lessonRows(detail.lessons))
+      : detail ? card('红灯滞后与课后反馈', '<button type="button" class="v2-btn" data-teacher-stage>核验阶段卷</button>'+followUpMarkup(detail) + feedbackMarkup(detail)) + card('学员灯盘与红灯清单', lightMarkup(view, detail)) + card('本学员排课表', lessonRows(detail.lessons))
         : card(view.selected ? '学员排课表' : '我的排课表', view.loading && (view.selected || !view.roster) ? skeleton('正在读取排课') : lessonRows(view.roster?.lessons));
     const activeControl = document.activeElement;
     const restoreRefresh = view.root.contains(activeControl) && activeControl.dataset?.teacherAction === 'refresh';
@@ -637,13 +697,17 @@
     view.root.innerHTML = '<div class="teacher-portal workbench-page"><header class="workbench-page-head"><h1>授课老师工作台</h1><div class="teacher-actions">'
       + tool('只读备课','preparation')+'<a class="v2-btn v2-btn-sm" href="/knowledge">知识库投屏</a>'
       + tool('刷新工作台','refresh') + '</div></header><p data-teacher-message role="status">' + esc(view.error || '') + '</p>'
-      + agenda(view) + todayBoard(view) + reviewTodos(view) + '<div class="teacher-grid">' + card('我的名下学员', rosterMarkup(view) + (!panel && detail ? closureMarkup(detail.closeLights) : ''))
+      + agenda(view) + todayBoard(view) + '<div data-teach-next>'+teachNextMarkup(view)+'</div>' + reviewTodos(view) + '<div class="teacher-grid">' + card('我的名下学员', rosterMarkup(view) + (!panel && detail ? closureMarkup(detail.closeLights) : ''))
       + '<div class="teacher-stack" data-teacher-acceptance tabindex="-1">'
       + content + (selectedStudent ? loadControl(detail)+'<div data-teacher-review></div><div data-workbench-archive></div><div data-teacher-pitfall-export></div><div data-teacher-deeptutor-hotspots></div>' : '') + '</div></div></div>';
     if (restoreRefresh) view.root.querySelector('[data-teacher-action="refresh"]')?.focus({ preventScroll: true });
     if (restorePicker) view.root.querySelector('[data-teacher-student]')?.focus({ preventScroll: true });
     if (selectedStudent) {
       bindLoad(view,selectedStudent);
+      const phases=view.root.querySelector('[data-teacher-stage]');
+      if(phases)phases.onclick=()=>window.TeacherPhaseReview?.open({
+        student:detail.student,opener:phases,request,esc,active:()=>isCurrent(view)&&view.selected===selectedStudent
+      });
       void loadReviews(view,selectedStudent);
       view.fileArchive = window.MingshiV2Components?.FileArchive?.mount(view.root.querySelector('[data-workbench-archive]'), { studentId: selectedStudent, previous: view.fileArchive });
       window.ContentFeedback?.mountExport(view.root.querySelector('[data-teacher-pitfall-export]'), {
@@ -669,6 +733,7 @@
     }));
     invoke(view,'preparation',button=>window.TeacherPreparation?.open(button));
     invoke(view,'variant',button=>openVariant(view,button));
+    invoke(view,'reteach',button=>openVariant(view,button));
     invoke(view,'refresh',() => load(view));
     invoke(view, 'art-mock', button => window.MingshiV2Components.ArtMock?.openStaff(button));
     invoke(view, 'art-teaching', button => window.MingshiV2Components.ArtTeaching?.open(button));
@@ -723,11 +788,28 @@
       });
     });
     const feedback = view.root.querySelector('[data-teacher-feedback]');
-    if(feedback)feedback.oninput=()=>{
-      const subject=feedback.elements.subjectKey.value;
-      feedback.querySelector('[data-feedback-preview]').textContent=(detail.student.studentAlias||'学员')+' · '+
-        (subjects[subject]||subject)+'　'+(feedback.elements.feedback.value.trim()||'尚未填写');
-    };
+    if(feedback&&selectedStudent){
+      const field=feedback.elements.feedback,choice=feedback.elements.subjectKey;
+      function show(){
+        const subject=choice.value;
+        feedback.querySelector('[data-feedback-preview]').textContent=(detail.student.studentAlias||'学员')+' · '+
+          (subjects[subject]||subject)+'　'+(field.value.trim()||'尚未填写');
+      }
+      const restore=()=>{
+        const key=feedbackKey(view,selectedStudent,choice.value);
+        try{field.value=sessionStorage.getItem(key)||'';}catch{field.value='';}
+        show();
+      };
+      choice.onchange=restore;
+      feedback.oninput=event=>{
+        if(!event||event.target===field){
+          const key=feedbackKey(view,selectedStudent,choice.value);
+          try{if(field.value)sessionStorage.setItem(key,field.value);else sessionStorage.removeItem(key);}catch{}
+        }
+        show();
+      };
+      restore();
+    }
     if (feedback) feedback.onsubmit = async event => {
       event.preventDefault();
       const button = feedback.querySelector('button');
@@ -735,9 +817,15 @@
       button.disabled = true;
       const status = feedback.querySelector('[role=status]');
       try {
-        await request('feedback', { studentId: selectedStudent, ...Object.fromEntries(new FormData(feedback)) });
-        feedback.reset();
-        feedback.oninput();
+        const content=Object.fromEntries(new FormData(feedback));
+        await request('feedback', { studentId: selectedStudent, ...content });
+        if(!isCurrent(view))return;
+        const key=feedbackKey(view,selectedStudent,content.subjectKey);
+        try{if(sessionStorage.getItem(key)===content.feedback)sessionStorage.removeItem(key);}catch{}
+        if(feedback.elements.subjectKey.value===content.subjectKey&&feedback.elements.feedback.value===content.feedback){
+          feedback.elements.feedback.value='';
+          feedback.oninput();
+        }
         status.textContent = '教学反馈已提交。';
       } catch (error) { status.textContent = error.message; }
       finally { button.disabled = false; }
@@ -747,7 +835,6 @@
 
   async function load(view) {
     const sequence = ++view.sequence;
-    view.warmStudent = null;
     view.loading = true;
     view.error = '';
     draw(view);
@@ -770,7 +857,6 @@
       if (sequence === view.sequence) {
         view.loading = false;
         draw(view);
-        if (isCurrent(view) && !view.error) prefetchStudent(view);
       }
     }
   }

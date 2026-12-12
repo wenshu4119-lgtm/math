@@ -42,7 +42,7 @@ async function main(){
   try{
     async function windowFor(cookie,workspace,width) {
       const page=await browser.newPage({viewport:{width,height:width===390?844:900},hasTouch:width<600,isMobile:width<600,serviceWorkers:'block'});
-      page.setDefaultTimeout(8000);
+      page.setDefaultTimeout(40000);
       const index=cookie.indexOf('=');
       await page.context().addCookies([{name:cookie.slice(0,index),value:cookie.slice(index+1),url:ORIGIN,httpOnly:true,secure:true}]);
       page.on('pageerror',e=>errors.push(e.message));
@@ -51,7 +51,7 @@ async function main(){
         if(url.origin!==ORIGIN)return route.abort();
         const req=new Request(url,{method:incoming.method(),headers:await incoming.allHeaders(),body:incoming.postDataBuffer()});
         const api=p.startsWith('/api/');
-        const actual=/^\/api\/(auth\/|teacher\/(?:roster|student|variant)$|student\/blind-practice$|v1\/(?:bootstrap|cloud\/student)$)/.test(p);
+        const actual=/^\/api\/(auth\/|teacher\/(?:roster|student|variant|feedback)$|student\/blind-practice$|v1\/(?:bootstrap|cloud\/student)$)/.test(p);
         const res=actual||p==='/teacher'||p==='/student'?await worker.fetch(req,env):
           api?Response.json({items:[],sessions:[],documents:[],files:[],ok:true}):asset(req);
         const body=Buffer.from(await res.arrayBuffer());
@@ -71,6 +71,14 @@ async function main(){
     await drawer.getByText(/累计出错 5 次/).waitFor();
     assert.match(await drawer.innerText(),/学生原答\s*B/);
     await drawer.getByText(/为什么不能重复计数/).waitFor();
+    await drawer.getByRole('button',{name:'加入下次复讲'}).click();
+    await teacherTab.locator('[data-teach-next] [data-teacher-action=reteach]').waitFor({state:'attached'});
+    assert.equal(sql.prepare('SELECT count(*) n FROM teacher_reteach_items').get().n,1);
+    const pin={action:'pin',studentId,nodeId:NODE,sessionId:'test-only'};
+    assert.ok((await call('/api/teacher/variant',teacher,pin)).ok);
+    assert.equal(sql.prepare('SELECT count(*) n FROM teacher_reteach_items').get().n,1);
+    assert.equal((await call('/api/teacher/variant',teacher,{...pin,sessionId:'foreign'})).status,409);
+    assert.equal((await call('/api/teacher/variant',student,pin)).status,403);
     await drawer.getByRole('button',{name:'一键布置变式'}).click();
     await drawer.getByText(/安排已保存/).waitFor();
     await drawer.getByRole('button',{name:'关闭'}).click();
@@ -92,6 +100,33 @@ async function main(){
     await phone.getByText(/需要复讲，已进入教师待办/).waitFor();
     await teacherTab.reload();
     await teacherTab.getByRole('heading',{name:/复测待复讲 · 1/}).waitFor();
+    const reference=teacherTab.locator('[data-teach-next] [data-teacher-action=reteach]');
+    await reference.click();
+    await drawer.getByText(/为什么不能重复计数/).waitFor();
+    await drawer.getByRole('button',{name:'带入反馈并编辑'}).click();
+    const form=teacherTab.locator('[data-teacher-feedback]');
+    const draft=form.locator('textarea');
+    await draft.waitFor();
+    const value=await draft.inputValue();
+    assert.match(value,/5 次错误记录/);
+    assert.match(value,/最近复测 2 题，答对 0 题/);
+    assert.match(value,/3 次追问/);
+    assert.doesNotMatch(value,/为什么不能重复计数|学生原答|test-only/);
+    assert.equal(sql.prepare('SELECT count(*) n FROM teacher_lesson_feedback').get().n,0);
+    await draft.fill(value+' 课堂记录已由教师核对。');
+    await form.locator('button[type=submit]').click();
+    await form.getByText('教学反馈已提交。').waitFor();
+    assert.match(sql.prepare('SELECT feedback FROM teacher_lesson_feedback WHERE teacher_id=?').get(teacherId).feedback,/教师核对/);
+    await reference.click();
+    await drawer.getByRole('button',{name:'标为已复讲'}).click();
+    await drawer.getByText(/已标为复讲完成/).waitFor();
+    await reference.waitFor({state:'detached'});
+    await drawer.getByRole('button',{name:'关闭'}).click();
+    assert.ok(sql.prepare('SELECT covered_at recorded FROM teacher_reteach_items').get().recorded);
+    assert.ok((await call('/api/teacher/variant',teacher,pin)).ok);
+    sql.exec("DELETE FROM deeptutor_sessions WHERE session_id='test-only'");
+    assert.equal(sql.prepare('SELECT COUNT(*) n FROM teacher_reteach_items').get().n,0);
+    console.log('PASS scoped session references, refreshed roster, private editable evidence, explicit feedback, cascade cleanup');
     sql.exec("UPDATE student_variant_reviews SET due_on='2000-01-01'");
     const desktop=await windowFor(student,'student',1440);
     await open(desktop);

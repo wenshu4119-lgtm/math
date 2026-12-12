@@ -48,7 +48,7 @@
   function header(data, options) {
     return `<header class="study-parent-header">
       <div class="study-parent-brand"><span aria-hidden="true">${icon('mark')}</span><div><strong>学情报告</strong><small>家长工作台</small></div></div>
-      <div class="study-parent-header-actions">${options.onClassic ? '<button type="button" data-study-action="classic" class="study-parent-link">档案与签字</button>' : ''}
+      <div class="study-parent-header-actions">${options.onClassic ? '<button type="button" data-study-action="growth" class="study-parent-link">阶段成长档案</button><button type="button" data-study-action="classic" class="study-parent-link">档案与签字</button>' : ''}
       ${options.onBind ? '<button type="button" data-study-action="bind-account" class="study-parent-link">绑定孩子</button>' : ''}
       ${data?.mode === 'bound' ? `<button type="button" title="切换绑定" aria-label="切换绑定" class="study-parent-square" data-study-action="unbind">${icon('logout')}</button>` : ''}</div>
     </header>`;
@@ -103,7 +103,9 @@
     if (Number.isInteger(pending.week) && pending.week >= 1 && pending.week <= 30) query.set('week',pending.week);
     if (pending.studentId) query.set('studentId',pending.studentId);
     try {
-      const data = await request('art-report' + (query.size ? '?' + query : ''), { signal:controller.signal });
+      const initial=!query.size && !ui.options.signedIn && !bindingWasRemembered();
+      const data = await request('art-report' + (query.size ? '?' + query : ''), { signal:controller.signal,
+        ...(initial && {headers:{'X-Mrxu-Session-Probe':'1'}}) });
       if (controller.signal.aborted) return;
       if (ui.options.compact && data.mode === 'account') {
         window.location.replace(parentDestination(ui, '/parent'));
@@ -369,6 +371,7 @@
     if (action==='daily' || action==='weekly') selectTab(ui,action);
     else if (action==='copy') void copySummary(ui,button);
     else if (action==='image') void openPoster(ui,button);
+    else if(action==='growth'&&!ui.waiting)ui.options.onClassic?.(ui.data?.student?.id,'',true);
     else if (action==='classic' && !ui.waiting) ui.options.onClassic?.(ui.data?.student?.id,ui.tab==='weekly'?iso(ui.data?.weekly?.startDate):'');
     else if (action==='bind-account') ui.options.onBind?.();
     else if (action==='add-pupil') { ui.bindOpen = true; draw(ui); ui.host.querySelector('[name="code"]')?.focus(); }

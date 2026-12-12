@@ -691,11 +691,12 @@
       <p class="qb-full-stem">${content(question, question.stem || question.stemText)}</p>${figure(question)}`;
   }
 
-  function analysisMarkup(question, result = {}) {
+  function analysisMarkup(question, result = {},includeNote=true) {
+    const shortcut=includeNote?window.ContentFeedback?.questionShortcut?.(question)||'':'';
     if (question.manualEntry) {
       const answer = result.answer ?? question.answer;
       if (!answer) return '<p>请先独立作答，提交后可查看答案和解析。</p>';
-      return `<div class="qb-analysis">${trialAccess()?.badge(question.trial) || ''}
+      return `<div class="qb-analysis">${shortcut}${trialAccess()?.badge(question.trial) || ''}
         <p><strong>参考答案</strong> ${content(question, answer)}</p>
         <div class="qb-analysis-block"><h4>解析</h4><p>${content(question, result.analysis ?? question.analysis)}</p>
           ${figure({ imageUrl: result.analysisImageUrl || question.analysisImageUrl }, '解析配图')}</div></div>`;
@@ -714,10 +715,12 @@
       <summary>${esc(String(section.heading || '深度解析').replace(/名师/g, '老师'))}</summary>
       <p>${esc(section.body)}</p></details>`).join('');
     return `<div class="qb-analysis">
-      ${trialAccess()?.badge(question.trial) || ''}
+      ${shortcut}${trialAccess()?.badge(question.trial) || ''}
       ${textbook && !panel ? `<p class="qb-source"><strong>教材溯源</strong> ${esc(textbook)}</p>` : ''}
       ${answer ? `<p><strong>参考答案</strong> ${esc(answer)}</p>` : ''}
-      ${analysis && !(hasPractical && panel) ? `<div class="qb-analysis-block"><h4>解析</h4><p>${esc(analysis)}</p></div>` : ''}
+      ${analysis && !(hasPractical && panel) ? panel&&deep.length===9?
+        `<details class="qb-analysis-block"><summary>核对原解析</summary><p>${esc(analysis)}</p></details>`:
+        `<div class="qb-analysis-block"><h4>解析</h4><p>${esc(analysis)}</p></div>` : ''}
       ${processFigure || ''}
       ${sections}
       ${!panel && rawNote && !deep.some(section => section.isMasterNote) ? `<details class="qb-note"><summary>老师微笔记</summary><p>${esc(rawNote)}</p></details>` : ''}
@@ -808,7 +811,7 @@
           <summary>调用教材帮知识溯源</summary><div data-qb-knowledge-output aria-live="polite"></div></details>` : ''}
         <div class="qb-actions">${allowed ? button('在线练习', 'start', { primary: true })
           : `${button('查看解析', 'view-analysis', { primary: true })}${button('在线作答', 'locked-practice')}${button('导出练习卷', 'locked-export')}`}</div>
-        ${allowed ? '' : '<div data-qb-trial-analysis aria-live="polite"></div>'}`;
+        ${allowed ? '' : (window.ContentFeedback?.questionShortcut?.(rich,view)||'')+'<div data-qb-trial-analysis aria-live="polite"></div>'}`;
       bind(body, 'view-analysis', async event => {
         const trigger = event.currentTarget;
         const output = body.querySelector('[data-qb-trial-analysis]');
@@ -817,7 +820,7 @@
         try {
           const full = await loadDetail(view, rich, { analysis: true });
           if (!dialog.open) return;
-          output.innerHTML = analysisMarkup(full);
+          output.innerHTML = analysisMarkup(full,{},false);
           body.insertBefore(output, trigger.parentElement);
           renderQuestionMath(output);
           trigger.hidden = true;
@@ -837,7 +840,16 @@
       links?.bindDetail(dialog, target, heading, { sync });
       const feedback = document.createElement('div');
       body.append(feedback);
-      window.ContentFeedback?.mount(feedback, { ...target, node: rich.manualNodeId || target.node });
+      const note=body.querySelector('[data-pitfall-shortcut]');
+      window.ContentFeedback?.mount(feedback,{...target,node:rich.manualNodeId||target.node,inlineNote:!!note});
+      const returnTo=new URL(location.href);
+      if(note&&returnTo.searchParams.get('note')==='1'&&returnTo.searchParams.get('qid')===rich.qId){
+        note.open=true;
+        note.querySelector('summary')?.focus({preventScroll:true});
+        note.scrollIntoView({block:'center'});
+        returnTo.searchParams.delete('note');
+        history.replaceState(history.state,'',returnTo);
+      }
       renderQuestionMath(body);
     } catch (error) {
       if (linked && dialog.open && links && [400, 403, 404].includes(error.status)) {

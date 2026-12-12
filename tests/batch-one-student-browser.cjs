@@ -136,7 +136,7 @@ async function run(worker, browser, width) {
     const top = page.locator('#v2TopNavRoot header');
     assert.equal((await top.boundingBox()).height,56);
     assert.match(await top.textContent(), /核验同学/);
-    assert.deepEqual(await top.locator('#studentSections a').allTextContents(),['今日任务','高中数学精品','知识库','题库','学习报告']);
+    assert.deepEqual(await top.locator('#studentSections a').allTextContents(),['今日学习','学习资料','错题复盘','学习报告']);
     const count = page.locator('.student-handout-count summary');
     assert.equal(await count.innerText(), '高中数学 · 366份精讲');
     await count.click();
@@ -155,7 +155,8 @@ async function run(worker, browser, width) {
     assert.equal(await page.locator('.student-today-grid').isVisible(), false);
     for (const dest of ['knowledge','qbank']) {
       if (await top.locator('[data-student-menu]').isVisible()) await top.locator('[data-student-menu]').click();
-      await top.locator('a[href="/'+dest+'"]').click();
+      await top.locator('[data-student-view=resources]').click();
+      await page.locator('[data-resource="'+dest+'"]').click();
       await page.waitForURL('**/'+dest+'**');
       await page.locator('#v2ModuleRoot[data-active-module="'+dest+'"]').waitFor({state:'attached'});
       assert.equal((await top.boundingBox()).height,56);

@@ -105,20 +105,6 @@
         <a class="wyj-card wyj-home-card wyj-stat knowledge" href="/knowledge"><span>知识库</span><strong>2,020<small> 张</small></strong><p><b>416 / 416</b> 个章节全覆盖</p></a>
       </div>
     </section>
-    <section class="wyj-home-section wyj-open-source" id="open-source" aria-labelledby="wyjOpenSourceTitle">
-      <div class="wyj-open-source-card">
-        <div class="wyj-open-source-copy">
-          <p class="wyj-home-eyebrow"><svg aria-hidden="true" focusable="false" class="site-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><line x1="6" x2="6" y1="3" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>开源共建 · 透明可查</p>
-          <h2 id="wyjOpenSourceTitle">核心学习规划与前端架构代码已对外开源</h2>
-          <p class="wyj-open-source-desc">本网站的核心学习规划逻辑与前端架构代码均已在 GitHub 公开托管，逻辑透明可查，欢迎学生、家长与开发者共同审阅、提出建议与技术交流。</p>
-        </div>
-        <a class="wyj-open-source-repo" href="https://github.com/wenshu4119-lgtm/math" target="_blank" rel="noopener noreferrer">
-          <span class="wyj-open-source-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"/><path d="M9 18c-4.51 2-5-2-7-2"/></svg></span>
-          <span class="wyj-open-source-meta"><small>GitHub 公开仓库</small><strong>wenshu4119-lgtm/math</strong></span>
-          <span class="wyj-open-source-cta">查看源码 →</span>
-        </a>
-      </div>
-    </section>
     <section class="wyj-home-section" id="catalog-preview" aria-labelledby="wyjCatalogTitle">
       <header class="wyj-home-section-head"><div><p class="wyj-home-eyebrow">按学段查阅</p><h2 id="wyjCatalogTitle">高频考点目录</h2></div>
         <a href="/qbank" class="wyj-home-button">查看完整题库</a></header>
@@ -138,6 +124,21 @@
           <a href="/#/guest_landing/quick-test" class="wyj-home-button" data-v2-home-quick>规划定级测验</a></div>
       </div>
       <details class="wyj-home-scenes"><summary>浏览五类教学安排</summary><div>${sceneMarkup}</div></details>
+    </section>
+    <section class="wyj-home-section wyj-open-source" id="open-source" aria-labelledby="wyjOpenSourceTitle">
+      <details><summary>项目开源说明与源码</summary><div class="wyj-open-source-card">
+        <div class="wyj-open-source-copy">
+          <p class="wyj-home-eyebrow"><svg aria-hidden="true" focusable="false" class="site-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><line x1="6" x2="6" y1="3" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>开源共建 · 透明可查</p>
+          <h2 id="wyjOpenSourceTitle">核心学习规划与前端架构代码已对外开源</h2>
+          <p class="wyj-open-source-desc">本网站的核心学习规划逻辑与前端架构代码均已在 GitHub 公开托管，逻辑透明可查，欢迎学生、家长与开发者共同审阅、提出建议与技术交流。</p>
+        </div>
+        <a class="wyj-open-source-repo" href="https://github.com/wenshu4119-lgtm/math" target="_blank" rel="noopener noreferrer">
+          <span class="wyj-open-source-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"/><path d="M9 18c-4.51 2-5-2-7-2"/></svg></span>
+          <span class="wyj-open-source-meta"><small>GitHub 公开仓库</small><strong>wenshu4119-lgtm/math</strong></span>
+          <span class="wyj-open-source-cta">查看源码 →</span>
+        </a>
+      </div>
+      </details>
     </section>`;
   }
 

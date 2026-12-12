@@ -1353,3 +1353,44 @@ test('摸底预约带入、同人查重、多科一次派师、换师预览和�
   assert.equal(sql.prepare("SELECT count(*) n FROM lesson_reservations WHERE lesson_id='manual-booking'").get().n,0);
   assert.equal((await booking(slot)).res.status,409);
 });
+
+test('教务按尾号、批次、状态、领取账号组合查码，跨页筛选不泄露原码，签发失败整批回滚',async t=>{
+  const {call,login,register,sql}=fixture(t);
+  const admin=await login('suite-admin',adminPassword);
+  const pupil=await register('student','batch-owner-test',{body:{gradeBand:'senior'}});
+  const path='/api/v1/membership/admin';
+  const query=async filters=>successful(await call(path+'?'+new URLSearchParams(filters),{cookie:admin.cookie}));
+  const issue=async details=>call(path+'/codes',{cookie:admin.cookie,body:details});
+  assert.deepEqual((await query({})).codes,[]);
+  const first={kind:'plan',planCode:'senior_single',allowedSubject:'math',batchNote:'十二月集训第一组',count:3,loginName:'batch-owner-test'};
+  const main=successful(await issue(first));
+  const family=successful(await issue({kind:'family',planName:'家庭权益',durationDays:30,batchNote:'十二月家庭组'}));
+  const access=successful(await issue({kind:'access',planLevel:'camp_member',userScene:'art_full',subjectKeys:['math'],batchNote:'十二月访问组'}));
+  for(const r of [main,family,access]){
+    assert.match(r.batchId,/^B[A-F0-9]{16}$/);
+    const history=await query({batch:r.batchId});
+    assert.equal(history.codes.length,r.codes.length);
+    assert.equal(history.codes.every(c=>c.batch_id===r.batchId),true);
+    for(const code of r.codes)assert.equal(JSON.stringify(history).includes(code),false);
+  }
+  await issue({...first,loginName:'',count:50,batchNote:'后续发放'});
+  await issue({...first,loginName:'',count:50,batchNote:'后续发放'});
+  const page=await query({batch:'后续发放'});
+  assert.equal(page.codes.length,80);assert.equal(page.hasMore,true);
+  assert.equal((await query({batch:'后续发放',offset:80})).codes.length,20);
+  const target={batch:'集训第一组',owner:'batch-owner',codeStatus:'unused',suffix:main.codes[0].slice(-4).toLowerCase()};
+  const selected=await query(target);
+  assert.ok(selected.codes.length>=1&&selected.codes.every(c=>c.assigned_login==='batch-owner-test'&&c.batch_id===main.batchId));
+  assert.equal((await query({...target,owner:'non-existent-person'})).codes.length,0);
+  assert.equal((await query({...target,batch:'家庭'})).codes.length,0);
+  assert.equal((await query({...target,codeStatus:'used'})).codes.length,0);
+  assert.equal((await query({owner:'%'})).codes.length,0);
+  assert.equal((await call(path+'?suffix=1234567',{cookie:admin.cookie})).res.status,400);
+  assert.equal((await call(path,{cookie:pupil.cookie})).res.status,403);
+  const tally=()=>sql.prepare('SELECT COUNT(*) n FROM activation_codes').get().n;
+  const count=tally();
+  assert.equal((await issue({...first,batchNote:main.codes[0]})).res.status,400);
+  sql.exec("CREATE TRIGGER stop_issue BEFORE INSERT ON activation_issue_batches BEGIN SELECT RAISE(ABORT,'test');END");
+  assert.ok((await issue(first)).res.status>=400);
+  assert.equal(tally(),count);
+});

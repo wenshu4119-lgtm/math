@@ -850,7 +850,7 @@
     showUploadStatus(valid.length !== files.length ? '请选择有效的试卷照片。' : `已选 ${images.length} 张照片。`);
   }));
 
-  const lightLabels = { red: '亮红灯', yellow: '待巩固', green: '已掌握', gray: '未评估' };
+  const lightLabels = { gray:'未评估',red:'亮红灯',yellow:'待巩固',green:'已掌握' };
   const lightOrder = Object.keys(lightLabels);
   const relatedTopicLabels = { linked_topic: '关联考点', shared_section: '同教材章节', source_parent: '同上位考点' };
   const results = byId('diagnosis-results');
@@ -1092,7 +1092,7 @@
     const gain = number(summary.estimatedRecoverableTotal ?? summary.estimatedRecoveredPoints);
     const metricCaptions = { red: gain === null ? '亮红灯' : `亮红灯，攻克预计追回 +${gain} 分`,
       yellow: '半生不熟', green: '已掌握，不用花钱重复补', gray: '未评估' };
-    byId('diagnosis-summary').replaceChildren(...['green', 'yellow', 'red', 'gray'].map(light => {
+    byId('diagnosis-summary').replaceChildren(...['gray','red','yellow','green'].map(light => {
       const metric = element('div', 'diagnosis-metric');
       metric.dataset.light = light;
       metric.append(element('span', 'light-dot'), element('strong', 'metric-number', `${groups[light].length} 个`),
@@ -1268,7 +1268,7 @@
     drawText('四色考点掌握情况过关表', inset, 97, 47, '#0f172a', 750);
     const caption = [report.isSample ? '样卷示例' : '', report.gain === null ? '' : `红灯预计可追回 +${report.gain} 分`].filter(Boolean).join(' · ');
     if (caption) drawText(caption, inset, 173, 30, '#53637a');
-    ['green', 'yellow', 'red', 'gray'].forEach((light, index) => {
+    ['gray','red','yellow','green'].forEach((light, index) => {
       const tileWidth = (contentWidth - 42) / 4;
       const x = inset + index * (tileWidth + 14);
       block(x, 220, tileWidth, 101, '#fff');

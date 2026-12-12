@@ -26,7 +26,7 @@ function fixture(t) {
   t.after(() => { main.close(); handout.close(); });
   const env = { ADMIN_ACCESS_CODE: crypto.randomUUID(), STUDENT_ACCESS_CODE: crypto.randomUUID(),
     DB: d1(main, ['schema.sql', 'migrations/20261216_unified_accounts.sql']),
-    SENIOR_MATH_HANDOUT_DB: d1(handout, ['migrations/20270101_senior_math_handouts.sql','migrations/20270102_senior_math_handout_students.sql']),
+    SENIOR_MATH_HANDOUT_DB: d1(handout, ['migrations/20270101_senior_math_handouts.sql','migrations/20270102_senior_math_handout_students.sql','migrations/20261212_handout_student_sync.sql']),
     ART_QUIZ_ANSWERS: bucket(), SENIOR_MATH_HANDOUT_ASSETS: bucket() };
   loadQuestions(handout);
   const post = async (action, body, status = 200, code = env.ADMIN_ACCESS_CODE, from = origin) => {

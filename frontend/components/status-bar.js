@@ -38,10 +38,10 @@
 
   function progressContent(stats, delivery, scopeLabel, persistent, previousPercent, cleared) {
     const colors = [
-      ['green', '已过关绿灯', stats.green],
-      ['yellow', '待巩固黄灯', stats.yellow],
+      ['gray', '未作答灰灯', stats.gray],
       ['red', '薄弱红灯', stats.red],
-      ['gray', '未作答灰灯', stats.gray]
+      ['yellow', '待巩固黄灯', stats.yellow],
+      ['green', '已过关绿灯', stats.green]
     ];
     const count = value => Math.max(0, Math.round(Number(value) || 0));
     const score = value => Math.round(Number(value) || 0);

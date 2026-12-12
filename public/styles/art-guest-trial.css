@@ -282,3 +282,5 @@ html.art-guest-trial body, .art-guest-trial :is(.plan-range, .pill, .stat dd, ti
   border:1px solid var(--line); background:var(--paper); border-radius:var(--radius); }
 .trial-preserve span { flex:1 1 220px; font-size:14px; }
 @media(max-width:560px) { .trial-welcome .primary { width:100%; } .trial-welcome ol { gap:8px; font-size:13px; } }
+
+.art-guest-trial .header-controls .pill,.art-guest-trial .text-button,.art-guest-trial .close-button {min-height:44px;}

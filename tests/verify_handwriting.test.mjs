@@ -460,6 +460,18 @@ test('平板防误触手写板组件（仅pen/mouse忽略touch） + yesterdayHub
   listeners.get('pointerup')({ pointerType: 'touch', pointerId: 1 });
   assert.equal(touchPreventCalled, false, 'touch must NOT call preventDefault');
   assert.equal(pad.isEmpty(), true, 'touch must NOT draw strokes');
+  assert.equal(pad.getInputMode(),'pen');
+  pad.setInputMode('touch');
+  listeners.get('pointerdown')({pointerType:'touch',pointerId:3,clientX:14,clientY:18});
+  listeners.get('pointerdown')({pointerType:'touch',pointerId:4,isPrimary:false,clientX:50,clientY:58});
+  listeners.get('pointermove')({pointerType:'touch',pointerId:3,clientX:40,clientY:18});
+  listeners.get('pointerup')({pointerType:'touch',pointerId:3});
+  assert.equal(pad.getStrokeCount(),1);
+  assert.equal(pad.getStrokes()[0].points.length,2);
+  pad.setInputMode('pen');
+  assert.equal(pad.getStrokeCount(),1);
+  assert.equal(pad.undo(),true);
+
 
   // Pen 与 Mouse 必须响应并记录笔迹
   let penPreventCalled = false;

@@ -679,3 +679,8 @@
 @media (max-width: 375px) {
   .shell-learning-header .shell-brand-mark { display: none; }
 }
+
+@media(max-width:900px) {
+  #v2TopNavRoot .shell-global-header :is(.shell-student-logout,.shell-student-links button,.shell-account-trigger,.command-trigger,.shell-login,#v2SignOutBtn) {min-height:44px;}
+  #v2TopNavRoot .shell-global-header :is(.shell-student-links button,.command-trigger) {min-width:44px;}
+}

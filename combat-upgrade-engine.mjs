@@ -1,3 +1,4 @@
+import {issueBatch} from './src/activation-batches.mjs';
 import { isPlannedOnly } from './src/art-measured-lights.mjs';
 import { gradedBlindScores } from './src/blind-scores.mjs';
 import { accuracyLight, practiceLight } from './src/accuracy-light.mjs';
@@ -1653,6 +1654,7 @@ export async function generateMemberCodes(db, {
   const safeDays = Math.max(1, Math.min(1095, Number(durationDays || 90)));
   const safeLevel = planLevel === 'camp_member' ? 'camp_member' : 'member';
   const note = String(batchNote || '').trim().slice(0, 80);
+  const issuanceIds=[];
   const category = learnerCategory || userScene;
   const preset = category ? configureLearnerCategory(category, subjectKeys) : null;
 
@@ -1663,6 +1665,7 @@ export async function generateMemberCodes(db, {
     // Store a unique issuance reference and creator in the existing provenance
     // field. The dashboard can identify a credential without exposing its value.
     const source = issuer ? 'access_' + crypto.randomUUID() + '/' + issuer : 'admin';
+    if(issuer)issuanceIds.push(source.split('/')[0]);
     statements.push(db.prepare(
       `INSERT INTO member_activation_codes (
         code, plan_level, duration_days, batch_note, status, created_by, created_at
@@ -1680,8 +1683,10 @@ export async function generateMemberCodes(db, {
       ...(preset || {})
     });
   }
+  const batch=issuanceIds.length?await issueBatch(db,issuanceIds,note):null;
+  if(batch)statements.push(batch.statement);
   if (statements.length) await db.batch(statements);
-  return { ok: true, codes: created };
+  return { ok: true, codes: created,...(batch?{batchId:batch.batchId}:{}) };
 }
 
 export async function listMemberCodes(db, { status = 'all', limit = 100, legacyOnly = false } = {}) {

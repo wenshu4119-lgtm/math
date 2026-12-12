@@ -4,7 +4,8 @@ import { QBANK_USABLE_SQL } from './qbank-library.mjs';
 const active = `NOT EXISTS (SELECT 1 FROM rbac_accounts a
   WHERE a.student_id=s.student_id AND a.role='student' AND a.active=0)`;
 const identity = `s.student_id AS studentId,s.display_alias AS studentAlias,s.stage`;
-const placementQuery = `SELECT ${identity} FROM student_profiles s WHERE (
+const placementQuery = `SELECT ${identity},(SELECT a.display_name FROM users u JOIN users a ON a.id=u.created_by
+    WHERE u.student_id=s.student_id AND a.role='admin' AND a.status='active' LIMIT 1) AS staffNames FROM student_profiles s WHERE (
   EXISTS (SELECT 1 FROM users u WHERE u.student_id=s.student_id AND u.role='student' AND u.status='active' AND u.id IS NOT NULL)
   OR (${active} AND NOT EXISTS (SELECT 1 FROM users u WHERE u.student_id=s.student_id AND u.id IS NOT NULL)
     AND EXISTS (SELECT 1 FROM rbac_accounts a WHERE a.student_id=s.student_id AND a.role='student' AND a.active=1)))
@@ -41,7 +42,8 @@ export async function loadAdminWorkbench(db, now = Date.now()) {
       LEFT JOIN rbac_accounts t ON t.account_id=k.teacher_account_id AND t.role='teacher' AND t.active=1
       WHERE l.lesson_date=? AND l.status='pending' AND ${active}
       ORDER BY coalesce(slot.start_minute,1440),l.lesson_number,l.lesson_id`).bind(today),
-    db.prepare(`SELECT ${identity} FROM student_profiles s WHERE ${active} AND (
+    db.prepare(`SELECT ${identity},(SELECT group_concat(DISTINCT a.teacher_name) FROM lesson_active_assignments a
+        WHERE a.student_id=s.student_id) staffNames FROM student_profiles s WHERE ${active} AND (
       EXISTS (SELECT 1 FROM user_subject_plans p WHERE p.user_id=s.student_id AND p.lag_status='warning'
         AND EXISTS (SELECT 1 FROM user_qbank_node_progress q WHERE q.user_id=p.user_id AND q.subject=p.subject AND q.light='red'))
       OR EXISTS (SELECT 1 FROM user_qbank_node_progress q WHERE q.user_id=s.student_id AND q.light='red'

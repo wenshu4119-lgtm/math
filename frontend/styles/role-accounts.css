@@ -153,3 +153,14 @@ dialog.account-risk-dialog .account-dismiss { grid-column:2; grid-row:1 }
 dialog.account-risk-dialog :is(input,select) {min-height:44px; min-width:0; max-width:100%; width:100%; box-sizing:border-box}
 dialog.account-risk-dialog :is(footer,.scene-actions) {position:sticky;bottom:0;background:#fff; padding-block:.7rem; display:flex; gap:10px; flex-wrap:wrap}
 dialog.account-risk-dialog details[open] ul {max-height:140px; overflow:auto; font-size:14px; padding-left:20px}
+
+/* Keep the identity and exit above the keyboard, independent of the form length. */
+dialog.account-dialog:has(> .account-dialog-head) {padding-block-start:0;overflow:auto;overscroll-behavior:contain;scroll-padding-block:80px 74px;}
+dialog.account-dialog>.account-dialog-head {position:sticky;top:0;z-index:6;background:#fff;padding-block:10px;border-bottom:1px solid var(--site-border);}
+dialog.account-dialog>.account-dialog-head .account-dismiss {min-height:44px;min-width:44px;}
+@media (max-height:550px) {
+  dialog.account-dialog:has(> .account-dialog-head) {max-height:calc(100dvh - 12px);padding-inline:14px;padding-bottom:12px;}
+  dialog.account-dialog>.account-dialog-head {padding-block:4px;margin-bottom:8px;}
+  dialog.account-dialog>.account-dialog-head h2 {font-size:18px;}
+  #accountRegisterForm>button[type=submit],#accountLoginForm>button[type=submit] {position:sticky;bottom:0;z-index:3;box-shadow:0 0 0 6px #fff;}
+}
