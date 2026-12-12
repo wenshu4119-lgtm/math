@@ -4990,6 +4990,24 @@ async function handleApiV1(request, env, url, ctx) {
         }
         case 'GET /api/v1/combat/family-report/phase-mocks':
           return reply({ ok: true, ...(await loadFamilyPhaseMocks(env.DB, scope)) });
+        case 'POST /api/v1/combat/family-report/phase-mocks/self-check': {
+          if(identity.role!=='student'||!identity.sessionAccount||identity.shared||identity.trial||
+            identity.studentId!==input.studentId)return accountRoleDenied(reply);
+          if(typeof input.subjectKey!=='string'||!Array.isArray(input.marks)||typeof input.expectedVersion!=='string'||
+            Object.keys(input).some(k=>!['studentId','stage','subjectKey','checkpointId','expectedVersion','marks'].includes(k))||
+            input.marks.some(m=>!m||typeof m.questionId!=='string'||!['right','wrong'].includes(m.selfMark)||
+              Object.keys(m).some(k=>!['questionId','selfMark'].includes(k)))){
+            return reply({error:'invalid_self_check',message:'请仅回填本人本卷的逐题自评。'},422);
+          }
+          const access=await memberAccess(env.DB,identity);
+          if(!membershipAllows(access,memberStage(identity,reportStage),input.subjectKey))return membershipRequired(reply,access);
+          scoped(reportStage,input.subjectKey,{oneSubject:true});
+          const grade=await recordFamilyPhaseGrade(env.DB,scope,{
+            checkpointId:input.checkpointId,subjectKey:input.subjectKey,expectedVersion:input.expectedVersion,
+            grades:input.marks.map(m=>({questionId:m.questionId,isCorrect:m.selfMark==='right'}))
+          });
+          return reply({ok:true,pendingReview:true,grade},200,{'Cache-Control':'private, no-store'});
+        }
         case 'POST /api/v1/combat/family-report/phase-mocks/grade':
           return reply({ ok: true, grade: await recordFamilyPhaseGrade(env.DB, scope, input) });
         case 'POST /api/v1/combat/family-report/acknowledge':

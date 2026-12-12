@@ -29,7 +29,13 @@ test('阶段卷只看本人的任教学科，复核与更正留痕，家长签�
   const reviewed=await accepted(call(staffPath,teacher,submission));
   assert.equal(reviewed.score,50);
   assert.equal((await call(staffPath,teacher,submission)).status,409);
-  assert.equal((await call(familyPath+'/grade',student,original(0))).status,409);
+  assert.equal((await call(familyPath+'/grade',student,original(0))).status,403);
+  const submit={studentId,subjectKey:'math',stage:'senior',expectedVersion:'',checkpointId:original(0).checkpointId,
+    marks:original(0).grades.map(g=>({questionId:g.questionId,selfMark:'right'}))};
+  assert.equal((await call(familyPath+'/self-check',student,{...submit,studentId:'other'})).status,403);
+  assert.equal((await call(familyPath+'/self-check',student,{...submit,score:100})).status,422);
+  const blocked=await call(familyPath+'/self-check',student,submit);
+  assert.equal(blocked.status,409,await blocked.clone().text());
   assert.equal(math(await report()).comparison,null);
   const detailed=await readPaper(1);
   const final=teacherBody(1,detailed,2);

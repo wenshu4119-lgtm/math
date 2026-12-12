@@ -323,9 +323,10 @@
       ui.paper = {
         title, stage: ui.stage, subjectKey: part.key, examType: 'stage_mock', questions,
         saveGrading: async results => {
-          const { grade } = await api().requestJson(endpoint + '/phase-mocks/grade', {
-            method: 'POST', body: { stage: ui.stage, checkpointId: checkpoint.id, subjectKey: part.key,expectedVersion:part.grade?.recordedAt||'',
-              grades: results.map(question => ({ questionId: question.qId, isCorrect: question.isCorrect })) }
+          const { grade } = await api().requestJson(endpoint + '/phase-mocks/self-check', {
+            method: 'POST', body: {studentId:ui.state.studentId, stage: ui.stage, checkpointId: checkpoint.id,
+              subjectKey:part.key,expectedVersion:part.grade?.recordedAt||'',
+              marks:results.map(q=>({questionId:q.qId,selfMark:q.isCorrect?'right':'wrong'})) }
           });
           part.grade = grade;
           if (ui.data) {
