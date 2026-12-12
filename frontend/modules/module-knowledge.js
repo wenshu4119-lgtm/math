@@ -928,6 +928,11 @@
         ${models ? '' : actions}` : `<p class="kb-muted">本节完整讲解暂时无法读取。</p>
         ${app().getSession() ? '' : button('登录查看本节讲解', 'lesson-login', { primary: true })}`}</article>`;
     if (!topics.length) return;
+    if(!data.trial&&window.ClassroomKit) {
+      const kit=window.ClassroomKit;
+      const host=view.results.querySelector('.kb-lesson-heading');
+      kit.mount(host,section.title,kit.lessonItems(lesson,section.title));
+    }
     if (models && !data.trial) pinLessonActions(view, view.results.querySelector('[data-kb-lesson]'));
     const guide = view.results.querySelector('[data-kb-study-guide]');
     for (const block of guide.querySelectorAll('#kb-lesson-methods [data-kb-lesson-topic]')) {
@@ -1031,6 +1036,11 @@
         ${app().getSession() ? '' : button('登录查看完整知识卡', 'login', { primary: true })}</section>`}
       ${data.trial && card.plainDefinition ? `<details class="kb-self-test"><summary>自测 · 试着说出「${escape(card.title)}」的要点</summary>
         <p class="kb-body-text">${escape(card.plainDefinition)}</p>${card.formulaOrTemplate ? `<p class="kb-body-text">${escape(card.formulaOrTemplate)}</p>` : ''}</details>` : ''}`;
+    if(showGuide&&!data.trial&&window.ClassroomKit){
+      const actions=document.createElement('div');
+      body.prepend(actions);
+      window.ClassroomKit.mount(actions,card.title,window.ClassroomKit.lessonItems({topics:[card]},card.title));
+    }
     if (showGuide) bindStudyGuide(body, card);
     else if (deep && card.svgDiagram) {
       const diagram = body.querySelector('.kb-diagram');

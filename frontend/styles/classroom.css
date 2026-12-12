@@ -1,0 +1,112 @@
+/* Screen and paper share only the actual question content. */
+.classroom-actions,.classroom-bar { display:flex;align-items:center;gap:8px;flex-wrap:wrap; }
+.classroom-actions { margin-block:14px; }
+.classroom-dialog { background:var(--site-canvas,#faf9f6);color:#202927;padding:0;border:1px solid #d8dbd5;border-radius:16px;
+  width:min(1160px,96vw);max-width:100vw;height:min(94dvh,1060px);max-height:100dvh;overflow:hidden; }
+.classroom-dialog[open] { display:flex;flex-direction:column; }
+.classroom-dialog::backdrop {background:rgb(23 32 29/.48);}
+.classroom-dialog>header { display:flex;align-items:center;justify-content:space-between;padding:6px 20px;min-height:56px;
+  gap:8px;flex:none;border-bottom:1px solid #dcded8;background:white; }
+.classroom-dialog>header h2 {font-size:18px;line-height:1.5;margin:0;}
+.classroom-dialog>header button {min-height:44px;flex:none;}
+.classroom-body { flex:1;overflow:auto;padding:18px clamp(12px,3vw,34px);overscroll-behavior:contain; }
+.classroom-body[hidden] {display:none;}
+.classroom-bar { background:#fff;padding:10px 18px;flex:none; border-bottom:1px solid #e3e5df; }
+.classroom-bar select { width:auto;min-width:90px;max-width:100%; }
+.classroom-dialog.is-projecting { width:100vw; height:100dvh; border-radius:0; border:none; }
+.is-projecting .classroom-question { font-size:clamp(18px,2.4vw,36px);line-height:1.75;max-width:40em;margin:0 auto 1em; }
+.classroom-title {color:#565e59;font-size:.85rem;}
+.classroom-question {overflow-wrap:anywhere;min-width:0;line-height:1.85;}
+.classroom-question .sh-rich, .classroom-question p { font:inherit;white-space:pre-wrap; margin:.25em 0; }
+.classroom-question img {max-width:100%;max-height:42vh;object-fit:contain;}
+.classroom-question h3,.classroom-question h4 {font-size:.93em;line-height:1.5;margin:.6em 0;color:#2c6150;}
+.classroom-explanation {border-top:1px solid #dde2d8;padding-block:.45em;}
+.classroom-question .katex-display {max-width:100%;overflow-x:auto;overflow-y:hidden;padding:.18em;}
+.classroom-option {display:flex;align-items:baseline;gap:1em;}
+.classroom-option>* {min-width:0;}
+.prep-grid {display:grid;grid-template-columns:minmax(218px,27%) minmax(0,1fr);gap:18px;align-items:start;}
+.prep-index {position:sticky;top:0;max-height:60dvh;overflow:auto;}
+.prep-index button {display:block;padding:12px;width:100%;text-align:left;line-height:1.5;overflow-wrap:anywhere;border:none;
+  border-bottom:1px solid #dfdfdb;background:transparent;color:inherit;font:inherit;cursor:pointer;}
+.prep-index button[aria-current=true] {color:#154e42;background:#e1eee7;font-weight:650; }
+.prep-query {width:100%;margin-bottom:12px;}
+.prep-card {background:white;padding:16px 20px;border-radius:12px;margin-bottom:12px;border:1px solid #dedfd9;}
+.prep-card>label {display:flex;gap:8px;align-items:center;min-height:44px;font-weight:600;}
+.prep-card input[type=checkbox] {width:18px;height:18px;}
+.classroom-print {position:fixed;left:-300vw;top:0;width:179mm;background:white;color:#161e1b;visibility:hidden;}
+@media(max-width:720px){
+  .classroom-dialog {height:100dvh;width:100vw;max-height:100dvh;max-width:100vw;border:0;border-radius:0;}
+  .classroom-dialog>header {padding-inline:14px;}
+  .classroom-bar {gap:6px;padding:6px 12px;max-height:32dvh;overflow:auto;}
+  .classroom-bar button {min-height:44px;white-space:normal;padding-inline:9px;}
+  .prep-grid {grid-template-columns:minmax(0,1fr);gap:12px;}
+  .prep-index {position:static;max-height:156px;}
+  .prep-card {padding:12px;}
+}
+@media print {
+  html:has(>body.classroom-printing), body.classroom-printing { height:auto!important;min-height:0!important;width:auto!important;
+    margin:0!important;padding:0!important;overflow:visible!important;display:block!important;background:#fff!important;position:static!important; }
+  body.classroom-printing>:not(.classroom-print),body.classroom-printing dialog::backdrop {display:none!important;}
+  body.classroom-printing>.classroom-print {display:block!important;position:static!important;visibility:visible!important;
+    color:#171717;font:11.5pt/1.63 "Microsoft YaHei",sans-serif;width:auto!important;padding:0!important;margin:0!important; }
+  .classroom-print h1 {font-size:15pt;margin:0 0 .25em;break-after:avoid;}
+  .classroom-print .classroom-question {padding:2mm 0 4mm;line-height:1.65;border-top:1px solid #a9a9a9;break-inside:avoid-page;}
+  .classroom-print .classroom-question h3,.classroom-print .classroom-question h4 {color:black;break-after:avoid;margin:1mm 0;}
+  .classroom-print .classroom-question .katex-display {overflow:visible;font-size:95%;}
+  .classroom-print .classroom-question img {max-height:72mm;max-width:100%;page-break-inside:avoid;}
+  .classroom-print .classroom-options.is-compact {display:grid;grid-template-columns:1fr 1fr;gap:0 5mm;}
+  .classroom-print .classroom-options.is-compact .sh-rich {margin:0;}
+  .classroom-print .classroom-question:has(.classroom-options) .classroom-writing {min-height:22mm;}
+  .classroom-print .classroom-writing {min-height:36mm;border-bottom:1px dotted #a4a4a4;break-before:avoid;}
+  .classroom-print .classroom-question:last-child {margin-bottom:0;padding-bottom:0;}
+  .classroom-print .classroom-explanation {break-inside:avoid;padding:1mm 0;}
+  .classroom-print button {display:none!important;}
+}
+
+.mq-space .mq-submit { position:sticky;bottom:0;z-index:3;background:#fff;border-top:1px solid var(--site-border,#d6d3cc);padding:10px 14px; }
+.mq-space .mq-submit [data-mq-location] { font-size:14px;line-height:1.45;max-width:54ch;overflow-wrap:anywhere; }
+.mq-space .mq-submit button {min-height:44px;}
+.mq-space .mq-both {grid-column:1 / -1;}
+.mq-space .mq-both[hidden],.mq-space [data-mq-extra][hidden] {display:none;}
+.mq-space [data-mq-extra] {display:grid;gap:12px;margin-top:12px;min-width:0;}
+.mq-space .mq-both input[type=checkbox] {width:20px;height:20px;vertical-align:middle;}
+@media(max-width:720px){.mq-space .mq-submit span {display:none;}.mq-space .mq-submit [data-mq-location] {max-height:70px;overflow:auto;}}
+
+.teacher-agenda {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:16px 18px;background:#f1f6f0;border-inline-start:4px solid #386950;border-radius:6px 12px 12px 6px;}
+.teacher-agenda small,.teacher-agenda strong,.group-option small,.group-person>small {display:block;overflow-wrap:anywhere;color:#425248;font-size:14px;line-height:1.65;}
+.teacher-agenda strong {font-size:clamp(17px,2vw,22px);color:#153725;font-variant-numeric:tabular-nums;}
+.teacher-agenda :is(label,.teacher-actions) {display:flex;align-items:center;min-width:0;gap:6px;flex-wrap:wrap;}
+.teacher-agenda select.v2-select {width:auto;min-height:44px;}
+.teacher-agenda button.v2-btn {min-height:44px;}
+.group-entry {width:min(96vw,840px);}
+.group-entry .classroom-bar {border-top:1px solid #e3e5df;justify-content:space-between;}
+.group-entry button {min-height:44px;}
+.group-entry h3 {font-size:17px;margin:0;}
+.group-entry label {line-height:1.6;font-size:14px;color:#36453b;}
+.group-option {display:flex;align-items:center;gap:14px;padding-block:14px;border-bottom:1px solid #dedfd9;cursor:pointer;}
+.group-option input {flex:none;width:20px;height:20px;}
+.group-person {margin-block:14px;padding:16px;border:1px solid #e0dfd9;border-radius:14px;background:#fff;}
+.group-person input.v2-input {box-sizing:border-box;display:block;width:100%;min-height:44px;font-size:16px;color:#1a3023;}
+.group-person input[aria-invalid=true] {outline:2px solid #b03332;}
+.group-person input:focus-visible {outline:3px solid #306950;outline-offset:2px;}
+.group-unit {display:grid;grid-template-columns:minmax(0,1fr) 80px 80px 125px;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid #e1e3dc;}
+.group-unit:last-of-type {margin-block-end:10px;}
+.group-unit summary {cursor:pointer;font-weight:600;padding-block:10px;}
+.group-unit details {min-width:0;overflow-wrap:anywhere;}
+.group-unit output {font-variant-numeric:tabular-nums;text-align:right;font-size:14px;color:#364739;}
+.group-entry [hidden] {display:none!important;}
+@media(max-width:660px) {
+  .group-entry>header,.group-entry .classroom-bar,.group-person {padding:8px 10px;}
+  .group-entry>header h2 {font-size:16px;}
+  .group-entry>header button {padding-inline:9px;}
+  .group-entry .classroom-bar {font-size:13px;}
+  .group-unit {grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(86px,1.5fr);gap:8px;}
+  .group-unit details {grid-column:1/-1;}
+  .group-unit summary {padding-block:6px;}
+  .teacher-agenda {padding:10px 12px;}
+}
+
+.teacher-availability {max-width:650px;height:auto;}
+.teacher-availability [data-slots] {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(225px,100%),1fr));gap:12px;}
+.teacher-availability [data-slot] {min-height:48px;font-variant-numeric:tabular-nums;}
+.teacher-availability input {min-height:44px;max-width:100%;margin-inline:8px;}

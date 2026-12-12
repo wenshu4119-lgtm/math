@@ -8,7 +8,7 @@ const studentTables = [
   'art_mock_wrong_questions', 'art_mock_attempts', 'art_mock_assignment_students',
   'battle_reports', 'enrollment_funnel_guest_leads:guest_id', 'enrollment_funnel_registrations',
   'enrollment_funnel_touches', 'family_phase_mock_results:user_id',
-  'family_report_acknowledgements:user_id', 'family_followup_log', 'enrollment_journal', 'generated_exams', 'guest_learning_profiles',
+  'family_report_acknowledgements:user_id', 'family_followup_log', 'enrollment_journal', 'student_intake_sources', 'generated_exams', 'guest_learning_profiles',
   'light_clear_packs', 'member_activation_codes:redeemed_by_student_id', 'paper_upload_records',
   'parent_report_signatures', 'planning_reports', 'points_ledger', 'rbac_student_links',
   'rumination_daily_logs', 'scene_handout_trials', 'school_exam_scores', 'student_advisor_contacts',

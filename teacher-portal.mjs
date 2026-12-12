@@ -101,17 +101,41 @@ export async function markTeacherLessonViewed(db, actor, row) {
     .bind(actor.accountId, row.lesson_id, row.updated_at, row.booking_version || null, actor.accountId).run();
 }
 
+async function personalSchedule(db,actor,today) {
+  // Count the complete week, independently of the limited roster listing.
+  const day=new Date(today+'T00:00:00Z');
+  day.setUTCDate(day.getUTCDate()-((day.getUTCDay()+6)%7));
+  const start=day.toISOString().slice(0,10);
+  const link=teacherLink(actor,'l.user_id','l.subject');
+  const [stats,next]=await Promise.all([
+    db.prepare(`SELECT COUNT(*) planned,SUM(l.status='done') done,
+      SUM(l.status='pending' AND slot.lesson_id IS NOT NULL) booked FROM user_lesson_plans l
+      ${slotJoin} JOIN user_subject_plans p ON p.plan_id=l.plan_id AND p.user_id=l.user_id AND p.subject=l.subject
+      WHERE l.lesson_date>=? AND l.lesson_date<date(?,'+7 days') AND l.status IN ('pending','done') AND ${link}`)
+      .bind(start,start,actor.accountId).first(),
+    db.prepare(`SELECT l.*,s.display_alias,${slotFields} FROM user_lesson_plans l
+      JOIN student_profiles s ON s.student_id=l.user_id ${slotJoin}
+      JOIN user_subject_plans p ON p.plan_id=l.plan_id AND p.user_id=l.user_id AND p.subject=l.subject
+      WHERE l.status='pending' AND slot.teacher_id=? AND l.lesson_date>=? AND ${link}
+      AND (l.lesson_date>? OR slot.end_minute>CAST(strftime('%H','now','+8 hours') AS INTEGER)*60+CAST(strftime('%M','now','+8 hours') AS INTEGER))
+      ORDER BY l.lesson_date,slot.start_minute,l.lesson_id LIMIT 2`)
+      .bind(actor.accountId,today,actor.accountId,today).all()
+  ]);
+  return {start,planned:Number(stats?.planned||0),done:Number(stats?.done||0),booked:Number(stats?.booked||0),
+    upcoming:(next.results||[]).map(compactLesson)};
+}
+
 export async function loadTeacherRoster(db, actor) {
   ensureTeacher(actor);
   const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Shanghai' });
-  const [students, lessons, todayLessons] = await Promise.all([
+  const [students, lessons, todayLessons, schedule] = await Promise.all([
     listRoleStudents(db, actor, 'teacher'),
     listedLessons(db, actor, { limit: 36 }),
-    listedLessons(db, actor, { today, limit: 200 })
+    listedLessons(db, actor, { today, limit: 200 }), personalSchedule(db,actor,today)
   ]);
   return { students: students.map(({ studentId, studentAlias, displayAlias, categoryLabel, sceneMode, assignedSubjectKeys }) => ({
     studentId, studentAlias: displayAlias || studentAlias, categoryLabel, sceneMode, assignedSubjectKeys
-  })), lessons, todayLessons };
+  })), lessons, todayLessons, schedule };
 }
 
 export async function loadTeacherStudent(db, actor, studentId) {
@@ -301,7 +325,45 @@ function outcomesFor(unitRows, payload) {
   return [...eligible.keys()].filter(id => submitted.has(id)).map(id => submitted.get(id));
 }
 
-export async function recordTeacherAcceptance(db, actor, payload, reader) {
+const batchGuard=` AND (SELECT COUNT(*) FROM teacher_classroom_assessments a WHERE a.lesson_id=l.lesson_id)=?
+  AND COALESCE((SELECT version FROM lesson_reservations b WHERE b.lesson_id=l.lesson_id),'')=?
+  AND l.lesson_date=? `;
+
+export async function gradeRevision(db,lessonId) {
+  return (await db.prepare('SELECT COUNT(*) total FROM teacher_classroom_assessments WHERE lesson_id=?').bind(lessonId).first()).total;
+}
+
+export async function recordTeacherAcceptance(db,actor,payload,reader) {
+  if(!Object.hasOwn(payload,'records'))return prepareAssessment(db,actor,payload,reader);
+  const rows=payload.records;
+  if(!Array.isArray(rows)||!rows.length||rows.length>8||
+      rows.some(r=>!r||!identifier(r.lessonId)||!identifier(r.studentId)||r.completeLesson||r.confirmCorrection)||
+      new Set(rows.map(r=>r.lessonId)).size!==rows.length||new Set(rows.map(r=>r.submissionId)).size!==rows.length){
+    fail(422,'batch_invalid','每次选择 1 至 8 节不同的待授课课程。录分不办理消课或更正。');
+  }
+  const prepared=[];
+  for(const row of rows) prepared.push(await prepareAssessment(db,actor,row,reader,true));
+  const pending=prepared.filter(item=>item.statements);
+  if(pending.length&&pending.length!==rows.length)fail(409,'batch_mixed','部分录分已有回执，请刷新后核对。');
+  if(pending.length){
+    const statements=pending.flatMap(item=>item.statements);
+    // D1 batch rolls back on a statement error. A no-op caused by a stale
+    // roster, score, closure or booking must roll back all the other pupils.
+    const ids=pending.map(item=>item.assessmentId);
+    statements.push(db.prepare(`SELECT CASE WHEN COUNT(*)=? THEN 1 ELSE json('stale batch') END AS committed
+      FROM teacher_classroom_assessments WHERE assessment_id IN (${ids.map(()=>'?').join(',')})`).bind(ids.length,...ids));
+    try { await db.batch(statements); }
+    catch(e) {
+      if(/malformed JSON|constraint/i.test(String(e.message)))fail(409,'batch_stale','有课次发生变化，本批未重复写入。请重新打开核对。');
+      throw e;
+    }
+  }
+  return {records:prepared.map(({assessmentId,outcomes,recordedAt},i)=>({
+    assessmentId,outcomes,recordedAt,lessonId:rows[i].lessonId,studentId:rows[i].studentId
+  })),replayed:!pending.length};
+}
+
+async function prepareAssessment(db, actor, payload, reader, bulk=false) {
   const { studentId, lessonId } = payload;
   const completeLesson = payload.completeLesson === true;
   if (completeLesson && !actor?.sessionAccount) fail(403, 'account_required', '请使用正式授课老师账号办理结课。');
@@ -322,6 +384,10 @@ export async function recordTeacherAcceptance(db, actor, payload, reader) {
       {lesson:{lessonId,status:'done',completedAt:row.completed_at}}:{})};
   }
   const adjusting=!!closed || row.status==='done';
+  if(bulk && (adjusting || !Number.isInteger(payload.revision) || payload.revision<0 ||
+      (row.booking_version||'')!==payload.bookingVersion || row.lesson_date!==payload.date)) {
+    fail(409,'class_changed','课程、预约或成绩已更新，请重新核对这组课次。已结课请单独办理更正。');
+  }
   const usage=completeLesson ? await requireCompletion(db,row,{reader,expectedVersion:payload.bookingVersion,
     confirmed:payload.confirmUsage===true,teacherId:actor.accountId}) : null;
   if (adjusting && (!correction || correction.length>240 || payload.confirmCorrection!==true))
@@ -342,8 +408,8 @@ export async function recordTeacherAcceptance(db, actor, payload, reader) {
   const now = new Date().toISOString();
   const events = "SELECT assessment_id,student_id,teacher_account_id,stage,subject_key,recorded_at,outcomes_json FROM teacher_classroom_assessments WHERE assessment_id=?";
   const statements = [
-    db.prepare("INSERT INTO teacher_classroom_assessments(assessment_id,teacher_account_id,student_id,lesson_id,stage,subject_key,client_submission_id,outcomes_json,recorded_at) SELECT ?,?,l.user_id,l.lesson_id,l.stage,l.subject,?,?,? FROM user_lesson_plans l INNER JOIN user_subject_plans p ON p.plan_id=l.plan_id AND p.user_id=l.user_id AND p.subject=l.subject WHERE l.lesson_id=? AND l.user_id=? AND l.status=? AND l.lesson_json=? AND (? IS NULL OR "+validBookingSql+") AND " + teacherLink(actor, 'l.user_id', 'l.subject') + " AND COALESCE((SELECT recorded_at FROM teacher_lesson_closures WHERE lesson_id=l.lesson_id),'')=? ON CONFLICT(teacher_account_id,client_submission_id) DO NOTHING")
-      .bind(assessmentId, actor.accountId, clientId, body, now, row.lesson_id, studentId, row.status, row.lesson_json,usage?.version || null,usage?.version || null,actor.accountId, closed?.recorded_at || ''),
+    db.prepare("INSERT INTO teacher_classroom_assessments(assessment_id,teacher_account_id,student_id,lesson_id,stage,subject_key,client_submission_id,outcomes_json,recorded_at) SELECT ?,?,l.user_id,l.lesson_id,l.stage,l.subject,?,?,? FROM user_lesson_plans l INNER JOIN user_subject_plans p ON p.plan_id=l.plan_id AND p.user_id=l.user_id AND p.subject=l.subject WHERE l.lesson_id=? AND l.user_id=? AND l.status=? AND l.lesson_json=? AND (? IS NULL OR "+validBookingSql+") AND " + teacherLink(actor, 'l.user_id', 'l.subject') + " AND COALESCE((SELECT recorded_at FROM teacher_lesson_closures WHERE lesson_id=l.lesson_id),'')=? " + (bulk?batchGuard:"") + " ON CONFLICT(teacher_account_id,client_submission_id) DO NOTHING")
+      .bind(assessmentId, actor.accountId, clientId, body, now, row.lesson_id, studentId, row.status, row.lesson_json,usage?.version || null,usage?.version || null,actor.accountId, closed?.recorded_at || '',...(bulk?[payload.revision,payload.bookingVersion,payload.date]:[])),
     db.prepare("WITH events AS ("+events+") INSERT INTO student_manual_progress(progress_id,student_id,node_id,light_status,need_teacher,is_passed,teacher_note,last_diagnosed_at,updated_at) "
       +"SELECT e.assessment_id||':'||(j.value->>'$.nodeId'),e.student_id,j.value->>'$.nodeId',j.value->>'$.nextLight',CASE WHEN j.value->>'$.passed'=1 THEN 0 ELSE 1 END,CASE WHEN j.value->>'$.nextLight'='green' THEN 1 ELSE 0 END,NULL,e.recorded_at,e.recorded_at FROM events e,json_each(e.outcomes_json) j WHERE 1 "
       +"ON CONFLICT(student_id,node_id) DO UPDATE SET light_status=excluded.light_status,need_teacher=excluded.need_teacher,is_passed=excluded.is_passed,teacher_note=CASE WHEN excluded.need_teacher=0 THEN NULL ELSE student_manual_progress.teacher_note END,last_diagnosed_at=excluded.last_diagnosed_at,updated_at=excluded.updated_at").bind(assessmentId),
@@ -382,6 +448,7 @@ export async function recordTeacherAcceptance(db, actor, payload, reader) {
       .bind(crypto.randomUUID(), now, row.plan_id, studentId)
   );
   if (usage) statements.push(usageStatement(db,usage,actor.accountId,now));
+  if(bulk) return {statements,assessmentId,outcomes,recordedAt:now};
   const written = await db.batch(statements);
   const completion = async () => {
     if (!completeLesson) return {};

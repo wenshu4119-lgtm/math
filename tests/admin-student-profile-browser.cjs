@@ -124,6 +124,27 @@ async function main() {
     const trash = page.getByRole('button', { name: '删除', exact: true });
     assert.equal(await trash.evaluate(button => button.dataset.staffIcon), 'trash-2');
     await trash.hover();
+    // The browser may deliver its scroll-into-view notification after pointerover.
+    // A delayed scroll event must not dismiss a tooltip that is still anchored.
+    await page.evaluate(async()=>{
+      document.dispatchEvent(new Event('scroll'));
+      await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+    });
+    assert.equal(await page.locator('.staff-tooltip').count(),1);
+    // Mouse exit and focus loss on the previous action may arrive together.
+    await trash.evaluate(async button=>{
+      const prior=document.createElement('button');
+      prior.dataset.staffTip='另一个操作';
+      prior.style.cssText='position:fixed;top:2px;right:2px';
+      document.body.append(prior);
+      prior.dispatchEvent(new PointerEvent('pointerover',{bubbles:true,pointerType:'mouse'}));
+      prior.dispatchEvent(new PointerEvent('pointerout',{bubbles:true,pointerType:'mouse'}));
+      prior.dispatchEvent(new FocusEvent('focusout',{bubbles:true}));
+      button.dispatchEvent(new PointerEvent('pointerover',{bubbles:true,pointerType:'mouse'}));
+      prior.remove();
+      await new Promise(resolve=>setTimeout(resolve,180));
+    });
+    assert.equal(await page.locator('.staff-tooltip').count(),1);
     assert.equal(await page.locator('.staff-tooltip').innerText(), '永久删除学员');
     await trash.click();
     const first = page.getByRole('dialog', { name: '永久删除学员？' });

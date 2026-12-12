@@ -7,7 +7,7 @@
   const colours = { green:'过关', yellow:'待巩固', red:'薄弱', gray:'灰灯' };
   const base = '/api/teacher/';
   const actionIcons = {
-    variant:'book-open',
+    'day-slots':'clock',group:'clipboard-list',variant:'book-open',preparation:'library-big',
     worksheet:'file-down', dispatch:'send', release:'clock', 'today-send':'send',
     refresh: 'refresh-cw', lesson: 'folder-open', burst: 'file-down', close: 'x', word: 'file-down',
     complete: 'check', 'art-kickoff': 'file-down', 'today-word': 'file-down', 'today-grade': 'file-pen-line',
@@ -347,11 +347,92 @@
   const todayLessons = (view, date = todayDate()) => (view.roster?.todayLessons || view.roster?.lessons || [])
     .filter(lesson => lesson.date === date && lesson.status === 'pending');
 
+  const scheduleKey=owner=>'mrxu.teacher.window.v1.'+owner;
+  function schedulePreference(owner){
+    try{return localStorage.getItem(scheduleKey(owner))==='recent'?'recent':'today';}catch{return 'today';}
+  }
+  function groupLessons(view) {
+    const own=[...todayLessons(view),...(view.roster?.lessons||[])].filter(r=>r.status==='pending');
+    return [...new Map(own.map(r=>[r.lessonId,r])).values()];
+  }
+  function agenda(view){
+    const info=view.roster?.schedule;
+    if(!info)return '';
+    const at=(r,key)=>Date.parse(r.date+'T'+r[key]+':00+08:00');
+    const [first,next]=info.upcoming.filter(r=>at(r,'endTime')>Date.now());
+    const active=first&&at(first,'startTime')<=Date.now();
+    const minutes=m=>m>=1440?Math.floor(m/1440)+' 天 '+Math.floor(m%1440/60)+' 小时':m>=60?Math.floor(m/60)+' 小时 '+m%60+' 分钟':m+' 分钟';
+    const gap=first&&next?Math.floor((at(next,'startTime')-at(first,'endTime'))/60000):null;
+    const remaining=first?Math.max(0,Math.ceil((at(first,active?'endTime':'startTime')-Date.now())/60000)):0;
+    return `<section class="teacher-agenda" aria-label="本人正式课表"><div>
+      ${first?`<small>${active?'正在上课':'下一节'} · ${esc(first.date===todayDate()?'今天':first.date)} · ${active?'距下课':'距上课'} ${minutes(remaining)}</small>
+        <strong data-next-time>${esc(first.startTime)}–${esc(first.endTime)}　${esc(first.studentAlias)} · ${esc(subjects[first.subjectKey]||first.subjectKey)}</strong>
+        ${next?`<small>下节 ${esc(next.date===first.date?'':next.date)} ${esc(next.startTime)}　${esc(next.studentAlias)} · ${gap<0?'时段重叠':gap===0?'无间隔':'间隔 '+minutes(gap)}</small>`:''}`:
+        '<strong>暂无后续正式预约</strong>'}
+       <small>本人本周完成 ${info.done}/${info.planned} 节计划 · 已约待上 ${info.booked} 节</small></div>
+       <div class="teacher-actions"><label>本人课表 <select data-agenda class="v2-select">
+       <option value="today">今天</option><option value="recent" ${view.window==='recent'?'selected':''}>近期</option></select></label>
+       ${tool('我的空档','day-slots')}${tool('小班连续录分','group')}</div></section>`;
+  }
+
+  function openAvailability(view,opener){
+    const dialog=document.createElement('dialog');
+    dialog.className='classroom-dialog group-entry teacher-availability';
+    dialog.setAttribute('aria-label','我的空档');
+    dialog.innerHTML=`<header><h2>我的空档</h2><button type="button" class="v2-btn">关闭</button></header>
+      <div class="classroom-body">
+        <label>按北京时间查看<input type="date" class="v2-input" value="${todayDate()}" min="${todayDate()}"></label>
+        <p>核对两站占用，仅调整本人这一天的可用时段。教务登记的禁排由教务解除。</p>
+        <p role="status"></p><div data-slots></div>
+      </div>`;
+    document.body.append(dialog);
+    const date=dialog.querySelector('input'),list=dialog.querySelector('[data-slots]'),status=dialog.querySelector('[role=status]');
+    dialog.querySelector('header button').onclick=()=>dialog.close();
+    dialog.onclose=()=>{dialog.remove();opener.focus({preventScroll:true});};
+    let round=0;
+    async function show(){
+      const visit=++round,day=date.value;
+      const live=()=>isCurrent(view)&&visit===round&&dialog.open&&date.value===day;
+      list.replaceChildren();status.textContent='正在核对主站与排课站…';
+      if(!day||!date.checkValidity()){status.textContent='请选择今天或之后的日期。';return;}
+      try{
+        const data=await request('day?date='+encodeURIComponent(day));
+        if(!live()||data.teacherId!==view.owner)return;
+        status.textContent='可用 '+data.slots.filter(s=>s.state==='free').length+' 个标准时段，部分时段相互重叠。';
+        for(const slot of data.slots){
+          const btn=document.createElement('button'),remove=slot.state==='self';
+          btn.type='button';btn.className='v2-btn';
+          btn.dataset.slot=String(slot.start);
+          btn.textContent=slot.label+' · '+({occupied:'不可用',free:'设禁排',self:'解除本人禁排',elapsed:'已开始或结束'}[slot.state]||'待核对');
+          btn.disabled=!['free','self'].includes(slot.state);
+          btn.onclick=async()=>{
+            const title=remove?'解除本人禁排':'设为禁排';
+            if(!await window.MrxuDialogs.ask({title:title+'？',detail:'本人 · '+day+' '+slot.label+'。仅调整这个日期，两站共用。',accept:title,destructive:true})||!live())return;
+            list.inert=true;date.disabled=true;status.textContent='正在再次核对时段…';
+            try{
+              await request('day',{date:day,teacherId:view.owner,start:slot.start,end:slot.end,confirm:true,remove,id:slot.id,version:slot.version});
+              if(live()){
+                await show();
+                list.querySelector('[data-slot="'+slot.start+'"]')?.focus();
+              }
+            }catch(e){if(live())status.textContent=e.message||'暂未确认保存，请刷新重试。';}
+            finally{list.inert=false;date.disabled=false;}
+          };
+          list.append(btn);
+        }
+      }catch(e){if(live()){
+        status.textContent=e.message||'暂时无法核对空档。';
+        const retry=document.createElement('button');retry.className='v2-btn';retry.textContent='重试';retry.onclick=show;list.append(retry);
+      }}
+    }
+    date.onchange=show;dialog.showModal();void show();
+  }
+
   function todayBoard(view) {
     const date = todayDate();
-    const today = todayLessons(view, date);
+    const today = view.window==='recent'?groupLessons(view):todayLessons(view);
     return `<section class="workbench-teacher-today" aria-labelledby="teacherTodayTitle">
-      <div class="workbench-page-head staff-section-head"><div><h2 id="teacherTodayTitle">今日待授课</h2>
+      <div class="workbench-page-head staff-section-head"><div><h2 id="teacherTodayTitle">${view.window==='recent'?'近期待授课':'今日待授课'}</h2>
         <p><time datetime="${date}">${date}</time>${view.roster ? ` · ${today.length} 节` : ''}</p></div>
         <div class="teacher-actions" role="group" aria-label="课堂管理">${tool('本周教学同步督导台', 'art-teaching')}${tool('阶段模考', 'art-mock')}
         ${tool('查看待跟进学员', 'follow-up', view.roster?.students?.length ? '' : 'disabled')}</div>
@@ -359,7 +440,7 @@
       ${today.length ? `<div class="workbench-table-wrap"><table class="workbench-table" aria-labelledby="teacherTodayTitle">
         <thead><tr><th scope="col">学员</th><th scope="col">课次</th><th scope="col">考点</th><th scope="col">操作</th></tr></thead>
         <tbody>${today.map(lesson => `<tr><th scope="row">${esc(lesson.studentAlias)}</th>
-          <td>${esc(subjects[lesson.subjectKey] || lesson.subjectKey)} · 第 ${esc(lesson.lessonNumber)} 节</td>
+          <td>${view.window==='recent'?esc(lesson.date)+' ':''}${esc(lesson.startTime||'待约')} · ${esc(subjects[lesson.subjectKey] || lesson.subjectKey)} · 第 ${esc(lesson.lessonNumber)} 节</td>
           <td>${esc(lesson.topics?.slice(0, 3).join('、') || '见讲义')}</td>
           <td><div class="teacher-actions" role="group" aria-label="${esc(lesson.studentAlias)}第 ${esc(lesson.lessonNumber)} 节操作">
             ${tool('下载教师版 .docx', 'today-word', lessonAttrs(lesson))}
@@ -554,8 +635,9 @@
     const restoreRefresh = view.root.contains(activeControl) && activeControl.dataset?.teacherAction === 'refresh';
     const restorePicker = view.root.contains(activeControl) && activeControl.hasAttribute('data-teacher-student');
     view.root.innerHTML = '<div class="teacher-portal workbench-page"><header class="workbench-page-head"><h1>授课老师工作台</h1><div class="teacher-actions">'
+      + tool('只读备课','preparation')+'<a class="v2-btn v2-btn-sm" href="/knowledge">知识库投屏</a>'
       + tool('刷新工作台','refresh') + '</div></header><p data-teacher-message role="status">' + esc(view.error || '') + '</p>'
-      + todayBoard(view) + reviewTodos(view) + '<div class="teacher-grid">' + card('我的名下学员', rosterMarkup(view) + (!panel && detail ? closureMarkup(detail.closeLights) : ''))
+      + agenda(view) + todayBoard(view) + reviewTodos(view) + '<div class="teacher-grid">' + card('我的名下学员', rosterMarkup(view) + (!panel && detail ? closureMarkup(detail.closeLights) : ''))
       + '<div class="teacher-stack" data-teacher-acceptance tabindex="-1">'
       + content + (selectedStudent ? loadControl(detail)+'<div data-teacher-review></div><div data-workbench-archive></div><div data-teacher-pitfall-export></div><div data-teacher-deeptutor-hotspots></div>' : '') + '</div></div></div>';
     if (restoreRefresh) view.root.querySelector('[data-teacher-action="refresh"]')?.focus({ preventScroll: true });
@@ -573,6 +655,19 @@
     view.root.querySelectorAll('[data-teacher-subject]').forEach(details => details.addEventListener('toggle', () => {
       if (details.open) view.openSubject = details.dataset.teacherSubject;
     }));
+    const range=view.root.querySelector('[data-agenda]');
+    if(range)range.onchange=()=>{
+      view.window=range.value;
+      try{localStorage.setItem(scheduleKey(view.owner),view.window);}catch{}
+      if(view.panel)rememberGradeDrafts(view);
+      draw(view);view.root.querySelector('[data-agenda]')?.focus({preventScroll:true});
+    };
+    invoke(view,'day-slots',opener=>openAvailability(view,opener));
+    invoke(view,'group',opener=>window.TeacherGroupEntry.open({
+      owner:view.owner,opener,lessons:groupLessons(view),request,esc,subjects,gradePreview,
+      active:()=>isCurrent(view),refresh:()=>{view.panel=null;void load(view);window.dispatchEvent(new Event('mrxu-workbench-update'));}
+    }));
+    invoke(view,'preparation',button=>window.TeacherPreparation?.open(button));
     invoke(view,'variant',button=>openVariant(view,button));
     invoke(view,'refresh',() => load(view));
     invoke(view, 'art-mock', button => window.MingshiV2Components.ArtMock?.openStaff(button));
@@ -861,7 +956,7 @@
     if (options.demo) return renderDemo(root);
     const owner = api().getSessionAuth()?.accountId || api().getSessionAuth()?.studentId;
     if (current?.root === root && current.owner === owner && root.querySelector('.teacher-portal')) return;
-    current = { root, owner, sequence:0, selected:'', loading:true, error:'' };
+    current = { root, owner, window:schedulePreference(owner),sequence:0, selected:'', loading:true, error:'' };
     void load(current);
   }
 

@@ -221,7 +221,7 @@ import { prepareGuestFunnelLead } from './src/enrollment-funnel.mjs';
 import { handleParentShare, isParentShareApiPath, isParentSharePage } from './src/parent-share.mjs';
 import { captureArtParentReports, handleArtParentApi, isArtParentApiPath } from './src/art-parent-reports.mjs';
 import { handleStudentReviewQueue } from './src/student-review-queue.mjs';
-import { listLessonReservations, writeLessonReservation, translateReservationError, hasLessonAssignments, readSchoolBusy } from './src/lesson-reservations.mjs';
+import { listLessonReservations, writeLessonReservation, translateReservationError, hasLessonAssignments, readSchoolBusy, ownTeachingDay } from './src/lesson-reservations.mjs';
 import { resumeStudentCleanups } from './src/student-cleanup.mjs';
 import { handleR2BackupApi, isR2BackupApiPath, WEEKLY_BACKUP_CRON, writeWeeklyD1Backup } from './src/weekly-r2-backup.mjs';
 import { buildClozeForRecitationItem, enrichAndOrderRecitationEntry } from './art-recitation-pack.mjs';
@@ -238,7 +238,7 @@ import {
 } from './rbac-account-store.mjs';
 import { pendingTeacherReviews, applyTeacherReview } from './src/teacher-review.mjs';
 import { worksheet, deliveryState, handleMaterial } from './src/lesson-materials.mjs';
-import { buildTeacherLesson, teacherLink, confirmTeacherLesson, loadTeacherRoster, loadTeacherStudent, recordTeacherAcceptance,
+import { gradeRevision, buildTeacherLesson, teacherLink, confirmTeacherLesson, loadTeacherRoster, loadTeacherStudent, recordTeacherAcceptance,
   recordTeacherFeedback, teacherBurstWord, teacherLessonWord, markTeacherLessonViewed,
   readTeacherLessonClosure, closeTeacherLessonLights } from './teacher-portal.mjs';
 import { accountRoleDenied, bindParentAccount, cookieSession, guardUnifiedApi, guardWorkspace,
@@ -10432,6 +10432,7 @@ async function handleTeacherPortal(request, env, url) {
         const roster=await loadTeacherRoster(env.DB,actor);
         return reply({ok:true,...roster,variantTodos:await teacherVariantTodos(env.DB,actor,roster.students)},200,{'Cache-Control':'private, no-store'});
       }
+      case 'GET /api/teacher/day': return reply(await ownTeachingDay(env.DB,actor,Object.fromEntries(url.searchParams),env.LESSON_BUSY),200,{'Cache-Control':'private, no-store'});
       case 'GET /api/teacher/variant': return reply(await teacherVariant(env.DB,actor,Object.fromEntries(url.searchParams)),200,{'Cache-Control':'private, no-store'});
       case 'GET /api/teacher/art-load': return reply(await teacherWorkload(env.DB,actor,Object.fromEntries(url.searchParams)));
       case 'GET /api/teacher/reviews': return reply(await pendingTeacherReviews(env,actor,studentId),200,{'Cache-Control':'private, no-store'});
@@ -10453,11 +10454,11 @@ async function handleTeacherPortal(request, env, url) {
         const scoped = await buildTeacherLesson(env.DB, actor, studentId, lessonId);
         const { handout, lesson, row, artKickoff } = scoped;
         await markTeacherLessonViewed(env.DB, actor, row);
-        const [closeLights, latestOutcomes] = await Promise.all([readTeacherLessonClosure(env.DB, scoped),
-          getTeacherLessonOutcomes(env.DB, studentId, lessonId)]);
+        const [closeLights, latestOutcomes,revision] = await Promise.all([readTeacherLessonClosure(env.DB, scoped),
+          getTeacherLessonOutcomes(env.DB, studentId, lessonId),gradeRevision(env.DB,lessonId)]);
         const usage=await completionCheck(env.DB,row,{reader:env.LESSON_BUSY,teacherId:actor.accountId});
         if (closeLights) closeLights.usage=usage;
-        return reply({ ok: true, usage, handout, lesson: { lessonId, status: lesson.status, completedAt: lesson.completedAt,
+        return reply({ ok: true, usage, handout,revision,bookingVersion:row.booking_version||'',date:row.lesson_date, lesson: { lessonId, status: lesson.status, completedAt: lesson.completedAt,
           startTime:lesson.startTime, endTime:lesson.endTime, teacherId:lesson.teacherId,
           teacherName:lesson.teacherName, signature:lesson.signature },
           artKickoff, closeLights, latestOutcomes, delivery: await deliveryState(env.DB, actor, scoped) });
@@ -10470,6 +10471,7 @@ async function handleTeacherPortal(request, env, url) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return reply({ error: 'invalid_teacher_request' }, 400);
   const { studentId, lessonId, subjectKey, nodeIds } = input;
   switch (route) {
+    case 'POST /api/teacher/day': return reply(await ownTeachingDay(env.DB,actor,input,env.LESSON_BUSY,true));
     case 'POST /api/teacher/variant': return reply(await teacherVariant(env.DB,actor,input,true));
     case 'POST /api/teacher/art-load': return reply(await teacherWorkload(env.DB,actor,input,true));
     case 'POST /api/teacher/reviews': return reply(await applyTeacherReview(env,actor,input));

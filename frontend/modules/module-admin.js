@@ -65,20 +65,27 @@
   let jingjiangProbe;
   let jingjiangWorkspace;
   let manualEditor;
+  let insertAnchor;
+  function directInsert(host) {
+    if(!insertAnchor||!host?.openAt)return;
+    const anchor=insertAnchor;insertAnchor=null;
+    void host.openAt(anchor);
+  }
+
 
   function mountManualEditor(rootEl) {
     const host = rootEl.querySelector('[data-admin-manual-question]');
     if (!host) return;
     // Keep an unfinished entry in memory across workbench tabs for this administrator only.
     if (manualEditor) {
-      host.replaceWith(manualEditor);
+      host.replaceWith(manualEditor);directInsert(manualEditor);
       return;
     }
     manualEditor = host;
     host.innerHTML = skeleton('正在加载录入工作区', 2);
-    void import('/frontend/components/admin-manual-question.js?v=sha256-dee7e095e0672e50dc2f').then(({ mountManualQuestion }) => {
+    void import('/frontend/components/admin-manual-question.js?v=sha256-c946d48d96c96d9eb2b8').then(({ mountManualQuestion }) => {
       if (host !== manualEditor) return;
-      return mountManualQuestion(host, window.MingshiV2Api, () => void loadWorkbench(rootEl));
+      return mountManualQuestion(host, window.MingshiV2Api, () => void loadWorkbench(rootEl)).then(()=>directInsert(host));
     }).catch(() => {
       if (host !== manualEditor) return;
       host.innerHTML = '<p role="alert">录入工作区加载失败。</p><button type="button" class="v2-btn">重新加载</button>';
@@ -143,8 +150,16 @@
     void verifyJingjiangAccess().then(allowed => {
       if (!current()) return;
       if (!allowed) { failed('管理员权限暂不可用，请返回后重新登录或稍后重试。'); return; }
-      return import('/public/js/admin-senior-math-jingjiang.js?v=sha256-7c9edf27588680321689').then(module => {
-        if (current()) entry.dispose = module.mountSeniorMathJingjiang(host, { api: window.MingshiV2Api, close });
+      return import('/public/js/admin-senior-math-jingjiang.js?v=sha256-83eed006256b4eacb025').then(module => {
+        if (current()) entry.dispose = module.mountSeniorMathJingjiang(host, { api: window.MingshiV2Api,close,
+          addAfter(anchor){
+            if(!current())return;
+            insertAnchor=anchor;
+            localUi.activeTab='inventory';
+            localUi.assetTab='manual';
+            close();
+          }
+        });
       });
     }).catch(() => failed('讲义页面暂时无法加载，请返回后重试。'));
   }
@@ -199,6 +214,18 @@
     return window.MingshiEnrolledSubjects.markup(band, current, field);
   }
 
+  const perSubjectNodes=new Map();
+  function preserveSelected() {
+    const actor=window.MingshiV2Api.getSessionAuth?.()?.accountId||'';
+    for(const row of (localUi.boardData?.aggregatedNodes||[])){
+      const key=[actor,localUi.categoryFilter,row.subjectKey].join('|');
+      if(!perSubjectNodes.has(key))perSubjectNodes.set(key,new Set());
+      const nodes=perSubjectNodes.get(key);
+      if(localUi.selectedNodeIds.has(row.nodeId))nodes.add(row.nodeId);
+      else if(localUi.subjectFilter!=='all')nodes.delete(row.nodeId);
+    }
+  }
+
   async function loadDispatchBoard(rootEl) {
     if (!isAdmin()) return;
     const subject = localUi.subjectFilter;
@@ -207,7 +234,13 @@
     renderContent(rootEl, window.MingshiV2Store.getState());
     try {
       const board = await window.MingshiV2Api.fetchAdminDispatchBoard(subject, 'all', category);
-      if (subject === localUi.subjectFilter && category === localUi.categoryFilter) localUi.boardData = board;
+      if (subject === localUi.subjectFilter && category === localUi.categoryFilter){
+        localUi.boardData=board;
+        const actor=window.MingshiV2Api.getSessionAuth?.()?.accountId||'';
+        const previous=perSubjectNodes.get([actor,category,subject].join('|'));
+        const kept=previous||localUi.selectedNodeIds;
+        localUi.selectedNodeIds=new Set((board.aggregatedNodes||[]).filter(row=>kept.has(row.nodeId)).map(row=>row.nodeId));
+      }
     } catch (err) {
       window.MingshiV2App?.toast?.(err.message || '加载红灯派单台失败', 'warn');
     } finally {
@@ -967,6 +1000,9 @@
           phone.textContent = booking.phone;
           item.append(document.createTextNode(date + ' · ' + booking.subject + ' · ' + booking.name + ' · '), phone,
             document.createTextNode(' · 预计 ' + booking.estimatedLessons + ' 次 2h 面授课'));
+          const open=document.createElement('button');
+          open.type='button';open.className='v2-btn v2-btn-sm';open.dataset.intakeSource='quick:'+booking.id;
+          open.textContent='查重并建档';item.append(open);
           return item;
         }));
         bookingList.replaceChildren(list);
@@ -1078,6 +1114,29 @@
     }finally{buttons.forEach(b=>b.disabled=false);}
   }
 
+  function bindIntake(root) {
+    if(root.dataset.intakeBound)return;
+    root.dataset.intakeBound='1';
+    root.addEventListener('click',event=>{
+      const source=event.target.closest('[data-intake-source]');
+      if(source&&isAdmin()){
+        localUi.sourceKey=source.dataset.intakeSource;
+        root.querySelector('[data-adm-tab="direct"]')?.click();
+      }
+      const next=event.target.closest('[data-official-placement]');
+      if(next&&isAdmin()){
+        localUi.placementTarget={studentId:next.dataset.officialPlacement,subjectKey:next.dataset.subject};
+        root.querySelector('[data-adm-tab="accounts"]')?.click();
+      }
+    });
+    root.addEventListener('admin:existing',event=>{
+      if(!event.detail?.studentId||!isAdmin())return;
+      localUi.sourceKey='';
+      localUi.usersQuery=event.detail.studentId;
+      root.querySelector('[data-adm-tab="users"]')?.click();
+    });
+  }
+
   function openQueue(root, key, opener) {
     const queue = workQueues.find(([name]) => name === key);
     if (!queue) return;
@@ -1175,6 +1234,7 @@
 
     if (!isAdmin()) {
       manualEditor = null;
+      insertAnchor = null;
       disposeJingjiang();
       rootEl.innerHTML = `
         <div class="v2-module-guide">
@@ -1300,7 +1360,8 @@
                             <div style="margin-bottom:3px;">
                               ${s.categoryLabel || scenes[assignedCategory(s)] ? `<span class="v2-badge blue">${esc(s.categoryLabel || scenes[assignedCategory(s)])}</span> ` : ''}<strong>${esc(s.studentName)}</strong>
                               ${s.wrongQIds?.length ? `<span style="color:var(--brand-primary);">[错题: ${esc(s.wrongQIds.join(', '))}]</span>` : ''}
-                              ${s.status === 'second_review' ? '<span class="v2-badge red">待二次复盘</span>' : ''}
+                              ${s.studentId?`<button type="button" class="v2-btn v2-btn-sm" data-official-placement="${esc(s.studentId)}" data-subject="${esc(nd.subjectKey)}">正式派师</button>`:''}
+                          ${s.status === 'second_review' ? '<span class="v2-badge red">待二次复盘</span>' : ''}
                             </div>
                           `).join('')}
                         </td>
@@ -1323,7 +1384,7 @@
                 <span class="v2-badge green">已派发《面授攻坚讲义》· 零 AI 损耗直出</span>
                 <h3 style="margin:6px 0 4px;font-size:18px;font-weight:800;">${esc(localUi.lastDispatchResult.dispatch.title)}</h3>
                 <p style="margin:0;font-size:13.5px;color:var(--text-sub);">
-                  授课老师：${esc(localUi.lastDispatchResult.dispatch.teacherName)} ｜ 包含 ${(localUi.lastDispatchResult.dispatch.units || []).length} 个红灯考点（每考点含母题、零基础推导、九维解析及 2 道同源变式验收题）
+                  讲义署名 ${esc(localUi.lastDispatchResult.dispatch.teacherName)}（任教关系见正式派师） ｜ 包含 ${(localUi.lastDispatchResult.dispatch.units || []).length} 个红灯考点（每考点含母题、零基础推导、九维解析及 2 道同源变式验收题）
                 </p>
               </div>
               <div style="display:flex;gap:8px;flex-wrap:wrap;">
@@ -1346,7 +1407,7 @@
                   </span>
                 </div>
                 <div style="font-size:12.5px;color:var(--text-muted);margin:4px 0 8px;">
-                  授课老师：${esc(d.teacherName)} ｜ 派发时间：${esc(String(d.createdAt || '').slice(0, 16))}
+                  讲义署名 ${esc(d.teacherName)} ｜ 派发时间：${esc(String(d.createdAt || '').slice(0, 16))}
                 </div>
                 <div style="display:flex;gap:6px;flex-wrap:wrap;">
                   <button type="button" class="v2-btn v2-btn-sm" data-adm-dl-disp="${esc(d.dispatchId)}" data-staff-icon="file-down" data-staff-tool>下载 .docx</button>
@@ -1407,6 +1468,7 @@
       renderContent(rootEl, store.getState());
       rootEl.querySelector(`[data-admin-asset-tab="${localUi.assetTab}"]`)?.focus();
     }));
+    bindIntake(rootEl);
     rootEl.querySelectorAll('[data-adm-tab]').forEach(btn => {
       btn.addEventListener('click', () => {
         localUi.activeTab = btn.getAttribute('data-adm-tab');
@@ -1430,11 +1492,13 @@
     });
     const onProfileSaved = change => refreshStudentProfile(rootEl, change);
     if (localUi.activeTab === 'direct') {
-      window.MingshiV2Modules.ModuleAdminDirectGrant?.render(rootEl.querySelector('[data-adm-direct-host]'), onProfileSaved);
+      window.MingshiV2Modules.ModuleAdminDirectGrant?.render(rootEl.querySelector('[data-adm-direct-host]'), onProfileSaved,localUi.sourceKey||'');
+      localUi.sourceKey='';
     } else if (localUi.activeTab === 'referrals') {
       window.MingshiV2Modules.ModuleAdminReferrals?.render(rootEl.querySelector('[data-adm-referral-host]'));
     } else if (localUi.activeTab === 'accounts') {
-      window.MingshiV2Modules.ModuleAdminAccounts.render(rootEl.querySelector('[data-adm-rbac-host]'), onProfileSaved);
+      window.MingshiV2Modules.ModuleAdminAccounts.render(rootEl.querySelector('[data-adm-rbac-host]'),onProfileSaved,localUi.placementTarget);
+      localUi.placementTarget=null;
     } else {
       studentProfile()?.bind(rootEl, onProfileSaved);
     }
@@ -1461,6 +1525,12 @@
       const scene = row.querySelector('[data-adm-user-scene]');
       const bindings = row.querySelector('[data-adm-user-binding]');
       const student = localUi.users.find(user => user.studentId === row.dataset.admUser);
+      const targetDraft=row.querySelector('[data-adm-target]');
+      if(targetDraft)targetDraft.oninput=()=>{
+        const dirty=targetDraft.value!==targetDraft.defaultValue;
+        targetDraft.dataset.dirty=dirty?'1':'';
+        row.querySelector('[data-adm-save-user]').textContent=dirty?'保存未提交修改':'保存';
+      };
       if (student) family()?.renderRow(row.querySelector('[data-adm-family-code]'), student);
       window.MingshiV2Modules.ModuleAdminAccounts?.bindParentLink?.(row, row.dataset.admUser);
       row.querySelector('[data-adm-user-hotspots]').addEventListener('click', event => openUserHotspots(rootEl, row.dataset.admUser, event.currentTarget));
@@ -1482,6 +1552,14 @@
           const targetScore = targetInput.valueAsNumber;
           if (!targetInput.reportValidity() || !Number.isInteger(targetScore)) throw new Error('请输入有效目标分。');
           const prior = localUi.users.find(entry => entry.studentId === studentId);
+          const changed=prior&&(assignedCategory(prior)!==userScene||
+            [...(prior.subjectKeys||[])].sort().join(',')!==[...subjectKeys].sort().join(','));
+          if(changed){
+            const {rows=[]}=await window.MingshiV2Api.requestJson('/api/admin/accounts/affected?'+new URLSearchParams({studentId}));
+            if(rows.length&&!await window.MrxuDialogs.ask({title:'核对转班与报名科目',destructive:true,accept:'确认修改并复查预约',
+              detail:[(prior.displayAlias||'学员')+' · '+studentId+' 现有 '+rows.length+' 节预约，需要同步核对：',
+              ...rows.map(r=>[r.date,r.teacher,subjects[r.subject]||r.subject,r.lessonId||r.taskId].join(' · '))].join('\n')}))return;
+          }
           const { user } = await window.MingshiV2Api.updateAdminUser({
             studentId, userScene, subjectKeys, ...(targetScore === prior?.targetScore ? {} : { targetScore })
           });
@@ -1535,6 +1613,7 @@
           }
           localUi.selectedNodeIds.add(nid);
         } else localUi.selectedNodeIds.delete(nid);
+        preserveSelected();
         renderContent(rootEl, store.getState());
       });
     });
@@ -1609,6 +1688,7 @@
     const owner = adminOwner();
     if (localUi.workbenchOwner !== owner) {
       manualEditor = null;
+      insertAnchor = null;
       localUi.workbenchOwner = owner;
       localUi.workbench = null;
       localUi.workbenchLoading = false;

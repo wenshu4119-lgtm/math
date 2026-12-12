@@ -453,3 +453,58 @@ test('全黄仍可结课，自动与手动共用一条次日复练，更正保�
   assert.equal((await report()).weeklyGains.greenCount,0);
   assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM lesson_grade_corrections').get().n,2);
 });
+
+test('小班六人三考点一次提交，越权、分数非法、已改分和中途换课整批回滚，重试不重复',async t=>{
+  const {sqlite,create,call,DB}=fixture();t.after(()=>sqlite.close());
+  const teacher=await create('teacher','small_group_teacher'),other=await create('teacher','unauthorized_teacher');
+  const students=[];
+  for(let i=0;i<6;i++){
+    const s=await create('student','small_group_learner_'+i,{userScene:'senior_full',teacherAccountId:teacher.account.accountId});
+    students.push(s.account.studentId);
+  }
+  sqlite.exec(load('../migrations/20261216_unified_accounts_backfill.sql'));
+  const nodes=FULL_MANUAL_CATALOG.senior.math.flatNodes.slice(0,3);
+  const ids=nodes.map((n,i)=>['m','a','b'].map(k=>'group_'+i+'_'+k));
+  nodes.forEach((node,i)=>seedQuestions(sqlite,'senior',node,ids[i]));
+  const records=students.map((studentId,k)=>{
+    const lessonId='small_lesson_'+k;
+    seedLesson(sqlite,studentId,lessonId,ids[0],nodes.slice(1).map((node,i)=>[node,ids[i+1]]));
+    return {studentId,lessonId,revision:0,bookingVersion:'',date:'2026-12-03',submissionId:crypto.randomUUID(),
+      outcomes:nodes.map((node,i)=>({nodeId:node.nodeId,questions:ids[i].slice(1).map((qId,j)=>({qId,score:[79,80,89,90,95,86][i*2+j]}))}))};
+  });
+  const save=(rows,code=teacher.accessCode)=>call('/api/teacher/acceptance',{code,body:{records:rows}});
+  const counts=()=>['teacher_classroom_assessments','user_question_logs','student_manual_progress','teacher_lesson_closures'].map(table=>sqlite.prepare('SELECT COUNT(*) n FROM '+table).get().n);
+  assert.equal((await save(records,other.accessCode)).status,403);
+  const invalid=structuredClone(records);invalid[5].outcomes[2].questions[1].score=101;
+  assert.equal((await save(invalid)).status,422);
+  assert.equal((await save([...records,records[1]])).status,422);
+  assert.equal((await save([{...records[1],completeLesson:true}])).status,422);
+  assert.deepEqual(counts(),[0,0,0,0]);
+  const stale=structuredClone(records);stale[5].revision=1;
+  assert.equal((await save(stale)).status,409);
+  assert.deepEqual(counts(),[0,0,0,0]);
+  const batch=DB.batch;let changed=false;
+  DB.batch=async statements=>{
+    if(!changed&&statements.length>35){
+      changed=true;sqlite.exec("UPDATE user_lesson_plans SET lesson_date='2026-12-04' WHERE lesson_id='small_lesson_5'");
+    }
+    return batch(statements);
+  };
+  const concurrent=await save(records);
+  assert.equal(changed,true);
+  assert.equal(concurrent.status,409,await concurrent.clone().text());
+  assert.deepEqual(counts(),[0,0,0,0]);
+  records[5].date='2026-12-04';
+  const first=await save(records);
+  assert.equal(first.status,200,await first.clone().text());
+  const body=await first.json();
+  assert.equal(body.records.length,6);
+  for(const entry of body.records)assert.deepEqual(entry.outcomes.map(row=>row.nextLight),['red','yellow','green']);
+  assert.deepEqual(counts(),[6,36,18,0]);
+  const retry=await (await save(records)).json();
+  assert.equal(retry.replayed,true);
+  assert.deepEqual(retry.records,body.records);
+  assert.deepEqual(counts(),[6,36,18,0]);
+  assert.equal((await save(records.map(row=>({...row,submissionId:crypto.randomUUID()})))).status,409);
+  assert.deepEqual(counts(),[6,36,18,0]);
+});

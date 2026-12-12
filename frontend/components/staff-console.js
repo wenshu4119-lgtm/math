@@ -17,18 +17,19 @@
   }).join('\n');
   document.head.append(styles);
 
-  let current;
+  let current, placedAt, anchorPointer;
   let tooltip;
   let dismissTimer;
   const close = () => {
     clearTimeout(dismissTimer);
     if (tooltip?.hidePopover && tooltip.matches(':popover-open')) tooltip.hidePopover();
     tooltip?.remove();
-    tooltip = current = null;
+    tooltip = current = anchorPointer = null;
   };
 
   function open(button) {
-    if (!button || button === current) return;
+    if (!button) return;
+    if (button === current) { clearTimeout(dismissTimer); return; }
     close();
     const label = button.dataset.staffTip || button.getAttribute('aria-label') || button.textContent.trim();
     if (!label) return;
@@ -42,7 +43,11 @@
     (button.closest('dialog') || document.body).append(tooltip);
     tooltip.showPopover?.();
 
-    const rect = button.getBoundingClientRect();
+    place(button);
+  }
+
+  function place(button) {
+    const rect = placedAt = button.getBoundingClientRect();
     const width = tooltip.offsetWidth;
     const left = Math.max(8, Math.min(window.innerWidth - width - 8, rect.left + (rect.width - width) / 2));
     const above = rect.top - tooltip.offsetHeight - 6;
@@ -50,9 +55,17 @@
   }
 
   const action = target => target instanceof Element ? target.closest('[data-staff-tool], [data-staff-tip]') : null;
+  function dismissLater() {
+    clearTimeout(dismissTimer);
+    const anchor = current;
+    const activeTip = tooltip;
+    dismissTimer = setTimeout(() => {
+      if (current === anchor && tooltip === activeTip) close();
+    }, 120);
+  }
   function leave(event) {
     if (!current || !current.contains(event.target) || current.contains(event.relatedTarget) || tooltip?.contains(event.relatedTarget)) return;
-    dismissTimer = setTimeout(close, 120);
+    dismissLater();
   }
 
   document.addEventListener('focusin', event => {
@@ -64,10 +77,11 @@
     if (event.pointerType === 'touch') return;
     if (tooltip?.contains(event.target) || action(event.target) === current) clearTimeout(dismissTimer);
     open(action(event.target));
+    if(current && current.contains(event.target)) anchorPointer = { x:event.clientX, y:event.clientY };
   });
   document.addEventListener('pointerout', event => {
     if (tooltip?.contains(event.target) && !current?.contains(event.relatedTarget) && !tooltip.contains(event.relatedTarget)) {
-      dismissTimer = setTimeout(close, 120);
+      dismissLater();
     } else leave(event);
   });
   document.addEventListener('click', close, true);
@@ -76,7 +90,26 @@
     close();
     event.preventDefault();
   });
-  document.addEventListener('scroll', close, {capture: true, passive: true});
+  let frame = 0;
+  function checkAnchor() {
+    if (frame || !current) return;
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      if (!current) return;
+      if (!current.isConnected || !tooltip?.isConnected) return close();
+      const rect = current.getBoundingClientRect();
+      if (!rect.width || !rect.height || rect.right <= 0 || rect.bottom <= 0 ||
+          rect.left >= innerWidth || rect.top >= innerHeight) return close();
+      // An auto-scroll can be reported *after* pointerover, with no
+      // displacement since placement. Chromium may already have reset :hover.
+      if (placedAt?.top === rect.top && placedAt.left === rect.left &&
+          placedAt.width === rect.width && placedAt.height === rect.height) return;
+      const underPointer = anchorPointer && document.elementFromPoint(anchorPointer.x, anchorPointer.y);
+      if (!current.matches(':hover, :focus-visible') && !current.contains(underPointer || null)) return close();
+      place(current);
+    });
+  }
+  document.addEventListener('scroll', checkAnchor, {capture: true, passive: true});
   window.addEventListener('resize', close);
 
   function idle(callback) {

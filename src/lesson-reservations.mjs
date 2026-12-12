@@ -67,6 +67,10 @@ export async function hasLessonAssignments(db, actor) {
 // interval, never another learner's name, identifier or booked time.
 export async function readSchoolBusy(db, actor, input = {}) {
   requireAdmin(actor);
+  return checkSchoolRanges(db,input);
+}
+
+async function checkSchoolRanges(db,input){
   const slots = input?.slots;
   if (!Array.isArray(slots) || !slots.length || slots.length > 500) {
     throw problem(400, 'invalid_lesson_slots', '请提供需要核对的时段。');
@@ -101,6 +105,55 @@ export async function readSchoolBusy(db, actor, input = {}) {
     if (mismatch) conflicts.push({index,...mismatch});
   }
   return { ok:true, conflict:conflicts[0] || null, ...(input.preview===true ? {conflicts} : {}) };
+}
+
+const teachingStarts=[510,630,810,840,930,960,1110,1230];
+export async function ownTeachingDay(db,actor,input,reader,write=false){
+  if(!actor?.sessionAccount||actor.role!=='teacher'||!actor.accountId||
+    (input.teacherId && input.teacherId!==actor.accountId))throw problem(403,'own_teacher_required','仅可调整本人的空档。');
+  const teacherId=actor.accountId,date=day(input.date);
+  const slots=teachingStarts.map(start=>({teacherId,date,start,end:start+120}));
+  const now=new Date(Date.now()+8*3600000);
+  const today=now.toISOString().slice(0,10);
+  const minuteNow=now.getUTCHours()*60+now.getUTCMinutes();
+  const elapsed=start=>date<today||date===today&&start<=minuteNow;
+  if(write){
+    const slot=slots.find(s=>s.start===input.start&&s.end===input.end);
+    if(!slot||input.confirm!==true||input.teacherId!==teacherId||elapsed(slot.start))
+      throw problem(422,'slot_required','请确认本人尚未开始的标准时段。');
+    try {
+      if(input.remove===true){
+        const result=await db.prepare(`DELETE FROM lesson_teacher_unavailable WHERE id=? AND id GLOB 'self_*' AND version=?
+          AND teacher_id=? AND blocked_date=? AND start_minute=? AND end_minute=?`)
+          .bind(id(input.id),id(input.version),teacherId,date,slot.start,slot.end).run();
+        if(!Number(result.meta?.changes))throw problem(409,'lesson_version_required');
+      }else{
+        if(!reader?.hold&&reader)await checkIndependent(reader,[slot]);
+        await withBookingWindow(reader,[slot],async()=>{
+          const busy=await checkSchoolRanges(db,{slots:[slot]});
+          if(busy.conflict)throw problem(409,'lesson_teacher_unavailable');
+          return db.prepare(`INSERT INTO lesson_teacher_unavailable
+            (id,teacher_id,blocked_date,start_minute,end_minute) VALUES(?,?,?,?,?)`)
+            .bind('self_'+crypto.randomUUID(),teacherId,date,slot.start,slot.end).run();
+        });
+      }
+      return {ok:true};
+    }catch(error){throw translateReservationError(error);}
+  }
+  const own=await db.prepare(`SELECT id,version,start_minute start,end_minute end FROM lesson_teacher_unavailable
+    WHERE teacher_id=? AND blocked_date=? AND id GLOB 'self_*'`).bind(teacherId,date).all();
+  const local=await checkSchoolRanges(db,{slots,preview:true});
+  let remote={ok:true,conflicts:[]};
+  if(reader){
+    try{remote=await reader.preview(slots);}catch{remote=null;}
+    if(!remote?.ok||!Array.isArray(remote.conflicts))throw problem(503,'lesson_peer_unavailable','暂时无法核对另一站的占用，请重试。');
+  }
+  const unavailable=new Set([...local.conflicts,...remote.conflicts].map(hit=>hit.index));
+  return {ok:true,date,teacherId,slots:slots.map(({start,end},i)=>{
+    const self=own.results.find(r=>r.start===start&&r.end===end);
+    return {start,end,label:hhmm(start)+'–'+hhmm(end),...(elapsed(start)?{state:'elapsed'}:self?
+      {state:'self',id:self.id,version:self.version}:{state:unavailable.has(i)?'occupied':'free'})};
+  })};
 }
 
 async function checkIndependent(reader, slots, allowWindow=false) {
@@ -280,7 +333,16 @@ export async function writeLessonReservation(db, actor, input = {}, reader) {
   try {
     switch (input.action) {
       case 'reverse':return reverseCompletion(db,actor,input);
-      case 'register':return {ok:true,...await lessonRegister(db,studentId)};
+      case 'register':{
+        const learner=await db.prepare(`SELECT u.status,u.user_scene,u.subject_keys_json,p.stage,p.study_rhythm
+          FROM student_profiles p LEFT JOIN users u ON p.student_id=u.student_id
+          WHERE p.student_id=? AND (u.role='student' OR u.role IS NULL)`).bind(studentId).first();
+        if(!learner || learner.status==='disabled')throw problem(404,'lesson_student_inactive','学员已停用或不存在，请刷新关联名单。');
+        const subjects=JSON.parse(learner.subject_keys_json||'[]');
+        return {ok:true,...await lessonRegister(db,studentId),
+          category:learner.user_scene||learner.stage,subjects,
+          assignments:(await db.prepare(assignmentsFor).bind(studentId).all()).results||[]};
+      }
       case 'check-completion': {
         const row=await db.prepare("SELECT * FROM user_lesson_plans WHERE user_id=? AND lesson_id=? AND status<>'cancelled'")
           .bind(studentId,id(input.lessonId)).first();

@@ -82,7 +82,7 @@ function appShell(close) {
   return { documentList, documentSearch, exercise, pager, questionList, topic, wrongToggle, error, page };
 }
 
-export function mountSeniorMathJingjiang(host, { api, close }) {
+export function mountSeniorMathJingjiang(host, { api, close, addAfter }) {
   const ui = appShell(close);
   const lifecycle = new AbortController();
   let listing, reading;
@@ -264,7 +264,8 @@ export function mountSeniorMathJingjiang(host, { api, close }) {
     const nodes = [];
     let chapter;
     for (const source of documents) {
-      if (query && !`${source.title} ${source.chapter || ''}`.toLowerCase().includes(query)) continue;
+      const terms=/集合的基本运算/.test(source.title)?'交并补 容斥原理 韦恩图 交集 并集 补集':'';
+      if (query && !`${source.title} ${source.chapter || ''} ${terms}`.toLowerCase().includes(query)) continue;
       if (source.chapter !== chapter && source.chapter) {
         nodes.push(element('h3', { class: 'jm-chapter' }, source.chapter));
       }
@@ -354,6 +355,8 @@ export function mountSeniorMathJingjiang(host, { api, close }) {
       element('header', { class: 'jm-exercise-head' }, element('p', { class: 'jm-crumb' }, docTitle || ''),
         element('div', { class: 'jm-title-row' }, heading, element('span', { class: 'jm-question-type' }, exerciseTypes[kind]))), modeBar, stem);
     ui.exercise.replaceChildren(body);
+    if(addAfter)modeBar.after(button('在本题后新增题目',()=>addAfter({runId,docId:current.documentId,id:current.id,ordinal:current.ordinal}),
+      {class:'v2-btn v2-btn-sm','data-insert-after':current.id}));
     addRich(stem, current.stem, katex, signal);
     if (!katex) {
       const retry = button('公式暂以原文显示，重新加载公式', async () => {
