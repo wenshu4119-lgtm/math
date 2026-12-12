@@ -1,3 +1,4 @@
+import { linkTrialStatements } from './src/trial-ownership.mjs';
 import { validPassword, passwordHint } from './public/shared/password-policy.mjs';
 import { configureLearnerCategory, LEARNER_CATEGORIES, sceneAccount, sceneCategory } from './scene-routing.mjs';
 import { prepareInitialStudyPlan } from './dynamic-plan-store.mjs';
@@ -350,7 +351,11 @@ export async function registerAccount(db, input = {}, options = {}) {
     statements.push(profileStatement(db, child, time), createAccountStatement(db, child, time), session.statement);
     if (studentForm) statements.push(db.prepare('UPDATE users SET origin_ref=?,subject_keys_json=? WHERE id=?')
       .bind(options.originRef ?? null, JSON.stringify([...new Set(subjectKeys)]), account.id));
-    if (artTrial) {
+    if (artTrial?.early) {
+      statements.push(...linkTrialStatements(db,artTrial,account.id),
+        db.prepare(`UPDATE users SET origin_ref=(SELECT channel_code FROM guest_trial_sessions WHERE trial_id=?),
+          subject_keys_json=? WHERE id=?`).bind(artTrial.trialId,JSON.stringify(artTrial.subjectKeys),account.id));
+    } else if (artTrial) {
       statements.push(db.prepare(`UPDATE guest_trial_sessions SET account_id=?,registered_at=?,selected_subjects=?,revision=revision+1,
         progress_json=json_set(progress_json,'$.registeredDay',COALESCE(json_extract(progress_json,'$.lastDay'),1)) WHERE trial_id=?`).bind(account.id, artTrial.now, JSON.stringify(artTrial.selectedSubjects), artTrial.trialId),
       db.prepare(`UPDATE users SET origin_ref=(SELECT channel_code FROM guest_trial_sessions WHERE account_id=?),

@@ -1,3 +1,4 @@
+import {ensureEvidence,evidenceWrite,classroomEvents} from './src/mastery-evidence.mjs';
 import { listRoleStudents, requireRoleStudent } from './rbac-account-store.mjs';
 import { getDynamicPlanLesson, getDynamicStudyPlan } from './dynamic-plan-store.mjs';
 import { enforceSceneScope } from './scene-routing.mjs';
@@ -8,7 +9,7 @@ import { readArtFirstLesson, withKickoffAcceptance } from './art-lesson1-kickoff
 import { loadLessonClosure, readLessonEvidenceVersions, writeLessonClosure } from './teacher-lesson-closure.mjs';
 import { classroomLightForRate } from './teacher-classroom-store.mjs';
 
-const teacherLink = (actor, student, subject) => actor.sessionAccount ? `EXISTS(
+export const teacherLink = (actor, student, subject) => actor.sessionAccount ? `EXISTS(
   SELECT 1 FROM lesson_active_assignments a
   WHERE a.teacher_id=? AND a.student_id=${student} AND a.subject=${subject}
     AND NOT EXISTS (SELECT 1 FROM lesson_reservations r WHERE r.lesson_id=l.lesson_id AND r.teacher_id<>a.teacher_id)
@@ -326,6 +327,9 @@ export async function recordTeacherAcceptance(db, actor, payload) {
       +"SELECT e.assessment_id||':'||(q.value->>'$.qId'),e.student_id,q.value->>'$.qId',q.value->>'$.sourceNodeId',e.stage,e.subject_key,'offline_fill',CASE WHEN q.value->>'$.score'=100 THEN 1 ELSE 0 END,e.recorded_at,e.assessment_id,'teacher_classroom' FROM events e,json_each(e.outcomes_json) j,json_each(j.value,'$.questions') q WHERE 1 "
       +"ON CONFLICT(user_id,submission_id,question_id) DO NOTHING").bind(assessmentId)
   ];
+  await ensureEvidence(db);
+  statements.push(evidenceWrite(db,studentId,classroomEvents(actor.accountId,assessmentId,row,outcomes,now),{
+    sql:`EXISTS(${events})`,args:[assessmentId]}));
   if (completeLesson) statements.push(
     db.prepare(`UPDATE user_lesson_plans SET status='done',completed_at=?,completed_by='teacher',updated_at=?
       WHERE lesson_id=? AND user_id=? AND status='pending'

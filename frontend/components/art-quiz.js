@@ -504,7 +504,7 @@
       `<p class="art-quiz-meta">${waiting ? esc(result.nextReviewAt) + ' 开放正式复测' : '正式复测已开放'}，复测成绩更新灯色。当堂订正不计分。</p>` : '';
     targetBody(state).innerHTML = `<section class="art-quiz-summary" aria-label="本科过关结果">
       <span class="art-quiz-light is-${light}">${lights[light]}</span>
-      <p>${pending.length ? canSelfScore ? `${esc(pending.length)} ${config.unit}待核对` : '已交卷，待教师确认主观题' : `正确率 ${esc(rate)}%`}
+      <p>${pending.length ? canSelfScore ? `${esc(pending.length)} ${config.unit}待核对` : '已交卷，待教师确认主观题，自评不计正确' : `正确率 ${esc(rate)}%`}
       · ${esc(counts.correct)} 正确 · ${esc(counts.wrong)} 错误 · 共 ${esc(counts.all)} ${config.unit}
       ${result.attemptCount ? ` · 第 ${esc(result.attemptCount)} 次尝试` : ''}</p>${blankSummary}
       ${reviewNote}</section><div class="art-quiz-actions art-quiz-filters" aria-label="筛选逐题结果">
@@ -512,16 +512,25 @@
       ${entries.length ? `<ol class="art-quiz-list">${entries.map((item, index) => `
         <li class="art-quiz-item"><h3>第 ${esc(item.sequence ?? index + 1)} ${config.unit}
           <span class="art-quiz-result-flag ${item.graded === false ? '' : item.correct ? 'is-correct' : 'is-wrong'}">${item.graded === false ? '待核对' : item.correct ? '正确' : '错误'}</span>
-          <small>${esc(item.chapter || item.module || '')}</small></h3>
+          <small>${esc(item.chapter || item.module || '')} · ${esc(item.gradeSource || (result.reviewSource === 'student' ? '学生自评' : item.graded === false ? '待核对' : '自动核验'))}</small></h3>
           ${config.renderQuestion(item, index, false)}${answerMarkup(item, item.reviewInk || ink?.[item.id])}${config.renderReference(item, result)}
           ${canSelfScore && item.graded === false ? selfControls(state, item) : ''}</li>`).join('')}</ol>` : '<p class="art-quiz-empty">' + (filter === 'wrong' ? '暂无错题。可切换到「全部明细」查看每题反馈。' : '此筛选下没有题目，试试「全部明细」。') + '</p>'}
       <footer class="art-quiz-actions art-quiz-footer">
-        ${canSelfScore ? button('完成主观题核对并出分', 'self-score', { primary: true }) : pending.length ? '' :
+        ${canSelfScore ? button('提交自评，待复核', 'self-score', { primary: true }) : pending.length ? '' :
           `${daily && counts.wrong ? button('当堂即时订正（不计分）', 'correct-now', { primary: waiting }) : ''}
           ${!waiting && counts.wrong ? button(`仅重测本次错题（${counts.wrong} 题）`, 'wrong-retry', { primary: true }) : ''}
           ${waiting ? '' : button('全科重新过关', 'full-retry', { primary: !counts.wrong })}`}
         ${button('返回今日任务', 'return')}
       </footer>`;
+    const saveBanner=document.querySelector('#trial-preserve');
+    if (saveBanner && !saveBanner.hidden && !pending.length) {
+      const save=document.createElement('button');
+      save.className='v2-btn v2-btn-primary';
+      save.type='button';
+      save.textContent='保存进度，换设备续学';
+      save.onclick=()=>{state.dialog.close(); window.dispatchEvent(new Event('mrxu-trial-preserve'));};
+      targetBody(state).querySelector('.art-quiz-footer').prepend(save);
+    }
     targetBody(state).querySelectorAll('[data-quiz-process]').forEach(control => control.onchange = () => {
       const id = control.dataset.quizProcess;
       state.selfWrong.delete(id);
@@ -562,7 +571,7 @@
       [...targetBody(state).querySelectorAll('[data-quiz-process]')].find(el => el.dataset.quizProcess === unchecked.id)?.focus();
       return;
     }
-    if (!window.confirm('请确认已逐题核对，系统将按所选结果计分。')) return;
+    if (!window.confirm('请确认已逐题核对。自评正确的题会保留待复核，不计入正式成绩。')) return;
     state.busy = true;
     exitButton(state);
     control.disabled = true;

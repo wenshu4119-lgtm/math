@@ -73,7 +73,7 @@ export async function guardWorkspace(request, env, url) {
   const session = cookieSession(request, env.DB);
   const identity = await session;
   const artTask = url.searchParams.get('task');
-  const taskEntry = ['art-100d', 'art-120d'].includes(artTask) && (authPage || role === 'student');
+  const taskEntry = ['art-100d', 'art-120d', 'first-practice'].includes(artTask) && (authPage || role === 'student');
   function preserveIntent(target, destination) {
     const source = url.searchParams;
     if (destination === 'admin' && source.get('jingjiang') === '1' && (role === 'admin' || authPage)) {

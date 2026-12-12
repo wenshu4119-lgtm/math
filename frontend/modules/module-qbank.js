@@ -926,12 +926,12 @@
     const correct = results.filter(result => result.isCorrect).length;
     const pending = results.filter(result => result.pendingReview).length;
     const scored = results.length - pending;
-    return `<div class="qb-results-status" role="status">${scored ? '答对 ' + correct + ' / ' + scored + ' 题' + (saved ? ' · 已记录' : '') : ''}${pending ? (scored ? ' · ' : '') + pending + ' 题过程待评，暂不计分' : ''}</div>
+    return `<div class="qb-results-status" role="status">${scored ? '答对 ' + correct + ' / ' + scored + ' 题' + (saved ? ' · 已记录' : '') : ''}${pending ? (scored ? ' · ' : '') + pending + ' 题待核对，暂不计分' : ''}</div>
       ${questions.map((question, index) => {
         const result = byId.get(question.qId);
         if (!result) return '';
         return `<article class="qb-result" data-qb-result="${index}" tabindex="-1">
-          <h3>第 ${index + 1} 题 <span class="qb-tag qb-tag-${result.pendingReview ? 'pending' : result.isCorrect ? 'correct' : 'wrong'}">${result.pendingReview ? '待评' : result.isCorrect ? '正确' : '错误'}</span>${result.greenPulse ? ' <span class="workbench-node-badge"><i class="v2-dot green wyj-green-pulse"></i>绿灯</span>' : ''}</h3>
+          <h3>第 ${index + 1} 题 <span class="qb-tag qb-tag-${result.pendingReview ? 'pending' : result.isCorrect ? 'correct' : 'wrong'}">${result.pendingReview ? '待评' : result.isCorrect ? '正确' : '错误'}</span> <small>${esc(result.gradeSource || '自动核验')}</small>${result.greenPulse ? ' <span class="workbench-node-badge"><i class="v2-dot green wyj-green-pulse"></i>绿灯</span>' : ''}</h3>
           ${result.feedback ? `<p class="qb-message">${esc(result.feedback)}</p>` : ''}
           ${stemMarkup(question)}<details class="drill-solution" data-drill-explanation open><summary>作答解析</summary>${analysisMarkup(question, result)}</details>
           ${!question.manualEntry && question.answer === undefined && !result.deepStudy ? '<details data-qb-deep><summary>查看深度解析</summary><div data-qb-deep-body></div></details>' : ''}
@@ -1297,7 +1297,7 @@
     const { body, dialog } = openDialog(view, '纸质试卷回填', `
       <div class="qb-actions"><p class="qb-hint">${esc(paper.fileName)} · ${paper.questions.length} 题</p>${button('按编号打开另一份', 'lookup')}</div>
       ${completed ? '<p class="qb-results-status" role="status">这份试卷已回填。</p>' : `
-        <p class="qb-hint">仅勾选做错的题号，未勾选的题目按正确提交。</p>
+        <p class="qb-hint">勾选做错的题号，收进复习清单。未勾选的题目保留待核对，在线作答后再计正确。</p>
         <form data-qb-offline>
           <div class="qb-offline-grid">${paper.questions.map((question, index) => `
             <label title="${esc(question.manualNodeTitle || '')}"><input type="checkbox" name="wrong" value="${esc(question.qId)}"

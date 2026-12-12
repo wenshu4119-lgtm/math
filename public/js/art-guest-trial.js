@@ -16,9 +16,9 @@
   const messages = {
     INVALID_PHONE: '请输入 11 位中国大陆手机号。',
     invalid_phone: '请输入 11 位中国大陆手机号。',
-    PHONE_ALREADY_EXISTS: '该手机号已注册，请填写其他手机号。',
-    phone_already_exists: '该手机号已注册，请填写其他手机号。',
-    account_already_exists: '该手机号已注册，请填写其他手机号。',
+    PHONE_ALREADY_EXISTS: '该手机号已注册，请点击“已有账号，登录并绑定”继续，进度会保留。',
+    phone_already_exists: '该手机号已注册，请点击“已有账号，登录并绑定”继续，进度会保留。',
+    account_already_exists: '该手机号已注册，请点击“已有账号，登录并绑定”继续，进度会保留。',
     INVALID_SUBJECTS: '请选择一门首选科目和两门再选科目。',
     INVALID_CREDENTIALS: '手机号或密码有误，请核对后重试。',
     invalid_credentials: '手机号或密码有误，请核对后重试。',
@@ -53,6 +53,26 @@
   const courseState = { stage: 'art_culture', sceneCategory: 'art_full', activeScene: 'art_full' };
   const courseDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai' });
   const formalApi = window.MingshiV2Api;
+
+  const welcome=document.querySelector('#trial-welcome');
+  const preserve=document.querySelector('#trial-preserve');
+  const begin=document.querySelector('#begin-trial');
+  let signedIn=false, continueOpened=false;
+
+  function offerSaving() {
+    if (state?.status!=='active') return;
+    preserve.hidden=false;
+    document.querySelector('#preserve-register').hidden=signedIn;
+    document.querySelector('#preserve-login').textContent=signedIn?'绑定当前学生账号':'登录并绑定';
+  }
+
+  function continueRequested() {
+    if (continueOpened || !courseView || !state || state.status==='expired' || document.querySelector('dialog[open]')) return;
+    const activity=new URLSearchParams(location.search).get('activity');
+    if (!['read','study','practice','review','recitation','recitation-calendar','practice-calendar','recitation-review'].includes(activity)) return;
+    continueOpened=true;
+    courseView.open(activity,todayRoot.querySelector('[data-today-step="'+activity+'"]') || recordLink);
+  }
 
   let state;
   let offsetAt = 0;
@@ -143,6 +163,9 @@
     }
     return formalApi.requestJson(courseAssetPath(url.pathname) + url.search, {
       ...options, publicPreview: true, credentials: 'same-origin', cache: 'no-store', upgradeOnLocked: false,
+    }).then(payload=>{
+      if (/\/(?:submit|self-score)$/.test(url.pathname)) offerSaving();
+      return payload;
     }).catch(error => {
       if (['TRIAL_3D_EXPIRED', 'TRIAL_SESSION_REQUIRED', 'TRIAL_LOGIN_REQUIRED'].includes(error.code)) void refreshSession();
       throw error;
@@ -229,6 +252,8 @@
   function setState(next) {
     if (!next || (state && next.serverNow < state.serverNow)) return;
     state = next;
+    welcome.hidden = true;
+    if (next.status !== 'active') preserve.hidden = true;
     const receivedAt = performance.now();
     offsetAt = Math.max(next.serverNow, offsetAt + receivedAt - offsetClock);
     offsetClock = receivedAt;
@@ -297,9 +322,11 @@
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     }, route === 'session' ? 15000 : 30000);
+    if (typeof payload.signedIn==='boolean') signedIn=payload.signedIn;
     setState(payload.state);
+    if (route==='submit' || payload.hasWork) offerSaving();
     const code = payload.code || payload.error;
-    if (code === 'TRIAL_3D_EXPIRED' || payload.state?.status === 'expired' && route === 'session') {
+    if (code === 'TRIAL_3D_EXPIRED' || payload.state?.status === 'expired' && ['session','begin'].includes(route)) {
       showRegistration();
       return null;
     }
@@ -317,19 +344,33 @@
     return payload;
   }
 
-  async function refreshSession() {
+  async function refreshSession(start=false) {
     if (reconnecting) return;
     reconnecting = true;
     connectionStatus.hidden = Boolean(state);
     connectionStatus.textContent = '正在读取体验进度…';
     reconnect.hidden = true;
     try {
-      const result = await api('session', { ...currentPathAttribution(), recovery });
+      const result = await api(start===true?'begin':'session', { ...currentPathAttribution(), recovery, bind:start===true && signedIn });
+      if (result?.ready) {
+        state=undefined;
+        welcome.hidden=false;
+        preserve.hidden=true;
+        connectionStatus.hidden=true;
+        countdown.textContent='尚未开始计时';
+        if (signedIn) {
+          document.querySelector('#start-disclosure').textContent='点击后开始计时，体验记录将保存到当前学生账号，不会改动正式课程。';
+          document.querySelector('#trial-resume').hidden=true;
+          if (view==='login') closeView();
+        }
+        return;
+      }
+      if (result?.state) continueRequested();
       if (result?.state?.status === 'registered' && ['register', 'login'].includes(view)) closeView();
       if (result && !result.state) throw new Error('暂时无法读取体验进度。');
       connectionStatus.hidden = true;
     } catch (error) {
-      connectionStatus.textContent = error.code === 'request_timeout' ? '读取体验进度超时，请重试。' : '暂时无法连接，请重试。';
+      connectionStatus.textContent = error.code === 'request_timeout' ? '读取体验进度超时，请重试。' : errorText(error);
       connectionStatus.hidden = false;
       reconnect.hidden = false;
     } finally {
@@ -504,7 +545,7 @@
       }
       perform(submit, async () => {
         const payload = await api('/api/auth/register-from-trial', {
-          phone, studentName, password, selectedSubjects,
+          phone, studentName, password, selectedSubjects, confirmBind:true,
         });
         if (payload?.state?.status === 'registered') {
           closeView();
@@ -512,10 +553,13 @@
         }
       });
     });
-    showView('register', '3 天免登录体验已结束，请用手机号注册继续使用', form, [submit], true);
+    const signIn=makeButton('已有账号，登录并绑定','signin','button soft');
+    signIn.onclick=()=>showLogin(true);
+    const expired=state?.status==='expired';
+    showView('register',expired?'3 天免登录体验已结束，请用手机号注册继续使用':'注册并保存本次进度', form, [signIn,submit], expired);
   }
 
-  function showLogin() {
+  function showLogin(bind=false) {
     if (view === 'login') return;
     attempt = undefined;
     draft = undefined;
@@ -531,11 +575,15 @@
       const phone = String(values.get('phone')).trim();
       perform(submit, async () => {
         const payload = await api('/api/auth/login', { phone, username: phone, password: values.get('password') });
-        if (payload) await refreshSession();
+        if (payload) {
+          signedIn=true;
+          if (bind && state?.trialId) await bindCurrent(state.trialId);
+          else await refreshSession();
+        }
       });
     });
-    studyUnavailable();
-    showView('login', '用手机号登录并继续学习', form, [], true);
+    if (!state || state.status==='expired') studyUnavailable();
+    showView('login', bind?'登录并绑定本次进度':'用手机号登录并继续学习', form, [], state?.status==='expired');
   }
 
   function studyUnavailable() {
@@ -768,7 +816,9 @@
     content.append(list);
     const done = makeButton('返回今日学习', 'finish');
     done.addEventListener('click', closeView);
-    showView('result', `${assessmentTitles[kind]}结果`, content, [done]);
+    const keep=makeButton(signedIn?'保存到当前账号':'注册保存进度','keep-progress');
+    keep.onclick=()=>signedIn ? perform(keep,()=>bindCurrent(state.trialId)) : showRegistration();
+    showView('result', `${assessmentTitles[kind]}结果`, content, state.status==='active'?[keep,done]:[done]);
   }
 
   async function startAssessment(kind, onlyCards = false) {
@@ -889,6 +939,29 @@
     }
     showToast('已复制号码 18986280310，可直接在微信添加');
   }
+
+  async function bindCurrent(id) {
+    const result=await api('bind',{trialId:id,confirmBind:true});
+    if (result?.state?.status==='registered') {
+      closeView();
+      showToast('体验记录已绑定，可登录后换设备继续学习。');
+    }
+  }
+  begin.onclick=async()=>{
+    begin.disabled=true;
+    try {await refreshSession(true);} finally {begin.disabled=false;}
+  };
+  document.querySelector('#trial-resume').onclick=()=>showLogin();
+  document.querySelector('#preserve-register').onclick=showRegistration;
+  document.querySelector('#preserve-login').onclick=event=>{
+    if (signedIn) return perform(event.currentTarget,()=>bindCurrent(state.trialId));
+    showLogin(true);
+  };
+  window.addEventListener('mrxu-trial-preserve',()=>{
+    if (!state) return;
+    if (signedIn) return perform(document.querySelector('#preserve-login'),()=>bindCurrent(state.trialId));
+    showRegistration();
+  });
 
   applyIcons(document);
   setupGoalLink(document);

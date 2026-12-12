@@ -1,3 +1,4 @@
+import { reviewedTraining } from './reviewed-curriculum.mjs';
 import { attachDraft, attachStudyMarks, checkReplay, draftGuard, markStudyItem, saveDraft, staleDraft, submissionDigest } from './art-study-progress.mjs';
 import { accuracyLight } from './accuracy-light.mjs';
 import { addDaysIso, defaultTodayShanghaiIso, diffDaysIso, getIsoWeekday } from '../art-sprint-engine.mjs';
@@ -153,6 +154,7 @@ export function choiceSelection(stem, answer) {
 }
 
 function questionResponse(row, showSolution = false) {
+  row = reviewedTraining(row);
   const options = JSON.parse(row.options).map(option => typeof option === 'string'
     ? option
     : [option?.key, option?.text].filter(Boolean).join('. '));
@@ -373,7 +375,7 @@ function resultFeedback(grade) {
   const passed = grade.correct ?? grade.passed;
   return grade.feedback && (!passed || grade.feedback === SMART_PASS_HINT)
     ? { feedback: grade.feedback, ...(grade.missing && { missing: grade.missing }),
-      ...(grade.pendingReview ? { pendingReview: true, conclusionCorrect: true } : {}) } : {};
+      ...(grade.pendingReview ? { pendingReview: true, conclusionCorrect: grade.conclusionCorrect === true } : {}) } : {};
 }
 
 async function gradingService(env, studentId) {
@@ -599,6 +601,7 @@ async function gradeHandwritingImage(request, env, question, imageBase64, servic
 }
 
 async function scoreQuizQuestions(rows, input, env, request, studentId, services, { selfScoreRubrics = false, details } = {}) {
+  rows=rows.map(reviewedTraining);
   const answerById = input.answers ?? {};
   const inkById = input.handwritingImages ?? {};
   const allowedIds = new Set(rows.map(row => row.question_id));
@@ -842,7 +845,7 @@ function checkedReviewReplay(result, input) {
   const marked = result.items.filter(item => item.reviewSource === 'student');
   if (!marked.length) return result;
   const same = (ids, correct) => {
-    const saved = marked.filter(item => item.correct === correct);
+    const saved = marked.filter(item => (item.selfCorrect ?? item.correct) === correct);
     return Array.isArray(ids) && ids.length === saved.length && saved.every(item => ids.includes(item.id));
   };
   if (!same(input.wrongIds, false) || !same(input.rightIds ?? input.processRight ?? [], true)) {
@@ -870,10 +873,23 @@ async function selfScoreQuiz(db, studentId, today, input) {
   const wrong = new Set(wrongIds);
   const items = attempt.result.items.map(item => {
     if (item.graded !== false) return item;
-    const correct = !wrong.has(item.id);
     const { reviewInk, ...reviewed } = item;
-    return { ...reviewed, graded: true, reviewSource: 'student', correct, parts: item.parts.map(part => reviewedQuizPart(part, correct)) };
+    if (!wrong.has(item.id)) return { ...reviewed, graded:false, reviewSource:'student', selfCorrect:true, correct:null };
+    return { ...reviewed, graded:true, reviewSource:'student', selfCorrect:false, correct:false,
+      parts: item.parts.map(part => reviewedQuizPart(part, false)) };
   });
+  if (items.some(item => item.graded === false)) {
+    // Close this attempt so that an unverified answer neither awards a light nor locks other subjects.
+    const held = { ...pendingQuizResult(attempt, items), answerDigest:attempt.result.answerDigest,
+      canSelfScore:false, awaitingTeacher:true, reviewSource:'student' };
+    const change = await db.prepare(`UPDATE art_quiz_attempts SET state='submitted',submitted_at=datetime('now'),result_json=?
+      WHERE attempt_id=? AND student_id=? AND state='active' AND result_json IS NOT NULL`)
+      .bind(JSON.stringify(held),attempt.attemptId,studentId).run();
+    if (change.meta.changes) return held;
+    const saved = await getQuizAttempt(db, QUIZ_COURSE, studentId, attempt.attemptId);
+    if (saved?.state !== 'submitted') invalid('review_conflict','请重新打开答卷。',409);
+    return checkedReviewReplay(saved.result,input);
+  }
   return checkedReviewReplay(await commitScores(db, attempt, today, items), input);
 }
 
@@ -916,7 +932,10 @@ async function requireReviewScope(db, studentId, attemptId) {
 }
 
 async function reviewedResult(db, env, studentId, result, today, waitUntil, requestDatabase) {
-  const items = await augmentArt120dReview(db, env, result.items, waitUntil);
+  const items = (await augmentArt120dReview(db, env, result.items, waitUntil)).map(item => ({
+    ...item, gradeSource: item.reviewSource === 'student' ? '学生自评' : item.reviewSource === 'teacher' ? '教师复核' :
+      item.graded === false ? '待核对' : '自动核验'
+  }));
   const progress = await progressGroup(db, studentId, result).first();
   await requireReviewScope(requestDatabase(), studentId, result.attemptId);
   return { ...result, items, ...reviewTiming(progress, today) };

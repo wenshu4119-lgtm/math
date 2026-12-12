@@ -9,7 +9,7 @@
   <meta property="og:title" content="艺考生文化课消灯过关">
   <title>艺考生文化课消灯过关</title>
   <link rel="icon" href="/favicon.svg?v=sha256-2c510402ca1ab9486b0f">
-  <link rel="stylesheet" href="/public/styles/art-guest-trial.css?v=sha256-a91274fd36985be06ec9">
+  <link rel="stylesheet" href="/public/styles/art-guest-trial.css?v=sha256-b92f8c75e8ddaef5344e">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
   <link rel="stylesheet" href="/frontend/styles/app-v2.css?v=sha256-660a0f134760bb27daad">
   <link rel="stylesheet" href="/frontend/styles/site-design.css?v=sha256-e3a17d3b25b9031f7d3f">
@@ -19,22 +19,22 @@
   <link rel="stylesheet" href="/frontend/styles/art-mock.css?v=sha256-77574cce66a617ef95d0">
   <link rel="stylesheet" href="/frontend/styles/art-study-cycle.css?v=sha256-07b047ce3e14d4054990">
   <link rel="stylesheet" href="/frontend/styles/art-gaokao-weekly.css?v=sha256-1334f0548700f436ae46">
-  <link rel="stylesheet" href="/frontend/styles/student-today.css?v=sha256-0fc758b5fb4c8b223d44">
+  <link rel="stylesheet" href="/frontend/styles/student-today.css?v=sha256-10515baaf38205205d56">
   <link rel="stylesheet" href="/public/styles/site-contact.css?v=sha256-4c88e36c2e4a2d236da3">
   <script src="/frontend/components/site-icons.js?v=sha256-fe8161cddb9ff5145b20" defer></script>
   <script src="/frontend/components/site-math.js?v=sha256-5e650581fefbc4d9d6ef" defer></script>
   <script src="/handwriting-pad.js?v=sha256-a5bab37fb380bdc90608" defer></script>
   <script src="/frontend/services/api-bridge.js?v=sha256-dfb44eb058de0d419a2a" defer></script>
-  <script src="/frontend/components/art-quiz.js?v=sha256-1a5281a267145433559f" defer></script>
+  <script src="/frontend/components/art-quiz.js?v=sha256-0b0f7f7ecd7175822c1f" defer></script>
   <script src="/frontend/components/art-100d.js?v=sha256-503303f14008d6652ab6" defer></script>
-  <script src="/frontend/components/art-120d.js?v=sha256-2cd3ce29d8da420138f0" defer></script>
+  <script src="/frontend/components/art-120d.js?v=sha256-93bcaee9569c4683ee04" defer></script>
   <script src="/frontend/components/art-mock.js?v=sha256-c80cacd219412cb44aca" defer></script>
-  <script src="/frontend/components/art-mock-student.js?v=sha256-7628f66715a0338be698" defer></script>
+  <script src="/frontend/components/art-mock-student.js?v=sha256-1e9cf2edb07dcee6bacd" defer></script>
   <script src="/frontend/components/art-weekly.js?v=sha256-63eb10dad235061d05a3" defer></script>
   <script src="/frontend/components/art-gaokao-weekly.js?v=sha256-3b9ba58542af973d36aa" defer></script>
-  <script src="/frontend/components/art-study-cycle.js?v=sha256-44925051d2a51c1c60d4" defer></script>
-  <script src="/frontend/components/student-today.js?v=sha256-b87c36399ee7089d8568" defer></script>
-  <script src="/public/js/art-guest-trial.js?v=sha256-67418197599a3afe0f89" defer></script>
+  <script src="/frontend/components/art-study-cycle.js?v=sha256-3fb56f22478d6af75e2a" defer></script>
+  <script src="/frontend/components/student-today.js?v=sha256-afa82a4606b0a0fcf9bd" defer></script>
+  <script src="/public/js/art-guest-trial.js?v=sha256-840aa365591c34f975f7" defer></script>
   <script src="/public/js/site-contact.js?v=sha256-cca3289d1ce1c17d847b" defer></script>
   <script type="module" src="/public/shared/password-policy.mjs?v=sha256-54234f945278ad3164ae"></script>
   <script src="/public/shared/compact-header.js?v=sha256-5faaa38c86acb0273ed5" defer></script>
@@ -49,7 +49,7 @@
       <button type="button" class="pill subject-pill" id="choose-subjects" aria-haspopup="dialog" disabled>
         <span data-icon="filter" aria-hidden="true"></span><span id="selected-subjects">历史 / 地理 / 政治</span><span data-icon="chevron-down" aria-hidden="true"></span>
       </button>
-      <span class="pill clock-pill" id="trial-status"><span data-clock-mark aria-hidden="true"></span><span id="trial-countdown">免登录体验 · 剩余 3 天</span></span>
+      <span class="pill clock-pill" id="trial-status"><span data-clock-mark aria-hidden="true"></span><span id="trial-countdown">免登录体验 · 72 小时</span></span>
       <a class="pill workspace-pill" id="student-workspace" href="https://mrxu.uk/student" hidden><span data-clock-mark aria-hidden="true"></span><span>已登录 · 学生工作台</span><span data-icon="arrow-right" aria-hidden="true"></span></a>
     </div>
   </header>
@@ -70,6 +70,20 @@
       <button type="button" id="retry-connection" class="text-button" hidden>重新连接</button>
       <a href="https://art.mrxu.uk/admissions#diagnostic" data-plan-link>查看目标分规划</a>
     </div>
+    <section id="trial-welcome" class="trial-welcome" hidden aria-labelledby="welcome-title">
+      <p class="welcome-kicker">艺考文化课　·　3 天免费体验</p>
+      <h2 id="welcome-title">先学一张卡，再做一道题</h2>
+      <p>从语数英和三门选科开始。看完讲解，合上答案独立作答，做错的题会回到复盘清单。</p>
+      <ol><li>背诵卡片</li><li>基础训练</li><li>错题复盘</li></ol>
+      <button class="button primary" type="button" id="begin-trial">开始 72 小时免费体验</button>
+      <p id="start-disclosure">点击后开始计时。首次交卷后可注册或登录，把进度保存到学生账号。</p>
+      <button class="text-button" type="button" id="trial-resume">已有账号，登录续学</button>
+    </section>
+    <section id="trial-preserve" class="trial-preserve" hidden>
+      <span>已有作答记录，绑定后可换设备继续。</span>
+      <button type="button" class="button primary" id="preserve-register">注册保存进度</button>
+      <button type="button" class="text-button" id="preserve-login">登录并绑定</button>
+    </section>
     <section id="trial-learning" aria-label="艺考学习台" hidden>
       <a class="text-button trial-section-link" id="trial-record" href="?view=record" hidden>3 天体验记录</a>
       <section id="v2ArtCycleRoot" aria-label="艺考今日学习课程" hidden>

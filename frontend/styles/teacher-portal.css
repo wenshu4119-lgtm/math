@@ -55,3 +55,17 @@
 .teacher-close-lights label { display:grid; gap:.35rem; font-weight:600; }
 .teacher-close-lights button[data-close-node] { font:inherit; font-weight:700; cursor:pointer; padding:.35rem .6rem; }
 .teacher-close-lights button[type=submit] { justify-self:start; }
+
+.teacher-delivery {
+  margin-block: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--line, #d9ded9);
+  border-radius: 12px;
+  background: #faf9f6;
+  overflow-wrap: anywhere;
+}
+.teacher-delivery .teacher-actions { display:flex; flex-wrap:wrap; align-items:center; gap: .7rem; margin-block:.6rem }
+.teacher-delivery label { display:flex; flex-wrap:wrap; align-items:center; gap:.45rem; min-height:40px; max-width:100% }
+.teacher-delivery input[type=checkbox] { width: 1.15rem; height: 1.15rem }
+.teacher-delivery .v2-input { max-width:100%; min-width:0; width:auto }
+.teacher-delivery [role=status] { color:#245847; margin-bottom:0 }

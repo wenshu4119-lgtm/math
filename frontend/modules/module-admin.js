@@ -76,7 +76,7 @@
     }
     manualEditor = host;
     host.innerHTML = skeleton('正在加载录入工作区', 2);
-    void import('/frontend/components/admin-manual-question.js?v=sha256-60c91160b0bf39f2d5c9').then(({ mountManualQuestion }) => {
+    void import('/frontend/components/admin-manual-question.js?v=sha256-dee7e095e0672e50dc2f').then(({ mountManualQuestion }) => {
       if (host !== manualEditor) return;
       return mountManualQuestion(host, window.MingshiV2Api, () => void loadWorkbench(rootEl));
     }).catch(() => {

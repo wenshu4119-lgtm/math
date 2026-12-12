@@ -304,6 +304,10 @@
     return `<button type="button" data-today-tool="${key}" class="student-today-tool" aria-haspopup="dialog">${icon(glyph, 24)}${label}</button>`;
   }
 
+  window.addEventListener('mrxu-handout-scored', () => {
+    if (home?.root?.isConnected && home.root.querySelector('[data-handout-breakdown]')) void refreshHandouts(home);
+  });
+
   async function refreshHandouts(ui) {
     const request = ui.handoutRequest = new AbortController();
     try {
@@ -322,9 +326,10 @@
         label.textContent = '（' + documents.length + '讲）';
         catalog.append(label);
       }
-      let completed = 0, total = 0, wrong = 0, correct = 0;
+      let completed = 0, total = 0, wrong = 0, correct = 0, held=0;
       for (const doc of documents) {
         completed += doc.completedCount;
+        held += Number(doc.pendingCount || 0);
         wrong += doc.wrongCount || 0;
         correct += doc.correctCount || 0;
         total += doc.questionCount;
@@ -338,14 +343,14 @@
       }
       const metric = ui.root.querySelector('[data-today-metric="handouts"]');
       if (metric) {
-        const summary = '本版已作答 ' + completed + ' 题，最近答对 ' + correct + ' 题，精讲错题 ' + wrong + ' 题。换版仅沿用题目与判分依据均一致的文本题记录。';
+        const summary = '本版已作答 ' + (completed+held) + ' 题，最近答对 ' + correct + ' 题，精讲错题 ' + wrong + ' 题。'+(held?'另有 '+held+' 题待教师复核，自评未计正确。':'')+'换版仅沿用题目与判分依据均一致的文本题记录。';
         metric.dataset.metricTitle = summary;
         if (total) metric.dataset.brief = '已作答';
         else delete metric.dataset.brief;
         const breakdown = ui.root.querySelector('[data-handout-breakdown]');
         if (breakdown) breakdown.textContent = total ? summary : '';
       }
-      setMetric(ui.root, 'handouts', total ? `${completed}/${total}` : '暂无内容');
+      setMetric(ui.root, 'handouts', total ? `${completed+held}/${total}` : '暂无内容');
     } catch (error) {
       if (home !== ui || ui.handoutRequest !== request || request.signal.aborted) return;
       if ([402,403].includes(error.status)) setMetric(ui.root, 'handouts', '未开通');
@@ -493,6 +498,38 @@
     });
   }
 
+  async function resumeScreening(ui,claim=false) {
+    const box=ui.root.querySelector('[data-first-practice]');
+    if (!box) return;
+    const query=new URLSearchParams(location.search);
+    const intent=query.get('task')==='first-practice';
+    try {
+      const data=await api().requestJson('/api/public/enrollment/quick-progress',{method:'POST',body:{claim},upgradeOnLocked:false});
+      if (home!==ui || !box.isConnected || !data?.practice) return;
+      const {saved,topic,nextOn,completed,label,steps,track}=data.practice;
+      const due = nextOn && nextOn<=new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Shanghai'});
+      const text=completed?'已完成三轮练习':due?'今天可做，约 3 分钟':nextOn+' 开放';
+      const safe=api().escapeHtml;
+      box.innerHTML=`<div class="student-practice-progress"><div><strong>${safe(label)} · ${safe(topic)}</strong>
+        <p>${safe(text)}　进度 ${steps}/3</p></div>
+        ${saved?'':'<button type="button" class="v2-btn v2-btn-primary" data-practice-bind>保存到当前账号</button>'}
+        ${due?`<a class="v2-btn v2-btn-primary" href="/exam-photo-diagnosis?track=${encodeURIComponent(track)}&amp;resumePractice=1">继续练习</a>`:''}</div>`;
+      box.hidden=false;
+      const btn=box.querySelector('[data-practice-bind]');
+      if (btn) btn.onclick=async()=>{btn.disabled=true;await resumeScreening(ui,true);btn.disabled=false;};
+      if (intent) {
+        query.delete('task');
+        history.replaceState(history.state,'',location.pathname+(query.size?'?'+query:'')+location.hash);
+        if (btn) btn.focus();
+      }
+    } catch (error) {
+      if (home!==ui || !box.isConnected || !(claim || intent)) return;
+      box.hidden=false;
+      box.innerHTML='<p>首练记录暂未同步，请在原设备检查登录账号。</p><button class="v2-btn" type="button">重新读取进度</button>';
+      box.querySelector('button').onclick=()=>resumeScreening(ui);
+    }
+  }
+
   function render(root, state, account, art) {
     sync(account);
     if (!root) return;
@@ -505,6 +542,8 @@
         ${lightSummary(enrolled, account.anonymousCourse)}
         <div class="student-today-head"><h1 id="v2WorkspaceTitle" tabindex="-1">${report ? '学习报告' : '今日任务'}</h1>
           ${enrolled || account.anonymousCourse ? '' : `<button type="button" class="student-today-signout" data-today-signout aria-label="退出登录" title="退出登录">${icon('log-out', 24)}</button>`}</div>
+        ${enrolled ? '<section hidden data-first-practice aria-label="摸底后的首练与复测"></section>' : ''}
+        ${art?.freeArt && !report ? '<div class="student-practice-progress"><div><strong>免费体验 · 先学 3 张卡</strong><p>打开任务后点开始才计时，体验 72 小时。复盘会保留本次错题。</p></div><a class="v2-btn v2-btn-primary" href="/art?activity=read">进入免费背诵</a><a class="v2-btn" href="/student?redeem=1">开通正式课程</a></div>' : ''}
         ${enrolled ? '<div data-training-pending></div>' : ''}
         ${report ? '<section data-student-reports></section><section data-student-daily></section>' : ''}
         ${!report && account.membershipStatus === 'free' && !art ? `<nav class="scene-actions" aria-label="免费体验">
@@ -522,6 +561,7 @@
         ${!account.anonymousCourse && !document.getElementById('v2WorkspaceLegalFooter') && window.MrxuLegal?.footerMarkup
           ? `<footer class="site-legal-footer no-print" aria-label="合规与公开致谢">${window.MrxuLegal.footerMarkup()}</footer>` : ''}</section>`;
       home = { root, key, state, art };
+      if (enrolled && !account.trial) void resumeScreening(home);
       if (enrolled && !report) void refreshHandouts(home);
       root.querySelector('[data-student-today]').onclick = event => {
         const control = event.target.closest('button');

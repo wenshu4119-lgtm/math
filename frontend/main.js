@@ -150,7 +150,7 @@
       const diagId = params.get('diagId');
       const query = new URLSearchParams();
       if (current.pathname === '/student' && ['report', 'handouts'].includes(params.get('view'))) query.set('view', params.get('view'));
-      if (['art-100d', 'art-120d'].includes(task)) query.set('task', task);
+      if (['art-100d', 'art-120d', 'first-practice'].includes(task)) query.set('task', task);
       if (/^diag_[a-f0-9]{32}$/i.test(diagId || '')) query.set('diagId', diagId);
       const destination = '/student' + (query.size ? `?${query}` : '');
       if (current.pathname + current.search + current.hash !== destination) window.history.replaceState(null, '', destination);
@@ -466,7 +466,7 @@
     if (canUseStudentLibrary(library)) return '/' + library + location.search;
     const query = new URLSearchParams(location.search);
     const task = query.get('task');
-    return ['art-100d', 'art-120d'].includes(task) ? `/student?task=${task}` : session.redirectTo;
+    return ['art-100d', 'art-120d', 'first-practice'].includes(task) ? `/student?task=${task}` : session.redirectTo;
   }
 
   async function refreshSession({ goToWorkspace = false } = {}) {

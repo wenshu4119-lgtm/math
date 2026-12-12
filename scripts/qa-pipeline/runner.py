@@ -89,8 +89,7 @@ def prepare(p,b):
         require(set(edits)==set(b['ids']),'Unreviewed batch members')
         isolated=b.get('mode')=='restore-isolated'
         if isolated:require(set(edits)<=set(p['quarantine']),'Isolated-source allowlist')
-        op,gate=gatebatch(kind,PRIMARY,before,edits,runid,retain_isolation=isolated)
-        ops.append(op);gates.append(gate)
+        ops,gates=primary_parts(before,edits,runid,retain_isolation=isolated)
     require(ops and gates and all(g['ok'] for g in gates),'Missing validation')
     reviewed=dict(id=b['id'],kind=kind,run=runid,ops=ops,gates=gates,at=date())
     atomic(d/'validated.json',reviewed)
@@ -137,7 +136,22 @@ def publish(p,b,verifyOnly=False):
         replay=nodegate(kind,rows)
     else:
         replay=nodegate(kind,[dict(id=k,fields={f:json.loads(r[f]) for f in SAFE[op['table']]}) for c,op in zip(copies,ops) for k,r in c.items()],extra=True)
-    site=smoke(kind,ops,replay)
+    tested=replay.get('dualRun',{}).get('graders') or replay['graders']
+    site=smoke(kind,ops,{**replay,'graders':tested})
+    if all(c['status']==200 for c in site['static']):
+        observed={c['file']:c['sha'] for c in site['static'] if c['file'] in replay['graders']}
+        if observed!=tested and observed==replay['graders']:
+            # The live site changed releases during this batch. This version
+            # must also pass its own live GET, not just the earlier observation.
+            site=smoke(kind,ops,replay)
+        if site['ok'] and observed in (replay['graders'],tested):
+            atomic(CLIENT,observed)
+            for k,v in observed.items():
+                src=ROOT/k
+                if sha(src)==v and not (STATE/('grader-'+v)).exists():
+                    data=src.read_bytes()
+                    if hashlib.sha256(data).hexdigest()==v:(STATE/('grader-'+v)).write_bytes(data)
+    site['testedRelease']=replay.get('dualRun',{})
     atomic(d/'readback.json',dict(d1=after,site=site,checked=date(),stats=replay['stats'],gradeTests=replay['gradeTests']))
     require(site['ok'],'Production client acceptance incomplete')
     # A resumed verification may find the local copy already reconciled.

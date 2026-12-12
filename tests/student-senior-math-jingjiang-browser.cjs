@@ -275,7 +275,7 @@ async function verifyReader(page, handouts) {
   assert.deepEqual(await question(4).locator('[data-choice][aria-pressed=true]').allTextContents(), ['A', 'C']);
   await submit(5, 'check');
   await question(5).locator('[data-self=true]').click();
-  await question(5).locator('[data-result=correct]').waitFor();
+  await question(5).locator('[data-result=check]').getByText(/待教师复核/).or(question(5).locator('[data-result=check]').filter({hasText:'待教师复核'})).first().waitFor();
   await countRevealed(1);
   await page.keyboard.press('Escape');
   await dialog.waitFor({ state: 'detached' });
@@ -292,6 +292,7 @@ async function verifyReader(page, handouts) {
   await dialog.locator('[data-handout-start]').waitFor();
   await close();
   await page.locator('[data-today-metric=handouts]').filter({ hasText: '5/6' }).waitFor();
+  assert.match(await page.locator('[data-handout-breakdown]').textContent(),/1 题待教师复核/);
   assert.equal(handouts.prepare('SELECT count(*) AS n FROM senior_math_handout_progress').get().n, 0);
 }
 

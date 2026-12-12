@@ -1,3 +1,5 @@
+import { ensureEvidence,evidenceWrite } from './src/mastery-evidence.mjs';
+import { guardLessonAnswers } from './src/lesson-answer-guard.mjs';
 import { blindScore, gradedBlindScores } from './src/blind-scores.mjs';
 import { QBANK_USABLE_SQL } from './qbank-library.mjs';
 import { gradeQbankAnswer, isArtFoundationQuestion, isQbankObjective } from './qbank-practice.mjs';
@@ -88,6 +90,7 @@ export async function getStudentBlindOverview(db, { studentId, permits, now = ne
 export async function guardActiveBlindQuestions(db, studentId, ids) {
   const requested = ids.filter(id => typeof id === 'string');
   if (!requested.length) return;
+  await guardLessonAnswers(db, studentId, requested);
   const active = await db.prepare(`SELECT 1 AS active FROM student_blind_mastery b
     LEFT JOIN student_manual_progress p ON p.student_id=b.student_id AND p.node_id=b.node_id
     JOIN json_each(b.question_ids_json) q
@@ -231,6 +234,16 @@ export async function runStudentBlindPractice(db, {
   const passed = progress.light === 'green';
   if (passed) progress.passedAt = now;
   const queue = passed ? await practiceQueue(db, studentId, now) : { available: false };
+  const due = queue.results?.some(item => item.nodeId === nodeId);
+  const baseline = await db.prepare(`SELECT MIN(created_at) AS first_at FROM user_question_logs
+    WHERE user_id=? AND node_id=? AND is_correct=0`).bind(studentId,nodeId).first();
+  const delayed = due || Boolean(baseline?.first_at && shanghaiDay(baseline.first_at) < shanghaiDay(now));
+  const details=assigned.map((q,i)=>({id:q.q_id,given:given.get(q.q_id),prompt:q.stem_text?.slice(0,900),correct:grading[i].correct,
+    unsure:body.answers.some(a=>a.questionId===q.q_id && a.unsure===true),novel:!bank.seen.has(q.q_id)}));
+  const evidence={sourceId:'blind:'+row.challenge_id,nodeId,stage,subjectKey,kind:delayed?'independent':'practice',recordedAt:now,
+    verifiedBy:'系统',sampleSize:assigned.length,numerator:correctCount,denominator:assigned.length,
+    retestStatus:delayed?'delayed':'waiting',source:'自动核验',items:details};
+  await ensureEvidence(db);
   const statements = [
     db.prepare(`INSERT OR IGNORE INTO student_blind_attempts
       (student_id,node_id,challenge_id,question_ids_json,correct_count,submitted_at)
@@ -261,6 +274,8 @@ export async function runStudentBlindPractice(db, {
           AND b.challenge_id=? AND b.state='green' AND b.passed_at=?)`)
       .bind(now, studentId, nodeId, shanghaiDay(now), studentId, nodeId, row.challenge_id, now));
   }
+  statements.push(evidenceWrite(db,studentId,[evidence],{sql:`EXISTS(SELECT 1 FROM student_blind_attempts
+    WHERE student_id=? AND challenge_id=? AND submitted_at=?)`,args:[studentId,row.challenge_id,now]}));
   const [write] = await db.batch(statements);
   if (!write.meta?.changes) {
     const latest = await nodeProgress(db, studentId, nodeId);

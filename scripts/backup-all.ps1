@@ -20,6 +20,9 @@ if ($LASTEXITCODE -ne 0 -or $tracked) { throw 'The backup runtime or key is trac
 $directory = New-Item -ItemType Directory -Path $runtime -Force
 if ($directory.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Unexpected backup runtime directory.' }
 
+# Git may inherit PowerShell 7 module search paths when invoking Windows PowerShell.
+# Load the ACL cmdlets that match this executable, keeping all existing file protections.
+Import-Module (Join-Path $PSHOME 'Modules\Microsoft.PowerShell.Security\Microsoft.PowerShell.Security.psd1') -ErrorAction Stop
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent().User
 $system = [Security.Principal.SecurityIdentifier]::new('S-1-5-18')
 foreach ($target in @($runtime, $envFile)) {

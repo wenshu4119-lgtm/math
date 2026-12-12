@@ -1,3 +1,4 @@
+import { reviewedRecitation } from './reviewed-curriculum.mjs';
 import { attachDraft, attachStudyMarks, checkReplay, markStudyItem, saveDraft, submissionDigest } from './art-study-progress.mjs';
 import { accuracyLight } from './accuracy-light.mjs';
 import { addDaysIso, defaultTodayShanghaiIso, diffDaysIso, getIsoWeekday } from '../art-sprint-engine.mjs';
@@ -116,6 +117,7 @@ function workbookColumns(stage) {
 }
 
 function itemResponse(row, stage) {
+  row = reviewedRecitation(row);
   const recite = stage === 'recite';
   const { content } = row;
   const imageUrls = value => JSON.parse(value ?? '[]').map(link => {

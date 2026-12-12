@@ -147,8 +147,8 @@ async function main() {
             if (link) return { ...link, chapter: '校本资料', stage: 'junior', textbookRef: '九年级上册',
               content: '原文 $a-b>0$。<script>throw new Error("本行只应作文本")</script>' };
           }
-          if (route.endsWith('/art-120d/self-score')) return { ...trainingResult, light: 'green', correct: 2, canSelfScore: false,
-            items: trainingResult.items.map(item => ({ ...item, correct: true, graded: true })) };
+          if (route.endsWith('/art-120d/self-score')) return { ...trainingResult, light:'pending', correct:1, canSelfScore:false,
+            items: trainingResult.items.map(item => item.id==='t2' ? {...item,correct:null,graded:false,gradeSource:'学生自评'} : item) };
           if (route.endsWith('/art-120d/quiz/abandon')) return { ok: true };
           if (route.endsWith('/art-100d/review')) return { groups: [] };
           if (route.endsWith('/art-120d/review') && url.searchParams.get('summary') === '1') return { count: 2 };
@@ -268,7 +268,7 @@ async function main() {
     await page.waitForFunction(() => requests.some(item => item.route.endsWith('/art-120d/result')));
     const selfCheck = closed.getByRole('combobox', { name: '核对作答' });
     assert.equal(await selfCheck.inputValue(), '');
-    await closed.getByRole('button', { name: '完成主观题核对并出分' }).click();
+    await closed.getByRole('button', { name: '提交自评，待复核' }).click();
     await closed.getByText('还有题目未核对，请逐题选择正确或有误。').waitFor();
     await selfCheck.selectOption('wrong');
     await page.evaluate(() => releaseDetail());
@@ -307,8 +307,8 @@ async function main() {
     await daily.getByRole('button', { name: '开始闭卷作答', exact: true }).click();
     assert.equal(await selfCheck.inputValue(), '');
     await selfCheck.selectOption('right');
-    await closed.getByRole('button', { name: '完成主观题核对并出分' }).click();
-    await closed.getByText('绿灯 · 已过关').waitFor();
+    await closed.getByRole('button', { name: '提交自评，待复核' }).click();
+    await closed.getByText(/已交卷，待教师确认主观题/).waitFor();
     assert.deepEqual(await page.evaluate(() => requests.find(item => item.route.endsWith('art-120d/self-score')).body),
       { attemptId: 'training', wrongIds: [], rightIds: ['t2'] });
     await closed.getByRole('button', { name: '返回今日任务' }).click();
@@ -360,7 +360,7 @@ async function main() {
     await closed.getByRole('radio', { name: 'B. 3' }).check();
     await closed.getByRole('button', { name: '提交答卷并查看对错' }).click();
     await closed.getByText(/已交卷，待教师确认主观题/).waitFor();
-    assert.equal(await closed.getByRole('button', { name: '完成主观题核对并出分' }).count(), 0);
+    assert.equal(await closed.getByRole('button', { name: '提交自评，待复核' }).count(), 0);
     await closed.getByRole('button', { name: '返回今日任务' }).click();
     await page.locator('dialog.art-mock-dialog').getByRole('button', { name: '关闭', exact: true }).click();
     await page.evaluate(() => {
@@ -503,8 +503,8 @@ async function main() {
     await closed.getByText('标准答案', { exact: true }).first().waitFor();
     assert.equal(await submitCount(), beforeSubmit + 1);
     await selfCheck.selectOption('right');
-    await closed.getByRole('button', { name: '完成主观题核对并出分' }).click();
-    await closed.getByText('绿灯 · 已过关').waitFor();
+    await closed.getByRole('button', { name: '提交自评，待复核' }).click();
+    await closed.getByText(/已交卷，待教师确认主观题/).waitFor();
     await closed.getByRole('button', { name: '返回今日任务' }).click();
     await trainingDialog.getByRole('button', { name: '关闭', exact: true }).click();
 

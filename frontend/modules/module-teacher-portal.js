@@ -7,6 +7,7 @@
   const colours = { green:'过关', yellow:'待巩固', red:'薄弱', gray:'灰灯' };
   const base = '/api/teacher/';
   const actionIcons = {
+    worksheet:'file-down', dispatch:'send', release:'clock', 'today-send':'send',
     refresh: 'refresh-cw', lesson: 'folder-open', burst: 'file-down', close: 'x', word: 'file-down',
     complete: 'check', 'art-kickoff': 'file-down', 'today-word': 'file-down', 'today-grade': 'file-pen-line',
     'today-hotspots': 'circle-help', 'follow-up': 'users', 'art-teaching': 'graduation-cap', 'art-mock': 'clipboard-list'
@@ -224,15 +225,90 @@
     });
   }
 
+  function deliveryMarkup(panel,view) {
+    const { handout, delivery } = panel;
+    if (!delivery) return '';
+    const opened = delivery.releaseAt && new Date(delivery.releaseAt).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false});
+    return `<section class="teacher-delivery" data-delivery tabindex="-1" aria-label="学生讲义派发">
+      <strong>学生练习版</strong>
+      <p>仅含题目和演算区。下载教师版不会发送给学员。</p>
+      <div class="teacher-actions">${tool('生成无答案学生版','worksheet')}
+      <label><input type="checkbox" data-recipient ${delivery.sentAt ? 'disabled checked' : ''}> 收件人 ${esc(handout.displayName)}（${esc(view.selected)}）</label>
+      ${tool(delivery.sentAt?'已派发':'确认派发','dispatch','disabled')}</div>
+      ${delivery.count ? `<div class="teacher-actions"><label>开放验收答案（北京时间）
+        <input class="v2-input" type="datetime-local" data-release-time ${!delivery.sentAt || opened ? 'disabled':''}></label>
+        ${tool('定时开放验收答案','release','disabled')}</div>` : ''}
+      <p role="status" data-delivery-status>${opened ? '开放时间为 '+esc(opened) : delivery.sentAt ?
+        (delivery.count ? '已派发练习版。设置时间前，验收答案保持封存。' : '已派发。本课没有验收题。') : '请先生成并检查学生版，再核对收件人。'}</p>
+    </section>`;
+  }
+
+  function bindDelivery(view,panel) {
+    const root = view.root.querySelector('[data-delivery]');
+    if (!root) return;
+    const recipient = root.querySelector('[data-recipient]');
+    const field = root.querySelector('[data-release-time]');
+    const status = root.querySelector('[data-delivery-status]');
+    const send = root.querySelector('[data-teacher-action="dispatch"]');
+    const open = root.querySelector('[data-teacher-action="release"]');
+    const payload = {studentId:view.selected,lessonId:view.lessonId};
+    const fresh = () => isCurrent(view) && view.panel === panel && view.selected === payload.studentId && view.lessonId === payload.lessonId;
+    const update = () => {
+      const state = panel.delivery;
+      send.disabled = !recipient.checked || state.sentAt || panel.generatedVersion !== state.version || !!panel.dispatching;
+      if (field) field.disabled = !state.sentAt || !!state.releaseAt;
+      if (open) open.disabled = field.disabled || !field.value || !!panel.dispatching;
+    };
+    recipient.onchange = update;
+    if (field) field.oninput = update;
+    invoke(view,'worksheet',async button => {
+      const version = await download(view,button,'lesson/student-docx',payload,'课堂学生练习版.docx');
+      if (!fresh() || !version) return;
+      panel.generatedVersion = version;
+      status.textContent = version !== panel.delivery.version ? '本课内容已变更，请重新打开课次。' :
+        panel.delivery.sentAt ? '已下载，原派发安排不变。' : '请检查已下载的学生版，勾选收件人后即可派发。';
+      update();
+    });
+    const submit = async action => {
+      if (!fresh() || panel.dispatching || !recipient.checked) return;
+      const releaseAt = action === 'release' ? field.value + ':00+08:00' : undefined;
+      if (releaseAt && !(Date.parse(releaseAt)>Date.now())) {
+        status.textContent = '请选择晚于当前时间的开放时刻。';
+        return;
+      }
+      const name = panel.handout.displayName;
+      if (!(await window.MrxuDialogs.ask({title:releaseAt?'定时开放验收答案？':'派发学生练习版？',
+        detail:`收件人 ${name}（${payload.studentId}） · ${panel.handout.title}。` +
+          (releaseAt ? '北京时间 ' + field.value.replace('T',' ') + ' 开放。' : '只发送无答案练习版。'),
+        accept:releaseAt?'确认时间':'确认派发'})) || !fresh() || !recipient.checked) return;
+      panel.dispatching = true;
+      update();
+      try {
+        const result = await request('lesson/'+action,{...payload,recipientId:payload.studentId,version:panel.delivery.version,releaseAt});
+        if (!fresh()) return;
+        panel.delivery = result.delivery;
+        recipient.disabled = true;
+        send.textContent = '已派发';
+        status.textContent = releaseAt ? '验收答案将在北京时间 ' + field.value.replace('T',' ') + ' 开放。' :
+          '学生版已派发至 '+name+' 的档案柜。' + (field?'验收答案保持封存。':'');
+        window.dispatchEvent?.(new Event('mrxu-workbench-update'));
+      } catch (error) { status.textContent = error.message || '本次未收到派发回执，请刷新后核对。'; }
+      finally { panel.dispatching = false; update(); }
+    };
+    send.onclick=()=>submit('dispatch');
+    if (open) open.onclick=()=>submit('release');
+    update();
+  }
+
   function whenLesson(panel, view) {
     const { handout, lesson } = panel;
     const canGrade = unit => !unit.revisit && unit.acceptanceQuestions.length === 2
       && unit.acceptanceQuestions[0].qId !== unit.acceptanceQuestions[1].qId;
     return '<div class="teacher-actions">' + tool('返回排课表','close')
-      + tool('下载两小时面授攻坚讲义','word')
+      + tool('下载教师版 .docx','word')
       + (panel.artKickoff ? tool('导出艺考首课讲义','art-kickoff') : '')
       + (lesson.status === 'done' ? '<span class="teacher-status green">已确认授课</span>' : tool('确认已授课','complete')) + '</div>'
-      + '<p>' + esc(handout.date) + (lesson.startTime ? ' ' + esc(lesson.startTime) + '–' + esc(lesson.endTime) + ' · 讲义署名 ' + esc(lesson.signature || lesson.teacherName) : '') + ' · 120 分钟 · ' + esc(handout.displayName) + '</p>' + closureMarkup(panel.closeLights)
+      + '<p>' + esc(handout.date) + (lesson.startTime ? ' ' + esc(lesson.startTime) + '–' + esc(lesson.endTime) + ' · 讲义署名 ' + esc(lesson.signature || lesson.teacherName) : '') + ' · 120 分钟 · ' + esc(handout.displayName) + '</p>' + deliveryMarkup(panel,view) + closureMarkup(panel.closeLights)
       + (handout.warmupQuestions?.length ? '<details><summary>课前 15 分钟 · 初中关联知识补充</summary><ol>' + handout.warmupQuestions.map(question =>
         '<li><p>' + esc(question.stem) + '</p><details><summary>答案与讲评</summary><p>' + esc(question.answer) + '</p><p>' + esc(question.analysis) + '</p></details></li>').join('') + '</ol></details>' : '')
       + '<div class="teacher-stack">' + handout.units.map(unit => {
@@ -274,7 +350,8 @@
           <td>${esc(subjects[lesson.subjectKey] || lesson.subjectKey)} · 第 ${esc(lesson.lessonNumber)} 节</td>
           <td>${esc(lesson.topics?.slice(0, 3).join('、') || '见讲义')}</td>
           <td><div class="teacher-actions" role="group" aria-label="${esc(lesson.studentAlias)}第 ${esc(lesson.lessonNumber)} 节操作">
-            ${tool('下载 2h 面授讲义 .docx', 'today-word', lessonAttrs(lesson))}
+            ${tool('下载教师版 .docx', 'today-word', lessonAttrs(lesson))}
+            ${tool('派发学生版', 'today-send', lessonAttrs(lesson))}
             ${tool('当堂闭卷验收录入', 'today-grade', lessonAttrs(lesson))}
             ${tool('查看 DeepTutor 卡壳点', 'today-hotspots', lessonAttrs(lesson))}</div></td>
         </tr>`).join('')}</tbody></table></div>`
@@ -319,6 +396,44 @@
       '<button class="v2-btn v2-btn-primary" type="submit" data-staff-icon="send">提交反馈</button><p role="status"></p></form>';
   }
 
+  async function loadReviews(view,studentId) {
+    const root=view.root.querySelector('[data-teacher-review]');
+    if (!root) return;
+    const valid=()=>isCurrent(view) && root.isConnected && view.selected===studentId;
+    try {
+      const data=await request('reviews?'+new URLSearchParams({studentId}));
+      if (!valid() || !data.items?.length) return;
+      root.innerHTML=card('待教师复核 · '+data.items.length+' 份',data.items.map((row,index)=>`
+        <details><summary>${esc(subjects[row.subject] || row.subject)} · ${esc(row.label)} · ${row.items.length} 题</summary>
+        <form data-review-index="${index}" class="teacher-stack">${row.items.map((q,k)=>`<section>
+          <h3>${k+1}. ${esc(q.prompt || q.id)}</h3><p>原答　${esc(q.submitted)}</p>
+          <p>参考　${esc(q.reference || '请对照原卷核对')}</p>
+          <label>核验得分（满分 ${q.max}）<input class="v2-input" type="number" min="0" max="${q.max}" step="${q.max===1 ? 1 : .5}" required name="${esc(q.id)}"></label>
+        </section>`).join('')}<button class="v2-btn v2-btn-primary" type="submit">确认复核并同步成绩</button><p role="status"></p></form></details>`).join(''));
+      window.MingshiV2App?.renderMath?.(root);
+      for (const form of root.querySelectorAll('form')) form.onsubmit=async event=>{
+        event.preventDefault();
+        if (!valid()) return;
+        const row=data.items[form.dataset.reviewIndex];
+        const scores=Object.fromEntries(Array.from(new FormData(form),([id,score])=>[id,Number(score)]));
+        const btn=form.querySelector('button');
+        btn.disabled=true;
+        try {
+          await request('reviews',{studentId,id:row.id,source:row.source,scores});
+          if (valid()) {
+            form.innerHTML='<p role="status">已复核，成绩已同步。</p>';
+            window.dispatchEvent(new Event('mrxu-workbench-update'));
+          }
+        } catch(error) { form.querySelector('[role=status]').textContent=error.message;btn.disabled=false; }
+      };
+    } catch {
+      if (valid()) {
+        root.innerHTML='<button type="button" class="v2-btn">复核清单暂不可用，重试</button>';
+        root.querySelector('button').onclick=()=>loadReviews(view,studentId);
+      }
+    }
+  }
+
   function draw(view) {
     if (!isCurrent(view)) return;
     const detail = view.detail;
@@ -334,10 +449,11 @@
       + tool('刷新工作台','refresh') + '</div></header><p data-teacher-message role="status">' + esc(view.error || '') + '</p>'
       + todayBoard(view) + '<div class="teacher-grid">' + card('我的名下学员', rosterMarkup(view) + (!panel && detail ? closureMarkup(detail.closeLights) : ''))
       + '<div class="teacher-stack" data-teacher-acceptance tabindex="-1">'
-      + content + (selectedStudent ? '<div data-workbench-archive></div><div data-teacher-pitfall-export></div><div data-teacher-deeptutor-hotspots></div>' : '') + '</div></div></div>';
+      + content + (selectedStudent ? '<div data-teacher-review></div><div data-workbench-archive></div><div data-teacher-pitfall-export></div><div data-teacher-deeptutor-hotspots></div>' : '') + '</div></div></div>';
     if (restoreRefresh) view.root.querySelector('[data-teacher-action="refresh"]')?.focus({ preventScroll: true });
     if (restorePicker) view.root.querySelector('[data-teacher-student]')?.focus({ preventScroll: true });
     if (selectedStudent) {
+      void loadReviews(view,selectedStudent);
       view.fileArchive = window.MingshiV2Components?.FileArchive?.mount(view.root.querySelector('[data-workbench-archive]'), { studentId: selectedStudent, previous: view.fileArchive });
       window.ContentFeedback?.mountExport(view.root.querySelector('[data-teacher-pitfall-export]'), {
         studentId: selectedStudent, subjects: detail.subjects.map(subject => subject.key)
@@ -355,6 +471,11 @@
     invoke(view,'close',() => { view.panel = null; void selectStudent(view, view.selected); });
     invoke(view, 'today-word', button => download(view, button, 'lesson/docx',
       { studentId: button.dataset.student, lessonId: button.dataset.lesson }, '2h面授攻坚讲义.docx'));
+    invoke(view, 'today-send', async button => {
+      await openLesson(view,button.dataset.student,button.dataset.lesson);
+      if (view.lessonId === button.dataset.lesson) view.root.querySelector('[data-delivery]')?.focus();
+    });
+    if (panel) bindDelivery(view,panel);
     invoke(view, 'today-hotspots', button => openHotspots(view, button));
     invoke(view, 'today-grade', async button => {
       await openLesson(view, button.dataset.student, button.dataset.lesson);
@@ -503,8 +624,8 @@
       anchor.click();
       anchor.remove();
       setTimeout(() => URL.revokeObjectURL(blob), 2000);
-      message(view,'已生成讲义。');
-      window.dispatchEvent?.(new Event('mrxu-workbench-update'));
+      message(view,'讲义已下载，未向学员派发。');
+      return reply.headers.get('X-Worksheet-Version');
     } catch (error) { message(view,error.message); }
     finally { button.disabled = false; }
   }

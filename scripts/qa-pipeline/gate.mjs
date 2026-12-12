@@ -91,6 +91,17 @@ for(const q of rows){
     continue;
   }
   hashes[id]={text_hash:computeTextHash(q.stem_text),semantic_sig:computeSemanticSignature(q.stem_text)};
+  if(q.subject_key==='hist'&&q.hist_study_json){
+    const card=json(q.hist_study_json);
+    if(card&&card.textbookTrace?.approxPage==='按主题检索'){
+      const key=q.answer_text.trim();
+      const checkText=card.thinkingSteps?.step3Options||'';
+      test(id,checkText.includes(q.analysis_text.trim()),'history text synchronization');
+      if(/^[A-H]+$/.test(key))test(id,checkText.startsWith('应选 '+key+'。'),'history answer synchronization');
+      test(id,card.timeline?.length&&card.timeline.every(v=>v.year&&v.event&&v.significance),'history dated evidence');
+      test(id,!card.textbookTrace.quote&&!!card.textbookTrace.lesson,'no attributed quote without a source');
+    }
+  }
   const choice=/^(多选|单选|选择题?|多选题)$/.test(q.question_type);
   if(choice){
     const labels=JSON.parse(q.options_json);
@@ -137,4 +148,5 @@ for(const q of rows){
 }
 db.close();
 const graders=Object.fromEntries(['public/shared/grade-answer-smart.mjs','public/shared/smart-grade-science.mjs','frontend/services/junior-math-answer.js'].map(n=>[n,createHash('sha256').update(readFileSync(n)).digest('hex')]));
-console.log(JSON.stringify({ok:issues.length===0,version,katexDigest,graders,rows:rows.length,subjects:bySubject,stats,gradeTests:checks.length,issues,warnings,hashes,diff}));
+const replay=globalThis[Symbol.for('qa.release')]?.();
+console.log(JSON.stringify({ok:issues.length===0,version,katexDigest,graders:replay?.digests??graders,graderSource:replay?.origins,rows:rows.length,subjects:bySubject,stats,gradeTests:checks.length,issues,warnings,hashes,diff}));
