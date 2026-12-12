@@ -38,6 +38,7 @@
 
   // The course API provides counts, not an ordering of knowledge points.
   // Render a count matrix only on demand, without assigning it artificial IDs.
+  const matrixObservers = new WeakMap();
   function renderLightMatrix(details, counts) {
     const plot = details.querySelector('svg');
     const total = counts.reduce((sum, n) => sum + n, 0);
@@ -131,7 +132,19 @@
     board.querySelector('[data-pass-total]').textContent = known ? `已过关 ${counts[3]} / ${total}` : '';
     const detail = board.querySelector('.art-light-matrix');
     detail.hidden = !known || !counts.every(n => Number.isSafeInteger(n) && n >= 0);
-    const update = () => { if (detail.open && !detail.hidden) renderLightMatrix(detail, counts); };
+    const update = () => {
+      matrixObservers.get(detail)?.disconnect();
+      matrixObservers.delete(detail);
+      if (!detail.open || detail.hidden || !detail.isConnected) return;
+      renderLightMatrix(detail, counts);
+      if (typeof ResizeObserver !== 'function') return;
+      const observer = new ResizeObserver(() => {
+        if (!detail.isConnected || !detail.open) return observer.disconnect();
+        renderLightMatrix(detail, counts);
+      });
+      matrixObservers.set(detail, observer);
+      observer.observe(detail);
+    };
     detail.ontoggle = update;
     update();
     board.querySelectorAll('.art-light-bar i').forEach((segment, index) => {

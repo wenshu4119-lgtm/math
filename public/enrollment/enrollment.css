@@ -343,11 +343,11 @@ details > summary { cursor: pointer; }
 .enrollment-dialog[open] { animation: dialog-settle 260ms var(--settle) both; }
 .enrollment-dialog::backdrop { background: rgba(20, 36, 61, .45); }
 @keyframes dialog-settle {
-  from { opacity: 0; transform: translateY(14px) scale(.985); }
+  from { opacity: 0; }
   to { opacity: 1; transform: none; }
 }
 @keyframes drawer-settle {
-  from { opacity: 0; transform: translateY(14px); }
+  from { opacity: 0; }
   to { opacity: 1; transform: none; }
 }
 .upload-dialog { inset: auto 0 max(.75rem, env(safe-area-inset-bottom)) 0; margin: 0 auto; }
@@ -408,10 +408,10 @@ details > summary { cursor: pointer; }
 .enrollment-skeleton { display: grid; gap: .38rem; }
 .enrollment-skeleton span {
   display: block; height: 2.85rem; border-radius: .5rem;
-  background: linear-gradient(110deg, #edf1f6 28%, #f7f9fc 45%, #edf1f6 63%);
-  background-size: 230% 100%; animation: enrollment-shimmer 1.35s linear infinite;
+  background: var(--site-gray-bg);
 }
-@keyframes enrollment-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+.enrollment-skeleton span:nth-child(2) { width: 88%; }
+.enrollment-skeleton span:nth-child(3) { width: 68%; }
 .enrollment-dialog[data-wyj-drawer] { padding: clamp(1rem, 3vw, 2rem); }
 
 .enrollment-dialog[data-wyj-motion][open] { animation: none; }
@@ -591,4 +591,11 @@ details > summary { cursor: pointer; }
   #catalog .catalog-card summary { padding-block: 13px; line-height: 1.55; }
   #catalog .catalog-card summary strong { margin-top: 3px; font-weight: 600; }
   #chapter-tabs button, #subject-tabs .filter-button { min-height: 44px; }
+}
+
+#catalog-content button[data-search-recover], #catalog-content > .button { min-height: 44px; }
+@media (max-width: 620px) {
+  #catalog-content > button[data-catalog-retry] { width: 100%; }
+  .catalog-heading { gap: 12px; }
+  .mobile-actions .button { border-radius: 6px; }
 }

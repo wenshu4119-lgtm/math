@@ -43,7 +43,9 @@ async function verify(page) {
   const final = page.locator('dialog.site-confirm[open][data-final]');
   const clicks = await page.evaluate(() => {
     let count = 0;
-    for (const attr of ['id="m1ClearFiltersBtn"', 'data-kb-action="clear"', 'data-home-reset', 'id="m2ClearDemoRealBtn"',
+    // Use the actual shell selector so capture-phase guards run in this test.
+    document.body.id = 'v2AppShell';
+    for (const attr of ['data-confirm-reset id="m1ClearFiltersBtn"', 'data-confirm-reset data-kb-action="clear"', 'data-confirm-reset data-home-reset', 'data-confirm-reset id="m2ClearDemoRealBtn"',
       'data-m4-hw-undo="q1"', 'data-m3-hw-undo="q2"', 'data-enrolled-toggle="none"', 'data-qb-action="clear-selection"']) {
       document.querySelector('#draft').innerHTML = '<button ' + attr + '>重置</button>';
       const button = document.querySelector('#draft button');

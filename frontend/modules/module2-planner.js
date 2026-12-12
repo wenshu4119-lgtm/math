@@ -462,7 +462,7 @@
             </p>
           </div>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-            ${isDemo ? `<button type="button" class="v2-btn v2-btn-primary v2-btn-sm" id="m2ClearDemoRealBtn">清空演示 · 从零开启专属规划</button>` : ''}
+            ${isDemo ? `<button type="button" class="v2-btn v2-btn-primary v2-btn-sm" data-confirm-reset="demo-plan" id="m2ClearDemoRealBtn">清空演示 · 从零开启专属规划</button>` : ''}
             <div class="v2-seg-group">
               <button type="button" class="v2-seg-btn ${state.stage === 'junior' ? 'active' : ''}" data-m2-stage="junior">初中</button>
               <button type="button" class="v2-seg-btn ${state.stage === 'senior' ? 'active' : ''}" data-m2-stage="senior">高中</button>

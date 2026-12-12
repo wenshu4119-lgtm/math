@@ -43,9 +43,9 @@
 .membership-panel,
 .membership-dialog {
   border: 1px solid rgba(15, 23, 42, .08);
-  border-radius: 16px;
+  border-radius: var(--site-radius);
   background: #fff;
-  box-shadow: 0 8px 32px rgba(35, 58, 92, .065);
+  box-shadow: none;
 }
 
 .membership-plan {
@@ -116,7 +116,7 @@
 .membership-plan-featured {
   border-color: #4885c5;
   background: #f4f9ff;
-  box-shadow: inset 0 3px #4885c5, 0 8px 32px rgba(35, 58, 92, .08);
+  box-shadow: inset 0 2px var(--site-accent);
 }
 
 .membership-plan-top {
@@ -177,8 +177,7 @@
 }
 
 .membership-plan:hover {
-  transform: translateY(-2px);
-  border-color: #769cda;
+  border-color: var(--site-line-strong);
 }
 
 .membership-plan p {
@@ -293,16 +292,23 @@
 }
 
 .membership-skeleton {
-  min-height: 19rem;
-  border-radius: 16px;
-  background: linear-gradient(105deg, #eef2f8 25%, #fff 45%, #eef2f8 70%);
-  background-size: 250% 100%;
-  animation: membership-shimmer 1.5s linear infinite;
+  display: grid;
+  align-content: start;
+  gap: 18px;
+  min-height: 14rem;
+  padding: clamp(16px,3vw,32px);
+  border: 1px solid var(--site-border);
+  border-radius: var(--site-radius);
+  background: #fff;
 }
-
-@keyframes membership-shimmer {
-  from { background-position: 100% 0; }
-  to { background-position: 0 0; }
+.membership-skeleton { font-weight: 600; color: var(--site-body); }
+.membership-skeleton::after {
+  content: "";
+  width: 86%;
+  height: 12px;
+  background: var(--site-gray-bg);
+  box-shadow: 0 34px var(--site-gray-bg), 0 68px var(--site-gray-bg);
+  border-radius: 2px;
 }
 
 .membership-dialog {

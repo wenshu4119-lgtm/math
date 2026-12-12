@@ -15,7 +15,7 @@
     return `<fieldset class="admin-enrolled-subjects" data-enrolled-picker ${attributes}><legend>${legend}</legend>
       <div class="admin-enrolled-options" data-enrolled-options>${choices(band, selected)}</div>
       <div class="scene-actions"><button type="button" class="v2-btn v2-btn-sm" data-enrolled-toggle="all">全选当前学段</button>
-      <button type="button" class="v2-btn v2-btn-sm" data-enrolled-toggle="none">清空</button></div></fieldset>`;
+      <button type="button" class="v2-btn v2-btn-sm" data-confirm-reset data-enrolled-toggle="none">清空</button></div></fieldset>`;
   }
   function bind(root) {
     if (!root || listeners.has(root)) return;

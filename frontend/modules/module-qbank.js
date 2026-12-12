@@ -66,7 +66,7 @@
   }
 
   function button(label, key, { primary = false, disabled = false } = {}) {
-    return `<button type="button" class="v2-btn v2-btn-sm ${primary ? 'v2-btn-primary' : ''}" data-qb-action="${key}"${disabled ? ' disabled' : ''}>${esc(label)}</button>`;
+    return `<button type="button" class="v2-btn v2-btn-sm ${primary ? 'v2-btn-primary' : ''}" ${key === 'clear-selection' ? 'data-confirm-reset ' : ''}data-qb-action="${key}"${disabled ? ' disabled' : ''}>${esc(label)}</button>`;
   }
 
   function bind(root, key, handle) {

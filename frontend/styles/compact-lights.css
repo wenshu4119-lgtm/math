@@ -417,7 +417,7 @@
   border-radius: 9px;
   background: #fff;
   color: var(--text-main, #172d49);
-  box-shadow: 0 8px 24px rgb(15 23 42 / 18%);
+  box-shadow: var(--site-float);
 }
 
 .node-action-popover[hidden] { display: none; }

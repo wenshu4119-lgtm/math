@@ -575,7 +575,9 @@
       catalogStatus.textContent = '暂时无法加载考点目录。';
       bankStatus.textContent = '题干预览暂时无法加载。';
       bankContent.replaceChildren();
-      catalogContent.replaceChildren(button('重试加载', 'button button-secondary', loadCatalog));
+      const retry = button('重试加载', 'button button-secondary', loadCatalog);
+      retry.dataset.catalogRetry = '';
+      catalogContent.replaceChildren(element('p', 'catalog-empty', '请检查网络连接，再重新加载本学科目录。'), retry);
     } finally {
       catalogContent.removeAttribute('aria-busy');
       bankContent.removeAttribute('aria-busy');

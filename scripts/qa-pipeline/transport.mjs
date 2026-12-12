@@ -7,7 +7,12 @@ import {root} from './math-check.mjs';
 import path from 'node:path';
 const fail=(msg)=>{throw new Error(msg)};
 function cli(args) {
-  const c=spawnSync(process.execPath,[resolveWranglerBin(root),...args,'--json'],{cwd:root,encoding:'utf8',timeout:130000,windowsHide:true,env:{...process.env,CI:'true',WRANGLER_SEND_METRICS:'false',NO_COLOR:'1'}});
+  let c;
+  for(let attempt=0;attempt<3;attempt++){
+   c=spawnSync(process.execPath,[resolveWranglerBin(root),...args,'--json'],{cwd:root,encoding:'utf8',timeout:90000,windowsHide:true,env:{...process.env,CI:'true',WRANGLER_SEND_METRICS:'false',NO_COLOR:'1'}});
+   if(c.status===0)break;
+   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,2500*(attempt+1));
+  }
   if(c.status!==0)fail('Wrangler identity unavailable');
   try{return JSON.parse(c.stdout)}catch{fail('Wrangler authentication format unsupported')}
 }
@@ -57,7 +62,14 @@ async function main(){
      }else if(!/^SELECT /.test(sql))fail('Expected read-only query');
      if(!Array.isArray(params)||params.length>95||Buffer.byteLength(sql)>96000)fail('Invalid parameters');
    }
-   const result=await send(request);
+   let result;
+   for(let i=0;;i++){
+     try {result=await send(request);break}
+     catch(err){
+       if(process.argv.includes('--publish')||i>=4||!/(?:429|7429|overloaded|502|503|504|fetch failed|timeout)/i.test(err.message))throw err;
+       await new Promise(r=>setTimeout(r,3500*2**i));
+     }
+   }
    if(!Array.isArray(result)||result.length!==request.batch.length||result.some(r=>r.success===false))fail('Unconfirmed D1 result');
    out.push(result.map(x=>({rows:x.results,changes:x.meta?.changes,read:x.meta?.rows_read,written:x.meta?.rows_written})));
  }

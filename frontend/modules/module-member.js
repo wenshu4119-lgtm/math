@@ -74,7 +74,7 @@
             <select class="v2-select" aria-label="请选择要爆破的目标学科" name="allowedSubject" disabled></select>
             <div data-member-subject-list></div>
             <div class="scene-actions" data-member-subject-actions hidden><button class="v2-btn v2-btn-sm" type="button" data-member-subject-all>全选当前学段</button>
-              <button class="v2-btn v2-btn-sm" type="button" data-member-subject-none>清空</button></div>
+              <button class="v2-btn v2-btn-sm" type="button" data-confirm-reset data-member-subject-none>清空</button></div>
           </fieldset>
           <button type="submit" class="v2-btn v2-btn-primary"${account.role === 'parent' ? ' disabled' : ''}>兑换激活码</button>
         </form><p class="account-feedback" data-membership-status role="status"></p>` : !account ? '<button type="button" class="v2-btn v2-btn-primary" data-membership-login>登录后兑换激活码</button>' : ''}

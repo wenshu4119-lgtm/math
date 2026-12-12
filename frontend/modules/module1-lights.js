@@ -486,7 +486,7 @@
             <div class="lights-node-grid">${locked.map(item => renderNode(item, state, guestCatalog)).join('')}</div>
           </details>` : ''}
         </details>`;
-    }).join('') || '<div class="lights-empty"><p>当前筛选条件下暂无匹配考点。</p><button class="v2-btn v2-btn-sm" type="button" id="m1ClearFiltersBtn">重置筛选</button></div>';
+    }).join('') || '<div class="lights-empty"><p>当前筛选条件下暂无匹配考点。</p><button class="v2-btn v2-btn-sm" type="button" data-confirm-reset="filters" id="m1ClearFiltersBtn">重置筛选</button></div>';
     listEl.querySelector('#m1ClearFiltersBtn')?.addEventListener('click', onReset);
     listEl.querySelectorAll('[data-m1-card]').forEach(container => {
       bindNodePopup(container, cardItems.get(container.dataset.m1Card), state, guestCatalog);

@@ -9,7 +9,7 @@
   const date = value => String(value || '').slice(0, 10);
   const planBenefits = ['全科目录与题干预览', '拍卷诊断档案', '答案与 4+2 精细解析',
     '在线作答与消灯记录', 'DeepTutor 拍照答疑', 'Word 讲义下载'];
-  const skeleton = '<div class="membership-skeleton" role="status" aria-label="正在加载"></div>';
+  const skeleton = '<div class="membership-skeleton" role="status">正在读取会员权益…</div>';
 
   function openUpgrade(feature) {
     if (window.guardPaidFeature && !api().hasPremiumAccess()) return window.guardPaidFeature(feature);

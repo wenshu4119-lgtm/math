@@ -43,7 +43,9 @@
         ? '在 Safari 点按分享按钮，选择“添加到主屏幕”。'
         : '打开浏览器菜单，选择“添加到主屏幕”或“安装应用”。';
     });
-    document.body.append(bar);
+    const footer = document.querySelector('.site-footer');
+    if (footer) footer.before(bar);
+    else document.body.append(bar);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', show, { once: true });
   else show();

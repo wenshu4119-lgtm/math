@@ -295,7 +295,7 @@ SOFTWARE.
       const doc = docs[key];
       return `<button type="button" class="site-legal-trigger" data-site-legal-doc="${key}" aria-haspopup="dialog">${icon(doc.icon, 15)}<span>${doc.label}</span></button>`;
     }).join('<span class="site-legal-sep" aria-hidden="true">·</span>');
-    return `<div class="site-legal-bar"><span class="site-legal-brand">考点消灯 · mrxu.uk</span><nav class="site-legal-links" aria-label="隐私协议与公开致谢">${items}</nav></div>`;
+    return `<div class="site-legal-bar"><span class="site-legal-brand">考点消灯 · mrxu.uk</span><div class="site-legal-links" role="group" aria-label="隐私协议与公开致谢">${items}</div></div>`;
   }
 
   function hydrate(root = document) {

@@ -54,6 +54,14 @@ def snapshot(source, target, tables=KEY_TABLES):
         table_count = db.execute("SELECT count(*) FROM sqlite_schema WHERE type = 'table'").fetchone()[0]
         db.execute("ATTACH DATABASE ? AS snapshot", (str(target),))
         counts = {}
+        if tables == KEY_TABLES:
+            # Older exports predate appointment storage and creation of the cleanup queue.
+            known = {row[0] for row in db.execute("SELECT name FROM sqlite_schema WHERE type='table'")}
+            tables = tables + tuple(name for name in (
+                "lesson_reservations", "lesson_teacher_unavailable", "teacher_student_assignments",
+                "user_lesson_plans", "teacher_dispatch_acceptances", "teacher_classroom_assessments",
+                "student_cleanup_jobs",
+            ) if name in known)
         for table in tables:
             db.execute(f'CREATE TABLE snapshot."{table}" AS SELECT * FROM main."{table}"')
             counts[table] = db.execute(f'SELECT count(*) FROM snapshot."{table}"').fetchone()[0]

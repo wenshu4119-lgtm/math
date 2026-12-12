@@ -1,7 +1,8 @@
 .pwa-install {
-  position: fixed;
-  inset: auto .75rem calc(.75rem + env(safe-area-inset-bottom, 0px)) .75rem;
-  z-index: 20;
+  position: static;
+  box-sizing: border-box;
+  width: min(100% - 24px, 44rem);
+  margin: 20px auto max(14px, env(safe-area-inset-bottom, 0px));
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -12,8 +13,15 @@
   background: #fff;
   color: #0f172a;
   font-size: .875rem;
-  box-shadow: 0 4px 24px #0f172a1a;
+  box-shadow: none;
 }
+.pwa-install button { min-height: 42px; }
+.pwa-install button:hover { background-color: var(--site-tint); }
+@media (max-width: 460px) {
+  .pwa-install p:first-child { flex-basis: 100%; }
+  .pwa-install button { flex: 1 1 auto; min-height: 44px; }
+}
+@media print { .pwa-install { display: none; } }
 .pwa-install p { flex: 1 1 9rem; margin: 0; }
 .pwa-install button,
 .offline-recitation button {
