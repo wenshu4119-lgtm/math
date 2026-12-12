@@ -270,6 +270,7 @@ body:has(#v2AppShell[data-student-today]) :is(.art100d-badge.is-red, .art-quiz-l
 [data-modules] .student-today-card-main h2 { margin-top: 5px; font-size: 20px; font-weight: 700; line-height: 1.4; }
 [data-modules] .student-today-metric {
   display: inline-flex;
+  justify-self: start;
   gap: 6px;
   align-items: center;
   min-width: 76px;
@@ -320,6 +321,13 @@ body:has(#v2AppShell[data-student-today]) :is(.art100d-badge.is-red, .art-quiz-l
   .student-today:has([data-modules]) { width: min(100% - 40px, 940px); }
 }
 @media (width < 768px) {
+  /* Keep the optional install prompt in the page flow below the last task. */
+  body:has(.student-today-grid[data-modules]) .pwa-install {
+    position: static;
+    width: min(100% - 28px, 560px);
+    margin: 0 auto calc(16px + env(safe-area-inset-bottom, 0px));
+    box-shadow: none;
+  }
   .student-today:has([data-modules]) { width: min(100% - 28px, 560px); padding-block: 18px 28px; }
   .student-today:has([data-modules]) .student-today-head { margin-bottom: 10px; }
   .student-today:has([data-modules]) .student-today-head h1 { font-size: 21px; }
