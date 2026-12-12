@@ -668,7 +668,8 @@ function diagnosisResponse(diagnosis, { quota, url, claimToken, selectedSubject,
 }
 
 function authorizeDiagnosis(contentTrial, { subdomain, subjectKey, diagId }, peekOnly = false) {
-  return contentTrial?.check({ stage: subdomain, subjectKey, itemId: diagId, verifyEntitlement: true, peekOnly });
+  return contentTrial?.check({ stage:subdomain,subjectKey,itemId:diagId,verifyEntitlement:true,peekOnly,
+    ...(diagId.startsWith('quick-') ? {module:'quick_assessment'} : {}) });
 }
 
 async function diagnose(request, env, url, { ownerStudentId, ownerRole, ownerAccountId, contentTrial } = {}) {
@@ -805,7 +806,7 @@ async function sampleDiagnosis(db, url, contentTrial) {
     AND TRIM(q.analysis_text) <> ''
   ) SELECT * FROM ranked WHERE number = 1 ORDER BY occurrences DESC, q_id LIMIT 4`).bind(scope.stage, scope.subjectKey).all();
   if (!results.length) fail(404, 'sample_unavailable', '这一科暂时没有样卷，请切换科目后再体验。');
-  await authorizeDiagnosis(contentTrial, { ...scope, diagId: 'photo-sample' });
+  // Prebuilt examples never claim the first personal photo upload.
   const grades = [
     ['incorrect', 0, ['样卷作答遗漏关键推导，示例判分为 0 分。']],
     ['partial', 4, ['样卷作答缺少一步依据，示例扣 1 分。']],
@@ -1088,12 +1089,19 @@ export async function handleEnrollmentRequest(request, env, { identity = null, p
     const origin = request.headers.get('Origin');
     if (request.method === 'POST' && origin && origin !== url.origin) fail(403, 'origin_not_allowed', '请从当前站点发起请求。');
     if (!env.DB) fail(503, 'd1_not_configured', '诊断数据暂不可用，请稍后再试。');
-    if (QUICK_PATHS.has(path)) return wrap(reply(await handleQuickEnrollment(QUICK_PATHS.get(path), request, env, url, {
+    if (QUICK_PATHS.has(path)) {
+      let practiceCookie;
+      const data=await handleQuickEnrollment(QUICK_PATHS.get(path), request, env, url, {
+      identity, setPracticeCookie: cookie=>{practiceCookie=cookie;},
       scope: resolveScope, key: reportShareKey, readBody, sanitizeSvg: workbookSvg,
       authorizeStart: (track, subjectKey, id) => authorizeDiagnosis(contentTrial,
         { subdomain: track, subjectKey, diagId: 'quick-' + id }, true),
       authorizeReport: (track, subjectKey, id) => authorizeDiagnosis(contentTrial, { subdomain: track, subjectKey, diagId: 'quick-' + id })
-    })));
+      });
+      const response=wrap(reply(data,200,{'Cache-Control':'private, no-store'}));
+      if (practiceCookie) response.headers.append('Set-Cookie',practiceCookie);
+      return response;
+    }
     if (path === CATALOG) return await serveCatalog(env.DB, url);
     if (path === SAMPLE) return wrap(reply(await sampleDiagnosis(env.DB, url, contentTrial), 200,
       contentTrial ? {} : { 'Cache-Control': 'public, max-age=60' }));

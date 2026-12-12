@@ -1039,7 +1039,7 @@
       };
     }
 
-    const attempts = Number(rec.attempts || 0);
+    const attempts = Math.max(0,Number(rec.attempts || 0)-Number(rec.pending||0));
     const correct = Number(rec.correct || 0);
     const wrong = Number(rec.wrong || 0);
     const acc = attempts > 0 ? correct * 100 / attempts : null;

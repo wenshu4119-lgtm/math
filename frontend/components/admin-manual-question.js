@@ -11,6 +11,23 @@ const shortcuts = [
 const isChoice = type => type === 'single' || type === 'multiple';
 const blanks = count => Array(count).fill('');
 
+// Only split separators outside coordinates, intervals, sets and delimited formulae.
+function splitBlankAnswers(answer) {
+  const fields=[];
+  let depth=0, quoted=false, start=0;
+  for (let i=0;i<answer.length;i++) {
+    const c=answer[i];
+    if (c==='$' && answer[i-1]!=='\\') quoted=!quoted;
+    if ('([{（【'.includes(c)) depth++;
+    if (')]}）】'.includes(c)) depth=Math.max(0,depth-1);
+    if (!depth && !quoted && /[,，;；\n]/.test(c)) {
+      fields.push(answer.slice(start,i).trim()); start=i+1;
+    }
+  }
+  fields.push(answer.slice(start).trim());
+  return fields;
+}
+
 // Require sequential option labels. Decimal points and a lone Latin label in the stem are not options.
 export function splitPastedQuestion(raw, fallbackType) {
   const text = raw.trim().replace(/\r\n?/g, '\n');
@@ -37,7 +54,7 @@ export function splitPastedQuestion(raw, fallbackType) {
     return { stem, options, analysis, answers, type: answers.length > 1 || /多选|多项选择/.test(stem) ? 'multiple' : 'single' };
   }
   const type = /填空|_{2,}|＿{2,}/.test(stem) ? 'blank' : isChoice(fallbackType) ? 'solution' : fallbackType;
-  return { type, stem, options, analysis, answers: type === 'blank' ? answer.split(/[；;\n]+/).map(s => s.trim()) : [answer] };
+  return { type, stem, options, analysis, answers: type === 'blank' ? splitBlankAnswers(answer) : [answer] };
 }
 
 // Suggest first steps only. The administrator can amend all text before writing.
@@ -53,7 +70,8 @@ export function proposeTeachingNotes(stem, analysis) {
     [/集合|\\(?:cup|cap|in)\b/, '集合及其运算', '把各集合的范围分别标在数轴上，对照所求关系', '逐个检查边界值是否属于集合。'],
     [/二次|[a-z]\^(?:2|\{2\})/, '二次式的变形与求解', '整理二次项、一次项和常数项，再观察能否配方或分解', '开平方时注意正负两支，并用题设范围筛选结果。']
   ];
-  const topic = topics.find(([re]) => re.test(content));
+  const priority = /集合|\\(?:cup|cap|in)\b/.test(stem) ? 6 : /导数|求导|切线/.test(stem) ? 4 : /概率|抽样/.test(stem) ? 5 : -1;
+  const topic = topics[priority] || topics.find(([re]) => re.test(stem)) || topics.find(([re]) => re.test(analysis));
   const formulas = [...new Set(content.match(/\$\$[^$]+\$\$|\$[^$\n]+\$/g))].slice(0, 2);
   const first = analysis.trim().split(/[。；\n]/)[0].trim();
   const usableFirst = first && first.length <= 100 && (first.match(/\$/g) || []).length % 2 === 0 ? first : '';
@@ -369,18 +387,37 @@ function createEditor(target, api, onChanged, { gradeManualAnswer, splitManualMa
     displayImage(slot);
   }
 
-  function pasteQuestion() {
+  async function pasteQuestion() {
     const raw = field('raw').value.trim();
     if (!raw) throw new Error('请先粘贴整题文本。');
     const parsed = splitPastedQuestion(raw, draft.type);
     if (!parsed.stem) throw new Error('未找到题干，请检查粘贴内容。');
     if (isChoice(parsed.type)) while (parsed.options.length < 4) parsed.options.push('');
+    const changed = draft.stem.trim() && draft.stem.trim() !== parsed.stem;
+    if (changed) {
+      const old=draft;
+      if (!await window.MrxuDialogs.ask({title:'换成新题？',accept:'换题并重新核对',destructive:true,
+        detail:'新题将重新识别知识点和解析，移除原题答案、旧配图与插入位置。原题不会被修改。'}) ||
+        !root.isConnected || draft!==old || busy) return;
+      for (const slot of Object.keys(draft.images)) {
+        await api.manualQuestion('removeImage',{target,requestId:draft.requestId,runId:draft.runId,slot,image:draft.images[slot]});
+        delete draft.images[slot];
+        delete urls[slot];
+        displayImage(slot);
+      }
+      const {stage,subjectKey,runId,docId}=draft;
+      draft={...freshDraft(target),stage,subjectKey,runId,docId};
+      for (const name of ['nodeId','afterId','search','trial']) if(field(name)) field(name).value='';
+      if(field('isMother')) field('isMother').value='false';
+      panel('result').textContent='';
+      for (const name of cols) field(name).value='';
+    }
     Object.assign(draft, parsed, { answerMode: 'ordered' });
     for (const name of ['type', 'stem', 'analysis']) field(name).value = draft[name];
     drawAnswers();
     preview();
     find('details').open = false;
-    showNotice('已拆分，请核对题型、选项和答案。多空答案请逐行检查。');
+    showNotice(changed ? '已切换新题。请重新核对考点、插入位置、配图和解析后入库。' : '已拆分，请核对题型、选项和答案。多空答案请逐行检查。');
   }
 
   async function save() {
@@ -523,7 +560,7 @@ function createEditor(target, api, onChanged, { gradeManualAnswer, splitManualMa
         preview();
       } else if (action === 'reload') void refreshCatalog();
       else if (action === 'remove') void run(() => removeImage(btn.closest('[data-mq-image]').dataset.mqImage));
-      else if (action === 'fill') pasteQuestion();
+      else if (action === 'fill') await pasteQuestion();
       else if (action === 'add' || action === 'drop') {
         const list = isChoice(draft.type) ? draft.options : draft.answers;
         if (action === 'add') list.push('');

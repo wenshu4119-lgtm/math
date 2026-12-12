@@ -110,7 +110,7 @@ export async function handleArtGuestCourse(request, env, url, services) {
     const courseServices = {
       ...services, resolveAccessIdentity: async () => actor, reply: courseReply
     };
-    return await route[1](request, sandbox, courseUrl, courseServices, shanghaiDate(now));
+    return await route[1](request, sandbox, courseUrl, courseServices, shanghaiDate(Math.min(now,row.expires_at)));
   } catch (error) {
     if (error.status) return courseReply({ error: error.code, message: error.message }, error.status);
     console.error('Guest art course unavailable', { course: route[0], error: error.message });

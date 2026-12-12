@@ -25,7 +25,7 @@
   }
 
   function labelDay(slot) {
-    if (slot?.dayIndex) return `第 ${slot.week} 周 · Day ${slot.dayIndex}${slot.dayIndex > 100 ? ' · 高频复盘' : ''}`;
+    if (slot?.dayIndex) return `第 ${slot.week} 周 · 课程日 Day ${slot.dayIndex}${slot.dayIndex > 100 ? ' · 高频复盘' : ''}`;
     if (slot?.finished) return '一轮知识卡排期已结束';
     if (slot?.rest) return `第 ${slot.week} 周 · 周一休息／自主复盘`;
     return '每周六天过关，周一休息／自主复盘';
@@ -324,6 +324,25 @@
 
   const studyCards = ui => (ui.data?.subjects || []).flatMap(group => group.items.map(item => ({ group, item })));
 
+  function loadOptions(ui,group) {
+    const load=group?.workload;
+    if (!load || ui.selection>100 || ui.pane!=='day') return '';
+    const levels=load.levels.map((level,i)=>{
+      const batch=Math.min(load.teacherLimit||3,3);
+      const count=Math.ceil(level.count/batch);
+      const buttons=Array.from({length:count},(_,index)=>button(
+        count===1 ? '练习本组' : '第 '+(index+1)+' 组',`data-short="${i}" data-part="${index}"`)).join('');
+      return level.count?`<details><summary>${escape(level.title)} · ${level.count} 段，${level.blanks} 空，约 ${level.minutes} 分钟</summary>
+        <div class="art100d-actions">${buttons}</div></details>`:'';
+    }).join('');
+    const overview=window.ArtWorkload?.describe(ui.data.subjects.map(s=>s.key),ui.selection) || '';
+    return `<section class="art-short-options" aria-label="背诵任务分级">
+      <p>${escape(group.label)} · ${load.cards} 张原卡，${load.blanks} 空。${load.teacherLimit?'老师已减量，':''}必练 ${load.required.count} 段、${load.required.blanks} 空，约 ${load.required.minutes} 分钟。</p>
+      <div class="art100d-actions">${button(load.short.count===3?'3 卡短练':'短练 '+load.short.count+' 段','data-short="starter"',true)}
+        ${load.teacherLimit?button('完成老师指定的 '+load.required.count+' 段','data-short="assigned"'):''}</div>
+      <details><summary>按层次分组练习 · 每段最多 8 空</summary>${levels}<p>${escape(overview)}</p></details></section>`;
+  }
+
   function studyMarkup(ui) {
     const cards = studyCards(ui);
     if (!cards.length) return coverage(ui.data.subjects);
@@ -342,6 +361,7 @@
           front ? contentMarkup(front, 'test') : escape(item.chapter || group.label)}</div>
         ${tags.length ? `<div class="art120d-knowledge-tags" aria-label="关联知识">${tags.map(tag => `<span class="art120d-knowledge-tag">${escape(tag)}</span>`).join('')}</div>` : ''}
       </article>
+      ${loadOptions(ui,group)}
       <div class="art100d-study-nav" aria-label="卡片翻阅">
         ${button(icon('chevron-left') + '上一张', `data-study-move="-1" ${ui.studyIndex ? '' : 'disabled'}`)}
         ${button(ui.studyBack ? '翻回正面' : '翻到背面', 'data-study-flip')}
@@ -430,7 +450,7 @@
         ${day && group.progress?.light !== 'pending' ? button('查看过关结果', 'data-open-quiz="result"') : ''}
       </div>` : '';
       const groupMarkup = group ? `<section class="art100d-group"><h3>${day ? '' : `Day ${escape(group.dayIndex)} · `}${escape(group.label)}</h3>
-        <p class="art100d-meta">${guide}</p><div class="art100d-actions">${controls}</div>
+        ${day?loadOptions(ui,group):''}<p class="art100d-meta">${guide}</p><div class="art100d-actions">${controls}</div>
         ${recite || paper ? `<ol class="art100d-item-list">${group.items.map(item => itemMarkup(ui, item)).join('')}</ol>` : quizButtons}
         ${!recite && day && !waiting && ['red', 'yellow'].includes(group.progress?.light) ? `<div class="art100d-actions">${button('进入错题复盘', 'data-open-review', true)}</div>` : ''}
         ${!recite && day && !ui.data.canGrade ? '<p class="art100d-meta">当天及之后的过关日可提交，周一安排错题复盘。</p>' : ''}</section>` : '';
@@ -487,6 +507,15 @@
     if (target.hasAttribute('data-retry-panel')) return void loadPanel(ui, ui.pane, ui.stage);
     if (target.dataset.calendarDay) return void loadPanel(ui, 'day', ui.allowRecite ? 'recite' : 'test', Number(target.dataset.calendarDay));
     if (target.dataset.print === ui.stage) return void printSheet(ui, target.dataset.print);
+    if (target.hasAttribute('data-short')) {
+      const current=ui.stage==='recite' && ui.view.compact?studyCards(ui)[ui.studyIndex]?.group:activeGroup(ui);
+      if (!current) return;
+      return launchQuiz(ui.view,{dayIndex:ui.selection,subjectKey:current.key,subjectLabel:current.label,
+        short:target.dataset.short,page:Number(target.dataset.part || 0)},{mode:'initial'},()=>{
+          cache()?.invalidate(path+'/');
+          if (ui.dialog.open) status(ui,'已保存短练，可继续下一组。');
+        },target,ui.mode==='pen'?'pen':'type');
+    }
     if (target.dataset.openQuiz) return openQuiz(ui, activeGroup(ui), target.dataset.openQuiz, target);
     if (target.hasAttribute('data-reveal')) {
       const entry = target.closest('[data-item]');

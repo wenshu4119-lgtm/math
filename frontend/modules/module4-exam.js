@@ -255,15 +255,17 @@
       return;
     }
     const report = realReports.find(r => r.reportId === localUi.selectedReportId) || realReports[0];
-    const canRevise = report.mode === 'print' && report.type === 'targeted' && report.attemptId &&
+    const canRevise = !report.reviewedBy && report.mode === 'print' && report.type === 'targeted' && report.attemptId &&
       report.grades?.length && report.revision && !state.trainingPending?.some(p => p.attemptId === report.attemptId);
     const lightBadge = { gray: '灰灯', red: '红灯', yellow: '黄灯', green: '绿灯' };
 
+    const showScore=r=>r.scoreRate==null?'待核对':Number(Number(r.scoreRate).toFixed(2))+'%'+(r.pendingCount?'（已核验部分）':'');
+    const showNode=nc=>nc.pending?`已核验 ${nc.hits} / ${nc.checkedTotal} · 待核对 ${nc.pending}`:`${nc.total-nc.wrong} / ${nc.total} (${Number(Number(nc.examAccuracy).toFixed(2))}%)`;
     const barsHtml = (report.nodeChanges || []).map(nc => {
       const lossRate = 100 - Number(nc.examAccuracy || 0);
       const barPct = Math.max(8, lossRate);
-      const hits = nc.total - nc.wrong;
-      const color = 'var(--light-' + globalThis.MrxuAccuracy.accuracyLight(hits, nc.total) + ')';
+      const hits = nc.hits??nc.total-nc.wrong;
+      const color = 'var(--light-' + globalThis.MrxuAccuracy.accuracyLight(hits, nc.checkedTotal??nc.total) + ')';
       return `
         <div class="v2-bar-row">
           <div style="font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(nc.nodeTitle)}">${esc(nc.nodeTitle)}</div>
@@ -271,7 +273,7 @@
             <div class="v2-bar-fill" style="width:${nc.wrong > 0 ? barPct : 100}%;background:${color};opacity:${nc.wrong > 0 ? 1 : 0.35};"></div>
           </div>
           <div style="text-align:right;font-weight:700;color:${color};">
-            ${nc.wrong > 0 ? `错 ${nc.wrong}/${nc.total}` : `全对 ${nc.total}题`}
+            ${nc.pending?`待核 ${nc.pending}题`:nc.wrong > 0 ? `错 ${nc.wrong}/${nc.total}` : `全对 ${nc.total}题`}
           </div>
         </div>
       `;
@@ -280,7 +282,7 @@
     const rowsHtml = (report.nodeChanges || []).map(nc => `
       <tr>
         <td style="font-weight:700;">${esc(nc.nodeTitle)}</td>
-        <td>${nc.total - nc.wrong} / ${nc.total} (${Number(Number(nc.examAccuracy).toFixed(2))}%)</td>
+        <td>${showNode(nc)}</td>
         <td><span class="v2-badge ${esc(nc.beforeLight)}">${lightBadge[nc.beforeLight] || nc.beforeLight}</span> ➔ <span class="v2-badge ${esc(nc.afterLight)}">${lightBadge[nc.afterLight] || nc.afterLight}</span></td>
         <td><strong>${esc(nc.ruleTag)}</strong></td>
       </tr>
@@ -319,7 +321,7 @@
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
             ${realReports.length > 1 ? `
               <select id="m4ReportSelect" class="v2-select" style="width:220px;">
-                ${realReports.map(r => `<option value="${esc(r.reportId)}" ${r.reportId === report.reportId ? 'selected' : ''}>${esc(r.title)} (${Number(Number(r.scoreRate).toFixed(2))}%)</option>`).join('')}
+                ${realReports.map(r => `<option value="${esc(r.reportId)}" ${r.reportId === report.reportId ? 'selected' : ''}>${esc(r.title)} (${showScore(r)})</option>`).join('')}
               </select>
             ` : ''}
             <button type="button" class="v2-btn v2-btn-sm" id="m4SwitchToSampleBtn">查看报告样例</button>
@@ -330,11 +332,12 @@
           </div>
         </div>
         <div data-m4-revision></div>
+        ${report.gradeSource?`<p class="notice-box">成绩来源　${esc(report.gradeSource)}${report.pendingCount?` · ${report.pendingCount} 题待教师复核，暂不计入正确率。`:''}</p>`:''}
 
         <div class="v2-kpi-grid">
           <div class="v2-kpi-box">
             <div class="v2-kpi-label">卷面得分率</div>
-            <div class="v2-kpi-value" style="color:var(--brand-primary);">${Number(Number(report.scoreRate).toFixed(2))}%</div>
+            <div class="v2-kpi-value" style="color:var(--brand-primary);">${showScore(report)}</div>
           </div>
           <div class="v2-kpi-box">
             <div class="v2-kpi-label">覆盖检测考点数</div>
@@ -396,7 +399,7 @@
       button.textContent = '取消修订';
       window.MingshiV2Components.AnswerMatrix.mount(revision, {
         questions:report.grades,
-        initialWrongIds:report.grades.filter(q => !q.isCorrect).map(q => q.qId),
+        initialWrongIds:report.grades.filter(q => q.isCorrect===false).map(q => q.qId),
         title:'修订本次纸卷，仅更正本次成绩',
         submitLabel:'确认更正',
         onSubmit:async ({ checked, questionResults }) => {
@@ -417,7 +420,7 @@
           if (paper?.attemptId === saved.attemptId) {
             paper.reviewGrades = new Map(saved.grades.map(q => [q.qId, q.isCorrect]));
             for (const [i,item] of (containerEl.parentElement?.querySelectorAll('[aria-label="交卷解析"] summary') || []).entries()) {
-              item.textContent = `第 ${i + 1} 题 · ${saved.grades[i].isCorrect ? '正确' : '待复习'} · 查看解析`;
+              item.textContent = `第 ${i + 1} 题 · ${saved.grades[i].pending?'自评待复核':saved.grades[i].isCorrect?'正确':'待复习'} · 查看解析`;
             }
           }
           if (containerEl.isConnected) renderDiagnosticReport(containerEl, store.getState());
@@ -444,12 +447,12 @@
         title: report.title,
         stage: report.stage || state.stage,
         subjectKey: report.subjectKey,
-        subtitle: `学科：${report.subjectLabel} ｜ 得分率：${Number(Number(report.scoreRate).toFixed(2))}%`,
+        subtitle: `学科：${report.subjectLabel} ｜ 得分率：${showScore(report)}`,
         fileName: `阶段学情诊断报告_${report.subjectLabel}`,
         sections: [
           {
             heading: '一、逐考点变灯明细',
-            items: (report.nodeChanges || []).map(nc => `${nc.nodeTitle}：正确 ${nc.total - nc.wrong}/${nc.total} (${Number(Number(nc.examAccuracy).toFixed(2))}%) · ${nc.beforeLight} ➔ ${nc.afterLight}（${nc.ruleTag}）`)
+            items: (report.nodeChanges || []).map(nc => `${nc.nodeTitle}：${showNode(nc)} · ${nc.beforeLight} ➔ ${nc.afterLight}（${nc.ruleTag}）`)
           },
           {
             heading: '二、靶向提分建议',
@@ -462,7 +465,7 @@
     containerEl.querySelector('#m4PrintReportBtn')?.addEventListener('click', () => {
       window.MingshiV2Api.printHtmlDocument({
         title: report.title,
-        subtitle: `学科：${report.subjectLabel} ｜ 得分率：${Number(Number(report.scoreRate).toFixed(2))}% ｜ 生成时间：${new Date(report.createdAt).toLocaleString('zh-CN')}`,
+        subtitle: `学科：${report.subjectLabel} ｜ 得分率：${showScore(report)} ｜ 生成时间：${new Date(report.createdAt).toLocaleString('zh-CN')}`,
         htmlBody: `
           <table style="width:100%;border-collapse:collapse;margin-bottom:16px;" border="1" cellpadding="6">
             <tr><th>考核考点</th><th>得分情况</th><th>灯态变化</th><th>规则说明</th></tr>
@@ -704,7 +707,7 @@
 
         const correct = paper.reviewGrades.get(q.qId);
         const picked = paper.reviewChoices?.get(q.qId);
-        return `<details class="v2-question-card"><summary>第 ${index + 1} 题 · ${correct ? '正确' : '待复习'} · 查看解析</summary>
+        return `<details class="v2-question-card"><summary>第 ${index + 1} 题 · ${correct==null?'自评待复核':correct?'正确':'待复习'} · 查看解析</summary>
           <div class="v2-question-stem">${esc(q.stem)}</div>
           ${picked == null ? '' : `<p><strong>我的选择</strong> ${esc(picked || '未作答')}</p>`}
           <p><strong>标准答案</strong> ${esc(q.answer)}</p>${dimensions || `<p>${esc(q.analysis || '暂无详细解析')}</p>`}</details>`;

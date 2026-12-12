@@ -528,7 +528,7 @@
                       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px;">
                         <span class="v2-badge ${esc(info.light === 'locked_gray' ? 'gray' : info.light)}">${esc(info.label)}</span>
                         ${isCamp && info.needTeacher ? `<span class="v2-badge red">待面授攻坚</span>` : ''}
-                        <span class="v2-badge ${isDone ? 'green' : 'blue'}">${isDone ? `已完成 · 正确率 ${Number(Number(task.result?.accuracy ?? 100).toFixed(2))}%` : `待执行 · ${(task.questions || []).length}题`}</span>
+                        <span class="v2-badge ${isDone ? 'green' : 'blue'}">${isDone ? task.result?.pendingCount?`学生自评 · 待复核 ${task.result.pendingCount} 题`:`已完成 · 正确率 ${Number(Number(task.result?.accuracy ?? 0).toFixed(2))}%` : `待执行 · ${(task.questions || []).length}题`}</span>
                         <span style="font-size:13px;color:var(--text-muted);">${esc(task.reason)}</span>
                       </div>
                       <h3 style="margin:0;font-size:17px;font-weight:800;">${esc(task.nodeTitle)}</h3>
@@ -549,7 +549,7 @@
 
                   <div style="margin-top:12px;">
                     ${isDone ? (task.questions || []).map((q, index) => `<details class="v2-question-card">
-                      <summary>第 ${index + 1} 题 · ${task.result?.wrongQIds?.includes(q.qId) ? '待复习' : '正确'} · 查看解析</summary>
+                      <summary>第 ${index + 1} 题 · ${task.grades?.find(g=>g.qId===q.qId)?.pending?'自评待复核':task.result?.wrongQIds?.includes(q.qId)?'待复习':'正确'} · 查看解析</summary>
                       <div class="v2-question-stem">${esc(q.stem)}</div>${juniorQuestionFigure(q)}${questionSolution(q)}
                     </details>`).join('') : task.mode === 'print' ? `
                       <div style="background:#F8FAFC;border:1px solid var(--border-main);border-radius:10px;padding:14px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
@@ -907,7 +907,7 @@
         if (summary) {
           const lightLabel = { gray: '灰灯', red: '红灯', yellow: '黄灯', green: '绿灯' };
           window.MingshiV2App?.toast?.(
-            `「${summary.nodeTitle}」正确率 ${Number(Number(summary.accuracy).toFixed(2))}%：${lightLabel[summary.prevLight]} ➔ ${lightLabel[summary.nextLight]}（${summary.wrongCount}道错题已入模块四）`,
+            summary.pendingCount?'自评已保存，待教师复核。':`「${summary.nodeTitle}」正确率 ${Number(Number(summary.accuracy).toFixed(2))}%：${lightLabel[summary.prevLight]} ➔ ${lightLabel[summary.nextLight]}（${summary.wrongCount}道错题已入模块四）`,
             summary.nextLight === 'green' ? 'success' : 'warn'
           );
           if (scoped) options.onResult?.(summary);
@@ -1013,7 +1013,7 @@
           if (summary) {
             const lightLabel = { gray: '灰灯', red: '红灯', yellow: '黄灯', green: '绿灯' };
             window.MingshiV2App?.toast?.(
-              `回填成功！「${summary.nodeTitle}」正确率 ${Number(Number(summary.accuracy).toFixed(2))}%：${lightLabel[summary.prevLight]} ➔ ${lightLabel[summary.nextLight]}`,
+              summary.pendingCount?'回填已保存，学生自评待教师复核。':`回填成功！「${summary.nodeTitle}」正确率 ${Number(Number(summary.accuracy).toFixed(2))}%：${lightLabel[summary.prevLight]} ➔ ${lightLabel[summary.nextLight]}`,
               summary.nextLight === 'green' ? 'success' : 'warn'
             );
             if (scoped) options.onResult?.(summary);

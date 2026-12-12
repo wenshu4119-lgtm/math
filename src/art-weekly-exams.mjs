@@ -1,3 +1,4 @@
+import { reviewedTraining, reviewedRecitation } from './reviewed-curriculum.mjs';
 import { attachDraft, checkReplay, draftGuard, saveDraft, staleDraft, submissionDigest } from './art-study-progress.mjs';
 import { rejectOtherArtQuiz } from './art-study-locks.mjs';
 import { addDaysIso, defaultTodayShanghaiIso, getIsoWeekday } from '../art-sprint-engine.mjs';
@@ -81,6 +82,7 @@ async function catalogFor(db, subjectKey) {
 }
 
 function recitationQuestion(row, day, date, matchNode) {
+  row=reviewedRecitation(row);
   const expected = parse(row.answers, []);
   const blankCount = (row.student_test_content.match(/\{\{blank\}\}/g) || []).length;
   const exact = blankCount && expected.length === blankCount &&
@@ -95,6 +97,7 @@ function recitationQuestion(row, day, date, matchNode) {
 }
 
 function foundationQuestion(row, day, date, matchNode) {
+  row=reviewedTraining(row);
   const source = parse(row.source, {});
   const options = parse(row.options, []).map(option => typeof option === 'string'
     ? option : [option?.key, option?.text].filter(Boolean).join('. '));
@@ -102,7 +105,7 @@ function foundationQuestion(row, day, date, matchNode) {
     id: row.question_id, sourceType: '120d', sourceDay: day, sourceDate: date, stem: row.stem,
     module: row.module, images: parse(row.images, []), options, blankCount: 0, sequence: row.sequence,
     source: { printed_number: source.printed_number, analysis_scope: source.analysis_scope },
-    gradingMode: row.grading_mode, expected: row.answer,
+    gradingMode: row.grading_mode, expected: row.answer, ...(row.repeatItem?{repeatItem:true}:{}),
     teacherContent: row.answer, analysis: row.analysis || '', solutionImages: parse(row.solution_images, []),
     nodeId: matchNode(row.module, source.manualNodeId || source.manual_node_id || source.nodeId)
   };
@@ -110,6 +113,7 @@ function foundationQuestion(row, day, date, matchNode) {
 
 function pickQuestion(candidates, week, practice) {
   if (!candidates.length) return null;
+  if (candidates.some(question=>!question.repeatItem)) candidates=candidates.filter(question=>!question.repeatItem);
   const objective = candidates.filter(question => question.gradingMode !== 'rubric');
   const eligible = objective.length ? objective : candidates;
   const formal = eligible[(week - 1) % eligible.length];
@@ -514,7 +518,7 @@ function gradeEffects(db, token, grader) {
 function writeGrade(db, { exam, result, grader, mode = exam.mode, allowedStatus = exam.status, guard = { sql: '', params: [] } }) {
   const token = crypto.randomUUID();
   const stamp = now();
-  const status = result.pendingCount ? 'awaiting_review' : 'graded';
+  const status = result.pendingCount && !result.selfAssessed ? 'awaiting_review' : 'graded';
   return [
     db.prepare(`UPDATE art_weekly_exams SET result_json=?,status=?,mode=?,submitted_at=COALESCE(submitted_at,?),graded_at=?,write_token=?
       WHERE exam_id=? AND student_id=? AND status=? ${guard.sql}`).bind(JSON.stringify(result), status, mode, stamp,
@@ -609,7 +613,21 @@ async function finishReview(db, studentId, input, allowedSubjects) {
   if (!exam.practice) fail('weekly_teacher_review_required', '正式周测的待核对题请老师阅卷。', 403);
   if (exam.status === 'graded') return exam;
   if (exam.status !== 'awaiting_review') fail('weekly_review_required', '请先交卷。', 409);
-  const result = responseSummary(exam, parse(exam.question_snapshot_json, []), reviewMarks(exam, input));
+  const before = parse(exam.result_json,{}).items;
+  const reviewed = reviewMarks(exam,input);
+  for (const item of before.filter(q=>!q.graded)) {
+    const mark = reviewed.get(item.id);
+    if (mark.earned===1) reviewed.set(item.id, {...item,graded:false,earned:null});
+  }
+  const result = responseSummary(exam, parse(exam.question_snapshot_json, []), reviewed);
+  for (const item of result.items) {
+    if (before.find(q=>q.id===item.id)?.graded===false) {
+      item.gradeSource='学生自评';
+      if (!item.graded) item.correct=null;
+    } else item.gradeSource='自动核验';
+  }
+  result.selfAssessed=true;
+  result.canSelfScore=false;
   result.answerDigest = parse(exam.result_json, {}).answerDigest;
   result.reviewSource = 'student';
   await db.batch(writeGrade(db, { exam, result, grader: 'art-weekly-self-review' }));
@@ -674,6 +692,8 @@ async function gradeOffLine(db, actor, input, services, today) {
     const marks = mode === 'online' ? reviewMarks(exam, entry) : new Map(
       [...markedItems(entry, list)].map(([id, earned]) => [id, { earned, submitted: null, graded: true }]));
     const result = responseSummary(exam, list, marks);
+    result.reviewSource='teacher';
+    result.items.forEach(item=>{item.gradeSource='教师复核';});
     checked.push({ exam, result, mode, grader: actor.accountId || actor.studentId || 'admin' });
   }
   const statements = checked.filter(item => !item.repeat).flatMap(item => writeGrade(db, item));

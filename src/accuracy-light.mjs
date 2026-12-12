@@ -10,5 +10,5 @@ export const masteryLightSql = `CASE
   WHEN mastered * ${scale} >= graded * ${yellow} THEN 'yellow' ELSE 'red' END`;
 
 export function practiceLight(record) {
-  return accuracyLight(Number(record?.correct || 0), Number(record?.attempts || 0));
+  return accuracyLight(Number(record?.correct || 0), Math.max(0,Number(record?.attempts || 0)-Number(record?.pending || 0)));
 }

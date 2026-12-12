@@ -128,7 +128,7 @@ test('管理员签发家长链接，免登查看报表课评和本人的讲义�
   assert.equal(data.alias, '本方孩子');
   assert.ok(data.lights.some(subject => subject.label === '数学'));
   assert.equal(data.weekly.completed, 0);
-  assert.match(data.weekly.summary, /近 7 天/u);
+  assert.match(data.weekly.summary, /本周/u);
   assert.deepEqual(data.comments.map(item => item.text), [note, '结束前完成了新题迁移。']);
   assert.equal(data.tokens, undefined);
   assert.equal(data.studentId, undefined);

@@ -1,3 +1,5 @@
+import {recordEnrollment,enrollmentPeople} from './enrollment-ledger.mjs';
+import { saveFollowUp } from './family-followup.mjs';
 import { isStudentFileArchivePath } from './student-file-archive.mjs';
 import { inspectSystemHealth } from './admin-system-health.mjs';
 import { enrollmentFunnelSummary, QUICK_FUNNEL_PATH, recordFunnelRegistration, recordQuickFunnelTouch } from './enrollment-funnel.mjs';
@@ -73,13 +75,24 @@ export async function guardWorkspace(request, env, url) {
   const session = cookieSession(request, env.DB);
   const identity = await session;
   const artTask = url.searchParams.get('task');
-  const taskEntry = ['art-100d', 'art-120d'].includes(artTask) && (authPage || role === 'student');
+  const taskEntry = ['art-100d', 'art-120d', 'first-practice'].includes(artTask) && (authPage || role === 'student');
   function preserveIntent(target, destination) {
     const source = url.searchParams;
     if (destination === 'admin' && source.get('jingjiang') === '1' && (role === 'admin' || authPage)) {
       target.searchParams.set('jingjiang', '1');
     }
     if (source.get('redeem') === '1' && ['student', 'parent'].includes(destination)) target.searchParams.set('redeem', '1');
+    if (destination === 'student' && (role === 'student' || authPage)) {
+      if (['report','handouts','resources','review'].includes(source.get('view'))) target.searchParams.set('view',source.get('view'));
+      if (/^diag_[a-f0-9]{32}$/i.test(source.get('diagId') || '')) target.searchParams.set('diagId',source.get('diagId'));
+      if (['knowledge','qbank','deeptutor'].includes(source.get('library'))) {
+        target.searchParams.set('library',source.get('library'));
+        for (const key of ['node','band','sub','card','qid']) {
+          const value=source.get(key);
+          if (/^[\w.:-]{1,160}$/.test(value||'')) target.searchParams.set(key,value);
+        }
+      }
+    }
     if (destination !== 'parent' || !(authPage || role === 'parent')) return;
     if (target.pathname === '/login') target.searchParams.set('role', 'parent');
     const codes = source.getAll('code');
@@ -88,6 +101,9 @@ export async function guardWorkspace(request, env, url) {
       target.searchParams.set('sign', 'weekly');
       const student = source.get('studentId');
       if (/^[a-z0-9_-]{1,128}$/i.test(student || '')) target.searchParams.set('studentId', student);
+      const start=source.get('periodStart'),version=source.get('reportVersion');
+      if (/^\d{4}-\d\d-\d\d$/.test(start||'')) target.searchParams.set('periodStart',start);
+      if (/^[a-f0-9]{64}$/.test(version||'')) target.searchParams.set('reportVersion',version);
     }
   }
   // The administrator sign-in shell can restore the tab's verified access-code session.
@@ -218,12 +234,28 @@ async function enrollmentSummary(db) {
   }) };
 }
 
+async function affectedBookings(db,identity,{accountId,studentId}) {
+  if (identity.role!=='admin' || !identity.sessionAccount) return {rows:[]};
+  const {results=[]}=await db.prepare(`SELECT r.lesson_id lessonId,r.task_id taskId,r.subject,r.lesson_date date,
+      r.start_minute start,r.end_minute end,t.display_name teacher,s.display_name student
+    FROM lesson_reservations r JOIN users t ON t.id=r.teacher_id LEFT JOIN users s ON s.student_id=r.student_id
+      LEFT JOIN user_lesson_plans l ON l.lesson_id=r.lesson_id
+    WHERE ((?1<>'' AND (t.id=?1 OR s.id=?1)) OR (?2<>'' AND r.student_id=?2))
+      AND (l.status='pending' OR (l.status IS NULL AND r.lesson_date>=date('now','+8 hours')))
+    ORDER BY r.lesson_date,r.start_minute`).bind(accountId||'',studentId||'').all();
+  return {ok:true,rows:results};
+}
+
 const ADMIN_READ = new Map([
+  ['/api/admin/enrollment-ledger',enrollmentPeople],
+  ['/api/admin/accounts/affected',affectedBookings],
   ['/api/admin/accounts', listUnifiedAccounts], ['/api/admin/assignments', listTeacherAssignments],
   ['/api/admin/students/direct-list', listDirectStudents],
   ['/api/admin/activation-codes', listActivationCodes], ['/api/admin/audit', listAccountAudit]
 ]);
 const ADMIN_WRITE = new Map([
+  ['/api/admin/enrollment-ledger',recordEnrollment],
+  ['/api/admin/family-followup',saveFollowUp],
   ['/api/admin/accounts', writeUnifiedAccount], ['/api/admin/assignments', writeTeacherAssignment],
   ['/api/admin/accounts/enroll', enrollUnifiedStudent], ['/api/admin/students/direct-grant', directGrantStudent],
   ['/api/admin/accounts/reset-family-bind-code', resetStudentBindCode]
@@ -262,7 +294,7 @@ async function handleAdmin(request, env, url, services) {
     const write = ADMIN_WRITE.get(path);
     if (write) return reply(await write(env.DB, identity, input), 200, PRIVATE);
     if (path === '/api/admin/accounts/status' && input.accountId) {
-      return reply(await writeUnifiedAccount(env.DB, identity, { accountId: input.accountId, status: input.status, active: input.active }), 200, PRIVATE);
+      return reply(await writeUnifiedAccount(env.DB, identity, { accountId: input.accountId, status: input.status, active: input.active,confirm_name:input.confirm_name,reason:input.reason,confirmed:input.confirmed }), 200, PRIVATE);
     }
     if (path === '/api/admin/accounts/reset-password' || path === '/api/admin/password') {
       const self = path === '/api/admin/password';
@@ -283,7 +315,11 @@ async function handleAdminStudent(request, env, url, id, services) {
   const actor = identity?.sessionAccount && identity.role === 'admin' ? identity :
     await verifyStudentAdminCode?.(request, env) ? { role: 'admin', studentId: 'admin' } : null;
   if (!actor) return reply({ error: 'admin_required', message: '请以管理员身份登录后继续。' }, identity ? 403 : 401, PRIVATE);
-  if (request.method === 'GET') return reply(await getAdminStudentProfile(env.DB, id), 200, PRIVATE);
+  if (request.method === 'GET') {
+    const result=await getAdminStudentProfile(env.DB,id);
+    const impact=actor.sessionAccount ? await affectedBookings(env.DB,actor,{studentId:result.student.student_id}) : {rows:[]};
+    return reply({...result,affected:impact.rows},200,PRIVATE);
+  }
   if (!['PUT', 'DELETE'].includes(request.method)) {
     return reply({ error: 'method_not_allowed' }, 405, { ...PRIVATE, Allow: 'GET, PUT, DELETE' });
   }
@@ -304,6 +340,8 @@ async function handleAdminStudent(request, env, url, id, services) {
     invalidateWorkerReadCache?.(env.DB);
     return reply(result, 200, PRIVATE);
   }
+  if (input.confirmed!==true || !['duplicate','withdrawn','request','mistake'].includes(input.reason))
+    return reply({error:'student_confirmation_required',message:'请核对学员身份、选择原因并完成两次确认。'},400,PRIVATE);
   const result = await deleteAdminStudent(env.DB, id, input, { actor, env });
   if (result.status === 200 || result.status === 202) invalidateWorkerReadCache?.(env.DB);
   return reply(result.body, result.status, PRIVATE);

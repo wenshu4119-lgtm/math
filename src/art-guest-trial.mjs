@@ -1,3 +1,4 @@
+import { ownershipSchema, linkTrialStatements, trialFor } from './trial-ownership.mjs';
 import { guestCourseDatabase } from './art-guest-course-db.mjs';
 import * as defaultContent from './art-guest-trial-content.mjs';
 import { activeArtReferralCode, readArtReferralVisitor } from './art-referrals.mjs';
@@ -14,7 +15,7 @@ const HOSTS = new Set(['art.mrxu.uk', 'mrxu.uk', 'localhost', '127.0.0.1']);
 const DAILY = { recitation: 6, foundation: 9 };
 const INITIAL_UNSTARTED_POINTS = 1861;
 const EXAMS = new Set(['recitation', 'foundation', 'review', 'weekly', 'mock']);
-const ACTIONS = new Set(['session', 'subjects', 'study', 'learned', 'start', 'submit', 'cancel']);
+const ACTIONS = new Set(['session', 'begin', 'bind', 'subjects', 'study', 'learned', 'start', 'submit', 'cancel']);
 const DEFAULT_SUBJECTS = ['hist', 'geo', 'politics'];
 const REQUIRED_SUBJECTS = ['cn', 'math', 'en'];
 const ELECTIVES = ['geo', 'politics', 'chem', 'bio'];
@@ -122,9 +123,9 @@ async function attribution(db, request, body, now) {
   return { channelCode, viaVisitorId: parent?.visitor_id || null };
 }
 
-const byTrial = (db, trialId) => db.prepare('SELECT * FROM guest_trial_sessions WHERE trial_id=?').bind(trialId).first();
-const byAccount = (db, accountId) => db.prepare('SELECT * FROM guest_trial_sessions WHERE account_id=?').bind(accountId).first();
-const byRecovery = (db, hash) => db.prepare('SELECT * FROM guest_trial_sessions WHERE recovery_hash=?').bind(hash).first();
+const byTrial = (db, trialId) => trialFor(db,'trial_id',trialId);
+const byAccount = (db, accountId) => trialFor(db,'account_id',accountId);
+const byRecovery = (db, hash) => trialFor(db,'recovery_hash',hash);
 const byAttempt = (db, row, attemptId) => db.prepare('SELECT * FROM guest_trial_attempts WHERE trial_id=? AND attempt_id=?')
   .bind(row.trial_id, attemptId).first();
 
@@ -141,10 +142,34 @@ export async function readArtGuestCourseSession(request, env, url, db) {
   return row;
 }
 
-async function establish(db, request, env, body, now, row) {
+async function hasSubmittedTrial(db,id) {
+  if (await db.prepare("SELECT 1 FROM guest_trial_attempts WHERE trial_id=? AND status='submitted' LIMIT 1").bind(id).first()) return true;
+  try {
+    return Boolean(await db.prepare(`SELECT 1 FROM guest_course_art_quiz_attempts WHERE student_id=?
+      AND result_json IS NOT NULL AND state IN ('active','submitted') LIMIT 1`).bind('guest_course_'+id).first());
+  } catch (error) {
+    if (/no such table: guest_course_art_quiz_attempts/i.test(error.message)) return false;
+    throw error;
+  }
+}
+
+async function linkExistingTrial(db,row,actor,now) {
+  if (!actor?.accountId || actor.role!=='student' || actor.shared || actor.trial)
+    fail(401,'TRIAL_LOGIN_REQUIRED','请先登录学生账号。');
+  if (row.account_id) {
+    if (row.account_id!==actor.accountId) fail(409,'TRIAL_BIND_CONFLICT','这份体验已绑定另一账号。');
+    return row;
+  }
+  await db.prepare(ownershipSchema).run();
+  await db.batch(linkTrialStatements(db,{trialId:row.trial_id,now,selectedSubjects:JSON.parse(row.selected_subjects)},actor.accountId));
+  return byTrial(db,row.trial_id);
+}
+
+async function establish(db, request, env, body, now, row, begin) {
   if (body.recovery !== undefined && !validRecovery(body.recovery)) fail(400, 'invalid_recovery', '体验凭据格式无效。');
   const recoveryHash = body.recovery ? await digest('art-guest-recovery:' + body.recovery) : null;
   if (!row && recoveryHash) row = await byRecovery(db, recoveryHash);
+  if (!row && !begin) return null;
   if (!row) {
     await rateLimit(request, env, 'new');
     await signingKey(env);
@@ -166,7 +191,7 @@ async function establish(db, request, env, body, now, row) {
     }
     return byTrial(db, id);
   }
-  if (row.account_id || row.channel_code || now >= row.locked_until || !body.ref) return row;
+  if (!begin || row.account_id || row.channel_code || now >= row.locked_until || !body.ref) return row;
   const { channelCode, viaVisitorId } = await attribution(db, request, body, now);
   if (!channelCode || viaVisitorId === row.visitor_id) return row;
   await db.batch([
@@ -449,25 +474,47 @@ export async function handleArtGuestTrial(request, env, url, services) {
     };
     const actor = await (services.cookieSession || cookieSession)(request, db);
     const cookieId = await readTrialCookie(request, env);
-    let row = actor?.role === 'student' ? await byAccount(db, actor.accountId) : null;
-    if (!row && cookieId) row = await byTrial(db, cookieId);
-    if (action === 'session') row = await establish(db, request, env, await readBody(), now, row);
+    const owned = actor?.role === 'student' ? await byAccount(db,actor.accountId) : null;
+    let row = owned;
+    if (cookieId && (!row || action==='bind')) row=await byTrial(db,cookieId);
+    if (action==='session' || action==='begin') {
+      const input=await readBody();
+      row=await establish(db,request,env,input,now,row,action==='begin');
+      if (!row) return reply({ready:true,signedIn:actor?.role==='student',serverNow:now},200,PRIVATE);
+      if (action==='begin' && input.bind===true && !row.account_id && actor?.role==='student') {
+        row=await linkExistingTrial(db,row,actor,now);
+      }
+    }
+    if (action==='bind') {
+      const input=await readBody();
+      if (!row || !cookieId || row.trial_id!==input.trialId || input.confirmBind!==true)
+        fail(400,'TRIAL_BIND_CONFIRM','请核对本机体验记录后再确认绑定。');
+      if (owned && owned.trial_id!==row.trial_id)
+        fail(409,'TRIAL_BIND_CONFLICT','该账号已有另一份体验记录。两份进度均已保留，未覆盖。');
+      row=await linkExistingTrial(db,row,actor,now);
+      return reply({state:state(row,now,actor)},200,PRIVATE);
+    }
     if (!row) fail(401, 'TRIAL_SESSION_REQUIRED', '请重新打开体验页。');
     if (row.account_id && row.account_id !== actor?.accountId) fail(401, 'TRIAL_LOGIN_REQUIRED', '请使用已注册的手机号和密码登录。');
-    if (action === 'session') return reply({ state: state(row, now, actor) }, 200,
+    if (action === 'session' || action === 'begin') return reply({ state: state(row, now, actor), signedIn: actor?.role==='student',
+      hasWork:!row.account_id && await hasSubmittedTrial(db,row.trial_id) }, 200,
       cookieId !== row.trial_id && !row.account_id ? { 'Set-Cookie': await trialCookie(env, url, row.trial_id) } : {});
     if (action === 'register') {
       if (row.account_id) return reply({ state: state(row, now, actor) });
-      if (!hasExpired(row, now)) fail(409, 'TRIAL_STILL_ACTIVE', '体验仍可使用，到期后可注册。');
       const body = await readBody();
+      const early=!hasExpired(row,now);
+      if (early && (body.confirmBind!==true || !await hasSubmittedTrial(db,row.trial_id)))
+        fail(409,'TRIAL_FIRST_SUBMISSION','完成首次交卷后即可注册并保存进度。');
+      if (actor) fail(409,'TRIAL_SIGNED_IN','已有登录账号，请使用绑定当前账号。');
       const phone = typeof body.phone === 'string' ? body.phone.trim() : '';
       const studentName = typeof body.studentName === 'string' ? body.studentName.trim() : '';
       if (!/^1[3-9]\d{9}$/.test(phone)) fail(400, 'invalid_phone', '请输入有效的 11 位中国大陆手机号。');
       if (!studentName || [...studentName].length > 50 || /[\u0000-\u001f\u007f]/.test(studentName)) fail(400, 'invalid_account_name', '请输入有效的学生姓名。');
       const subjects = selectedSubjects(body.selectedSubjects);
       await rateLimit(request, env, 'register');
+      if (early) await db.prepare(ownershipSchema).run();
       const result = await registerAccount(db, { role: 'student', phone, displayName: studentName,
-        gradeBand: 'art', password: body.password }, { artTrial: { trialId: row.trial_id, now,
+        gradeBand: 'art', password: body.password }, { artTrial: { trialId: row.trial_id, now, early,
           selectedSubjects: subjects, subjectKeys: [...REQUIRED_SUBJECTS, ...subjects] } });
       const registered = await byTrial(db, row.trial_id);
       return reply({ state: state(registered, now, result.identity) }, 201, { 'Set-Cookie': sessionCookie(url, result.token) });
@@ -483,7 +530,7 @@ export async function handleArtGuestTrial(request, env, url, services) {
     return reply(await runAction(action, await readBody(), db, row, now, actor, content));
   } catch (error) {
     if (error.status) return reply({ code: error.code || 'invalid_request', message: error.message, ...error.extra }, error.status);
-    if (/guest_trial_conversion_conflict/.test(error.message || '')) return reply({ code: 'TRIAL_LOGIN_REQUIRED',
+    if (/guest_trial_conversion_conflict|constraint failed: guest_trial_claims/i.test(error.message || '')) return reply({ code: 'TRIAL_LOGIN_REQUIRED',
       message: '这次体验已注册，请使用手机号和密码登录。' }, 401);
     console.error('Art guest trial request failed', action.split('/')[0], error?.name || 'Error',
       /no such table/.test(error?.message || '') ? 'missing_table' : '');

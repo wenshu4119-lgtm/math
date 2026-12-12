@@ -1,3 +1,6 @@
+import {ensureVariants,practiceCycles} from './src/variant-store.mjs';
+import { ensureEvidence, evidenceWrite, qbankEvents } from './src/mastery-evidence.mjs';
+import { reviewedBankQuestion } from './src/reviewed-curriculum.mjs';
 import { masteryLightSql } from './src/accuracy-light.mjs';
 import { gradeAnswerSmart } from './public/shared/grade-answer-smart.mjs';
 import { gradeManualAnswer } from './public/shared/manual-question.mjs';
@@ -72,7 +75,7 @@ function normalizeBody(body) {
     const selfCheck = row.selfCheck === 'right' || row.selfCheck === 'wrong' ? row.selfCheck : '';
     if (answer.length > 3000 || (row.handwritingProof && !handwritingProof)
         || (row.selfCheck && !selfCheck)) fail(400, 'invalid_answer', '作答内容或核对结果格式不正确。');
-    return { questionId: id(row.questionId), answer, handwritingProof, selfCheck };
+    return { questionId: id(row.questionId), answer, handwritingProof, selfCheck, ...(row.unsure===true?{unsure:true}:{}) };
   });
   return { submissionId, mode, answers };
 }
@@ -112,6 +115,7 @@ export function isQbankObjective(question) {
 }
 
 export function gradeQbankAnswer(question, answer) {
+  question = reviewedBankQuestion(question);
   const options = questionOptions(question);
   const entry = manualQbankEntry(question);
   if (entry) return gradeManualAnswer({
@@ -134,6 +138,7 @@ export function gradeQbankAnswer(question, answer) {
 }
 
 export function gradeQbankExactAnswer(question, answer) {
+  question = reviewedBankQuestion(question);
   return gradeQbankAnswer(question, answer).correct;
 }
 
@@ -160,6 +165,7 @@ function scopeSql({ stage, subject, allowedSubjects,allowedNodeIds }, alias = ''
 }
 
 function questionDto(row) {
+  row = reviewedBankQuestion(row);
   const nodeId = row.node_id || row.manual_node_id || '';
   return {
     qId: row.question_id || row.q_id, nodeId,
@@ -173,6 +179,7 @@ function questionDto(row) {
 }
 
 function gradeDto(row) {
+  row = reviewedBankQuestion(row);
   const entry = manualQbankEntry(row);
   const deepStudy = !entry && (row.math_study_json || row.cn_study_json || row.junior_study_json) ? buildDeepStudyDigest(row) : null;
   return {
@@ -180,7 +187,8 @@ function gradeDto(row) {
     nodeId: row.node_id || row.manual_node_id || '',
     stage: row.stage, subject: row.subject || row.subject_key,
     isCorrect: row.grade?.pendingReview ? null : Boolean(row.is_correct),
-    ...(row.grade?.pendingReview ? { pendingReview: true, conclusionCorrect: true } : {}),
+    gradeSource: ['offline_self_check','self_check'].includes(row.grading_method) ? '学生自评' : row.grade?.pendingReview ? '待核对' : '自动核验',
+    ...(row.grade?.pendingReview ? { pendingReview: true, conclusionCorrect: row.grade.conclusionCorrect === true } : {}),
     answer: row.answer_text || '', analysis: row.analysis_text || '',
     ...(entry?.images?.analysis ? { analysisImageUrl: manualQbankImageUrl(
       row.question_id || row.q_id, entry.stage, row.subject || row.subject_key, 'analysis') } : {}),
@@ -255,7 +263,8 @@ async function gradeOnline(questions, answers, { userId, verifyHandwritingProof,
     if (preview || !attempt.selfCheck) {
       fail(400, 'self_check_required', '请对照参考解析，确认主观题的结果后提交。');
     }
-    return { ...question, is_correct: Number(attempt.selfCheck === 'right'), grading_method: 'self_check' };
+    return { ...question, is_correct: attempt.selfCheck === 'wrong' ? 0 : null, grading_method: 'self_check',
+      ...(attempt.selfCheck === 'right' ? { grade:{ pendingReview:true, feedback:'自评已保存，请提交完整作答供核验。' } } : {}) };
   }));
 }
 
@@ -417,9 +426,20 @@ async function persistResults(db, userId, input, payloadDigest, grades, requireB
         last_attempt_at=excluded.last_attempt_at`
     ).bind(userId, input.submissionId, token, userId)
   ];
+  await ensureEvidence(db);
+  const events=qbankEvents(input,grades,new Date().toISOString());
+  if (events.length) statements.push(evidenceWrite(db,userId,events,{sql:`EXISTS(SELECT 1 FROM user_qbank_submissions
+    WHERE user_id=? AND submission_id=? AND commit_token=?)`,args:[userId,input.submissionId,token]}));
+  if (requireBlindRetest) {
+    const cycle=practiceCycles(db,userId,events,{sql:`EXISTS(SELECT 1 FROM user_qbank_submissions
+      WHERE user_id=? AND submission_id=? AND commit_token=?)`,args:[userId,input.submissionId,token]});
+    if (cycle) {await ensureVariants(db);statements.push(cycle);}
+  }
   const done = await db.batch(statements);
   return Number(done?.[0]?.meta?.changes || 0) === 1;
 }
+
+import { guardLessonAnswers } from './src/lesson-answer-guard.mjs';
 
 export async function submitQbankPractice(db, { userId, body, verifyHandwritingProof, allowedSubjects,allowedNodeIds,checkScope,statsByBankStage,artFoundationOnly,requireBlindRetest = false } = {}) {
   if (!userId) fail(401, 'login_required', '请登录后保存刷题记录。');
@@ -431,15 +451,19 @@ export async function submitQbankPractice(db, { userId, body, verifyHandwritingP
   let reused = await lookup();
   let wrote = false;
   const liveGrades = new Map();
+  let paperIds;
   if (reused) {
     if (reused.payload_hash !== digest) fail(409, 'submission_conflict', '此记录编号已保存了其他作答，请刷新后再试。');
   } else {
     const ids = input.mode === 'online' ? input.answers.map(answer => answer.questionId) : await resolvePaper(db, userId, input);
+    paperIds = ids;
+    if (requireBlindRetest) await guardLessonAnswers(db, userId, ids);
     const questions = await selectedQuestions(db, ids, allowedSubjects, {includeStudy: input.mode === 'online',allowedNodeIds,checkScope,artFoundationOnly});
     const wrongIds = new Set(input.wrongQuestionIds || []);
     const grades = input.mode === 'online'
       ? await gradeOnline(questions, input.answers, { userId, verifyHandwritingProof })
-      : questions.map(row => ({ ...row, is_correct: Number(!wrongIds.has(row.q_id)), grading_method: 'offline_self_check' }));
+      : questions.map(row => ({ ...row, is_correct: wrongIds.has(row.q_id) ? 0 : null, grading_method: 'offline_self_check',
+          ...(!wrongIds.has(row.q_id) ? { grade: { pendingReview: true, feedback: '纸卷未核验，请在线独立作答或请老师复核。' } } : {}) }));
     wrote = await persistResults(db, userId, input, digest, grades, requireBlindRetest);
     if (wrote) for (const row of grades) if (row.grade) liveGrades.set(row.q_id, row.grade);
     if (!wrote) {
@@ -447,7 +471,7 @@ export async function submitQbankPractice(db, { userId, body, verifyHandwritingP
       if (reused?.payload_hash !== digest) fail(409, 'submission_conflict', '此记录编号已保存了其他作答，请刷新后再试。');
     }
   }
-  const ids = input.answers?.map(answer => answer.questionId);
+  const ids = input.answers?.map(answer => answer.questionId) ?? paperIds ?? await resolvePaper(db,userId,input);
   let results = await storedResults(db, userId, input.submissionId, ids);
   // The receipt matches the entire answer set. Only pending answers have no
   // scored log row. They stay pending on replay, even if a key has changed.
@@ -456,8 +480,12 @@ export async function submitQbankPractice(db, { userId, body, verifyHandwritingP
     const pending = await selectedQuestions(db, ids.filter(id => !byId.has(id)), allowedSubjects,
       { includeStudy: true, allowedNodeIds, checkScope, artFoundationOnly });
     for (const row of pending) {
-      byId.set(row.q_id, { ...row, question_id: row.q_id, grading_method: 'process_pending',
-        grade: liveGrades.get(row.q_id) || { pendingReview: true, feedback: '结论正确、过程待评', missing: [] } });
+      const paper = input.mode === 'offline_fill';
+      const part = input.answers?.find(a => a.questionId === row.q_id);
+      const retry = part?.answer && !part.selfCheck ? gradeQbankAnswer(row, part.answer) : null;
+      byId.set(row.q_id, { ...row, question_id: row.q_id, grading_method: paper ? 'offline_self_check' : part?.selfCheck ? 'self_check' : 'process_pending',
+        grade: liveGrades.get(row.q_id) || (retry?.pendingReview ? retry : { pendingReview: true,
+          feedback: paper ? '纸卷未核验，请在线独立作答或请老师复核。' : '待核对，暂不计分。', missing: [] }) });
     }
     results = ids.map(id => byId.get(id));
   }

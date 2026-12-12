@@ -167,3 +167,10 @@
 @media (forced-colors: active) {
   [data-art-funnel] :is(button, input, select, textarea, summary):focus-visible { outline-color: Highlight; }
 }
+
+[data-tiers].funnel-rounds { grid-template-columns: 1fr; align-items: start; }
+[data-tiers] details { padding: 12px 16px; border: 1px solid var(--site-border); border-radius: 10px; background: var(--site-canvas); }
+[data-tiers] summary, [data-diagnose] summary { cursor: pointer; padding-block: 10px; font-weight: 650; }
+[data-tiers] ol { display: grid; gap: 3px 18px; padding: 0 0 0 1.55rem; margin-block: 12px; }
+[data-tiers] ol li { padding: 5px; background: none; border: 0; font-variant-numeric: tabular-nums; }
+@media (min-width: 760px) { [data-tiers] ol { grid-template-columns: 1fr 1fr; } }

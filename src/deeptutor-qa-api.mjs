@@ -1,3 +1,4 @@
+import {guardLessonAnswers} from './lesson-answer-guard.mjs';
 import { findManualNodeById, SUBJECT_ORDER } from '../manual-catalog.mjs';
 import { enforceSceneScope, loadSceneAccount } from '../scene-routing.mjs';
 import { listRoleStudents, requireRoleStudent } from '../rbac-account-store.mjs';
@@ -883,6 +884,7 @@ async function prepareAsk(env, identity, body, signal, checkScope, workbench) {
     workbench, deepThink, simplify, simplifySource, allowedNodeIds: scope.allowedNodeIds,
     trialSessionId: identity.trial && sessionId.startsWith('dt_try_') ? sessionId : '',
     questionId: sourceQuestionId || simplifySource?.sourceQuestionId || messages.at(-1)?.sourceQuestionId || '' };
+  if (identity.role==='student' && input.questionId) await guardLessonAnswers(db,identity.studentId,[input.questionId]);
   const practice = identity.trial ? null : await findPractice(db, input, messages);
   await chargeTrial();
   return { input, messages, previous, cards, practice, photoRecognition, attachments, notice };

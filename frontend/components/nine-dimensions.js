@@ -320,10 +320,10 @@
           </div>
           ${step.scoreLabel ? `<span class="jm-score-badge">${esc(step.scoreLabel)}</span>` : ''}
         </li>`).join('')}</ol>` : ''}
-        ${m3.shortcut ? `<div class="jm-shortcut-box">
-          <strong>一题多解（${esc(m3.shortcut.title || '巧解')}）：</strong>
+        ${m3.shortcut ? `<details class="jm-shortcut-box" data-extra-method${openAttr}>
+          <summary>一题多解（${esc(m3.shortcut.title || '巧解')}）</summary>
           <span>${esc(m3.shortcut.body)}</span>
-        </div>` : ''}
+        </details>` : ''}
       </div>
 
       <div class="jm-card jm-card-warning" data-practical-module="4">

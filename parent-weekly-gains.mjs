@@ -21,11 +21,12 @@ function usableContact(row) {
   } catch { return null; }
 }
 
-export async function buildParentWeeklyGains(db, { userId, stage, progress, subjects, lanes, now, today, includeAdvisor = true }) {
+export async function buildParentWeeklyGains(db, { userId, stage, progress, subjects, lanes, now, today, since, includeAdvisor = true }) {
   const subjectKeys = subjects.map(subject => subject.key);
   const allowed = new Set(subjectKeys);
   const skipped = new Set(lanes.flatMap(lane => lane.strategicSkipNodeIds || []));
-  const startAt = Date.parse(today + 'T00:00:00+08:00') - 6 * 86400000;
+  const startAt = since?Date.parse(since+'T00:00:00+08:00'):Date.parse(today+'T00:00:00+08:00')-6*86400000;
+  if(since) now=Math.min(now,Date.parse(today+'T23:59:59.999+08:00'));
   const startDate = new Date(startAt + 8 * 3600000).toISOString().slice(0, 10);
   const args = [userId, stage === 'art_culture' ? 'senior' : stage, JSON.stringify(subjectKeys)];
   const [closures, contact] = await Promise.all([
@@ -94,8 +95,8 @@ export async function buildParentWeeklyGains(db, { userId, stage, progress, subj
     remainingRedCount: counts.red, clearedRedCount, estimatedPoints,
     cumulativeGreenPercent: totalEffective ? Math.round(100 * totalGreen / totalEffective) : 0,
     summary: (counts.green || counts.yellow
-      ? `近 7 天，孩子独立过关了 ${counts.green} 个考点，另有 ${counts.yellow} 个课堂已懂、还要练熟。按考点分值估算，约有 +${estimatedPoints} 分的提升空间。`
-      : '近 7 天还没有新增过关或待练考点。')
+      ? `${since?'本周':'近 7 天'}，孩子有 ${counts.green} 个考点达到绿灯标准，另有 ${counts.yellow} 个课堂已懂、还要练熟。按考点分值估算，约有 +${estimatedPoints} 分的提升空间。`
+      : (since?'本周':'近 7 天')+'还没有新增过关或待练考点。')
       + (counts.red ? ` 下周优先补齐剩余 ${counts.red} 个红灯考点。` : ' 下周可以集中巩固已经学会的题型。'),
     latestComment, advisor: usableContact(contact)
   };

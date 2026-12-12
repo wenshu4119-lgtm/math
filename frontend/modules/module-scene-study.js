@@ -530,7 +530,7 @@
           radios.forEach(input => { input.disabled = true; });
           try {
             await save(value);
-            writeStatus(status, value === 'right' ? '已保存本题做对。' : '已保存本题做错。');
+            writeStatus(status, '已保存本题'+(value==='right'?'自评做对':'自评有误')+'，待复核，不直接计为通过。');
           } catch (error) { writeStatus(status, error.message || '未能保存本题核验记录。'); }
           finally {
             const saved = card.dataset.reviewSaved === '1';

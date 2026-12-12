@@ -1,3 +1,4 @@
+import { trainingDetail } from './reviewed-curriculum.mjs';
 import { createAiService } from '../ai-service.mjs';
 import { loadPublishedKnowledgeLessons } from '../knowledge-lesson-guides.mjs';
 import { art120dCorpusCandidates, selectArt120dLinks } from './art-120d-knowledge.mjs';
@@ -236,6 +237,8 @@ function storedLinks(row) {
 }
 
 function storedDetail(row, links = storedLinks(row)) {
+  const correction=trainingDetail(row?.question_id);
+  if (correction) return { ...correction,...links };
   if (!row?.detail_analysis_json) return null;
   const validated = validateArt120dDetail(row.detail_analysis_json);
   if (!validated.ok) return null;
@@ -244,17 +247,33 @@ function storedDetail(row, links = storedLinks(row)) {
 
 const DETAIL_COLUMNS = 'question_id, detail_analysis_json, linked_cards_json, linked_guides_json, lease_until, retry_after';
 
+function addCoreDetails(ids,map) {
+  for (const id of ids) {
+    if (map.has(id)) continue;
+    const correction=trainingDetail(id);
+    if (correction) {
+      const links={linked_cards:[],linked_guides:[]};
+      map.set(id,{detail:{...correction,...links},links});
+    }
+  }
+  return map;
+}
+
 export async function readArt120dDetails(db, ids) {
   if (!ids.length) return new Map();
   try {
     const { results } = await db.prepare(`SELECT ${DETAIL_COLUMNS} FROM art_120d_explanations
       WHERE question_id IN (SELECT value FROM json_each(?))`).bind(JSON.stringify(ids)).all();
-    return new Map(results.map(row => {
+    const map = new Map(results.map(row => {
       const links = storedLinks(row);
       return [row.question_id, { detail: storedDetail(row, links), links, leaseUntil: row.lease_until, retryAfter: row.retry_after }];
     }));
+    return addCoreDetails(ids,map);
   } catch (error) {
-    if (String(error.message).includes('no such table')) return null;
+    if (String(error.message).includes('no such table')) {
+      const map=addCoreDetails(ids,new Map());
+      return map.size?map:null;
+    }
     throw error;
   }
 }
@@ -285,6 +304,8 @@ export async function buildStoredExplanationForQuestion(db, env, questionId, {
 } = {}) {
   const row = await db.prepare('SELECT * FROM art_120d_questions WHERE question_id=?').bind(questionId).first();
   if (!row) return { questionId, status: 'not_found' };
+  const curated=trainingDetail(questionId);
+  if (curated) return {questionId,status:'cached',detail:curated};
   const token = crypto.randomUUID();
   const now = Math.floor(Date.now() / 1000);
   const claimed = await db.prepare(`INSERT INTO art_120d_explanations (question_id,lease_token,lease_until)
@@ -341,6 +362,15 @@ export async function buildStoredExplanationForQuestion(db, env, questionId, {
   }
 }
 
+function reviewOrigin(item,detail,pending) {
+  if (detail) return '预存详解';
+  if (pending) return '按需生成';
+  const answer=String(item.teacherContent??item.answer??'');
+  const image=!!(item.solutionImages?.length||item.answer_image_url);
+  if (image && (!answer || /^见.*原书|^见.*教师版|\{\{image:/.test(answer))) return '仅原图';
+  return '待审';
+}
+
 export async function augmentArt120dReview(db, env, items, waitUntil, knownDetails, { waitForMissing = false } = {}) {
   let stored = knownDetails;
   if (stored === undefined) {
@@ -350,7 +380,7 @@ export async function augmentArt120dReview(db, env, items, waitUntil, knownDetai
       return items;
     }
   }
-  if (!stored) return items;
+  if (!stored) return items.map(item=>({...item,detail_origin:reviewOrigin(item,null,false)}));
   const now = Math.floor(Date.now() / 1000);
   const ai = (waitForMissing || typeof waitUntil === 'function') && canGenerate(env);
   const missing = [...new Set(items.filter(item => {
@@ -373,7 +403,7 @@ export async function augmentArt120dReview(db, env, items, waitUntil, knownDetai
     const detail = cached?.detail ?? null;
     const links = cached?.links;
     const pending = (cached?.leaseUntil ?? 0) > checkedAt || (ai && (cached?.retryAfter ?? 0) <= checkedAt);
-    return { ...item, detail_analysis_json: detail, detail_analysis_status: detail ? 'ready' : pending ? 'pending' : 'unavailable',
+    return { ...item, detail_origin:reviewOrigin(item,detail,pending), detail_analysis_json: detail, detail_analysis_status: detail ? 'ready' : pending ? 'pending' : 'unavailable',
       ...(!detail && (links?.linked_cards.length || links?.linked_guides.length) ? { detail_analysis_links: links } : {}) };
   });
 }

@@ -422,7 +422,7 @@
     view.resultTitle.textContent = '知识卡';
     if (view.error) {
       countHost.textContent = '';
-      results.innerHTML = `<div class="kb-empty" role="alert"><p>${escape(view.error)}</p>${button('重新加载', 'reload')}</div>`;
+      results.innerHTML = `<div class="kb-empty" role="alert"><p>${escape(view.error)}</p>${view.accessDenied?'<a class="v2-btn" href="/student?redeem=1">登录或开通权限</a>':button('重新加载', 'reload')}</div>`;
       pager.replaceChildren();
       return;
     }
@@ -438,7 +438,7 @@
       return;
     }
     if (!view.cards.length) {
-      results.innerHTML = `<div class="kb-empty"><p>${filters.q ? '当前目录与筛选条件下没有匹配结果。' : '当前目录与筛选条件下暂无知识卡。'}</p>
+      results.innerHTML = `<div class="kb-empty"><p>${(filters.q || filters.nodeId || filters.sectionId || filters.category || filters.chapterId || filters.state) ? '当前目录与筛选条件下没有匹配结果。' : '本学科还没有已发布的知识卡。'}</p>
         ${button('清除筛选', 'clear')}</div>`;
       pager.replaceChildren();
       return;
@@ -493,7 +493,8 @@
     } catch (err) {
       if (!active(view) || next !== view.listSequence) return;
       trialAccess()?.openForError(err, { trackBand: trialStage || params.stage });
-      view.error = err.message || '知识卡暂时无法读取。';
+      view.accessDenied=[401,402,403].includes(err.status);
+      view.error = view.accessDenied?'当前账号没有此范围的阅读权限。':'知识库暂时无法读取，当前筛选已保留。';
     } finally {
       if (active(view) && next === view.listSequence) {
         view.pending = false;
@@ -521,7 +522,7 @@
       if (textbookOverview(view) && !filters.sectionId) renderResults(view);
     } catch (err) {
       if (active(view) && next === view.catalogSequence && !view.catalog) {
-        view.tree.innerHTML = `<p class="kb-muted" role="alert">${escape(err.message || '目录暂时无法读取。')}</p>${button('重新加载目录', 'reload-catalog')}`;
+        view.tree.innerHTML = `<p class="kb-muted" role="alert">${[401,402,403].includes(err.status)?'当前账号无权查看此目录。':'知识库目录暂时无法读取。'}</p>${button('重新加载目录', 'reload-catalog')}`;
       }
     }
   }
@@ -1171,7 +1172,7 @@
       if (!active(view) || !dialog.open) return;
       trialAccess()?.openForError(err, { trackBand: linked?.band || artTrialStage() || filters.stage });
       const body = dialog.querySelector('.kb-drawer-body');
-      body.innerHTML = `<p role="alert">${escape(err.message || '知识卡暂时无法读取。')}</p>${button('重新加载', 'reload')}`;
+      body.innerHTML = `<p role="alert">${[401,402,403].includes(err.status)?'当前账号无权查看这张卡。':'知识卡暂时无法读取。'}</p>${button('重新加载', 'reload')}`;
       body.querySelector('button').onclick = () => openDetail(view, kbId, opener);
     }
   }

@@ -120,6 +120,7 @@ async function main() {
     assert.equal(await edit.getByLabel('访问码有效期至').inputValue(), '2027-06-01');
     await page.keyboard.press('Escape');
 
+    await page.locator('.account-risk-zone summary').first().click();
     const trash = page.getByRole('button', { name: '删除', exact: true });
     assert.equal(await trash.evaluate(button => button.dataset.staffIcon), 'trash-2');
     await trash.hover();
@@ -136,6 +137,8 @@ async function main() {
     await remove.getByText('累计打卡 13 天').waitFor();
     await remove.getByText('已更名艺考学员', { exact: true }).waitFor();
     const confirm = remove.getByRole('button', { name: '确认彻底删除' });
+    assert.equal(await page.locator('dialog[open]').count(),1);
+    await remove.getByLabel('删除原因').selectOption('request');
     assert.equal(await confirm.isDisabled(), true);
     await remove.getByLabel('输入学员姓名确认').fill('艺考测试学员');
     assert.equal(await confirm.isDisabled(), true);
@@ -143,12 +146,15 @@ async function main() {
     assert.equal(await page.evaluate(() => window.profileWrites.length), 1);
     await remove.getByLabel('输入学员姓名确认').fill('已更名艺考学员');
     assert.equal(await confirm.isEnabled(), true);
+    await remove.getByLabel('输入学员姓名确认').fill('');
+    assert.equal(await confirm.isDisabled(),true);
     await remove.getByRole('button', { name: '取消' }).click();
     await remove.waitFor({ state: 'hidden' });
     assert.equal(await page.evaluate(() => window.profileWrites.length), 1);
     await trash.click();
     await first.getByRole('button', { name: '继续核对姓名' }).click();
     await remove.getByLabel('输入学员姓名确认').fill('已更名艺考学员');
+    await remove.getByLabel('删除原因').selectOption('request');
     await confirm.click();
     await remove.waitFor({ state: 'hidden' });
     await studentSelector.locator('option[value="art-learner"]').waitFor({ state: 'detached' });
@@ -157,7 +163,7 @@ async function main() {
     await page.locator('[data-adm-user="peer"]').waitFor();
     assert.equal(await row.count(), 0);
     assert.deepEqual(await page.evaluate(() => window.profileWrites.at(-1)), {
-      method: 'DELETE', body: { confirm_name: '已更名艺考学员' }
+      method: 'DELETE', body: { confirm_name:'已更名艺考学员',reason:'request',confirmed:true }
     });
     assert.deepEqual(errors, []);
     console.log('Admin student profile browser checks passed.');

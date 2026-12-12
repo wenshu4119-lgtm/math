@@ -1,3 +1,4 @@
+import { reviewedBankQuestion } from './src/reviewed-curriculum.mjs';
 // 考点消灯 | 艺考生文化课靶向过关规划系统 (mrxu.uk)
 // 全科考点目录消灯总表引擎 + 重点攻克靶向讲义与过关习题自动生成（零 AI 额度消耗）
 
@@ -1376,6 +1377,7 @@ export async function syncTaskQuestionsToTargetNodes(db, {
 }
 
 export function hydrateBankQuestionFull(r) {
+  r = reviewedBankQuestion(r);
   let options = [];
   try {
     const p = JSON.parse(r.options_json || '[]');

@@ -1,3 +1,5 @@
+import { coreReviewRequired, englishForms, correctedArchiveReview } from './art-120d-core.mjs';
+import { reviewedTraining } from './reviewed-curriculum.mjs';
 import { attachDraft, attachStudyMarks, checkReplay, draftGuard, markStudyItem, saveDraft, staleDraft, submissionDigest } from './art-study-progress.mjs';
 import { accuracyLight } from './accuracy-light.mjs';
 import { addDaysIso, defaultTodayShanghaiIso, diffDaysIso, getIsoWeekday } from '../art-sprint-engine.mjs';
@@ -153,6 +155,7 @@ export function choiceSelection(stem, answer) {
 }
 
 function questionResponse(row, showSolution = false) {
+  row = reviewedTraining(row);
   const options = JSON.parse(row.options).map(option => typeof option === 'string'
     ? option
     : [option?.key, option?.text].filter(Boolean).join('. '));
@@ -161,6 +164,8 @@ function questionResponse(row, showSolution = false) {
     id: row.question_id, sequence: row.sequence, module: row.module, stem: row.stem,
     options, images, question_image_url: images.find(Boolean) ?? null, gradingMode: row.grading_mode
   };
+  if (row.gradeVersion) question.gradeVersion=row.gradeVersion;
+  if (row.repeatItem) question.repeatItem=true;
   if (row.grading_mode === 'choice') Object.assign(question, choiceSelection(row.stem, row.answer));
   if (!showSolution) return question;
   const solutionImages = pictureUrls(row.solution_images);
@@ -342,7 +347,7 @@ async function reviewSummary(db, studentId, today) {
 
 function gradeTextAnswer(row, answer, detailAnalysis) {
   const options = JSON.parse(row.options);
-  return gradeAnswerSmart(answer, row.answer, {
+  const compare = value => gradeAnswerSmart(answer, value, {
     subject: row.subject_key,
     questionType: row.grading_mode === 'fill' ? '填空' : row.grading_mode,
     prompt: row.stem,
@@ -350,9 +355,14 @@ function gradeTextAnswer(row, answer, detailAnalysis) {
     choice: row.grading_mode === 'choice',
     maxChoice: options.length > 1 && options.length <= 26 ? String.fromCharCode(64 + options.length) : 'Z'
   });
+  const forms=englishForms(row);
+  if (!forms) return compare(row.answer);
+  const grades=forms.map(compare);
+  return grades.find(grade=>grade.correct) || grades[0];
 }
 
 function needsRubricReview(row, detailAnalysis) {
+  if (coreReviewRequired(row)) return true;
   if (row.grading_mode !== 'rubric') return false;
   if (!row.answer?.trim() || row.answer.includes('{{image:') || /^见.*(?:原书|教师版).*答案/u.test(row.answer) ||
       /写作|作文|续写|应用文|开放题/u.test(row.module ?? '')) return true;
@@ -373,7 +383,7 @@ function resultFeedback(grade) {
   const passed = grade.correct ?? grade.passed;
   return grade.feedback && (!passed || grade.feedback === SMART_PASS_HINT)
     ? { feedback: grade.feedback, ...(grade.missing && { missing: grade.missing }),
-      ...(grade.pendingReview ? { pendingReview: true, conclusionCorrect: true } : {}) } : {};
+      ...(grade.pendingReview ? { pendingReview: true, conclusionCorrect: grade.conclusionCorrect === true } : {}) } : {};
 }
 
 async function gradingService(env, studentId) {
@@ -599,6 +609,7 @@ async function gradeHandwritingImage(request, env, question, imageBase64, servic
 }
 
 async function scoreQuizQuestions(rows, input, env, request, studentId, services, { selfScoreRubrics = false, details } = {}) {
+  rows=rows.map(reviewedTraining);
   const answerById = input.answers ?? {};
   const inkById = input.handwritingImages ?? {};
   const allowedIds = new Set(rows.map(row => row.question_id));
@@ -739,6 +750,7 @@ async function activeQuizResponse(db, studentId) {
 }
 
 function carriedQuizResult(row, previousItem, priorWrongIds) {
+  row=reviewedTraining(row);
   const question = questionResponse(row, true);
   const correct = !priorWrongIds.has(row.question_id);
   const prior = previousItem?.correct === correct ? previousItem.parts?.[0] : null;
@@ -842,7 +854,7 @@ function checkedReviewReplay(result, input) {
   const marked = result.items.filter(item => item.reviewSource === 'student');
   if (!marked.length) return result;
   const same = (ids, correct) => {
-    const saved = marked.filter(item => item.correct === correct);
+    const saved = marked.filter(item => (item.selfCorrect ?? item.correct) === correct);
     return Array.isArray(ids) && ids.length === saved.length && saved.every(item => ids.includes(item.id));
   };
   if (!same(input.wrongIds, false) || !same(input.rightIds ?? input.processRight ?? [], true)) {
@@ -870,10 +882,23 @@ async function selfScoreQuiz(db, studentId, today, input) {
   const wrong = new Set(wrongIds);
   const items = attempt.result.items.map(item => {
     if (item.graded !== false) return item;
-    const correct = !wrong.has(item.id);
     const { reviewInk, ...reviewed } = item;
-    return { ...reviewed, graded: true, reviewSource: 'student', correct, parts: item.parts.map(part => reviewedQuizPart(part, correct)) };
+    if (!wrong.has(item.id)) return { ...reviewed, graded:false, reviewSource:'student', selfCorrect:true, correct:null };
+    return { ...reviewed, graded:true, reviewSource:'student', selfCorrect:false, correct:false,
+      parts: item.parts.map(part => reviewedQuizPart(part, false)) };
   });
+  if (items.some(item => item.graded === false)) {
+    // Close this attempt so that an unverified answer neither awards a light nor locks other subjects.
+    const held = { ...pendingQuizResult(attempt, items), answerDigest:attempt.result.answerDigest,
+      canSelfScore:false, awaitingTeacher:true, reviewSource:'student' };
+    const change = await db.prepare(`UPDATE art_quiz_attempts SET state='submitted',submitted_at=datetime('now'),result_json=?
+      WHERE attempt_id=? AND student_id=? AND state='active' AND result_json IS NOT NULL`)
+      .bind(JSON.stringify(held),attempt.attemptId,studentId).run();
+    if (change.meta.changes) return held;
+    const saved = await getQuizAttempt(db, QUIZ_COURSE, studentId, attempt.attemptId);
+    if (saved?.state !== 'submitted') invalid('review_conflict','请重新打开答卷。',409);
+    return checkedReviewReplay(saved.result,input);
+  }
   return checkedReviewReplay(await commitScores(db, attempt, today, items), input);
 }
 
@@ -916,7 +941,10 @@ async function requireReviewScope(db, studentId, attemptId) {
 }
 
 async function reviewedResult(db, env, studentId, result, today, waitUntil, requestDatabase) {
-  const items = await augmentArt120dReview(db, env, result.items, waitUntil);
+  const items = (await augmentArt120dReview(db, env, result.items.map(correctedArchiveReview), waitUntil)).map(item => ({
+    ...item, gradeSource: item.reviewSource === 'student' ? '学生自评' : item.reviewSource === 'teacher' ? '教师复核' :
+      item.graded === false ? '待核对' : '自动核验'
+  }));
   const progress = await progressGroup(db, studentId, result).first();
   await requireReviewScope(requestDatabase(), studentId, result.attemptId);
   return { ...result, items, ...reviewTiming(progress, today) };
@@ -1016,7 +1044,7 @@ async function learningDay(db, env, actor, startDate, today, dayIndex, subjects,
   enforceLearningDate(startDate, today, dayIndex);
   await rejectOtherArtQuiz(db, actor.studentId);
   const { results } = await dayQuestions(db, dayIndex, false).all();
-  const rows = results.filter(row => subjects.some(subject => subject.key === row.subject_key));
+  const rows = results.filter(row => subjects.some(subject => subject.key === row.subject_key)).map(reviewedTraining);
   const details = await readArt120dDetails(db, rows.map(row => row.question_id));
   const topics = questionTopics(rows, details);
   const learned = await Promise.all(topics.map(topic => learningTopic(db, topic, true)));
@@ -1051,7 +1079,7 @@ async function studyGuideDay(db, env, actor, startDate, today, dayIndex, subject
   const rows = groups.flatMap(group => group.rows);
   const items = await augmentArt120dReview(db, env, rows.map(studyQuestionResponse), waitUntil, undefined, { waitForMissing: true });
   const byId = new Map(items.map(item => [item.id, item]));
-  const topics = questionTopics(rows, new Map(items.map(item => {
+  const topics = questionTopics(rows.map(reviewedTraining), new Map(items.map(item => {
     const detail = item.detail_analysis_json;
     const knowledge = detail || item.detail_analysis_links;
     const links = knowledge && { linked_cards: knowledge.linked_cards, linked_guides: knowledge.linked_guides };

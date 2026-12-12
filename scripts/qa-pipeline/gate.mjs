@@ -5,6 +5,7 @@ import path from 'node:path';
 import {inspectMain,inspectHandout} from './scan.mjs';
 import {gradeAnswerSmart,gradeSmartFields} from '../../public/shared/grade-answer-smart.mjs';
 import {gradeQbankAnswer} from '../../qbank-practice.mjs';
+import {hydrateBankQuestionFull} from '../../art-light-table.mjs';
 import {computeTextHash,computeSemanticSignature,computeSimilarityScore,normalizeFullTextForHash} from '../../question-ingestor.mjs';
 import {state,json,check,flatten,version,katexDigest} from './math-check.mjs';
 import {isArtSprintQuestionUsable} from '../../question-quality-gate.mjs';
@@ -15,6 +16,7 @@ const handle=kind==='handouts',newIds=new Set(added);
 const db=new DatabaseSync(path.join(state,kind+'.sqlite'),{readOnly:true});
 const assets=handle?new Set(db.prepare('SELECT id FROM senior_math_handout_assets').all().map(r=>r.id)):null;
 const stats={inline:0,display:0,runs:0,inferred:0};
+const displayed={rows:0,formulas:0,changed:0};
 const fatal=new Set('missingStem missingAnswer shortAnalysis missingAnalysis shortChoice emptyOption invalidOptionsJSON KaTeX inferredKaTeX unbalancedDollar wideOperator garbled incompletePanels missingAsset answerOutsideOptions choiceGradeMismatch fieldsGradeMismatch rationalGradeMismatch'.split(' '));
 function test(id,condition,label){if(!condition)issues.push([id,label]);else checks.push(label)}
 const opts={choice:true,maxChoice:'D',subject:'math'};
@@ -91,6 +93,51 @@ for(const q of rows){
     continue;
   }
   hashes[id]={text_hash:computeTextHash(q.stem_text),semantic_sig:computeSemanticSignature(q.stem_text)};
+  const shown=hydrateBankQuestionFull(q);
+  const visible=check({stem:shown.stem,options:shown.options,answer:shown.answer,analysis:shown.analysis});
+  displayed.rows++;displayed.formulas+=Object.values(visible.stats).reduce((a,b)=>a+b,0);
+  if(shown.stem!==q.stem_text||shown.answer!==q.answer_text||shown.analysis!==q.analysis_text)displayed.changed++;
+  test(id,!visible.failures.length&&!visible.warns.length,'display-render');
+  if(visible.failures.length||visible.warns.length)issues.push([id,'after frontend cleanup',visible.failures[0]||visible.warns[0]]);
+  if(q.subject_key==='en'){
+    const top=JSON.parse(q.options_json);
+    test(id,!top.some(v=>/^\s*\d{1,2}[.．]\s*[A-G](?=\s|$)/u.test(String(v))),'no answer list among public options');
+    if(q.stem_text.includes('【多空作答】')){
+      const fields=q.answer_text.split('；'),accept=v=>gradeQbankAnswer(q,v).correct;
+      test(id,fields.length>1&&fields.every(s=>s.length&&!s.includes('/'))&&top.length===0,'one reference per prompted field');
+      test(id,accept(fields.join(';'))&&accept(fields.join('；')),'English blanks');
+      test(id,!accept(fields.slice(1).join('；'))&&!accept([...fields].reverse().join('；')),'English field order');
+    }
+    if(q.stem_text.includes('【整篇作答】')){
+      const e=json(q.en_study_json),key=q.answer_text.split(/[;；]/u);
+      const prompts=e?.questionAnalyses?.filter(z=>/^\d+$/.test(z.qNo));
+      test(id,top.length===0&&/选择|填空/.test(q.question_type),'ordered text control');
+      test(id,prompts?.length===key.length&&prompts.every((z,i)=>z.answer===key[i]&&Number(z.qNo)===Number(prompts[0].qNo)+i),'subquestion mapping');
+      if(/七选五/u.test(q.question_type)){
+        test(id,key.length===5&&new Set(key).size===5&&key.every(c=>/^[A-G]$/.test(c))&&e.optionsPool?.length===7&&new Set(e.optionsPool).size===7&&e.optionsPool.every(v=>typeof v==='string'&&v.trim().length>=3),'five of seven pool');
+      }else{
+        test(id,key.length>1&&key.every(c=>/^[A-D]$/.test(c))&&prompts?.every(z=>z.options?.length===4&&new Set(z.options).size===4&&z.options.every(v=>typeof v==='string'&&v.trim().length>=2)),'passage options');
+      }
+      const ok=v=>gradeQbankAnswer(q,v).correct;
+      test(id,ok(key.join('；'))&&ok(key.join(';')),'ordered passage response');
+      test(id,!ok(key.slice(1).join('；'))&&!ok(key.concat(key[0]).join('；')),'reject missing and extra items');
+      const p=key.findIndex(c=>c!==key[0]);if(p>0){
+        const alt=[...key];[alt[0],alt[p]]=[alt[p],alt[0]];
+        test(id,!ok(alt.join('；')),'reject reordered passage');
+      }
+    }
+  }
+  if(q.subject_key==='hist'&&q.hist_study_json){
+    const card=json(q.hist_study_json);
+    if(card&&card.textbookTrace?.approxPage==='按主题检索'){
+      const key=q.answer_text.trim();
+      const checkText=card.thinkingSteps?.step3Options||'';
+      test(id,checkText.includes(q.analysis_text.trim()),'history text synchronization');
+      if(/^[A-H]+$/.test(key))test(id,checkText.startsWith('应选 '+key+'。'),'history answer synchronization');
+      test(id,card.timeline?.length&&card.timeline.every(v=>v.year&&v.event&&v.significance),'history dated evidence');
+      test(id,!card.textbookTrace.quote&&!!card.textbookTrace.lesson,'no attributed quote without a source');
+    }
+  }
   const choice=/^(多选|单选|选择题?|多选题)$/.test(q.question_type);
   if(choice){
     const labels=JSON.parse(q.options_json);
@@ -108,6 +155,13 @@ for(const q of rows){
       test(id,gradeQbankAnswer(q,fields.join(';')).correct,'ordered semicolon');
       test(id,gradeQbankAnswer(q,fields.join('；')).correct,'ordered Chinese semicolon');
       test(id,!gradeQbankAnswer(q,fields.slice(1).join('；')).correct,'reject fewer blanks');
+      test(id,!gradeQbankAnswer(q,fields.concat(fields[0]).join('；')).correct,'reject extra blank');
+      if(subjectIsIon(q)){
+        const ascii=fields.join(';').replace(/[₀-₉]/gu,c=>'₀₁₂₃₄₅₆₇₈₉'.indexOf(c))
+          .replace(/([⁰¹²³⁴⁵⁶⁷⁸⁹]*)([⁺⁻])/gu,(_,n,s)=>'^'+[...n].map(c=>'⁰¹²³⁴⁵⁶⁷⁸⁹'.indexOf(c)).join('')+(s==='⁺'?'+':'-'));
+        test(id,gradeQbankAnswer(q,ascii).correct,'ionic keyboard notation');
+        test(id,!gradeQbankAnswer(q,ascii.replace(/\^(\d*)([+-])/u,(_,n,s)=>'^'+n+(s==='+'?'-':'+'))).correct,'opposite charge');
+      }
       if(fields.length===new Set(fields).size)test(id,!gradeQbankAnswer(q,fields.reverse().join('；')).correct,'reject reversed blanks');
     }
   }
@@ -136,5 +190,7 @@ for(const q of rows){
   }
 }
 db.close();
+function subjectIsIon(q){return q.subject_key==='chem'&&q.stem_text.includes('离子电荷前输入')&&/[⁺⁻]/u.test(q.answer_text)}
 const graders=Object.fromEntries(['public/shared/grade-answer-smart.mjs','public/shared/smart-grade-science.mjs','frontend/services/junior-math-answer.js'].map(n=>[n,createHash('sha256').update(readFileSync(n)).digest('hex')]));
-console.log(JSON.stringify({ok:issues.length===0,version,katexDigest,graders,rows:rows.length,subjects:bySubject,stats,gradeTests:checks.length,issues,warnings,hashes,diff}));
+const replay=globalThis[Symbol.for('qa.release')]?.();
+console.log(JSON.stringify({ok:issues.length===0,version,katexDigest,graders:replay?.digests??graders,graderSource:replay?.origins,rows:rows.length,subjects:bySubject,stats,displayed,gradeTests:checks.length,issues,warnings,hashes,diff}));

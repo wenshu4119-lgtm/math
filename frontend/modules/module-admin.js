@@ -76,7 +76,7 @@
     }
     manualEditor = host;
     host.innerHTML = skeleton('正在加载录入工作区', 2);
-    void import('/frontend/components/admin-manual-question.js?v=sha256-60c91160b0bf39f2d5c9').then(({ mountManualQuestion }) => {
+    void import('/frontend/components/admin-manual-question.js?v=sha256-dee7e095e0672e50dc2f').then(({ mountManualQuestion }) => {
       if (host !== manualEditor) return;
       return mountManualQuestion(host, window.MingshiV2Api, () => void loadWorkbench(rootEl));
     }).catch(() => {
@@ -425,7 +425,7 @@
         </select></label>` : `<span role="status">${localUi.lessonStudentsLoading ? '正在读取学员' : '暂无匹配的学员'}</span>`}
         <button type="button" class="v2-btn v2-btn-sm" data-adm-lesson-refresh data-staff-icon="refresh-cw" data-staff-tool ${!localUi.lessonStudentId || localUi.lessonLoading ? 'disabled' : ''}>刷新排课</button>
         ${studentProfile()?.actions(localUi.lessonStudentId) || ''}
-        <a class="v2-btn v2-btn-sm" href="https://lesson.mrxu.uk/" target="_blank" rel="noopener">打开独立排课台</a>
+        <a class="v2-btn v2-btn-sm" href="https://lesson.mrxu.uk/?studentId=${encodeURIComponent(localUi.lessonStudentId || '')}" target="_blank" rel="noopener">打开独立排课台</a>
       </div>
       ${localUi.lessonError ? `<p role="alert">${esc(localUi.lessonError)}</p>` : ''}
       ${board?.crossScheduleWarning ? `<p role="alert">${esc(board.crossScheduleWarning)}</p>` : ''}
@@ -436,16 +436,19 @@
         <p>全脱产每日总学习预算 630 分钟，面授上限 3 节且合计不超过 360 分钟。选择「办理课次」预约授课老师和时段。</p>
         <table class="v2-table" data-adm-lesson-subject-summary>
           <caption>分科面授课时 · 每节 2 小时</caption>
-          <thead><tr><th>科目</th><th>起步分 → 目标分</th><th>预计面授</th><th>已排课</th><th>已完成</th><th>本科下一节</th></tr></thead>
+          <thead><tr><th>科目</th><th>起步分 → 目标分</th><th>计划</th><th>待约</th><th>已约</th><th>完成</th><th>本科下一节</th></tr></thead>
           <tbody>${subjectKeys.map(key => {
             const plan = plans.find(row => lessonSubject(row) === key);
             const subjectLessons = lessons.filter(lesson => lessonSubject(lesson) === key);
             const nextForSubject = nextPendingLesson(subjectLessons);
             const score = plan?.startScore != null && plan?.targetScore != null ? `${Math.round(plan.startScore)} → ${Math.round(plan.targetScore)}` : '—';
-            const forecast = plan?.delivery?.lessonCount ?? plan?.delivery?.timeLessonCount ?? subjectLessons.length;
-            return `<tr><th scope="row">${esc(subjects[key] || key)}</th><td>${esc(score)}</td><td>${esc(forecast)} 节</td><td>${subjectLessons.filter(lesson => lesson.date).length} 节</td>
+            const pending=subjectLessons.filter(row=>!lessonCompleted(row));
+            const reserved=pending.filter(row=>board.appointments?.reservations?.some(r=>r.lessonId===row.lessonId &&
+              r.date===row.date && r.teacherId && r.startTime && r.endTime)).length;
+            const forecast = subjectLessons.length;
+            return `<tr><th scope="row">${esc(subjects[key] || key)}</th><td>${esc(score)}</td><td>${esc(forecast)} 节</td><td>${pending.length-reserved} 节</td><td>${reserved} 节</td>
               <td>${subjectLessons.filter(lessonCompleted).length} 节</td><td>${nextForSubject ? `第 ${esc(lessonNumber(nextForSubject))} 节 · ${esc(nextForSubject.date || '待安排')}` : '—'}</td></tr>`;
-          }).join('') || '<tr><td colspan="6">该学员尚未保存带面授的学习计划。</td></tr>'}</tbody>
+          }).join('') || '<tr><td colspan="7">该学员尚未保存带面授的学习计划。</td></tr>'}</tbody>
         </table></div>
         <div class="v2-filter-row" style="margin-top:12px;">
           <label>查看科目 <select class="v2-select" data-adm-lesson-subject><option value="all">全部科目</option>
@@ -464,7 +467,7 @@
               <td>${esc(lesson.date || '待安排')}${booked
                 ? '<br>' + esc(booked.startTime + '–' + booked.endTime) + '<br>已绑定 ' + esc(booked.teacherName) + ' · 讲义署名 ' + esc(booked.signature || booked.teacherName)
                 : completed ? '' : '<br>时段待预约'}</td><td>${esc(topics.map(topic => topic.nodeTitle || topic.nodeId).join('、') || '见讲义')}</td>
-              <td><span class="v2-badge ${completed ? 'green' : lesson.status === 'overdue' ? 'red' : lesson === next ? 'yellow' : 'gray'}">${completed ? '已完成' : lesson === next ? '当前待上' : '待上课'}${!completed && lesson.status === 'overdue' ? ' · 逾期' : ''}</span></td>
+              <td><span class="v2-badge ${completed ? 'green' : lesson.status === 'overdue' ? 'red' : lesson === next ? 'yellow' : 'gray'}">${completed ? '已完成' : booked ? '已约' : '待约'}${!completed && lesson.status === 'overdue' ? ' · 逾期' : ''}</span></td>
               <td><div class="v2-filter-row">
                 <button type="button" class="v2-btn v2-btn-sm" data-adm-lesson-operations data-staff-icon="folder-open" data-staff-tool${board.student?.learnerCategory === 'art_full' && lesson === firstBySubject.get(lessonSubject(lesson)) ? ' data-adm-lesson-kickoff' : ''}>办理课次</button>
               </div></td></tr>`;
@@ -597,8 +600,11 @@
         <button type="button" class="v2-btn" data-adm-lesson-preview data-staff-icon="printer">预览 / 打印讲义</button>
         <button type="button" class="v2-btn" data-adm-lesson-word data-staff-icon="file-down">下载 2h 面授讲义</button>
         ${opener.hasAttribute('data-adm-lesson-kickoff') ? '<button type="button" class="v2-btn" data-adm-art-kickoff data-staff-icon="file-down">导出艺考首课讲义</button>' : ''}
-        ${lessonCompleted(lesson) ? '' : '<button type="button" class="v2-btn v2-btn-primary" data-adm-lesson-complete data-staff-icon="check">确认已上课</button>'}
-      </div><p role="status" data-lesson-operation-message></p>
+        ${lessonCompleted(lesson) ? '<button type="button" class="v2-btn" data-adm-reverse>冲正本节课时</button>' :
+        '<button type="button" disabled class="v2-btn v2-btn-primary" data-adm-lesson-complete data-staff-icon="check">确认已上课</button>'}
+      </div><p class="booking-note">课次编号 ${esc(lesson.lessonId)}</p>
+      <p data-usage-detail role="status">${lessonCompleted(lesson)?'本次已计入 120 分钟。':slot?'正在核对预约与消课条件…':'尚未预约，请先确认老师和时段。'}</p>
+      <p role="status" data-lesson-operation-message></p>
       ${lessonCompleted(lesson) ? '' : '<section data-lesson-booking></section>'}`;
     root.append(dialog);
     dialog.addEventListener('close', () => dialog.remove(), { once: true });
@@ -610,7 +616,7 @@
         message.textContent = '';
         try { await action(button); }
         catch (error) { message.textContent = error.message || '面授课次操作失败。'; }
-        finally { button.disabled = false; }
+        finally { button.disabled = false; if (button.hasAttribute('data-adm-lesson-complete')) gate(); }
       });
     }
     window.MrxuReservations?.mount(dialog.querySelector('[data-lesson-booking]'), {
@@ -633,8 +639,44 @@
     });
     bind('[data-adm-lesson-word]', () => api.downloadAdminLessonDocx(payload));
     bind('[data-adm-art-kickoff]', () => window.MingshiDownloads.exportDocx({ ...payload, docType: 'art_lesson1_kickoff' }));
+    const complete=dialog.querySelector('[data-adm-lesson-complete]');
+    const usageText=dialog.querySelector('[data-usage-detail]');
+    const usageRequest=body=>api.requestJson('/api/v1/combat/admin/lesson-reservations',{method:'POST',body:{
+      ...body,studentId:payload.studentId,lessonId:payload.lessonId}});
+    let usage;
+    const changed=()=> slot && (dialog.querySelector('[name=startTime]')?.value!==slot.startTime ||
+      dialog.querySelector('[name=teacherId]')?.value!==slot.teacherId);
+    const gate=()=>{
+      if (complete) complete.disabled=!usage?.eligible || changed() || !!dialog.querySelector('[data-appointment] button[type=submit]:disabled');
+    };
+    if (complete && slot) {
+      usageRequest({action:'check-completion',version:slot.version}).then(result=>{
+        if (!dialog.isConnected) return;
+        usage=result.usage;
+        usageText.textContent=usage?.message || '暂时无法核对，请重新打开课次。';
+        gate();
+      }).catch(()=>{usageText.textContent='核对失败，请重新打开课次。';});
+      dialog.addEventListener('input',gate);dialog.addEventListener('change',gate);
+      const booking=dialog.querySelector('[data-appointment]');
+      if (booking) {
+        const watcher=new MutationObserver(gate);
+        watcher.observe(booking,{subtree:true,attributes:true,attributeFilter:['disabled']});
+        dialog.addEventListener('close',()=>watcher.disconnect(),{once:true});
+      }
+    }
+    bind('[data-adm-reverse]',async()=>{
+      const reason=window.prompt('冲正将撤回本节 120 分钟的完成记录，保留原教学反馈和审计。请输入原因。')?.trim();
+      if (!reason || !await window.MrxuDialogs.ask({title:'确认冲正本节课时？',destructive:true,accept:'确认冲正',
+        detail:[board.student.displayAlias || payload.studentId,lesson.date,label,lesson.lessonId,'已上课减少 1 节',reason].join(' · ')})) return;
+      await usageRequest({action:'reverse',confirmed:true,reason,completedAt:lesson.completedAt});
+      window.WYJMotion.closeDrawer(dialog);
+      await loadLessonBoard(root);
+      void loadWorkbench(root);
+    });
     bind('[data-adm-lesson-complete]', async () => {
-      await api.completeAdminLesson(payload);
+      if (!usage?.eligible || changed() || !await window.MrxuDialogs.ask({title:'确认已上课？',accept:'确认消课',
+        detail:(board.student.displayAlias || payload.studentId)+' · '+usage.message})) return;
+      await api.completeAdminLesson({...payload,confirmUsage:true,bookingVersion:usage.version});
       if (!isAdmin() || payload.studentId !== localUi.lessonStudentId) return;
       window.WYJMotion.closeDrawer(dialog);
       window.MingshiV2App?.toast?.('面授完成状态已记录。', 'success');
@@ -718,8 +760,25 @@
       <label class="scene-actions">统计区间
         <select class="v2-input" data-enrollment-window><option value="7">近 7 天</option><option value="30">近 30 天</option></select>
       </label></div>
-      <details class="staff-definitions"><summary>统计口径</summary><p>按首次诊断触达归因。拍卷和摸底同一学员去重，留资包含绑定手机号、注册或认领诊断，开课按首次正式权益生效计算。历史拍卷按既有学段归入子站，历史摸底留资归入主站。</p></details>
+      <details class="staff-definitions"><summary>统计口径</summary><p>按首次诊断触达归因。绑定、注册或认领只算身份关联。有效诊断按有作答的完整五题报告、含识别结果的真实拍卷计份。联系和报价按登记对象去重。实收按已核实的收款凭据登记，续费单列。首次正式开通按权益生效人次，首课按首次完成课次。人工授权和赠课单列，不作为收款依据。</p></details>
       <div role="status" data-enrollment-summary>${skeleton('正在读取转化数据')}</div>
+      <div data-business-stages></div>
+      <details class="staff-definitions" data-enrollment-journal><summary>登记联系、报价、实收、续费或赠课</summary>
+        <form class="account-form">
+          <label>搜索姓名或编号尾号<input class="v2-input" name="filter" type="search" autocomplete="off"></label>
+          <label>线索或学员<select class="v2-select" name="key" required></select></label>
+          <label>进展<select name="action" class="v2-select"><option value="contact">已联系</option><option value="quote">已报价</option>
+            <option value="paid">实收（不含续费）</option><option value="renewal">续费收款</option><option value="gift">赠课</option></select></label>
+          <label hidden>金额（元）<input type="number" class="v2-input" min="0.01" step="0.01" name="amount"></label>
+          <label hidden>赠送课时<input type="number" class="v2-input" min="1" max="1000" step="1" name="hours"></label>
+          <label hidden>收款回单编号<input class="v2-input" maxlength="80" name="receipt" placeholder="请勿填银行卡号或密码"></label>
+          <label hidden><input type="checkbox" name="confirmed"> 已核对回单，确认到账，未重复登记</label>
+          <label>备注（选填）<input class="v2-input" name="note" maxlength="140"></label>
+          <button type="submit" class="v2-btn v2-btn-primary">保存进展</button>
+          <p>仅登记实际进展，不改变账号权益，也不会向家长发消息。</p>
+          <p role="status"></p>
+        </form><div data-enrollment-history></div>
+      </details>
       <div class="workbench-table-wrap" data-enrollment-table></div>
     </section>
     <div class="staff-operations-side"><section class="workbench-card" aria-labelledby="adminHealthTitle">
@@ -747,6 +806,73 @@
       </details></section></div>`;
   }
 
+  const operationLabels={diagnostic:'有效诊断',contact:'已联系',quote:'已报价',paid:'实收',opened:'正式开通',firstLesson:'首课完成',renewal:'续费',gift:'赠课',manual:'人工授权'};
+  const yuan=cents=>'¥'+(cents/100).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2});
+  function stageMarkup(stats) {
+    if(!stats)return '<p>本期尚未生成经营分项。</p>';
+    return `<dl class="business-stages">${Object.entries(operationLabels).map(([key,label])=>{
+      const row=stats[key]||{};
+      const value=key==='diagnostic'?row.records+' 份':key==='gift'?row.hours+' 课时':
+        ['renewal','paid','quote'].includes(key)?yuan(row.cents):row.people+' 人';
+      return `<div><dt>${label}</dt><dd>${esc(value)}</dd>
+        ${['gift','renewal','paid','quote'].includes(key)?`<small>${Number(row.people)} 人 · ${Number(row.records)} 笔</small>`:''}</div>`;
+    }).join('')}</dl>`;
+  }
+
+  function bindJournal(root,refresh) {
+    const host=root.querySelector('[data-enrollment-journal]');
+    if(!host||host.dataset.ready)return;
+    host.dataset.ready='1';
+    const form=host.querySelector('form'),fields=form.elements,submit=form.querySelector('button'),status=form.querySelector('[role=status]');
+    const list=host.querySelector('[data-enrollment-history]');
+    const url='/api/admin/enrollment-ledger';
+    const call=window.MingshiV2Api.requestJson;
+    let seq=0,id=crypto.randomUUID(),timer;
+    function update() {
+      const action=fields.action.value;
+      const money=['paid','renewal'].includes(action);
+      for(const [key,on] of Object.entries({amount:money||action==='quote',receipt:money,hours:action==='gift',confirmed:money})){
+        fields[key].disabled=!on;fields[key].required=on;fields[key].parentNode.hidden=!on;
+      }
+      fields.confirmed.checked=false;
+    }
+    async function load(key=''){
+      const version=++seq;
+      list.textContent='正在读取…';
+      try{
+        const {people,history}=await call(url+'?'+new URLSearchParams({query:fields.filter.value,key}));
+        if(seq!==version||!host.isConnected)return;
+        if(!key)fields.key.replaceChildren(new Option('选择一条记录',''),...people.map(p=>new Option(p.name+' · '+p.type+' · 尾号 '+p.suffix,p.key)));
+        list.innerHTML=key?`<ol>${history.map(h=>`<li>${esc(h.at.slice(0,10))} · ${esc(operationLabels[h.action])}
+          ${h.amountCents?yuan(h.amountCents):h.giftHours?Number(h.giftHours)+' 课时':''} · ${esc(h.operator||'教务')}
+          ${h.receiptSuffix?' · 回单尾号 '+esc(h.receiptSuffix):''}　${esc(h.note)}</li>`).join('')}</ol>`:'';
+      }catch{ if(seq===version)list.textContent='记录暂不可用，重新输入姓名可重试。'; }
+    }
+    host.ontoggle=()=>{if(host.open&&!fields.key.options.length)void load();};
+    fields.filter.oninput=()=>{clearTimeout(timer);fields.key.replaceChildren();++seq;timer=setTimeout(()=>load(),200);};
+    fields.key.onchange=()=>{fields.confirmed.checked=false;void load(fields.key.value);};
+    fields.action.onchange=update;
+    form.oninput=()=>{id=crypto.randomUUID();status.textContent='';};
+    form.onsubmit=async e=>{
+      e.preventDefault();
+      if(submit.disabled||!form.reportValidity())return;
+      const values=Object.fromEntries(new FormData(form));
+      const body={key:values.key,action:values.action,amountCents:Math.round(Number(values.amount||0)*100),giftHours:Number(values.hours||0),
+        receiptRef:values.receipt||'',note:values.note,confirmed:!!values.confirmed,id};
+      submit.disabled=true;
+      try{
+        await call(url,{method:'POST',body});
+        id=crypto.randomUUID();
+        status.textContent='已登记，账号权益保持原状。';
+        for(const k of ['note','amount','receipt','hours'])fields[k].value='';
+        fields.confirmed.checked=false;
+        await load(fields.key.value);await refresh();
+      }catch(err){status.textContent=[409,404,422].includes(err.status)?err.message:'登记未确认，请保持内容不变并重试。';}
+      finally{submit.disabled=false;}
+    };
+    update();
+  }
+
   function funnelRow(row, label, tag = '全部') {
     const rate = value => Number.isFinite(value) ? value.toLocaleString('zh-CN') + '%' : '—';
     return `<tr><th scope="row">${esc(label)}</th><td>${esc(tag)}</td>
@@ -761,7 +887,7 @@
     const select = root.querySelector('[data-enrollment-window]');
     const table = root.querySelector('[data-enrollment-table]');
     try {
-      const { windows } = await window.MingshiV2Api.requestJson('/api/admin/enrollment-funnel');
+      let { windows } = await window.MingshiV2Api.requestJson('/api/admin/enrollment-funnel');
       const renderWindow = () => {
         const windowStats = windows?.find(period => period.days === Number(select.value));
         if (!windowStats) {
@@ -769,14 +895,19 @@
           return;
         }
         feedback.textContent = '';
+        root.querySelector('[data-business-stages]').innerHTML=stageMarkup(windowStats.operations);
         table.innerHTML = `<table class="workbench-table" aria-label="近 ${windowStats.days} 天招生转化">
-          <thead><tr><th>站点</th><th>销售归因标签</th><th>诊断触达</th><th>留资</th><th>正式开课</th>
-          <th>触达 → 留资</th><th>留资 → 开课</th><th>触达 → 开课</th></tr></thead><tbody>
+          <thead><tr><th>站点</th><th>销售归因标签</th><th>诊断触达</th><th>身份关联</th><th>关联后开通</th>
+          <th>触达 → 关联</th><th>关联 → 开通</th><th>触达 → 开通</th></tr></thead><tbody>
           ${funnelRow(windowStats.totals, '全站')}
           ${windowStats.sites.map(site => funnelRow(site, funnelSiteLabel[site.site]) +
             site.tags.map(tag => funnelRow(tag, funnelSiteLabel[site.site], tag.tag || '未标记')).join('')).join('')}
           </tbody></table>`;
       };
+      bindJournal(root,async()=>{
+        try{({windows}=await window.MingshiV2Api.requestJson('/api/admin/enrollment-funnel'));renderWindow();}
+        catch{feedback.textContent='登记已保存，统计暂未更新，请刷新。';}
+      });
       select.addEventListener('change', renderWindow);
       renderWindow();
     } catch {
@@ -914,6 +1045,39 @@
       </tbody></table></div></section>`;
   }
 
+  function followUpControls(row,i) {
+    if (!row.reportVersion) return '';
+    const follow=row.follow||{};
+    const date=value=>new Date(value).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false});
+    return `<div class="follow-actions" data-follow="${i}"><small>${esc(row.periodStart)} 至 ${esc(row.periodEnd)} · 版本 ${esc(row.reportVersion.slice(0,9))}</small>
+      <p role="status">${follow.corrected?'已更正 · ':''}${esc(follow.label||'待催签')}${follow.operator?' · '+esc(follow.operator)+' · '+esc(date(follow.at)):''}
+      ${follow.nextContact?' · 下次 '+esc(date(follow.nextContact)):''}</p>
+      <label>下次跟进（北京时间）<input class="v2-input" type="datetime-local" data-next-contact></label>
+      <button type="button" class="v2-btn v2-btn-sm" data-touch="contacted">登记已联系</button>
+      <button type="button" class="v2-btn v2-btn-sm" data-touch="replied">登记已回复</button></div>`;
+  }
+  async function markFollow(root,dialog,row,index,action) {
+    const holder=dialog.querySelector('[data-follow="'+index+'"]');
+    if(!holder||!row.reportVersion)return;
+    const status=holder.querySelector('[role=status]');
+    const time=holder.querySelector('[data-next-contact]').value;
+    const {periodStart,reportVersion,studentId,parentId}=row;
+    const buttons=holder.closest('tr').querySelectorAll('button');
+    buttons.forEach(b=>b.disabled=true);
+    try{
+      const saved=await window.MingshiV2Api.requestJson('/api/admin/family-followup',{method:'POST',body:{
+        id:crypto.randomUUID(),studentId,parentId,action,periodStart,reportVersion,
+        nextContact:time?time+':00+08:00':null}});
+      const levels=['pending','copied','contacted','replied'];
+      if(levels.indexOf(row.follow?.action)<=levels.indexOf(action))row.follow=saved;
+      const follow=row.follow||saved;
+      status.textContent=follow.label+' · '+follow.operator+(follow.nextContact?' · 下次 '+new Date(follow.nextContact).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'}):'');
+    }catch(error){
+      status.textContent=error.status===409?'周报已更新或已签收，重新打开待办查看。':error.status===422?'请检查下次跟进时间。':'跟进记录未保存，请重试。';
+      if(error.status===409)dialog.addEventListener('close',()=>loadWorkbench(root),{once:true});
+    }finally{buttons.forEach(b=>b.disabled=false);}
+  }
+
   function openQueue(root, key, opener) {
     const queue = workQueues.find(([name]) => name === key);
     if (!queue) return;
@@ -924,10 +1088,10 @@
     dialog.setAttribute('aria-label', queue[1]);
     dialog.innerHTML = `<header class="workbench-page-head"><h2>${queue[1]}</h2><button type="button" class="v2-btn" data-wyj-drawer-close data-staff-icon="x" data-staff-tool autofocus>关闭</button></header>
       ${rows?.length ? `<div class="workbench-table-wrap"><table class="workbench-table"><thead><tr><th>学员</th><th>处理事项</th><th>操作</th></tr></thead><tbody>
-      ${rows.map(row => `<tr><th scope="row">${esc(row.studentAlias || row.studentId)}</th>
+      ${rows.map((row,i) => `<tr><th scope="row">${esc(row.studentAlias || row.studentId)}</th>
         <td>${esc(key === 'lessons' ? `${subjects[row.subjectKey] || row.subjectKey} 第 ${row.lessonNumber} 节 · ${row.teacherName || '待派单'}`
-          : key === 'unsigned' ? row.parentName : key === 'redLag' ? '红灯滞后' : '尚未保存分科学习计划')}</td>
-        <td><button type="button" class="v2-btn v2-btn-sm" data-admin-row="${esc(row.studentId)}" data-admin-lesson="${esc(row.lessonId || '')}" data-staff-icon="${key === 'unsigned' ? 'copy' : 'folder-open'}"${key === 'unsigned' ? ' aria-live="polite"' : ' data-staff-tool'}>${key === 'unsigned' ? '复制催签提醒' : '打开处理'}</button></td></tr>`).join('')}
+          : key === 'unsigned' ? row.parentName : key === 'redLag' ? '红灯滞后' : '尚未保存分科学习计划')}${key==='unsigned'?followUpControls(row,i):''}</td>
+        <td><button type="button" class="v2-btn v2-btn-sm" data-admin-row="${esc(row.studentId)}" data-admin-lesson="${esc(row.lessonId || '')}" data-staff-icon="${key === 'unsigned' ? 'copy' : 'folder-open'}"${key === 'unsigned' ? ' aria-live="polite"' : ' data-staff-tool'}>${key === 'unsigned' ? row.follow?.action==='copied'?'已复制 · 再次复制':'复制催签提醒' : '打开处理'}</button></td></tr>`).join('')}
       </tbody></table></div>` : `<p>${rows ? '当前没有待办。' : esc(localUi.workbenchError || '正在读取待办。')}</p>`}
       <div class="staff-tools"><button type="button" class="v2-btn" data-admin-manage data-staff-icon="arrow-right">${key === 'placement' || key === 'unsigned' ? '打开账号管理' : '打开排课与派单'}</button>
       ${key === 'placement' ? '<button type="button" class="v2-btn v2-btn-primary" data-admin-add-student data-staff-icon="plus">+ 新增学员</button>' : ''}</div>
@@ -963,14 +1127,27 @@
       window.WYJMotion.closeDrawer(dialog);
       root.querySelector(`[data-adm-tab="${key === 'placement' || key === 'unsigned' ? 'accounts' : 'lessons'}"]`)?.click();
     };
+    if (key==='unsigned') {
+      dialog.querySelectorAll('[data-touch]').forEach(btn=>{
+        const index=Number(btn.closest('[data-follow]').dataset.follow);
+        btn.onclick=()=>markFollow(root,dialog,rows[index],index,btn.dataset.touch);
+      });
+      const signed=localUi.workbench?.signed||[];
+      if(signed.length)dialog.insertAdjacentHTML('beforeend',`<details><summary>已签收 · ${signed.length}</summary>
+        <ul>${signed.map(row=>`<li>${esc(row.studentAlias)} · ${esc(row.parentName)} · ${esc(row.periodStart)} · 已签收
+          ${esc(String(row.follow.at).slice(0,10))}</li>`).join('')}</ul></details>`);
+    }
     dialog.querySelectorAll('[data-admin-row]').forEach((button, index) => button.addEventListener('click', async () => {
       if (key === 'unsigned') {
         const row = rows[index];
         try {
           const link = new URL('https://mrxu.uk/parent?sign=weekly');
           link.searchParams.set('studentId', row.studentId);
+          if (row.periodStart)link.searchParams.set('periodStart',row.periodStart);
+          if (row.reportVersion)link.searchParams.set('reportVersion',row.reportVersion);
           await navigator.clipboard.writeText(`${row.parentName || '家长'}您好，请登录考点消灯家长端，核对孩子姓名并确认本周学情周报。${link.href}`);
           button.textContent = '已复制';
+          await markFollow(root,dialog,row,index,'copied');
         } catch (_) { button.textContent = '复制失败，请重试'; }
         return;
       }
@@ -1449,6 +1626,18 @@
       localUi.lessonBoard = null;
       localUi.lessonLoading = false;
       localUi.lessonRequest++;
+    }
+    const navQuery=new URLSearchParams(location.search);
+    if (navQuery.get('tab')==='lessons' && !localUi.lessonStudentId && /^[\w.:-]{1,128}$/.test(navQuery.get('studentId')||'')) {
+      localUi.activeTab='lessons';
+      localUi.lessonStudentId=navQuery.get('studentId');
+      const requested=navQuery.get('lessonId');
+      queueMicrotask(async()=>{
+        if (!isAdmin() || localUi.activeTab!=='lessons') return;
+        await loadLessonBoard(rootEl,{clear:true});
+        if (requested) [...rootEl.querySelectorAll('[data-adm-lesson]')].find(row=>row.dataset.admLesson===requested)
+          ?.querySelector('[data-adm-lesson-operations]')?.click();
+      });
     }
     if (window.location.pathname === '/admin') {
       if (window.location.hash === '#direct-grant') localUi.activeTab = 'direct';

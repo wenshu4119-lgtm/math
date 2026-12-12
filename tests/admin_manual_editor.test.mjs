@@ -37,3 +37,11 @@ test('讲义初稿依据题干和推导，避免截断公式', () => {
   assert.match(notes.pitfall, /排除/);
   for (const text of Object.values(notes)) assert.ok(splitManualMath(text).every(part => !part.error));
 });
+
+test('智能识别区分两空、坐标、集合与区间，草拟以本题要求为准',()=>{
+  const split=s=>splitPastedQuestion('填空___【答案】'+s,'single').answers;
+  assert.deepEqual(split('2，4'),['2','4']);
+  assert.deepEqual(split('(2,4)；[1,3)；{1,2}'),['(2,4)','[1,3)','{1,2}']);
+  assert.match(proposeTeachingNotes('求导数 $\\frac1x$','').knowledge,/导数/);
+  assert.match(proposeTeachingNotes('集合 $x>2$','分母').knowledge,/集合/);
+});

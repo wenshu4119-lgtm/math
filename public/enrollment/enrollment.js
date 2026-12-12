@@ -12,7 +12,7 @@
   const uploadPhases = [
     '正在高清上传完整试卷照片。',
     '正在逐题完整识别卷面公式、图形与手写批改痕迹。',
-    '正在比对教材页码与 14,969 道母题库，查找对应考点。',
+    '正在比对教材页码和题库，查找对应考点。',
     '卷面题目较多，正在完成四色灯盘生成。照片已保留，请稍候。'
   ];
   const subjectLabels = {
@@ -862,6 +862,24 @@
   const saveDiagnosis = byId('save-diagnosis');
   let printDetails = [];
   let lastReport = null;
+  let sampleOrigin=null;
+  const hideSample=()=>{
+    if (!lastReport?.isSample) return;
+    const saved=sampleOrigin;
+    results.hidden=true;
+    lastReport=null;
+    sampleOrigin=null;
+    if (saved?.opener?.isConnected) saved.opener.focus({preventScroll:true});
+    requestAnimationFrame(()=>window.scrollTo({left:0,top:saved?.offset || 0,behavior:'instant'}));
+  };
+  // A cached document may predate either of the two return controls.
+  const sampleCloseControls = ['close-sample', 'close-handout'].map(byId).filter(Boolean);
+  for (const control of sampleCloseControls) control.addEventListener('click', hideSample);
+  document.addEventListener('keydown',event=>{
+    if (event.key==='Escape' && !event.defaultPrevented && !document.querySelector('dialog[open]') &&
+      lastReport?.isSample && !results.hidden) hideSample();
+  });
+
   let shareUrl = '';
   let currentHandout;
 
@@ -1156,7 +1174,15 @@
     }
     renderMath(results);
     byId('result-title').focus({ preventScroll: true });
-    results.scrollIntoView({ block: 'start' });
+    for (const control of sampleCloseControls) control.hidden = !payload.sample;
+    const align=()=>{
+      const cover=Math.max(0,...[siteHeader,document.querySelector('.diagnosis-return')].filter(el=>el && !el.hidden)
+        .map(el=>el.getBoundingClientRect().height));
+      results.style.scrollMarginTop=(cover+18)+'px';
+      results.scrollIntoView({block:'start',behavior:'instant'});
+    };
+    align();
+    requestAnimationFrame(align);
     if (nextHandout && currentHandout === nextHandout) void preloadHandout(nextHandout);
   }
 
@@ -1293,6 +1319,8 @@
   const sampleStatus = byId('sample-status');
   async function loadSample(status, subjectKey) {
     if (busy || samplePending) return;
+    sampleOrigin={opener:status===sampleStatus?sampleAction:failureSample,offset:window.scrollY};
+    handoutDetails.open=true;
     samplePending = true;
     sampleAction.disabled = failureSample.disabled = true;
     updateUploadForm();

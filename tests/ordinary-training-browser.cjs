@@ -202,6 +202,9 @@ async function main() {
     assert.notEqual(submissions[3].attemptId,submissions[0].attemptId);
     assert.equal(profile().examReports.length,2);
     assert.equal(profile().examReports[0].scoreRate,100);
+    assert.equal(profile().examReports[0].verifiedCount,1);
+    assert.equal(profile().examReports[0].pendingCount,1);
+    assert.equal(profile().examReports[0].correctCount,1);
     assert.equal(profile().nodeStats[NODE].attempts,4);
     await fit(phone);
     const taskId = await phone.evaluate(async nodeId => {
@@ -250,7 +253,7 @@ async function main() {
     await phone.locator('[data-task-close]').click();
     await phone.locator('[data-today-step=review]').click();
     await original.getByRole('button',{name:'重试同步本题'}).click();
-    await original.getByText(/已保存本题做对/).waitFor();
+    await original.getByText(/已保存本题自评做对，待复核/).waitFor();
     assert.deepEqual(submissions[6], submissions[5]);
     assert.equal(profile().nodeStats[NODE].attempts, 7);
     assert.equal(profile().nodeStats[NODE].history.at(-1).type, 'review_handwriting');

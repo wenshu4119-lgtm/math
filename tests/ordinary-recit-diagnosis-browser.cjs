@@ -79,7 +79,13 @@ async function check(browser, width) {
       const req = new Request(url,{ method:r.method(),headers:await r.allHeaders(),body:r.postDataBuffer()??undefined });
       const res = await worker.fetch(req,env);
       const headers = Object.fromEntries(res.headers);
-      const body = Buffer.from(await res.arrayBuffer());
+      let body = Buffer.from(await res.arrayBuffer());
+      if (url.pathname==='/exam-photo-diagnosis' && url.searchParams.has('sample')) {
+        // Reproduce a cached shell which lacks both return buttons.
+        const html=body.toString('utf8').replace(/<button[^>]*id="close-(?:sample|handout)"[^>]*>[^<]*<\/button>/g,'');
+        assert.doesNotMatch(html,/id="close-(?:sample|handout)"/);
+        body=Buffer.from(html);
+      }
       if (res.status>=400 && !url.pathname.endsWith('/share')) errors.push([url.pathname,res.status,body.toString().slice(0,120)]);
       await route.fulfill({status:res.status,headers,body});
     });
@@ -108,6 +114,9 @@ async function check(browser, width) {
     assert.equal((await replay.json()).item.log_id,logs[0].log_id);
     assert.equal((await api('/api/v1/art-sprint/recitation/offline/grade',{logId:logs[0].log_id,answers:[answer]},cookie)).status,200);
     steps.push('跨学号、跨学段、指派拒绝及重放');
+    // Finish the signed-in offline refresh before beginning the anonymous flow.
+    await page.waitForLoadState('networkidle');
+    await page.goto('about:blank');
     await context.clearCookies();
     const id = 'diag_'+'d'.repeat(32), proof = 'e'.repeat(64);
     const topic = {nodeId:'senior_math_c1_i1',title:'PRIVATE'};
@@ -118,7 +127,13 @@ async function check(browser, width) {
     const link = new URL((await issued.json()).url);
     assert.equal(link.origin+link.pathname+link.search.split('&')[0],origin+'/exam-photo-diagnosis?track=art');
     for (const query of ['report='+link.searchParams.get('report'),'sample=math','report=expired']) {
-      await page.goto('https://art.mrxu.uk/?'+query,{waitUntil:'domcontentloaded'});
+      // Chromium may follow an intercepted redirect outside context.route.
+      // Verify the real Worker redirect in-process, then visit its exact target as a fresh navigation.
+      const redirect = await worker.fetch(new Request('https://art.mrxu.uk/?'+query), env);
+      assert.equal(redirect.status, 302);
+      const target = redirect.headers.get('location');
+      assert.equal(target, origin+'/exam-photo-diagnosis?track=art&'+query);
+      await page.goto(target,{waitUntil:'domcontentloaded'});
       assert.equal(page.url(),origin+'/exam-photo-diagnosis?track=art&'+query);
       if (query.endsWith('expired')) await page.locator('#sample-status').filter({hasText:/无效|过期/}).waitFor();
       else {
@@ -135,6 +150,6 @@ async function check(browser, width) {
   } finally {await context.close();sql.close();}
 }
 (async()=>{
-  const browser = await chromium.launch({headless:true,executablePath:process.env.ENROLLMENT_CHROMIUM_PATH,channel:process.env.BROWSER_CHANNEL || undefined});
+  const browser = await chromium.launch({headless:true,args:['--host-resolver-rules=MAP * ~NOTFOUND','--no-proxy-server'],executablePath:process.env.ENROLLMENT_CHROMIUM_PATH,channel:process.env.BROWSER_CHANNEL || undefined});
   try { for (const width of [1440,390]) await check(browser,width); } finally { await browser.close(); }
 })().catch(error=>{console.error(error);process.exitCode=1;});

@@ -247,7 +247,7 @@
   function openCourse(view, kind, action, opener) {
     const [component, host] = kind === 'recitation' ? [components.Art100d, view.recitation] : [components.Art120d, view.training];
     if (component?.open(host, action, opener)) return;
-    const ui = mock.dialog(kind === 'recitation' ? '背诵过关' : '基础训练', opener);
+    const ui = mock.dialog(action==='review'?'错题复盘':kind === 'recitation' ? '背诵过关' : '基础训练', opener);
     if (!ui) return;
     const waiting = () => { ui.body.innerHTML = '<div class="student-task-skeleton" role="status" aria-label="读取任务"><span></span><span></span></div>'; };
     async function retry() {
@@ -258,8 +258,9 @@
         ui.element.close();
         return;
       }
-      ui.body.innerHTML = button('重试', 'retry');
-      ui.status('任务暂时无法读取。', true);
+      const locked=view[kind+'Locked'];
+      ui.body.innerHTML = button('重试', 'retry')+(locked?'<a class="v2-btn" href="/art">免费体验</a><a class="v2-btn" href="/student?redeem=1">开通课程</a>':'');
+      ui.status(locked?'当前账号未开通此科，可免费体验或使用激活码。':'任务暂时无法读取。', true);
       ui.body.querySelector('button').onclick = () => void retry();
     }
     void retry();
@@ -325,6 +326,18 @@
     components.ArtQuiz?.syncOwner(owner);
     components.ArtWeekly?.syncOwner(owner);
     if (!allowed) return null;
+    if (account.membershipStatus==='free' && !account.anonymousCourse && !account.subscriptions?.some(s=>s.allowedBand==='art')) {
+      return {
+        freeArt:true,
+        draw(root) {
+          for (const key of ['recitation','practice','review']) components.StudentToday.setMetric?.(root,key,'免费体验');
+        },
+        open(action) {
+          location.assign('/art?activity='+encodeURIComponent(action));
+        },
+        refresh(){}
+      };
+    }
     const view = { host, owner, date, recitation, training, anonymousCourse: account.anonymousCourse,
       resumePending:new Set(['recitation', 'practice']), warmGeneration: { recitation: 0, practice: 0 } };
     view.public = {

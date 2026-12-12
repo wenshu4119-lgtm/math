@@ -25,7 +25,7 @@ function objectManifest(tables) {
     WHERE key<>'' GROUP BY key HAVING MIN(coalesce(owned,0))=1))`;
 }
 
-export async function enqueueStudentCleanup(db, statements, tables, guard, bindings) {
+export async function enqueueStudentCleanup(db, statements, tables, guard, bindings, reason) {
   const jobId = crypto.randomUUID();
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(bindings[0])));
   const target = 'student:' + Array.from(digest, byte => byte.toString(16).padStart(2, '0')).join('');
@@ -38,6 +38,12 @@ export async function enqueueStudentCleanup(db, statements, tables, guard, bindi
     db.prepare(`INSERT INTO account_audit_log(id,actor_id,action,target_id,created_at)
       SELECT ?6,?5,'student_cleanup_pending',?7,datetime('now') WHERE ${guard}`).bind(...bindings, jobId, target)
   );
+  if (reason) {
+    await db.prepare(`CREATE TABLE IF NOT EXISTS account_action_reasons(
+      audit_id TEXT PRIMARY KEY REFERENCES account_audit_log(id) ON DELETE CASCADE,reason TEXT NOT NULL)`).run();
+    statements.push(db.prepare(`INSERT INTO account_action_reasons(audit_id,reason)
+      SELECT id,? FROM account_audit_log WHERE id=? AND action='student_cleanup_pending'`).bind(reason,jobId));
+  }
   return jobId;
 }
 

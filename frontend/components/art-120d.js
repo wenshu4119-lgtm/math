@@ -143,7 +143,7 @@
     dialog.className = 'art100d-dialog art120d-dialog no-print';
     dialog.setAttribute('aria-labelledby', 'art120d-dialog-title');
     dialog.innerHTML = `<header class="art100d-dialog-header"><div>
-      <h2 id="art120d-dialog-title">120 天高考基础题</h2><p class="art100d-meta" data-caption></p>
+      <h2 id="art120d-dialog-title">${pane==='review'?'错题复盘':'120 天高考基础题'}</h2><p class="art100d-meta" data-caption></p>
       <p class="art120d-study-progress" data-study-progress role="status" hidden></p>
       <p class="art100d-dialog-status" data-status role="status"></p></div>
       ${button('关闭', 'data-close')}</header><div class="art100d-dialog-body" data-body></div>
@@ -419,6 +419,16 @@
       ${wrong && ui.pane === 'day' ? '<span class="art100d-badge is-red">上次错题</span>' : ''}</div>
       ${questionContent(item, index)}</li>`;
   }
+  function compactLesson() {
+    try { return sessionStorage.getItem('mrxu.explanation.mode')!=='standard'; }
+    catch { return true; }
+  }
+  function originBadge(item) {
+    const label=item.detail_origin || (item.detail_analysis_json?'预存详解':item.detail_analysis_status==='pending'?'按需生成':
+      item.solutionImages?.length||item.answer_image_url?'仅原图':'待审');
+    return `<span class="art100d-badge" data-review-origin>${esc(label)}</span>`;
+  }
+
   function referenceContent(item) {
     const images = item.solutionImages?.length ? item.solutionImages : item.answer_image_url ? [item.answer_image_url] : [];
     const expected = item.teacherContent ?? item.answer;
@@ -426,11 +436,15 @@
     if (!item.analysis && !images.length && !answerText) return '';
     const source = sourceParts(images, { explanation: true, questionNumber: item.sequence });
     const answer = source.text(answerText);
-    const analysis = source.text(item.analysis);
+    const text=item.detail_analysis_json?.edition?'':String(item.analysis||'');
+    const [main,...extra]=text.split(/(?=(?:解法|方法|思路)[二三四2-4][：:、.．\s])/u);
+    const analysis=source.text(main);
+    const others=extra.length?`<details data-extra-method ${compactLesson()?'':'open'}>
+      <summary>其他解法 · 先学会第一种再看</summary>${extra.map(line=>`<p class="art100d-content">${source.text(line)}</p>`).join('')}</details>`:'';
     return `<div class="art120d-answer">
       ${answer ? `<p class="art100d-content"><strong>答案</strong> ${answer}</p>` : ''}
       ${analysis ? `<p class="art100d-content"><strong>解析</strong> ${analysis}</p>` : ''}
-      ${source.remaining()}</div>`;
+      ${others}${source.remaining()}${item.correctionNote?`<p role="note">${esc(item.correctionNote)}</p>`:''}</div>`;
   }
 
   function renderReference(item, result) {
@@ -472,8 +486,8 @@
     const connection = tags.length ? `<h5>知识关联</h5><div class="art120d-knowledge-tags">${tags.join('')}</div>` : '';
     const availability = item.detail_analysis_status === 'pending' ? '<p role="status">详解准备中，可先查看教师版答案与解析。</p>' :
       item.detail_analysis_status === 'unavailable' ? '<p>本题四维详解暂不可用。</p>' : '';
-    if (!detail) return availability || connection ? `<section class="art120d-detail">${availability}${connection}</section>` : '';
-    return `<section class="art120d-detail"><h4>零基础详解与知识关联</h4>
+    if (!detail) return `<section class="art120d-detail">${originBadge(item)}${availability}${connection}</section>`;
+    return `<section class="art120d-detail">${originBadge(item)}<h4>零基础详解与知识关联</h4>
       <section class="art120d-detail-card art120d-detail-hook" data-detail-dimension="hook_line">
         <h5>一句话破题</h5><p class="art100d-content">${esc(detail.hook_line)}</p></section>
       <section class="art120d-detail-card art120d-detail-model" data-detail-dimension="formula_or_model">
@@ -484,6 +498,9 @@
           ${step.pitfall ? `<p class="art120d-detail-pitfall art100d-content"><strong>易错点</strong> ${esc(step.pitfall)}</p>` : ''}</div></li>`).join('')}</ol></section>
       <section class="art120d-detail-card" data-detail-dimension="prerequisite_basics">
         <h5>前置基础补漏</h5><ul class="art120d-detail-basics">${basics.join('')}</ul></section>
+      ${detail.rubric?.length?`<section class="art120d-detail-card" data-review-rubric><h5>主观题核对量表</h5>
+        <p>按原答逐项检查，缺少依据请交给教师复核。自评不计入独立通过。</p>
+        <ol>${detail.rubric.map(point=>`<li>${esc(point)}</li>`).join('')}</ol></section>`:''}
       ${connection}</section>`;
   }
 
@@ -506,7 +523,7 @@
       if (previous.detail_analysis_json || !updated ||
           (!updated.detail_analysis_json && (previous.detail_analysis_status !== 'pending' ||
             updated.detail_analysis_status !== 'unavailable'))) continue;
-      const detail = { detail_analysis_json: updated.detail_analysis_json, detail_analysis_status: updated.detail_analysis_status,
+      const detail = { detail_origin:updated.detail_origin, detail_analysis_json: updated.detail_analysis_json, detail_analysis_status: updated.detail_analysis_status,
         detail_analysis_links: updated.detail_analysis_links || previous.detail_analysis_links };
       patches.set(item.id, detail);
       const panel = panels.get(item.id)?.querySelector('[data-detail-content]');

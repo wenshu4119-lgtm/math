@@ -1,3 +1,4 @@
+import { artCalendarPlan } from './art-calendar-plan.mjs';
 import { referralTrialCards, referralTrialQuestions } from './referral-trial-data.mjs';
 import { renderReferralHandout } from './referral-handout.mjs';
 import { gradeAnswerSmart } from '../public/shared/grade-answer-smart.mjs';
@@ -188,11 +189,9 @@ async function gradeTrial(db, visitor, body) {
 async function diagnose(db, visitor, body) {
   const subjects = chosenSubjects(body.subjects);
   const { currentScore, targetScore } = scores(body);
-  const gap = targetScore - currentScore;
-  const first = Math.round(gap * 2 / 3);
+  const plan=artCalendarPlan({...body,subjects,currentScore,targetScore},fail);
   await visitStatement(db, visitor, 'diagnose', { subjects }).run();
-  return { plan: { subjects, currentScore, targetScore, gap,
-    rounds: [{ days: 120, gain: first, score: currentScore + first }, { days: 60, gain: gap - first, score: targetScore }] } };
+  return {plan};
 }
 
 async function share(db, visitor, body) {

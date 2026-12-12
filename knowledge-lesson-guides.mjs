@@ -1,3 +1,4 @@
+import { reviewedGuide } from './src/reviewed-curriculum.mjs';
 import { DocxDocument, sanitizeDocxFileName } from './docx-builder.mjs';
 import { appendKnowledgeStudyGuidePart, normalizeKnowledgeSupplement, safeKnowledgeSvg } from './knowledge-study-guide.mjs';
 import { QBANK_REAL_SQL, QBANK_USABLE_SQL } from './qbank-library.mjs';
@@ -307,7 +308,7 @@ export async function loadPublishedKnowledgeLessons(db, {stage,subjectKey,bookId
       const cacheKey = `${row.section_id}\0${row.textbook_ref}\0${metadata.sourceUrl}\0${row.lesson_json}`;
       let guide = normalizedLessonCache.get(cacheKey);
       if (!guide) {
-        guide = normalizeKnowledgeLesson(JSON.parse(row.lesson_json),{
+        guide = normalizeKnowledgeLesson(reviewedGuide(row),{
           subjectKey:row.subject_key,textbookRef:row.textbook_ref,sourceUrl:metadata.sourceUrl
         });
         if (normalizedLessonCache.size >= MAX_NORMALIZED_LESSON_CACHE) {

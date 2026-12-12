@@ -186,6 +186,26 @@ const recognizedItems = [{ itemId:'choice-21', questionNumber: '21', stemText: '
   await quick.getByRole('button', { name:'提交预约' }).click();
   await quick.getByText(/已提交预约/).waitFor();
   assert.deepEqual(quickRequests[2], { proof:'fixture-booking', name:'测试家长', phone:'13800000000', consent:true });
+  const reset = quick.locator('[data-quick-reset]');
+  const firstPrompt = page.locator('dialog.site-confirm[open]:not([data-final])');
+  const finalPrompt = page.locator('dialog.site-confirm[open][data-final]');
+  const originalReport = await quick.locator('[data-quick-report]').innerText();
+  for (const decision of ['cancel-first','cancel-final','accept']) {
+    await reset.click();
+    await firstPrompt.locator(decision==='cancel-first'?'[data-cancel]':'[data-accept]').click();
+    if (decision !== 'cancel-first') {
+      await finalPrompt.locator(decision==='cancel-final'?'[data-cancel]':'[data-accept]').click();
+    }
+    await page.locator('dialog.site-confirm').waitFor({state:'detached'});
+    if (decision !== 'accept') {
+      assert.equal(await quick.locator('[data-quick-report]').innerText(),originalReport);
+      assert.equal(await quick.locator('[data-quick-preview] img').count(),1);
+    }
+  }
+  await quick.locator('[data-quick-setup]').waitFor({state:'visible'});
+  assert.equal(await quick.locator('[data-quick-preview] img').count(),0);
+  assert.equal(await quick.locator('[data-quick-report]').textContent(),'');
+  assert.equal(quickRequests.length,3);
 
   await page.goto('https://senior.mrxu.uk/');
   await page.waitForSelector('#catalog-content .catalog-card');
@@ -222,10 +242,25 @@ const recognizedItems = [{ itemId:'choice-21', questionNumber: '21', stemText: '
   await page.locator('dialog.mrxu-conversion button[aria-label="关闭弹窗"]').click();
   await page.locator('#try-sample').click();
   await page.waitForSelector('#diagnosis-results');
+  await page.waitForFunction(()=>document.querySelector('#result-title').getBoundingClientRect().top>=
+    document.querySelector('.site-header').getBoundingClientRect().bottom+8);
   assert.equal(await page.locator('.diagnosis-metric').count(), 4);
   assert.equal(await page.locator('.trial-solution').getAttribute('open'), null);
   await page.locator('.trial-solution summary').click();
   assert.equal(await page.locator('.trial-solution svg').isVisible(), true);
+  const openImage=page.locator('.trial-solution .figure-expand');
+  await openImage.scrollIntoViewIfNeeded();
+  const anchor=await page.evaluate(()=>scrollY);
+  await openImage.click();
+  const reader=page.locator('[data-figure-reader]');
+  await reader.getByRole('button',{name:'放大',exact:true}).click();
+  assert.equal(await reader.locator('[data-reset]').textContent(),'150%');
+  await reader.getByRole('button',{name:'横屏旋转'}).click();
+  await page.keyboard.press('Escape');
+  await reader.waitFor({state:'detached'});
+  assert.equal(await openImage.evaluate(node=>node===document.activeElement),true);
+  assert.ok(Math.abs(await page.evaluate(()=>scrollY)-anchor)<2);
+
   await page.locator('#download-handout').click();
   const wechatGuide = page.locator('dialog.wechat-doc-download');
   await wechatGuide.getByRole('heading', { name:'在默认浏览器中保存文档' }).waitFor();
@@ -282,7 +317,7 @@ const recognizedItems = [{ itemId:'choice-21', questionNumber: '21', stemText: '
   await page.clock.runFor(3500);
   assert.match(await page.locator('#diagnosis-phase').innerText(), /逐题完整识别/);
   await page.clock.runFor(5200);
-  assert.match(await page.locator('#diagnosis-phase').innerText(), /14,969 道母题库/);
+  assert.equal(await page.locator('#diagnosis-phase').innerText(), '正在比对教材页码和题库，查找对应考点。');
   await page.clock.runFor(7200);
   assert.match(await page.locator('#diagnosis-phase').innerText(), /四色灯盘生成/);
   assert.match(await page.locator('#diagnosis-elapsed').innerText(), /已耗时 15 秒/);
@@ -407,12 +442,18 @@ const recognizedItems = [{ itemId:'choice-21', questionNumber: '21', stemText: '
       return { stacked: score.top >= copy.bottom, sideBySide: score.left >= copy.right,
         overflow: document.documentElement.scrollWidth > innerWidth };
     });
+    await artPage.locator('[data-diagnose] [name="primarySubject"]').selectOption('hist');
+    await artPage.locator('[data-diagnose] [name="electiveOne"]').selectOption('geo');
+    await artPage.locator('[data-diagnose] [name="electiveTwo"]').selectOption('politics');
+    assert.match(await artPage.locator('[data-admission-load]').textContent(),/第 37 天.*56 卡、611 空/);
+    await artPage.locator('[data-diagnose] [name="primarySubject"]').selectOption('phys');
+    assert.doesNotMatch(await artPage.locator('[data-admission-load]').textContent(),/611 空/);
     assert.equal(layout.overflow, false, 'art admissions viewport overflow at ' + width + 'px');
     assert.equal(width < 760 ? layout.stacked : layout.sideBySide, true);
   }
   const extraArtRequests = artRequests.filter(path => !['/admissions', '/favicon.svg', '/public/shared/assets/wechat-contact-qr.png',
     '/public/styles/art-referral.css', '/public/js/art-referral.js', '/public/styles/site-contact.css', '/frontend/styles/site-design.css',
-    '/public/js/site-contact.js', '/frontend/components/site-icons.js', '/api/public/referrals/session',
+    '/public/js/site-contact.js', '/frontend/components/site-icons.js', '/api/public/referrals/session','/public/shared/art-workload.js',
     '/public/shared/trial-access.css', '/public/shared/trial-access.js', '/public/js/art-trial-library.js', '/api/v1/art-100d/trial'].includes(path));
   assert.deepEqual(extraArtRequests, []);
   await artPage.getByRole('link', { name: '登录', exact: true }).click();

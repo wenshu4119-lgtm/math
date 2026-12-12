@@ -77,7 +77,7 @@
   function dailyMarkup(report) {
     return `<section class="family-block"><h3>每天的学习任务完成了多少</h3>
       <div class="family-days">${report.days.map((day, index) => `<article class="family-day">
-        <header><strong>${weekdays[index]}</strong><time datetime="${esc(day.date)}">${shortDate(day.date)}</time></header>
+        <header><strong>${weekdays[(new Date(day.date).getUTCDay()+6)%7]}</strong><time datetime="${esc(day.date)}">${shortDate(day.date)}</time></header>
         <b>${day.future ? '未到' : day.rate == null ? '—' : day.rate + '%'}</b>
         <span>${day.future ? '待执行' : day.planned ? day.completed + ' / ' + day.planned : '无安排'}</span>
       </article>`).join('')}</div>
@@ -165,7 +165,7 @@
       ...(progress.length ? block('本周进展和提分目标', progress) : []),
       ...block('各科掌握情况', report.subjects.map(({ label, counts, rate, deferred }) =>
         `${label} 已掌握 ${counts.green} · 待巩固 ${counts.yellow} · 要重点练 ${counts.red} · 未作答 ${counts.gray} · 暂缓 ${deferred || 0}${rate == null ? '' : ' · 过关 ' + rate + '%'}`)),
-      ...block('每天的学习任务完成了多少', report.days.map((day, index) => `${weekdays[index]} ${shortDate(day.date)}   ${day.future ? '未到' :
+      ...block('每天的学习任务完成了多少', report.days.map((day, index) => `${weekdays[(new Date(day.date).getUTCDay()+6)%7]} ${shortDate(day.date)}   ${day.future ? '未到' :
         day.rate == null ? '无安排' : day.rate + '%（' + day.completed + ' / ' + day.planned + '）'}`)),
       ...block('两小时面授课', [`累计已上 ${report.lessonsCompleted} / 已安排 ${report.lessonsScheduled} 次`,
         ...report.weekLessons.map(lesson => `${lesson.completedDate} · ${lesson.subject}第 ${lesson.number} 次 · ${lesson.topics?.join('、') || '已完成'}`)]),

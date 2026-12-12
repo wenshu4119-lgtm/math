@@ -41,6 +41,9 @@
     parentIntent.set('sign', 'weekly');
     const studentId = entryParams.get('studentId');
     if (/^[a-z0-9_-]{1,128}$/i.test(studentId || '')) parentIntent.set('studentId', studentId);
+    const periodStart=entryParams.get('periodStart'),reportVersion=entryParams.get('reportVersion');
+    if (/^\d{4}-\d\d-\d\d$/.test(periodStart||''))parentIntent.set('periodStart',periodStart);
+    if (/^[a-f0-9]{64}$/.test(reportVersion||''))parentIntent.set('reportVersion',reportVersion);
   }
   function parentEntry() {
     const query = new URLSearchParams(parentIntent);
@@ -150,7 +153,7 @@
       const diagId = params.get('diagId');
       const query = new URLSearchParams();
       if (current.pathname === '/student' && ['report', 'handouts'].includes(params.get('view'))) query.set('view', params.get('view'));
-      if (['art-100d', 'art-120d'].includes(task)) query.set('task', task);
+      if (['art-100d', 'art-120d', 'first-practice'].includes(task)) query.set('task', task);
       if (/^diag_[a-f0-9]{32}$/i.test(diagId || '')) query.set('diagId', diagId);
       const destination = '/student' + (query.size ? `?${query}` : '');
       if (current.pathname + current.search + current.hash !== destination) window.history.replaceState(null, '', destination);
@@ -459,14 +462,36 @@
     }
   }
 
+  // Rebuild a local destination from recognized learning identifiers only.
+  function studentIntent(params,library='') {
+    const safe=new URLSearchParams();
+    if (['report','handouts','resources','review'].includes(params.get('view'))) safe.set('view',params.get('view'));
+    if (['art-100d','art-120d','first-practice'].includes(params.get('task'))) safe.set('task',params.get('task'));
+    if (/^diag_[a-f0-9]{32}$/i.test(params.get('diagId')||'')) safe.set('diagId',params.get('diagId'));
+    if (['knowledge','qbank','deeptutor'].includes(library)) {
+      safe.set('library',library);
+      for (const key of ['node','band','sub','card','qid']) {
+        const value=params.get(key);
+        if (/^[\w.:-]{1,160}$/.test(value||'')) safe.set(key,value);
+      }
+    }
+    return safe;
+  }
+
   function workspaceEntry() {
     if (session?.role === 'admin' && new URLSearchParams(location.search).get('jingjiang') === '1') return '/admin?jingjiang=1#/admin';
     if (session?.role !== 'student' || session.trial) return session.redirectTo;
     const library = location.pathname.replace(/^\/|\/$/g, '');
     if (canUseStudentLibrary(library)) return '/' + library + location.search;
     const query = new URLSearchParams(location.search);
-    const task = query.get('task');
-    return ['art-100d', 'art-120d'].includes(task) ? `/student?task=${task}` : session.redirectTo;
+    const intent=studentIntent(query,query.get('library'));
+    if (canUseStudentLibrary(intent.get('library'))) {
+      const path='/'+intent.get('library');
+      intent.delete('library');
+      return path+(intent.size?'?'+intent:'');
+    }
+    intent.delete('library');
+    return intent.size ? '/student?'+intent : session.redirectTo;
   }
 
   async function refreshSession({ goToWorkspace = false } = {}) {
@@ -984,6 +1009,9 @@
       const query = new URLSearchParams();
       if (workspaceRoles.has(role)) query.set('role', role);
       if (role === 'admin' && new URLSearchParams(location.search).get('jingjiang') === '1') query.set('jingjiang', '1');
+      if (role==='student') for (const [key,value] of studentIntent(new URLSearchParams(location.search), location.pathname.slice(1))) {
+        query.set(key,value);
+      }
       window.location.replace('/login' + (query.size ? '?' + query : ''));
     });
     const entryPath = window.location.pathname.replace(/\/$/, '');

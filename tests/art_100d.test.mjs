@@ -574,3 +574,35 @@ test('背诵学习标记与手写草稿支持换设备恢复，不含教师版�
   assert.equal((await request('quiz/abandon', { body: { attemptId } })).response.status, 200);
   assert.equal((await request('quiz/draft', { body: { ...draft, revision: 1 } })).response.status, 409);
 });
+
+test('79 空长卡分十段，三卡短练不改整科成绩，整卡无需 79 空一次全部正确',async()=>{
+  const {request,sqlite}=fixture();
+  const {taskSlices,workload,piecesForAttempt,pieceId}=await import('../src/art-workload.mjs');
+  const keys=Array.from({length:79},(_,i)=>'正确内容'+(i+1));
+  sqlite.prepare('UPDATE art_100d_items SET student_test_content=?,answers=?,teacher_recite_content=? WHERE item_id=?')
+    .run('窦娥冤 '+keys.map(()=>'原文{{blank}}').join('，'),JSON.stringify(keys),keys.join('，'),'cn-1-1');
+  const raw=sqlite.prepare("SELECT * FROM art_100d_items WHERE item_id='cn-1-1'").all();
+  const units=taskSlices(raw);
+  assert.equal(units.length,10);
+  assert.equal(workload(raw).blanks,79);
+  const split=piecesForAttempt(raw,units.map(pieceId));
+  assert.deepEqual(split.flatMap(r=>JSON.parse(r.answers)),keys);
+  await request('enroll',{body:{}});
+  const quiz=(await request('quiz?day=1&subject=cn&short=starter')).data;
+  assert.equal(quiz.short,true,JSON.stringify(quiz).slice(0,100));
+  assert.equal(quiz.total,3);
+  assert.ok(quiz.items.every(item=>item.blankCount<=8 && !item.teacherContent && !item.answers));
+  assert.doesNotMatch(JSON.stringify(quiz),/正确内容/);
+  const submit={attemptId:quiz.attemptId,answers:{}};
+  const done=(await request('submit',{body:submit})).data;
+  assert.equal(done.short,true,JSON.stringify(done).slice(0,140));
+  assert.equal((await request('submit',{body:submit})).data.attemptId,done.attemptId);
+  assert.equal(sqlite.prepare('SELECT count(*) n FROM art_100d_progress').get().n,0);
+  const regular=(await request('quiz?day=1&subject=cn')).data;
+  assert.equal(regular.total,10);
+  const a=Object.fromEntries(regular.items.map(q=>[q.id,['标准答案']]));
+  a['cn-1-1']=keys.slice(0,72);
+  const report=(await request('submit',{body:{attemptId:regular.attemptId,answers:a}})).data;
+  assert.equal(report.items[0].correct,true);
+  assert.equal(report.items[0].parts.filter(q=>!q.correct).length,7);
+});

@@ -124,7 +124,9 @@ function briefAttempt(row, paper = snapshot(row)) {
   return {
     id: row.attempt_id, attemptId: row.attempt_id, week: row.week_index, status: row.status, subjectKey: row.subject_key,
     subject: GAOKAO_WEEKLY_BLUEPRINTS[row.subject_key].title, title: row.title,
-    totalPoints: row.total_points, score: row.score, gradedBy: row.graded_by, submittedAt: row.submitted_at,
+    totalPoints: row.total_points, score: row.graded_by==='student_self' ? null : row.score, gradedBy: row.graded_by,
+    gradeSource: row.graded_by==='student_self' ? '学生自评' : row.graded_by==='automatic' ? '自动核验' : row.graded_by ? '教师复核' : '待核对',
+    selfAssessed:row.graded_by==='student_self', submittedAt: row.submitted_at,
     pendingQuestionIds: row.status === 'submitted' ? paper.questions.filter(needsSelfScore).map(question => question.id) : []
   };
 }
@@ -365,7 +367,15 @@ async function markWeekly(db, row, body, teacher = null) {
   if (body.revision !== undefined) requireRevision(row, body);
   const result = selfResult(paper, parseWeekly(row.scores_json, {}), body.scores);
   const token = crypto.randomUUID();
-  const gradedBy = teacher ? teacher.accountId || teacher.studentId || 'teacher' : 'student_self';
+  if (!teacher) {
+    if (row.graded_by === 'student_self') return attemptView(row);
+    const saved = await db.prepare(`UPDATE art_gaokao_weekly_attempts SET scores_json=?, graded_by='student_self',revision=revision+1
+      WHERE attempt_id=? AND revision=? AND status='submitted' AND graded_by IS NULL`)
+      .bind(JSON.stringify(result.scores),row.attempt_id,row.revision).run();
+    if (!saved.meta.changes) fail('revision_conflict','答卷已有更新，请刷新。',409);
+    return attemptView(await attemptFor(db,row.attempt_id,row.student_id));
+  }
+  const gradedBy = teacher.accountId || teacher.studentId || 'teacher';
   const [change] = await db.batch([
     db.prepare(`UPDATE art_gaokao_weekly_attempts
       SET status='graded',scores_json=?,nodes_json=?,score=?,graded_at=?,graded_by=?,revision=revision+1,write_token=?

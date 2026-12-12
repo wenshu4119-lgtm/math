@@ -108,7 +108,7 @@
           <p><strong>参考答案</strong> ${esc(question.answer)}</p>
           <p style="white-space:pre-wrap">${esc(question.analysis || '')}</p>
           <button type="button" class="v2-btn v2-btn-primary" data-blind-step="review">已看完解析，开始变式盲测</button>`;
-      } else if (result.progress?.light === 'green') {
+      } else if (result.progress?.light === 'green' && result.progress.stable===true) {
         status.textContent = action === 'submit' ? '本轮全对，已亮绿灯（独立过关）。' : '该考点已独立过关。';
         body.innerHTML = details + (onPassed
           ? '<button type="button" class="v2-btn v2-btn-primary" data-blind-next>继续下一考点</button>' : '');
@@ -121,7 +121,7 @@
           </fieldset>`).join('')}
           <button class="v2-btn v2-btn-primary" type="submit">提交变式盲测</button></form>`;
       } else {
-        if (result.answered) status.textContent = `本轮答对 ${result.correctCount} / ${result.total} 题，${result.progress?.light === 'yellow' ? '黄灯' : '红灯'}，可继续巩固。`;
+        if (result.answered) status.textContent = result.progress?.evidenceStatus || (result.progress?.light==='green' ? '本轮答对，仍需隔日独立复测。' : `本轮答对 ${result.correctCount} / ${result.total} 题，${result.progress?.light === 'yellow' ? '黄灯' : '红灯'}，可继续巩固。`);
         body.innerHTML = `${details}<button type="button" class="v2-btn" data-blind-step="retry">读取下一组变式</button>`;
       }
       app().renderMath(body);
@@ -148,5 +148,86 @@
     step('start');
   }
 
-  window.StudentBlindPractice = { canUse, refresh, launch };
+  async function mountCycles(host,onChange) {
+    const session=owner();
+    if(!host||!session)return;
+    const valid=()=>host.isConnected&&owner()===session;
+    const render=async()=>{
+      host.innerHTML='<h3>独立复测</h3><p role="status">正在读取复测日期…</p>';
+      try{
+        const {cycles=[]}=await api().requestJson(endpoint+'?review=1',{upgradeOnLocked:false});
+        if(!valid())return;
+        host.innerHTML=`<h3>独立复测</h3><p>错题隔日换题，第七天混合复测。作答前不展示答案，关闭后可回到同一份题单。</p>
+          <div data-cycle-list>${cycles.map((c,i)=>`<article class="cycle-row"><div>
+          <strong>${esc(c.topic)}</strong><p>${esc(c.label)}${c.step===8?'':' · '+esc(c.dueOn)+' 开放'}${c.assigned?' · 教师布置':''}</p>
+          ${c.last?`<p>上次　${c.last.total?c.last.correct+' / '+c.last.total+'　':''}${esc(c.last.status)}</p>`:''}</div>
+          ${c.available?`<button type="button" class="v2-btn v2-btn-primary" data-cycle-open="${i}">${c.active?'继续复测':'开始复测'}</button>`:''}</article>`).join('')||
+            '<p>暂时没有待测任务。提交有错题的题库或普通训练后，这里会显示复测日期。</p>'}</div>`;
+        host.querySelectorAll('[data-cycle-open]').forEach(btn=>btn.onclick=()=>start(cycles[btn.dataset.cycleOpen],btn));
+        onChange?.(cycles);
+      }catch(error){
+        if(!valid())return;
+        host.innerHTML='<h3>独立复测</h3><p role="status">复测清单暂时不可用，其他复盘入口仍可使用。</p><button type="button" class="v2-btn">重新加载</button>';
+        host.querySelector('button').onclick=render;
+      }
+    };
+    async function start(c,btn) {
+      btn.disabled=true;
+      const call=(action,data={})=>api().requestJson(endpoint,{method:'POST',body:{action,cycleId:c.cycleId,nodeId:c.nodeId,...data}});
+      try {
+        const {packetId,questions}=await call('variant-open');
+        if(!valid())return;
+        host.innerHTML=`<form class="cycle-sheet"><h3 tabindex="-1">${esc(c.label)} · ${esc(c.topic)}</h3>
+          ${questions.map((q,i)=>`<fieldset><legend>第 ${i+1} 题</legend>${questionMarkup(q)}
+            ${q.options.map(o=>`<p>${esc(o.key)}　${esc(o.label)}</p>`).join('')}
+            <label>${q.options.length?'填写选项字母，多选可连写':'独立写出答案'}
+              <input class="v2-input" type="text" required autocomplete="off" maxlength="1500" name="q${i}"></label>
+            <label><input type="checkbox" name="u${i}"> 这道题我不确定</label></fieldset>`).join('')}
+          <button class="v2-btn v2-btn-primary" type="submit">交卷并核对</button>
+          <button class="v2-btn" type="button" data-cycle-back>稍后再练</button><p role="status"></p></form>`;
+        app().renderMath(host);
+        host.querySelector('h3').focus();
+        const form=host.querySelector('form');
+        form.querySelector('[data-cycle-back]').onclick=render;
+        form.onsubmit=async e=>{
+          e.preventDefault();
+          if(!valid()||form.dataset.busy)return;
+          const answers=questions.map((q,i)=>({questionId:q.questionId,answer:form.elements['q'+i].value.trim(),unsure:form.elements['u'+i].checked}));
+          if(answers.some(a=>!a.answer)){form.querySelector('[role=status]').textContent='请逐题填好答案。';return;}
+          form.dataset.busy='1';
+          for(const el of form.querySelectorAll('button,input'))el.disabled=true;
+          try{
+            const {review,cycle}=await call('variant-submit',{packetId,answers});
+            if(!valid())return;
+            host.innerHTML=`<h3 tabindex="-1">${esc(review.status)} · ${review.correct} / ${review.total}</h3>
+              <p>${cycle.step===7?'第七天混合复测开放日　'+esc(cycle.dueOn):'本轮记录已保存。'}</p>
+              ${review.items.map((q,i)=>`<article class="cycle-answer"><strong>第 ${i+1} 题 · ${q.unsure?'不确定':q.correct==null?'待核对':q.correct?'正确':'有误'}</strong>
+                <p>${esc(q.prompt)}</p><p>我的作答　${esc(q.given)}</p><p>参考答案　${esc(q.answer)}</p>
+                <p>${esc(q.analysis||'')}</p></article>`).join('')}
+              <button type="button" class="v2-btn">返回复测清单</button>`;
+            app().renderMath(host);
+            host.querySelector('h3').focus();
+            host.querySelector('button').onclick=render;
+            void refresh().catch(()=>{});
+            window.dispatchEvent(new Event('mrxu-workbench-update'));
+          }catch(error){
+            delete form.dataset.busy;
+            for(const el of form.querySelectorAll('button,input'))el.disabled=false;
+            form.querySelector('[role=status]').textContent=error.status===409?'记录已更新，请返回清单核对。':'交卷未确认，原答已保留，请重试。';
+          }
+        };
+      }catch(error){
+        if(!valid())return;
+        btn.disabled=false;
+        const message=btn.closest('article').querySelector('[role=status]')||document.createElement('p');
+        message.setAttribute('role','status');
+        message.textContent=error.status===409&&/新题不足|陌生题不足/.test(error.message)?
+          '陌生题不足，已列入老师待办。':'复测暂时不能开启，请重读清单或联系老师。';
+        btn.closest('article').append(message);
+      }
+    }
+    await render();
+  }
+
+  window.StudentBlindPractice = { canUse, refresh, launch, questionMarkup, mountCycles };
 })();

@@ -18,7 +18,7 @@
   const bookForm = dialog.querySelector('[data-quick-book]');
   const bookButton = dialog.querySelector('[data-quick-open-book]');
   const preview = dialog.querySelector('[data-quick-preview]');
-  const labels = { green: '目前已会', yellow: '还要巩固', red: '优先攻克', gray: '本次未评估' };
+  const labels = { gray: '未答或不确定', red: '优先攻克', yellow: '还要巩固', green: '初筛通过' };
   const colors = { green: '#176540', yellow: '#7b4b02', red: '#9b2020', gray: '#485a68' };
   const allSubjects = { cn: '语文', math: '数学', en: '英语笔试', phys: '物理', chem: '化学', bio: '生物', hist: '历史', geo: '地理', politics: '政治' };
   const trackSubjects = {
@@ -65,8 +65,22 @@
   document.querySelectorAll('[data-open-quick-assessment]').forEach(button => button.addEventListener('click', open));
   if (new URLSearchParams(location.search).get('assessment') === 'targeted') open();
   dialog.querySelector('[data-quick-close]').addEventListener('click', () => dialog.close());
-  dialog.querySelector('[data-quick-reset]').addEventListener('click', () => {
-    localState.report = null;
+  dialog.querySelector('[data-quick-reset]').addEventListener('click', async () => {
+    if (localState.busy || !dialog.open || result.hidden) return;
+    const report = localState.report;
+    const proof = localState.proof;
+    const confirmed = await window.MrxuDialogs?.ask({
+      title: '重新摸底？', accept: '确认重新摸底', destructive: true,
+      detail: '将清空本次答题内容、报告预览和未提交的预约信息。已提交的预约和已保存的学习记录会保留。'
+    });
+    if (!confirmed || !dialog.open || localState.busy || result.hidden ||
+        proof !== localState.proof || report !== localState.report) return;
+    Object.assign(localState, { proof: '', questions: [], answers: [], index: 0, report: null, practice: null, bookingProof: '' });
+    for (const control of [preview, questionArea, result.querySelector('[data-quick-report]')]) control.replaceChildren();
+    bookForm.reset();
+    bookForm.querySelector('fieldset').disabled = false;
+    formStatus.textContent = '';
+    bookForm.hidden = preview.hidden = true;
     switchView(setup);
     selectStage.focus();
   });
@@ -106,6 +120,7 @@
     event.preventDefault();
     void withBusy([setup.querySelector('button[type="submit"]')], async () => {
       const data = await post('start', { track: selectStage.value, subjectKey: selectSubject.value });
+      localState.practice = null;
       localState.proof = data.proof;
       localState.questions = data.questions;
       localState.answers = data.questions.map(({ id }) => ({ id, answer: '', unsure: false }));
@@ -120,7 +135,7 @@
     const question = questions[index];
     const saved = answers[index];
     const step = index + 1;
-    progress.textContent = '第 ' + step + ' / ' + questions.length + ' 题 · ' + question.difficulty;
+    progress.textContent = (localState.practice ? localState.practice.label + ' · ' : '') + '第 ' + step + ' / ' + questions.length + ' 题 · ' + question.difficulty;
     progress.focus();
     const stem = element('p', question.stem, 'quick-assessment-stem');
     const fieldset = element('fieldset', '', 'quick-assessment-field');
@@ -163,7 +178,8 @@
       { left: '\\(', right: '\\)', display: false }, { left: '$', right: '$', display: false }
     ], throwOnError: false });
     previous.disabled = index === 0;
-    advance.textContent = step === questions.length ? '提交并查看报告' : '下一题';
+    skip.hidden=!!localState.practice;
+    advance.textContent = step === questions.length ? (localState.practice?'提交并核对':'提交并查看报告') : '下一题';
     skip.textContent = step === questions.length ? '跳过并提交' : '暂时跳过';
     dialog.scrollTop = 0;
   }
@@ -192,6 +208,11 @@
       return;
     }
     await withBusy([previous, skip, advance], async () => {
+      if (localState.practice) {
+        const checked=await post('verify',{proof:localState.proof,answers:localState.answers});
+        showPracticeResult(checked);
+        return;
+      }
       const data = await post('submit', { proof: localState.proof, answers: localState.answers });
       localState.report = data.report;
       localState.bookingProof = data.bookingProof;
@@ -214,8 +235,45 @@
     return '预计 ' + report.estimatedLessons + ' 次 2h 面授课';
   }
 
+  function showPracticeResult(data) {
+    switchView(result);
+    const output = result.querySelector('[data-quick-report]');
+    const state = data.practice;
+    output.replaceChildren(element('h3', state.topic+' · '+(data.entries?'练习结果':'续学进度')));
+    for (const row of data.entries || []) {
+      const label = row.correct==null ? '待核对' : row.correct ? '回答正确' : '需要订正';
+      output.append(element('p', '自动核验 · '+label+(row.unsure?' · 你标记了不确定':'')+'　参考答案 '+row.answer),
+        element('p',row.analysis || row.feedback));
+    }
+    output.append(element('p',data.waitingForTeacher?'该考点暂缺新变式，请老师补充题目。':state.completed?
+      '已完成本轮复测，前往学习报告查看记录。':state.nextOn+' 可做「'+state.label+'」。','section-status'));
+    const action=element('a',state.saved?'返回今日学习':'登录并保存进度','button primary');
+    action.href=state.saved?'https://mrxu.uk/student':'https://mrxu.uk/login?role=student&task=first-practice';
+    output.append(action);
+    if (!state.saved) {
+      const create=element('a','免费注册，换设备续学','button');
+      create.href='https://mrxu.uk/register?role=student&task=first-practice&from='+encodeURIComponent(state.track);
+      output.append(create);
+    }
+    window.renderMathInElement?.(output,{delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}],throwOnError:false});
+    for (const control of [bookButton,bookForm,preview,result.querySelector('[data-quick-save]')]) if(control) control.hidden=true;
+    output.tabIndex=-1;
+    output.focus();
+  }
+
+  async function beginPractice(bookingProof) {
+    const data=await post('practice',bookingProof ? {bookingProof} : {});
+    if (!data.questions?.length) return showPracticeResult(data);
+    Object.assign(localState,{practice:data.practice,proof:data.proof,questions:data.questions,index:0,
+      answers:data.questions.map(q=>({id:q.id,answer:'',unsure:false}))});
+    switchView(run);
+    renderQuestion();
+    if (data.correction) responseStatus.textContent='本次先订正原题，后续复测另用新题。';
+  }
+
   function renderReport(trial) {
     const report = localState.report;
+    result.querySelector('[data-quick-save]').hidden=false;
     switchView(result);
     const output = result.querySelector('[data-quick-report]');
     const title = element('h3', report.subjectLabel + ' · 四色灯盘');
@@ -234,6 +292,17 @@
       groups.append(card);
     }
     output.replaceChildren(title, summary, groups, element('p', '课次估算基于本次摸底覆盖的考点，未评估考点可通过完整试卷诊断补充。', 'section-status'));
+    if (report.recommended) {
+      const practice=element('button', '针对薄弱点开始首练', 'button primary');
+      practice.type='button';
+      practice.dataset.quickPractice='';
+      if (new URLSearchParams(location.search).get('minutes')==='15') {
+        practice.textContent='第 2 步 · 针对薄弱点开始首练';
+        title.textContent+=' · 第 1 步已完成';
+      }
+      practice.addEventListener('click',()=>void withBusy([practice],()=>beginPractice(localState.bookingProof)));
+      summary.after(element('p','先练「'+report.recommended.topic+'」。初筛不代表稳定掌握，不确定的题暂不计入灯色。','section-status'),practice);
+    }
     if (report.feedback?.length) {
       const list = element('ul');
       for (const item of report.feedback) list.append(element('li', '第 ' + item.number + ' 题 · ' + item.message));
@@ -326,5 +395,8 @@
   });
 
   const url = new URL(location.href);
-  if (url.searchParams.get('quick') === '1') open();
+  if (url.searchParams.get('resumePractice')==='1') {
+    open();
+    void withBusy([setup.querySelector('button[type="submit"]')],()=>beginPractice());
+  } else if (url.searchParams.get('quick') === '1') open();
 })();
