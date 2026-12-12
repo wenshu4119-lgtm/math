@@ -2,7 +2,7 @@
 from project import *
 from ledger import lock,save
 from delta import svgcheck,fingerprint,require
-from coverage import coverage
+from coverage import coverage,reviewed_links
 from collections import Counter
 def recalculate(p):
     import re
@@ -22,6 +22,7 @@ def recalculate(p):
             require(not any(q['id'] in completed and set(q['differences'])&{'grading_json','explanation_json','answer_json','type'} for q in r['pairIssues']),'New paired fields differ')
         p['rescan'][db]=latest
     p['coverage']=coverage()
+    p['reviewedNodeExclusions']=reviewed_links()
     db=connect('main')
     svg={};masked=set(p['quarantine'])
     for table,field,col in [('question_bank','q_id','diagram_svg'),('knowledge_base','kb_id','svg_diagram')]:
@@ -48,7 +49,7 @@ def recalculate(p):
             if existing:b['existingFigures']=existing
             b['ids']=valid
             if not valid:b.update(status='verified_existing',completed=date())
-        if b['status']=='pending' and b['wave']==4:
+        if b['status'] in ('pending','claimed') and b['wave']==4:
             counts=Counter()
             for n in p['coverage']['nodes']:
                 if n['id'] in b['ids']:counts[n['id']]=max(counts[n['id']],max(0,3-n['count']))
@@ -58,12 +59,24 @@ def recalculate(p):
     p['openItems']=[i for i in p['openItems'] if i['id']!='原图口径']
     p['openItems'].append(dict(id='原图口径',note=f'首轮缺图线索中 {len(reclassified)} 题已有九维讲解内嵌图，均按项目读取路径校验 XML，不重复造图。'))
     return p
+def check_surface(p):
+    from delta import CLIENT
+    env=dict(os.environ)
+    subprocess.run(['node','scripts/qa-pipeline/surface.mjs'],cwd=ROOT,check=True,stdout=subprocess.DEVNULL)
+    env['QA_CLIENT_DIGESTS']=dump(read(CLIENT))
+    subprocess.run(['node','--import','./scripts/qa-pipeline/released.mjs','scripts/qa-pipeline/surface.mjs'],cwd=ROOT,check=True,env=env,stdout=subprocess.DEVNULL)
+    release=read(STATE/'surface-release.json')
+    working=read(STATE/'surface.json')
+    require(release['count']==working['count']==p['summary']['mainRows'],'Display rows differ')
+    release.update(checked=date(),workingMatches=release['found']==working['found'],workingMetrics=working['totals'],through=p['summary']['batches'].get('done',0))
+    p['surface']=release
 def run_refresh():
     with lock():
         p=read(LEDGER)
         if any(i['status']=='verifying' for i in p['batches']):raise RuntimeError('Finish D1 readback first')
         subprocess.run(['node','scripts/qa-pipeline/scan.mjs','main','handouts'],cwd=ROOT,check=True,stdout=subprocess.DEVNULL)
         recalculate(p)
+        check_surface(p)
         save(p)
         print(dump({k:p['rescan'][k]['totals'] for k in DBS}))
         print('coverage',p['coverage']['uniqueDeficit'],'reviewed',p['summary'],'svg',[(t,v['valid'],len(v['invalid'])) for t,v in p['rescan']['svg'].items() if t in ['question_bank','knowledge_base']])

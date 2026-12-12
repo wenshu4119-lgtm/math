@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { ensureBackupKey, encryptArchive, verifyArchive } from './backup-crypto.mjs';
 import { resolveWranglerBin } from './lib/wrangler-bin.mjs';
 import { canPublish } from './lib/backup-public-policy.mjs';
+import { openBackupStage } from './lib/backup-stage.mjs';
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const project = path.dirname(scriptDir);
@@ -32,7 +33,7 @@ const operationalPaths = [
   'scripts/backup-crypto.mjs', 'scripts/backup-r2.mjs', 'scripts/backup-drive.mjs',
   'scripts/backup-d1.py', 'scripts/backup_git.mjs', 'scripts/backup_hostodo_password.py',
   'scripts/install_backup_task.ps1', 'scripts/backup_task.vbs', 'scripts/lib/wrangler-bin.mjs',
-  'scripts/lib/backup-public-policy.mjs',
+  'scripts/lib/backup-public-policy.mjs', 'scripts/lib/backup-stage.mjs',
 ];
 const env = { ...process.env, CI: 'true', WRANGLER_SEND_METRICS: 'false', GIT_TERMINAL_PROMPT: '0' };
 delete env.BACKUP_ENCRYPTION_KEY;
@@ -167,9 +168,8 @@ async function archiveRevision(root, recovery, name, version) {
   return { project: name, commit, tree, version: version || undefined, file: path.basename(file), bytes, sha256 };
 }
 
-async function prepareArchive(batchId, directory, report) {
-  const stage = path.join(directory, 'local-plaintext');
-  fs.mkdirSync(stage, { mode: 0o700 });
+async function prepareArchive(batchId, directory, report, scratch) {
+  const {stage,close}=openBackupStage(directory,scratch);
   try {
     const password = await ensureBackupKey(path.join(project, '.env'));
     const d1 = path.join(stage, 'd1');
@@ -199,9 +199,9 @@ async function prepareArchive(batchId, directory, report) {
     }
     const sourceTar = path.join(stage, 'project.tar.gz');
     const companion = path.join(path.dirname(project), 'lesson-mrxu-uk');
-    const companionFiles = ['wrangler.jsonc', 'worker.mjs', 'version-assets.mjs', 'public/index.html', 'public/schedule.css',
-      'public/site-design.css', 'public/schedule-rules.js', 'public/_headers'].filter(file => fs.lstatSync(
-      path.join(companion, file), { throwIfNoEntry: false })?.isFile());
+    const companionPaths = ['wrangler.jsonc', 'worker.mjs', 'version-assets.mjs', 'lesson-archive.mjs',
+      'scripts/verify-lesson-recovery.mjs', 'public/index.html', 'public/schedule.css', 'public/site-design.css',
+      'public/schedule-rules.js', 'public/site-icons.js', 'public/_headers'];
     const args = ['-czf', sourceTar, '--exclude=__pycache__', '--exclude=node_modules', '-C', stage, 'd1'];
     const recovery = path.join(stage, 'recovery');
     fs.mkdirSync(recovery);
@@ -210,10 +210,19 @@ async function prepareArchive(batchId, directory, report) {
         await command('git', ['-C', companion, 'rev-parse', '--verify', '--quiet', 'HEAD'], { codes: [0, 1] })) {
       revisions.push(await archiveRevision(companion, recovery, 'lesson-mrxu-uk', env.MRXU_LESSON_VERSION));
     }
+    const peer=revisions.find(r=>r.project==='lesson-mrxu-uk');
+    const members=peer && new Set((await tar(['-tf',path.join(recovery,peer.file)],{label:'Lesson revision inventory'}))
+      .replaceAll('\\','/').split(/\r?\n/));
+    const companionFiles=companionPaths.filter(file=>members?members.has(file):fs.lstatSync(
+      path.join(companion,file),{throwIfNoEntry:false})?.isFile());
     if (companionFiles.length) {
       const lesson = path.join(recovery, 'lesson-mrxu-uk');
-      fs.mkdirSync(path.join(lesson, 'public'), { recursive: true });
-      for (const name of companionFiles) fs.copyFileSync(path.join(companion, name), path.join(lesson, name));
+      fs.mkdirSync(lesson);
+      if(peer) await tar(['-xf',path.join(recovery,peer.file),'-C',lesson,...companionFiles],{label:'Lesson revision extraction'});
+      else for (const name of companionFiles) {
+        fs.mkdirSync(path.dirname(path.join(lesson,name)),{recursive:true});
+        fs.copyFileSync(path.join(companion,name),path.join(lesson,name));
+      }
     }
     fs.writeFileSync(path.join(recovery, 'inventory.json'), JSON.stringify({
       batchId, ...exports[0], databases: exports, paths: scope, companionFiles, revisions,
@@ -244,13 +253,15 @@ async function prepareArchive(batchId, directory, report) {
     save(report);
     return [sealed, sidecar];
   } finally {
-    fs.rmSync(stage, { recursive: true, force: true });
+    close();
   }
 }
 
 async function main() {
-  const [trigger = 'Manual', option] = process.argv.slice(2);
-  if (!['Manual', 'Hook', 'Scheduled'].includes(trigger) || option && !['Fresh', 'Resume'].includes(option)) {
+  const args=process.argv.slice(2);
+  const scratch=args.at(-2)==='--private-stage' ? args.splice(-2)[1] : undefined;
+  const [trigger = 'Manual', option] = args;
+  if (args.length>2 || !['Manual', 'Hook', 'Scheduled'].includes(trigger) || option && !['Fresh', 'Resume'].includes(option)) {
     throw new Error('Expected Manual, Hook or Scheduled, optionally followed by Fresh or Resume');
   }
   await command('git', ['check-ignore', '--quiet', '--no-index', '--', '.backup/'], { label: 'Git backup runtime isolation check' });
@@ -271,8 +282,17 @@ async function main() {
     const current = coversDatabases(previous) && previous.complete && previous.day === day;
     if (trigger === 'Scheduled' && !option && current) return;
     if (trigger === 'Hook' && !option && current) {
-      previous.targets.GitHub = { ...await publishGit(), status: 'verified', verifiedAt: new Date().toISOString() };
-      save(previous);
+      const github = { ...await publishGit(), status: 'verified', verifiedAt: new Date().toISOString() };
+      if (previous.revisions?.some(r=>r.version)) {
+        // A later Git hook belongs to a new source revision. Keep the deployment
+        // receipt unchanged even while the ordinary public branch advances.
+        const hookReceipt=path.join(state,'latest-github.json');
+        fs.writeFileSync(hookReceipt+'.new',JSON.stringify(github,null,2)+'\n',{mode:0o600});
+        fs.renameSync(hookReceipt+'.new',hookReceipt);
+      } else {
+        previous.targets.GitHub=github;
+        save(previous);
+      }
       log('GitHub public source verified for ' + previous.batchId);
       return;
     }
@@ -304,13 +324,15 @@ async function main() {
     let files;
     try {
       if (resume) {
+        const source=report.revisions?.find(r=>r.project==='math');
+        if(source?.version)env.MRXU_RELEASE_COMMIT=source.commit;
         const filename = 'mrxu-backup-' + batchId + '.tar.gz.enc';
         files = await Promise.all([filename, filename + '.sha256'].map(name => digest(path.join(directory, name))));
         if (files.some((file, i) => file.bytes !== report.artifacts[i]?.bytes || file.sha256 !== report.artifacts[i]?.sha256)) {
           throw new Error('Local encrypted archive no longer matches the receipt');
         }
       } else {
-        files = await prepareArchive(batchId, directory, report);
+        files = await prepareArchive(batchId, directory, report, scratch);
       }
     } catch (error) {
       report.archiveError = error.message;
@@ -359,7 +381,7 @@ async function main() {
 async function publishGit() {
   const result = JSON.parse(await node([path.join(scriptDir, 'backup_git.mjs'), 'Publish', project, runtime],
     { label: 'GitHub public source audit and push' }));
-  if (!result.remoteVerified || result.scanFindings !== 0) throw new Error('GitHub audited ref could not be verified');
+  if (!result.remoteVerified || !result.remoteManifestVerified || result.scanFindings !== 0) throw new Error('GitHub audited ref could not be verified');
   return result;
 }
 

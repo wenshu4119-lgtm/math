@@ -8,7 +8,7 @@ OUTPUT=ROOT/'outputs'
 REPORT='题库与讲义查缺补漏台账'
 LEDGER=OUTPUT/(REPORT+'.json')
 DBS={'main':'mingshi-planning-db','handouts':'mingshi-senior-math-handouts-db'}
-TABLES={'main': 'question_bank manual_nodes knowledge_base knowledge_textbook_books knowledge_textbook_chapters knowledge_textbook_sections knowledge_card_placements knowledge_card_practice_links knowledge_lesson_node_links knowledge_lesson_model_links knowledge_textbook_lesson_guides knowledge_card_state art_100d_items art_120d_questions art_mock_paper_questions art_120d_explanations junior_math_textbook_refs'.split(),
+TABLES={'main': 'question_bank manual_nodes knowledge_base knowledge_textbook_books knowledge_textbook_chapters knowledge_textbook_sections knowledge_card_placements knowledge_card_practice_links knowledge_lesson_node_links knowledge_lesson_model_links knowledge_textbook_lesson_guides art_100d_items art_120d_questions art_mock_paper_questions art_120d_explanations junior_math_textbook_refs'.split(),
         'handouts': ['senior_math_handout_'+p for p in ['runs','documents','questions','assets']]}
 for d in [DATA,STATE,OUTPUT]: d.mkdir(parents=True,exist_ok=True)
 def date():

@@ -1,3 +1,4 @@
+import { reviewedBankQuestion } from './src/reviewed-curriculum.mjs';
 import { FULL_MANUAL_CATALOG, findManualNodeById } from './manual-catalog.mjs';
 
 export const ART_FOUNDATION_SUBJECTS = Object.freeze(['cn', 'math', 'en', 'hist', 'politics', 'geo']);
@@ -193,6 +194,6 @@ export async function loadLessonPrerequisiteQuestions(db, subjectKey, lessonNumb
   // Q1–Q20 are all covered by the first five sessions. Session six retrieves separated items for recall.
   const rows = lessonNumber === 6 ? [0, 5, 10, 15].map(index => pool[index]).filter(Boolean)
     : pool.slice((lessonNumber - 1) * 4, lessonNumber * 4);
-  return rows.map(row => ({ qId: row.q_id, title: row.topic, stem: row.stem_text, options: parseJson(row.options_json, null),
+  return rows.map(reviewedBankQuestion).map(row => ({ qId: row.q_id, title: row.topic, stem: row.stem_text, options: parseJson(row.options_json, null),
     answer: row.answer_text, analysis: row.analysis_text }));
 }

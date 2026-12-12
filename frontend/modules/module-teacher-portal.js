@@ -198,9 +198,10 @@
         try {sessionStorage.removeItem(key);}catch{}
         if (view.panel?.closeLights === panel) view.panel.closeLights = response.closeLights;
         if (view.detail?.closeLights === panel || view.detail?.closeLights?.lessonId === panel.lessonId) view.detail.closeLights = response.closeLights;
-        syncCompletedLesson(view, {
+        await syncCompletedLesson(view, {
           lessonId: panel.lessonId, status: 'done', completedAt: view.panel?.lesson.completedAt || response.closeLights.recordedAt
         });
+        if (!isCurrent(view) || sequence !== view.sequence) return;
         const lane = view.detail?.subjects.find(item => item.key === panel.subjectKey);
         for (const outcome of response.closeLights.nodes) {
           if (lane && outcome.nextLight !== 'red' && lane.redNodes.some(node => node.nodeId === outcome.nodeId)) {
@@ -936,7 +937,7 @@
       if (!panel.usage?.eligible || !await window.MrxuDialogs.ask({title:'确认本节课已完成？',detail:panel.usage.message,accept:'确认课时'})) return;
       const data = await request('lesson/complete',{ studentId:view.selected,lessonId:view.lessonId,confirmUsage:true,bookingVersion:panel.usage.version });
       if (view.panel !== panel || !isCurrent(view)) return;
-      syncCompletedLesson(view, data);
+      await syncCompletedLesson(view, data);
       await refreshClosure(view, panel);
       if (view.panel !== panel || !isCurrent(view)) return;
       rememberGradeDrafts(view);
@@ -949,13 +950,18 @@
     }
   }
 
-  function syncCompletedLesson(view, data) {
+  async function syncCompletedLesson(view, data) {
+    const sequence=view.sequence;
     for (const lesson of [view.panel?.lesson, ...(view.roster?.todayLessons || []), ...(view.roster?.lessons || []), ...(view.detail?.lessons || [])]) {
       if (lesson?.lessonId === data.lessonId) {
         lesson.status = data.status;
         lesson.completedAt = data.completedAt;
       }
     }
+    const roster=await request('roster').catch(()=>null);
+    if(!isCurrent(view)||sequence!==view.sequence)return;
+    if(roster?.schedule)view.roster=roster;
+    else if(view.roster?.schedule)view.roster.schedule=null;
     window.dispatchEvent?.(new Event('mrxu-workbench-update'));
   }
 

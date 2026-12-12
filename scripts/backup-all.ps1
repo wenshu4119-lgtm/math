@@ -3,7 +3,8 @@ param(
     [ValidateSet('Manual', 'Hook', 'Scheduled')]
     [string] $Trigger = 'Manual',
     [switch] $RefreshD1,
-    [switch] $Resume
+    [switch] $Resume,
+    [string] $ScratchParent
 )
 
 $ErrorActionPreference = 'Stop'
@@ -25,8 +26,8 @@ if ($directory.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Unex
 Import-Module (Join-Path $PSHOME 'Modules\Microsoft.PowerShell.Security\Microsoft.PowerShell.Security.psd1') -ErrorAction Stop
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent().User
 $system = [Security.Principal.SecurityIdentifier]::new('S-1-5-18')
-foreach ($target in @($runtime, $envFile)) {
-    if (!(Test-Path -LiteralPath $target)) { continue }
+function Set-ProjectBackupPrivateAccess([string] $target) {
+    if (!(Test-Path -LiteralPath $target)) { return }
     $item = Get-Item -LiteralPath $target -Force
     if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Unexpected local settings or runtime path.' }
     $acl = Get-Acl -LiteralPath $target
@@ -44,6 +45,9 @@ foreach ($target in @($runtime, $envFile)) {
     Set-Acl -LiteralPath $target -AclObject $acl
 }
 
+foreach ($target in @($runtime, $envFile)) { Set-ProjectBackupPrivateAccess $target }
+
+$scratch = $null
 $legacyLock = $null
 $oldGuard = $env:MATH_BACKUP_RUNNING
 try {
@@ -57,9 +61,27 @@ try {
     $arguments = @((Join-Path $PSScriptRoot 'backup-all.mjs'), $Trigger)
     if ($RefreshD1) { $arguments += 'Fresh' }
     if ($Resume) { $arguments += 'Resume' }
+    if ($ScratchParent) {
+        $parent = Get-Item -LiteralPath $ScratchParent -Force -ErrorAction Stop
+        if (!$parent.PSIsContainer -or $parent.PSProvider.Name -ne 'FileSystem' -or
+            ($parent.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Invalid scratch parent.' }
+        $child = 'mrxu-stage-' + [Guid]::NewGuid().ToString('N')
+        $scratch = New-Item -ItemType Directory -Path (Join-Path $parent.FullName $child) -ErrorAction Stop
+        Set-ProjectBackupPrivateAccess $scratch.FullName
+        $arguments += @('--private-stage', $scratch.FullName)
+    }
     & node @arguments
     exit $LASTEXITCODE
 } finally {
     if ($legacyLock) { $legacyLock.Dispose() }
     $env:MATH_BACKUP_RUNNING = $oldGuard
+    if ($scratch -and (Test-Path -LiteralPath $scratch.FullName -PathType Container)) {
+        # Never recurse in the wrapper. An interrupted stage remains protected.
+        $check = Get-Item -LiteralPath $scratch.FullName -Force
+        if ($check.Parent.FullName -eq $parent.FullName -and $check.Name -eq $child -and
+            !($check.Attributes -band [IO.FileAttributes]::ReparsePoint) -and
+            !(Get-ChildItem -LiteralPath $check.FullName -Force)) {
+            [IO.Directory]::Delete($check.FullName, $false)
+        }
+    }
 }

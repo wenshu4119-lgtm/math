@@ -1,3 +1,4 @@
+import { reviewedBankQuestion } from './reviewed-curriculum.mjs';
 import { accuracyLight } from './accuracy-light.mjs';
 import { ART_FOUNDATION_SUBJECTS, shanghaiDate } from '../art-foundation.mjs';
 import { funnelDevice, photoFunnelStatement } from './enrollment-funnel.mjs';
@@ -443,6 +444,7 @@ function questionExplanation(row, junior) {
 }
 
 function trialQuestion(row) {
+  row=reviewedBankQuestion(row);
   const junior = parseJson(row.junior_study_json, null);
   const math = parseJson(row.math_study_json, null);
   const diagramSvg = workbookSvg(row.diagram_svg);

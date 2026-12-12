@@ -1,6 +1,7 @@
 // 考点消灯｜自主提分规划与学习效果检测系统 (mrxu.uk)
 // 艺考生冲刺系统 · 三步面授二次消灯 + 第二闭环（双轨背诵与次日核验） + 第三闭环（进度匹配阶段模考与预期分诊断）
 
+import { reviewedBankQuestion } from './src/reviewed-curriculum.mjs';
 import { findManualNodeById } from './manual-catalog.mjs';
 import { accuracyLight } from './src/accuracy-light.mjs';
 import { checkIndependentArt, recheckIndependent, withBookingWindow } from './src/lesson-reservations.mjs';
@@ -2097,12 +2098,13 @@ export async function getQuestionFullDeepStudyAndTrackView(db, { qId = '', taskI
     if (!found) throw new Error('未找到该自定义补充题。');
     question = normalizeCustomQuestion(found, 0);
   } else {
-    const r = await db.prepare(
+    const original = await db.prepare(
       `SELECT q_id, stage, subject_key, manual_node_id, difficulty, question_type,
               stem_text, options_json, answer_text, analysis_text,
               diagram_svg, image_url, math_study_json, en_study_json, hist_study_json, politics_study_json
        FROM question_bank WHERE q_id = ?`
     ).bind(cleanQId).first().catch(() => null);
+    const r=reviewedBankQuestion(original);
     if (!r) throw new Error('未在题库中找到该道题目。');
 
     let options = [];

@@ -1,5 +1,6 @@
 import {usageStatement,validBookingSql} from './src/lesson-fulfilment.mjs';
 import {ensureEvidence,evidenceWrite,classroomEvents} from './src/mastery-evidence.mjs';
+import { getTeacherLessonOutcomes } from './teacher-classroom-store.mjs';
 import { findManualNodeById } from './manual-catalog.mjs';
 
 const lights = new Set(['red', 'yellow', 'green']);
@@ -70,6 +71,16 @@ export async function loadLessonClosure(db, studentId, row, lesson, progress, st
   const saved = await getSavedClosure(db, studentId, row.lesson_id);
   if (saved) return closureView(saved, row);
   const nodes = lessonTargets(row, lesson, progress, strategicSkips);
+  // A score saved before the comment already changed the current light.
+  // Compare against the original pre-class light, retaining independent later evidence.
+  const prior = await getTeacherLessonOutcomes(db,studentId,row.lesson_id);
+  for (const node of nodes) {
+    const grade=prior[node.nodeId];
+    if (grade?.beforeLight && grade.recordedAt===versions.get(node.nodeId)?.manual_updated &&
+        grade.nextLight===node.beforeLight && !progress.some(e=>e.nodeId===node.nodeId && Date.parse(e.transitionAt)>Date.parse(grade.recordedAt))) {
+      node.beforeLight=grade.beforeLight;
+    }
+  }
   return { lessonId: row.lesson_id, studentId, subjectKey: row.subject, date: row.lesson_date, lessonNumber: row.lesson_number,
     nodes, sourceToken: JSON.stringify({ revision, nodes: nodes.map(node => [node.nodeId, versions.get(node.nodeId)?.version || '']) }) };
 }

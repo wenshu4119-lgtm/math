@@ -1,55 +1,15 @@
 // Real role sessions, scoped APIs, isolated accounts and a local HTML download.
 const {chromium}=require(process.env.ENROLLMENT_PLAYWRIGHT_MODULE||'playwright');
 const assert=require('node:assert/strict');
-const {asset,origin}=require('./core-workspace-browser.cjs');
+const roleJourney=require('./helpers/role-journey.cjs');
 const fs=require('node:fs');
 const path=require('node:path');
 
 async function journey(browser,width){
   const {sampleFamily,staffPath,familyPath}=await import('./helpers/stage-growth.mjs');
   const f=await sampleFamily();
-  const {sql,worker,student,teacher,studentId,parent,env}=f;
-  env.ASSETS={fetch:asset};
-  const errors=[],events=[];
-  const pages=[];
-  async function pageFor(cookie,routeName){
-    const page=await browser.newPage({viewport:{width,height:width===390?844:900},acceptDownloads:true,
-      isMobile:width===390,hasTouch:width===390,serviceWorkers:'block',timezoneId:'Asia/Shanghai'});
-    pages.push(page);page.setDefaultTimeout(40000);
-    const i=cookie.indexOf('=');
-    await page.context().addCookies([{name:cookie.slice(0,i),value:cookie.slice(i+1),url:origin,secure:true,httpOnly:true}]);
-    page.on('pageerror',e=>errors.push(e.message));
-    await page.route('**/*',async route=>{
-      const r=route.request(),url=new URL(r.url()),p=url.pathname;
-      if(url.origin!==origin)return route.abort();
-      try{
-        const req=new Request(url,{method:r.method(),headers:await r.allHeaders(),body:r.postDataBuffer()});
-        const real=r.isNavigationRequest()||/^\/api\/(?:parent\/|auth\/|teacher\/(?:student|roster|stage-review)|qbank\/|v1\/(?:combat\/family-report|membership|bootstrap|cloud\/student|exams\/training-result))/.test(p);
-        const res=real?await worker.fetch(req,env):p.startsWith('/api/')?
-          Response.json({ok:true,items:[],documents:[],files:[],sessions:[],groups:[]}):asset(req);
-        const headers=Object.fromEntries(res.headers);
-        if(headers.location)headers.location=new URL(headers.location,origin).href;
-        if(real&&p.startsWith('/api/'))events.push([r.method(),p,res.status]);
-        if(real&&res.status>=400)errors.push([p,res.status,(await res.clone().text()).slice(0,125)]);
-        await route.fulfill({status:res.status,headers,body:Buffer.from(await res.arrayBuffer())});
-      }catch(e){errors.push([p,e.message]);await route.abort();}
-    });
-    await page.goto(origin+'/'+routeName);
-    return page;
-  }
-  async function check(page,selector,id){
-    const overflow=await page.evaluate(s=>{
-      const node=document.querySelector(s);
-      return [document.documentElement.scrollWidth-innerWidth,node.scrollWidth-node.clientWidth,
-        document.querySelector('#v2TopNavRoot header')?.offsetHeight];
-    },selector);
-    assert.deepEqual(overflow,[0,0,56],id+': '+overflow);
-    if(process.env.GROWTH_PROOF){
-      fs.mkdirSync(process.env.GROWTH_PROOF,{recursive:true});
-      await page.screenshot({path:path.join(process.env.GROWTH_PROOF,width+'-'+id+'.png'),animations:'disabled',timeout:45000});
-    }
-  }
-  try{
+  const {student,teacher,studentId,parent}=f;
+  await roleJourney(browser,width,f,process.env.GROWTH_PROOF,async({pageFor,check,errors,events})=>{
     await f.history(0);
     await f.accepted(f.call(staffPath,teacher,f.teacherBody(0,await f.readPaper(0),1)));
     const learner=await pageFor(student,'student?view=resources');
@@ -108,14 +68,7 @@ async function journey(browser,width){
     await family.locator('[data-parent-student]').selectOption(f.studentId);
     assert.deepEqual(errors,[]);
     console.log('PASS',width,'real student self-check → teacher reviews two marks → authenticated family compares 50% to 100% and 3/4, separate forecast, redacted HTML, bar 56 no overflow');
-  }catch(error){
-    for(const page of pages){
-      const dlg=page.locator('dialog[open]').last();
-      const content=await dlg.count()?await dlg.innerText():await page.locator('body').innerText();
-      console.log(new URL(page.url()).pathname,content.slice(0,290));
-    }
-    console.log(errors.slice(0,4),events.slice(-12));throw error;
-  }finally{await Promise.all(pages.map(p=>p.close()));sql.close();}
+  });
 }
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.ENROLLMENT_CHROMIUM_PATH});

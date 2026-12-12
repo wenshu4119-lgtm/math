@@ -14,11 +14,12 @@ const requestTimeout = 15 * 60 * 1000;
 const manifestFormat = 'mrxu-backup-r2-parts-v1';
 const streamOptions = { highWaterMark: 1024 * 1024 };
 
-export async function ensureR2Bucket(wrangler, bucket = defaultBucket) {
+export async function ensureR2Bucket(wrangler, bucket = defaultBucket, options = {}) {
   if (!/^[a-z0-9][a-z0-9-]+[a-z0-9]$/.test(bucket)) throw new Error('Invalid backup bucket name.');
   const run = (args, label) => wrangler(['r2', 'bucket', ...args], { label, timeout: 120_000 });
   const list = await run(['list'], 'List Cloudflare R2 buckets');
   const names = [...list.matchAll(/^name:\s+([a-z0-9-]+)\s*$/gm)].map(match => match[1]);
+  if (!names.includes(bucket) && options.readOnly) throw new Error('Missing private backup bucket');
   if (!names.includes(bucket)) await run(['create', bucket], 'Create the private R2 backup bucket');
 
   const [devUrl, domains] = await Promise.all([
@@ -32,6 +33,17 @@ export async function ensureR2Bucket(wrangler, bucket = defaultBucket) {
 
   const name = 'backup-expire-30d';
   const listRules = () => run(['lifecycle', 'list', bucket], 'Read the R2 lifecycle policy');
+  if (options.readOnly) {
+    const rules = (await listRules()).split(/(?=^name:\s)/m);
+    for (const rule of rules) {
+      if (!/^enabled:\s+Yes\s*$/mi.test(rule) || !/^action:\s+Expire objects/mi.test(rule)) continue;
+      const prefix = /^prefix:\s*(.*?)\s*$/mi.exec(rule)?.[1];
+      if (!prefix || prefix === '(all prefixes)' || options.prefix.startsWith(prefix) || prefix.startsWith(options.prefix)) {
+        throw new Error('R2 expiry conflicts with hourly archive retention');
+      }
+    }
+    return { privateBucket: true };
+  }
   const findRule = output => output.split(/(?=^name:\s)/m).find(rule => rule.split(/\r?\n/)[0]?.trim().endsWith(' ' + name));
   let rule = findRule(await listRules());
   if (!rule) {
@@ -99,7 +111,7 @@ async function retry(label, callback) {
   }
 }
 
-function wranglerTransport(wrangler, bucket) {
+export function wranglerTransport(wrangler, bucket) {
   return {
     put(key, path) {
       return wrangler(['r2', 'object', 'put', `${bucket}/${key}`, '--file', path, '--remote'],

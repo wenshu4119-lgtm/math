@@ -178,7 +178,8 @@
               .filter(t=>t!==startTime).map(t=>({startTime:t,endTime:fmt(minutes(t)+120)}))];
             try {
               const data=await window.MingshiV2Api.requestJson('/api/v1/combat/admin/lesson-reservations',{
-                method:'POST',body:{action:'preview',date:lesson.date,studentId,teacherId:teacher().teacherId,ranges},upgradeOnLocked:false
+                method:'POST',body:{action:'preview',date:lesson.date,studentId,teacherId:teacher().teacherId,ranges,
+                  ...(current?{id:current.id,version:current.version,lessonId:lesson.lessonId}:{})},upgradeOnLocked:false
               });
               if (!active() || revision!==token || !Array.isArray(data.conflicts)) return;
               preflight={...data,key};

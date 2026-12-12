@@ -1,6 +1,7 @@
 // 考点消灯 | 艺考生文化课靶向过关规划系统 (mrxu.uk)
 // 艺考生文化课百日冲刺智能闭环系统 · 全脱产封闭集训排课、逆向高饱和填满、红灯双选与计划书测算引擎
 
+import { reviewedBankQuestion } from './src/reviewed-curriculum.mjs';
 import { accuracyLight } from './src/accuracy-light.mjs';
 import { findManualNodeById, getPublicCatalogPayload } from './manual-catalog.mjs';
 import { normalizeJuniorRelatedKnowledge } from './junior-math-catalog.mjs';
@@ -2453,7 +2454,8 @@ export async function hydrateTaskQuestions(db, questionIds = [], coreMotherQIds 
        WHERE q_id IN (${placeholders})`
     ).bind(...chunk).all().catch(() => ({ results: [] }));
 
-    for (const r of (res?.results || [])) {
+    for (const raw of (res?.results || [])) {
+      const r=reviewedBankQuestion(raw);
       let options = [];
       try {
         const p = JSON.parse(r.options_json || '[]');

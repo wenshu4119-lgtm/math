@@ -402,7 +402,8 @@ async function handleAuth(request, env, url, method, services) {
   if (register && ['admin', 'teacher'].includes(input.role)) return accountRoleDenied(reply);
   const limited = await rateLimitAccount(request, env, register ? 'register' : 'login', reply);
   if (limited) return limited;
-  const enrollmentSource = typeof input.from === 'string' && /^(?:junior|senior|art)\.mrxu\.uk$/.test(input.from) ? input.from : null;
+  const source = typeof input.from === 'string' && /^(junior|senior|art)(?:\.mrxu\.uk)?$/.exec(input.from);
+  const enrollmentSource = source ? source[1]+'.mrxu.uk' : null;
   const originRef = register && input.registrationForm === 'student'
     ? await activeArtReferralCode(env.DB, input.originRef) || enrollmentSource : null;
   const result = register ? await registerAccount(env.DB, {

@@ -28,6 +28,12 @@
   };
   const currentTrack = document.documentElement.dataset.enrollmentTrack;
   const localState = { proof: '', questions: [], answers: [], index: 0, report: null, bookingProof: '', busy: false };
+  const heading = dialog.querySelector('#quick-assessment-title');
+  const closeButton = dialog.querySelector('[data-quick-close]');
+  function title(text='3 分钟五题摸底') {
+    heading.textContent=text;
+    closeButton.setAttribute('aria-label','关闭'+(text==='3 分钟五题摸底'?'极速摸底':text));
+  }
   const formStatus = bookForm.querySelector('[data-quick-book-status]');
 
   function element(tag, text, className) {
@@ -81,6 +87,8 @@
     bookForm.querySelector('fieldset').disabled = false;
     formStatus.textContent = '';
     bookForm.hidden = preview.hidden = true;
+    title();
+    bookButton.hidden=false;
     switchView(setup);
     selectStage.focus();
   });
@@ -239,6 +247,7 @@
     switchView(result);
     const output = result.querySelector('[data-quick-report]');
     const state = data.practice;
+    title(data.entries ? (localState.practice?.label || '本轮练习')+'结果' : '首练与复测进度');
     output.replaceChildren(element('h3', state.topic+' · '+(data.entries?'练习结果':'续学进度')));
     for (const row of data.entries || []) {
       const label = row.correct==null ? '待核对' : row.correct ? '回答正确' : '需要订正';
@@ -264,6 +273,7 @@
   async function beginPractice(bookingProof) {
     const data=await post('practice',bookingProof ? {bookingProof} : {});
     if (!data.questions?.length) return showPracticeResult(data);
+    title(data.practice.label);
     Object.assign(localState,{practice:data.practice,proof:data.proof,questions:data.questions,index:0,
       answers:data.questions.map(q=>({id:q.id,answer:'',unsure:false}))});
     switchView(run);
@@ -396,6 +406,12 @@
 
   const url = new URL(location.href);
   if (url.searchParams.get('resumePractice')==='1') {
+    const back=document.querySelector('.diagnosis-return a');
+    if(back) {
+      back.href='/student';
+      back.textContent='返回今日学习';
+    }
+    title('首练与复测');
     open();
     void withBusy([setup.querySelector('button[type="submit"]')],()=>beginPractice());
   } else if (url.searchParams.get('quick') === '1') open();

@@ -4,6 +4,9 @@ from collections import Counter,defaultdict
 import re
 CORE={'junior':'cn math en phys chem'.split(),'senior':'cn math en phys chem bio hist politics geo'.split(),'art':'cn math en hist politics geo'.split()}
 def gap(n):return 'empty' if n==0 else 'weak' if n<3 else 'covered'
+def reviewed_links():
+    f=DATA/'reviewed-node-exclusions.json'
+    return read(f) if f.is_file() else {}
 def union(sets):return set().union(*sets)
 def decode(s):
     if not s:return []
@@ -19,6 +22,7 @@ def coverage(reload=True):
     nodes={r['node_id']:dict(r) for r in db.execute('SELECT * FROM manual_nodes')}
     public={i['node']:i for i in catalog['tree']}
     bynode=defaultdict(set)
+    exceptions=reviewed_links()
     direct=defaultdict(set)
     subjects={}
     allIds=set()
@@ -29,8 +33,9 @@ def coverage(reload=True):
         subjects[q]=(r['stage'],r['subject_key'])
         direct[k].add(q)
         if r['review_status'] in ('discarded','invalid_listening','invalid_incomplete','rejected') or not all([r['s'],r['a'],r['e']]):continue
-        bynode[k].add(q)
         allIds.add(q)
+        if q in exceptions and exceptions[q]['node']==k:continue
+        bynode[k].add(q)
     rows=[]
     chapters={}
     def ids(n,stage,sub):

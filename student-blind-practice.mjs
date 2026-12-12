@@ -1,3 +1,4 @@
+import { reviewedBankQuestion } from './src/reviewed-curriculum.mjs';
 import { ensureEvidence,evidenceWrite } from './src/mastery-evidence.mjs';
 import { guardLessonAnswers } from './src/lesson-answer-guard.mjs';
 import { blindScore, gradedBlindScores } from './src/blind-scores.mjs';
@@ -44,6 +45,7 @@ function grade(question, answer) {
 }
 
 function item(question, source = false) {
+  question=reviewedBankQuestion(question);
   const row = {
     questionId: question.q_id, stem: question.stem_text, type: question.question_type,
     options: choices(question), imageUrl: question.image_url || '', diagramSvg: question.diagram_svg || ''

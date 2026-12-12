@@ -387,3 +387,37 @@ test('正式课次计划 2 待约 1 已约 1 完成 0，未来与冲突拦截，
   assert.equal(read().status,'pending');
   assert.equal(sql.prepare("SELECT sum(delta_minutes) n FROM lesson_usage_events").get().n,0);
 });
+
+test('候选取最新占用和禁排，改约只排除同一学员的原版本，双方分别超窗时全天禁排优先',async t=>{
+  const {save}=fixture(t);
+  const ranges=[{startTime:'08:30',endTime:'10:30'},{startTime:'10:30',endTime:'12:30'},{startTime:'13:30',endTime:'15:30'}];
+  const old=(await save()).reservations[0];
+  await save({action:'block',...ranges[2]});
+  const preview=data=>save({action:'preview',ranges,...data});
+  assert.deepEqual((await preview()).conflicts.map(c=>c.index),[0,0,2]);
+  assert.deepEqual((await preview(old)).conflicts.map(c=>c.index),[2]);
+  await assert.rejects(preview({...old,version:'obsolete'}),{code:'lesson_version_required'});
+  await assert.rejects(preview({...old,studentId:'s2'}),{code:'lesson_version_required'});
+  await save({...old,action:'remove',confirmed:true});
+  await save({action:'availability',role:'teacher',windows:{'5':[{start:'18:30',end:'20:30'}]}});
+  await save({action:'availability',role:'student',windows:{[date]:[]}});
+  assert.equal((await preview()).conflicts.find(c=>c.index===0)?.hard,true);
+  await assert.rejects(save({override:true,confirmed:true,reason:'申请周中临时补课'}),{code:'lesson_student_outside_window'});
+});
+
+test('跨站核对期间可用窗变化会回滚新建或替换，保留原有预约',async t=>{
+  const {db,sql,save}=fixture(t);
+  const old=(await save()).reservations[0];
+  const reader={
+    check:async()=>({ok:true,conflict:null}),
+    async hold(){
+      await save({action:'availability',role:'student',windows:{[date]:[{start:'08:30',end:'10:30'}]}});
+      return {ok:true,until:Date.now()+30000};
+    },
+    async unlock(){}
+  };
+  await assert.rejects(writeLessonReservation(db,actor,{...old,action:'save',confirmed:true,
+    startTime:'10:30',endTime:'12:30'},reader),{code:'lesson_version_required'});
+  const kept=sql.prepare("SELECT version,start_minute FROM lesson_reservations WHERE lesson_id='L1'").get();
+  assert.equal(kept.start_minute,510);assert.equal(kept.version,old.version);
+});

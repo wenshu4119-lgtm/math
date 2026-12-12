@@ -83,6 +83,10 @@ export function check(fields,{raw=false,stem=null}={}) {
         if(/(?<!\\)\$/u.test(a)&&!/(?:USD|US)?\$\s*[\d.,]+/u.test(a))warns.push(problem('unbalancedDollar',at,a));
         if(raw&&/[\\^_=]/u.test(a)){
           for(const piece of a.split(/((?:(?!或|且)[\p{Script=Han}，。、．：；！？…（）「」“”\n])+)/u)){
+            // Word exports the printed response line as a separate text run.
+            // A run of underscores with no symbols is not a formula. Never
+            // apply this classification to math runs or delimited formulas.
+            if(/^\s*_{3,}\s*$/u.test(piece))continue;
             if(/[\\^_=]/u.test(piece))math(piece.trim(),false,at+'#'+i,'inferred');
           }
         }

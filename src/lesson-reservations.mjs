@@ -1,5 +1,5 @@
 import {reverseCompletion,lessonRegister,completionCheck} from './lesson-fulfilment.mjs';
-import { windowConflict, windowRules, updateWindowRules, approveException, withRiskFlags, overrideSchema } from './lesson-windows.mjs';
+import { windowConflict, windowRules, updateWindowRules, approveException, withRiskFlags, overrideSchema, windowSchema } from './lesson-windows.mjs';
 const errors = {
   lesson_assignment_missing: '未找到有效分配，或该科有多位老师。请前往「学员与账号管理」确认分配并指定老师。',
   lesson_plan_changed: '课次已完成、取消或日期已变更，请刷新课表。',
@@ -70,7 +70,7 @@ export async function readSchoolBusy(db, actor, input = {}) {
   return checkSchoolRanges(db,input);
 }
 
-async function checkSchoolRanges(db,input){
+async function checkSchoolRanges(db,input,editingId=null){
   const slots = input?.slots;
   if (!Array.isArray(slots) || !slots.length || slots.length > 500) {
     throw problem(400, 'invalid_lesson_slots', '请提供需要核对的时段。');
@@ -90,21 +90,21 @@ async function checkSchoolRanges(db,input){
     )
     SELECT idx, 'teacher' AS role FROM proposed p WHERE p.teacher IS NOT NULL AND (
       EXISTS (SELECT 1 FROM lesson_reservations r WHERE r.teacher_id=p.teacher AND r.lesson_date=p.date
-        AND r.start_minute<p.end AND r.end_minute>p.start)
+        AND r.id IS NOT ? AND r.start_minute<p.end AND r.end_minute>p.start)
       OR EXISTS (SELECT 1 FROM lesson_teacher_unavailable b WHERE b.teacher_id=p.teacher
         AND (b.blocked_date=p.date OR b.weekday=p.weekday) AND b.start_minute<p.end AND b.end_minute>p.start))
     UNION ALL
     SELECT idx, 'student' AS role FROM proposed p WHERE p.pupil IS NOT NULL AND
       EXISTS (SELECT 1 FROM lesson_reservations r WHERE r.student_id=p.pupil AND r.lesson_date=p.date
-        AND r.start_minute<p.end AND r.end_minute>p.start)
-    ORDER BY idx`).bind(JSON.stringify(requested)).all();
+        AND r.id IS NOT ? AND r.start_minute<p.end AND r.end_minute>p.start)
+    ORDER BY idx`).bind(JSON.stringify(requested),editingId,editingId).all();
   const rules=await windowRules(db,slots);
   const conflicts=hits.map(hit=>({index:hit.idx,role:hit.role}));
   for (const [index,slot] of slots.entries()) {
     const mismatch=windowConflict(rules,slot);
     if (mismatch) conflicts.push({index,...mismatch});
   }
-  return { ok:true, conflict:conflicts[0] || null, ...(input.preview===true ? {conflicts} : {}) };
+  return { ok:true, conflict:conflicts.find(item=>item.hard!==false) || conflicts[0] || null, ...(input.preview===true ? {conflicts} : {}) };
 }
 
 const teachingStarts=[510,630,810,840,930,960,1110,1230];
@@ -262,12 +262,17 @@ export async function listLessonReservations(db, actor, input = {}) {
 }
 
 const adminIsActive = "EXISTS (SELECT 1 FROM users WHERE id=? AND status='active' AND role='admin')";
-function removeBooking(db, actor, input) {
+// Compare both versions inside the booking transaction. Updating a slot must
+// never delete its predecessor if availability changed during the cross-site check.
+const sameWindows=`COALESCE((SELECT version FROM lesson_window_rules WHERE person_role='teacher' AND person_id=?),'')=?
+    AND COALESCE((SELECT version FROM lesson_window_rules WHERE person_role='student' AND person_id=?),'')=?`;
+function removeBooking(db, actor, input, versions) {
   return db.prepare(`DELETE FROM lesson_reservations WHERE id=? AND version=? AND student_id=?
     AND lesson_id=? AND source='score' AND ${adminIsActive}
     AND EXISTS (SELECT 1 FROM user_lesson_plans l WHERE l.lesson_id=lesson_reservations.lesson_id
-      AND l.user_id=lesson_reservations.student_id AND l.status='pending')`)
-    .bind(id(input.id), id(input.version), id(input.studentId), id(input.lessonId), actor.accountId);
+      AND l.user_id=lesson_reservations.student_id AND l.status='pending')
+    ${versions?'AND '+sameWindows:''}`)
+    .bind(id(input.id), id(input.version), id(input.studentId), id(input.lessonId), actor.accountId,...(versions||[]));
 }
 
 async function saveBooking(db, actor, input, reader) {
@@ -280,22 +285,28 @@ async function saveBooking(db, actor, input, reader) {
     WHERE lesson_id=? AND user_id=? AND status='pending'`).bind(lesson, student).first();
   if (!row || (input.date && day(input.date) !== row.lesson_date)) throw problem(409, 'lesson_plan_changed');
   const slots = [{ teacherId:teacher, studentId:student, date:row.lesson_date, start, end }];
-  const outside=windowConflict(await windowRules(db,slots),slots[0]);
+  const rules=await windowRules(db,slots);
+  const outside=windowConflict(rules,slots[0]);
   const peerOutside=await checkIndependent(reader, slots,input.override===true && input.confirmed===true);
   const approved=approveException(input,outside || (peerOutside ? {role:'student',hard:false,code:'peer_window'} : null));
+  await db.prepare(windowSchema).run();
+  const versions=['teacher','student'].flatMap(role=>{
+    const person=slots[0][role+'Id'];
+    return [person,rules.find(r=>r.role===role && r.personId===person)?.version||''];
+  });
   const replace = Boolean(input.id || input.version);
   const statements = [];
   if (replace && input.confirmed!==true) throw problem(400,'lesson_confirmation_required','更新已保存的课表须再次确认。');
-  if (replace) statements.push(removeBooking(db, actor, input));
+  if (replace) statements.push(removeBooking(db, actor, input, versions));
   const reservationId=replace ? input.id : crypto.randomUUID();
   // D1 batches execute in one transaction. The conditional insert can only
   // replace the exact version deleted in the preceding statement.
   statements.push(db.prepare(`INSERT INTO lesson_reservations
       (id,source,lesson_id,student_id,teacher_id,subject,lesson_date,start_minute,end_minute,signature)
     SELECT ?,'score',?,?,?,?,?,?,?,? WHERE ${adminIsActive}
-      AND ${replace ? 'changes()=1' : 'NOT EXISTS (SELECT 1 FROM lesson_reservations WHERE lesson_id=?)'}`)
+      AND ${replace ? 'changes()=1' : 'NOT EXISTS (SELECT 1 FROM lesson_reservations WHERE lesson_id=?) AND '+sameWindows}`)
     .bind(reservationId, lesson, student, teacher, row.subject, row.lesson_date,
-      start, end, signature, actor.accountId, ...(replace ? [] : [lesson])));
+      start, end, signature, actor.accountId, ...(replace ? [] : [lesson,...versions])));
   const insertion=statements.length-1;
   if (approved) {
     await db.prepare(overrideSchema).run();
@@ -358,18 +369,21 @@ export async function writeLessonReservation(db, actor, input = {}, reader) {
           const [start,end]=span(range);
           return {teacherId:input.teacherId,studentId,date:day(input.date),start,end};
         });
-        const rules=await windowRules(db,slots);
+        let editingId=null;
+        if (input.id || input.version) {
+          const own=await db.prepare(`SELECT id FROM lesson_reservations WHERE id=? AND version=? AND student_id=?
+            AND lesson_id=? AND source='score'`).bind(id(input.id),id(input.version),studentId,id(input.lessonId)).first();
+          if(!own)throw problem(409,'lesson_version_required');
+          editingId=own.id;
+        }
+        const local=await checkSchoolRanges(db,{slots,preview:true},editingId);
         let remote={ok:true,conflicts:[]};
         if (reader) {
           try {remote=await reader.preview(slots);} catch {remote=null;}
           if (!remote?.ok || !Array.isArray(remote.conflicts))
             throw problem(503,'lesson_peer_unavailable','暂时无法核对独立课表，请稍后重试。');
         }
-        const conflicts=slots.flatMap((slot,index)=>{
-          const issue=windowConflict(rules,slot);
-          return issue?[{...issue,index}]:[];
-        });
-        return {ok:true,conflicts:[...remote.conflicts,...conflicts]};
+        return {ok:true,conflicts:[...remote.conflicts,...local.conflicts]};
       }
       case 'save': result = await saveBooking(db, actor, input, reader); break;
       case 'remove': result = await removeBooking(db, actor, input).run(); break;

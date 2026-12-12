@@ -35,6 +35,7 @@ function parseWindows(input) {
 }
 
 export function windowConflict(rules,slot) {
+  let outside=null;
   for (const role of ['teacher','student']) {
     const person=slot[role+'Id'];
     if (!person) continue;
@@ -45,10 +46,12 @@ export function windowConflict(rules,slot) {
     if (!exact && !Object.keys(windows).some(key=>/^[1-7]$/.test(key))) continue;
     const available=windows[exact?date:weekKey(date)] || [];
     if (!available.some(x=>clock(x.start)<=slot.start && clock(x.end)>=slot.end)) {
-      return {role,hard:exact && available.length===0,code:role+'_outside_window'};
+      const conflict={role,hard:exact && available.length===0,code:role+'_outside_window'};
+      if (conflict.hard) return conflict;
+      outside ||= conflict;
     }
   }
-  return null;
+  return outside;
 }
 
 export async function windowRules(db,slots) {
@@ -70,7 +73,7 @@ export async function updateWindowRules(db,actor,input) {
   const windows=parseWindows(input.windows);
   const prior=(await windowRules(db,[input])).find(r=>r.role===input.role && r.personId===person);
   if (prior && (input.version!==prior.version || !input.confirmed)) fail(409,'window_changed','可用时段已更改，重新核对后再确认覆盖。');
-  const {results=[]}=await db.prepare(`SELECT lesson_date date,start_minute start,end_minute end,
+  const {results=[]}=await db.prepare(`SELECT version,lesson_date date,start_minute start,end_minute end,
     teacher_id teacherId,student_id studentId FROM lesson_reservations
     WHERE ${input.role==='teacher'?'teacher_id':'student_id'}=? AND lesson_date>=date('now','+8 hours')`).bind(person).all();
   const conflict=results.find(slot=>windowConflict([{role:input.role,personId:person,windows}],slot));
@@ -79,10 +82,13 @@ export async function updateWindowRules(db,actor,input) {
   return db.prepare(`INSERT INTO lesson_window_rules(person_role,person_id,windows,version,actor,updated_at)
     SELECT ?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM lesson_active_assignments WHERE student_id=? AND teacher_id=?)
       AND EXISTS(SELECT 1 FROM users WHERE id=? AND status='active' AND role='admin')
+      AND NOT EXISTS(SELECT 1 FROM lesson_reservations
+        WHERE ${input.role==='teacher'?'teacher_id':'student_id'}=? AND lesson_date>=date('now','+8 hours')
+        AND version NOT IN (SELECT value FROM json_each(?)))
     ON CONFLICT(person_role,person_id) DO UPDATE SET windows=excluded.windows,version=excluded.version,
       actor=excluded.actor,updated_at=excluded.updated_at WHERE lesson_window_rules.version=?`)
     .bind(input.role,person,JSON.stringify(windows),crypto.randomUUID(),actor.accountId,new Date().toISOString(),
-      input.studentId,input.teacherId,actor.accountId,input.version||'').run();
+      input.studentId,input.teacherId,actor.accountId,person,JSON.stringify(results.map(r=>r.version)),input.version||'').run();
 }
 
 export function approveException(input,conflict) {

@@ -25,6 +25,7 @@ export function isSafeRelative(file) {
 
 export function canPublish(file, previouslyPublic) {
   if (!isSafeRelative(file)) return false;
+  if (file.split('/').some(item => /^(?:~\$|\.~lock\.)|(?:~|\.(?:tmp|temp|bak|sw[op]|part|crdownload))$/i.test(item))) return false;
   if (file === backupEnvironmentTemplate) return true;
   const name = file.toLowerCase();
   const parts = name.split('/');

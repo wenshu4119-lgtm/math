@@ -1,3 +1,4 @@
+import { reviewedBankQuestion } from './src/reviewed-curriculum.mjs';
 import {teacherWorkload} from './src/art-workload.mjs';
 import { deliverySummary, completionCheck } from './src/lesson-fulfilment.mjs';
 // 考点消灯｜自主提分规划与学习效果检测系统 (mrxu.uk)
@@ -1367,12 +1368,13 @@ async function handlePaperAnalyze(request, env, url) {
 
 async function saveBankQuestionNote(db, studentId, sourceQuestionId, subject, noteType) {
   if (!sourceQuestionId) return reply({ error: 'missing_source_question_id' }, 400);
-  const q = await db.prepare(
-    `SELECT manual_node_id, stem_text, options_json, answer_text, analysis_text, diagram_svg, image_url,
+  const original = await db.prepare(
+    `SELECT q_id,manual_node_id, stem_text, options_json, answer_text, analysis_text, diagram_svg, image_url,
             hist_study_json, en_study_json, politics_study_json, COALESCE(math_study_json, '') AS math_study_json
      FROM question_bank WHERE q_id = ? AND stage = 'senior' AND subject_key = ?
        AND review_status NOT IN ('discarded', 'invalid_incomplete', 'invalid_listening')`
   ).bind(sourceQuestionId, subject).first();
+  const q=reviewedBankQuestion(original);
   if (!q) return reply({ error: 'question_not_found', message: '未找到该学科的有效高中题目。' }, 404);
   const node = findManualNodeById(q.manual_node_id);
   const subjectLabel = subject === 'geo'
@@ -1470,7 +1472,7 @@ async function resolveHandwritingTarget(db, { taskType, itemId, profileId, sourc
   if (!profileRow || (!customQuestion && !bankQuestion)) return { error: 'verification_item_not_found', status: 404 };
   if ((customQuestion?.subjectKey ?? bankQuestion?.subject_key) !== 'math') return { error: 'invalid_math_item', status: 400 };
   return { profileRow, sourceTaskId: task.task_id, todayTaskId: nextTask?.task_id || task.task_id,
-    stem: customQuestion?.stem ?? bankQuestion?.stem_text, question: customQuestion ?? bankQuestion };
+    stem: customQuestion?.stem ?? bankQuestion?.stem_text, question: customQuestion ?? reviewedBankQuestion(bankQuestion) };
 }
 
 async function syncRecitationVerificationLights(db, profileId, status) {
@@ -1553,6 +1555,7 @@ async function handleHandwritingVerification(request, env, url) {
       manual_node_id, question_type, subject_key, math_study_json FROM question_bank WHERE q_id = ?
       AND COALESCE(review_status,'unreviewed') NOT IN ('discarded','invalid_incomplete','invalid_listening','rejected')
       AND trim(COALESCE(answer_text,'')) <> ''`).bind(qId).first();
+    qbankQuestion=reviewedBankQuestion(qbankQuestion);
     if (qbankQuestion) checkMembershipScope(handwritingAccess, memberStage(identity, qbankQuestion.stage), qbankQuestion.subject_key);
     if (!qbankQuestion || !matchesLearnerScope(membershipScene(actor.account, handwritingAccess),qbankQuestion.stage,qbankQuestion.subject_key,{bridge:true,nodeId:qbankQuestion.manual_node_id})) {
       return reply({ error: 'verification_item_not_found' }, 404);
@@ -3758,7 +3761,7 @@ async function handleApiV1(request, env, url, ctx) {
             ).bind(...binds, pageSize, clampedOffset).all().catch(() => ({ results: [] }))
           : { results: [] };
 
-        items = (qRows?.results || []).map(row => {
+        items = (qRows?.results || []).map(reviewedBankQuestion).map(row => {
           let parsedOpts = [];
           try {
             parsedOpts = JSON.parse(row.options_json || '[]');
@@ -5634,7 +5637,7 @@ async function loadManualNodeQuestionCounts(db, stageFilter = '', subjectFilter 
           "SELECT q_id, difficulty, question_type, stem_text, options_json, answer_text, diagram_svg, COALESCE(image_url, '') AS image_url, review_status FROM question_bank WHERE manual_node_id = ? AND q_id NOT GLOB 'manual_*' AND review_status NOT IN ('discarded', 'invalid_incomplete', 'invalid_listening') ORDER BY created_at DESC LIMIT 3"
         ).bind(node.nodeId).all();
         if (qRows?.results?.length) {
-          const customQs = qRows.results.map(q => {
+          const customQs = qRows.results.map(reviewedBankQuestion).map(q => {
             let parsedOpts = [];
             try {
               parsedOpts = JSON.parse(q.options_json || '[]');
@@ -6106,7 +6109,7 @@ async function loadManualNodeQuestionCounts(db, stageFilter = '', subjectFilter 
        ORDER BY created_at DESC LIMIT 8`
     ).bind(nodeId).all().catch(() => ({ results: [] }));
 
-    const items = (qRows?.results || []).map(row => {
+    const items = (qRows?.results || []).map(reviewedBankQuestion).map(row => {
       let parsedOpts = [];
       try {
         parsedOpts = JSON.parse(row.options_json || '[]');
@@ -6355,7 +6358,7 @@ async function loadManualNodeQuestionCounts(db, stageFilter = '', subjectFilter 
       };
     });
 
-    const classicQuestions = (qRes?.results || []).map(row => {
+    const classicQuestions = (qRes?.results || []).map(reviewedBankQuestion).map(row => {
       const nodeInfo = row.manual_node_id ? findManualNodeById(row.manual_node_id) : null;
       let parsedOpts = [];
       try {
@@ -9266,7 +9269,7 @@ async function generateVerifiedPoliticsStudy(aiServiceOrBinding, row, meta = {})
          AND review_status NOT IN ('discarded', 'invalid_incomplete', 'invalid_listening')
        ORDER BY rowid ASC`
     ).all();
-    const items = (rowsRes?.results || []).map(r => {
+    const items = (rowsRes?.results || []).map(reviewedBankQuestion).map(r => {
       let opts = [];
       try {
         const parsed = JSON.parse(r.options_json || '[]');

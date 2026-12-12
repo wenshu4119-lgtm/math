@@ -65,3 +65,29 @@ test('Day 5 核对原图后，数学第 22 至 26 题可在同一份闭卷中自
   const card=reviewedRecitation({item_id:'art100dv2-8355b2e400491949caafdd4655d75d',content:'《立在地球边上放号》\\n红烛'});
   assert.match(card.content,/《红烛》/);
 });
+
+test('已暂停摸底题在旧任务和讲解路径统一显示 48；纯题面绝不增加答案字段',async t=>{
+  const {DatabaseSync}=await import('node:sqlite');
+  const {d1}=await import('./helpers/senior-math-d1.cjs');
+  const {hydrateTaskQuestions}=await import('../art-sprint-engine.mjs');
+  const {getQuestionFullDeepStudyAndTrackView}=await import('../art-sprint-loops.mjs');
+  const raw={q_id:countQuestion,stem_text:'三个不同数字，组成满足条件的偶数。'};
+  assert.deepEqual(reviewedBankQuestion(raw),raw);
+  assert.deepEqual(reviewedBankQuestion({...raw,answer_text:null}),{...raw,answer_text:null});
+  assert.equal(reviewedBankQuestion({questionId:countQuestion,answer:'42'}).answer,'48');
+  assert.equal(reviewedBankQuestion({questionId:'other',answer:'42'}).answer,'42');
+  const db=new DatabaseSync(':memory:');t.after(()=>db.close());
+  const binding=d1(db,['schema.sql']);
+  db.prepare(`INSERT INTO question_bank(q_id,stage,subject_key,manual_node_id,difficulty,question_type,
+    stem_text,options_json,answer_text,analysis_text,text_hash,semantic_sig,review_status,math_study_json)
+    VALUES (?,'senior','math','senior_math_c2_i6','基础','填空',?,'[]','$42$','60-12=42','correct-legacy','sig-test','approved',?)`)
+    .run(countQuestion,raw.stem_text,JSON.stringify({check:'20+28=42',variant:'20+32-6-4=42'}));
+  const [source]=await hydrateTaskQuestions(binding,[countQuestion]);
+  assert.equal(source.answer,'48');
+  assert.match(source.analysis,/48/);
+  const {question}=await getQuestionFullDeepStudyAndTrackView(binding,{qId:countQuestion});
+  assert.equal(question.answer,'48');
+  assert.equal(question.mathStudy.check,'20+28=48');
+  assert.equal(question.mathStudy.variant,'20+32-6-4=42');
+  assert.equal(db.prepare('SELECT answer_text FROM question_bank').get().answer_text,'$42$');
+});

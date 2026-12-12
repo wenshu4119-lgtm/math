@@ -3,7 +3,7 @@ import { reviewedCoreQuestion, reviewedCoreDetail } from './art-120d-core.mjs';
 export const contentReview = Object.freeze({version:'2026.12.12-r1',reviewer:'Codex · 原题复算'});
 export const countQuestion = 'qb_math9d_fp_f62602d4a342b810_c2_i6';
 export function reviewedBankQuestion(row) {
-  if ((row.q_id || row.question_id || row.qId) !== countQuestion) return row;
+  if (!row||(row.q_id || row.question_id || row.qId || row.questionId) !== countQuestion) return row;
   const analysis = '个位取 2 时有 5×4＝20 种。个位取 4 或 6 时，每种都须扣掉前两位既无 1 又无 2 的 3×2 种，各有 14 种。合计 20＋14＋14＝48 种。另验，全部 60 种减去不含 1 和 2 的 12 种，仍为 48。';
   let study=row.math_study_json;
   if (typeof study==='string') {
@@ -11,8 +11,12 @@ export function reviewedBankQuestion(row) {
     study=study.replace(/(60\s*-\s*12|20\s*\+\s*28)\s*=\s*42/g,'$1=48')
       .replace(/正确相加并填写\s*\$?42\$?/g,'正确相加并填写 48');
   }
-  return { ...row,answer_text:'48',analysis_text:analysis,math_study_json:study,
-    ...(Object.hasOwn(row,'answer') ? {answer:'48',analysis} : {}) };
+  // A prompt-only projection must stay prompt-only, even when its ID matches.
+  const next={...row};
+  for(const key of ['answer_text','answer','answerText'])if(row[key]!=null&&String(row[key]).trim())next[key]='48';
+  for(const key of ['analysis_text','analysis','analysisText'])if(row[key]!=null)next[key]=analysis;
+  if(typeof study==='string'&&study)next.math_study_json=study;
+  return next;
 }
 
 const derivativePoints = ['写出平均变化率 3','写出导数值 8','写全增区间和减区间'];

@@ -1,3 +1,4 @@
+import { reviewedBankQuestion } from './src/reviewed-curriculum.mjs';
 import {issueBatch} from './src/activation-batches.mjs';
 import { isPlannedOnly } from './src/art-measured-lights.mjs';
 import { gradedBlindScores } from './src/blind-scores.mjs';
@@ -1170,7 +1171,7 @@ export async function getDailyRuminationStatus(db, {
        ORDER BY q_id LIMIT 3`
     ).bind(bankStage,bankStage).all();
     (fallback.results || []).slice(0, 3).some(row => {
-      addBankWrong(row);
+      addBankWrong(reviewedBankQuestion(row));
       return wrongQuestions.length >= 2;
     });
   }
