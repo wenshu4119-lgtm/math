@@ -73,9 +73,13 @@ async function finishJob(db, env, job) {
   if (results.length) throw new Error('cleanup_id_reused');
   const handouts = env.SENIOR_MATH_HANDOUT_DB;
   const bucket = env.DOWNLOADS_BUCKET;
-  const writes = await handouts.batch(handoutTables.map(table =>
+  // Older deployments can finish queued cleanups before the additive migration.
+  const hasSync = (await handouts.prepare(
+    "SELECT name FROM sqlite_schema WHERE type='table' AND name='senior_math_handout_student_sync'").all()).results.length;
+  const targets = hasSync ? ['senior_math_handout_student_sync', ...handoutTables] : handoutTables;
+  const writes = await handouts.batch(targets.map(table =>
     handouts.prepare(`DELETE FROM ${table} WHERE student_id=?`).bind(job.student_id)));
-  if (writes.length !== handoutTables.length || writes.some(row => row.success === false)) throw new Error('cleanup_handouts');
+  if (writes.length !== targets.length || writes.some(row => row.success === false)) throw new Error('cleanup_handouts');
   const keys = JSON.parse(job.keys_json);
   // The bucket also serves public course assets. Never accept arbitrary object paths.
   const prefixes = [`downloads/${job.student_id}/`, `downloads/${encodeURIComponent(job.student_id)}/`,

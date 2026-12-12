@@ -7,7 +7,7 @@
   const colours = { green:'过关', yellow:'待巩固', red:'薄弱', gray:'灰灯' };
   const base = '/api/teacher/';
   const actionIcons = {
-    variant:'book-open',
+    variant:'book-open',preparation:'library-big',
     worksheet:'file-down', dispatch:'send', release:'clock', 'today-send':'send',
     refresh: 'refresh-cw', lesson: 'folder-open', burst: 'file-down', close: 'x', word: 'file-down',
     complete: 'check', 'art-kickoff': 'file-down', 'today-word': 'file-down', 'today-grade': 'file-pen-line',
@@ -466,6 +466,7 @@
     return '<form class="account-form" data-teacher-feedback><label>反馈学科<select class="v2-select" name="subjectKey">' +
       assigned.map(subject => '<option value="' + esc(subject.key) + '">' + esc(subjects[subject.key] || subject.label || subject.key) + '</option>').join('') +
       '</select></label><label>课后教学反馈<textarea class="v2-input" name="feedback" rows="3" maxlength="2000" required></textarea></label>' +
+      '<section aria-label="家长端反馈预览"><strong>家长端预览</strong><p data-feedback-preview>填写后可预览，仅提交后家长可见。</p></section>' +
       '<button class="v2-btn v2-btn-primary" type="submit" data-staff-icon="send">提交反馈</button><p role="status"></p></form>';
   }
 
@@ -553,6 +554,7 @@
     const restoreRefresh = view.root.contains(activeControl) && activeControl.dataset?.teacherAction === 'refresh';
     const restorePicker = view.root.contains(activeControl) && activeControl.hasAttribute('data-teacher-student');
     view.root.innerHTML = '<div class="teacher-portal workbench-page"><header class="workbench-page-head"><h1>授课老师工作台</h1><div class="teacher-actions">'
+      + tool('只读备课','preparation')+'<a class="v2-btn v2-btn-sm" href="/knowledge">知识库投屏</a>'
       + tool('刷新工作台','refresh') + '</div></header><p data-teacher-message role="status">' + esc(view.error || '') + '</p>'
       + todayBoard(view) + reviewTodos(view) + '<div class="teacher-grid">' + card('我的名下学员', rosterMarkup(view) + (!panel && detail ? closureMarkup(detail.closeLights) : ''))
       + '<div class="teacher-stack" data-teacher-acceptance tabindex="-1">'
@@ -572,6 +574,7 @@
     view.root.querySelectorAll('[data-teacher-subject]').forEach(details => details.addEventListener('toggle', () => {
       if (details.open) view.openSubject = details.dataset.teacherSubject;
     }));
+    invoke(view,'preparation',button=>window.TeacherPreparation?.open(button));
     invoke(view,'variant',button=>openVariant(view,button));
     invoke(view,'refresh',() => load(view));
     invoke(view, 'art-mock', button => window.MingshiV2Components.ArtMock?.openStaff(button));
@@ -627,6 +630,11 @@
       });
     });
     const feedback = view.root.querySelector('[data-teacher-feedback]');
+    if(feedback)feedback.oninput=()=>{
+      const subject=feedback.elements.subjectKey.value;
+      feedback.querySelector('[data-feedback-preview]').textContent=(detail.student.studentAlias||'学员')+' · '+
+        (subjects[subject]||subject)+'　'+(feedback.elements.feedback.value.trim()||'尚未填写');
+    };
     if (feedback) feedback.onsubmit = async event => {
       event.preventDefault();
       const button = feedback.querySelector('button');
@@ -636,6 +644,7 @@
       try {
         await request('feedback', { studentId: selectedStudent, ...Object.fromEntries(new FormData(feedback)) });
         feedback.reset();
+        feedback.oninput();
         status.textContent = '教学反馈已提交。';
       } catch (error) { status.textContent = error.message; }
       finally { button.disabled = false; }

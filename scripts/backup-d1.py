@@ -63,6 +63,10 @@ def snapshot(source, target, tables=KEY_TABLES):
                 "student_cleanup_jobs", "art_study_marks", "art_quiz_drafts",
                 "guest_course_art_study_marks", "guest_course_art_quiz_drafts",
             ) if name in known)
+        if tables == HANDOUT_TABLES and db.execute(
+                "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='senior_math_handout_student_sync'"
+        ).fetchone():
+            tables += ("senior_math_handout_student_sync",)
         for table in tables:
             db.execute(f'CREATE TABLE snapshot."{table}" AS SELECT * FROM main."{table}"')
             counts[table] = db.execute(f'SELECT count(*) FROM snapshot."{table}"').fetchone()[0]

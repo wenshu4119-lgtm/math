@@ -55,7 +55,7 @@ def inspect_remote(kind,ops,runid):
 def smoke(kind,ops,gate):
     rows=[q for op in ops for q in op['after'].values()]
     rows.sort(key=lambda q:('stem_text' not in q or q.get('review_status')!='approved',-len(q.get('stem_text',''))))
-    inp=dump(dict(kind=kind,samples=[{k:r.get(k) for k in ['q_id','section_id','question_id','stage','subject_key','manual_node_id','stem_text','review_status']} for r in rows],graders=gate['graders'],katexDigest=gate['katexDigest'])).encode()
+    inp=dump(dict(kind=kind,verifyAll=gate.get('verifyAll',False),samples=[{k:r.get(k) for k in ['q_id','section_id','question_id','stage','subject_key','manual_node_id','stem_text','review_status','question_type']} for r in rows],graders=gate['graders'],katexDigest=gate['katexDigest'])).encode()
     s=json.loads(subprocess.check_output(['node','scripts/qa-pipeline/smoke.mjs'],input=inp,cwd=ROOT,timeout=490))
     print('site',s['ok'],[(i['file'],i['equal']) for i in s['static']],s['samples'],flush=True)
     return s
@@ -89,8 +89,7 @@ def prepare(p,b):
         require(set(edits)==set(b['ids']),'Unreviewed batch members')
         isolated=b.get('mode')=='restore-isolated'
         if isolated:require(set(edits)<=set(p['quarantine']),'Isolated-source allowlist')
-        op,gate=gatebatch(kind,PRIMARY,before,edits,runid,retain_isolation=isolated)
-        ops.append(op);gates.append(gate)
+        ops,gates=primary_parts(before,edits,runid,retain_isolation=isolated)
     require(ops and gates and all(g['ok'] for g in gates),'Missing validation')
     reviewed=dict(id=b['id'],kind=kind,run=runid,ops=ops,gates=gates,at=date())
     atomic(d/'validated.json',reviewed)
@@ -137,7 +136,23 @@ def publish(p,b,verifyOnly=False):
         replay=nodegate(kind,rows)
     else:
         replay=nodegate(kind,[dict(id=k,fields={f:json.loads(r[f]) for f in SAFE[op['table']]}) for c,op in zip(copies,ops) for k,r in c.items()],extra=True)
-    site=smoke(kind,ops,replay)
+    tested=replay.get('dualRun',{}).get('graders') or replay['graders']
+    if b.get('corrections') or b.get('strictPublic'):replay['verifyAll']=True
+    site=smoke(kind,ops,{**replay,'graders':tested})
+    if all(c['status']==200 for c in site['static']):
+        observed={c['file']:c['sha'] for c in site['static'] if c['file'] in replay['graders']}
+        if observed!=tested and observed==replay['graders']:
+            # The live site changed releases during this batch. This version
+            # must also pass its own live GET, not just the earlier observation.
+            site=smoke(kind,ops,replay)
+        if site['ok'] and observed in (replay['graders'],tested):
+            atomic(CLIENT,observed)
+            for k,v in observed.items():
+                src=ROOT/k
+                if sha(src)==v and not (STATE/('grader-'+v)).exists():
+                    data=src.read_bytes()
+                    if hashlib.sha256(data).hexdigest()==v:(STATE/('grader-'+v)).write_bytes(data)
+    site['testedRelease']=replay.get('dualRun',{})
     atomic(d/'readback.json',dict(d1=after,site=site,checked=date(),stats=replay['stats'],gradeTests=replay['gradeTests']))
     require(site['ok'],'Production client acceptance incomplete')
     # A resumed verification may find the local copy already reconciled.
@@ -157,6 +172,7 @@ def publish(p,b,verifyOnly=False):
     b.update(status='done',completed=date(),added=added,modified=n-added if ops[0]['table']==PRIMARY else 0,records=n if kind=='handouts' else 0,sources=n//2 if kind=='handouts' else 0)
     if 'table' in b:b.update(supplemental=len(b['ids']),touched=n)
     receipt=dict(batch=b['id'],database=DBS[kind],at=b['completed'],digest=b['digest'],changes=changes,postflight=after,site=site,localGates=x['gates'],remoteGate=dict(stats=replay['stats'],gradeTests=replay['gradeTests'],errors=0))
+    if b.get('corrections'):receipt['corrections']=b['corrections']
     atomic(d/'receipt.json',receipt)
     p['receipts'].append(receipt)
     save(p)

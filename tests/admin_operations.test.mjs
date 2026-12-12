@@ -172,3 +172,35 @@ test('health probes invoke both configured multimodal models with sample media a
   assert.equal(degraded.checks.find(check => check.key === 'primaryModel').code, 'rate_limited');
   assert.ok(!JSON.stringify(degraded).includes('test-only-secret'));
 });
+
+
+test('经营台账以到账凭据去重，复制、赠课、报价、权益与第一节课不代替付款', async t=>{
+  const {DB,sqlite}=fixture(t);
+  const {recordEnrollment,periodOperations}=await import('../src/enrollment-ledger.mjs');
+  sqlite.exec(`ALTER TABLE users ADD COLUMN status TEXT DEFAULT 'active';
+    CREATE TABLE membership_opening_requests(status TEXT,channel TEXT,provider_event_id TEXT,completed_at TEXT,account_id TEXT,amount_cents INTEGER);
+    CREATE TABLE user_lesson_plans(user_id TEXT,status TEXT,completed_at TEXT);
+    INSERT INTO users(student_id,id,role) VALUES('student-1','account-1','student'),('student-2','account-2','student');
+    INSERT INTO user_lesson_plans VALUES('student-1','pending',NULL),('student-2','done','2026-12-11');
+    INSERT INTO user_subscriptions VALUES('account-1','term','term','2026-12-10'),('account-1','term','term','2026-12-11');
+    INSERT INTO membership_opening_requests VALUES('approved','offline',NULL,'2026-12-10','account-1',NULL);
+  `);
+  const now=Date.parse('2026-12-12T02:00:00Z');
+  const stats=()=>periodOperations(DB,'2026-12-08','2026-12-13');
+  const actor={role:'admin',accountId:'staff',sessionAccount:true};
+  const record=(action,data={})=>recordEnrollment(DB,actor,{key:'student:student-1',action,id:'isolated-op-'+action,...data},now);
+  await record('contact');await record('quote',{amountCents:96000});await record('gift',{giftHours:8});
+  const before=await stats();
+  assert.equal(before.opened.people,1);assert.equal(before.manual.people,1);assert.equal(before.firstLesson.people,1);
+  assert.equal(before.gift.hours,8);assert.equal(before.quote.cents,96000);assert.equal(before.paid.cents,0);
+  await assert.rejects(record('paid',{amountCents:9800}),{status:422});
+  const payment={receiptRef:'receipt-A',confirmed:true,amountCents:32800};
+  await record('paid',payment);await record('paid',payment);
+  await assert.rejects(record('paid',{...payment,id:'another-event-12'}),{status:409});
+  await record('renewal',{...payment,receiptRef:'receipt-B'});
+  const after=await stats();
+  assert.equal(after.paid.cents,32800);
+  assert.equal(after.renewal.cents,32800);
+  assert.equal(after.paid.people,1);assert.equal(after.paid.records,1);
+  assert.equal(sqlite.prepare('SELECT count(*) n FROM user_subscriptions').get().n,2);
+});

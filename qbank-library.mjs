@@ -399,6 +399,12 @@ export async function listQbankQuestions(db, input, options = {}) {
     return { ok: true, stage, subjectKey, items: [], total: 0, offset, limit, hasMore: false, previewOnly: !options.userId };
   }
   const filterValues = [];
+  const keyword=readParam(input,'keyword').slice(0,80);
+  if(keyword&&options.preparation===true){
+    where.push("instr(lower(q.stem_text),lower(?))>0");
+    filterValues.push(keyword);
+  }
+  if (filter === 'variant' && readParam(input,'strict')==='1') where.push('q.is_variant=1');
   if (filter === 'mother') where.push(MOTHER);
   if (options.userId && filter === 'new') where.push('l.rowid IS NULL');
   if (options.userId && filter === 'wrong') {

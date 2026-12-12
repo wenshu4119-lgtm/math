@@ -133,6 +133,10 @@ async function verifyTabRecovery(page) {
   for (const name of ['图片加载失败，重新加载', '找不到图片，重试', '图片无法解码，重试']) {
     await page.getByRole('button', { name }).click();
   }
+  await page.waitForFunction(()=>{
+    const image=document.querySelector('[data-question-id=q1] img');
+    return image?.complete && image.naturalWidth>0 && !image.dataset.retrying;
+  });
   await page.locator('[data-question-id=q1] img').evaluate(img => img.decode());
   assert.equal(await page.locator('[data-question-id=q3] [name=answer]').inputValue(), '未交答案');
   await page.locator('[data-question-id=q4] [data-choice=C]').click();
@@ -156,6 +160,7 @@ async function verifyTabRecovery(page) {
   assert.equal(await fresh.locator('article[data-question-id]:focus').getAttribute('data-question-id'), 'q4');
   assert.equal(await fresh.locator('[data-answer],[data-explanation]').count(), 0);
   await fresh.locator('[data-handout-end]').click();
+  await finishPractice(fresh);
   await fresh.locator('[data-handout-start]').waitFor();
   assert.ok(await fresh.evaluate(scope => Object.keys(localStorage).every(key => !key.startsWith(scope)), round));
   await fresh.locator('[data-handout-close]').click();
@@ -236,6 +241,7 @@ async function verifyReader(page, handouts) {
   await submit(4, 'correct');
   await countRevealed(4);
   await dialog.locator('[data-handout-end]').click();
+  await finishPractice(page);
   await question(5).locator('[data-answer]').waitFor();
   await countRevealed(5);
   await close();
@@ -288,6 +294,7 @@ async function verifyReader(page, handouts) {
   assert.equal(finishes(), before);
   await countRevealed(0);
   await dialog.getByRole('button', { name: /结束本轮自测/ }).click();
+  await finishPractice(page);
   await dialog.locator('[data-handout-start]').waitFor();
   assert.equal(round(), undefined);
   assert.equal(finishes(), before + 1);
@@ -326,6 +333,7 @@ async function verifyMobile(page) {
   await first.locator('[data-result=correct]').waitFor();
   assert.equal(await dialog.locator('[data-explanation]').count(), 4);
   await dialog.locator('[data-handout-end]').click();
+  await finishPractice(page);
   await start.waitFor();
   await dialog.locator('[data-handout-close]').click();
   await dialog.waitFor({ state: 'detached' });
@@ -388,9 +396,112 @@ async function verifyManual(page, env) {
   assert.equal(await dialog.locator('[data-answer]').count(), 1);
   await capture(page, 'desktop-manual-handout');
   await dialog.locator('[data-handout-end]').click();
+  await finishPractice(page);
   await dialog.locator('[data-handout-start]').waitFor();
   await dialog.locator('[data-handout-close]').click();
   await dialog.waitFor({ state: 'detached' });
+}
+
+async function finishPractice(page) {
+  const prompt=page.locator('dialog.site-confirm[open]');
+  await prompt.locator('[data-accept]').click();
+  await page.locator('dialog.site-confirm[open][data-final] [data-accept]').click();
+  await prompt.waitFor({state:'hidden'});
+}
+
+
+async function verifyDeviceDrafts(browser,worker,env,db) {
+  const desktop=await login(browser,worker,env,'test-cloud',false);
+  const phone=await login(browser,worker,env,'test-cloud',true);
+  const open=async page=>{
+    await page.locator('[data-today-step=handouts-practice]').click();
+    await page.locator('dialog[data-handouts] [data-question-id] .sh-form').first().waitFor();
+  };
+  const at=(page,id='q3')=>page.locator('[data-question-id='+id+']');
+  const field=(page,id)=>at(page,id).locator('[name=answer]');
+  const refresh=page=>page.evaluate(()=>window.dispatchEvent(new Event('online')));
+  const dialog=page=>page.locator('dialog[data-handouts]');
+  const sync=async (page,id='q3')=>at(page,id).locator('.sh-sync[data-state=saved]').waitFor();
+  await open(desktop);
+  await field(desktop).fill('先试一个值');
+  await sync(desktop);
+  await at(desktop,'q4').locator('[data-choice=A]').click();
+  await at(desktop,'q4').locator('[data-choice=C]').click();
+  await sync(desktop,'q4');
+  await desktop.locator('.sh-search input').fill('空间向量');
+  await desktop.locator('[data-handout-doc=doc2]').click();
+  await field(desktop,'q6').fill('第二讲的位置');
+  await sync(desktop,'q6');
+  await dialog(desktop).locator('[data-handout-close]').click();
+  await dialog(desktop).waitFor({state:'detached'});
+  await desktop.waitForLoadState('networkidle');
+  assert.ok(db.prepare("SELECT 1 FROM senior_math_handout_student_sync WHERE slot='@view' AND json_extract(value_text,'$.documentId')='doc2'").get());
+  assert.equal(await phone.evaluate(()=>Object.keys(localStorage).filter(k=>k.startsWith('student-handouts:')).length),0);
+  await phone.evaluate(()=>{
+    const put=Storage.prototype.setItem;
+    Storage.prototype.setItem=function(k,v){
+      if(k.startsWith('student-handouts:'))throw new DOMException('disk full','QuotaExceededError');
+      return put.call(this,k,v);
+    };
+  });
+  await open(phone);
+  assert.equal(await field(phone,'q6').inputValue(),'第二讲的位置');
+  if(await phone.locator('.sh-search input').isHidden()) await phone.locator('[data-handout-directory]').click();
+  await phone.locator('.sh-search input').fill('集合');
+  await phone.locator('[data-handout-doc=doc1]').click();
+  assert.equal(await field(phone).inputValue(),'先试一个值');
+  assert.deepEqual(await at(phone,'q4').locator('[data-choice][aria-pressed=true]').allTextContents(),['A','C']);
+  assert.equal(await phone.locator('[data-answer],[data-explanation]').count(),0);
+  await phone.waitForLoadState('networkidle');
+  await open(desktop);
+  if(await field(desktop).isHidden()) {
+    await desktop.locator('.sh-search input').fill('集合');
+    await desktop.locator('[data-handout-doc=doc1]').click();
+  }
+  await field(desktop).waitFor();
+  // Freeze the phone's draft link only. All other traffic remains in the test Worker.
+  await phone.route('**/continuity',route=>route.abort('internetdisconnected'));
+  await field(phone).fill('手机断网草稿');
+  await at(phone).locator('.sh-sync[data-state=offline]').waitFor();
+  await field(desktop).fill('电脑新改动');
+  await sync(desktop);
+  await phone.unroute('**/continuity');
+  await refresh(phone);
+  const panel=at(phone).locator('.sh-sync[data-state=conflict]');
+  await panel.waitFor();
+  assert.equal(await field(phone).inputValue(),'手机断网草稿');
+  await panel.locator('summary').click();
+  assert.equal(await panel.locator('.sh-cloud-copy').innerText(),'电脑新改动');
+  await panel.getByRole('button',{name:'采用云端'}).click();
+  await phone.locator('dialog.site-confirm [data-accept]').click();
+  await phone.locator('dialog.site-confirm[data-final] [data-cancel]').click();
+  assert.equal(await field(phone).inputValue(),'手机断网草稿');
+  assert.ok(await panel.isVisible());
+  await panel.getByRole('button',{name:'保留本机'}).click();
+  await finishPractice(phone);
+  await sync(phone);
+  assert.equal(await phone.evaluate(()=>Object.keys(localStorage).filter(k=>k.startsWith('student-handouts:')).length),0);
+  await refresh(desktop);
+  await desktop.waitForFunction(()=>document.querySelector('[data-question-id=q3] [name=answer]')?.value==='手机断网草稿');
+  await field(desktop).fill('8');
+  await at(desktop).locator('[data-submit]').click();
+  await at(desktop).locator('[data-result=correct]').waitFor();
+  await refresh(phone);
+  await phone.waitForFunction(()=>document.querySelector('[data-question-id=q3] [name=answer]')?.value==='');
+  assert.equal(await at(phone).locator('[data-answer],[data-explanation]').count(),0);
+  assert.equal(await dialog(phone).evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
+  await dialog(phone).locator('[data-handout-end]').click();
+  await phone.locator('dialog.site-confirm [data-cancel]').click();
+  assert.equal(await dialog(phone).locator('[data-handout-end]').isVisible(),true);
+  await dialog(phone).locator('[data-handout-end]').click();
+  await finishPractice(phone);
+  await dialog(phone).locator('[data-handout-start]').waitFor();
+  await refresh(desktop);
+  await desktop.getByText(/其他页面已切换自测/).waitFor();
+  assert.equal(await desktop.locator('[data-answer],[data-explanation]').count(),0);
+  await phone.context().close();
+  await desktop.context().close();
+  console.log('PASS separate browser devices, cloud bookmark, choice/text drafts, offline conflict, both cancels, remote submit and round change');
 }
 
 async function main() {
@@ -403,7 +514,7 @@ async function main() {
       'migrations/20261230_admin_student_settings.sql', 'migrations/20261231_admin_student_access_expiry.sql']),
     RBAC_STRICT_ACCOUNTS: 'true', ASSETS: { fetch: asset },
     SENIOR_MATH_HANDOUT_DB: d1(handouts, ['migrations/20270101_senior_math_handouts.sql',
-      'migrations/20270102_senior_math_handout_students.sql']),
+      'migrations/20270102_senior_math_handout_students.sql','migrations/20261212_handout_student_sync.sql']),
     SENIOR_MATH_HANDOUT_ASSETS: { async get(key, { range }) {
       assert.equal(key, 'senior-math-jingjiang/demo/images.bin');
       return { body: new Response(png).body, size: 2 * png.length, range };
@@ -411,6 +522,7 @@ async function main() {
   };
   loadQuestions(handouts);
   for (const gradeBand of ['art', 'senior']) await registerAccount(env.DB, { role: 'student', username: 'test-' + gradeBand, password, gradeBand });
+  await registerAccount(env.DB,{role:'student',username:'test-cloud',password,gradeBand:'senior'});
   account.exec("UPDATE users SET membership_status='active'");
   const browser = await chromium.launch({ executablePath: process.env.ENROLLMENT_CHROMIUM_PATH });
   try {
@@ -429,6 +541,7 @@ async function main() {
     assert.ok(first.documents.every(doc => !doc.completedCount && !doc.wrongCount));
     await verifyMobile(phone);
     await verifyManual(page, env);
+    await verifyDeviceDrafts(browser,worker,env,handouts);
     for (const { url, body, status, submitted } of requests) {
       assert.equal(status, 200, url.pathname);
       if (url.searchParams.get('mode') === 'practice') assert.doesNotMatch(body, /"answer"|"explanation"|解析步骤/);

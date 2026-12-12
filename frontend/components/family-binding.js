@@ -47,7 +47,8 @@
     const code = codeOf(student);
     if (!code) return '<p>暂未生成家庭绑定码。可在管理员学员列表生成。</p>';
     const href = reportLink(code);
-    return '<p class="family-bind-code"><code>' + code + '</code></p>' +
+    return '<p class="family-bind-guidance" role="note">仅分享给监护人。持码人可查看孩子的姓名、任务、日周报和周考成绩。登录绑定后还可查看作答、讲义和签收记录。免登录家长可用“切换绑定”退出本机；已绑定账号可联系教务解除关联。码泄露请联系教务重置。</p>' +
+      '<p class="family-bind-code"><code>' + code + '</code></p>' +
       '<a class="family-bind-url" href="' + href + '" target="_blank" rel="noopener noreferrer">' + href + '</a>' +
       '<div class="family-bind-actions">' + copyButton('复制绑定码','data-family-copy-code') +
       copyButton('复制家长链接','data-family-copy-link') +

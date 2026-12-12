@@ -280,7 +280,16 @@ export async function writeLessonReservation(db, actor, input = {}, reader) {
   try {
     switch (input.action) {
       case 'reverse':return reverseCompletion(db,actor,input);
-      case 'register':return {ok:true,...await lessonRegister(db,studentId)};
+      case 'register':{
+        const learner=await db.prepare(`SELECT u.status,u.user_scene,u.subject_keys_json,p.stage,p.study_rhythm
+          FROM student_profiles p LEFT JOIN users u ON p.student_id=u.student_id
+          WHERE p.student_id=? AND (u.role='student' OR u.role IS NULL)`).bind(studentId).first();
+        if(!learner || learner.status==='disabled')throw problem(404,'lesson_student_inactive','学员已停用或不存在，请刷新关联名单。');
+        const subjects=JSON.parse(learner.subject_keys_json||'[]');
+        return {ok:true,...await lessonRegister(db,studentId),
+          category:learner.user_scene||learner.stage,subjects,
+          assignments:(await db.prepare(assignmentsFor).bind(studentId).all()).results||[]};
+      }
       case 'check-completion': {
         const row=await db.prepare("SELECT * FROM user_lesson_plans WHERE user_id=? AND lesson_id=? AND status<>'cancelled'")
           .bind(studentId,id(input.lessonId)).first();

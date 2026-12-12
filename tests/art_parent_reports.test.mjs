@@ -240,3 +240,62 @@ test('a configured study plan is visible before the first student login creates 
   assert.equal(report.body.daily.planned,2);
   assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM art_120d_enrollments WHERE student_id=?').get(childId).n,0);
 });
+
+
+test('12 月 7–14 日自然周跨界，教学周、版本、签字与教务状态保持同一孩子，更正要求重签',async t=>{
+  const {loadParentReport,signParentReport}=await import('../family-report.mjs');
+  const {saveFollowUp,signingStatus}=await import('../src/family-followup.mjs');
+  const {familyWindow,scopeForFamily,naturalWindow}=await import('../src/family-week.mjs');
+  const {requireRoleStudent}=await import('../rbac-account-store.mjs');
+  const {sql,env,request}=fixture(t),db=env.DB;
+  for(const name of ['20261204_four_role_accounts','20261207_family_report_ack','20261208_parent_signatures','20261208_teacher_classroom',
+    '20261221_teacher_lesson_closure','20261222_student_blind_practice'])sql.exec(read('migrations/'+name+'.sql'));
+  sql.prepare("INSERT INTO parent_student_links(id,parent_id,student_id,bind_code,relation_label,created_at) VALUES('parent-of-a',?,?,'FIRST1','家长',datetime('now'))")
+    .run(parentAccount,childAccount);
+  const parent={role:'parent',displayName:'模拟家长',accountId:parentAccount,sessionAccount:true};
+  const admin={role:'admin',displayName:'教务甲',accountId:'acct_'+'a'.repeat(32),sessionAccount:true};
+  const scope=scopeForFamily(await requireRoleStudent(db,parent,childId,'parent'));
+  const row={studentId:childId,parentId:parentAccount};
+  const clock=d=>Date.parse('2026-12-'+String(d).padStart(2,'0')+'T18:00:00+08:00');
+  const queue=d=>signingStatus(db,[row],clock(d));
+  for(let d=7;d<=14;d++){
+    const date='2026-12-'+String(d).padStart(2,'0');
+    assert.equal(naturalWindow(date).start,d===14?'2026-12-14':'2026-12-07');
+    const period=await familyWindow(db,childId,date);
+    assert.deepEqual([period.start,period.end],[tuesday,monday]);
+  }
+  const viewing=await request('report?week=1&studentId='+childId,{actor:'parent',now:clock(12)});
+  const report=await loadParentReport(db,scope,parentAccount,clock(12));
+  assert.deepEqual(report.teachingSummary,viewing.body.weekly);
+  assert.deepEqual(report.week,{start:tuesday,end:monday});
+  assert.deepEqual(report.naturalWeek,{start:'2026-12-07',end:'2026-12-13'});
+  const initial=(await queue(12)).unsigned[0];
+  assert.equal(initial.reportVersion,report.tokens.weekly);
+  for (const [i,action] of ['copied','contacted','replied','copied'].entries()) {
+    const stamp={...initial,id:'isolated-step-'+i,action,nextContact:'2026-12-15T08:00:00+08:00'};
+    await saveFollowUp(db,admin,stamp,clock(12)+i);
+    await saveFollowUp(db,admin,stamp,clock(12)+i);
+    const saved=(await queue(12)).unsigned[0].follow;
+    assert.equal(saved.action,i===3?'replied':action);
+    assert.equal(saved.operator,'教务甲');
+    assert.ok(saved.nextContact);
+  }
+  assert.equal(sql.prepare('SELECT COUNT(*) n FROM family_followup_log').get().n,4);
+  const body={kind:'weekly',studentId:childId,periodStart:report.week.start,snapshotId:report.tokens.weekly,confirmed:true};
+  await assert.rejects(signParentReport(db,scope,parent,{...body,studentId:otherId},clock(12)),{status:409});
+  await assert.rejects(signParentReport(db,scope,parent,{...body,periodStart:'2026-12-07'},clock(12)),{status:409});
+  const current=await loadParentReport(db,scope,parentAccount,clock(14));
+  assert.equal(current.tokens.weekly,report.tokens.weekly);
+  await signParentReport(db,scope,parent,body,clock(14));
+  assert.equal((await queue(14)).signed[0].follow.action,'signed');
+  assert.equal((await queue(14)).unsigned.length,0);
+  sql.prepare('UPDATE art_gaokao_weekly_attempts SET score=130 WHERE student_id=? AND subject_key=? AND week_index=1').run(childId,'math');
+  const revised=(await queue(14)).unsigned[0];
+  assert.ok(revised.follow.corrected);assert.notEqual(revised.reportVersion,initial.reportVersion);
+  await assert.rejects(signParentReport(db,scope,parent,body,clock(14)),{status:409});
+  const previous=await loadParentReport(db,{...scope,periodStart:tuesday},parentAccount,clock(15));
+  assert.equal(previous.tokens.weekly,revised.reportVersion);
+  await signParentReport(db,scope,parent,{...body,snapshotId:previous.tokens.weekly},clock(15));
+  assert.equal(sql.prepare('SELECT count(*) n FROM parent_report_signatures').get().n,2);
+  assert.equal((await queue(15)).signed.length,0);
+});

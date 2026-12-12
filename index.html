@@ -65,10 +65,11 @@
   <link rel="stylesheet" href="/frontend/styles/membership.css?v=sha256-06e8485e557a9630b331">
   <link rel="stylesheet" href="/public/shared/trial-access.css?v=sha256-68c55b4c4c3fe66cf119">
   <link rel="stylesheet" href="/frontend/styles/workbench-notices-archive.css?v=sha256-3a1a120fa368368bac50">
-  <link rel="stylesheet" href="/frontend/styles/site-design.css?v=sha256-e3a17d3b25b9031f7d3f">
+  <link rel="stylesheet" href="/frontend/styles/site-design.css?v=sha256-e6c12eaad70947bc8327">
   <link rel="stylesheet" href="/frontend/styles/staff-console.css?v=sha256-7a6b7f34978f6bbdeaea">
   <link rel="stylesheet" href="/frontend/styles/student-today.css?v=sha256-1deb858956265199a60b">
-  <link rel="stylesheet" href="/frontend/styles/student-handouts.css?v=sha256-28da38bb4f9ed8352291">
+  <link rel="stylesheet" href="/frontend/styles/classroom.css">
+  <link rel="stylesheet" href="/frontend/styles/student-handouts.css?v=sha256-adb21dddcbf6d5996f50">
   <link rel="stylesheet" href="/frontend/styles/unified-nav.css?v=sha256-290f8752504d83a7863a">
   <link rel="stylesheet" href="/frontend/styles/unified-student.css?v=sha256-f8d1c9a7a15790cf78c1">
   <script type="module" src="/public/shared/password-policy.mjs?v=sha256-54234f945278ad3164ae"></script>
@@ -329,12 +330,12 @@
   <script src="/frontend/components/art-weekly.js?v=sha256-63eb10dad235061d05a3" defer></script>
   <script src="/frontend/components/art-gaokao-weekly.js?v=sha256-3b9ba58542af973d36aa" defer></script>
   <script src="/frontend/components/art-study-cycle.js?v=sha256-3fb56f22478d6af75e2a" defer></script>
-  <script src="/frontend/components/student-handouts.js?v=sha256-aea39517b957ea2509d2" defer></script>
+  <script src="/frontend/components/student-handouts.js?v=sha256-0b7e04fb51f714aed05b" defer></script>
   <script src="/frontend/components/student-today.js?v=sha256-d08c037e85ae364127dd" defer></script>
   <script src="/frontend/components/art-mock-staff.js?v=sha256-47f740d993b342569d4d" defer></script>
   <script src="/frontend/components/art-teaching.js?v=sha256-cd452d241bdcd6064409" defer></script>
-  <script src="/frontend/components/parent-study-report.js?v=sha256-6283254b8e79f5ba40c5" defer></script>
-  <script src="/frontend/components/family-binding.js?v=sha256-dbf7f16bd46cacbca8f2" defer></script>
+  <script src="/frontend/components/parent-study-report.js?v=sha256-e25163cc87ce504e4f94" defer></script>
+  <script src="/frontend/components/family-binding.js?v=sha256-593e242e39bdec5df1cf" defer></script>
   <script src="/frontend/components/node-actions.js?v=sha256-f6e2df9f323af1c1619d" defer></script>
   <script src="/frontend/modules/module1-lights.js?v=sha256-bb261aba380181365430" defer></script>
   <script src="/frontend/modules/module2-planner.js?v=sha256-2055e0d59dca51344190" defer></script>
@@ -346,19 +347,21 @@
   <script src="/frontend/modules/module-member.js?v=sha256-5208299dd612bb0fe795" defer></script>
   <script src="/public/shared/content-feedback.js?v=sha256-a06d20bd0f5cdc6bc9dd" defer></script>
   <script src="/frontend/components/enrolled-subject-picker.js?v=sha256-15eca835d4daac922e5b" defer></script>
-  <script src="/frontend/components/admin-student-profile.js?v=sha256-39e1aa6136ead20afb74" defer></script>
-  <script src="/frontend/modules/module-admin-accounts.js?v=sha256-68bef3fdfd5a4722be5d" defer></script>
+  <script src="/frontend/components/admin-student-profile.js?v=sha256-666914dcbc787e03f95c" defer></script>
+  <script src="/frontend/modules/module-admin-accounts.js?v=sha256-40a8fd6129b3ecd085af" defer></script>
   <script src="/frontend/modules/module-admin-review.js?v=sha256-6821d6464b295b887ee5" defer></script>
-  <script src="/frontend/modules/module-admin-direct-grant.js?v=sha256-bbdd8307876d962f57e3" defer></script>
-  <script src="/frontend/modules/module-admin-referrals.js?v=sha256-c57931bc3b9ee8fab986" defer></script>
+  <script src="/frontend/modules/module-admin-direct-grant.js?v=sha256-b0d82418dda87ed7dca9" defer></script>
+  <script src="/frontend/modules/module-admin-referrals.js?v=sha256-b9faecc84c4e9c61af04" defer></script>
   <script src="/frontend/components/lesson-reservations.js?v=sha256-19cf989358504843efdc" defer></script>
-  <script src="/frontend/modules/module-admin.js?v=sha256-6683441c94f9cae38a41" defer></script>
+  <script src="/frontend/modules/module-admin.js?v=sha256-7eed9cb7f06b61f22865" defer></script>
   <script src="/frontend/modules/module-scene-foundation.js?v=sha256-02f3f69c8ef6f4a9e047" defer></script>
   <script src="/frontend/modules/module-scene-planning.js?v=sha256-40dbe670126d0e5d9699" defer></script>
   <script src="/frontend/modules/module-scene-study.js?v=sha256-abc12229356cf6f94502" defer></script>
-  <script src="/frontend/modules/module-family-report.js?v=sha256-0d5834b4e129ef1df8ed" defer></script>
-  <script src="/frontend/modules/module-parent-portal.js?v=sha256-88b35b87f837994cdd65" defer></script>
-  <script src="/frontend/modules/module-teacher-portal.js?v=sha256-cdc152d1f1735c022d09" defer></script>
+  <script src="/frontend/modules/module-family-report.js?v=sha256-eb455f0d3e484224f395" defer></script>
+  <script src="/frontend/modules/module-parent-portal.js?v=sha256-6996ab6c7649d1c8cabf" defer></script>
+  <script src="/frontend/components/classroom-kit.js" defer></script>
+  <script src="/frontend/components/teacher-preparation.js" defer></script>
+  <script src="/frontend/modules/module-teacher-portal.js?v=sha256-2d5a99047efd52f9a504" defer></script>
   <script src="/frontend/modules/module-scene-assessment.js?v=sha256-c0a46c62dfcabdf17c85" defer></script>
   <script src="/frontend/modules/module-dynamic-plan.js?v=sha256-1173b08373089845bf2e" defer></script>
   <script src="/frontend/modules/module-qbank.js?v=sha256-7c1dd071c0df5c8196c7" defer></script>
@@ -367,6 +370,6 @@
   <script src="/frontend/modules/module-student-dashboard.js?v=sha256-908c32340a22d6593baf" defer></script>
   <script src="/frontend/modules/module-scene-workspaces.js?v=sha256-475f91c7a2a39c017a61" defer></script>
   <script src="/frontend/modules/module-deeptutor.js?v=sha256-a75c6ed6fe3089aed0ef" defer></script>
-  <script src="/frontend/main.js?v=sha256-038ce9f2995a1d78db29" defer></script>
+  <script src="/frontend/main.js?v=sha256-0bad852393124eb93946" defer></script>
 </body>
 </html>

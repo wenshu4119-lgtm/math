@@ -89,13 +89,14 @@
   }
 
   async function load(ui, changes = {}) {
-    const pending = { ...ui.filter, ...changes };
+    const switching=changes.studentId && changes.studentId!==ui.data?.student?.id;
+    const pending = { ...(switching?{}:ui.filter), ...changes };
     ui.controller?.abort();
     const controller = new AbortController();
     ui.controller = controller;
     ui.waiting = true;
     ui.error = '';
-    if (ui.options.compact && pending.studentId && pending.studentId !== ui.data?.student?.id) ui.data = null;
+    if (switching) ui.data = null;
     draw(ui);
     const query = new URLSearchParams();
     if (iso(pending.date)) query.set('date',pending.date);
@@ -114,6 +115,7 @@
         ui.filter = {};
         return;
       }
+      if(pending.studentId&&data.student.id!==pending.studentId)throw new Error('孩子信息已变化，请重新选择。');
       ui.data = data;
       ui.bindOpen = false;
       if (data.mode === 'bound') rememberBinding(true);
@@ -152,6 +154,12 @@
     const query = new URLSearchParams();
     if (path !== '/parent') query.set('role', 'parent');
     if (validCode.test(ui.bindingCode || '')) query.set('code', ui.bindingCode);
+    if (ui.data?.student?.id) {
+      query.set('sign','weekly');
+      query.set('studentId',ui.data.student.id);
+      const start=iso(ui.data.weekly?.startDate);
+      if(start) query.set('periodStart',start);
+    }
     if (new URLSearchParams(window.location.search).get('redeem') === '1') query.set('redeem', '1');
     return path + (query.size ? '?' + query : '');
   }
@@ -236,7 +244,7 @@
       return [`${alias} · 第 ${week.week || data.currentWeek} 周考情周报`, range(week.startDate,week.endDate),
         ...(exam ? [`周考出分 ${num(exam.completed || 0)} / ${num(exam.total ?? results.length)} 科`, ...results,
           `累计得分 ${num(exam.score)} / ${num(exam.max)}`] : []),
-        `出勤过关 ${num(week.daysCompleted)} / ${num(week.daysPlanned)} 天 · 新增绿灯 ${num(week.newGreen)} 个 · 攻克错题 ${num(week.wrongCorrected)} 题`,
+        `出勤过关 ${week.daysPlanned?num(week.daysCompleted)+' / '+num(week.daysPlanned)+' 天':'暂无排期'} · 新增绿灯 ${num(week.newGreen)} 个 · 攻克错题 ${num(week.wrongCorrected)} 题`,
         ...(list(week.weak).length ? ['下周关注：' + week.weak.slice(0,3).map(node => `${nameOf(node)} ${node.title}`).join('、')] : [])].join('\n');
     }
     const day = data.daily || {};
@@ -361,7 +369,7 @@
     if (action==='daily' || action==='weekly') selectTab(ui,action);
     else if (action==='copy') void copySummary(ui,button);
     else if (action==='image') void openPoster(ui,button);
-    else if (action==='classic') ui.options.onClassic?.(ui.data?.student?.id);
+    else if (action==='classic' && !ui.waiting) ui.options.onClassic?.(ui.data?.student?.id,ui.tab==='weekly'?iso(ui.data?.weekly?.startDate):'');
     else if (action==='bind-account') ui.options.onBind?.();
     else if (action==='add-pupil') { ui.bindOpen = true; draw(ui); ui.host.querySelector('[name="code"]')?.focus(); }
     else if (action==='cancel-binding') { ui.bindOpen = false; draw(ui); ui.host.querySelector('[data-study-action="add-pupil"]')?.focus(); }
@@ -393,8 +401,8 @@
     }
     const lifecycle=new AbortController();
     const { linkCode, ...viewOptions } = options;
-    const ui={ host, options:viewOptions, lifecycle, tab:'daily', data:null, waiting:false,
-      account: Boolean(options.signedIn), filter:{ studentId:options.studentId } };
+    const ui={ host, options:viewOptions, lifecycle, tab:options.week?'weekly':'daily', data:null, waiting:false,
+      account: Boolean(options.signedIn), filter:{ studentId:options.studentId,week:options.week } };
     views.set(host,ui);
     const signals={ signal:lifecycle.signal };
     host.addEventListener('click',event=>click(ui,event),signals);
@@ -407,7 +415,10 @@
       const target=event.target;
       if (target.matches('[data-study-date]') && iso(target.value)) void load(ui,{ date:target.value });
       if (target.matches('[data-study-week]')) void load(ui,{ week:Number(target.value) });
-      if (target.matches('[data-study-pupil]')) void load(ui,{ studentId:target.value });
+      if (target.matches('[data-study-pupil]')) {
+        ui.date=null;ui.week=null;
+        void load(ui,{studentId:target.value});
+      }
     },signals);
     host.addEventListener('keydown',event=>{
       if (!event.target.matches('[role="tab"]') || !['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return;
@@ -465,6 +476,7 @@
   function dailyMarkup(data) {
     const day = data.daily || {};
     const planned = day.planned || 0;
+    if(!planned&&!day.rest&&!day.completed&&!list(day.reviewed).length) return emptyActivity(data,false);
     const percent = number(day.percent) ? Math.min(100, Math.max(0, day.percent)) : 0;
     const stamp = day.sealed ? '已点亮' : day.rest ? '休息复盘日' : planned ? '待点亮' : '无排期';
     return `<div class="study-parent-panel" data-study-content>
@@ -485,16 +497,23 @@
       }).join('')}</div></section>`;
   }
 
+  function emptyActivity(data,weekly) {
+    return `<div class="report-panel study-parent-panel" data-study-content><section class="study-parent-card" data-report-empty>
+      <h1>${weekly?'每周考情周报':'今日执行日报'}</h1><h2>${esc(data.student?.alias||'孩子')} · ${weekly?'本周暂无排期':'当日暂无学习记录'}</h2>
+      <p>教务排好首个学习日后会列出任务。孩子第一次交卷后，这里会显示完成情况；周考批改后显示成绩。</p></section></div>`;
+  }
+
   function weeklyMarkup(data) {
     const week = data.weekly || {};
     const exam = week.exam;
+    if(!week.daysPlanned&&!week.daysCompleted&&!exam?.completed&&!week.newGreen&&!week.wrongCorrected)return emptyActivity(data,true);
     const weak = list(week.weak).slice(0,3);
     return `<div class="study-parent-panel" data-study-content>
       <section class="study-parent-overview study-parent-card" aria-label="本周概况"><div><p class="study-parent-kicker">第 ${esc(week.week || data.currentWeek || 1)} 教学周 · ${range(week.startDate,week.endDate)}</p><h1>每周考情周报</h1><p>${esc(data.student?.alias || '学员')}<span class="study-parent-dot">·</span>${exam ? `${num(exam.completed || 0)} / ${num(exam.total ?? list(exam.subjects).length)} 科已出分` : '本周学习记录'}</p></div>
       <div class="study-parent-total"><small>周考累计得分</small><b>${exam?.completed ? num(exam.score) : '—'}${exam?.max ? `<em> / ${num(exam.max)}</em>` : ''}</b><span class="${exam?.delta > 0 ? 'rising' : exam?.delta < 0 ? 'falling' : ''}">较上周 ${delta(exam?.delta)}</span></div></section>
       ${weeklyScores(exam)}
       <section aria-labelledby="study-parent-gains-title"><div class="study-parent-section-heading"><h2 id="study-parent-gains-title">本周学习与消灯</h2></div><div class="study-parent-metrics">
-      <article class="study-parent-card"><span>出勤过关</span><b>${num(week.daysCompleted)}<em> / ${num(week.daysPlanned)} 天</em></b></article>
+      <article class="study-parent-card"><span>出勤过关</span><b>${week.daysPlanned?`${num(week.daysCompleted)}<em> / ${num(week.daysPlanned)} 天</em>`:'暂无排期'}</b></article>
       <article class="study-parent-card"><span>新增绿灯考点</span><b>${num(week.newGreen)}<em> 个</em></b></article>
       <article class="study-parent-card"><span>已攻克错题</span><b>${num(week.wrongCorrected)}<em> 题</em></b></article></div></section>
       <section class="study-parent-card study-parent-focus"><div><span class="study-parent-focus-icon" aria-hidden="true">${icon('sprout')}</span><h2>下周重点关注</h2></div>${weak.length ? `<ul>${weak.map(node => `<li>${lamp('red',nameOf(node))}<strong>${esc(node.title)}</strong></li>`).join('')}</ul>` : '<p>暂无待关注的红灯考点。</p>'}</section></div>`;
@@ -606,6 +625,7 @@
 
   function compactDaily(data) {
     const day = data.daily || {};
+    if(!day.planned&&!day.rest&&!day.completed&&!list(day.reviewed).length)return emptyActivity(data,false);
     const rows = list(day.subjects);
     const recitation = taskTotal(rows, 'recitation');
     const practice = taskTotal(rows, 'foundation');
@@ -651,6 +671,7 @@
   function compactWeekly(data) {
     const week = data.weekly || {};
     const { exam } = week;
+    if(!week.daysPlanned&&!week.daysCompleted&&!exam?.completed&&!week.newGreen&&!week.wrongCorrected)return emptyActivity(data,true);
     const complete = exam?.completed && exam.completed === exam.total;
     const possible = complete ? exam.max : list(exam?.subjects)
       .filter(subject => number(subject.score)).reduce((sum, subject) => sum + count(subject.max), 0);

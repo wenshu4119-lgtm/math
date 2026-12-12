@@ -1,3 +1,4 @@
+import { signingStatus } from './src/family-followup.mjs';
 import { QBANK_USABLE_SQL } from './qbank-library.mjs';
 
 const active = `NOT EXISTS (SELECT 1 FROM rbac_accounts a
@@ -48,7 +49,7 @@ export async function loadAdminWorkbench(db, now = Date.now()) {
       OR EXISTS (SELECT 1 FROM art_student_profiles f JOIN art_node_light_table l ON l.profile_id=f.profile_id
         WHERE f.student_id=s.student_id AND f.is_demo=0 AND l.current_light='red' AND julianday(l.red_since_at) <= julianday(?)-7))
       ORDER BY s.display_alias,s.student_id`).bind(today, today),
-    db.prepare(`SELECT ${identity},a.display_name AS parentName FROM student_profiles s
+    db.prepare(`SELECT ${identity},a.display_name AS parentName,a.account_id AS parentId FROM student_profiles s
       JOIN (
         SELECT child.student_id, parent.id AS account_id, parent.display_name FROM parent_student_links link
         JOIN users child ON child.id=link.student_id AND child.role='student' AND child.status='active'
@@ -59,14 +60,7 @@ export async function loadAdminWorkbench(db, now = Date.now()) {
         WHERE NOT EXISTS (SELECT 1 FROM users u WHERE u.id=old.account_id)
           AND NOT EXISTS (SELECT 1 FROM rbac_accounts u WHERE u.student_id=k.student_id AND u.role='student' AND u.active=0)
       ) a ON a.student_id=s.student_id
-      WHERE (
-        EXISTS (SELECT 1 FROM user_subject_plans p WHERE p.user_id=s.student_id) OR
-        EXISTS (SELECT 1 FROM user_qbank_node_progress q WHERE q.user_id=s.student_id) OR
-        EXISTS (SELECT 1 FROM user_lesson_plans l WHERE l.user_id=s.student_id AND l.status='done')
-      ) AND NOT EXISTS (
-        SELECT 1 FROM parent_report_signatures r WHERE r.student_id=s.student_id AND r.parent_account_id=a.account_id
-          AND r.kind='weekly' AND json_extract(r.summary_json,'$.week.start')=?
-      ) ORDER BY s.display_alias,s.student_id`).bind(weekStart),
+      ORDER BY s.display_alias,s.student_id`),
     db.prepare(`SELECT q.stage,q.subject_key AS subjectKey,COUNT(*) AS count FROM question_bank q
       WHERE ${QBANK_USABLE_SQL} GROUP BY q.stage,q.subject_key`),
     db.prepare(`SELECT COALESCE(m.stage,substr(k.node_id,1,instr(k.node_id,'_')-1)) AS stage,
@@ -74,6 +68,7 @@ export async function loadAdminWorkbench(db, now = Date.now()) {
       LEFT JOIN manual_nodes m ON m.node_id=k.node_id GROUP BY 1,2`)
   ];
   const [placement, lessons, redLag, unsigned, questions, cards] = await db.batch(queries);
+  const signatures=await signingStatus(db,unsigned.results,now);
   return { today, weekStart, placement: placement.results, lessons: lessons.results, redLag: redLag.results,
-    unsigned: unsigned.results, questions: questions.results, cards: cards.results };
+    ...signatures, questions: questions.results, cards: cards.results };
 }

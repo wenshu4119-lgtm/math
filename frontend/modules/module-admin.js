@@ -199,6 +199,18 @@
     return window.MingshiEnrolledSubjects.markup(band, current, field);
   }
 
+  const perSubjectNodes=new Map();
+  function preserveSelected() {
+    const actor=window.MingshiV2Api.getSessionAuth?.()?.accountId||'';
+    for(const row of (localUi.boardData?.aggregatedNodes||[])){
+      const key=[actor,localUi.categoryFilter,row.subjectKey].join('|');
+      if(!perSubjectNodes.has(key))perSubjectNodes.set(key,new Set());
+      const nodes=perSubjectNodes.get(key);
+      if(localUi.selectedNodeIds.has(row.nodeId))nodes.add(row.nodeId);
+      else if(localUi.subjectFilter!=='all')nodes.delete(row.nodeId);
+    }
+  }
+
   async function loadDispatchBoard(rootEl) {
     if (!isAdmin()) return;
     const subject = localUi.subjectFilter;
@@ -207,7 +219,13 @@
     renderContent(rootEl, window.MingshiV2Store.getState());
     try {
       const board = await window.MingshiV2Api.fetchAdminDispatchBoard(subject, 'all', category);
-      if (subject === localUi.subjectFilter && category === localUi.categoryFilter) localUi.boardData = board;
+      if (subject === localUi.subjectFilter && category === localUi.categoryFilter){
+        localUi.boardData=board;
+        const actor=window.MingshiV2Api.getSessionAuth?.()?.accountId||'';
+        const previous=perSubjectNodes.get([actor,category,subject].join('|'));
+        const kept=previous||localUi.selectedNodeIds;
+        localUi.selectedNodeIds=new Set((board.aggregatedNodes||[]).filter(row=>kept.has(row.nodeId)).map(row=>row.nodeId));
+      }
     } catch (err) {
       window.MingshiV2App?.toast?.(err.message || '加载红灯派单台失败', 'warn');
     } finally {
@@ -760,8 +778,25 @@
       <label class="scene-actions">统计区间
         <select class="v2-input" data-enrollment-window><option value="7">近 7 天</option><option value="30">近 30 天</option></select>
       </label></div>
-      <details class="staff-definitions"><summary>统计口径</summary><p>按首次诊断触达归因。拍卷和摸底同一学员去重，留资包含绑定手机号、注册或认领诊断，开课按首次正式权益生效计算。历史拍卷按既有学段归入子站，历史摸底留资归入主站。</p></details>
+      <details class="staff-definitions"><summary>统计口径</summary><p>按首次诊断触达归因。绑定、注册或认领只算身份关联。有效诊断按有作答的完整五题报告、含识别结果的真实拍卷计份。联系和报价按登记对象去重。实收按已核实的收款凭据登记，续费单列。首次正式开通按权益生效人次，首课按首次完成课次。人工授权和赠课单列，不作为收款依据。</p></details>
       <div role="status" data-enrollment-summary>${skeleton('正在读取转化数据')}</div>
+      <div data-business-stages></div>
+      <details class="staff-definitions" data-enrollment-journal><summary>登记联系、报价、实收、续费或赠课</summary>
+        <form class="account-form">
+          <label>搜索姓名或编号尾号<input class="v2-input" name="filter" type="search" autocomplete="off"></label>
+          <label>线索或学员<select class="v2-select" name="key" required></select></label>
+          <label>进展<select name="action" class="v2-select"><option value="contact">已联系</option><option value="quote">已报价</option>
+            <option value="paid">实收（不含续费）</option><option value="renewal">续费收款</option><option value="gift">赠课</option></select></label>
+          <label hidden>金额（元）<input type="number" class="v2-input" min="0.01" step="0.01" name="amount"></label>
+          <label hidden>赠送课时<input type="number" class="v2-input" min="1" max="1000" step="1" name="hours"></label>
+          <label hidden>收款回单编号<input class="v2-input" maxlength="80" name="receipt" placeholder="请勿填银行卡号或密码"></label>
+          <label hidden><input type="checkbox" name="confirmed"> 已核对回单，确认到账，未重复登记</label>
+          <label>备注（选填）<input class="v2-input" name="note" maxlength="140"></label>
+          <button type="submit" class="v2-btn v2-btn-primary">保存进展</button>
+          <p>仅登记实际进展，不改变账号权益，也不会向家长发消息。</p>
+          <p role="status"></p>
+        </form><div data-enrollment-history></div>
+      </details>
       <div class="workbench-table-wrap" data-enrollment-table></div>
     </section>
     <div class="staff-operations-side"><section class="workbench-card" aria-labelledby="adminHealthTitle">
@@ -789,6 +824,73 @@
       </details></section></div>`;
   }
 
+  const operationLabels={diagnostic:'有效诊断',contact:'已联系',quote:'已报价',paid:'实收',opened:'正式开通',firstLesson:'首课完成',renewal:'续费',gift:'赠课',manual:'人工授权'};
+  const yuan=cents=>'¥'+(cents/100).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2});
+  function stageMarkup(stats) {
+    if(!stats)return '<p>本期尚未生成经营分项。</p>';
+    return `<dl class="business-stages">${Object.entries(operationLabels).map(([key,label])=>{
+      const row=stats[key]||{};
+      const value=key==='diagnostic'?row.records+' 份':key==='gift'?row.hours+' 课时':
+        ['renewal','paid','quote'].includes(key)?yuan(row.cents):row.people+' 人';
+      return `<div><dt>${label}</dt><dd>${esc(value)}</dd>
+        ${['gift','renewal','paid','quote'].includes(key)?`<small>${Number(row.people)} 人 · ${Number(row.records)} 笔</small>`:''}</div>`;
+    }).join('')}</dl>`;
+  }
+
+  function bindJournal(root,refresh) {
+    const host=root.querySelector('[data-enrollment-journal]');
+    if(!host||host.dataset.ready)return;
+    host.dataset.ready='1';
+    const form=host.querySelector('form'),fields=form.elements,submit=form.querySelector('button'),status=form.querySelector('[role=status]');
+    const list=host.querySelector('[data-enrollment-history]');
+    const url='/api/admin/enrollment-ledger';
+    const call=window.MingshiV2Api.requestJson;
+    let seq=0,id=crypto.randomUUID(),timer;
+    function update() {
+      const action=fields.action.value;
+      const money=['paid','renewal'].includes(action);
+      for(const [key,on] of Object.entries({amount:money||action==='quote',receipt:money,hours:action==='gift',confirmed:money})){
+        fields[key].disabled=!on;fields[key].required=on;fields[key].parentNode.hidden=!on;
+      }
+      fields.confirmed.checked=false;
+    }
+    async function load(key=''){
+      const version=++seq;
+      list.textContent='正在读取…';
+      try{
+        const {people,history}=await call(url+'?'+new URLSearchParams({query:fields.filter.value,key}));
+        if(seq!==version||!host.isConnected)return;
+        if(!key)fields.key.replaceChildren(new Option('选择一条记录',''),...people.map(p=>new Option(p.name+' · '+p.type+' · 尾号 '+p.suffix,p.key)));
+        list.innerHTML=key?`<ol>${history.map(h=>`<li>${esc(h.at.slice(0,10))} · ${esc(operationLabels[h.action])}
+          ${h.amountCents?yuan(h.amountCents):h.giftHours?Number(h.giftHours)+' 课时':''} · ${esc(h.operator||'教务')}
+          ${h.receiptSuffix?' · 回单尾号 '+esc(h.receiptSuffix):''}　${esc(h.note)}</li>`).join('')}</ol>`:'';
+      }catch{ if(seq===version)list.textContent='记录暂不可用，重新输入姓名可重试。'; }
+    }
+    host.ontoggle=()=>{if(host.open&&!fields.key.options.length)void load();};
+    fields.filter.oninput=()=>{clearTimeout(timer);fields.key.replaceChildren();++seq;timer=setTimeout(()=>load(),200);};
+    fields.key.onchange=()=>{fields.confirmed.checked=false;void load(fields.key.value);};
+    fields.action.onchange=update;
+    form.oninput=()=>{id=crypto.randomUUID();status.textContent='';};
+    form.onsubmit=async e=>{
+      e.preventDefault();
+      if(submit.disabled||!form.reportValidity())return;
+      const values=Object.fromEntries(new FormData(form));
+      const body={key:values.key,action:values.action,amountCents:Math.round(Number(values.amount||0)*100),giftHours:Number(values.hours||0),
+        receiptRef:values.receipt||'',note:values.note,confirmed:!!values.confirmed,id};
+      submit.disabled=true;
+      try{
+        await call(url,{method:'POST',body});
+        id=crypto.randomUUID();
+        status.textContent='已登记，账号权益保持原状。';
+        for(const k of ['note','amount','receipt','hours'])fields[k].value='';
+        fields.confirmed.checked=false;
+        await load(fields.key.value);await refresh();
+      }catch(err){status.textContent=[409,404,422].includes(err.status)?err.message:'登记未确认，请保持内容不变并重试。';}
+      finally{submit.disabled=false;}
+    };
+    update();
+  }
+
   function funnelRow(row, label, tag = '全部') {
     const rate = value => Number.isFinite(value) ? value.toLocaleString('zh-CN') + '%' : '—';
     return `<tr><th scope="row">${esc(label)}</th><td>${esc(tag)}</td>
@@ -803,7 +905,7 @@
     const select = root.querySelector('[data-enrollment-window]');
     const table = root.querySelector('[data-enrollment-table]');
     try {
-      const { windows } = await window.MingshiV2Api.requestJson('/api/admin/enrollment-funnel');
+      let { windows } = await window.MingshiV2Api.requestJson('/api/admin/enrollment-funnel');
       const renderWindow = () => {
         const windowStats = windows?.find(period => period.days === Number(select.value));
         if (!windowStats) {
@@ -811,14 +913,19 @@
           return;
         }
         feedback.textContent = '';
+        root.querySelector('[data-business-stages]').innerHTML=stageMarkup(windowStats.operations);
         table.innerHTML = `<table class="workbench-table" aria-label="近 ${windowStats.days} 天招生转化">
-          <thead><tr><th>站点</th><th>销售归因标签</th><th>诊断触达</th><th>留资</th><th>正式开课</th>
-          <th>触达 → 留资</th><th>留资 → 开课</th><th>触达 → 开课</th></tr></thead><tbody>
+          <thead><tr><th>站点</th><th>销售归因标签</th><th>诊断触达</th><th>身份关联</th><th>关联后开通</th>
+          <th>触达 → 关联</th><th>关联 → 开通</th><th>触达 → 开通</th></tr></thead><tbody>
           ${funnelRow(windowStats.totals, '全站')}
           ${windowStats.sites.map(site => funnelRow(site, funnelSiteLabel[site.site]) +
             site.tags.map(tag => funnelRow(tag, funnelSiteLabel[site.site], tag.tag || '未标记')).join('')).join('')}
           </tbody></table>`;
       };
+      bindJournal(root,async()=>{
+        try{({windows}=await window.MingshiV2Api.requestJson('/api/admin/enrollment-funnel'));renderWindow();}
+        catch{feedback.textContent='登记已保存，统计暂未更新，请刷新。';}
+      });
       select.addEventListener('change', renderWindow);
       renderWindow();
     } catch {
@@ -878,6 +985,9 @@
           phone.textContent = booking.phone;
           item.append(document.createTextNode(date + ' · ' + booking.subject + ' · ' + booking.name + ' · '), phone,
             document.createTextNode(' · 预计 ' + booking.estimatedLessons + ' 次 2h 面授课'));
+          const open=document.createElement('button');
+          open.type='button';open.className='v2-btn v2-btn-sm';open.dataset.intakeSource='quick:'+booking.id;
+          open.textContent='查重并建档';item.append(open);
           return item;
         }));
         bookingList.replaceChildren(list);
@@ -956,6 +1066,62 @@
       </tbody></table></div></section>`;
   }
 
+  function followUpControls(row,i) {
+    if (!row.reportVersion) return '';
+    const follow=row.follow||{};
+    const date=value=>new Date(value).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false});
+    return `<div class="follow-actions" data-follow="${i}"><small>${esc(row.periodStart)} 至 ${esc(row.periodEnd)} · 版本 ${esc(row.reportVersion.slice(0,9))}</small>
+      <p role="status">${follow.corrected?'已更正 · ':''}${esc(follow.label||'待催签')}${follow.operator?' · '+esc(follow.operator)+' · '+esc(date(follow.at)):''}
+      ${follow.nextContact?' · 下次 '+esc(date(follow.nextContact)):''}</p>
+      <label>下次跟进（北京时间）<input class="v2-input" type="datetime-local" data-next-contact></label>
+      <button type="button" class="v2-btn v2-btn-sm" data-touch="contacted">登记已联系</button>
+      <button type="button" class="v2-btn v2-btn-sm" data-touch="replied">登记已回复</button></div>`;
+  }
+  async function markFollow(root,dialog,row,index,action) {
+    const holder=dialog.querySelector('[data-follow="'+index+'"]');
+    if(!holder||!row.reportVersion)return;
+    const status=holder.querySelector('[role=status]');
+    const time=holder.querySelector('[data-next-contact]').value;
+    const {periodStart,reportVersion,studentId,parentId}=row;
+    const buttons=holder.closest('tr').querySelectorAll('button');
+    buttons.forEach(b=>b.disabled=true);
+    try{
+      const saved=await window.MingshiV2Api.requestJson('/api/admin/family-followup',{method:'POST',body:{
+        id:crypto.randomUUID(),studentId,parentId,action,periodStart,reportVersion,
+        nextContact:time?time+':00+08:00':null}});
+      const levels=['pending','copied','contacted','replied'];
+      if(levels.indexOf(row.follow?.action)<=levels.indexOf(action))row.follow=saved;
+      const follow=row.follow||saved;
+      status.textContent=follow.label+' · '+follow.operator+(follow.nextContact?' · 下次 '+new Date(follow.nextContact).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'}):'');
+    }catch(error){
+      status.textContent=error.status===409?'周报已更新或已签收，重新打开待办查看。':error.status===422?'请检查下次跟进时间。':'跟进记录未保存，请重试。';
+      if(error.status===409)dialog.addEventListener('close',()=>loadWorkbench(root),{once:true});
+    }finally{buttons.forEach(b=>b.disabled=false);}
+  }
+
+  function bindIntake(root) {
+    if(root.dataset.intakeBound)return;
+    root.dataset.intakeBound='1';
+    root.addEventListener('click',event=>{
+      const source=event.target.closest('[data-intake-source]');
+      if(source&&isAdmin()){
+        localUi.sourceKey=source.dataset.intakeSource;
+        root.querySelector('[data-adm-tab="direct"]')?.click();
+      }
+      const next=event.target.closest('[data-official-placement]');
+      if(next&&isAdmin()){
+        localUi.placementTarget={studentId:next.dataset.officialPlacement,subjectKey:next.dataset.subject};
+        root.querySelector('[data-adm-tab="accounts"]')?.click();
+      }
+    });
+    root.addEventListener('admin:existing',event=>{
+      if(!event.detail?.studentId||!isAdmin())return;
+      localUi.sourceKey='';
+      localUi.usersQuery=event.detail.studentId;
+      root.querySelector('[data-adm-tab="users"]')?.click();
+    });
+  }
+
   function openQueue(root, key, opener) {
     const queue = workQueues.find(([name]) => name === key);
     if (!queue) return;
@@ -966,10 +1132,10 @@
     dialog.setAttribute('aria-label', queue[1]);
     dialog.innerHTML = `<header class="workbench-page-head"><h2>${queue[1]}</h2><button type="button" class="v2-btn" data-wyj-drawer-close data-staff-icon="x" data-staff-tool autofocus>关闭</button></header>
       ${rows?.length ? `<div class="workbench-table-wrap"><table class="workbench-table"><thead><tr><th>学员</th><th>处理事项</th><th>操作</th></tr></thead><tbody>
-      ${rows.map(row => `<tr><th scope="row">${esc(row.studentAlias || row.studentId)}</th>
+      ${rows.map((row,i) => `<tr><th scope="row">${esc(row.studentAlias || row.studentId)}</th>
         <td>${esc(key === 'lessons' ? `${subjects[row.subjectKey] || row.subjectKey} 第 ${row.lessonNumber} 节 · ${row.teacherName || '待派单'}`
-          : key === 'unsigned' ? row.parentName : key === 'redLag' ? '红灯滞后' : '尚未保存分科学习计划')}</td>
-        <td><button type="button" class="v2-btn v2-btn-sm" data-admin-row="${esc(row.studentId)}" data-admin-lesson="${esc(row.lessonId || '')}" data-staff-icon="${key === 'unsigned' ? 'copy' : 'folder-open'}"${key === 'unsigned' ? ' aria-live="polite"' : ' data-staff-tool'}>${key === 'unsigned' ? '复制催签提醒' : '打开处理'}</button></td></tr>`).join('')}
+          : key === 'unsigned' ? row.parentName : key === 'redLag' ? '红灯滞后' : '尚未保存分科学习计划')}${key==='unsigned'?followUpControls(row,i):''}</td>
+        <td><button type="button" class="v2-btn v2-btn-sm" data-admin-row="${esc(row.studentId)}" data-admin-lesson="${esc(row.lessonId || '')}" data-staff-icon="${key === 'unsigned' ? 'copy' : 'folder-open'}"${key === 'unsigned' ? ' aria-live="polite"' : ' data-staff-tool'}>${key === 'unsigned' ? row.follow?.action==='copied'?'已复制 · 再次复制':'复制催签提醒' : '打开处理'}</button></td></tr>`).join('')}
       </tbody></table></div>` : `<p>${rows ? '当前没有待办。' : esc(localUi.workbenchError || '正在读取待办。')}</p>`}
       <div class="staff-tools"><button type="button" class="v2-btn" data-admin-manage data-staff-icon="arrow-right">${key === 'placement' || key === 'unsigned' ? '打开账号管理' : '打开排课与派单'}</button>
       ${key === 'placement' ? '<button type="button" class="v2-btn v2-btn-primary" data-admin-add-student data-staff-icon="plus">+ 新增学员</button>' : ''}</div>
@@ -1005,14 +1171,27 @@
       window.WYJMotion.closeDrawer(dialog);
       root.querySelector(`[data-adm-tab="${key === 'placement' || key === 'unsigned' ? 'accounts' : 'lessons'}"]`)?.click();
     };
+    if (key==='unsigned') {
+      dialog.querySelectorAll('[data-touch]').forEach(btn=>{
+        const index=Number(btn.closest('[data-follow]').dataset.follow);
+        btn.onclick=()=>markFollow(root,dialog,rows[index],index,btn.dataset.touch);
+      });
+      const signed=localUi.workbench?.signed||[];
+      if(signed.length)dialog.insertAdjacentHTML('beforeend',`<details><summary>已签收 · ${signed.length}</summary>
+        <ul>${signed.map(row=>`<li>${esc(row.studentAlias)} · ${esc(row.parentName)} · ${esc(row.periodStart)} · 已签收
+          ${esc(String(row.follow.at).slice(0,10))}</li>`).join('')}</ul></details>`);
+    }
     dialog.querySelectorAll('[data-admin-row]').forEach((button, index) => button.addEventListener('click', async () => {
       if (key === 'unsigned') {
         const row = rows[index];
         try {
           const link = new URL('https://mrxu.uk/parent?sign=weekly');
           link.searchParams.set('studentId', row.studentId);
+          if (row.periodStart)link.searchParams.set('periodStart',row.periodStart);
+          if (row.reportVersion)link.searchParams.set('reportVersion',row.reportVersion);
           await navigator.clipboard.writeText(`${row.parentName || '家长'}您好，请登录考点消灯家长端，核对孩子姓名并确认本周学情周报。${link.href}`);
           button.textContent = '已复制';
+          await markFollow(root,dialog,row,index,'copied');
         } catch (_) { button.textContent = '复制失败，请重试'; }
         return;
       }
@@ -1165,7 +1344,8 @@
                             <div style="margin-bottom:3px;">
                               ${s.categoryLabel || scenes[assignedCategory(s)] ? `<span class="v2-badge blue">${esc(s.categoryLabel || scenes[assignedCategory(s)])}</span> ` : ''}<strong>${esc(s.studentName)}</strong>
                               ${s.wrongQIds?.length ? `<span style="color:var(--brand-primary);">[错题: ${esc(s.wrongQIds.join(', '))}]</span>` : ''}
-                              ${s.status === 'second_review' ? '<span class="v2-badge red">待二次复盘</span>' : ''}
+                              ${s.studentId?`<button type="button" class="v2-btn v2-btn-sm" data-official-placement="${esc(s.studentId)}" data-subject="${esc(nd.subjectKey)}">正式派师</button>`:''}
+                          ${s.status === 'second_review' ? '<span class="v2-badge red">待二次复盘</span>' : ''}
                             </div>
                           `).join('')}
                         </td>
@@ -1188,7 +1368,7 @@
                 <span class="v2-badge green">已派发《面授攻坚讲义》· 零 AI 损耗直出</span>
                 <h3 style="margin:6px 0 4px;font-size:18px;font-weight:800;">${esc(localUi.lastDispatchResult.dispatch.title)}</h3>
                 <p style="margin:0;font-size:13.5px;color:var(--text-sub);">
-                  授课老师：${esc(localUi.lastDispatchResult.dispatch.teacherName)} ｜ 包含 ${(localUi.lastDispatchResult.dispatch.units || []).length} 个红灯考点（每考点含母题、零基础推导、九维解析及 2 道同源变式验收题）
+                  讲义署名 ${esc(localUi.lastDispatchResult.dispatch.teacherName)}（任教关系见正式派师） ｜ 包含 ${(localUi.lastDispatchResult.dispatch.units || []).length} 个红灯考点（每考点含母题、零基础推导、九维解析及 2 道同源变式验收题）
                 </p>
               </div>
               <div style="display:flex;gap:8px;flex-wrap:wrap;">
@@ -1211,7 +1391,7 @@
                   </span>
                 </div>
                 <div style="font-size:12.5px;color:var(--text-muted);margin:4px 0 8px;">
-                  授课老师：${esc(d.teacherName)} ｜ 派发时间：${esc(String(d.createdAt || '').slice(0, 16))}
+                  讲义署名 ${esc(d.teacherName)} ｜ 派发时间：${esc(String(d.createdAt || '').slice(0, 16))}
                 </div>
                 <div style="display:flex;gap:6px;flex-wrap:wrap;">
                   <button type="button" class="v2-btn v2-btn-sm" data-adm-dl-disp="${esc(d.dispatchId)}" data-staff-icon="file-down" data-staff-tool>下载 .docx</button>
@@ -1272,6 +1452,7 @@
       renderContent(rootEl, store.getState());
       rootEl.querySelector(`[data-admin-asset-tab="${localUi.assetTab}"]`)?.focus();
     }));
+    bindIntake(rootEl);
     rootEl.querySelectorAll('[data-adm-tab]').forEach(btn => {
       btn.addEventListener('click', () => {
         localUi.activeTab = btn.getAttribute('data-adm-tab');
@@ -1295,11 +1476,13 @@
     });
     const onProfileSaved = change => refreshStudentProfile(rootEl, change);
     if (localUi.activeTab === 'direct') {
-      window.MingshiV2Modules.ModuleAdminDirectGrant?.render(rootEl.querySelector('[data-adm-direct-host]'), onProfileSaved);
+      window.MingshiV2Modules.ModuleAdminDirectGrant?.render(rootEl.querySelector('[data-adm-direct-host]'), onProfileSaved,localUi.sourceKey||'');
+      localUi.sourceKey='';
     } else if (localUi.activeTab === 'referrals') {
       window.MingshiV2Modules.ModuleAdminReferrals?.render(rootEl.querySelector('[data-adm-referral-host]'));
     } else if (localUi.activeTab === 'accounts') {
-      window.MingshiV2Modules.ModuleAdminAccounts.render(rootEl.querySelector('[data-adm-rbac-host]'), onProfileSaved);
+      window.MingshiV2Modules.ModuleAdminAccounts.render(rootEl.querySelector('[data-adm-rbac-host]'),onProfileSaved,localUi.placementTarget);
+      localUi.placementTarget=null;
     } else {
       studentProfile()?.bind(rootEl, onProfileSaved);
     }
@@ -1326,6 +1509,12 @@
       const scene = row.querySelector('[data-adm-user-scene]');
       const bindings = row.querySelector('[data-adm-user-binding]');
       const student = localUi.users.find(user => user.studentId === row.dataset.admUser);
+      const targetDraft=row.querySelector('[data-adm-target]');
+      if(targetDraft)targetDraft.oninput=()=>{
+        const dirty=targetDraft.value!==targetDraft.defaultValue;
+        targetDraft.dataset.dirty=dirty?'1':'';
+        row.querySelector('[data-adm-save-user]').textContent=dirty?'保存未提交修改':'保存';
+      };
       if (student) family()?.renderRow(row.querySelector('[data-adm-family-code]'), student);
       window.MingshiV2Modules.ModuleAdminAccounts?.bindParentLink?.(row, row.dataset.admUser);
       row.querySelector('[data-adm-user-hotspots]').addEventListener('click', event => openUserHotspots(rootEl, row.dataset.admUser, event.currentTarget));
@@ -1347,6 +1536,14 @@
           const targetScore = targetInput.valueAsNumber;
           if (!targetInput.reportValidity() || !Number.isInteger(targetScore)) throw new Error('请输入有效目标分。');
           const prior = localUi.users.find(entry => entry.studentId === studentId);
+          const changed=prior&&(assignedCategory(prior)!==userScene||
+            [...(prior.subjectKeys||[])].sort().join(',')!==[...subjectKeys].sort().join(','));
+          if(changed){
+            const {rows=[]}=await window.MingshiV2Api.requestJson('/api/admin/accounts/affected?'+new URLSearchParams({studentId}));
+            if(rows.length&&!await window.MrxuDialogs.ask({title:'核对转班与报名科目',destructive:true,accept:'确认修改并复查预约',
+              detail:[(prior.displayAlias||'学员')+' · '+studentId+' 现有 '+rows.length+' 节预约，需要同步核对：',
+              ...rows.map(r=>[r.date,r.teacher,subjects[r.subject]||r.subject,r.lessonId||r.taskId].join(' · '))].join('\n')}))return;
+          }
           const { user } = await window.MingshiV2Api.updateAdminUser({
             studentId, userScene, subjectKeys, ...(targetScore === prior?.targetScore ? {} : { targetScore })
           });
@@ -1400,6 +1597,7 @@
           }
           localUi.selectedNodeIds.add(nid);
         } else localUi.selectedNodeIds.delete(nid);
+        preserveSelected();
         renderContent(rootEl, store.getState());
       });
     });

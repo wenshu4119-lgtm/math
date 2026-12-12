@@ -270,9 +270,11 @@ test('跨库删除只清除本人练习、私人文件、认领照片和手写�
     recognized_items_json,four_color_summary_json,trial_handout_json,claim_token_hash,claimed_user_id)
     VALUES ('diagnosis-001','device','art','math',?,'[]','{}','{}','hash',?)`).run(JSON.stringify([photo]), accountId);
   objects.set(photo, null);
+  math.exec(load('migrations/20261212_handout_student_sync.sql'));
   const shared = 'student-file-archives/v1/shared.bin';
   for (const owner of [studentId, otherStudent]) {
     math.prepare("INSERT INTO senior_math_handout_student_practice VALUES ('demo',?,'p')").run(owner);
+    math.prepare("INSERT INTO senior_math_handout_student_sync VALUES('demo',?,'@view','',NULL,0,1,'{}','fixture',datetime('now'))").run(owner);
     math.prepare(`INSERT INTO senior_math_handout_student_attempts
       (run_id,student_id,practice_id,submission_id,id,question_id,answer_json,correct)
       VALUES ('demo',?,'p','submit',?,'q1','{}',1)`).run(owner, owner);
@@ -290,7 +292,7 @@ test('跨库删除只清除本人练习、私人文件、认领照片和手写�
   objects.set('compendium/art-5subject-recitation-full.docx', null);
   const response = await deleteAdminStudent(db, studentId, { confirm_name: name }, { actor, env });
   assert.equal(response.status, 200);
-  for (const table of ['practice','progress','attempts']) {
+  for (const table of ['practice','progress','attempts','sync']) {
     const rows = math.prepare('SELECT student_id FROM senior_math_handout_student_' + table).all();
     assert.deepEqual(rows.map(r => r.student_id), [otherStudent]);
   }
