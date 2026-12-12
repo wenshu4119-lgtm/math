@@ -186,7 +186,8 @@ test('24面出版级A4白皮书 + 真实D1六科母题 + 双矢量QR + 首页入
   const brochureCss = fs.readFileSync(path.join(cwd, 'brochure/brochure.css'), 'utf8');
   const brochureHtml = fs.readFileSync(path.join(cwd, 'brochure/index.html'), 'utf8');
 
-  assert.ok(brochureHtml.includes('katex') && brochureHtml.includes('window.print()') && brochureHtml.includes('20261127_cover_min'));
+  assert.ok(brochureHtml.includes('katex') && brochureHtml.includes('window.print()'));
+  assert.match(brochureHtml, /href="\/brochure\/brochure\.css\?v=sha256-[0-9a-f]{20}"/);
   assert.ok(brochureHtml.includes('id="brochureDownloadPdfBtn"') && brochureHtml.includes('id="brochureAdminExportGroup"') && brochureHtml.includes('id="brochureGuestBadge"'));
   assert.ok(brochureJs.includes('九维学母题_艺考生520分靶向过关白皮书_24面A4.pdf') && brochureJs.includes('正在生成第') && brochureJs.includes('html2canvas') && brochureJs.includes('jspdf'));
   assert.ok(brochureCss.includes('size: A4') && brochureCss.includes('210mm') && brochureCss.includes('297mm'));

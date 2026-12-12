@@ -23,6 +23,11 @@
 
   let sidebarChoice;
   let sidebarMedia;
+  document.addEventListener?.('pointerdown', event => {
+    for (const item of document.querySelectorAll('#v2TopNavRoot :is(.shell-account, .shell-scenes-menu)[open]')) {
+      if (!item.contains(event.target)) item.open = false;
+    }
+  });
 
   function sidebarIcon(key) {
     return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${sidebarIcons[key]}</svg>`;
@@ -225,10 +230,11 @@
         </span>
       </button>
       ${useSidebar ? '' : productLinks(state, account, demo)}
-      ${switchable ? `<details class="shell-scenes-menu"><summary>${isAdmin ? '教学视图' : '切换赛道'}</summary>${sceneSwitcher(state, app, isAdmin)}
+      ${switchable ? `<details class="shell-scenes-menu"><summary>${isAdmin ? '教学视图' : '切换赛道'}</summary><div class="shell-view-panel">
         ${isAdmin ? `<label class="shell-demo-account">演示身份<select id="v2RoleDemoSelect" class="v2-select" aria-label="全流程演示视图切换">
           ${Object.entries(roleNames).map(([role, label]) => `<option value="${role}"${role === (demo || 'admin') ? ' selected' : ''}>${label}</option>`).join('')}
-        </select></label>` : ''}</details>` : ''}
+        </select></label>` : ''}
+        ${sceneSwitcher(state, app, isAdmin)}</div></details>` : ''}
       <div class="shell-global-actions">
         <span data-command-palette></span>
         ${account ? `<button type="button" id="globalDownloadsCenterBtn" class="shell-icon-btn shell-download-button" aria-label="我的下载（Word 档案）" title="我的下载（Word 档案）">
@@ -274,7 +280,12 @@
       window.MingshiV2Components.StatusBar.openThresholdModal();
     });
     root.querySelector('#v2SignOutBtn')?.addEventListener('click', app.signOut);
-    root.querySelector('#v2RoleDemoSelect')?.addEventListener('change', event => app.selectDemo(event.currentTarget.value));
+    root.querySelector('#v2RoleDemoSelect')?.addEventListener('change', event => {
+      const panel = event.currentTarget.closest('details');
+      panel.open = false;
+      panel.querySelector('summary').focus();
+      app.selectDemo(event.currentTarget.value);
+    });
     root.querySelector('#globalDownloadsCenterBtn')?.addEventListener('click', () => {
       if (account) window.MingshiDownloads?.openModal();
       else app.openLogin();

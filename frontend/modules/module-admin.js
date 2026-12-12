@@ -129,7 +129,7 @@
     void verifyJingjiangAccess().then(allowed => {
       if (!current()) return;
       if (!allowed) { failed('管理员权限暂不可用，请返回后重新登录或稍后重试。'); return; }
-      return import('/public/js/admin-senior-math-jingjiang.js?v=1').then(module => {
+      return import('/public/js/admin-senior-math-jingjiang.js?v=sha256-526a3d389f04fb532c9e').then(module => {
         if (current()) entry.dispose = module.mountSeniorMathJingjiang(host, { api: window.MingshiV2Api, close });
       });
     }).catch(() => failed('讲义页面暂时无法加载，请返回后重试。'));

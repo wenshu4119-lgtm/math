@@ -462,7 +462,7 @@ export function mountSeniorMathJingjiang(host, { api, close }) {
   ui.wrongToggle.addEventListener('click', () => void openList(documentId, !wrongOnly));
   ui.wrongToggle.disabled = true;
   ui.exercise.replaceChildren(element('p', { class: 'jm-empty', role: 'status' }, '正在读取讲义目录…'));
-  stylesReady ||= style('/public/styles/admin-senior-math-jingjiang.css?v=1').catch(() => { stylesReady = null; });
+  stylesReady ||= style('/public/styles/admin-senior-math-jingjiang.css?v=sha256-c29e0124748c963a97c6').catch(() => { stylesReady = null; });
   void request('/documents').then(data => {
     if (!live()) return;
     runId = String(data.runId || '');

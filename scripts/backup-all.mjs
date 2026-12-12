@@ -151,14 +151,15 @@ async function prepareArchive(batchId, directory, report) {
     }
     const sourceTar = path.join(stage, 'project.tar.gz');
     const companion = path.join(path.dirname(project), 'lesson-mrxu-uk');
-    const companionFiles = ['wrangler.jsonc', 'worker.mjs'].filter(file => fs.lstatSync(
+    const companionFiles = ['wrangler.jsonc', 'worker.mjs', 'public/index.html', 'public/schedule.css',
+      'public/site-design.css', 'public/_headers'].filter(file => fs.lstatSync(
       path.join(companion, file), { throwIfNoEntry: false })?.isFile());
     const args = ['-czf', sourceTar, '--exclude=__pycache__', '--exclude=node_modules', '-C', stage, 'd1'];
     const recovery = path.join(stage, 'recovery');
     fs.mkdirSync(recovery);
     if (companionFiles.length) {
       const lesson = path.join(recovery, 'lesson-mrxu-uk');
-      fs.mkdirSync(lesson);
+      fs.mkdirSync(path.join(lesson, 'public'), { recursive: true });
       for (const name of companionFiles) fs.copyFileSync(path.join(companion, name), path.join(lesson, name));
     }
     fs.writeFileSync(path.join(recovery, 'inventory.json'), JSON.stringify({
