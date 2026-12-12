@@ -372,3 +372,20 @@
 .membership-subject-choice [data-member-subject-list] { display: flex; flex-wrap: wrap; gap: 8px 14px; }
 .membership-subject-choice [data-member-subject-list] label { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .membership-subject-choice [data-member-subject-actions][hidden] { display: none; }
+
+/* Inline progress for the catalogue and full-time membership panel. */
+[data-membership-body] .membership-skeleton { min-height: 9.75rem; padding: 16px 0; border: 0; border-radius: 0; font-size: .9375rem; }
+[data-membership-body] .membership-skeleton::after { width: min(86%, 32rem); }
+.membership-retry { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; padding-block: 12px; border-top: 1px solid var(--site-border); }
+.membership-retry p { margin: 0; color: var(--site-text); line-height: 1.65; overflow-wrap: anywhere; }
+.membership-retry button, [data-membership-body] .v2-btn { min-height: 42px; }
+[data-membership-body] .membership-redemption { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+[data-membership-body] .membership-redemption > :is([data-current-benefits]:not(:empty),form,[role=status]:not(:empty)) { width: 100%; }
+[data-membership-body] .membership-redemption > :is([data-current-benefits],[role=status]):empty { display: none; }
+[data-membership-body] [data-membership-contact] { border: 0; padding: 6px; background: transparent; font: inherit; font-size: .875rem; color: var(--site-accent, #193556); cursor: pointer; min-height: 42px; }
+[data-membership-body] [data-membership-contact]:hover { text-decoration: underline; text-underline-offset: 4px; }
+@media (max-width: 520px) {
+  [data-membership-body] .membership-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  [data-membership-body] :is([data-membership-retry],[data-membership-login],[data-membership-contact]) { width: 100%; min-height: 44px; }
+  [data-membership-body] .membership-redemption { gap: 4px; }
+}

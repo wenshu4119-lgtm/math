@@ -141,6 +141,25 @@ async function main() {
     await mark.click();
     for (const letter of ['C','A','D','D']) await pick(letter);
     assert.deepEqual(await ink(),first);
+    // Switching a subject discards both kinds of unsaved work. Neither cancellation may rebuild the paper.
+    const subject = phone.locator('#m4TargetSubjSelect');
+    const alternateSubject = await subject.locator('option:not([value=math])').first().getAttribute('value');
+    const decision = phone.locator('dialog.site-confirm[open]');
+    for (const final of [false, true]) {
+      await subject.selectOption(alternateSubject);
+      await decision.getByText(/未提交的答案和笔迹/).waitFor();
+      assert.equal(await subject.inputValue(), 'math');
+      if (final) {
+        await decision.locator('[data-accept]').click();
+        await phone.locator('dialog.site-confirm[data-final]').waitFor();
+        await phone.keyboard.press('Escape');
+      } else await decision.locator('[data-cancel]').click();
+      await phone.locator('dialog.site-confirm').waitFor({ state: 'detached' });
+      assert.deepEqual(await ink(),first);
+      assert.equal(await subject.inputValue(), 'math');
+      assert.equal(await phone.locator('[data-m4-pick=tr-multi][aria-pressed=true]').count(),2);
+      assert.ok(await subject.evaluate(el => el === document.activeElement));
+    }
     await phone.locator('[data-m4-tmode=matrix]').click();
     await phone.locator('[data-m4-tmode=handwriting]').click();
     assert.deepEqual(await ink(),first);
@@ -163,8 +182,10 @@ async function main() {
     if (await confirm.isVisible()) {
       await confirm.locator('[data-accept]').click();
       await phone.locator('dialog.site-confirm[open][data-final] [data-accept]').click();
-      await confirm.waitFor({ state:'detached' });
+      // Removing the open attribute precedes the asynchronous dialog close callback.
+      await phone.locator('dialog.site-confirm').waitFor({ state:'detached' });
     }
+    await phone.waitForFunction(() => document.querySelector('[data-m4-canvas=tr-written]')?.__hwController?.isEmpty());
     assert.deepEqual(await ink(),[]);
     assert.ok(await mark.evaluate(el => !el.classList.contains('v2-btn-success')));
     await write();
@@ -209,6 +230,31 @@ async function main() {
     await phone.locator('[data-student-reports] #m4ReportSelect').waitFor();
     assert.equal(await phone.locator('[data-student-reports] #m4ReportSelect option').count(),2);
     await phone.locator('[data-student-daily]').getByText(/日常训练 · 已同步云端/).waitFor();
+    await fit(phone);
+    // P1-15: edits are local until confirmed, and a lost receipt cannot create
+    // a second review when the student returns to the dialog.
+    await phone.goto(ORIGIN + '/student');
+    await phone.locator('[data-today-metric=review]').filter({hasText:'1'}).waitFor();
+    await phone.locator('[data-today-step=review]').click();
+    const original = phone.locator('[data-study-question]').first();
+    await original.locator('input[value="wrong"]').check();
+    await original.locator('input[value="right"]').check();
+    assert.equal(submissions.length, 5);
+    assert.equal(profile().nodeStats[NODE].attempts, 6);
+    dropReceipt = true;
+    await original.getByRole('button',{name:'确认本题核验结果'}).evaluate(button => { button.click(); button.click(); });
+    await original.getByRole('button',{name:'重试同步本题'}).waitFor();
+    assert.equal(submissions.length, 6);
+    assert.equal(submissions[5].type, 'daily_review');
+    assert.equal(await original.locator('input[value="wrong"]').isDisabled(), true);
+    await phone.locator('[data-task-close]').click();
+    await phone.locator('[data-today-step=review]').click();
+    await original.getByRole('button',{name:'重试同步本题'}).click();
+    await original.getByText(/已保存本题做对/).waitFor();
+    assert.deepEqual(submissions[6], submissions[5]);
+    assert.equal(profile().nodeStats[NODE].attempts, 7);
+    assert.equal(profile().nodeStats[NODE].history.at(-1).type, 'review_handwriting');
+    assert.equal(profile().examReports.filter(row => row.type === 'daily_review').length, 1);
     await fit(phone);
     assert.deepEqual(errors,[]);
     console.log('PASS 1440 + 390 ordinary student, no-bank retry, unchecked matrix, lost receipt, retry, revision, second device, AC toggles, ink, re-mark, daily print, read-only, no overflow.');

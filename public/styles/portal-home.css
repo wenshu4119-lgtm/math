@@ -358,3 +358,12 @@ summary { color: var(--site-accent); cursor: pointer; }
   .foot-row { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); }
   .foot-row > :is(span,details) { grid-column: 1 / -1; }
 }
+
+@media (max-width: 790px) {
+  .site-head + .resources {
+    padding-inline: max(16px, (100% - 1160px) / 2);
+    background: var(--site-surface);
+    border-top: 0;
+    border-bottom: 1px solid var(--site-border);
+  }
+}

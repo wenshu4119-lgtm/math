@@ -25,25 +25,26 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js" defer crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <link rel="stylesheet" href="/public/styles/study-upgrades.css?v=sha256-3200edeaf32ac05fb9eb">
   <link rel="stylesheet" href="/frontend/styles/site-design.css?v=sha256-1c365beb3f07279c4fbb">
-  <link rel="stylesheet" href="/public/enrollment/enrollment.css?v=sha256-a8f7e1eff5f719a40cb7">
+  <link rel="stylesheet" href="/public/enrollment/enrollment.css?v=sha256-b73101df608d43131179">
   <script src="/public/js/wyj-motion.js?v=sha256-8ece41b8c79ba33c4298" defer></script>
   <script src="/public/shared/research-updates.js?v=sha256-58ae438a36d6754d86bd" defer></script>
   <script src="/frontend/components/site-icons.js?v=sha256-fe8161cddb9ff5145b20" defer></script>
-  <script src="/public/shared/trial-access.js?v=sha256-d9c08cd71883f2b9dd0e" defer></script>
-  <script src="/frontend/services/api-bridge.js?v=sha256-cc9182cc98ad9b2e443d" defer></script>
+  <script src="/public/shared/trial-access.js?v=sha256-c387b910aa38197a82d6" defer></script>
+  <script src="/frontend/services/api-bridge.js?v=sha256-eeddab28137e7365522b" defer></script>
   <script src="/frontend/components/nine-dimensions.js?v=sha256-97010a8bdc4948519e47" defer></script>
-  <script src="/frontend/modules/module-qbank.js?v=sha256-cffb68edcdf554397f10" defer></script>
+  <script src="/frontend/modules/module-qbank.js?v=sha256-063d1a77930282557fce" defer></script>
   <script src="/public/shared/conversion-modals.js?v=sha256-203eae9e0322bca54a7e" defer></script>
-  <script src="/public/shared/command-palette.js?v=sha256-84d1497e143ef403aaa4" defer></script>
+  <script src="/public/shared/command-palette.js?v=sha256-be075dc11df2c3a72213" defer></script>
   <script src="/public/shared/content-feedback.js?v=sha256-bd09a65449f06b2e5658" defer></script>
   <script src="/public/shared/enrollment-attribution.js?v=sha256-5bbde3a2f232734460b0" defer></script>
   <script src="/public/shared/wechat-download.js?v=sha256-2b0b33e9b1d156a6e0f2" defer></script>
-  <script src="/public/enrollment/enrollment.js?v=sha256-5daaf58faf8606c4058b" defer></script>
-  <script src="/public/enrollment/quick-assessment.js?v=sha256-16da135ce91109c27f99" defer></script>
+  <script src="/public/enrollment/enrollment.js?v=sha256-8fd4222ed8e991cc8198" defer></script>
+  <script src="/public/enrollment/quick-assessment.js?v=sha256-bab9656b9386d01be67e" defer></script>
+  <script src="/public/shared/compact-header.js?v=sha256-5faaa38c86acb0273ed5" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#main-content">跳到主要内容</a>
-  <header class="site-header">
+  <header class="site-header" data-compact-at="52rem">
     <div class="site-header-inner page-width">
       <a class="brand" href="#main-content" aria-label="考点消灯，返回顶部">
         <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
@@ -58,9 +59,9 @@
           <a href="https://mrxu.uk/">考点消灯主站</a>
         </nav>
       </details>
-      <nav class="site-nav" aria-label="学习导航">
+      <nav class="site-nav" data-secondary-row aria-label="学习导航">
         <a href="#catalog" aria-current="location">考点目录</a>
-        <a href="#question-bank">母题预览</a>
+        <a href="#question-bank">题库预览</a>
         <a href="#diagnosis" data-open-upload>试卷诊断</a>
       </nav>
       <span data-command-palette></span>
@@ -84,7 +85,7 @@
       </div>
       <div class="hero-tools">
         <div class="hero-actions" id="diagnosis">
-          <button class="button button-primary" type="button" data-open-quick-assessment><span data-icon="pencil" aria-hidden="true"></span>3 分钟摸底</button>
+          <button class="button button-primary" type="button" data-open-quick-assessment><span data-icon="pencil" aria-hidden="true"></span>3 分钟五题摸底</button>
           <button class="button button-secondary" type="button" data-open-upload><span data-icon="camera" aria-hidden="true"></span>完整拍卷诊断</button>
           <button class="text-button sample-action" id="try-sample" type="button">试读样卷讲义<span data-icon="arrow-right" aria-hidden="true"></span></button>
         </div>
@@ -152,7 +153,7 @@
         <div class="catalog-results">
           <div class="catalog-heading">
             <div>
-              <h3 id="current-range">全部章节</h3>
+              <h3 id="current-range" tabindex="-1">全部章节</h3>
               <p class="section-status" id="catalog-status" role="status">正在加载考点目录…</p>
             </div>
             <label class="catalog-search"><span class="visually-hidden">搜索章节与考点</span><span data-icon="search" aria-hidden="true"></span><input type="search" id="catalog-search" placeholder="搜索章节与考点"></label>
@@ -164,7 +165,7 @@
     </section>
 
     <section class="content-section card" id="question-bank" aria-labelledby="bank-title">
-      <header class="section-heading"><div><h2 id="bank-title">母题预览</h2><p id="bank-filter-description">根据当前学科、章节与搜索结果显示。</p></div></header>
+      <header class="section-heading"><div><h2 id="bank-title">题库预览</h2><p id="bank-filter-description">根据当前学科、章节与搜索结果显示。</p></div></header>
       <p class="section-status" id="bank-status" role="status">正在加载可预览的题目…</p>
       <div id="bank-content"></div>
       <div class="section-actions bank-actions">
@@ -183,6 +184,7 @@
   </footer>
 
   <div class="mobile-actions" aria-label="快速操作">
+    <button class="button button-secondary" type="button" id="catalog-jump" aria-controls="chapter-directory" aria-label="跳到章节目录"><span data-icon="book-open" aria-hidden="true"></span>目录</button>
     <button class="button button-primary" type="button" data-open-upload>拍照测薄弱点</button>
     <button class="button button-secondary" type="button" data-offline-enrollment>联系线下报名</button>
   </div>
@@ -227,7 +229,7 @@
 
   <dialog class="enrollment-dialog quick-assessment-dialog" id="quick-assessment-dialog" aria-labelledby="quick-assessment-title">
     <header class="dialog-header quick-assessment-header">
-      <h2 id="quick-assessment-title">3 分钟摸底</h2>
+      <h2 id="quick-assessment-title">3 分钟五题摸底</h2>
       <button class="button button-secondary button-small" type="button" data-quick-close aria-label="关闭极速摸底">关闭</button>
     </header>
     <form data-quick-setup>

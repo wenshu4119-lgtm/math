@@ -270,7 +270,11 @@
       showRegistration();
       return;
     }
-    const minutes = Math.max(1, Math.ceil(ms / 60000));
+    if (ms < 60000) {
+      countdown.textContent = '剩余不足 1 分钟';
+      return;
+    }
+    const minutes = Math.ceil(ms / 60000);
     const days = Math.floor(minutes / 1440);
     const hours = Math.floor(minutes / 60) % 24;
     const remainder = days ? `${days} 天${hours ? ` ${hours} 小时` : ''}` :
@@ -433,6 +437,7 @@
   function showSubjects() {
     const form = node('form');
     form.id = 'subject-form';
+    form.append(node('small', 'entry-password-hint', '8–128 位，含英文字母和数字，最多 256 字节。'));
     subjectsFields(form, state?.selectedSubjects || defaultSubjects);
     const save = makeButton('保存选考三科', 'save-subjects');
     save.type = 'submit';
@@ -477,6 +482,7 @@
     phoneField(form);
     field(form, '学生姓名', 'studentName', { type: 'text', autoComplete: 'name', maxLength: 40 });
     field(form, '登录密码', 'password', { type: 'password', autoComplete: 'new-password', minLength: 8, maxLength: 128, placeholder: '至少 8 位，含英文字母和数字' });
+    form.append(node('small', 'entry-password-hint', '8–128 位，含英文字母和数字，最多 256 字节。'));
     subjectsFields(form, state?.selectedSubjects || defaultSubjects);
     const submit = makeButton('注册并继续学习', 'register');
     submit.type = 'submit';

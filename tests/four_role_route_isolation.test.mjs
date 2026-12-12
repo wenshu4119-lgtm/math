@@ -49,6 +49,8 @@ function browser(path, account) {
       ModuleSceneWorkspaces:{render(_root,value){rendered.push(['student',value.sceneCategory,value.scenePreview]);}} }
   };
   vm.runInNewContext(apiSource, { window });
+  vm.runInNewContext(readFileSync(new URL('../public/shared/command-palette.js', import.meta.url), 'utf8'),
+    { window, document:{addEventListener(){}}, get location() { return window.location; }, URL });
   if (account) window.MingshiV2Api.setSessionAuth('fixture', account.role, { ...account, verified: true });
   window.MingshiV2Api.requestJson = async (url, options) => { requests.push({url,options}); return {}; };
   window.MingshiV2Api.loadBootstrapCatalog = async () => ({});
@@ -224,6 +226,21 @@ test('正式学生和免费实名学生保留知识卡、题目直达参数并�
       route.navigateModule('deeptutor');
       assert.equal(window.location.pathname, '/deeptutor');
       assert.deepEqual(rendered.at(-1), ['deeptutor']);
+    }
+  }
+});
+
+test('P1-02 旧分享链接保留卡号和题号，兼容 qId 大小写和尾斜线，返回时清理两种题号', () => {
+  for (const membershipStatus of ['free','active']) {
+    const actor = { role:'student', studentId:'s', accountId:'a', membershipStatus };
+    for (const [url, path, key] of [['/?card=shared','/knowledge','card'],
+      ['/student?stage=senior&subject=math&qId=shared','/qbank','qid'], ['/qbank/?qId=shared','/qbank','qid']]) {
+      const { window } = browser(url, actor);
+      assert.equal(window.location.pathname, path);
+      assert.equal(window.CommandPalette.readState()[key], 'shared');
+      const clean = window.CommandPalette.urlWith({ qid:'', card:'' });
+      assert.equal(clean.searchParams.has('qId'), false);
+      assert.equal(clean.searchParams.has('qid'), false);
     }
   }
 });

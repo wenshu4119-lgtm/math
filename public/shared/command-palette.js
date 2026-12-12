@@ -24,7 +24,7 @@
     const textbook = Object.fromEntries(['bookId', 'chapterId', 'sectionId']
       .map(key => [key, id(params.get(key))]).filter(([, value]) => value));
     return { band: bandKey(params.get('band') || params.get('stage')), sub: params.get('sub') || params.get('subject') || '',
-      node: id(params.get('node') || params.get('nodeId')), card: id(params.get('card')), qid: id(params.get('qid')), ...textbook };
+      node: id(params.get('node') || params.get('nodeId')), card: id(params.get('card')), qid: id(params.get('qid') || params.get('qId')), ...textbook };
   }
 
   function urlWith(patch, href = location.href) {
@@ -33,6 +33,7 @@
       if (key === 'band') url.searchParams.delete('stage');
       if (key === 'sub') url.searchParams.delete('subject');
       if (key === 'node') url.searchParams.delete('nodeId');
+      if (key === 'qid') url.searchParams.delete('qId');
       if (value) url.searchParams.set(key, key === 'band' ? bandKey(value) : value);
       else url.searchParams.delete(key);
     }

@@ -716,11 +716,11 @@
             ${emergency ? '考前急救 · 当前学科待练红黄灯' : '当前学科已覆盖非灰灯考点'} <strong>${coveredNodes.length}</strong> 个，未消错题 <strong style="color:var(--light-red);">${pendingWrong.length}</strong> 道。
           </p>
 
-          <div class="v2-filter-row">
-            <select id="m4TargetSubjSelect" ${localUi.injectedPaper ? 'disabled' : ''} class="v2-select" style="width:170px;">
+          <div class="v2-filter-row exam-paper-filters">
+            <select id="m4TargetSubjSelect" aria-label="检测学科" ${localUi.injectedPaper ? 'disabled' : ''} class="v2-select">
               ${subjects.map(s => `<option value="${esc(s.key)}" ${s.key === localUi.targetedSubject ? 'selected' : ''}>${esc(s.label)}</option>`).join('')}
             </select>
-            <select id="m4TargetCountSelect" class="v2-select" style="width:140px;">
+            <select id="m4TargetCountSelect" aria-label="组卷题量" class="v2-select">
               <option value="6" ${localUi.targetedCount === 6 ? 'selected' : ''}>6 题微测</option>
               <option value="8" ${localUi.targetedCount === 8 ? 'selected' : ''}>8 题标准卷</option>
               <option value="12" ${localUi.targetedCount === 12 ? 'selected' : ''}>12 题综合卷</option>
@@ -733,12 +733,12 @@
             <div style="border-top:1px solid var(--border-main);padding-top:16px;margin-top:12px;">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
                 <strong style="font-size:16.5px;">${esc(paper.title)}（共 ${paper.questions.length} 题）</strong>
-                <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                <div class="exam-paper-tools">
                   <div class="v2-seg-group" ${paper.reviewGrades ? 'hidden style="display:none"' : ''}>
-                    <button type="button" class="v2-seg-btn ${localUi.targetedMode === 'matrix' ? 'active' : ''}" data-m4-tmode="matrix">打印 / 3秒错题回填</button>
-                    <button type="button" class="v2-seg-btn ${localUi.targetedMode === 'handwriting' ? 'active' : ''}" data-m4-tmode="handwriting">线上手写直考</button>
+                    <button type="button" class="v2-seg-btn ${localUi.targetedMode === 'matrix' ? 'active' : ''}" data-m4-tmode="matrix">纸卷回填</button>
+                    <button type="button" class="v2-seg-btn ${localUi.targetedMode === 'handwriting' ? 'active' : ''}" data-m4-tmode="handwriting">线上手写</button>
                   </div>
-                  <button type="button" class="v2-btn v2-btn-sm" id="m4PaperWordBtn">导出试卷 Word</button>
+                  <button type="button" class="v2-btn v2-btn-sm" id="m4PaperWordBtn" aria-label="导出试卷 Word">导出 Word</button>
                   <button type="button" class="v2-btn v2-btn-sm" id="m4PaperPrintBtn">打印试卷</button>
                 </div>
               </div>
@@ -861,20 +861,35 @@
     });
 
     // 入口一事件绑定
-    rootEl.querySelector('#m4TargetSubjSelect')?.addEventListener('change', ev => {
-      if (ev.target.value === localUi.targetedSubject) return;
-      if (localUi.savingPaper || (currentPaper && !currentPaper.reviewGrades &&
-          !window.confirm('切换学科会清空本卷未提交的答案和笔迹。确定切换吗？'))) {
-        ev.target.value = localUi.targetedSubject;
-        return;
+    rootEl.querySelector('#m4TargetSubjSelect')?.addEventListener('change', async event => {
+      const select = event.currentTarget;
+      const next = select.value;
+      const previous = localUi.targetedSubject;
+      if (next === previous) return;
+      // Keep the open paper and selector in sync until both decisions are complete.
+      select.value = previous;
+      if (localUi.savingPaper || select.disabled || !subjects.some(s => s.key === next)) return;
+      if (currentPaper && !currentPaper.reviewGrades) {
+        const target = subjects.find(s => s.key === next).label;
+        const owner = state.studentId;
+        const request = localUi.requestId;
+        select.focus({ preventScroll: true });
+        const approved = await window.MrxuDialogs.ask({
+          title: '切换到' + target + '？', accept: '清空并切换', destructive: true,
+          detail: '切换后将清空本卷 ' + currentPaper.questions.length + ' 道题中未提交的答案和笔迹，无法恢复。已交卷的成绩和错题记录保留。'
+        });
+        if (!approved || !select.isConnected || select.disabled || localUi.savingPaper ||
+            localUi.scope !== scope || localUi.requestId !== request || store.getState().studentId !== owner ||
+            currentPaper !== localUi.activePaper || currentPaper.reviewGrades || localUi.targetedSubject !== previous) return;
       }
       localUi.requestId++;
       destroyPads();
-      localUi.targetedSubject = ev.target.value;
+      localUi.targetedSubject = next;
       localUi.activePaper = null;
       localUi.examAnswers = {};
       localUi.noQuestions = false;
       rerender();
+      rootEl.querySelector('#m4TargetSubjSelect')?.focus({ preventScroll: true });
     });
     rootEl.querySelector('#m4TargetCountSelect')?.addEventListener('change', ev => {
       localUi.targetedCount = Number(ev.target.value || 8);

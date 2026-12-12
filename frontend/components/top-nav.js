@@ -9,7 +9,7 @@
     { key: 'exam', num: '④', title: '错题模考与家长战报' }
   ];
   const stepForModule = { 'quick-test': 'lights', qbank: 'daily', 'battle-report': 'exam', acceptance: 'exam' };
-  const extraTitles = { dashboard: '学生工作台', qbank: '看题库', knowledge: '知识库', deeptutor: 'DeepTutor 答疑', admin: '教务控制台', teacher: '授课老师工作台', parent: '家长监督端', member: '会员权益', 'quick-test': '自主快测' };
+  const extraTitles = { dashboard: '学生工作台', qbank: '题库', knowledge: '知识库', deeptutor: '答疑', admin: '教务控制台', teacher: '授课老师工作台', parent: '家长监督端', member: '会员权益', 'quick-test': '规划定级测验' };
   const roleNames = { admin: '教务管理员', teacher: '授课老师', student: '学员', parent: '家长' };
   const workspaceNames = { student: '学生学习台', teacher: '教师教学台', admin: '教务控制台', parent: '家长监督端' };
   const mainPortal = ['mrxu.uk', 'www.mrxu.uk'].includes(window.location?.hostname);
@@ -128,10 +128,10 @@
       </a>
       <nav class="wyj-public-nav" id="wyjPublicNav" data-wyj-pill aria-label="产品导航">
         ${mainPortal ? `<a href="/">首页</a><a href="/knowledge"${active('knowledge')}>知识库</a>
-        <a href="/qbank"${active('qbank')}>看题库</a><a href="/brochure">课程手册</a>` : `
+        <a href="/qbank"${active('qbank')}>题库</a><a href="/brochure">艺考课程手册</a>` : `
         <a href="/#learning-logic" data-home-anchor="learning-logic"${active('home', 'location')} aria-label="核心学习逻辑"><span class="nav-expanded">核心</span>学习<span class="nav-expanded">逻辑</span></a>
         <a href="${module === 'qbank' ? '/qbank' : '/#catalog-preview'}" data-home-anchor="catalog-preview"${active('qbank')} aria-label="题库预览">题库<span class="nav-expanded">预览</span></a>
-        <a href="/knowledge"${active('knowledge')} aria-label="知识库体系">知识库<span class="nav-expanded">体系</span></a>${!account || account.role === 'student' ? '<a href="/deeptutor">DeepTutor 答疑</a>' : ''}<a href="/#enrollment" data-home-anchor="enrollment" aria-label="招生诊断端"><span class="nav-expanded">招生</span>诊断<span class="nav-expanded">端</span></a>
+        <a href="/knowledge"${active('knowledge')} aria-label="知识库体系">知识库<span class="nav-expanded">体系</span></a>${!account || account.role === 'student' ? '<a href="/deeptutor">答疑</a>' : ''}<a href="/#enrollment" data-home-anchor="enrollment" aria-label="招生诊断端"><span class="nav-expanded">招生</span>诊断<span class="nav-expanded">端</span></a>
         `}
       </nav>
       <div class="wyj-public-actions">
@@ -154,7 +154,7 @@
     const categories = [...teachingScenes(app), ...(isAdmin ? ['online_member', 'qbank_practice'] : [])];
     return `<nav class="shell-global-scenes" aria-label="教学类别切换" ${isAdmin ? 'data-admin-scene-nav' : 'data-demo-scene-nav'}>
       ${categories.map(category => sceneLink(app, category, { current,
-        ...(category === 'qbank_practice' ? { label: '九维题库中心', id: 'v2AdminQbankScene' } : {}) })).join('')}
+        ...(category === 'qbank_practice' ? { label: '题库', id: 'v2AdminQbankScene' } : {}) })).join('')}
     </nav>`;
   }
 
@@ -164,7 +164,7 @@
       ['today', '/student', '今日任务'],
       ['handouts', '/student?view=handouts', '高中数学精品'],
       ['knowledge', '/knowledge', '知识库'],
-      ['qbank', '/qbank', '看题库'],
+      ['qbank', '/qbank', '题库'],
       ['report', '/student?view=report', '学习报告']
     ];
     return `<div class="shell-student-links">
@@ -192,7 +192,7 @@
         ${isAdmin ? '<button type="button" id="v2OpenAdminBtn">教务派单与后台总控</button><button type="button" data-account-password>修改管理员密码</button>' : ''}
         ${account.role === 'student' && !window.MingshiV2Api.getArtLearningScope?.(account)?.internal ? '<button type="button" data-v2-nav="member">会员权益</button>' : ''}
         ${isolated ? '' : '<button type="button" id="v2OpenThresholdBtn">工作台设置</button>'}
-        ${studentHeader ? '<button type="button" data-v2-nav="deeptutor">DeepTutor 答疑</button>' : ''}
+        ${studentHeader ? '<button type="button" data-v2-nav="deeptutor">答疑</button>' : ''}
         ${workspace ? '' : '<button type="button" id="v2SignOutBtn">退出登录</button>'}
       </div>
     </details>`;
@@ -210,7 +210,7 @@
     return `<nav id="${sidebar ? 'v2RoleNavigation' : 'v2ProductNavigation'}" class="shell-product-nav" aria-label="${sidebar ? '工作台导航' : '产品导航'}"${sidebar ? ' data-wyj-pill' : ''}>
       ${role === 'admin' ? link('direct', '/admin#direct-grant', '极速建档授权') : ''}
       ${link('home', homeHref, homeLabel, portal ? role : role === 'student' ? 'dashboard' : role === 'admin' ? 'admin' : 'home')}
-      ${role === 'teacher' ? '' : link('qbank', '/qbank', '看题库')}
+      ${role === 'teacher' ? '' : link('qbank', '/qbank', '题库')}
       ${link('knowledge', '/knowledge', '知识库')}
       ${!role || account?.role === 'student' ? link('deeptutor', '/deeptutor', extraTitles.deeptutor) : ''}
     </nav>`;

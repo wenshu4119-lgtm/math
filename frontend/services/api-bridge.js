@@ -174,7 +174,7 @@
       });
       if (!res.ok) {
         const err = new Error(data.message || (data.code === 'TRIAL_EXHAUSTED'
-          ? window.MrxuTrialAccess?.notice(data.subject) : data.error) || `请求失败 (${res.status})`);
+          ? window.MrxuTrialAccess?.notice(data.subject, data.module) : data.error) || `请求失败 (${res.status})`);
         err.status = res.status;
         err.code = data.code || data.error || '';
         err.data = data;
@@ -224,7 +224,11 @@
     }
     try {
       const result = await requestJson('/api/auth/session', { publicPreview: true, timeoutMs: 8000 });
-      if (result.ok && result.authenticated !== false) return acceptSession(result);
+      if (result.authenticated !== false) {
+        const restored = result.ok && acceptSession(result);
+        if (!restored) throw new Error('无法确认账号身份，请重新连接。');
+        return restored;
+      }
     } catch (error) {
       if (error.status !== 401) throw error;
     }

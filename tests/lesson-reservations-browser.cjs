@@ -68,6 +68,40 @@ const { chromium } = require(process.env.ENROLLMENT_PLAYWRIGHT_MODULE || 'playwr
       await page.locator('[data-block] button').click();
       assert.deepEqual(await page.evaluate(()=>[calls[3].action,calls[3].weekday]),['block',2]);
       assert.ok(await page.locator('[data-lesson-booking]').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+      await page.evaluate(()=>{
+        document.body.innerHTML='<div id="admin" data-active-module="admin"></div>';
+        const student={studentId:'s1',displayAlias:'学员甲'};
+        window.MingshiV2Api={
+          isLoggedIn:()=>true,getRole:()=>'admin',getSessionAuth:()=>({role:'admin',accountId:'admin'}),
+          escapeHtml:s=>String(s ?? ''),
+          fetchAdminUsers:async()=>({users:[student]}),
+          fetchAdminLessonBoard:async()=>({student,plans:[],lessons:[{lessonId:'a',lessonNumber:1,subjectKey:'math',date:'2026-12-08'}],
+            appointments:{ok:true,assignments:[],reservations:[]}}),
+          requestJson:async url=>url.endsWith('lesson-assignment-status') ? {ok:true,available:false}
+            : {placement:[],lessons:[],redLag:[],unsigned:[]}
+        };
+        window.MingshiV2Store={getState:()=>({})};
+        window.MingshiV2Modules={ModuleAdminReview:{render(){}},ModuleAdminAccounts:{render(host){host.textContent='账号管理已打开'}}};
+        window.WYJMotion={openDrawer:d=>d.showModal(),closeDrawer:d=>d.close()};
+      });
+      await page.addScriptTag({path:'frontend/modules/module-admin.js'});
+      await page.evaluate(()=>MingshiV2Modules.ModuleAdmin.render(document.querySelector('#admin'),{}));
+      const lessons=page.locator('[data-adm-tab="lessons"]');
+      await lessons.click();
+      const guide='当前暂无有效师生科目分配，请先前往「学员与账号管理」完成分配';
+      await page.getByText(guide,{exact:true}).waitFor();
+      await page.locator('[data-lesson-assign]').click();
+      await page.getByText('账号管理已打开').waitFor();
+      await lessons.click();
+      await page.locator('[data-adm-lesson-student]').selectOption('s1');
+      await page.locator('[data-adm-lesson-operations]').click();
+      const drawer=page.locator('dialog[open] [data-lesson-booking]');
+      await drawer.getByText(guide,{exact:true}).waitFor();
+      assert.equal(await drawer.locator('select').count(),0);
+      await drawer.locator('[data-lesson-assign]').click();
+      await page.getByText('账号管理已打开').waitFor();
+      assert.equal(await page.locator('dialog[open]').count(),0);
+      console.log('OK',width,'zero active assignments, board and drawer both navigate to account management');
       console.log('OK',width,'appointment signature, conflict handling, cancellation, delete and recurring unavailability');
       await page.close();
     }

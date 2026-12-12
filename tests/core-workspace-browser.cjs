@@ -145,7 +145,7 @@ async function run(browser,width) {
     assert.equal(await loc('.student-handout-subtitle').getAttribute('title'),'高中数学 · 366份精讲（含教师版和学生版）');
     assert.equal(await loc('.shell-account-name').innerText(),'学员乙');
     assert.equal(await loc('#v2SignOutBtn').innerText(),'退出登录');
-    assert.deepEqual(await loc('#studentSections a').allTextContents(),['今日任务','高中数学精品','知识库','看题库','学习报告']);
+    assert.deepEqual(await loc('#studentSections a').allTextContents(),['今日任务','高中数学精品','知识库','题库','学习报告']);
     await layout('student',true);
     for(const color of ['green','yellow','red','gray']) {
       const button=loc('[data-light-filter='+color+']');
@@ -177,7 +177,7 @@ async function run(browser,width) {
     // Complete a slow catalog request only after the student has left the bank.
     const catalogRequest = Promise.withResolvers();
     await page.route('**/api/qbank/catalog?*', route=>catalogRequest.resolve(route), {times:1});
-    for (const [title,mod] of [['知识库','knowledge'],['看题库','qbank'],['学习报告','dashboard'],['今日任务','dashboard']]) {
+    for (const [title,mod] of [['知识库','knowledge'],['题库','qbank'],['学习报告','dashboard'],['今日任务','dashboard']]) {
       await choose(title);
       await loc('#v2ModuleRoot[data-active-module='+mod+']').waitFor();
       if (title==='学习报告') {

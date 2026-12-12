@@ -69,7 +69,20 @@
     const [first, second, third, fourth] = window.location.hash.replace(/^#\/?/, '').split(/[/?]/);
     const path = window.location.pathname.replace(/\/$/, '') || '/';
     const requestedRole = path.split('/')[1];
-    if (session?.role === 'student') return { module: canUseStudentLibrary(requestedRole) ? requestedRole : 'dashboard' };
+    if (session?.role === 'student') {
+      if (canUseStudentLibrary(requestedRole)) return { module: requestedRole };
+      // Older share URLs placed ?card=… or ?qid=… on the app shell.
+      const linked = ['/', '/index.html', '/student'].includes(path) && window.CommandPalette?.currentTarget?.();
+      const destination = linked && (linked.type === 'card' ? 'knowledge' : 'qbank');
+      if (canUseStudentLibrary(destination)) {
+        const params = new URLSearchParams();
+        for (const [key, value] of Object.entries({ band:linked.band, sub:linked.subject, node:linked.node,
+          [linked.type === 'card' ? 'card' : 'qid']:linked.id })) if (value) params.set(key, value);
+        window.history.replaceState(null, '', '/' + destination + '?' + params);
+        return { module:destination };
+      }
+      return { module:'dashboard' };
+    }
     if (workspaceRoles.has(requestedRole) && requestedRole !== session?.role) {
       if (!session) return { publicHome: true };
       window.history.replaceState(null, '', session.redirectTo);
@@ -148,7 +161,7 @@
     const path = module === 'member' ? '/' : ['knowledge', 'qbank', 'deeptutor'].includes(module) ? '/' + module
       : portal ? canSwitchScenes() ? '/admin' : `/${portal}` : module === 'admin' ? '/admin'
         : module === 'dashboard' && session?.role === 'student' ? '/student' : getSceneConfig().path;
-    const search = new URLSearchParams(window.location.pathname === path ? window.location.search : '');
+    const search = new URLSearchParams((window.location.pathname === path || window.location.pathname === path + '/') ? window.location.search : '');
     if (module === 'member') search.set('module', 'member');
     else if (search.get('module') === 'member') search.delete('module');
     const query = search.size ? '?' + search.toString() : '';
@@ -310,6 +323,8 @@
     grade.value = stage === previousStage ? previous : '';
     grade.disabled = !stage;
     form.querySelector('[data-register-grade]').inert = !stage;
+    const artNote = form.querySelector('[data-art-registration-note]');
+    if (artNote) artNote.hidden = stage !== 'art';
     form.querySelector('[data-register-subjects]').inert = stage !== 'senior';
     for (const input of form.elements.subjectKeys) {
       input.disabled = stage !== 'senior';
@@ -447,6 +462,8 @@
   function workspaceEntry() {
     if (session?.role === 'admin' && new URLSearchParams(location.search).get('jingjiang') === '1') return '/admin?jingjiang=1#/admin';
     if (session?.role !== 'student' || session.trial) return session.redirectTo;
+    const library = location.pathname.replace(/^\/|\/$/g, '');
+    if (canUseStudentLibrary(library)) return '/' + library + location.search;
     const query = new URLSearchParams(location.search);
     const task = query.get('task');
     return ['art-100d', 'art-120d'].includes(task) ? `/student?task=${task}` : session.redirectTo;

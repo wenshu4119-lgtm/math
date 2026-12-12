@@ -176,6 +176,11 @@ test('guest course reuses enrollment, calendar, grading and weekly handlers acro
   };
   const recitation = await call('100d/calendar');
   const foundation = await call('120d/calendar', { host: main });
+  // The partially published fixture has six Day 1 subjects and one matching
+  // five-day review window. Neither board borrows the legacy trial point total.
+  assert.deepEqual(recitation.lights, { green:0, yellow:0, red:0, gray:12 });
+  assert.deepEqual(foundation.lights, { green:0, yellow:0, red:0, gray:1 });
+  assert.equal(session.data.state.lights.gray, 1861);
   for (const calendar of [recitation, foundation]) {
     assert.equal(calendar.startDate, '2026-12-08');
     assert.equal(calendar.current.dayIndex, 1);
@@ -196,7 +201,13 @@ test('guest course reuses enrollment, calendar, grading and weekly handlers acro
   assertClosed(quiz.items);
   assert.equal((await request('start', { kind: 'recitation' }, { cookie })).data.code, 'quiz_in_progress');
   assert.equal((await course('100d/day?day=1&stage=recite', { cookie })).status, 409);
-  const marked = await call('100d/submit', { host: main, body: { attemptId: quiz.attemptId, answers: {} } });
+  const draft = { attemptId: quiz.attemptId, revision:0, inputMode:'type',
+    answers:{ [quiz.items[0].id]: ['未交的草稿'] }, strokes:{} };
+  assert.equal((await call('100d/quiz/draft', { body:draft })).revision, 1);
+  const resumed = (await call('100d/quiz/active', { host:main })).activeQuiz;
+  assert.deepEqual(resumed.draft.answers, draft.answers);
+  assertClosed(resumed.items);
+  const marked = await call('100d/submit', { host: main, body: { attemptId: quiz.attemptId, revision:1, answers: {} } });
   assert.equal(marked.light, 'red');
   assert.equal(marked.canRetest, false);
   assert.deepEqual((await call('100d/review?stage=test')).groups, []);

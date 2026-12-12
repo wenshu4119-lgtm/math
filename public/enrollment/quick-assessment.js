@@ -77,7 +77,7 @@
       body: JSON.stringify(payload)
     }, action === 'submit' ? 30000 : 20000);
     if (!response.ok || !data.ok) {
-      const message = data.code === 'TRIAL_EXHAUSTED' ? trialAccess?.notice(data.subject) : data.message;
+      const message = data.code === 'TRIAL_EXHAUSTED' ? trialAccess?.notice(data.subject, data.module) : data.message;
       throw Object.assign(new Error(message || '请求暂时无法完成，请稍后重试。'), { status: response.status, code: data.code || data.error, data });
     }
     if (response.headers.get('X-Mrxu-Trial') === '1') data.trial = true;

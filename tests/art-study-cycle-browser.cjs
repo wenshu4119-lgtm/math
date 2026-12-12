@@ -537,6 +537,34 @@ async function main() {
     await guidePreview.getByRole('button', { name: '关闭预览' }).click();
     await trainingDialog.getByRole('button', { name: '关闭', exact: true }).click();
     assert.equal(await page.locator('.student-today-grid').evaluate(root => getComputedStyle(root).gridTemplateColumns.split(' ').length), 1);
+    // P1-10: both queues available, then recitation only. The main action must
+    // never route a recitation-only learner into an empty practice list.
+    await page.evaluate(() => {
+      const original = window.MingshiV2Api.requestJson;
+      window.MingshiV2Api.requestJson = async (path, options) => {
+        if (path.includes('/art-100d/review?stage=test')) return { count:3, groups:[] };
+        if (path.includes('/art-120d/review?summary=1')) return { count:window.onlyCards ? 0 : 2 };
+        return original(path, options);
+      };
+      artAccount = { ...artAccount, accountId:'two-queues', studentId:'two-queues' };
+      mountCompact();
+    });
+    const mainReview = page.locator('[data-today-step="review"]');
+    await page.waitForFunction(() => document.querySelector('[data-today-metric="review"]').textContent === '5');
+    await mainReview.click();
+    const chooser = page.getByRole('dialog', { name:'选择复盘任务' });
+    await chooser.getByRole('button',{name:'背诵错卡 3'}).waitFor();
+    await chooser.getByRole('button',{name:'基础错题 2'}).waitFor();
+    await chooser.getByRole('button',{name:'关闭'}).click();
+    await page.evaluate(() => {
+      window.onlyCards = true;
+      artAccount = { ...artAccount, accountId:'cards-only', studentId:'cards-only' };
+      mountCompact();
+    });
+    await page.waitForFunction(() => document.querySelector('[data-today-metric="review"]').textContent === '3');
+    await mainReview.click();
+    await knowledge.waitFor();
+    await knowledge.getByRole('button',{name:'关闭',exact:true}).click();
     if (process.env.ENROLLMENT_AXE_PATH) {
       await page.addScriptTag({ path: process.env.ENROLLMENT_AXE_PATH });
       const violations = await page.evaluate(async () => (await axe.run('#compact-today', {

@@ -1,5 +1,5 @@
 const errors = {
-  lesson_assignment_missing: '未找到有效的教师与学员科目分配，或该科有多位老师。请先在账号管理中确认授课关系并指定老师。',
+  lesson_assignment_missing: '未找到有效分配，或该科有多位老师。请前往「学员与账号管理」确认分配并指定老师。',
   lesson_plan_changed: '课次已完成、取消或日期已变更，请刷新课表。',
   lesson_teacher_unavailable: '所选时段老师不可用，请更换时间。',
   lesson_teacher_conflict: '同一老师在该时段已有课程，请先调整原课表。',
@@ -55,6 +55,79 @@ function withTime({ startMinute, endMinute, ...row }) {
 }
 const assignmentsFor = `SELECT student_id AS studentId,teacher_id AS teacherId,teacher_name AS teacherName,subject AS subjectKey
   FROM lesson_active_assignments WHERE student_id=? ORDER BY subject,teacher_name,teacher_id`;
+
+export async function hasLessonAssignments(db, actor) {
+  requireAdmin(actor);
+  return Boolean(await db.prepare('SELECT 1 FROM lesson_active_assignments LIMIT 1').first());
+}
+
+// Admin-only and read-only. Return a reference to the caller's proposed
+// interval, never another learner's name, identifier or booked time.
+export async function readSchoolBusy(db, actor, input = {}) {
+  requireAdmin(actor);
+  const slots = input?.slots;
+  if (!Array.isArray(slots) || !slots.length || slots.length > 500) {
+    throw problem(400, 'invalid_lesson_slots', '请提供需要核对的时段。');
+  }
+  const requested = slots.map(slot => {
+    const { teacherId, studentId, date, start, end } = slot || {};
+    if ((!teacherId && !studentId) || !Number.isInteger(start) || !Number.isInteger(end) ||
+        start < 0 || start >= end || end > 1440) {
+      throw problem(400, 'invalid_lesson_slot', '请核对人员和起止时间。');
+    }
+    return [teacherId ? id(teacherId) : null, studentId ? id(studentId) : null, day(date), start, end,
+      new Date(date + 'T00:00:00Z').getUTCDay() || 7];
+  });
+  const hit = await db.prepare(`WITH proposed AS (
+      SELECT key AS idx, value->>'$[0]' teacher, value->>'$[1]' pupil, value->>'$[2]' date,
+        value->>'$[3]' start, value->>'$[4]' end, value->>'$[5]' weekday FROM json_each(?)
+    )
+    SELECT idx, 'teacher' AS role FROM proposed p WHERE p.teacher IS NOT NULL AND (
+      EXISTS (SELECT 1 FROM lesson_reservations r WHERE r.teacher_id=p.teacher AND r.lesson_date=p.date
+        AND r.start_minute<p.end AND r.end_minute>p.start)
+      OR EXISTS (SELECT 1 FROM lesson_teacher_unavailable b WHERE b.teacher_id=p.teacher
+        AND (b.blocked_date=p.date OR b.weekday=p.weekday) AND b.start_minute<p.end AND b.end_minute>p.start))
+    UNION ALL
+    SELECT idx, 'student' AS role FROM proposed p WHERE p.pupil IS NOT NULL AND
+      EXISTS (SELECT 1 FROM lesson_reservations r WHERE r.student_id=p.pupil AND r.lesson_date=p.date
+        AND r.start_minute<p.end AND r.end_minute>p.start)
+    ORDER BY idx LIMIT 1`).bind(JSON.stringify(requested)).first();
+  return { ok: true, conflict: hit ? { index: hit.idx, role: hit.role } : null };
+}
+
+async function checkIndependent(reader, slots) {
+  if (!reader || !slots.length) return;
+  let hit;
+  try {
+    const result = await reader.check(slots);
+    hit = result?.conflict;
+    if (!result?.ok || (hit !== null && (!Number.isInteger(hit?.index) || !slots[hit.index] ||
+        !['teacher', 'student'].includes(hit.role)))) throw new Error('Invalid conflict response');
+  } catch {
+    throw problem(503, 'lesson_peer_unavailable', '暂时无法核对独立排课站。原课表已保留，请稍后重试。');
+  }
+  if (!hit) return;
+  const { date, start, end } = slots[hit.index];
+  const person = hit.role === 'teacher' ? '老师' : '学员';
+  throw problem(409, 'lesson_peer_' + hit.role, date + ' ' + hhmm(start) + '–' + hhmm(end) +
+    ' 与独立排课站的' + person + '课程冲突，请更换时段。');
+}
+
+// Pin inferred teachers before the remote check. The write trigger then
+// revalidates these exact IDs even if the assignment changes during the RPC.
+export async function checkIndependentArt(db, reader, profile, task, lessons) {
+  if (!reader || Number(profile.is_demo) || !profile.student_id || !lessons.length) return;
+  const { results } = await db.prepare(assignmentsFor).bind(profile.student_id).all();
+  const slots = lessons.map(lesson => {
+    const matches = results.filter(row => row.subjectKey === lesson.subjectKey &&
+      (!lesson.teacherId || row.teacherId === lesson.teacherId));
+    if (matches.length !== 1) throw problem(409, 'lesson_assignment_missing');
+    lesson.teacherId = matches[0].teacherId;
+    const [start, end] = span(lesson);
+    return { teacherId: lesson.teacherId, studentId: profile.student_id, date: task.task_date, start, end };
+  });
+  await checkIndependent(reader, slots);
+}
 const bookingsFor = `SELECT r.id,r.version,r.source,r.lesson_id AS lessonId,r.task_id AS taskId,
     r.student_id AS studentId,r.teacher_id AS teacherId,t.display_name AS teacherName,r.subject AS subjectKey,
     r.lesson_date AS date,r.start_minute AS startMinute,r.end_minute AS endMinute,r.signature
@@ -93,7 +166,7 @@ function removeBooking(db, actor, input) {
     .bind(id(input.id), id(input.version), id(input.studentId), id(input.lessonId), actor.accountId);
 }
 
-async function saveBooking(db, actor, input) {
+async function saveBooking(db, actor, input, reader) {
   const student = id(input.studentId), lesson = id(input.lessonId), teacher = id(input.teacherId);
   const [start, end] = span(input);
   if (end-start !== 120) throw problem(400, 'invalid_lesson_duration', '本课次面授时长应为 120 分钟。');
@@ -102,6 +175,7 @@ async function saveBooking(db, actor, input) {
   const row = await db.prepare(`SELECT subject,lesson_date FROM user_lesson_plans
     WHERE lesson_id=? AND user_id=? AND status='pending'`).bind(lesson, student).first();
   if (!row || (input.date && day(input.date) !== row.lesson_date)) throw problem(409, 'lesson_plan_changed');
+  await checkIndependent(reader, [{ teacherId:teacher, studentId:student, date:row.lesson_date, start, end }]);
   const replace = Boolean(input.id || input.version);
   const statements = [];
   if (replace) statements.push(removeBooking(db, actor, input));
@@ -130,7 +204,7 @@ function saveBlock(db, actor, input) {
       hasDay ? Number(input.weekday) : null, start, end, actor.accountId, id(input.studentId), input.teacherId).run();
 }
 
-export async function writeLessonReservation(db, actor, input = {}) {
+export async function writeLessonReservation(db, actor, input = {}, reader) {
   requireAdmin(actor);
   const studentId = id(input.studentId);
   if (['remove','unblock'].includes(input.action) && input.confirmed !== true) {
@@ -139,7 +213,7 @@ export async function writeLessonReservation(db, actor, input = {}) {
   let result;
   try {
     switch (input.action) {
-      case 'save': result = await saveBooking(db, actor, input); break;
+      case 'save': result = await saveBooking(db, actor, input, reader); break;
       case 'remove': result = await removeBooking(db, actor, input).run(); break;
       case 'block': result = await saveBlock(db, actor, input); break;
       case 'unblock':

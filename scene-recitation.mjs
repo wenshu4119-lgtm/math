@@ -59,13 +59,12 @@ export async function assignSceneRecitation(db, { studentId, profileId = '', ite
 export async function syncScenePracticeWrongs(db, { profileRow, taskRow, wrongQuestions = [] }) {
   if (!wrongQuestions.length) return null;
   const today = defaultTodayShanghaiIso();
-  const nodes = new Set();
   const statements = [];
   for (const question of wrongQuestions) {
     const nodeId = String(question.manualNodeId || '');
-    if (nodeId) nodes.add(nodeId);
     const nodeTitle = question.manualNodeTitle || findManualNodeById(nodeId)?.title || '核心考点';
-    const history = JSON.stringify([{ date: today.slice(5), action: '练习回填出错', detail: `第 ${taskRow.day_index} 日练习` }]);
+    const history = JSON.stringify([{ date: today.slice(5), taskId: taskRow.task_id,
+      action: '练习回填出错', detail: `第 ${taskRow.day_index} 日练习` }]);
     const variants = await pickHomologousVariantIdsForWrongQ(db, {
       qId: question.qId, subjectKey: question.subjectKey || 'math', manualNodeId: nodeId, count: 2
     });
@@ -79,11 +78,19 @@ export async function syncScenePracticeWrongs(db, { profileRow, taskRow, wrongQu
          source_task_id = excluded.source_task_id,
          history_json = json_insert(CASE WHEN json_valid(art_wrong_book.history_json) THEN art_wrong_book.history_json ELSE '[]' END,
            '$[#]', json_extract(excluded.history_json, '$[0]')), updated_at = datetime('now')
-       WHERE art_wrong_book.source_task_id <> excluded.source_task_id OR art_wrong_book.last_wrong_date <> excluded.last_wrong_date`
+       WHERE art_wrong_book.source_task_id <> excluded.source_task_id
+         AND NOT EXISTS (
+           SELECT 1 FROM json_each(CASE WHEN json_valid(art_wrong_book.history_json) THEN art_wrong_book.history_json ELSE '[]' END) AS event
+           WHERE event.type = 'object' AND json_extract(event.value, '$.taskId') = excluded.source_task_id
+         )`
     ).bind(`wb_${await keyFor(profileRow.profile_id, question.qId)}`, profileRow.profile_id, question.qId,
       question.subjectKey || 'math', nodeId, nodeTitle, today, today, JSON.stringify(variants), history, taskRow.task_id));
   }
-  await db.batch(statements);
+  // A replay after midnight, another task, or a successful retest must not add a
+  // second mistake or demote a node that has since been cleared.
+  const results = await db.batch(statements);
+  const nodes = new Set(wrongQuestions.flatMap((question, i) =>
+    results[i]?.meta?.changes && question.manualNodeId ? [question.manualNodeId] : []));
   return nodes.size ? demoteNodesToRedInD1(db, {
     profileRow, nodeIds: [...nodes], reasonLabel: '练习错题待巩固', preserveLockedGray: true
   }) : null;

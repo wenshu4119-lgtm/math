@@ -416,16 +416,13 @@
       });
       destroyQuizPads();
       localUi.showQuickQuiz = false;
-      if (results.some(result => localUi.quizAnswers[result.qId]?.picked || localUi.quizAnswers[result.qId]?.selfMark)) {
-        void window.MingshiEnrollmentAttribution?.recordQuickCompletion();
-      }
       store.applyQuickQuizResult({
         stage: state.stage,
         subjectKey: localUi.quizSubject,
         questionResults: results
       });
       const okCnt = results.filter(r => r.isCorrect).length;
-      window.MingshiV2App?.toast?.(`摸底快测完成（答对 ${okCnt}/${results.length} 题），已点亮首批考点灯并生成规划`, 'success');
+      window.MingshiV2App?.toast?.(`规划定级测验完成（答对 ${okCnt}/${results.length} 题），已点亮首批考点灯并生成规划`, 'success');
     });
 
     window.MingshiV2App?.renderMath?.(containerEl);
@@ -487,7 +484,7 @@
               <h4 class="v2-entry-title">在线快速测评</h4>
               <p class="v2-entry-desc">抽取 6 道核心摸底题，支持选项点选与防误触手写快测，自动生成初始学情画像。</p>
             </div>
-            <button type="button" class="v2-btn v2-btn-primary" id="m2OpenQuizBtn">开始摸底快测 →</button>
+            <button type="button" class="v2-btn v2-btn-primary" id="m2OpenQuizBtn">开始规划定级测验 →</button>
           </div>
 
           <div class="v2-entry-card">

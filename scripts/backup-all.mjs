@@ -146,6 +146,25 @@ async function digest(file) {
   return { path: file, name: path.basename(file), bytes, sha256: hash.digest('hex') };
 }
 
+// Keep the deployable revisions together even when the public allowlist excludes
+// private modules. Git archives are immutable inputs; dirty files in the working
+// tree are never labelled as the files from the release commit.
+async function archiveRevision(root, recovery, name, version) {
+  const git = args => command('git', ['-C', root, ...args], { label: name + ' source snapshot' });
+  const commit = await git(['rev-parse', '--verify', 'HEAD']);
+  const tree = await git(['rev-parse', '--verify', commit + '^{tree}']);
+  const file = path.join(recovery, name + '.tar');
+  if (version && !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(version)) {
+    throw new Error('Invalid release version identifier');
+  }
+  // The large image collections are already included at their native paths.
+  const paths = name === 'math' ? ['--', '.', ':(exclude)q_images', ':(exclude)geometry_handout'] : [];
+  await git(['archive', '--format=tar', '--output=' + file, commit, ...paths]);
+  const { bytes, sha256 } = await digest(file);
+  if (!bytes) throw new Error('Empty Git source snapshot');
+  return { project: name, commit, tree, version: version || undefined, file: path.basename(file), bytes, sha256 };
+}
+
 async function prepareArchive(batchId, directory, report) {
   const stage = path.join(directory, 'local-plaintext');
   fs.mkdirSync(stage, { mode: 0o700 });
@@ -184,20 +203,24 @@ async function prepareArchive(batchId, directory, report) {
     const args = ['-czf', sourceTar, '--exclude=__pycache__', '--exclude=node_modules', '-C', stage, 'd1'];
     const recovery = path.join(stage, 'recovery');
     fs.mkdirSync(recovery);
+    const revisions = [await archiveRevision(project, recovery, 'math', env.MRXU_MAIN_VERSION)];
+    if (fs.existsSync(path.join(companion, '.git', 'HEAD'))) {
+      revisions.push(await archiveRevision(companion, recovery, 'lesson-mrxu-uk', env.MRXU_LESSON_VERSION));
+    }
     if (companionFiles.length) {
       const lesson = path.join(recovery, 'lesson-mrxu-uk');
       fs.mkdirSync(path.join(lesson, 'public'), { recursive: true });
       for (const name of companionFiles) fs.copyFileSync(path.join(companion, name), path.join(lesson, name));
     }
     fs.writeFileSync(path.join(recovery, 'inventory.json'), JSON.stringify({
-      batchId, ...exports[0], databases: exports, paths: scope, companionFiles,
+      batchId, ...exports[0], databases: exports, paths: scope, companionFiles, revisions,
       note: 'The full D1 SQL retains schema. The separate SQLite snapshot contains copies of selected key tables.',
     }, null, 2) + '\n');
     args.push('recovery', '-C', project, ...scope);
     log('Compressing private files and both validated D1 snapshots');
     await tar(args, { label: 'Private tar compression' });
     // Read to EOF and check exact members. A valid tar can still lack a database.
-    const required = ['recovery/inventory.json', ...exports.flatMap(item =>
+    const required = ['recovery/inventory.json', ...revisions.map(r => 'recovery/' + r.file), ...exports.flatMap(item =>
       ['d1/' + item.sqlFile, 'd1/' + item.snapshot]), ...companionFiles.map(name => 'recovery/lesson-mrxu-uk/' + name)];
     const inventory = await tar(['-tzf', sourceTar, ...required], { label: 'Private tar integrity check' });
     const included = new Set(inventory.replaceAll('\\', '/').split(/\r?\n/));
@@ -212,6 +235,7 @@ async function prepareArchive(batchId, directory, report) {
     const sidecar = await digest(sidecarPath);
     report.d1 = exports[0]; // Retain the primary database receipt for older readers.
     report.databases = exports;
+    report.revisions = revisions;
     report.artifacts = [sealed, sidecar].map(({ path: _localPath, ...file }) => file);
     log('Local AES-256-GCM authentication and SHA-256 verified (' + sealed.bytes + ' bytes)');
     save(report);

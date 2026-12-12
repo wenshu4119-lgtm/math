@@ -3,6 +3,7 @@
 
 import { findManualNodeById } from './manual-catalog.mjs';
 import { accuracyLight } from './src/accuracy-light.mjs';
+import { checkIndependentArt } from './src/lesson-reservations.mjs';
 import { isArtSprintQuestionUsable } from './question-quality-gate.mjs';
 import { wrongQuestionForReview } from './src/art-mock-data.mjs';
 import { gaokaoWeeklyWrongQuestion } from './src/art-gaokao-weekly-review.mjs';
@@ -1882,6 +1883,7 @@ export async function updateSingleDayScheduleAndTasks(db, {
   taskRow,
   profileRow,
   offlineLessons,
+  lessonBusy,
   refreshQuestions = true
 } = {}) {
   if ((profileRow.study_mode || 'full_time') !== 'full_time') {
@@ -1953,12 +1955,15 @@ export async function updateSingleDayScheduleAndTasks(db, {
 
   const totalQuestions = nextQuestionIds.length + customQs.length;
 
-  await db.prepare(
+  await checkIndependentArt(db, lessonBusy, profileRow, taskRow, lessons);
+  const changed = await db.prepare(
     `UPDATE art_daily_tasks
      SET subject_keys_json = ?, planned_nodes_json = ?, question_ids_json = ?, core_mother_q_ids_json = ?,
          total_questions = ?, offline_lessons_json = ?, daily_schedule_json = ?, saturation_pct = ?,
          task_packet_json = ?, updated_at = datetime('now')
-     WHERE task_id = ?`
+     WHERE task_id = ? AND task_date = ? AND profile_id = ? AND offline_lessons_json = ?
+       AND EXISTS (SELECT 1 FROM art_student_profiles f WHERE f.profile_id=art_daily_tasks.profile_id
+         AND f.student_id IS ? AND f.is_demo IS ?)`
   ).bind(
     JSON.stringify(mergedSubjKeys),
     JSON.stringify(nextPlannedNodes),
@@ -1969,8 +1974,12 @@ export async function updateSingleDayScheduleAndTasks(db, {
     JSON.stringify(nextDailySchedule),
     nextSaturation,
     JSON.stringify(prevPacket),
-    taskRow.task_id
+    taskRow.task_id, taskRow.task_date, taskRow.profile_id, taskRow.offline_lessons_json,
+    profileRow.student_id, profileRow.is_demo
   ).run();
+  if (changed.meta?.changes !== 1) {
+    throw Object.assign(new Error('课表已更新，请刷新后重新核对时段。'), { code:'lesson_version_required', status:409 });
+  }
 
   const freshTasksRes = await db.prepare(
     `SELECT * FROM art_daily_tasks WHERE profile_id = ? ORDER BY day_index ASC`
@@ -2828,16 +2837,20 @@ export async function submitStubbornPassAttempt(db, {
   const conflict = message => Object.assign(new Error(message), { status: 409 });
   const outcome = [origPassed, variantPassed, isNextDayRetest].map(Number).join('');
   const eventKey = eventId || 'legacy:' + today + ':' + outcome;
-  const duplicate = hist.find(event => event.eventId === eventKey);
-  if (duplicate) {
+  function replay(current, history) {
+    const duplicate = history.find(event => event.eventId === eventKey);
+    if (!duplicate) return null;
     if (duplicate.outcome !== outcome) throw conflict('该核验编号已经用于其他作答。');
     return { roundCompleted: duplicate.roundCompleted, replayed: true, updatedEntry: {
-      ...row, wrongId, passStreak: Number(row.pass_streak || 0), history: hist
+      ...current, wrongId, passStreak: Number(current.pass_streak || 0), history
     } };
   }
+  const previous = replay(row, hist);
+  if (previous) return previous;
   if (row.status === 'cleared') throw conflict('该错题已通过复测，请刷新。');
-  if (Number(row.pass_streak) === 1 && row.next_retest_date && today < row.next_retest_date) {
-    throw conflict(`第 1 轮已过关，正式复测于 ${row.next_retest_date} 开放。当堂订正不计分。`);
+  const due = [row.next_retest_date, row.round1_passed_date && addDaysIso(row.round1_passed_date, 1)].filter(Boolean).sort().at(-1);
+  if (Number(row.pass_streak) === 1 && (!due || today < due)) {
+    throw conflict(due ? `第 1 轮已过关，正式复测于 ${due} 开放。当堂订正不计分。` : '复测日期缺失，请联系老师核对。');
   }
   let nextStatus = row.status || 'stubborn';
   let nextStreak = Number(row.pass_streak || 0);
@@ -2900,7 +2913,13 @@ export async function submitStubbornPassAttempt(db, {
     lastWrong, nextNote, JSON.stringify(hist),
     wrongId, profileRow.profile_id, row.history_json, row.status, row.teacher_note
   ).run();
-  if (!saved.meta?.changes) throw conflict('核验记录已在其他设备变更，请刷新后核对。');
+  if (!saved.meta?.changes) {
+    const latest = await db.prepare('SELECT * FROM art_wrong_book WHERE wrong_id = ? AND profile_id = ?')
+      .bind(wrongId, profileRow.profile_id).first();
+    const concurrent = latest && replay(latest, safeParseJsonArray(latest.history_json));
+    if (concurrent) return concurrent;
+    throw conflict('核验记录已在其他设备变更，请刷新后核对。');
+  }
 
   let autoUnlockedGreenNode = false;
   if (nextStatus === 'cleared' && row.manual_node_id) {

@@ -82,6 +82,21 @@ async function run(worker, browser, width) {
     await shot('logged-home');
     await page.locator('.accounts a[href="/student"]').click();
     await page.locator('.student-today-grid').waitFor();
+    // P1-11: opening the dashboard alone prepares the encrypted pack.
+    const offline = page.locator('[data-offline-status]');
+    await offline.locator('summary').filter({ hasText:'可离线背诵' }).waitFor();
+    await offline.locator('summary').click();
+    assert.match(await offline.innerText(), /最近更新.*待同步 0 条/);
+    assert.equal(await offline.locator('a').getAttribute('href'), '/public/offline-recitation.html');
+    await offline.locator('summary').click();
+    // P2-03: a failed handout request and an empty catalog have different states.
+    await page.route('**/api/student/senior-math-jingjiang/documents', route => route.fulfill({ json:{documents:[]} }), {times:1});
+    const metric = page.locator('[data-today-metric=handouts]');
+    await metric.getByRole('button', { name:'读取失败，重试' }).click();
+    await metric.filter({ hasText:'暂无内容' }).waitFor();
+    const firstPack = await page.evaluate(() => window.MingshiOfflineRecitation.load({ localOnly:true }));
+    assert.equal(firstPack.offlineReady, true);
+    assert.equal(firstPack.items.length, 1);
     await shot('student');
     await fit();
     await page.locator('[data-today-step=recitation]').click();
@@ -121,7 +136,7 @@ async function run(worker, browser, width) {
     const top = page.locator('#v2TopNavRoot header');
     assert.equal((await top.boundingBox()).height,56);
     assert.match(await top.textContent(), /核验同学/);
-    assert.deepEqual(await top.locator('#studentSections a').allTextContents(),['今日任务','高中数学精品','知识库','看题库','学习报告']);
+    assert.deepEqual(await top.locator('#studentSections a').allTextContents(),['今日任务','高中数学精品','知识库','题库','学习报告']);
     const count = page.locator('.student-handout-count summary');
     assert.equal(await count.innerText(), '高中数学 · 366份精讲');
     await count.click();

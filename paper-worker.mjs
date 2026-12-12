@@ -219,7 +219,7 @@ import { prepareGuestFunnelLead } from './src/enrollment-funnel.mjs';
 import { handleParentShare, isParentShareApiPath, isParentSharePage } from './src/parent-share.mjs';
 import { captureArtParentReports, handleArtParentApi, isArtParentApiPath } from './src/art-parent-reports.mjs';
 import { handleStudentReviewQueue } from './src/student-review-queue.mjs';
-import { listLessonReservations, writeLessonReservation, translateReservationError } from './src/lesson-reservations.mjs';
+import { listLessonReservations, writeLessonReservation, translateReservationError, hasLessonAssignments, readSchoolBusy } from './src/lesson-reservations.mjs';
 import { resumeStudentCleanups } from './src/student-cleanup.mjs';
 import { handleR2BackupApi, isR2BackupApiPath, WEEKLY_BACKUP_CRON, writeWeeklyD1Backup } from './src/weekly-r2-backup.mjs';
 import { buildClozeForRecitationItem, enrichAndOrderRecitationEntry } from './art-recitation-pack.mjs';
@@ -2631,6 +2631,13 @@ async function handleApiV1(request, env, url, ctx) {
 
       const questionIds = safeParseJsonArray(taskRow.question_ids_json);
       const coreMotherQIds = safeParseJsonArray(taskRow.core_mother_q_ids_json);
+      if (!questionIds.length) {
+        return reply({ error: 'empty_task', message: '本次任务没有题目，无需回填，未计入成绩。' }, 400);
+      }
+      // All-correct forms have no wrong IDs, so also compare the rendered paper.
+      if (body.questionIds !== undefined && JSON.stringify(body.questionIds) !== JSON.stringify(questionIds)) {
+        return reply({ error: 'task_grade_conflict', message: '该任务的题单已更新，请刷新后重新核对。' }, 409);
+      }
       if (!Array.isArray(body.wrongQIds) || body.wrongQIds.some(id => !questionIds.includes(id))) {
         return reply({ error: 'invalid_wrong_ids', message: '请核对本次题单和错题编号。' }, 400);
       }
@@ -3150,6 +3157,10 @@ async function handleApiV1(request, env, url, ctx) {
       const profileId = String(body.profileId || '').trim();
       const wrongId = String(body.wrongId || '').trim();
       if (!profileId || !wrongId) return reply({ error: 'missing_params' }, 400);
+      if (typeof body.origPassed !== 'boolean' || typeof body.variantPassed !== 'boolean' ||
+          (body.isNextDayRetest !== undefined && typeof body.isNextDayRetest !== 'boolean')) {
+        return reply({ error: 'invalid_attempt', message: '请分别确认原题和变式题的结果。' }, 400);
+      }
       const profRow = await env.DB.prepare(`SELECT * FROM art_student_profiles WHERE profile_id = ?`).bind(profileId).first();
       if (!profRow) return reply({ error: 'profile_not_found' }, 404);
       try {
@@ -3456,6 +3467,7 @@ async function handleApiV1(request, env, url, ctx) {
         const res = await updateSingleDayScheduleAndTasks(env.DB, {
           taskRow,
           profileRow: profRow,
+          lessonBusy: env.LESSON_BUSY,
           offlineLessons: body.offlineLessons,
           refreshQuestions: body.refreshQuestions !== false
         });
@@ -5043,11 +5055,25 @@ async function handleApiV1(request, env, url, ctx) {
       if (path === '/api/v1/combat/admin/workbench' && request.method === 'GET') {
         return reply({ ok: true, ...(await loadAdminWorkbench(env.DB)) });
       }
+      if (path === '/api/v1/combat/admin/lesson-assignment-status' && request.method === 'GET') {
+        if (!identity?.sessionAccount) return reply({error:'admin_required'},403);
+        return reply({ ok:true, available:await hasLessonAssignments(env.DB,identity) },200,{'Cache-Control':'private, no-store'});
+      }
+      if (path === '/api/v1/combat/admin/lesson-occupancy' && request.method === 'POST') {
+        if (!sameOrigin(request,url)) return reply({error:'origin_not_allowed'},403);
+        try {
+          const result = await readSchoolBusy(env.DB,identity,await readJsonBody(request,MAX_SMALL_JSON));
+          return reply(result,200,{'Cache-Control':'private, no-store'});
+        } catch (error) {
+          if (error.status) return reply({error:error.code,message:error.message},error.status);
+          throw error;
+        }
+      }
       if (path === '/api/v1/combat/admin/lesson-reservations' && request.method === 'POST') {
         if (!sameOrigin(request,url)) return reply({error:'origin_not_allowed'},403);
         try {
           const input = await readJsonBody(request, MAX_SMALL_JSON);
-          return reply(await writeLessonReservation(env.DB, identity, input));
+          return reply(await writeLessonReservation(env.DB, identity, input, env.LESSON_BUSY));
         } catch (error) {
           const issue = translateReservationError(error);
           if (issue.status) return reply({ error:issue.code, message:issue.message },issue.status);

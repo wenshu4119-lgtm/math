@@ -27,6 +27,8 @@ function asset(request) {
 // Only unrelated dashboard data is stubbed.
 function overview(pathname) {
   const day = { week: 1, dayIndex: 1, date: new Date().toISOString().slice(0, 10) };
+  if (pathname.endsWith('/recitation/offline/summary')) return { ok: true, total: 1, passed: 0 };
+  if (pathname.endsWith('/recitation/offline/pack')) return { ok: true, date: day.date, items: [] };
   if (/art-100d\/enroll|art-120d\/calendar/.test(pathname)) return { current: day, calendar: [day], today: day.date, subjects: [] };
   if (pathname.endsWith('/art-study-cycle/status')) return { cycle: { ...day, phase: 'round1' } };
   if (pathname.endsWith('/day')) return { subjects: [{ items: [{}], progress: { light: 'pending' } }] };
@@ -35,8 +37,9 @@ function overview(pathname) {
 }
 
 async function login(browser, worker, env, name, mobile) {
-  const page = await browser.newPage({ serviceWorkers: 'block', hasTouch: mobile, isMobile: mobile,
+  const context = await browser.newContext({ serviceWorkers: 'block', hasTouch: mobile, isMobile: mobile,
     viewport: mobile ? { width: 390, height: 844 } : { width: 1440, height: 960 } });
+  const page = await context.newPage();
   page.setDefaultTimeout(8000);
   page.on('pageerror', error => errors.push(error.message));
   await page.context().route('**/*', async route => {
@@ -77,6 +80,7 @@ async function capture(page, name) {
 async function verifyGrid(page, width, columns) {
   await page.setViewportSize({ width, height: width === 390 ? 844 : 960 });
   const grid = page.locator('.student-today-grid');
+  await grid.locator('[data-today-metric][data-pending]').first().waitFor({ state: 'detached' });
   const geometry = await grid.evaluate(grid => {
     const cards = [...grid.querySelectorAll('.student-today-card')];
     return {
@@ -104,6 +108,57 @@ async function verifyGrid(page, width, columns) {
   assert.deepEqual(geometry.styles[0].slice(0, 2), ['rgb(255, 255, 255)', '1px']);
   for (const style of geometry.styles) assert.deepEqual(style, geometry.styles[0]);
   console.log(width + 'px', columns + ' columns', geometry.widths);
+}
+
+async function verifyTabRecovery(page) {
+  const context = page.context();
+  assert.equal(await page.locator('[data-today-step=handouts] span').last().textContent(), '选学精讲');
+  assert.equal(await page.locator('[data-today-step=handouts-practice] span').last().textContent(), '开始自测');
+  assert.match(await page.locator('.student-handout-count').textContent(), /正式学生账号均可选学/);
+  let attempt = 0;
+  await page.route('**/assets/problem?**', route => {
+    attempt++;
+    if (attempt === 1) return route.abort();
+    if (attempt === 2) return route.fulfill({ status:404, body:'' });
+    if (attempt === 3) return route.fulfill({ status:200, contentType:'image/png', body:'invalid png' });
+    return route.fallback();
+  });
+  await page.route('**/katex.min.css', route => route.abort(), { times: 1 });
+  await page.locator('[data-today-step=handouts-practice]').click();
+  await page.locator('[data-question-id=q3] [name=answer]').fill('未交答案');
+  await page.getByRole('button', { name:'公式暂以原文显示，重新加载公式' }).click();
+  await page.locator('[data-question-id=q1] .katex').first().waitFor();
+  for (const name of ['图片加载失败，重新加载', '找不到图片，重试', '图片无法解码，重试']) {
+    await page.getByRole('button', { name }).click();
+  }
+  await page.locator('[data-question-id=q1] img').evaluate(img => img.decode());
+  assert.equal(await page.locator('[data-question-id=q3] [name=answer]').inputValue(), '未交答案');
+  await page.locator('[data-question-id=q4] [data-choice=C]').click();
+  await page.locator('[data-question-id=q4] [data-choice=A]').click();
+  await page.locator('.sh-search input').fill('空间向量');
+  await page.locator('[data-handout-doc=doc2]').click();
+  await page.locator('[data-question-id=q6] [name=answer]').fill('未交第二讲');
+  const round = await page.evaluate(() => Object.keys(localStorage).find(key =>
+    key.startsWith('student-handouts:v2:') && key.endsWith('["doc2","q6"]')).split('["doc2","q6"]')[0]);
+  await page.close();
+  const fresh = await context.newPage();
+  fresh.setDefaultTimeout(10000);
+  fresh.on('pageerror', error => errors.push(error.message));
+  await fresh.goto(origin + '/student');
+  await fresh.locator('[data-today-step=handouts]').click();
+  assert.equal(await fresh.locator('[data-question-id=q6] [name=answer]').inputValue(), '未交第二讲');
+  await fresh.locator('.sh-search input').fill('集合');
+  await fresh.locator('[data-handout-doc=doc1]').click();
+  assert.equal(await fresh.locator('[data-question-id=q3] [name=answer]').inputValue(), '未交答案');
+  assert.deepEqual(await fresh.locator('[data-question-id=q4] [aria-pressed=true]').allTextContents(), ['A', 'C']);
+  assert.equal(await fresh.locator('article[data-question-id]:focus').getAttribute('data-question-id'), 'q4');
+  assert.equal(await fresh.locator('[data-answer],[data-explanation]').count(), 0);
+  await fresh.locator('[data-handout-end]').click();
+  await fresh.locator('[data-handout-start]').waitFor();
+  assert.ok(await fresh.evaluate(scope => Object.keys(localStorage).every(key => !key.startsWith(scope)), round));
+  await fresh.locator('[data-handout-close]').click();
+  console.log('PASS closed tab recovery, chapter and question isolation, multiple selection and round cleanup');
+  return fresh;
 }
 
 async function verifyReader(page, handouts) {
@@ -173,6 +228,8 @@ async function verifyReader(page, handouts) {
   assert.equal(handouts.prepare("SELECT wrong_count FROM senior_math_handout_student_progress WHERE question_id='q2'").get().wrong_count, 1);
   await question(3).getByRole('textbox').fill('8');
   await submit(3, 'correct');
+  assert.ok(await page.evaluate(() => Object.keys(localStorage).every(key =>
+    !key.startsWith('student-handouts:v2:') || !key.endsWith('["doc1","q3"]'))));
   for (const option of ['C', 'A']) await question(4).locator('[data-choice=' + option + ']').click();
   await submit(4, 'correct');
   await countRevealed(4);
@@ -181,6 +238,7 @@ async function verifyReader(page, handouts) {
   await countRevealed(5);
   await close();
   await page.locator('[data-today-metric=handouts]').filter({ hasText: '4/6' }).waitFor();
+  assert.match(await page.locator('[data-handout-breakdown]').textContent(), /已作答 4 题，最近答对 3 题，精讲错题 1 题/);
 
   await page.locator('[data-today-tool=handouts-wrong]').click();
   await question(2).locator('[data-answer]').waitFor();
@@ -256,6 +314,8 @@ async function verifyMobile(page) {
   await start.click();
   await dialog.locator('[data-choice=B]').first().waitFor();
   assert.ok(await start.isHidden());
+  assert.equal(await dialog.locator('[data-handout-end]').innerText(), '结束自测并看解析');
+  assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
   await capture(page, 'mobile-practice');
   const first = dialog.locator('[data-question-id=q1]');
   await first.locator('[data-choice=B]').click();
@@ -351,12 +411,13 @@ async function main() {
   account.exec("UPDATE users SET membership_status='active'");
   const browser = await chromium.launch({ executablePath: process.env.ENROLLMENT_CHROMIUM_PATH });
   try {
-    const page = await login(browser, worker, env, 'test-art', false);
+    let page = await login(browser, worker, env, 'test-art', false);
     await page.locator('[data-today-metric=handouts]:not([data-pending])').waitFor();
     for (const [width, columns] of [[1200, 4], [1199, 2], [768, 2], [767, 1], [390, 1], [1440, 4]]) {
       await verifyGrid(page, width, columns);
       if ([1440, 768, 390].includes(width)) await capture(page, 'home-' + width);
     }
+    page = await verifyTabRecovery(page);
     await verifyReader(page, handouts);
     const phone = await login(browser, worker, env, 'test-senior', true);
     await phone.locator('[data-today-metric=handouts]').filter({ hasText: '0/6' }).waitFor();

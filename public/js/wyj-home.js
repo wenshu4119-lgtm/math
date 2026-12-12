@@ -100,9 +100,9 @@
             <div><dt>每日净学时</dt><dd><strong data-home-hours>—</strong> 小时</dd></div></dl>
           <p id="wyjHomePlanBasis" class="wyj-home-note"></p>
         </section>
-        <a class="wyj-card wyj-home-card wyj-stat" href="/qbank"><span>同源母题</span><strong>14,969<small> 道</small></strong><p>在相同考点下反复验证解法。</p></a>
+        <a class="wyj-card wyj-home-card wyj-stat" href="/qbank"><span>题库</span><strong>14,969<small> 道</small></strong><p>在相同考点下反复验证解法。</p></a>
         <div class="wyj-card wyj-home-card wyj-stat"><span>SVG 过程图</span><strong>2,665+<small> 幅</small></strong><p>用过程图看清推导和解题步骤。</p></div>
-        <a class="wyj-card wyj-home-card wyj-stat knowledge" href="/knowledge"><span>秒懂知识卡</span><strong>2,020<small> 张</small></strong><p><b>416 / 416</b> 个章节全覆盖</p></a>
+        <a class="wyj-card wyj-home-card wyj-stat knowledge" href="/knowledge"><span>知识库</span><strong>2,020<small> 张</small></strong><p><b>416 / 416</b> 个章节全覆盖</p></a>
       </div>
     </section>
     <section class="wyj-home-section wyj-open-source" id="open-source" aria-labelledby="wyjOpenSourceTitle">
@@ -135,7 +135,7 @@
       <div><p class="wyj-home-eyebrow">武汉 · 线下服务中心</p><h2 id="wyjContactTitle">线下学习咨询</h2>
         <p>授课老师和家长一起核对薄弱考点、目标分及可用时间。</p><address>百步亭现代城一区商铺 · <a href="tel:18986280310">18986280310</a></address>
         <div class="wyj-home-actions"><a href="/#contact" class="wyj-home-button primary" data-offline-enrollment>联系线下报名</a>
-          <a href="/#/guest_landing/quick-test" class="wyj-home-button" data-v2-home-quick>开始自主快测</a></div>
+          <a href="/#/guest_landing/quick-test" class="wyj-home-button" data-v2-home-quick>规划定级测验</a></div>
       </div>
       <details class="wyj-home-scenes"><summary>浏览五类教学安排</summary><div>${sceneMarkup}</div></details>
     </section>`;

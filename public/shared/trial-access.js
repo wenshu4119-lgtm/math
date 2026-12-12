@@ -12,12 +12,16 @@
     return trial ? `<p class="trial-access-badge" data-trial-access-badge>${icon('circle-check')}${caption}</p>` : '';
   }
 
-  function notice(subject) {
-    return `您已完成【${subject || '本学科'}】免费体验中的本模块首项。原内容可再次查看，其他模块的体验名额独立计算。`;
+  const moduleNames = Object.freeze({
+    question_analysis: '题目解析', knowledge_card: '知识卡', study_guide: '学习讲义', exam_diagnose: '试卷诊断'
+  });
+  function notice(subject, module) {
+    const name = Object.hasOwn(moduleNames, module) ? '「' + moduleNames[module] + '」' : '本模块';
+    return `您已完成【${subject || '本学科'}】免费体验中的${name}首项。原内容可再次查看，其他模块的体验名额独立计算。艺考 3 天课程试学另计。`;
   }
 
-  function actions(subject, signedIn = false) {
-    return `<p class="trial-upgrade-notice" role="status">${icon('lock-keyhole')}<span>${escape(notice(subject))}</span></p>
+  function actions(subject, signedIn = false, trialModule) {
+    return `<p class="trial-upgrade-notice" role="status">${icon('lock-keyhole')}<span>${escape(notice(subject, trialModule))}</span></p>
       <div class="trial-upgrade-actions" role="group" aria-label="开通学习权益">
         ${signedIn ? '' : `<button type="button" data-trial-login>${icon('log-in')}登录 / 免费注册</button>`}
         <button type="button" data-trial-redeem>${icon('key-round')}兑换激活码</button>
@@ -49,14 +53,14 @@
     return error?.status === 403 && (error.code || error.data?.code) === 'TRIAL_EXHAUSTED';
   }
 
-  function open(trialSubject, { trackBand, signedIn = false, onLogin, onRedeem } = {}) {
+  function open(trialSubject, { trackBand, trialModule, signedIn = false, onLogin, onRedeem } = {}) {
     if (document.querySelector('dialog.trial-upgrade-dialog[open]')) return;
     const dialog = document.createElement('dialog');
     dialog.className = 'trial-upgrade-dialog';
     dialog.dataset.membershipDialog = '';
     dialog.setAttribute('aria-labelledby', 'trialUpgradeTitle');
     dialog.innerHTML = `<header class="trial-upgrade-head"><h2 id="trialUpgradeTitle">会员套餐与开通</h2>
-      <button type="button" data-membership-close aria-label="关闭会员窗口">${icon('x') || '×'}</button></header>${actions(trialSubject, signedIn)}`;
+      <button type="button" data-membership-close aria-label="关闭会员窗口">${icon('x') || '×'}</button></header>${actions(trialSubject, signedIn, trialModule)}`;
     dialog.querySelector('[data-membership-close]').onclick = () => dialog.close();
     dialog.addEventListener('close', () => dialog.remove(), { once: true });
     const access = (redeem, callback) => {
@@ -76,8 +80,9 @@
     if (!exhausted(error)) return false;
     const trialSubject = error.data?.subject || subject || '本学科';
     const band = trackBand === 'art_culture' ? 'art' : trackBand;
-    if (window.MingshiV2App?.openMembership) window.MingshiV2App.openMembership({ trialSubject, trackBand: band });
-    else open(trialSubject, { trackBand: band });
+    const options = { trialSubject, trackBand: band, trialModule: error.data?.module };
+    if (window.MingshiV2App?.openMembership) window.MingshiV2App.openMembership(options);
+    else open(trialSubject, options);
     return true;
   }
 

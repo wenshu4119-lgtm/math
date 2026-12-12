@@ -41,6 +41,7 @@
     usersQuery: '',
     usersHasMore: false,
     lessonStudents: [],
+    lessonAssignmentsAvailable: null,
     lessonStudentsLoaded: false,
     lessonStudentsLoading: false,
     lessonQuery: '',
@@ -142,7 +143,7 @@
     void verifyJingjiangAccess().then(allowed => {
       if (!current()) return;
       if (!allowed) { failed('管理员权限暂不可用，请返回后重新登录或稍后重试。'); return; }
-      return import('/public/js/admin-senior-math-jingjiang.js?v=sha256-7685d6db6f6fe25bc9fd').then(module => {
+      return import('/public/js/admin-senior-math-jingjiang.js?v=sha256-7c9edf27588680321689').then(module => {
         if (current()) entry.dispose = module.mountSeniorMathJingjiang(host, { api: window.MingshiV2Api, close });
       });
     }).catch(() => failed('讲义页面暂时无法加载，请返回后重试。'));
@@ -306,8 +307,13 @@
     localUi.lessonError = '';
     renderContent(rootEl, window.MingshiV2Store.getState());
     try {
-      const result = await fetchUsers(localUi.lessonQuery);
+      const [result, assignments] = await Promise.all([
+        fetchUsers(localUi.lessonQuery),
+        window.MingshiV2Api.requestJson?.('/api/v1/combat/admin/lesson-assignment-status',
+          { upgradeOnLocked:false }).catch(() => null)
+      ]);
       if (!isAdmin() || adminOwner() !== owner) return;
+      localUi.lessonAssignmentsAvailable = assignments?.available ?? null;
       localUi.lessonStudents = result.users || [];
       localUi.lessonStudentsLoaded = true;
     } catch (error) {
@@ -406,15 +412,17 @@
     if (board?.student && !students.some(student => student.studentId === board.student.studentId)) students.unshift(board.student);
     return `<section class="v2-card" aria-label="教务总控与排课台">
       <h3 class="v2-card-title">教务总控与排课台</h3>
+      ${localUi.lessonAssignmentsAvailable === false || (board?.appointments?.ok && !board.appointments.assignments?.length)
+        ? window.MrxuReservations?.assignmentGuide?.() || '' : ''}
       <button type="button" class="v2-btn v2-btn-sm" data-admin-art-mock="catalog" data-staff-icon="clipboard-list">布置阶段模考</button>
       <form data-adm-lesson-search class="v2-filter-row">
         <input type="search" name="query" class="v2-input" aria-label="搜索排课学员" placeholder="姓名或学员编号" value="${esc(localUi.lessonQuery)}">
         <button class="v2-btn v2-btn-sm" data-staff-icon="search" data-staff-tool ${localUi.lessonStudentsLoading ? 'disabled' : ''}>搜索学员</button>
       </form>
       <div class="v2-filter-row" style="margin-top:12px;">
-        <label>学员 <select class="v2-select" data-adm-lesson-student>
+        ${students.length ? `<label>学员 <select class="v2-select" data-adm-lesson-student>
           <option value="">选择学员</option>${students.map(student => `<option value="${esc(student.studentId)}"${student.studentId === localUi.lessonStudentId ? ' selected' : ''}>${esc(student.displayAlias || student.studentId)}</option>`).join('')}
-        </select></label>
+        </select></label>` : `<span role="status">${localUi.lessonStudentsLoading ? '正在读取学员' : '暂无匹配的学员'}</span>`}
         <button type="button" class="v2-btn v2-btn-sm" data-adm-lesson-refresh data-staff-icon="refresh-cw" data-staff-tool ${!localUi.lessonStudentId || localUi.lessonLoading ? 'disabled' : ''}>刷新排课</button>
         ${studentProfile()?.actions(localUi.lessonStudentId) || ''}
         <a class="v2-btn v2-btn-sm" href="https://lesson.mrxu.uk/" target="_blank" rel="noopener">打开独立排课台</a>
@@ -538,6 +546,8 @@
 
   function bindLessonBoard(rootEl) {
     const store = window.MingshiV2Store;
+    rootEl.querySelector('[data-lesson-assign]')?.addEventListener('click', () =>
+      rootEl.querySelector('[data-adm-tab="accounts"]')?.click());
     rootEl.querySelector('[data-adm-lesson-search]')?.addEventListener('submit', event => {
       event.preventDefault();
       localUi.lessonQuery = String(new FormData(event.currentTarget).get('query') || '').trim();
@@ -604,6 +614,11 @@
     }
     window.MrxuReservations?.mount(dialog.querySelector('[data-lesson-booking]'), {
       board, lesson, subjectKey, subjectLabel:label,
+      openAccounts:() => {
+        if (!isAdmin() || localUi.lessonBoard !== board || !dialog.open) return;
+        dialog.close();
+        root.querySelector('[data-adm-tab="accounts"]')?.click();
+      },
       isCurrent:() => isAdmin() && localUi.lessonBoard === board && localUi.lessonStudentId === payload.studentId,
       refresh:async () => {
         window.WYJMotion.closeDrawer(dialog);
@@ -1227,7 +1242,7 @@
         else if (localUi.activeTab === 'users') loadUsers(rootEl);
         else if (localUi.activeTab === 'lessons') {
           void loadLessonStudents(rootEl);
-          if (localUi.lessonStudentId && !localUi.lessonBoard && !localUi.lessonLoading) void loadLessonBoard(rootEl);
+          if (localUi.lessonStudentId && !localUi.lessonLoading) void loadLessonBoard(rootEl, { clear:true });
         } else if (localUi.activeTab === 'today' && !localUi.workbench) {
           renderContent(rootEl,store.getState());
           void loadWorkbench(rootEl);
@@ -1427,6 +1442,7 @@
       localUi.usersQuery = '';
       localUi.usersLoaded = localUi.usersLoading = localUi.usersHasMore = false;
       localUi.lessonStudents = [];
+      localUi.lessonAssignmentsAvailable = null;
       localUi.lessonStudentsLoaded = localUi.lessonStudentsLoading = false;
       localUi.lessonQuery = localUi.lessonStudentId = localUi.lessonError = '';
       localUi.lessonBoard = null;

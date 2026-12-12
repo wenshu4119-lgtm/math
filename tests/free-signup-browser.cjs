@@ -64,7 +64,9 @@ async function main() {
     await dialog.getByText('艺考生文化课', { exact: true }).click();
     assert.deepEqual(await grade.locator('option').allTextContents(), ['请选择年级', '高一', '高二', '高三', '复读']);
     assert.equal(await subjectPanel.getAttribute('inert'), '');
+    assert.ok(await dialog.locator('[data-art-registration-note]').isVisible());
     await dialog.getByText('高中', { exact: true }).click();
+    assert.ok(await dialog.locator('[data-art-registration-note]').isHidden());
     assert.ok(await subjects.isVisible());
     assert.equal(await subjectPanel.getAttribute('inert'), null);
     assert.equal(await subjectOptions.count(), 9);

@@ -103,13 +103,15 @@ async function main() {
       assert.equal(await p.getByText('高中数学精品 · 内容预览', {exact:true}).count(), 0);
       await p.goto(url + `/admin?fixture=${fixture}&jingjiang=1`);
       if (fixture === 'stale') await p.getByRole('alert').filter({hasText:'管理员权限暂不可用'}).waitFor();
-      assert.equal(await p.getByText('高中数学精讲', {exact:true}).count(), 0);
+      assert.equal(await p.getByRole('heading', {name:'高中数学精品 · 内容预览',exact:true}).count(), 0);
       await p.close();
     }
 
     const admin = await browser.newPage({ viewport:{width:1360,height:920} });
     const errors = [];
     admin.on('pageerror', error=>errors.push(error.message));
+    await admin.route('**/katex.min.css', route => route.abort(), { times:1 });
+    await admin.route('**/assets/a?**', route => route.fulfill({ status:403, body:'' }), { times:1 });
     await admin.goto(url + '/admin');
     await admin.getByRole('button', {name:'高中数学精品 · 内容预览'}).click();
     await admin.waitForURL('**/admin?jingjiang=1#/admin');
@@ -117,6 +119,12 @@ async function main() {
     await admin.getByRole('button', {name:'学生版',exact:true,pressed:true}).waitFor();
     assert.equal(await admin.getByText('参考答案').count(), 0);
     assert.equal(calls.some(call=>call.view === 'teacher'), false);
+    const chosen = admin.locator('input[name="answer"][value="A"]');
+    await chosen.check();
+    await admin.getByText('请核对登录及权限', {exact:true}).waitFor();
+    await admin.getByRole('button', {name:'重新加载原图'}).click();
+    await admin.getByRole('button', {name:'公式暂以原文显示，重新加载公式'}).click();
+    assert.ok(await chosen.isChecked());
     await admin.locator('.jm-stem .katex').first().waitFor();
     await admin.waitForFunction(() => document.querySelector('.jm-stem img')?.complete && document.querySelector('.jm-stem img')?.naturalWidth > 0);
     await admin.getByRole('table').locator('td[rowspan="2"][colspan="2"]').filter({hasText:'纵向合并标题'}).waitFor();

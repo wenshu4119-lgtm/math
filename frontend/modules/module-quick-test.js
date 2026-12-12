@@ -242,9 +242,9 @@
     root.innerHTML = `
       <section class="v2-quiz-start ${quiz.guest ? 'guest-landing-card' : ''} ${embedded ? 'foundation-quiz' : ''}" aria-labelledby="qtHeading">
         ${quiz.guest
-          ? '<h1 id="qtHeading">自主快测</h1><p>题量按所选范围确定，结果用于本次练习。<a href="/exam-photo-diagnosis?quick=1">进入招生五题摸底</a></p>'
-          : `<h2 id="qtHeading">${quiz.burst ? '15 分钟课前定位测' : embedded ? '15分钟自主快测' : '学科摸底快测'}</h2>`}
-        <p>${quiz.guest ? '选一门学科做 6 道题，查看已掌握和需要复习的考点。' : quiz.burst ? '选定本科目，计时检测本次需要攻克的红灯考点。' : '选一门学科，检测已掌握和需要复习的考点。'}</p>
+          ? '<h1 id="qtHeading">规划定级测验</h1><p>访客结果用于预览灯盘和学习规划，不计入正式学员档案。<a href="/exam-photo-diagnosis?quick=1">进入招生五题摸底</a></p>'
+          : `<h2 id="qtHeading">${quiz.burst ? '15 分钟课前定位测' : '规划定级测验'}</h2>`}
+        <p>${quiz.guest ? '选一门学科做 6 道题，查看已掌握和需要复习的考点。' : quiz.burst ? '选定本科目，计时检测本次需要攻克的红灯考点。' : '结果用于更新当前学科的灯盘、错题和学习规划。'}</p>
         <form id="qtStartForm">
           <fieldset class="v2-quiz-settings" ${busy ? 'disabled' : ''}>
             ${embedded || state.lockedStage ? '' : `<label>${quiz.guest ? '选择学段' : '学段'}<select id="qtStageSelect" class="v2-select" ${weekend ? 'disabled' : ''}>
@@ -261,7 +261,7 @@
             </select></label>`}
           </fieldset>
           <div class="v2-quiz-start-actions">
-            <button type="submit" class="v2-btn v2-btn-primary" id="qtStartBtn" ${busy || !available.length ? 'disabled' : ''}>${quiz.loading ? '正在选题…' : quiz.guest ? '开始自主快测' : quiz.burst ? '开始 15 分钟定位测' : '开始快测'}</button>
+            <button type="submit" class="v2-btn v2-btn-primary" id="qtStartBtn" ${busy || !available.length ? 'disabled' : ''}>${quiz.loading ? '正在选题…' : quiz.guest ? '开始规划定级测验' : quiz.burst ? '开始 15 分钟定位测' : '开始快测'}</button>
             ${quiz.guest ? '' : '<button type="button" class="v2-btn" id="qtBackBtn">返回测灯盘定位</button>'}
           </div>
         </form>
@@ -385,9 +385,6 @@
         return;
       }
       quiz.deadline = 0;
-      if (results.some(question => quiz.answers[question.qId])) {
-        void window.MingshiEnrollmentAttribution?.recordQuickCompletion();
-      }
       const assessment = store.applyQuickQuizResult({ stage: quiz.stage, subjectKey: quiz.subjectKey, questionResults: results });
       if (!embedded && quiz.showProtection) store.setTargetScoreTier(quiz.targetScore);
       quiz.report = {

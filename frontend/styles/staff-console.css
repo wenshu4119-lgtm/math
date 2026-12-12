@@ -392,15 +392,6 @@
     border-top: 1px solid var(--staff-line, #dedbd4);
   }
   .staff-admin [data-admin-account-rows] td:last-child::before { flex-basis: 100%; }
-  .staff-admin .referral-table-wrap::before {
-    content: "左右滑动表格查看全部信息与操作";
-    display: block;
-    position: sticky;
-    left: 0;
-    padding: 8px 0;
-    font-size: .8125rem;
-    color: var(--site-text-secondary, #59564e);
-  }
   .staff-admin .referral-table-wrap .referral-table tr > th:first-child {
     position: sticky;
     left: 0;

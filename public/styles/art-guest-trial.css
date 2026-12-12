@@ -40,7 +40,7 @@ a { color: inherit; }
 .red { --lamp: var(--red); --tint: var(--site-red-bg); --tone: var(--site-red); }
 .gray { --lamp: var(--gray); --tint: var(--site-gray-bg); --tone: var(--muted); }
 
-.page-header { display: flex; justify-content: space-between; gap: 18px; align-items: center; padding-block: 19px; border-bottom: 1px solid var(--line); margin-bottom: 30px; }
+.page-header { display: flex; justify-content: space-between; gap: 18px; align-items: center; min-height: 56px; padding-block: 0; border-bottom: 1px solid var(--line); margin-bottom: 30px; }
 .headline, .header-controls { display: flex; align-items: center; gap: 12px; }
 .header-controls { flex-wrap: wrap; gap: 8px; }
 .headline h1 { font-size: 20px; font-weight: 720; line-height: 1.35; }
@@ -188,7 +188,8 @@ textarea.answer-field { min-height: 72px; resize: vertical; }
 
 @media (max-width: 760px) {
   .page-width { width: calc(100% - 32px); }
-  .page-header { display: grid; gap: 12px; padding-block: 16px; margin-bottom: 16px; }
+  .page-header { display: grid; gap: 12px; margin-bottom: 8px; }
+  .page-header + .header-controls { width: calc(100% - 32px); margin: 0 auto 16px; }
   .headline { gap: 9px; }
   .headline h1 { font-size: 18px; }
   .lamp-mark { padding: 7px; gap: 3px; grid-template-columns: repeat(2, 6px); border-radius: 8px; }

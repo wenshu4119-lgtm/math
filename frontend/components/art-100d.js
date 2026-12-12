@@ -61,7 +61,7 @@
       if (action === 'retry') void loadCalendar(view);
       else if (action && view.calendar) openDialog(view, action, opener);
     };
-    void loadCalendar(view).then(() => resumeQuiz(view));
+    void loadCalendar(view).then(() => resumeQuiz(view)).finally(() => view.onResumeChecked?.());
     if (!view.compact && new URLSearchParams(window.location.search).get('task') === 'art-100d') {
       requestAnimationFrame(() => { if (views.get(host) === view) host.scrollIntoView({ block: 'start' }); });
     }
@@ -70,7 +70,7 @@
 
   function renderCard(view) {
     if (views.get(view.host) !== view) return;
-    if (view.compact) return view.onCalendar?.(view.calendar, view.error);
+    if (view.compact) return view.onCalendar?.(view.calendar, view.error, view.errorStatus);
     const wasFocused = view.host.contains(document.activeElement) ? document.activeElement.dataset.art100dOpen : '';
     const calendar = view.calendar;
     const current = calendar?.current;
@@ -92,6 +92,7 @@
   function loadCalendar(view) {
     if (view.loading) return view.loading;
     view.error = '';
+    view.errorStatus = 0;
     view.loading = fetchCalendar(view);
     return view.loading;
   }
@@ -102,6 +103,7 @@
     try {
       view.calendar = await request('/enroll', {});
     } catch (error) {
+      view.errorStatus = error.status;
       view.error = error.message || '排期暂时无法读取。';
     } finally {
       view.loading = false;
@@ -177,6 +179,11 @@
     }
   }
 
+  function coverage(subjects = []) {
+    const labels = subjects.map(item => item.label).filter(Boolean).join('、');
+    return `<p class="art100d-meta">${labels ? '背诵范围为' + escape(labels) + '。' : '暂无可用的背诵科目。'}物理、化学、生物暂未提供背诵卡，不计入背诵通关。</p>`;
+  }
+
   function calendarMarkup(calendar) {
     const weeks = new Map();
     for (const slot of calendar.calendar) {
@@ -184,7 +191,7 @@
       weeks.get(slot.week).push(slot);
     }
     const restNote = calendar.current?.rest ? ' 今天可在错题复盘中补消本周的红、黄灯。' : '';
-    return `<p class="art100d-meta">前 100 个学习日学新卡，Day 101–120 复盘高频考点。周一休息与错题复盘。${restNote}</p>
+    return `${coverage(calendar.subjects)}<p class="art100d-meta">前 100 个学习日学新卡，Day 101–120 复盘高频考点。周一休息与错题复盘。${restNote}</p>
       <div class="art100d-calendar">${[...weeks].map(([week, slots]) => `<section class="art100d-week"><h3>第 ${week} 周</h3>${slots.map(slot => {
         const isToday = slot.date === calendar.today;
         const date = escape(slot.date.slice(5));
@@ -304,7 +311,7 @@
 
   function studyMarkup(ui) {
     const cards = studyCards(ui);
-    if (!cards.length) return '<p>今日暂无待学卡片。</p>';
+    if (!cards.length) return coverage(ui.data.subjects);
     const learned = studyFlags(ui, cards);
     const { group, item } = cards[ui.studyIndex];
     const studied = learned.has(item.id);
@@ -412,7 +419,7 @@
         ${recite || paper ? `<ol class="art100d-item-list">${group.items.map(item => itemMarkup(ui, item)).join('')}</ol>` : quizButtons}
         ${!recite && day && !waiting && ['red', 'yellow'].includes(group.progress?.light) ? `<div class="art100d-actions">${button('进入错题复盘', 'data-open-review', true)}</div>` : ''}
         ${!recite && day && !ui.data.canGrade ? '<p class="art100d-meta">当天及之后的过关日可提交，周一安排错题复盘。</p>' : ''}</section>` : '';
-      body.innerHTML = `${tabs}${day && ui.data.sealed ? `<p class="art100d-badge is-green" role="status">今日 ${groups.length} 科全绿 · 通关印章已点亮</p>` : ''}${legend}${print}
+      body.innerHTML = `${tabs}${day ? coverage(groups) : ''}${day && ui.data.sealed ? `<p class="art100d-badge is-green" role="status">今日 ${groups.length} 科全绿 · 通关印章已点亮</p>` : ''}${legend}${print}
         ${groups.length ? `<div class="art100d-subjects" role="group" aria-label="${day ? '今日背诵科目' : '错题复盘科目'}">${subjectButtons}</div>${groupMarkup}` : day ? '<p>当前选科暂无对应的背诵任务。</p>' : '<p>当前没有待复盘的红灯或黄灯错题。</p>'}`;
       renderMath(body);
     }

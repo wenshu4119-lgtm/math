@@ -16,14 +16,15 @@
     return packet?.count ?? packet?.groups?.reduce((count, group) => count + group.items.length, 0);
   }
 
-  function progress(calendar, packet, error) {
-    if (error) return '—';
+  function progress(calendar, packet) {
     if (packet?.subjects) {
       const assigned = packet.subjects.filter(group => group.items?.length);
+      if (!assigned.length) return '暂无内容';
       return `${assigned.filter(group => group.progress?.light === 'green').length}/${assigned.length}`;
     }
     if (!calendar?.current?.dayIndex && calendar?.calendar) {
       const days = calendar.calendar.filter(slot => slot.dayIndex);
+      if (!days.length) return '暂无排期';
       return `${days.filter(slot => slot.sealed).length}/${days.length}`;
     }
     return undefined;
@@ -169,13 +170,21 @@
       }
     }
     drawLightBoard(root, view.anonymousCourse);
-    setMetric(root, 'recitation', progress(view.recitationCalendar, view.recitationDay, view.recitationError));
-    setMetric(root, 'practice', progress(view.practiceCalendar, view.practiceDay, view.practiceError));
+    const retry = key => components.StudentToday.metricRetry(view, key, () => {
+      if (todayViews.get(view.host) === view) view.public.refresh();
+    });
+    for (const key of ['recitation', 'practice']) {
+      if (view[key + 'Locked']) setMetric(root, key, '未开通');
+      else if (view[key + 'Error'] || view[key + 'DayError']) retry(key);
+      else setMetric(root, key, progress(view[key + 'Calendar'], view[key + 'Day']));
+    }
     const reviews = [reviewSize(view.recitationReview), reviewSize(view.practiceReview)];
     const wrongCount = reviews.every(Number.isFinite) ? reviews[0] + reviews[1] : undefined;
     const reviewUnavailable = view.recitationReviewError || view.practiceReviewError ||
       (!view.recitationCalendar && view.recitationError) || (!view.practiceCalendar && view.practiceError);
-    setMetric(root, 'review', wrongCount ?? (reviewUnavailable ? '—' : undefined));
+    if (view.recitationLocked && view.practiceLocked) setMetric(root, 'review', '未开通');
+    else if (reviewUnavailable) retry('review');
+    else setMetric(root, 'review', wrongCount);
     const updateTools = (step, markup) => {
       const tools = root.querySelector(`[data-today-tools="${step}"]`);
       if (tools.dataset.markup === markup) return;
@@ -202,6 +211,8 @@
     const cache = components.StudentTaskCache;
     const routes = calendarRoutes[key];
     const day = calendar.current?.dayIndex;
+    view[key + 'Day'] = view[key + 'Review'] = undefined;
+    view[key + 'DayError'] = view[key + 'ReviewError'] = false;
     const generation = ++view.warmGeneration[key];
     const current = () => todayViews.get(view.host) === view && view.warmGeneration[key] === generation;
     const warm = (route, kind, activeGroup) => {
@@ -213,10 +224,10 @@
         const group = activeGroup(packet.subjects || packet.groups || []);
         cache.warmImages(...(group?.items?.slice(0, 3) || []));
         drawToday(view);
-      }).catch(() => {
+      }).catch(error => {
         if (!current()) return;
         view[key + kind + 'Error'] = true;
-        if (kind === 'Day') view[key + 'Error'] = true;
+        if (kind === 'Day' && [402,403].includes(error.status)) view[key + 'Locked'] = true;
         drawToday(view);
       });
     };
@@ -262,6 +273,19 @@
       case 'study': return openCourse(view, 'practice', 'learn', opener);
       case 'recitation-review': return openCourse(view, 'recitation', 'review', opener);
       case 'review':
+        if (reviewSize(view.recitationReview) > 0 && reviewSize(view.practiceReview) > 0) {
+          const chooser = mock.dialog('选择复盘任务', opener);
+          if (!chooser) return;
+          chooser.body.innerHTML = button('背诵错卡 ' + reviewSize(view.recitationReview), 'recitation') +
+            button('基础错题 ' + reviewSize(view.practiceReview), 'practice');
+          chooser.body.onclick = event => {
+            const kind = event.target.closest('[data-cycle-action]')?.dataset.cycleAction;
+            if (!['practice','recitation'].includes(kind)) return;
+            chooser.element.close();
+            openCourse(view, kind, 'review', opener);
+          };
+          return;
+        }
         if (reviewSize(view.recitationReview) > 0 && !(reviewSize(view.practiceReview) > 0)) {
           return openCourse(view, 'recitation', 'review', opener);
         }
@@ -300,17 +324,20 @@
     components.ArtWeekly?.syncOwner(owner);
     if (!allowed) return null;
     const view = { host, owner, date, recitation, training, anonymousCourse: account.anonymousCourse,
-      warmGeneration: { recitation: 0, practice: 0 } };
+      resumePending:new Set(['recitation', 'practice']), warmGeneration: { recitation: 0, practice: 0 } };
     view.public = {
       draw(root) {
         view.root = root;
         drawToday(view);
         const task = new URLSearchParams(location.search).get('task');
         const target = task === 'art-100d' ? 'recitation' : task === 'art-120d' ? 'practice' : '';
-        if (target && !view.openedFromLink && view[target + 'Calendar']) {
+        if (target && !view.openedFromLink && !view.resumePending.size && view[target + 'Calendar']) {
           view.openedFromLink = true;
+          if (document.querySelector('dialog[open]')) return;
           const opener = root.querySelector(target === 'recitation' ? '[data-today-step="read"]' : '[data-today-step="practice"]');
-          openCourse(view, target, target === 'recitation' ? 'recite' : 'day', opener);
+          const day = view[target + 'Calendar'].current;
+          const action = day?.rest ? 'review' : !day?.dayIndex ? 'calendar' : target === 'recitation' ? 'recite' : 'day';
+          openCourse(view, target, action, opener);
         }
       },
       open: (action, opener) => openToday(view, action, opener),
@@ -326,9 +353,15 @@
       component?.mount(target, state, account, {
         compact: true,
         getOpener: () => view.root?.querySelector(`[data-today-step="${key}"]`),
-        onCalendar(calendar, error) {
+        onResumeChecked() {
+          if (todayViews.get(host) !== view) return;
+          view.resumePending.delete(key);
+          if (view.root) view.public.draw(view.root);
+        },
+        onCalendar(calendar, error, status) {
           if (todayViews.get(host) !== view) return;
           view[key + 'Error'] = error;
+          view[key + 'Locked'] = [402,403].includes(status);
           if (calendar && view[key + 'Calendar'] !== calendar) {
             view[key + 'Calendar'] = calendar;
             warmCourse(view, key, calendar);

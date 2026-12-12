@@ -58,13 +58,13 @@
       }
       else if (view.calendar) openDialog(view, action, target);
     };
-    void loadCalendar(view).then(() => resumeQuiz(view));
+    void loadCalendar(view).then(() => resumeQuiz(view)).finally(() => view.onResumeChecked?.());
     return true;
   }
 
   function renderCard(view) {
     if (views.get(view.host) !== view) return;
-    if (view.compact) return view.onCalendar?.(view.calendar, view.error);
+    if (view.compact) return view.onCalendar?.(view.calendar, view.error, view.errorStatus);
     const current = view.calendar?.current;
     const sealed = view.calendar?.calendar.filter(slot => slot.sealed).length || 0;
     const sunday = current?.weekDay === 6;
@@ -88,6 +88,7 @@
   function loadCalendar(view) {
     if (view.loading) return view.loading;
     view.error = '';
+    view.errorStatus = 0;
     view.loading = fetchCalendar(view);
     return view.loading;
   }
@@ -99,6 +100,7 @@
       view.calendar = await request('calendar');
       if (!view.compact) void loadWeeklyProgress(view);
     } catch (error) {
+      view.errorStatus = error.status;
       view.error = error.message || '暂时无法读取训练排期。';
     } finally {
       view.loading = false;

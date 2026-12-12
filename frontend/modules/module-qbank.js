@@ -188,6 +188,10 @@
 
   function openLocked(feature, view, question) {
     const message = question?.membershipMessage || view?.membershipMessage;
+    const account = app()?.getSession?.();
+    if (account && !['student', 'parent'].includes(account.role)) {
+      return app().toast?.(message || '当前为预览模式，请使用有对应学科权限的学生账号。', 'warn');
+    }
     if (message || question?.membershipLocked || view?.membershipLocked || (!view?.member && app()?.getSession?.())) {
       return app()?.openMembership?.({ manual: true, feature, message, trackBand: view.stage === 'art_culture' ? 'art' : view.stage });
     }

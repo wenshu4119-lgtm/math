@@ -114,7 +114,7 @@ async function run(browser, width) {
     }
     await page.goto(art + '/?report=' + token.replace(/\.\d{10}\./, '.1000000000.'));
     await page.getByText(/链接无效或已过期/).waitFor();
-    await page.getByRole('link', { name: '返回首页' }).first().waitFor();
+    await page.getByRole('link', { name: '返回主站' }).first().waitFor();
     console.log(width, 'art signed report, sample, forwarding and expiry passed');
 
     await page.goto(origin + '/parent?code=' + bindCode);

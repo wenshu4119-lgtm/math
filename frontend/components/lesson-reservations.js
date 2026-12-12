@@ -2,17 +2,25 @@
 (() => {
   'use strict';
 
-  function mount(host, { board, lesson, subjectKey, subjectLabel, refresh, isCurrent }) {
+  function assignmentGuide() {
+    return '<div class="workbench-actions"><p role="status">当前暂无有效师生科目分配，请先前往「学员与账号管理」完成分配</p>' +
+      '<button type="button" class="v2-btn v2-btn-primary" data-lesson-assign>前往学员与账号管理</button></div>';
+  }
+
+  function mount(host, { board, lesson, subjectKey, subjectLabel, refresh, isCurrent, openAccounts }) {
     if (!host || !board.student) return;
     const { studentId, displayAlias } = board.student;
     const esc = value => window.MingshiV2Api.escapeHtml(String(value ?? ''));
     const resources = board.appointments || {};
     const assigned = (resources.assignments || []).filter(row => row.subjectKey === subjectKey);
     const current = resources.reservations?.find(row => row.lessonId === lesson.lessonId);
+    if (resources.ok && !assigned.length) {
+      host.innerHTML = '<h3>一对一面授预约 · ' + esc(subjectLabel) + '</h3>' + assignmentGuide();
+      host.querySelector('[data-lesson-assign]').onclick = openAccounts;
+      return;
+    }
     if (!lesson.date || !assigned.length) {
-      host.textContent = !lesson.date ? '请先给课次安排日期。' : resources.ok
-        ? '请先在账号管理中为此学员分配本学科的授课老师。'
-        : '请使用正式教务账号登录后预约课次。';
+      host.textContent = !lesson.date ? '请先给课次安排日期。' : '请使用正式教务账号登录后预约课次。';
       return;
     }
     const subject = subjectLabel + ' · 第 ' + lesson.lessonNumber + ' 节';
@@ -23,6 +31,7 @@
     host.innerHTML = `<h3>一对一面授预约</h3>
       <p>${esc(displayAlias || studentId)} · ${esc(lesson.date)} · 120 分钟</p>
       <p class="booking-note">全脱产每天学习共 630 分钟，其中面授最多 3 节、合计不超过 360 分钟。</p>
+      <p class="booking-note">保存时核对独立排课站已关联、已同步的时段。本机草稿和未关联人员请另行核对。</p>
       <form data-appointment>
         <label>已绑定的授课老师账号<select class="v2-select" name="teacherId" required>
           ${assigned.map(t => `<option value="${esc(t.teacherId)}"${t === initialTeacher ? ' selected' : ''}>${esc(fullName(t))}</option>`).join('')}
@@ -181,5 +190,5 @@
     blocks();
   }
 
-  window.MrxuReservations = { mount };
+  window.MrxuReservations = { mount, assignmentGuide };
 })();

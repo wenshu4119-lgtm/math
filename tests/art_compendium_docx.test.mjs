@@ -4,7 +4,8 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { SUBJECT_CN_ITEMS } from '../scripts/art-compendium/subject_cn.mjs';
-import { SUBJECT_EN_ITEMS } from '../scripts/art-compendium/subject_en.mjs';
+import { buildEnglishItems } from '../scripts/art-compendium/english-items.mjs';
+import { examSample } from './helpers/exam-samples.mjs';
 import { SUBJECT_HIST_ITEMS } from '../scripts/art-compendium/subject_hist.mjs';
 import { SUBJECT_POLITICS_ITEMS } from '../scripts/art-compendium/subject_politics.mjs';
 import { SUBJECT_GEO_ITEMS } from '../scripts/art-compendium/subject_geo.mjs';
@@ -14,6 +15,10 @@ import {
 } from '../scripts/art-compendium/compendium-docx.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const SUBJECT_EN_ITEMS = buildEnglishItems([
+  ...examSample('senior_english_full_bank.json'), ...examSample('senior_english_expansion_vocab.json')
+]);
+
 const ROOT = path.resolve(__dirname, '..');
 
 function extractStoredZipEntries(buf) {

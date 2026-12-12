@@ -210,6 +210,29 @@ test('背诵盖章以当日实际分配且有背诵内容的学科计算，回�
   sqlite.close();
 });
 
+test('P1-16 / P1-37 缺课日只计有内容且被分配的学科，背诵、回填、日历共用范围', async t => {
+  const { request, sqlite } = fixture();
+  t.after(() => sqlite.close());
+  sqlite.exec(`CREATE TABLE student_admin_settings (student_id TEXT PRIMARY KEY, art_subjects_json TEXT);
+    INSERT INTO student_admin_settings VALUES ('first-student', '["cn","math","phys"]')`);
+  const calendar = (await request('enroll', { body:{} })).data;
+  assert.deepEqual(calendar.lights, { gray:240, green:0, yellow:0, red:0 });
+  sqlite.exec("DELETE FROM art_100d_items WHERE day_index=1 AND subject_key='math'");
+  const day = (await request('day?day=1&stage=test')).data;
+  assert.deepEqual(day.subjects.map(subject => subject.key), ['cn']);
+  const marked = (await request('grade', { body: { dayIndex:1, subjectKey:'cn',
+    worksheetToken:day.subjects[0].worksheetToken, wrongIds:[] } })).data;
+  assert.equal(marked.sealed, true);
+  const updated = (await request('calendar')).data;
+  assert.equal(updated.current.sealed, true);
+  assert.deepEqual(updated.lights, { gray:238, green:1, yellow:0, red:0 });
+  assert.equal((await request('day?day=1&stage=recite')).data.sealed, true);
+  sqlite.exec(`UPDATE student_admin_settings SET art_subjects_json='["phys"]'`);
+  const empty = (await request('calendar')).data;
+  assert.equal(empty.current.sealed, false);
+  assert.deepEqual(empty.lights, { gray:0, green:0, yellow:0, red:0 });
+});
+
 test('keeps answers in recitation and enforces date, ownership, grading thresholds and all-subject seal', async () => {
   const { request, sqlite } = fixture();
   const setAnswer = sqlite.prepare('UPDATE art_100d_items SET answers = ? WHERE item_id = ?');

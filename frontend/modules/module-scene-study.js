@@ -383,11 +383,11 @@
     root.innerHTML = `<section class="v2-card"><h2>第 ${Number(task.dayIndex)} 日练习</h2>
       ${group('练习作答方式', [['online', '线上手写'], ['print', '打印回填']], print ? 'print' : 'online', 'data-study-mode')}
       <form data-study-grade>
-        ${print ? `<p>默认为全对，只勾选做错的题号。</p>
+        ${print ? `<p>请勾选错题，逐题核对后确认。未勾选题目会记为正确。</p>
           <div class="scene-actions">${btn('打印练习单', 'data-study-print')}</div>
           <fieldset class="scene-study-refill"><legend>错题题号</legend>
             ${questions.map((q, i) => `<label><input type="checkbox" name="wrong" value="${i}"> ${i + 1}</label>`).join('')}
-          </fieldset>` : questions.map(practicePaper).join('')}
+          </fieldset><label><input type="checkbox" name="checked" required> 已核对本卷全部题目</label>` : questions.map(practicePaper).join('')}
         <div class="scene-actions"><button class="v2-btn v2-btn-primary">${print ? '提交回填' : '提交练习'}</button></div>
         <p role="status" data-study-grade-feedback></p>
       </form><div data-study-task-help></div></section>`;
@@ -409,26 +409,45 @@
       bindPracticeQuestion(card, profile.profileId, task.taskId, questions[index]);
     });
     const form = root.querySelector('[data-study-grade]');
+    const submit = form.querySelector('button[type="submit"], button:not([type])');
+    const feedback = form.querySelector('[data-study-grade-feedback]');
+    const lockResult = () => {
+      const missed = new Set(record.task.wrongQIds);
+      questions.forEach((question, index) => {
+        const wrong = missed.has(question.qId);
+        const input = print ? form.querySelector(`input[name="wrong"][value="${index}"]`)
+          : form.querySelector(`input[name="q-${index}"][value="${wrong ? 'wrong' : 'right'}"]`);
+        if (input) input.checked = wrong || !print;
+      });
+      if (print) form.elements.namedItem('checked').checked = true;
+      for (const field of form.querySelectorAll('input, button:not([data-study-print])')) field.disabled = true;
+      writeStatus(feedback, `已保存 · 共 ${questions.length} 题，错 ${missed.size} 题。` +
+        (record.task.remediationRequired ? '需完成任务补救，掌握度按实际得分计算。' : ''));
+    };
+    if (task.gradedAt) lockResult();
     form.addEventListener('submit', async event => {
       event.preventDefault();
-      const feedback = form.querySelector('[data-study-grade-feedback]');
+      if (submit.disabled || record.task.gradedAt) return;
       if (state.scenePreview) return writeStatus(feedback, '切换到正式学员账号后可保存。');
       const data = new FormData(form);
       if (!print && questions.some((_, i) => !data.has(`q-${i}`))) return writeStatus(feedback, '请先核验或确认每题结果。');
       const wrongIndexes = print ? data.getAll('wrong').map(Number)
         : questions.flatMap((_, i) => data.get(`q-${i}`) === 'wrong' ? [i] : []);
       const wrongQIds = wrongIndexes.map(i => questions[i].qId);
-      const submit = form.querySelector('button[type="submit"], button:not([type])');
+      if (print && !data.has('checked')) return writeStatus(feedback, '请先核对本卷全部题目。');
       submit.disabled = true;
       try {
-        const result = await post(`${art}/tasks/grade`, { taskId: task.taskId, wrongQIds, syncWrongBook: true });
+        const result = await post(`${art}/tasks/grade`, {
+          taskId: task.taskId, questionIds: questions.map(question => question.qId), wrongQIds, syncWrongBook: true
+        });
         writeStatus(feedback, wrongQIds.length ? `已保存 · ${wrongQIds.length} 道错题进入错题本。` : '已保存 · 本次练习全部正确。');
         feedback.classList.toggle('is-passed', !wrongQIds.length);
         if (result.task) record.task = result.task;
+        if (record.task.gradedAt) lockResult();
         invalidatePlan(state);
         mountTaskHelp(helpPanel, state, profile.profileId, questions, wrongQIds);
       } catch (error) { writeStatus(feedback, error.message || '练习结果保存失败。'); }
-      finally { submit.disabled = false; }
+      finally { submit.disabled = Boolean(record.task.gradedAt); }
     });
     renderMath(root);
   }
@@ -480,7 +499,12 @@
           radios.find(radio => radio.value === question.verifyStatus).checked = true;
         }
         const isD1 = index < actual.length;
-        const reviewId = isD1 ? '' : crypto.randomUUID();
+        // A lost acknowledgement leaves an immutable pending attempt. Reopen or
+        // resubmit the very same answer until the server confirms that event.
+        const pending = () => !isD1 && state.trainingPending?.find(item =>
+          item.studentId === state.studentId && item.type === 'daily_review' && item.stage === state.stage &&
+          item.answers?.length === 1 && item.answers[0].qId === question.qId);
+        const reviewId = isD1 ? '' : pending()?.attemptId || crypto.randomUUID();
         let saving = false;
         const save = async (value, recorded = false) => {
           if (isD1) {
@@ -493,7 +517,7 @@
             const report = await store().submitExamDiagnosis({ attemptId:reviewId, type: 'daily_review', title: '昨日原题核验',
               stage: state.stage, subjectKey: question.subjectKey,
               questionResults: [{ ...question, picked: undefined, nodeId: question.manualNodeId, nodeTitle: question.manualNodeTitle, isCorrect: value === 'right' }] });
-            if (!report) throw new Error('同步失败待重试，请在靶向检测中重试同步。');
+            if (!report) throw new Error('同步失败，本次选择已保留。请重试同步。');
             card.dataset.reviewSaved = '1';
           }
         };
@@ -510,7 +534,8 @@
           } catch (error) { writeStatus(status, error.message || '未能保存本题核验记录。'); }
           finally {
             const saved = card.dataset.reviewSaved === '1';
-            radios.forEach(input => { input.disabled = saved; });
+            radios.forEach(input => { input.disabled = saved || Boolean(pending()); });
+            if (submit && !saved && pending()) submit.textContent = '重试同步本题';
             if (submit) submit.disabled = saved;
             saving = false;
           }
@@ -519,6 +544,14 @@
           submit.type = 'button';
           submit.className = 'v2-btn v2-btn-primary';
           submit.textContent = '确认本题核验结果';
+          const queued = pending();
+          if (queued) {
+            for (const radio of radios) {
+              radio.checked = radio.value === queued.answers[0].selfMark;
+              radio.disabled = true;
+            }
+            submit.textContent = '重试同步本题';
+          }
           submit.onclick = () => void commit(radios.find(input => input.checked)?.value);
           status.before(submit);
         }

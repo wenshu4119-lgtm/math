@@ -481,9 +481,29 @@ function progressStatement(db, studentId, dayIndex) {
 }
 
 async function calendar(db, studentId, startDate, today, subjects) {
-  const { results } = await db.prepare(`SELECT day_index,subject_key,light FROM art_100d_progress WHERE student_id=?
-    UNION ALL SELECT day_index,subject_key,light FROM art_100d_review_progress WHERE student_id=?`)
-    .bind(studentId, studentId).all();
+  const [{ results }, source, reviews] = await db.batch([
+    db.prepare(`SELECT day_index,subject_key,light FROM art_100d_progress WHERE student_id=?
+      UNION ALL SELECT day_index,subject_key,light FROM art_100d_review_progress WHERE student_id=?`)
+      .bind(studentId, studentId),
+    db.prepare('SELECT DISTINCT day_index,subject_key FROM art_100d_items'),
+    db.prepare('SELECT DISTINCT day_index,subject_key FROM art_100d_review_items WHERE student_id=?').bind(studentId)
+  ]);
+  const enrolled = new Set(subjects.map(item => item.key));
+  const assigned = new Map();
+  function include(day, subject) {
+    if (!enrolled.has(subject)) return;
+    if (!assigned.has(day)) assigned.set(day, new Set());
+    assigned.get(day).add(subject);
+  }
+  // The final 20 days each draw on five new-card days. Until a personalized
+  // worksheet is generated use that source window, then use the actual rows.
+  const generated = new Set(reviews.results.map(row => row.day_index));
+  for (const row of source.results) {
+    include(row.day_index, row.subject_key);
+    const reviewDay = RECITATION_NEW_DAYS + Math.ceil(row.day_index / 5);
+    if (!generated.has(reviewDay)) include(reviewDay, row.subject_key);
+  }
+  for (const row of reviews.results) include(row.day_index, row.subject_key);
   const progressByDay = new Map();
   for (const row of results) {
     if (!progressByDay.has(row.day_index)) progressByDay.set(row.day_index, []);
@@ -491,16 +511,18 @@ async function calendar(db, studentId, startDate, today, subjects) {
   }
   const entries = Array.from({ length: CYCLE_DAYS }, (_, offset) => {
     const entry = calendarEntry(startDate, offset);
-    return { ...entry, sealed: isSealed(progressByDay.get(entry.dayIndex) || [], subjects) };
+    const available = subjects.filter(({ key }) => assigned.get(entry.dayIndex)?.has(key));
+    return { ...entry, sealed: isSealed(progressByDay.get(entry.dayIndex) || [], available) };
   });
   const offset = diffDaysIso(startDate, today);
   const current = entries[offset] ?? {
     date: today, cycleDay: null, week: offset < 0 ? 1 : LAST_DAY / WEEK_STUDY_DAYS, weekDay: null, dayIndex: null,
     rest: getIsoWeekday(today) === 1, restDate: null, sealed: false
   };
-  const progress = results.filter(row => subjects.some(subject => subject.key === row.subject_key));
+  const progress = results.filter(row => assigned.get(row.day_index)?.has(row.subject_key));
+  const total = [...assigned.values()].reduce((sum, keys) => sum + keys.size, 0);
   return { active: true, startDate, today, current: { ...current, finished: offset >= CYCLE_DAYS },
-    calendar: entries, subjects, lights: artTaskLights(LAST_DAY * subjects.length, progress) };
+    calendar: entries, subjects, lights: artTaskLights(total, progress) };
 }
 
 async function studyDay(db, studentId, startDate, today, dayIndex, stage, assigned) {
@@ -516,7 +538,8 @@ async function studyDay(db, studentId, startDate, today, dayIndex, stage, assign
     progressStatement(db, studentId, dayIndex), latestAttempts(db, studentId, dayIndex)
   ]);
   const latest = indexLatest(attempts.results);
-  const subjects = await Promise.all(assigned.map(async subject => {
+  const available = assigned.filter(({ key }) => items.results.some(item => item.subject_key === key));
+  const subjects = await Promise.all(available.map(async subject => {
     const rows = items.results.filter(row => row.subject_key === subject.key);
     const record = progress.results.find(row => row.subject_key === subject.key);
     return { ...subject, progress: { ...progressResponse(record, rows.length), ...reviewTiming(record, today) },
@@ -524,13 +547,18 @@ async function studyDay(db, studentId, startDate, today, dayIndex, stage, assign
       latestAttemptId: latest.get(dayIndex + ':' + subject.key) ?? null };
   }));
   return { dayIndex, scheduledDate, review: isArtRecitationReview(dayIndex), canGrade: scheduledDate <= today,
-    sealed: isSealed(progress.results, assigned), subjects, activeQuiz: publicQuiz(await getActiveRecitationQuiz(db, studentId)) };
+    sealed: isSealed(progress.results, available), subjects, activeQuiz: publicQuiz(await getActiveRecitationQuiz(db, studentId)) };
 }
 
 async function gradedResponse(db, studentId, dayIndex, subjectKey, subjects) {
-  const { results } = await progressStatement(db, studentId, dayIndex).all();
+  const source = recitationSource(dayIndex, studentId);
+  const [{ results }, assigned] = await db.batch([
+    progressStatement(db, studentId, dayIndex),
+    db.prepare(`SELECT DISTINCT i.subject_key FROM ${source.from} WHERE ${source.where}`).bind(...source.params)
+  ]);
+  const offered = new Set(assigned.results.map(row => row.subject_key));
   return { dayIndex, subjectKey, progress: progressResponse(results.find(row => row.subject_key === subjectKey)),
-    sealed: isSealed(results, subjects) };
+    sealed: isSealed(results, subjects.filter(({ key }) => offered.has(key))) };
 }
 
 async function grade(db, studentId, startDate, today, input, subjects) {

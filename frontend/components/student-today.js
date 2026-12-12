@@ -247,7 +247,7 @@
     const math = key === 'handouts';
     const ordinary = { recitation: '开始背诵', practice: '开始训练', review: '复盘错题' };
     if (!art && key === 'practice') metric = '题 · 今日已练';
-    const actions = math ? [['handouts', '进入精讲', 'book-open'], ['handouts-practice', '闭卷自测', 'play']]
+    const actions = math ? [['handouts', '选学精讲', 'book-open'], ['handouts-practice', '开始自测', 'play']]
       : art ? artActions[key] : [[key, ordinary[key], 'play']];
     const tools = math ? toolButton('handouts-catalog', '讲义目录', 'folder-open') +
       toolButton('handouts-wrong', '精讲错题', 'rotate-ccw') : '';
@@ -257,10 +257,10 @@
         ${math ? '<div class="student-handout-heading">' : ''}<h2 id="student-${key}-title">${title}</h2>
         ${math ? `<small class="student-lesson-subtitle">高中数学 · 183讲</small></div>
           <details class="student-handout-count"><summary class="student-handout-subtitle" title="高中数学 · 366份精讲（含教师版和学生版）">高中数学 · 366份精讲</summary>
-          <div><strong>学生目录 · 183讲</strong>
+          <div><strong>学生目录 · 183讲</strong><p data-handout-breakdown aria-live="polite"></p>
           <p>正式学生账号均可选学，高中数学以外的学段和科目无需完成。</p>
           <p>每讲含学生版和教师版各一份，目录按讲次合并展示。已作答包含错题，精讲错题按最后一次结果单独统计。</p></div></details>` : ''}
-        <span class="student-today-metric" id="student-${key}-metric" data-today-metric="${key}" data-pending title="${metric}"></span>
+        <span class="student-today-metric" id="student-${key}-metric" data-today-metric="${key}" data-pending title="${metric}" role="status">读取中</span>
         <div class="student-today-card-actions">${actions.map(([action, label, symbol], index) => `
           <button type="button" class="student-today-action" ${index === 0 ? 'data-primary-action' : ''} data-today-step="${action}"
             ${art || math ? '' : `aria-labelledby="student-${key}-title student-${key}-action"`}
@@ -274,12 +274,14 @@
     if (!element) return;
     element.dataset.metricTitle ??= element.title;
     element.title = typeof value === 'string' && /[\u3400-\u9fff]/.test(value) ? '' : element.dataset.metricTitle;
-    const next = value == null ? '' : String(value);
+    const next = value == null ? '读取中' : String(value);
+    if (key === 'handouts' && !/^\d+\/\d+$/.test(next)) delete element.dataset.brief;
     if (element.textContent !== next) element.textContent = next;
     element.toggleAttribute('data-pending', value == null);
   }
 
-  function metricRetry(ui, key) {
+  function metricRetry(ui, key, action) {
+    if (ui.root.querySelector(`[data-today-metric="${key}"] button`)) return;
     setMetric(ui.root, key, '');
     const target = ui.root.querySelector(`[data-today-metric="${key}"]`);
     if (!target) return;
@@ -289,9 +291,10 @@
     retry.className = 'v2-btn v2-btn-sm';
     retry.textContent = '读取失败，重试';
     retry.onclick = () => {
-      if (ui !== home) return;
+      if (!action && ui !== home) return;
       setMetric(ui.root, key, null);
-      if (key === 'handouts') void refreshHandouts(ui);
+      if (action) action();
+      else if (key === 'handouts') void refreshHandouts(ui);
       else refreshOrdinary(ui, true);
     };
     target.replaceChildren(retry);
@@ -304,10 +307,14 @@
   async function refreshHandouts(ui) {
     const request = ui.handoutRequest = new AbortController();
     try {
-      const { documents } = await api().requestJson('/api/student/senior-math-jingjiang/documents', {
+      const { documents, practiceId } = await api().requestJson('/api/student/senior-math-jingjiang/documents', {
         signal: request.signal, upgradeOnLocked: false
       });
       if (home !== ui || ui.handoutRequest !== request) return;
+      const readAction = ui.root.querySelector('#student-handouts-action');
+      const quizAction = ui.root.querySelector('#student-handouts-action1');
+      if (readAction) readAction.textContent = practiceId ? '返回本轮' : '选学精讲';
+      if (quizAction) quizAction.textContent = practiceId ? '继续自测' : '开始自测';
       const catalog = ui.root.querySelector('[data-today-tool="handouts-catalog"]');
       if (catalog && documents.length) {
         const label = catalog.querySelector('[data-lesson-count]') || document.createElement('span');
@@ -330,7 +337,14 @@
         link.append(label);
       }
       const metric = ui.root.querySelector('[data-today-metric="handouts"]');
-      if (metric) metric.title = '本批已作答 ' + completed + ' 题，最近答对 ' + correct + ' 题，错题 ' + wrong + ' 题';
+      if (metric) {
+        const summary = '本版已作答 ' + completed + ' 题，最近答对 ' + correct + ' 题，精讲错题 ' + wrong + ' 题。换版仅沿用题目与判分依据均一致的文本题记录。';
+        metric.dataset.metricTitle = summary;
+        if (total) metric.dataset.brief = '已作答';
+        else delete metric.dataset.brief;
+        const breakdown = ui.root.querySelector('[data-handout-breakdown]');
+        if (breakdown) breakdown.textContent = total ? summary : '';
+      }
       setMetric(ui.root, 'handouts', total ? `${completed}/${total}` : '暂无内容');
     } catch (error) {
       if (home !== ui || ui.handoutRequest !== request || request.signal.aborted) return;
@@ -395,6 +409,44 @@
     else modules.ModuleSceneStudy.renderTodayReview(target, state, { compact: true });
   }
 
+  async function prepareOffline(ui, fresh, localOnly = false) {
+    const host = ui.root.querySelector('[data-today-tools="recitation"]');
+    const offline = window.MingshiOfflineRecitation;
+    if (!host || !offline || ui.state.scenePreview || !api().hasPremiumAccess?.()) return;
+    const revision = ui.offlineRevision = (ui.offlineRevision || 0) + 1;
+    let details = host.querySelector('[data-offline-status]');
+    if (!details) {
+      details = document.createElement('details');
+      details.dataset.offlineStatus = '';
+      details.innerHTML = '<summary>准备离线包…</summary><p role="status"></p>' +
+        '<a class="student-today-tool" href="/public/offline-recitation.html">打开离线背诵</a>' +
+        '<button class="student-today-tool" type="button">更新背诵包</button>';
+      details.querySelector('button').onclick = () => refreshOrdinary(ui, true);
+      host.replaceChildren(details);
+      host.hidden = false;
+    }
+    const refresh = details.querySelector('button');
+    refresh.disabled = true;
+    const pack = await offline.load({ refresh:fresh, localOnly }).catch(() => null);
+    if (home !== ui || revision !== ui.offlineRevision) return;
+    const ready = pack?.offlineReady && pack.date === store().todayShanghaiIso();
+    const count = ready ? pack.items.length : 0;
+    const pending = ready ? pack.pendingCount : 0;
+    const rejected = ready && pack.items.find(item => item.syncRejected);
+    details.querySelector('summary').textContent = !ready ? '离线包未就绪' : !count ? '暂无离线内容' :
+      pending ? '待同步 ' + pending + ' 条' : rejected ? '有记录未通过' : '可离线背诵 · ' + count + ' 条';
+    const synced = pack?.syncedAt ? '最近更新 ' + new Date(pack.syncedAt).toLocaleTimeString('zh-CN', { timeZone:'Asia/Shanghai' }) : '';
+    details.querySelector('p').textContent = ready
+      ? [synced, '待同步 ' + pending + ' 条', rejected && (rejected.reason || '同步未通过') + '，请重新核对'].filter(Boolean).join(' · ')
+      : '请检查网络与本机存储后重试。';
+    details.querySelector('a').hidden = !count;
+    refresh.disabled = false;
+  }
+
+  window.addEventListener?.('mrxu-offline-result', () => {
+    if (home && !home.art) void prepareOffline(home, false, true);
+  });
+
   function refreshOrdinary(ui, fresh = false) {
     const { state, root } = ui;
     const date = store().todayShanghaiIso();
@@ -413,18 +465,22 @@
     setMetric(root, 'practice', free ? '诊断体验' : [...attempts.values()].reduce((sum, n) => sum + n, 0));
     if (ui.metricsDate === date && !fresh) return;
     ui.metricsDate = date;
-    idle(() => {
+    idle(async () => {
       if (home !== ui) return;
-      const request = (path, apply) => void read(path, { fresh }).then(data => {
-        if (home === ui) apply(data);
-      }).catch(() => { if (home === ui) apply(null); });
+      const revision = ui.metricsRevision = (ui.metricsRevision || 0) + 1;
+      const current = () => home === ui && ui.metricsRevision === revision;
       if (free) setMetric(root, 'recitation', '体验');
       else {
-        if (!state.scenePreview && api().hasPremiumAccess?.() && window.MingshiOfflineRecitation) {
-          void window.MingshiOfflineRecitation.load({ refresh: fresh }).catch(() => {});
-        }
-        request(recitationQueue(date), data => {
-          if (data?.ok) setMetric(root, 'recitation', `${data.passed}/${data.total}`);
+        // Preparing a first pack can assign today's material. Read the total afterwards.
+        await prepareOffline(ui, fresh);
+        if (!current()) return;
+        void read(recitationQueue(date), { fresh }).then(data => {
+          if (!current()) return;
+          if (!data?.ok || !Number.isInteger(data.total)) return metricRetry(ui, 'recitation');
+          setMetric(root, 'recitation', data.total ? `${data.passed}/${data.total}` : '暂无内容');
+        }).catch(error => {
+          if (!current()) return;
+          if ([402,403].includes(error.status)) setMetric(root, 'recitation', '未开通');
           else metricRetry(ui, 'recitation');
         });
       }
@@ -451,7 +507,7 @@
         ${enrolled ? '<div data-training-pending></div>' : ''}
         ${report ? '<section data-student-reports></section><section data-student-daily></section>' : ''}
         ${!report && account.membershipStatus === 'free' && !art ? `<nav class="scene-actions" aria-label="免费体验">
-          <a class="v2-btn" href="/qbank">看题库</a><a class="v2-btn" href="/knowledge">知识库</a>
+          <a class="v2-btn" href="/qbank">题库</a><a class="v2-btn" href="/knowledge">知识库</a>
           <a class="v2-btn" href="/exam-photo-diagnosis?track=${state.stage === 'art_culture' ? 'art' : state.stage === 'junior' ? 'junior' : 'senior'}">靶向检测与拍卷诊断</a>
         </nav>` : ''}
         <div class="student-today-grid" ${report ? 'hidden' : ''} ${enrolled ? 'data-modules' : ''}>${(enrolled ? [...cards, handouts] : cards)
@@ -562,6 +618,6 @@
     home = null;
   }
 
-  components.StudentToday = { render, close, setMetric, toolButton };
+  components.StudentToday = { render, close, setMetric, metricRetry, toolButton };
   components.StudentTaskCache = { sync, read, peek, idle, warmImages, image, invalidate };
 })();

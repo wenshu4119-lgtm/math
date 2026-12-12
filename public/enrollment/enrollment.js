@@ -145,7 +145,7 @@
       const response = await fetch(`${API}/${path}`, { credentials: 'same-origin', ...init, ...(timeout && { signal: timeout.signal }) });
       const payload = await response.json().catch(() => null);
       if (!response.ok || !payload || payload.ok === false || payload.error) {
-        const error = new Error(text(payload?.message) || (payload?.code === 'TRIAL_EXHAUSTED' ? trialAccess?.notice(payload.subject) : ''));
+        const error = new Error(text(payload?.message) || (payload?.code === 'TRIAL_EXHAUSTED' ? trialAccess?.notice(payload.subject, payload.module) : ''));
         error.code = text(payload?.code || payload?.error);
         error.status = response.status;
         error.data = payload;
@@ -320,6 +320,53 @@
     return control;
   }
 
+  // Native pressed buttons keep their usual Tab order and support quick travel by keyboard.
+  for (const strip of [subjectTabs, byId('senior-combinations')]) {
+    strip.addEventListener('keydown', event => {
+      if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      const items = [...strip.querySelectorAll('button:not(:disabled)')];
+      const pos = items.indexOf(event.target);
+      if (pos < 0) return;
+      const next = { ArrowLeft: (pos + items.length - 1) % items.length, ArrowRight: (pos + 1) % items.length,
+        Home: 0, End: items.length - 1 }[event.key];
+      if (!Number.isInteger(next)) return;
+      event.preventDefault();
+      items[next].focus({ preventScroll: true });
+      if (next !== pos) items[next].click();
+    });
+  }
+
+  // Keep sticky headings below the actual header, including the second line on tablets.
+  const catalogHost = byId('catalog');
+  const siteHeader = document.querySelector('.site-header');
+  if (siteHeader) {
+    const sizeHeader = () => catalogHost.style.setProperty('--catalog-cover', siteHeader.offsetHeight + 'px');
+    sizeHeader();
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(sizeHeader).observe(siteHeader);
+    else window.addEventListener('resize', sizeHeader);
+  }
+
+  function alignCatalog(target) {
+    target.scrollIntoView({ block: 'start', behavior: 'instant' });
+  }
+
+  function revealCurrentChapter() {
+    const current = chapterTabs.querySelector('[aria-pressed="true"]');
+    if (!current) return;
+    const group = current.closest('details.chapter-group');
+    if (group) group.open = true;
+    chapterTabs.scrollTop = Math.max(0, current.offsetTop - 8);
+  }
+
+  directory.addEventListener('toggle', () => { if (directory.open) revealCurrentChapter(); });
+  byId('catalog-jump')?.addEventListener('click', () => {
+    if (!catalog.size) { alignCatalog(byId('catalog')); return; }
+    directory.open = true;
+    revealCurrentChapter();
+    directory.querySelector('summary').focus({ preventScroll: true });
+    alignCatalog(catalogHost);
+  });
+
   function renderSubjectFilters() {
     const controls = combinations[activeCombination][1].map(key => filterControl(subjectLabels[key], key === activeSubject, event => {
       activeSubject = key;
@@ -400,7 +447,9 @@
       const point = element('strong');
       markMatch(chapterTitle, row.chapter.title);
       markMatch(point, row.title);
-      summary.append(chapterTitle, point);
+      summary.append(chapterTitle);
+      if (row.questionCount !== null) summary.append(element('span', 'catalog-summary-count', row.questionCount + ' 道母题'));
+      summary.append(point);
       const content = element('div', 'catalog-card-body');
       const meta = element('dl');
       const fields = [['母题数', row.questionCount ?? '—'], ['知识卡数', row.knowledgeCount ?? '—']];
@@ -457,6 +506,9 @@
       if (compactDirectory.matches) {
         directory.open = false;
         directory.querySelector('summary').focus({ preventScroll: true });
+        alignCatalog(directory);
+      } else if (byId('current-range').getBoundingClientRect().top < (siteHeader?.offsetHeight || 80)) {
+        alignCatalog(byId('catalog'));
       }
     });
     const groups = new Map();
@@ -482,8 +534,7 @@
     }
     chapterTabs.replaceChildren(...(chapters.size ? controls : []));
 
-    const current = chapterTabs.querySelector('[aria-pressed="true"]');
-    chapterTabs.scrollTop = current ? current.offsetTop - 8 : 0;
+    if (directory.open) revealCurrentChapter();
     syncCatalog();
     renderFilteredRows(allRows);
   }
@@ -515,7 +566,10 @@
     const ranked = [...rows].sort((a, b) => Number(b.id === activeNode) - Number(a.id === activeNode) || (b.sourceExamCount ?? b.frequency ?? 0) - (a.sourceExamCount ?? a.frequency ?? 0)
       || (b.questionCount ?? 0) - (a.questionCount ?? 0));
     const limited = rows.length > CATALOG_LIMIT && !expandedCatalog;
-    const displayed = expandedCatalog ? rows : ranked.slice(0, CATALOG_LIMIT);
+    // Expanding keeps the first results and their order. Additional points follow in textbook order.
+    const initial = ranked.slice(0, CATALOG_LIMIT);
+    const pinned = new Set(initial);
+    const displayed = expandedCatalog ? initial.concat(rows.filter(row => !pinned.has(row))) : initial;
     const byFrequency = rows.some(row => row.sourceExamCount || row.frequency);
     const selection = byFrequency ? '高频考点' : '母题较多的考点';
     catalogStatus.textContent = limited ? `优先显示 ${CATALOG_LIMIT} 个${selection} · 共 ${rows.length} 个`
@@ -549,8 +603,25 @@
   catalogSearch.addEventListener('input', updateCatalogSearch);
   catalogSearch.addEventListener('compositionend', updateCatalogSearch);
   catalogExpand.addEventListener('click', () => {
+    if (catalogExpand.hidden) return;
+    const opened = [...catalogContent.querySelectorAll('.catalog-card')].map(card => card.open);
     expandedCatalog = !expandedCatalog;
     renderFilteredRows(catalog.get(activeSubject) || []);
+    const cards = catalogContent.querySelectorAll('.catalog-card');
+    for (let i = 0; i < Math.min(CATALOG_LIMIT, cards.length, opened.length); i++) cards[i].open = opened[i];
+    if (!expandedCatalog) {
+      catalogExpand.focus({ preventScroll: true });
+      catalogExpand.scrollIntoView({ block: 'center', behavior: 'instant' });
+      return;
+    }
+    const next = matchMedia('(max-width: 43rem)').matches
+      ? cards[CATALOG_LIMIT]?.querySelector('summary')
+      : catalogContent.querySelector('tbody')?.rows[CATALOG_LIMIT];
+    if (next) {
+      if (next.tagName === 'TR') next.tabIndex = -1;
+      next.focus({ preventScroll: true });
+      alignCatalog(next);
+    }
   });
 
   function setCatalogLoading(content) {
@@ -1277,12 +1348,6 @@
   }
   const report = parameters.get('report');
   const sample = parameters.get('sample');
-  if (diagnosisView && (parameters.has('report') || parameters.has('sample'))) {
-    const back = element('a', 'button button-secondary button-small', '返回首页');
-    back.href = '/';
-    back.target = '_top';
-    byId('diagnosis').append(back);
-  }
   const linkedReport = report ? `share?${new URLSearchParams({ report, track })}`
     : subjects.includes(sample) ? `sample?${new URLSearchParams({ subdomain: track, subjectKey: sample })}` : '';
   if (!linkedReport && (parameters.has('report') || parameters.has('sample'))) sampleStatus.textContent = '诊断分享链接无效或已过期。';

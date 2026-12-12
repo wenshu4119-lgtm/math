@@ -56,6 +56,7 @@ async function verify(page) {
     return count;
   });
   assert.equal(clicks, 8);
+  assert.equal(await page.locator('dialog[open]').count(), 0);
   // A legacy caller's viewOnly flag cannot bypass an explicit reset.
   for (const kind of ['lights', 'knowledge', 'example', 'plan']) {
     await page.evaluate(operation => {
@@ -93,6 +94,11 @@ async function verify(page) {
   await final.locator('[data-accept]').click();
   assert.equal(await page.evaluate(() => window.resetChoice), false);
   assert.equal(await page.locator('dialog[open]').count(), 0);
+  await page.evaluate(() => {
+    window.choice = MrxuDialogs.revokeCode('尾号 B002');
+  });
+  await first.getByRole('button', {name:'取消'}).click();
+  assert.equal(await page.evaluate(() => window.choice), false);
   await page.evaluate(() => {
     window.choice = MrxuDialogs.replaceSchedule('学员甲', [
       { subjectKey: 'math', subjectLabel: '数学', date: '2026-12-19', lessonNumber: 1 },

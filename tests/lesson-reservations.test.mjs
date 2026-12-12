@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { d1 } from './helpers/senior-math-d1.cjs';
-import { listLessonReservations, writeLessonReservation, translateReservationError } from '../src/lesson-reservations.mjs';
+import { listLessonReservations, writeLessonReservation, translateReservationError, readSchoolBusy, hasLessonAssignments } from '../src/lesson-reservations.mjs';
 
 const actor = { sessionAccount:true, role:'admin', accountId:'admin' };
 const date = '2026-12-08'; // Tuesday
@@ -47,6 +47,88 @@ function fixture(t) {
 const other = { studentId:'s2',lessonId:'L2' };
 const chinese = { teacherId:'tB',lessonId:'L3' };
 const adjacent = { startTime:'10:30',endTime:'12:30' };
+
+test('主站空分配提示依据生效关系，双方启用、未撤销且教师已授权该科才计入', async t => {
+  const { sql, db } = fixture(t);
+  const available = () => hasLessonAssignments(db, actor);
+  assert.equal(await available(), true);
+  sql.exec("UPDATE teacher_student_assignments SET status='completed' WHERE id IN ('2','3')");
+  for (const id of ['tA','account_one']) {
+    sql.prepare("UPDATE users SET status='disabled' WHERE id=?").run(id);
+    assert.equal(await available(), false);
+    sql.prepare("UPDATE users SET status='active' WHERE id=?").run(id);
+  }
+  sql.exec(`UPDATE users SET teaching_subjects_json='["cn"]' WHERE id='tA'`);
+  assert.equal(await available(), false);
+  sql.exec(`UPDATE users SET teaching_subjects_json='["math"]' WHERE id='tA'`);
+  assert.equal(await available(), true);
+  await assert.rejects(hasLessonAssignments(db, {...actor,role:'student'}),{status:403});
+});
+
+test('独立排课只读核对主站正式预约、艺考改课和禁排，仅返回请求序号和冲突类别', async t => {
+  const { db, sql, save, amend } = fixture(t);
+  await save();
+  amend([{subjectKey:'cn',startTime:'13:30',endTime:'14:30'}]);
+  await save({action:'block',date:null,weekday:2,startTime:'14:30',endTime:'15:30'});
+  const base = { date,start:630,end:750,teacherId:'tA',studentId:'s1' };
+  const count = () => sql.prepare('SELECT total_changes() AS n').get().n;
+  const initial = count();
+  const check = async props => (await readSchoolBusy(db,actor,{ slots:[base,{...base,...props}] })).conflict;
+  assert.equal(await check({start:510,end:630,date:'2026-12-09'}),null);
+  assert.deepEqual(await check({start:629,studentId:'s2'}),{index:1,role:'teacher'});
+  assert.deepEqual(await check({start:629,teacherId:'tB'}),{index:1,role:'student'});
+  assert.deepEqual(await check({start:810,end:870,teacherId:'tB',studentId:null}),{index:1,role:'teacher'});
+  assert.deepEqual(await check({start:869,end:870,teacherId:null}),{index:1,role:'student'});
+  assert.deepEqual(await check({start:870,end:900,date:'2026-12-15'}),{index:1,role:'teacher'});
+  assert.equal(await check({start:930,end:940}),null);
+  await assert.rejects(readSchoolBusy(db,{...actor,role:'teacher'},{slots:[base]}),{status:403});
+  await assert.rejects(check({date:'2026-02-30'}),{status:400});
+  await assert.rejects(check({end:630}),{status:400});
+  await assert.rejects(check({teacherId:null,studentId:null}),{status:400});
+  assert.equal(count(),initial);
+});
+
+test('主站提交前双向核对，远端冲突、故障、异常响应都保留原预约，删除无需远端在线', async t => {
+  const {db,read,save} = fixture(t);
+  const [original]=(await save()).reservations;
+  const change = {action:'save', ...original, ...adjacent};
+  for (const role of ['teacher','student']) {
+    await assert.rejects(writeLessonReservation(db,actor,change,{check: async slots=>{
+      assert.deepEqual(slots,[{date,start:630,end:750,teacherId:'tA',studentId:'s1'}]);
+      return {ok:true,conflict:{index:0,role}};
+    }}),{ status:409, code:'lesson_peer_' + role });
+  }
+  for(const check of [async()=>{throw Error('offline')}, async()=>({ok:true}), async()=>({ok:false})]) {
+    await assert.rejects(writeLessonReservation(db,actor,change,{check}),{status:503});
+  }
+  assert.deepEqual((await read()).reservations,[original]);
+  await writeLessonReservation(db,actor,{...original,action:'remove',confirmed:true},{check:()=>assert.fail()});
+  assert.deepEqual((await read()).reservations,[]);
+});
+
+test('艺考手工改课按唯一生效教师核对独立课表，拒绝时保留原日程及原时段，版本竞争不会覆盖新课', async t => {
+  const {sql,db,amend,read}=fixture(t);
+  const {updateSingleDayScheduleAndTasks}=await import('../art-sprint-loops.mjs');
+  amend([{subjectKey:'cn',startTime:'13:30',endTime:'15:30'}]);
+  const initial=(await read()).reservations;
+  const taskRow=sql.prepare("SELECT * FROM art_daily_tasks WHERE task_id='day'").get();
+  const profileRow=sql.prepare("SELECT * FROM art_student_profiles WHERE profile_id='art1'").get();
+  const update = check=>updateSingleDayScheduleAndTasks(db,{taskRow,profileRow,
+    offlineLessons:[{subjectKey:'math',time:'08:30 - 10:30'}],refreshQuestions:false,lessonBusy:{check}});
+  for(const role of ['teacher','student']) {
+    await assert.rejects(update(async slots=>{
+      assert.deepEqual(slots,[{teacherId:'tA',studentId:'s1',date,start:510,end:630}]);
+      return {ok:true,conflict:{index:0,role}};
+    }),{status:409,code:'lesson_peer_'+role});
+  }
+  assert.deepEqual((await read()).reservations,initial);
+  assert.equal(sql.prepare("SELECT offline_lessons_json FROM art_daily_tasks WHERE task_id='day'").get().offline_lessons_json,taskRow.offline_lessons_json);
+  await assert.rejects(update(async()=>{
+    amend([]);
+    return {ok:true,conflict:null};
+  }),{status:409,code:'lesson_version_required'});
+  assert.deepEqual((await read()).reservations,[]);
+});
 test('课次抽屉按教师取跨学员占用，不返回其他学员、课次或署名信息', async t=>{
   const {save, read} = fixture(t);
   await save(other);
@@ -261,10 +343,19 @@ test('正式管理员通过主 Worker 保存与删除时段，跨源和停用会
   assert.equal(created.status,200,await created.clone().text());
   const [slot]=(await created.json()).reservations;
   assert.equal(slot.startTime,'08:30');
+  const api='https://mrxu.uk/api/v1/combat/admin/';
+  const headers={Cookie:'mrxu_session='+account.token,Origin:'https://mrxu.uk','Content-Type':'application/json'};
+  const occupancy=()=>worker.fetch(new Request(api+'lesson-occupancy',{method:'POST',headers,
+    body:JSON.stringify({slots:[{teacherId:'tA',date,start:510,end:630}]})}),env);
+  const status=()=>worker.fetch(new Request(api+'lesson-assignment-status',{headers}),env);
+  assert.deepEqual(await (await status()).json(),{ok:true,available:true});
+  assert.deepEqual(await (await occupancy()).json(),{ok:true,conflict:{index:0,role:'teacher'}});
   assert.equal((await call({...payload,...other})).status,409);
   assert.equal((await call({...slot,action:'remove'})).status,400);
   assert.equal((await call({...slot,action:'remove',confirmed:true})).status,200);
   sql.prepare("UPDATE users SET status='disabled' WHERE id=?").run(account.identity.accountId);
   assert.ok([401,403].includes((await call(payload)).status));
+  assert.ok([401,403].includes((await status()).status));
+  assert.ok([401,403].includes((await occupancy()).status));
   assert.equal((await read()).reservations.length,0);
 });

@@ -355,16 +355,26 @@ export function mountSeniorMathJingjiang(host, { api, close }) {
         element('div', { class: 'jm-title-row' }, heading, element('span', { class: 'jm-question-type' }, exerciseTypes[kind]))), modeBar, stem);
     ui.exercise.replaceChildren(body);
     addRich(stem, current.stem, katex, signal);
+    if (!katex) {
+      const retry = button('公式暂以原文显示，重新加载公式', async () => {
+        retry.disabled = true;
+        const loaded = await loadMath().catch(() => null);
+        if (!body.isConnected || signal.aborted) return;
+        if (!loaded) { retry.disabled = false; return; }
+        for (const node of body.querySelectorAll('.jm-formula-unrendered')) {
+          const target = document.createDocumentFragment();
+          addFormula(target, node.textContent, node.classList.contains('jm-math-display'), loaded);
+          node.replaceWith(target);
+        }
+        retry.remove();
+      }, { class: 'v2-btn v2-btn-sm' });
+      modeBar.after(retry);
+    }
 
     const options = Array.isArray(current.options) ? current.options : [];
     if (courseMode === 'teacher') {
       const key = element('p', { class: 'jm-answer-key jm-rich' }, element('strong', {}, '参考答案 '));
-      const answer = current.answer;
-      const delimiter = current.answerMode === 'ordered' ? '；' : current.answerMode === 'alternatives' ? ' 或 ' : '、';
-      const display = Array.isArray(answer) && !answer.some(item => item?.type)
-        ? answer.map((item, index) => (current.answerMode === 'ordered' ? '第 ' + (index + 1) + ' 空 ' : '') +
-          (item?.answer ?? item)).join(delimiter) : answer;
-      addRich(key, display, katex, signal);
+      addRich(key, current.answerText ?? current.answer, katex, signal);
       body.append(key);
       for (const panel of current.explanation || []) {
         const content = element('div', { class: 'jm-rich' });

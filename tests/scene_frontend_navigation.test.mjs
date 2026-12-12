@@ -160,7 +160,7 @@ test('答疑入口向访客和学员开放，其他工作台保持角色导航',
   assert.match(sidebar.innerHTML, /aria-controls="v2RoleNavigation" data-sidebar-toggle/);
   window.MingshiV2Components.TopNav.render(root, state);
   assert.equal(sidebar.hidden, true);
-  assert.match(root.innerHTML, /href="\/deeptutor" data-v2-product="deeptutor" aria-current="page"[^>]*>.*<span>DeepTutor 答疑<\/span>/);
+  assert.match(root.innerHTML, /href="\/deeptutor" data-v2-product="deeptutor" aria-current="page"[^>]*>.*<span>答疑<\/span>/);
   for (const role of ['teacher', 'parent', 'admin']) {
     setAccount({ role, accountId: 'qa-' + role });
     window.MingshiV2Components.TopNav.render(root, { ...state, activeModule: role });
@@ -172,7 +172,7 @@ test('答疑入口向访客和学员开放，其他工作台保持角色导航',
   window.MingshiV2Components.TopNav.render(root, { ...state, activeModule: 'home' });
   assert.equal(sidebar.hidden, true);
   assert.equal(sidebar.innerHTML, '');
-  assert.match(root.innerHTML, /href="\/deeptutor">DeepTutor 答疑/);
+  assert.match(root.innerHTML, /href="\/deeptutor">答疑/);
   window.MingshiV2Components.TopNav.render(root, state);
   assert.match(root.innerHTML, /data-v2-product="deeptutor" aria-current="page"/);
 });
@@ -207,7 +207,7 @@ test('正式学员从今日任务和子页面共用五项顶栏，选中位置�
   nodes.set('v2StudentProductNav', sidebar);
   const account = { role:'student', accountId:'account', studentId:'learner', displayName:'真实姓名', studentAlias:'备用称呼' };
   const urls = ['/student', '/student?view=handouts', '/knowledge', '/qbank', '/student?view=report'];
-  const labels = ['今日任务', '高中数学精品', '知识库', '看题库', '学习报告'];
+  const labels = ['今日任务', '高中数学精品', '知识库', '题库', '学习报告'];
   for (const membershipStatus of ['active','free']) {
     setAccount({ ...account, membershipStatus });
     for (const [index, [activeModule, studentView]] of [

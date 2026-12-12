@@ -44,3 +44,21 @@ test('正式与体验库双向互斥，包含旧周测 ready 转 active 以及�
   await assert.rejects(rejectOtherArtQuiz(db, 's', 'weekly'), error => error.status === 409);
   await rejectOtherArtQuiz(db, 'other');
 });
+
+test('P1-35 模考和背诵复测同属闭卷，过期后可继续其他课程，不影响其他学生', async t => {
+  const sql = dbFixture();
+  t.after(() => sql.close());
+  for (const prefix of ['', 'guest_course_']) {
+    const mock = `INSERT INTO ${prefix}art_mock_attempts VALUES ('s','in_progress','2099-01-01')`;
+    const review = `INSERT INTO ${prefix}art_100d_review_attempts VALUES ('s','review','100d-review','active')`;
+    const weekly = `INSERT INTO ${prefix}art_gaokao_weekly_attempts VALUES ('s','exam',1,'math','active','2099-12-31')`;
+    sql.exec(mock);
+    assert.throws(() => sql.exec(review), /quiz_in_progress/);
+    assert.throws(() => sql.exec(weekly), /quiz_in_progress/);
+    sql.exec(`INSERT INTO ${prefix}art_quiz_attempts VALUES ('t','other','120d','active')`);
+    sql.exec(`UPDATE ${prefix}art_mock_attempts SET deadline_at='2000-01-01'`);
+    sql.exec(review);
+    assert.throws(() => sql.exec(mock), /quiz_in_progress/);
+    assert.throws(() => sql.exec(weekly), /quiz_in_progress/);
+  }
+});

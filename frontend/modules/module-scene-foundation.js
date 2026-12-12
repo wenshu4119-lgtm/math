@@ -5,7 +5,7 @@
   const api = () => window.MingshiV2Api;
   const app = () => window.MingshiV2App;
   const esc = text => api().escapeHtml(text);
-  const methodLabels = { self: '快速自评点亮', quiz: '15分钟自主快测', upload: '上传试卷/错题诊断' };
+  const methodLabels = { self: '快速自评点亮', quiz: '规划定级测验', upload: '上传试卷/错题诊断' };
   const views = new Map();
   let regionData;
   let regionRequest;

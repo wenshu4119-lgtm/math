@@ -47,7 +47,7 @@ async function main() {
       window.MingshiV2Modules.ModuleQuickTest.render(document.getElementById('quiz'), state);
     });
     assert.equal(await page.locator('#qtStageSelect').inputValue(), 'junior');
-    assert.match(await page.locator('#qtHeading').textContent(), /自主快测/);
+    assert.match(await page.locator('#qtHeading').textContent(), /规划定级测验/);
     await page.locator('a[href="/exam-photo-diagnosis?quick=1"]').first().waitFor();
     await page.clock.install();
     await page.clock.pauseAt(new Date(Date.now() + 5000));

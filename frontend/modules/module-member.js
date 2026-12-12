@@ -82,7 +82,7 @@
       </section>
       ${internalArt ? '' : `<div class="membership-filters" role="group" aria-label="按学段筛选套餐" data-membership-filters>${Object.entries(bands).map(([value, label]) =>
         `<button type="button" class="v2-btn v2-btn-sm" data-plan-filter="${value}" aria-pressed="${value === filter}">${label}</button>`).join('')}</div>
-      <div data-membership-catalog><p role="status">正在读取会员套餐…</p></div>`}`;
+      <div data-membership-catalog></div>`}`;
     root.querySelector('[data-membership-contact]')?.addEventListener('click', () => window.openOfflineEnrollmentModal?.());
     const login = root.querySelector('[data-membership-login]');
     if (login) login.onclick = () => { onLogin?.(); app()?.openLogin(); };
@@ -100,7 +100,7 @@
     const currentBenefits = root.querySelector('[data-current-benefits]');
 
     function renderCatalog() {
-      if (!data || !catalog) return;
+      if (!data || !catalog || catalog.hasAttribute('aria-busy') || catalog.querySelector('[data-membership-retry]')) return;
       const activePlans = new Set(data.subscriptions?.map(item => item.planCode) || []);
       if (data.subscription?.planCode) activePlans.add(data.subscription.planCode);
       const plans = (data.plans || []).filter(plan => filter === 'all' || [filter, 'all'].includes(plan.trackBand));
@@ -137,6 +137,9 @@
 
     async function load() {
       const version = ++sequence;
+      const content = catalog || currentBenefits;
+      content.setAttribute('aria-busy', 'true');
+      content.innerHTML = '<div class="membership-skeleton" role="status">正在读取会员权益…</div>';
       if (picker) picker.disabled = submit.disabled = true;
       try {
         const params = activeStudentId ? '?' + new URLSearchParams({ studentId: activeStudentId }) : '';
@@ -156,15 +159,21 @@
             }
           } else activeStudentId = '';
         }
+        content.removeAttribute('aria-busy');
+        content.replaceChildren();
         data = result;
         renderBenefits();
         renderCatalog();
       } catch (error) {
         if (version !== sequence || !root.isConnected) return;
-        const content = catalog || currentBenefits;
-        if (!content) return;
-        content.innerHTML = '<p role="status">暂时无法读取会员权益。</p><button type="button" class="v2-btn">重新读取</button>';
-        content.querySelector('button').onclick = () => { void load(); };
+        content.removeAttribute('aria-busy');
+        content.innerHTML = '<div class="membership-retry"><p role="status">暂时无法读取会员权益。请检查网络后重试。</p>' +
+          '<button type="button" class="v2-btn" data-membership-retry>重新读取</button></div>';
+        content.querySelector('button').addEventListener('click', () => {
+          if (!root.isConnected || version !== sequence) return;
+          if (picker && status) status.textContent = '';
+          void load();
+        }, { once: true });
         if (status && picker) status.textContent = error.message || '暂时无法读取绑定学员。';
       }
     }
@@ -266,7 +275,7 @@
     if (options.trialSubject && window.MrxuTrialAccess) {
       const signedIn = Boolean(api().getSessionAuth());
       window.MrxuTrialAccess.open(options.trialSubject, {
-        trackBand: options.trackBand, signedIn,
+        trackBand: options.trackBand, trialModule:options.trialModule, signedIn,
         onLogin: () => app()?.openLogin(),
         onRedeem: () => signedIn ? open({ trackBand: options.trackBand, studentId: options.studentId, redeem: true }) : app()?.openRedemptionLogin()
       });

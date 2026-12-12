@@ -167,8 +167,10 @@
             }, 15000));
             break;
           }
-          await save(context, `result:${result.logId}`, { logId: result.logId, pending: false, passed: false });
+          const reason = error.status === 404 ? '背诵条目已失效' : error.status === 409 ? '学习记录已更新' : '作答未通过核验';
+          await save(context, `result:${result.logId}`, { logId: result.logId, pending: false, passed: false, reason });
         }
+        if (isCurrent(context)) window.dispatchEvent(new Event('mrxu-offline-result'));
       }
     })().catch(() => {}).finally(() => syncing.delete(context.scope));
     syncing.set(context.scope, task);
@@ -181,10 +183,10 @@
     if (!pack || pack.date !== date) return null;
     const results = await Promise.all(rows.filter(row => row.id.includes(':result:')).map(row => read(context, row).catch(() => null)));
     const outcomes = new Map(results.filter(Boolean).map(result => [result.logId, result]));
-    return { ...pack, items: pack.items.map(item => {
+    return { ...pack, offlineReady:true, pendingCount:results.filter(result => result?.pending).length, items: pack.items.map(item => {
       const outcome = outcomes.get(item.logId);
       return { ...item, status: outcome?.passed ? 'passed' : item.status, pendingSync: Boolean(outcome?.pending),
-        syncRejected: outcome?.passed === false && item.status !== 'passed' };
+        syncRejected: outcome?.passed === false && item.status !== 'passed', reason:outcome?.reason };
     }) };
   }
 
@@ -205,7 +207,8 @@
     if (!fetching.has(context.scope)) {
       const task = request(context, 'pack').then(async pack => {
         if (!isCurrent(context)) return null;
-        await save(context, 'pack', pack).catch(() => {});
+        if (pack.date !== date || !Array.isArray(pack.items)) return saved;
+        await save(context, 'pack', { ...pack, syncedAt:Date.now() }).catch(() => {});
         sync(context);
         return await cachedPack(context, pack.date) || pack;
       }).catch(error => {
@@ -261,7 +264,8 @@
     }
     setStatus(item.status === 'passed');
     card.append(summary, element('p', item.prompt));
-    const status = element('p', item.pendingSync ? '记录已保存，联网后自动同步。' : item.syncRejected ? '请重新完成本条背诵。' : '');
+    const status = element('p', item.pendingSync ? '记录已保存，联网后自动同步。' :
+      item.syncRejected ? (item.reason || '同步未通过') + '，请联网更新或重新完成本条背诵。' : '');
     status.setAttribute('role', 'status');
     if (item.status === 'pending') {
       const form = element('form');
@@ -338,7 +342,7 @@
     const print = localOnly && document.querySelector('[data-offline-print]');
     if (print) print.hidden = true;
     if (!session || !isCurrent(session) || !pack?.items.length) {
-      host.append(element('p', localOnly ? '暂无今日离线包。联网后登录学习台，打开当日挖空背诵。' : '暂无今日挖空条目，可从学科背诵题库开始。'));
+      host.append(element('p', localOnly ? '暂无今日离线包。请联网返回学习台，在今日任务中更新背诵包。' : '暂无今日挖空条目，可从学科背诵题库开始。'));
       if (localOnly) {
         const retry = element('button', '重新读取本机缓存');
         retry.type = 'button';
