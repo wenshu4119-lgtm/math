@@ -1,9 +1,9 @@
 .jm-workspace {
-  --jm-ink: #172b29;
+  --jm-ink: var(--site-text, #0f172a);
   --jm-muted: #526865;
-  --jm-line: #dbe5e0;
-  --jm-accent: #105b49;
-  --jm-neutral: #f6f9f7;
+  --jm-line: var(--site-border, #dce0e4);
+  --jm-accent: var(--site-accent, #373f82);
+  --jm-neutral: var(--site-canvas, #faf9f6);
   color: var(--jm-ink);
   width: min(100%, 1360px);
   margin-inline: auto;
@@ -17,7 +17,7 @@
 .jm-title h1 { font-size: clamp(24px, 4.8vw, 36px); line-height: 1.18; letter-spacing: -.02em; }
 .jm-crumb { color: var(--jm-muted); font-size: .88rem; margin-bottom: 5px !important; overflow-wrap: anywhere; }
 .jm-layout { display: grid; grid-template-columns: minmax(240px, 300px) minmax(0, 1fr); gap: 16px; align-items: start; }
-.jm-browser, .jm-question-browser, .jm-exercise-card { border: 1px solid var(--jm-line); border-radius: 16px; background: #fff; }
+.jm-browser, .jm-question-browser, .jm-exercise-card { border: 1px solid var(--jm-line); border-radius: var(--site-radius, 8px); background: #fff; }
 .jm-browser { position: sticky; top: 12px; overflow: hidden; }
 .jm-browser-header { display: grid; gap: 10px; padding: 16px 14px 12px; background: var(--jm-neutral); border-bottom: 1px solid var(--jm-line); }
 .jm-browser-header h2, .jm-question-header h2 { font-size: 1rem; line-height: 1.45; overflow-wrap: anywhere; }

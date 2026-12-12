@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN" class="art-guest-trial">
+<html lang="zh-CN" class="art-guest-trial" data-site="art">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -8,19 +8,19 @@
   <meta property="og:title" content="艺考生文化课消灯过关">
   <title>艺考生文化课消灯过关</title>
   <link rel="icon" href="/favicon.svg?v=sha256-bda22e94b8e5e7049c74">
-  <link rel="stylesheet" href="/public/styles/art-guest-trial.css?v=sha256-27cfe29346f58b5832c4">
+  <link rel="stylesheet" href="/public/styles/art-guest-trial.css?v=sha256-80722a10b6b57bfa57dc">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
-  <link rel="stylesheet" href="/frontend/styles/app-v2.css?v=sha256-9d8df1135b7dde1226d4">
-  <link rel="stylesheet" href="/frontend/styles/site-design.css?v=sha256-bfc7dd8b5292bb914cf5">
-  <link rel="stylesheet" href="/frontend/styles/art-quiz.css?v=sha256-a2a7772fd9ee6d9916cc">
-  <link rel="stylesheet" href="/frontend/styles/art-100d.css?v=sha256-1e3819d8c94f1be3d154">
-  <link rel="stylesheet" href="/frontend/styles/art-120d.css?v=sha256-cda4deda828a60367e63">
-  <link rel="stylesheet" href="/frontend/styles/art-mock.css?v=sha256-d48c4697405e60653fe5">
-  <link rel="stylesheet" href="/frontend/styles/art-study-cycle.css?v=sha256-a24627eabab25c918589">
-  <link rel="stylesheet" href="/frontend/styles/art-gaokao-weekly.css?v=sha256-f45e8afc26665c19d8ec">
-  <link rel="stylesheet" href="/frontend/styles/student-today.css?v=sha256-f36572e6392fbf53a188">
+  <link rel="stylesheet" href="/frontend/styles/app-v2.css?v=sha256-1b819722859b8628f9d2">
+  <link rel="stylesheet" href="/frontend/styles/site-design.css?v=sha256-71e36987026c6422adc3">
+  <link rel="stylesheet" href="/frontend/styles/art-quiz.css?v=sha256-24d8f7d3909d36aec491">
+  <link rel="stylesheet" href="/frontend/styles/art-100d.css?v=sha256-6ce75031637ea8cf4f75">
+  <link rel="stylesheet" href="/frontend/styles/art-120d.css?v=sha256-e6ca1495fe1c61325fce">
+  <link rel="stylesheet" href="/frontend/styles/art-mock.css?v=sha256-7b1140f3243a207f80ac">
+  <link rel="stylesheet" href="/frontend/styles/art-study-cycle.css?v=sha256-53fd0f41866745bff52a">
+  <link rel="stylesheet" href="/frontend/styles/art-gaokao-weekly.css?v=sha256-71d4cf2e8038f7faadbf">
+  <link rel="stylesheet" href="/frontend/styles/student-today.css?v=sha256-bcb2fefaca3d1ad43b86">
   <link rel="stylesheet" href="/public/styles/site-contact.css?v=sha256-4c88e36c2e4a2d236da3">
-  <script src="/frontend/components/site-icons.js?v=sha256-12c28e7f669d713cfd40" defer></script>
+  <script src="/frontend/components/site-icons.js?v=sha256-2d650182dbdf6b97828e" defer></script>
   <script src="/frontend/components/site-math.js?v=sha256-17b6870b42f5ef6120c8" defer></script>
   <script src="/handwriting-pad.js?v=sha256-232c7b77245f59d38fdc" defer></script>
   <script src="/frontend/services/api-bridge.js?v=sha256-6a82cd71084850c78870" defer></script>
@@ -31,16 +31,16 @@
   <script src="/frontend/components/art-mock-student.js?v=sha256-1928b2c4491e87644df4" defer></script>
   <script src="/frontend/components/art-weekly.js?v=sha256-d98eb4a55b2eb4b7f7ab" defer></script>
   <script src="/frontend/components/art-gaokao-weekly.js?v=sha256-3b9ba58542af973d36aa" defer></script>
-  <script src="/frontend/components/art-study-cycle.js?v=sha256-dc0f43a80747472e6131" defer></script>
-  <script src="/frontend/components/student-today.js?v=sha256-cef8bdda5e0b34a6dc93" defer></script>
-  <script src="/public/js/art-guest-trial.js?v=sha256-074203b59d510e974927" defer></script>
+  <script src="/frontend/components/art-study-cycle.js?v=sha256-06e64e259deaea5a57bb" defer></script>
+  <script src="/frontend/components/student-today.js?v=sha256-4de815a12ee49607663c" defer></script>
+  <script src="/public/js/art-guest-trial.js?v=sha256-dff3ed10900ce588f99a" defer></script>
   <script src="/public/js/site-contact.js?v=sha256-cca3289d1ce1c17d847b" defer></script>
 </head>
 <body>
   <header class="page-header page-width">
     <div class="headline">
       <span class="lamp-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
-      <h1>艺考生文化课消灯过关</h1>
+      <h1>艺考生文化课<span>消灯过关</span></h1>
     </div>
     <div class="header-controls">
       <button type="button" class="pill subject-pill" id="choose-subjects" aria-haspopup="dialog" disabled>
@@ -52,36 +52,19 @@
   </header>
 
   <main class="page-width">
-    <section class="principles surface" id="trial-principles" aria-label="考点消灯理念">
-      <article>
-        <span class="principle-icon sage" data-icon="target" aria-hidden="true"></span>
-        <div>
-          <h2>只攻 2,006 个必考得分点</h2>
-          <p>砍掉偏题怪题，每天用四色灯记录提分进度。</p>
-          <ol class="lamp-sequence" aria-label="灰灯未开始，红灯待消灯，黄灯待巩固，绿灯已过关">
-            <li class="gray"><i></i>未开始</li><li class="red"><i></i>待消灯</li><li class="amber"><i></i>待巩固</li><li class="sage"><i></i>已过关</li>
-          </ol>
-        </div>
-      </article>
-      <article>
-        <span class="principle-icon amber" data-icon="book-open" aria-hidden="true"></span>
-        <div>
-          <h2>先学再测，零基础也能看懂</h2>
-          <p>背诵先读卡片语境，做题先学一句话破题、公式模型和分步详解，再闭卷过关。</p>
-        </div>
-      </article>
-      <article>
-        <span class="principle-icon red" data-icon="rotate-ccw" aria-hidden="true"></span>
-        <div>
-          <h2>当天错题当天消灯</h2>
-          <p>未过关自动归入红灯错题本，重学重测，直到亮起绿灯。</p>
-        </div>
-      </article>
-    </section>
+    <template id="trial-plan">
+      <aside class="trial-plan" aria-label="艺考文化课目标分规划">
+        <div class="plan-heading">目标分规划示例</div>
+        <div class="plan-range"><span>350</span><span data-icon="arrow-right" aria-hidden="true"></span><strong>520</strong><small>分</small></div>
+        <a href="https://art.mrxu.uk/admissions#diagnostic" data-plan-link>按选科与分数规划<span data-icon="arrow-right" aria-hidden="true"></span></a>
+      </aside>
+    </template>
 
     <div class="console-heading" id="trial-connection">
+      <h2>今日任务</h2>
       <p id="dashboard-status" role="status">正在读取体验进度…</p>
       <button type="button" id="retry-connection" class="text-button" hidden>重新连接</button>
+      <a href="https://art.mrxu.uk/admissions#diagnostic" data-plan-link>查看目标分规划</a>
     </div>
     <section id="trial-learning" aria-label="艺考学习台" hidden>
       <a class="text-button trial-section-link" id="trial-record" href="?view=record" hidden>3 天体验记录</a>
@@ -95,10 +78,10 @@
     <section class="console" id="trial-record-dashboard" aria-labelledby="console-title" hidden>
       <div class="console-heading"><h2 id="console-title">3 天体验记录</h2><a class="text-button trial-section-link" id="trial-course" href="?" hidden>返回今日任务</a></div>
       <dl class="lamp-stats" aria-label="考点灯态">
-        <div class="stat surface sage"><dt><i></i>已过关</dt><dd data-stat="green">0</dd></div>
-        <div class="stat surface amber"><dt><i></i>待巩固</dt><dd data-stat="yellow">0</dd></div>
-        <div class="stat surface red"><dt><i></i>待消灯</dt><dd data-stat="red">0</dd></div>
-        <div class="stat surface gray"><dt><i></i>未开始</dt><dd data-stat="gray">1861</dd></div>
+        <div class="stat surface sage"><dt><i></i>已过关</dt><dd data-stat="green">—</dd></div>
+        <div class="stat surface amber"><dt><i></i>待巩固</dt><dd data-stat="yellow">—</dd></div>
+        <div class="stat surface red"><dt><i></i>待消灯</dt><dd data-stat="red">—</dd></div>
+        <div class="stat surface gray"><dt><i></i>未开始</dt><dd data-stat="gray">—</dd></div>
       </dl>
       <div class="tasks">
         <article class="task surface sage">

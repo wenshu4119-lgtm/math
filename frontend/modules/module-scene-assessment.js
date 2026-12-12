@@ -123,7 +123,7 @@
           `<button type="button" class="v2-btn v2-btn-sm" data-assessment-knowledge="${esc(row.qId)}">${knowledge.knowledgeLabel}</button>` : ''}${['full_time','weekend_burst'].includes(scene) && store().getNodeLightInfo(row.nodeId).light === 'red' ? `
           <button type="button" class="v2-btn v2-btn-sm" data-assessment-help="${esc(row.qId)}">呼叫老师讲解</button>` : ''}
           ${canBlind && needsReview(row) ? `<button type="button" class="v2-btn v2-btn-sm" data-assessment-blind="${esc(row.qId)}">查看原题解析 / 变式盲测</button>` : ''}
-          ${canAskDeepTutor ? `<button type="button" class="v2-btn v2-btn-sm" data-assessment-deeptutor="${esc(row.qId)}">🤖 问 DeepTutor 深度解答</button>` : ''}
+          ${canAskDeepTutor ? `<button type="button" class="v2-btn v2-btn-sm" data-assessment-deeptutor="${esc(row.qId)}">问 DeepTutor 深度解答</button>` : ''}
         </div>
       </li>`).join('')}</ul>` : `<p>${ui.loading ? '正在读取已有错题记录…' : '该范围暂无待巩固错题。完成一次练习或试卷诊断后，错题将出现在这里。'}</p>
         <button type="button" class="v2-btn v2-btn-sm" data-start-diagnosis>进入阶段检测</button>`}

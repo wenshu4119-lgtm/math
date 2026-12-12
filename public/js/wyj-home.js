@@ -2,9 +2,9 @@
   'use strict';
 
   const segments = [
-    ['junior', '初中', '初中诊断', 'junior.mrxu.uk'],
-    ['senior', '高中', '高中诊断', 'senior.mrxu.uk'],
-    ['art_culture', '艺考文化课', '艺考诊断', 'art.mrxu.uk']
+    ['junior', '初中', '同步练习与章节诊断', 'junior.mrxu.uk'],
+    ['senior', '高中', '选科讲义与母题精读', 'senior.mrxu.uk'],
+    ['art_culture', '艺考文化课', '目标分与消灯进度', 'art.mrxu.uk']
   ];
   const lights = [
     ['gray', '灰灯', '待摸底'],
@@ -51,37 +51,35 @@
   }
 
   function enrollmentLinks() {
-    return segments.map(([, , title, domain]) => `<a href="https://${domain}">
-      <strong>${title}</strong><small>${domain}</small></a>`).join('');
+    return segments.map(([, label, title, domain]) => `<a href="https://${domain}">
+      <strong>${label}</strong><small>${title}</small><span aria-hidden="true">→</span></a>`).join('');
   }
 
   function registrationControl(account) {
-    if (!account) return '<button type="button" class="wyj-home-button primary" data-home-register>免费注册开启消灯</button>';
+    if (!account) return '<button type="button" class="wyj-home-button primary" data-home-register>创建免费账号</button>';
     const route = { student: '/student', teacher: '/teacher', admin: '/admin', parent: '/parent' }[account.role];
     return `<a class="wyj-home-button primary" href="${route || '/student'}">进入工作台</a>`;
   }
 
   function homeMarkup(account, sceneMarkup) {
-    return `<section class="wyj-home-hero" id="learning-logic" aria-labelledby="v2LandingTeachingTitle" data-wyj-reveal>
+    return `<section class="wyj-home-hero" id="learning-logic" aria-labelledby="v2LandingTeachingTitle">
       <div class="wyj-home-intro">
-        <p class="wyj-home-eyebrow"><span aria-hidden="true"></span>从摸底诊断到闭卷验收</p>
-        <h1 id="v2LandingTeachingTitle">用四色消灯替代盲目刷题<span>——每一分钟只攻克真正丢分的考点</span></h1>
-        <p class="wyj-home-description">先定位失分考点，再练同源母题，最后闭卷复测。摸底、训练和验收的结果都记录在一张灯盘上。</p>
+        <h1 id="v2LandingTeachingTitle">选择学习路径</h1>
+        <nav class="wyj-home-enrollment" id="enrollment" aria-label="分学段招生诊断">${enrollmentLinks()}</nav>
         <div class="wyj-home-actions">${registrationControl(account)}<a href="/qbank" class="wyj-home-button" id="v2PublicQbankBtn">浏览全科题库</a></div>
-        <div class="wyj-home-actions" aria-label="入学诊断">
-          <a class="wyj-home-button" href="/exam-photo-diagnosis">📷 完整拍卷诊断</a>
-          <a class="wyj-home-button primary" href="/exam-photo-diagnosis?quick=1">⚡ 3 分钟免找卷极速摸底</a>
+        <div class="wyj-home-actions wyj-home-diagnosis" aria-label="入学诊断">
+          <a href="/exam-photo-diagnosis">拍卷诊断</a>
+          <a href="/exam-photo-diagnosis?quick=1">3 分钟快速摸底</a>
         </div>
-        <div class="wyj-home-enrollment" id="enrollment" aria-label="分学段招生诊断">${enrollmentLinks()}</div>
       </div>
       <section class="wyj-card wyj-home-card wyj-home-demo" aria-labelledby="v2LandingLightDemo">
-        <header class="wyj-home-panel-head"><div><h2 id="v2LandingLightDemo">四色消灯沙盘</h2><p>点亮绿灯前，先完成一道同源母题。</p></div>
+        <header class="wyj-home-panel-head"><div><h2 id="v2LandingLightDemo">四色消灯沙盘</h2><p>排课、摸底、训练与复测进度</p></div>
           <span class="wyj-home-demo-mark">互动演示</span></header>
         <div class="wyj-demo-score">
           <div><span>预计得分</span><strong data-home-demo-score>412</strong><span> / 480 分</span></div>
           <div class="wyj-demo-progress" data-home-demo-progress role="progressbar" aria-label="演示目标分进度" aria-valuenow="412" aria-valuemax="480"><span data-wyj-progress style="width:85.8333%"></span></div>
         </div>
-        <ul class="wyj-demo-topics" data-wyj-reveal>${topics.map(demoTopic).join('')}</ul>
+        <ul class="wyj-demo-topics">${topics.map(demoTopic).join('')}</ul>
         <div class="wyj-demo-legend" aria-label="状态灯含义">${lights.map(([key, label, description]) =>
           `<span class="wyj-lamp" data-light="${key}" title="${label}">${description}</span>`).join('')}</div>
         <div class="wyj-demo-feedback"><p data-home-demo-status role="status">点击第一条红灯，模拟完成一次母题练习。</p>
@@ -89,16 +87,16 @@
       </section>
     </section>
     <section class="wyj-home-section" aria-labelledby="wyjHomePlanTitle">
-      <header class="wyj-home-section-head"><div><p class="wyj-home-eyebrow">测算到课次，拆解到每天</p><h2 id="wyjHomePlanTitle">目标分怎么算</h2></div>
-        <p>拖动目标分，查看 2h 面授课次与每日净学时如何变化。</p></header>
-      <div class="wyj-home-bento" data-wyj-reveal>
+      <header class="wyj-home-section-head"><div><p class="wyj-home-eyebrow">学习规划</p><h2 id="wyjHomePlanTitle">按目标分估算课时</h2></div>
+        <p>每节面授课按 2 小时计算。</p></header>
+      <div class="wyj-home-bento">
         <section class="wyj-card wyj-home-card wyj-home-plan" aria-label="目标分精算示例">
           <div class="wyj-home-switch" data-wyj-pill role="group" aria-label="选择测算场景">${planModes.map(([key, title]) =>
             `<button type="button" data-home-plan-mode="${key}" aria-pressed="${key === 'art'}">${title}</button>`).join('')}</div>
           <div class="wyj-plan-target"><label for="wyjHomeTarget">目标分</label><strong data-home-target>420</strong><span>分</span></div>
           <input id="wyjHomeTarget" class="wyj-home-range" data-home-range type="range" min="300" max="480" step="5" value="420" aria-describedby="wyjHomePlanBasis">
           <div class="wyj-plan-range-labels"><span data-home-range-min>300 分</span><span data-home-range-max>480 分</span></div>
-          <dl class="wyj-home-estimates"><div><dt>2h 面授课次</dt><dd><strong data-home-lessons>—</strong> 节</dd></div>
+          <dl class="wyj-home-estimates"><div><dt>面授课次</dt><dd><strong data-home-lessons>—</strong> 节</dd></div>
             <div><dt>每日净学时</dt><dd><strong data-home-hours>—</strong> 小时</dd></div></dl>
           <p id="wyjHomePlanBasis" class="wyj-home-note"></p>
         </section>
@@ -119,10 +117,10 @@
         </table></div>
       </div>
     </section>
-    <section class="wyj-home-section wyj-home-contact wyj-card wyj-home-card" id="contact" aria-labelledby="wyjContactTitle" data-wyj-reveal>
-      <div><p class="wyj-home-eyebrow">武汉 · 线下服务中心</p><h2 id="wyjContactTitle">带上近期试卷，现场定下一步</h2>
+    <section class="wyj-home-section wyj-home-contact wyj-card wyj-home-card" id="contact" aria-labelledby="wyjContactTitle">
+      <div><p class="wyj-home-eyebrow">武汉 · 线下服务中心</p><h2 id="wyjContactTitle">线下学习咨询</h2>
         <p>授课老师和家长一起核对薄弱考点、目标分及可用时间。</p><address>百步亭现代城一区商铺 · <a href="tel:18986280310">18986280310</a></address>
-        <div class="wyj-home-actions"><a href="/#contact" class="wyj-home-button primary" data-offline-enrollment>📍 联系线下报名</a>
+        <div class="wyj-home-actions"><a href="/#contact" class="wyj-home-button primary" data-offline-enrollment>联系线下报名</a>
           <a href="/#/guest_landing/quick-test" class="wyj-home-button" data-v2-home-quick>开始 3 分钟极速摸底</a></div>
       </div>
       <details class="wyj-home-scenes"><summary>浏览五类教学安排</summary><div>${sceneMarkup}</div></details>

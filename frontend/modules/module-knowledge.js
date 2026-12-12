@@ -128,6 +128,7 @@
   }
 
   function renderFilters(view) {
+    view.host.dataset.studyStage = artTrialStage() || filters.stage;
     const { stages, subjects, books, chapters, sections } = scope(view);
     const selected = view.facetControls.querySelector('select:focus')?.dataset.kbFilter;
     const makeOptions = (rows, id, all) => [['', all], ...rows.map(row => [row[id], row.title])];
@@ -203,7 +204,7 @@
     } else if (stages.length) {
       rows = `<ul>${stages.map(row => treeRow(row.title, row.cardCount, 'tree-stage', row.key, false)).join('')}</ul>`;
     }
-    view.tree.innerHTML = `<h2>教材目录</h2>${rows || '<p class="kb-muted">正在读取目录…</p>'}`;
+    view.tree.innerHTML = `${rows || '<p class="kb-muted">正在读取目录…</p>'}`;
     if (focused?.dataset.kbAction) {
       const { kbAction, kbValue, kbBook } = focused.dataset;
       view.tree.querySelector(`[data-kb-action="${CSS.escape(kbAction)}"][data-kb-value="${CSS.escape(kbValue)}"][data-kb-book="${CSS.escape(kbBook)}"]`)?.focus({ preventScroll: true });
@@ -236,7 +237,7 @@
 
   function askButton(card) {
     return deepTutor()?.isStudent() && (card.nodeId || !card.sectionId && card.chapterId)
-      ? button('🤖 问 DeepTutor 深度解答', 'ask-deeptutor', { value: card.kbId }) : '';
+      ? button('问 DeepTutor 深度解答', 'ask-deeptutor', { value: card.kbId }) : '';
   }
 
   function cardItem(card, content) {
@@ -485,7 +486,7 @@
       if (textbookOverview(view) && !filters.sectionId) renderResults(view);
     } catch (err) {
       if (active(view) && next === view.catalogSequence && !view.catalog) {
-        view.tree.innerHTML = `<h2>教材目录</h2><p class="kb-muted" role="alert">${escape(err.message || '目录暂时无法读取。')}</p>${button('重新加载目录', 'reload-catalog')}`;
+        view.tree.innerHTML = `<p class="kb-muted" role="alert">${escape(err.message || '目录暂时无法读取。')}</p>${button('重新加载目录', 'reload-catalog')}`;
       }
     }
   }
@@ -1004,14 +1005,14 @@
 
     const controls = dialog.querySelector('.kb-drawer-actions');
     function drawControls() {
-      const practiceLabel = independentCard ? '关联拓展刷题' : motherQuestionId ? '🎯 练习本卡母题'
-        : chapterPractice ? '🎯 刷本章关联母题' : '🎯 立即刷本考点母题';
+      const practiceLabel = independentCard ? '关联拓展刷题' : motherQuestionId ? '练习本卡母题'
+        : chapterPractice ? '刷本章关联母题' : '立即刷本考点母题';
       controls.innerHTML = `
         ${!independentCard || canPractice ? button(practiceLabel, 'practice', { primary: true, disabled: !canPractice }) : ''}
         ${askButton(card)}
-        ${canSaveState ? button(card.state?.mastered ? '已掌握' : '⭐ 标记已掌握', 'mastered', { pressed: Boolean(card.state?.mastered) }) : ''}
+        ${canSaveState ? button(card.state?.mastered ? '已掌握' : '标记已掌握', 'mastered', { pressed: Boolean(card.state?.mastered) }) : ''}
         ${canSaveState ? button(card.state?.review ? '已加入重点复习' : '加入重点复习', 'review', { pressed: Boolean(card.state?.review) }) : ''}
-        ${deep && !data.trial ? button(canExportGuide ? '📄 导出本卡 Word (.docx)' : '📄 导出本章讲义 (.docx)', 'export') : ''}`;
+        ${deep && !data.trial ? button(canExportGuide ? '导出本卡 Word (.docx)' : '导出本章讲义 (.docx)', 'export') : ''}`;
       if (!canPractice && deep && !independentCard) {
         controls.insertAdjacentHTML('beforeend', `<p>${data.practiceAllowed ? '本考点暂无可直接练习的关联母题。' : '当前账号可查看知识卡与讲义。'}</p>`);
       }
@@ -1233,7 +1234,7 @@
         <input type="search" maxlength="80" placeholder="试搜 导数、缘木求鱼、原因类" aria-label="检索知识卡" spellcheck="false"></label></header>
       <dl class="kb-metrics" aria-label="知识库统计"></dl>
       <div class="kb-library">
-        <details class="kb-directory"><summary>展开教材目录</summary><nav class="kb-tree" aria-label="教材目录"></nav></details>
+        <details class="kb-directory"><summary><span>教材目录</span><span class="kb-toggle-hint" aria-hidden="true"></span></summary><nav class="kb-tree" aria-label="教材目录"></nav></details>
         <section class="kb-browser" aria-label="教材知识浏览">
           <div class="kb-facets" aria-label="按教材范围筛选"></div>
           <div class="kb-view-controls"></div>
@@ -1242,9 +1243,13 @@
         </section>
       </div></section>`;
     const host = root.querySelector('.kb-hub');
-    host.querySelector('.kb-directory').open = window.matchMedia('(min-width: 791px)').matches;
+    const directory = host.querySelector('.kb-directory');
+    const wide = window.matchMedia('(min-width: 791px)');
+    const updateDirectory = () => { directory.open = wide.matches; };
+    updateDirectory();
+    wide.addEventListener?.('change', updateDirectory);
     const find = name => host.querySelector(`.kb-${name}`);
-    const view = mounted = { actor, canSaveState: false, host, search: find('query').querySelector('input'), metrics: find('metrics'),
+    const view = mounted = { actor, canSaveState: false, host, wide, updateDirectory, search: find('query').querySelector('input'), metrics: find('metrics'),
       tree: find('tree'), facetControls: find('facets'), viewControls: find('view-controls'), exportHost: find('export'),
       countHost: find('result-count'), resultTitle: host.querySelector('[data-kb-result-title]'), results: find('results'),
       pager: find('pager'), catalogSequence: 0, listSequence: 0,
@@ -1304,6 +1309,7 @@
     const view = mounted;
     nodeActions()?.closeWithin(view.host);
     mounted = null;
+    view.wide.removeEventListener?.('change', view.updateDirectory);
     clearTimeout(view.searchTimer);
     view.lessonLayout?.disconnect();
     view.dialog?.close();

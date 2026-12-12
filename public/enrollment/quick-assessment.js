@@ -18,7 +18,7 @@
   const bookForm = dialog.querySelector('[data-quick-book]');
   const bookButton = dialog.querySelector('[data-quick-open-book]');
   const preview = dialog.querySelector('[data-quick-preview]');
-  const labels = { green: '🟢 目前已会', yellow: '🟡 还要巩固', red: '🔴 优先攻克', gray: '⚪ 本次未评估' };
+  const labels = { green: '目前已会', yellow: '还要巩固', red: '优先攻克', gray: '本次未评估' };
   const colors = { green: '#176540', yellow: '#7b4b02', red: '#9b2020', gray: '#485a68' };
   const allSubjects = { cn: '语文', math: '数学', en: '英语笔试', phys: '物理', chem: '化学', bio: '生物', hist: '历史', geo: '地理', politics: '政治' };
   const trackSubjects = {
@@ -54,7 +54,12 @@
     dialog.scrollTop = 0;
   }
 
-  function open() {
+  function open(event) {
+    const subject = event?.currentTarget.dataset.subjectKey;
+    if (subject && !setup.hidden) {
+      selectStage.value = currentTrack;
+      updateSubjects(subject);
+    }
     if (!dialog.open) dialog.showModal();
   }
   document.querySelectorAll('[data-open-quick-assessment]').forEach(button => button.addEventListener('click', open));
@@ -275,7 +280,7 @@
     add(report.subjectLabel + ' · 四色灯盘', '#173c33', 34, 650);
     add('答对 ' + report.correctCount + ' / ' + report.questionCount + ' 题 · ' + lessonText(report), '#23483f', 31, 650);
     for (const [color, label] of Object.entries(labels)) {
-      add(label.slice(label.indexOf(' ') + 1) + ' · ' + report.counts[color], colors[color], 32, 650);
+      add(label + ' · ' + report.counts[color], colors[color], 32, 650);
       for (const topic of report.groups[color]) add('· ' + topic, '#29433e');
     }
     add('课次估算仅覆盖本次摸底考点。 · mrxu.uk', '#416154', 22);

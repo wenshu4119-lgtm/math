@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#FAF9F6">
   <link rel="manifest" href="/public/manifest.json">
   <link rel="apple-touch-icon" href="/public/assets/pwa/apple-touch-icon.png?v=sha256-9ed75d140d533e094d7a">
-  <link rel="stylesheet" href="/public/styles/pwa.css?v=sha256-4fb5e33a78cde5c57e08">
+  <link rel="stylesheet" href="/public/styles/pwa.css?v=sha256-3d7f8639aba38075d6db">
   <link rel="stylesheet" href="/public/shared/wechat-download.css?v=sha256-ef2ca7358cf22a3b705e">
   <script src="/public/shared/wechat-download.js?v=sha256-2b0b33e9b1d156a6e0f2" defer></script>
   <script src="/public/shared/pwa.js?v=sha256-f2dfcbbeb3d556e7ac86" defer></script>
@@ -18,7 +18,7 @@
     .workspace-entry-skeleton { display:none; }
     [data-workspace-entry] .workspace-entry-skeleton { display:block; min-height:55vh; width:min(100% - 48px,1120px); margin:clamp(30px,7vw,96px) auto; }
     .workspace-entry-skeleton div { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; }
-    .workspace-entry-skeleton i { display:block; height:232px; border-radius:22px; background:#F2F2F7; }
+    .workspace-entry-skeleton i { display:block; height:232px; border-radius:var(--site-radius); background:var(--site-gray-bg); }
     .workspace-entry-skeleton > i { height:42px; width:min(100%,490px); margin-bottom:35px; }
     @media (max-width:700px) {
       .workspace-entry-skeleton div { grid-template-columns:1fr; }
@@ -29,51 +29,52 @@
     if (/^\/(?:student|teacher|admin)\/?$/.test(location.pathname)) document.documentElement.dataset.workspaceEntry = '';
   </script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css" media="print" onload="this.media='all'" crossorigin="anonymous" referrerpolicy="no-referrer">
-  <link rel="stylesheet" href="/frontend/styles/app-v2.css?v=sha256-9d8df1135b7dde1226d4">
-  <link rel="stylesheet" href="/frontend/styles/scene-workspaces.css?v=sha256-9bcac6695d8255445eed">
-  <link rel="stylesheet" href="/frontend/styles/workspace-shell.css?v=sha256-9d67effbcaf928e7adbd">
-  <link rel="stylesheet" href="/frontend/styles/qbank.css?v=sha256-205cd3efe74d6ece3a7d">
+  <link rel="stylesheet" href="/frontend/styles/app-v2.css?v=sha256-1b819722859b8628f9d2">
+  <link rel="stylesheet" href="/frontend/styles/scene-workspaces.css?v=sha256-332925d7a1b8318c8904">
+  <link rel="stylesheet" href="/frontend/styles/workspace-shell.css?v=sha256-318823ffdf5982066b18">
+  <link rel="stylesheet" href="/frontend/styles/qbank.css?v=sha256-6ae43f79cb424b3e50cf">
   <link rel="stylesheet" href="/frontend/styles/dynamic-plan.css?v=sha256-b48865ab048cb15b9843">
-  <link rel="stylesheet" href="/frontend/styles/compact-lights.css?v=sha256-5afa397af9096af22088">
+  <link rel="stylesheet" href="/frontend/styles/compact-lights.css?v=sha256-68fb090a74cf21bbe1ff">
   <link rel="stylesheet" href="/frontend/styles/guest-landing.css?v=sha256-74dcceab057933b63b82">
   <link rel="stylesheet" href="/frontend/styles/foundation.css?v=sha256-5e5e23ffc2bf14435a7b">
-  <link rel="stylesheet" href="/frontend/styles/scene-planning.css?v=sha256-0e4f5fdb632b8c8affbf">
+  <link rel="stylesheet" href="/frontend/styles/scene-planning.css?v=sha256-cc30662206c7df2e0e09">
   <link rel="stylesheet" href="/frontend/styles/scene-study.css?v=sha256-08055b8cf3226419920c">
-  <link rel="stylesheet" href="/frontend/styles/nine-dimensions.css?v=sha256-be521fe62cc56833a6a7">
+  <link rel="stylesheet" href="/frontend/styles/nine-dimensions.css?v=sha256-92eb0847973e1f84c3bd">
   <link rel="stylesheet" href="/frontend/styles/family-report.css?v=sha256-3aba58b88c242972ec72">
-  <link rel="stylesheet" href="/frontend/styles/role-accounts.css?v=sha256-e7c704c44817fada06eb">
+  <link rel="stylesheet" href="/frontend/styles/role-accounts.css?v=sha256-7ee14bf7051529c6023b">
   <link rel="stylesheet" href="/frontend/styles/family-binding.css?v=sha256-6b6e18bc063932bf23c1">
   <link rel="stylesheet" href="/frontend/styles/teacher-portal.css?v=sha256-9a76da6fec33d06f3881">
   <link rel="stylesheet" href="/frontend/styles/art-foundation.css?v=sha256-bec5f0edd28ecddfc6a2">
-  <link rel="stylesheet" href="/frontend/styles/art-quiz.css?v=sha256-a2a7772fd9ee6d9916cc">
-  <link rel="stylesheet" href="/frontend/styles/art-100d.css?v=sha256-1e3819d8c94f1be3d154">
-  <link rel="stylesheet" href="/frontend/styles/art-120d.css?v=sha256-cda4deda828a60367e63">
-  <link rel="stylesheet" href="/frontend/styles/art-mock.css?v=sha256-d48c4697405e60653fe5">
-  <link rel="stylesheet" href="/frontend/styles/art-study-cycle.css?v=sha256-a24627eabab25c918589">
+  <link rel="stylesheet" href="/frontend/styles/art-quiz.css?v=sha256-24d8f7d3909d36aec491">
+  <link rel="stylesheet" href="/frontend/styles/art-100d.css?v=sha256-6ce75031637ea8cf4f75">
+  <link rel="stylesheet" href="/frontend/styles/art-120d.css?v=sha256-e6ca1495fe1c61325fce">
+  <link rel="stylesheet" href="/frontend/styles/art-mock.css?v=sha256-7b1140f3243a207f80ac">
+  <link rel="stylesheet" href="/frontend/styles/art-study-cycle.css?v=sha256-53fd0f41866745bff52a">
   <link rel="stylesheet" href="/frontend/styles/art-teaching.css?v=sha256-3813ae103930a5d7bc74">
-  <link rel="stylesheet" href="/frontend/styles/art-gaokao-weekly.css?v=sha256-f45e8afc26665c19d8ec">
-  <link rel="stylesheet" href="/frontend/styles/parent-study-report.css?v=sha256-3da6f2fb52a1980640c0">
-  <link rel="stylesheet" href="/frontend/styles/knowledge-hub.css?v=sha256-3282be313a6572a4f475">
-  <link rel="stylesheet" href="/frontend/styles/workbench.css?v=sha256-70a90b9185a9610f269b">
-  <link rel="stylesheet" href="/public/modules/deeptutor-qa.css?v=sha256-f1acdd9c5c423b05066a">
-  <link rel="stylesheet" href="/public/styles/wyj-home.css?v=sha256-bdd81c7637b546b59333">
-  <link rel="stylesheet" href="/public/styles/wyj-design-system.css?v=sha256-f3aca640bbb23d1e74ff">
-  <link rel="stylesheet" href="/public/shared/command-palette.css?v=sha256-1ec3d6691c1f5811b233">
-  <link rel="stylesheet" href="/public/styles/study-upgrades.css?v=sha256-e1c9580b1b9f7907b1ff">
+  <link rel="stylesheet" href="/frontend/styles/art-gaokao-weekly.css?v=sha256-71d4cf2e8038f7faadbf">
+  <link rel="stylesheet" href="/frontend/styles/parent-study-report.css?v=sha256-cec283a52ef95427aaf6">
+  <link rel="stylesheet" href="/frontend/styles/knowledge-hub.css?v=sha256-7ca40e7696fa64118633">
+  <link rel="stylesheet" href="/frontend/styles/workbench.css?v=sha256-c916c55717ba4901d0b5">
+  <link rel="stylesheet" href="/public/modules/deeptutor-qa.css?v=sha256-3cab6e2574be051cca66">
+  <link rel="stylesheet" href="/public/styles/wyj-home.css?v=sha256-a3d67e91e04c447d2563">
+  <link rel="stylesheet" href="/public/styles/wyj-design-system.css?v=sha256-26e3f7ae92716f44d1e2">
+  <link rel="stylesheet" href="/public/shared/command-palette.css?v=sha256-379ababc2d5fd90fec69">
+  <link rel="stylesheet" href="/public/styles/study-upgrades.css?v=sha256-3200edeaf32ac05fb9eb">
   <link rel="stylesheet" href="/public/styles/content-feedback.css?v=sha256-266a5b0fa59c3902d319">
-  <link rel="stylesheet" href="/frontend/styles/membership.css?v=sha256-25afe17f2ccc64dd7ac1">
-  <link rel="stylesheet" href="/public/shared/trial-access.css?v=sha256-a6a939ed41a768c22853">
+  <link rel="stylesheet" href="/frontend/styles/membership.css?v=sha256-2a107178b8e369b3a64c">
+  <link rel="stylesheet" href="/public/shared/trial-access.css?v=sha256-68c55b4c4c3fe66cf119">
   <link rel="stylesheet" href="/frontend/styles/workbench-notices-archive.css?v=sha256-c173d6ce67236061fea6">
-  <link rel="stylesheet" href="/frontend/styles/site-design.css?v=sha256-bfc7dd8b5292bb914cf5">
-  <link rel="stylesheet" href="/frontend/styles/staff-console.css?v=sha256-058ef9ea7ab8d2217a7d">
-  <link rel="stylesheet" href="/frontend/styles/student-today.css?v=sha256-f36572e6392fbf53a188">
+  <link rel="stylesheet" href="/frontend/styles/site-design.css?v=sha256-71e36987026c6422adc3">
+  <link rel="stylesheet" href="/frontend/styles/staff-console.css?v=sha256-dc326252a1d1a1975468">
+  <link rel="stylesheet" href="/frontend/styles/student-today.css?v=sha256-bcb2fefaca3d1ad43b86">
+  <link rel="stylesheet" href="/frontend/styles/student-handouts.css">
 </head>
 <body>
   <!-- 顶部全局 Word (.docx) 导出成功提示条（与 downloads-center.js 互通） -->
   <div id="globalDownloadBanner" class="global-download-banner hidden no-print" role="status" aria-live="polite">
-    <span id="globalDownloadBannerText">✅ 已生成《文档.docx》，正在下载，也可在右上角【我的下载】随时查看</span>
+    <span id="globalDownloadBannerText">已生成《文档.docx》，正在下载，也可在右上角【我的下载】随时查看</span>
     <div style="display:flex;gap:8px;align-items:center;flex-shrink:0;">
-      <button type="button" id="globalDownloadBannerOpenBtn" class="btn btn-sm" style="background:#fff;color:#166534;font-weight:700;">📂 查看文件</button>
+      <button type="button" id="globalDownloadBannerOpenBtn" class="btn btn-sm" style="background:#fff;color:#166534;font-weight:700;">查看文件</button>
       <button type="button" id="globalDownloadBannerCloseBtn" class="btn-ghost-light" style="padding:2px 8px;">✕</button>
     </div>
   </div>
@@ -208,13 +209,13 @@
     <a class="account-text-button" href="/login" data-account-login>已有账号？登录</a>
   </dialog>
 
-  <!-- ==================== 📂 我的下载文件（云端 R2 + D1 Word 归档中心） ==================== -->
+  <!-- ==================== 我的下载文件（云端 R2 + D1 Word 归档中心） ==================== -->
   <div id="downloadsCenterModalBackdrop" class="drawer-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="downloadsCenterModalTitle">
     <div class="legal-modal-box" style="max-width:860px;padding:0;overflow:hidden;">
       <div class="legal-modal-head" style="background:#1D4ED8;color:#FFFFFF;">
         <div>
           <span class="badge" style="background:rgba(255,255,255,.18);color:#fff;">Cloudflare R2 云端归档 · Word (.docx)</span>
-          <h3 id="downloadsCenterModalTitle" style="margin:6px 0 2px;color:#FFFFFF;font-size:18px;">📂 我的下载文件中心</h3>
+          <h3 id="downloadsCenterModalTitle" style="margin:6px 0 2px;color:#FFFFFF;font-size:18px;">我的下载文件中心</h3>
           <div id="downloadsCenterOwnerMeta" style="font-size:12px;color:rgba(255,255,255,.88);">正在加载账户归档记录...</div>
         </div>
         <div style="display:flex;gap:8px;align-items:center;">
@@ -223,14 +224,14 @@
         </div>
       </div>
       <div style="padding:16px 18px;display:flex;flex-direction:column;gap:10px;">
-        <div style="padding:12px 14px;border:1px solid #BFDBFE;border-radius:10px;background:#EFF6FF;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+        <div style="padding:12px 14px;border:1px solid var(--site-border);border-radius:var(--site-radius);background:var(--site-tint);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
           <div>
-            <div style="font-size:13.5px;font-weight:700;color:#1E3A8A;">📚 艺考生五科核心必背双版合集（湖北新高考 420～480 分冲刺 · 870 条）</div>
+            <div style="font-size:13.5px;font-weight:700;color:#1E3A8A;">艺考生五科核心必背双版合集（湖北新高考 420～480 分冲刺 · 870 条）</div>
             <div style="font-size:12px;color:#334155;margin-top:2px;">涵盖语文(180)·英语笔试(220)·历史(160)·政治(160)·地理(150)，双版编号 1:1 严格对齐、白底可双面装订</div>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button type="button" class="btn btn-primary btn-sm" data-dl-compendium="art_compendium_full">📄 完整背诵版 (.docx)</button>
-            <button type="button" class="btn btn-outline btn-sm" style="background:#fff;border-color:#D97706;color:#92400E;" data-dl-compendium="art_compendium_blank">✍️ 挖空默写版 (.docx)</button>
+            <button type="button" class="btn btn-primary btn-sm" data-dl-compendium="art_compendium_full">完整背诵版 (.docx)</button>
+            <button type="button" class="btn btn-outline btn-sm" style="background:#fff;border-color:#D97706;color:#92400E;" data-dl-compendium="art_compendium_blank">挖空默写版 (.docx)</button>
           </div>
         </div>
         <form id="downloadsKickoffForm" hidden>
@@ -257,13 +258,13 @@
     </div>
   </div>
 
-  <!-- ==================== 🔒 访客安全体验模式导出限制提示弹窗 ==================== -->
+  <!-- ==================== 访客安全体验模式导出限制提示弹窗 ==================== -->
   <div id="guestLockModalBackdrop" class="drawer-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="guestLockModalTitle">
     <div class="auth-card" style="max-width:480px;">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:10px;">
         <div>
           <span class="badge badge-gold">访客体验模式</span>
-          <h3 id="guestLockModalTitle" style="margin:8px 0 0;font-size:18px;">🔒 云端 Word 归档导出仅对正式学员开放</h3>
+          <h3 id="guestLockModalTitle" style="margin:8px 0 0;font-size:18px;">云端 Word 归档导出仅对正式学员开放</h3>
         </div>
         <button type="button" id="guestLockCloseBtn" class="btn btn-outline btn-sm">✕</button>
       </div>
@@ -271,43 +272,43 @@
         访客体验模式暂不支持导出，请联系百步亭现代城一区商铺 授课老师 18986280310 解锁完整学员权限
       </div>
       <div style="display:flex;gap:10px;flex-wrap:wrap;">
-        <button type="button" id="guestLockOpenAuthBtn" class="btn btn-primary" style="flex:1;">🔐 已有学员码？立即登录</button>
+        <button type="button" id="guestLockOpenAuthBtn" class="btn btn-primary" style="flex:1;">已有学员码？立即登录</button>
         <button type="button" id="guestLockConfirmBtn" class="btn btn-outline">继续体验</button>
       </div>
     </div>
   </div>
 
   <!-- 既有公共能力脚本（防误触手写板 & R2 下载中心） -->
-  <script src="/frontend/components/site-icons.js?v=sha256-12c28e7f669d713cfd40" defer></script>
+  <script src="/frontend/components/site-icons.js?v=sha256-2d650182dbdf6b97828e" defer></script>
   <script src="/public/shared/trial-access.js?v=sha256-b5df0be57191d5c8edaf" defer></script>
   <script src="/frontend/components/site-math.js?v=sha256-17b6870b42f5ef6120c8" defer></script>
   <script src="/frontend/components/staff-console.js?v=sha256-0387cedcc1b7020ab967" defer></script>
   <script src="/handwriting-pad.js?v=sha256-232c7b77245f59d38fdc" defer></script>
-  <script src="/downloads-center.js?v=sha256-af1498d7df49a49e0f26" defer></script>
+  <script src="/downloads-center.js?v=sha256-6db911aa463dcf9063df" defer></script>
 
   <!-- 重构后的四大模块与实战升级前端脚本 -->
   <script src="/frontend/data/catalog-fallback.js?v=sha256-6f1eea773c54a3d3602e" defer></script>
   <script src="/frontend/services/api-bridge.js?v=sha256-6a82cd71084850c78870" defer></script>
   <script type="module" src="/frontend/services/junior-math-answer.js?v=sha256-6321b6de0fb6900b0731"></script>
-  <script src="/frontend/store/learning-store.js?v=sha256-73f9e5a8b072e54df74d" defer></script>
+  <script src="/frontend/store/learning-store.js?v=sha256-0b5a00d1622b0615f612" defer></script>
   <script src="/public/js/wyj-home-plan.js?v=sha256-b184d6cc8a09f300992b" defer></script>
-  <script src="/public/js/wyj-home.js?v=sha256-a36ec9f81761ce330453" defer></script>
+  <script src="/public/js/wyj-home.js?v=sha256-09caba0fca91c3d85e64" defer></script>
   <script src="/public/js/wyj-motion.js?v=sha256-8ece41b8c79ba33c4298" defer></script>
   <script src="/public/shared/research-updates.js?v=sha256-58ae438a36d6754d86bd" defer></script>
   <script src="/public/js/drill-shortcuts.js?v=sha256-94e88277b2a9fee93a26" defer></script>
-  <script src="/public/shared/conversion-modals.js?v=sha256-9252e3a7b4ef6bfe007b" defer></script>
-  <script src="/public/shared/command-palette.js?v=sha256-357245381ffa1d0a6b42" defer></script>
+  <script src="/public/shared/conversion-modals.js?v=sha256-203eae9e0322bca54a7e" defer></script>
+  <script src="/public/shared/command-palette.js?v=sha256-84d1497e143ef403aaa4" defer></script>
   <script src="/public/shared/enrollment-attribution.js?v=sha256-5bbde3a2f232734460b0" defer></script>
-  <script src="/frontend/components/top-nav.js?v=sha256-77fd54eda109dbfce745" defer></script>
+  <script src="/frontend/components/top-nav.js?v=sha256-1e50396cc8aa15b9251e" defer></script>
   <script src="/frontend/components/status-bar.js?v=sha256-c417ed43469d0d669846" defer></script>
-  <script src="/frontend/components/workbench-notices.js?v=sha256-bf208d4b9b553ebf9b77" defer></script>
-  <script src="/frontend/components/student-file-archive.js?v=sha256-4927e240ceef0705928d" defer></script>
-  <script src="/frontend/components/answer-matrix.js?v=sha256-782fee1541e4a42ae652" defer></script>
-  <script src="/frontend/components/call-teacher-modal.js?v=sha256-b2600db64f753c6da506" defer></script>
+  <script src="/frontend/components/workbench-notices.js?v=sha256-6a3d75b611bafb8ccc10" defer></script>
+  <script src="/frontend/components/student-file-archive.js?v=sha256-d81f6a356e0d9d08375d" defer></script>
+  <script src="/frontend/components/answer-matrix.js?v=sha256-869dd8b03864f18c2eeb" defer></script>
+  <script src="/frontend/components/call-teacher-modal.js?v=sha256-e1c071f16615b4a62fc8" defer></script>
   <script src="/frontend/components/rumination-gate.js?v=sha256-3a1b18006b0fed2b4393" defer></script>
-  <script src="/frontend/components/nine-dimensions.js?v=sha256-9b62575aa79a7e97ed2f" defer></script>
-  <script src="/frontend/components/english-daily-pass.js?v=sha256-6741e8967441ee68aec7" defer></script>
-  <script src="/frontend/components/art-foundation.js?v=sha256-357cc51346ef594aae7d" defer></script>
+  <script src="/frontend/components/nine-dimensions.js?v=sha256-97010a8bdc4948519e47" defer></script>
+  <script src="/frontend/components/english-daily-pass.js?v=sha256-30da75b91227267604a9" defer></script>
+  <script src="/frontend/components/art-foundation.js?v=sha256-f845c5755b5abd89bce0" defer></script>
   <script src="/frontend/components/art-quiz.js?v=sha256-c0cd870d3ddacfd09d40" defer></script>
   <script src="/frontend/components/art-100d.js?v=sha256-ba131c57491c11763029" defer></script>
   <script src="/frontend/components/art-120d.js?v=sha256-90f06ea56e3143f62d73" defer></script>
@@ -315,41 +316,42 @@
   <script src="/frontend/components/art-mock-student.js?v=sha256-1928b2c4491e87644df4" defer></script>
   <script src="/frontend/components/art-weekly.js?v=sha256-d98eb4a55b2eb4b7f7ab" defer></script>
   <script src="/frontend/components/art-gaokao-weekly.js?v=sha256-3b9ba58542af973d36aa" defer></script>
-  <script src="/frontend/components/art-study-cycle.js?v=sha256-dc0f43a80747472e6131" defer></script>
-  <script src="/frontend/components/student-today.js?v=sha256-cef8bdda5e0b34a6dc93" defer></script>
+  <script src="/frontend/components/art-study-cycle.js?v=sha256-06e64e259deaea5a57bb" defer></script>
+  <script src="/frontend/components/student-handouts.js" defer></script>
+  <script src="/frontend/components/student-today.js?v=sha256-4de815a12ee49607663c" defer></script>
   <script src="/frontend/components/art-mock-staff.js?v=sha256-47f740d993b342569d4d" defer></script>
   <script src="/frontend/components/art-teaching.js?v=sha256-cd452d241bdcd6064409" defer></script>
   <script src="/frontend/components/parent-study-report.js?v=sha256-b33492d8a3a76b22a2c5" defer></script>
   <script src="/frontend/components/family-binding.js?v=sha256-3692fea8e9c791d58001" defer></script>
   <script src="/frontend/components/node-actions.js?v=sha256-98c5bb665b54db14f7f4" defer></script>
-  <script src="/frontend/modules/module1-lights.js?v=sha256-052537eac120f29a1d46" defer></script>
-  <script src="/frontend/modules/module2-planner.js?v=sha256-d433791d7f694b84d812" defer></script>
-  <script src="/frontend/modules/module3-daily.js?v=sha256-6f9e95423259239d62f6" defer></script>
-  <script src="/frontend/modules/module4-exam.js?v=sha256-91fe43e6fe47e1ac327c" defer></script>
-  <script src="/frontend/modules/module-acceptance.js?v=sha256-a56b70175aaf30c3dc06" defer></script>
-  <script src="/frontend/modules/module-battle-report.js?v=sha256-03651c1fa393fff3d5f4" defer></script>
+  <script src="/frontend/modules/module1-lights.js?v=sha256-607371a6c0822fe3d50e" defer></script>
+  <script src="/frontend/modules/module2-planner.js?v=sha256-e1a6920cff038352bffa" defer></script>
+  <script src="/frontend/modules/module3-daily.js?v=sha256-80c8f662da3e10321906" defer></script>
+  <script src="/frontend/modules/module4-exam.js?v=sha256-43d8b923e195387b8768" defer></script>
+  <script src="/frontend/modules/module-acceptance.js?v=sha256-90838742e46f08c09c89" defer></script>
+  <script src="/frontend/modules/module-battle-report.js?v=sha256-80470363113fd1bd311a" defer></script>
   <script src="/frontend/modules/module-quick-test.js?v=sha256-ea3d47093753b6a60190" defer></script>
   <script src="/frontend/modules/module-member.js?v=sha256-d20b27dd347d2746f67f" defer></script>
-  <script src="/public/shared/content-feedback.js?v=sha256-5310e450a13946457f71" defer></script>
+  <script src="/public/shared/content-feedback.js?v=sha256-bbb666dc1b4c61b46054" defer></script>
   <script src="/frontend/components/enrolled-subject-picker.js?v=sha256-a057798da55d0e831d49" defer></script>
   <script src="/frontend/components/admin-student-profile.js?v=sha256-5323d3cd8855fe2ad947" defer></script>
   <script src="/frontend/modules/module-admin-accounts.js?v=sha256-34c1ee50ddd6e3022f44" defer></script>
   <script src="/frontend/modules/module-admin-review.js?v=sha256-78ce2ac57e03abc71878" defer></script>
-  <script src="/frontend/modules/module-admin-direct-grant.js?v=sha256-f5198d8a285681cec7d4" defer></script>
+  <script src="/frontend/modules/module-admin-direct-grant.js?v=sha256-9762178077cf48b90bb4" defer></script>
   <script src="/frontend/modules/module-admin-referrals.js?v=sha256-c57931bc3b9ee8fab986" defer></script>
-  <script src="/frontend/modules/module-admin.js?v=sha256-701323521429f40ddf9a" defer></script>
+  <script src="/frontend/modules/module-admin.js?v=sha256-5a345720a55440adad4e" defer></script>
   <script src="/frontend/modules/module-scene-foundation.js?v=sha256-0e2fa40bf5f329e2b8bd" defer></script>
   <script src="/frontend/modules/module-scene-planning.js?v=sha256-52fc2fe9b32ddc0d0578" defer></script>
-  <script src="/frontend/modules/module-scene-study.js?v=sha256-0293f9e415cc9d20751a" defer></script>
+  <script src="/frontend/modules/module-scene-study.js?v=sha256-eb76ea15ef0ec957f433" defer></script>
   <script src="/frontend/modules/module-family-report.js?v=sha256-4ef03dbb6ee50abd9bf2" defer></script>
-  <script src="/frontend/modules/module-parent-portal.js?v=sha256-2c6b69f5295c0d951c72" defer></script>
+  <script src="/frontend/modules/module-parent-portal.js?v=sha256-aa1dbb1af45bec62d1b1" defer></script>
   <script src="/frontend/modules/module-teacher-portal.js?v=sha256-56f04b2667479bb64212" defer></script>
-  <script src="/frontend/modules/module-scene-assessment.js?v=sha256-e18fb9342d9bf8b83e3d" defer></script>
+  <script src="/frontend/modules/module-scene-assessment.js?v=sha256-3ccdb841ea7f2ee621cc" defer></script>
   <script src="/frontend/modules/module-dynamic-plan.js?v=sha256-63fa384e09176c667209" defer></script>
-  <script src="/frontend/modules/module-qbank.js?v=sha256-8a50724a62772a8f3522" defer></script>
-  <script src="/frontend/modules/module-knowledge.js?v=sha256-578a86db691bb4bdcb87" defer></script>
-  <script src="/frontend/components/student-blind-practice.js?v=sha256-26be57d576d7c8080372" defer></script>
-  <script src="/frontend/modules/module-student-dashboard.js?v=sha256-7d65251f7d4f6cc4f90c" defer></script>
+  <script src="/frontend/modules/module-qbank.js?v=sha256-9cf8809f11df948bd972" defer></script>
+  <script src="/frontend/modules/module-knowledge.js?v=sha256-f270f0e0bf41b8b8ffa2" defer></script>
+  <script src="/frontend/components/student-blind-practice.js?v=sha256-d9eff824bc6961f5bea2" defer></script>
+  <script src="/frontend/modules/module-student-dashboard.js?v=sha256-51b5dcb6a54aacdf1bca" defer></script>
   <script src="/frontend/modules/module-scene-workspaces.js?v=sha256-a01d0872dd9593abeca3" defer></script>
   <script src="/frontend/modules/module-deeptutor.js?v=sha256-c33eaaa584a5052858e9" defer></script>
   <script src="/frontend/main.js?v=sha256-34b2b6eea71f5400217d" defer></script>

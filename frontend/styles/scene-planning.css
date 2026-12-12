@@ -1,7 +1,7 @@
 .scene-planning {
-  --plan-border: #dee7f1;
+  --plan-border: var(--site-border);
   --plan-sub: #52637a;
-  --plan-accent: #164e9f;
+  --plan-accent: var(--site-accent);
   min-width: 0;
 }
 

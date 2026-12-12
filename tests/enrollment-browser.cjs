@@ -390,7 +390,7 @@ const recognizedItems = [{ itemId:'choice-21', questionNumber: '21', stemText: '
     assert.equal(width < 760 ? layout.stacked : layout.sideBySide, true);
   }
   const extraArtRequests = artRequests.filter(path => !['/admissions', '/favicon.svg', '/public/shared/assets/wechat-contact-qr.png',
-    '/public/styles/art-referral.css', '/public/js/art-referral.js', '/public/styles/site-contact.css',
+    '/public/styles/art-referral.css', '/public/js/art-referral.js', '/public/styles/site-contact.css', '/frontend/styles/site-design.css',
     '/public/js/site-contact.js', '/frontend/components/site-icons.js', '/api/public/referrals/session',
     '/public/shared/trial-access.css', '/public/shared/trial-access.js', '/public/js/art-trial-library.js', '/api/v1/art-100d/trial'].includes(path));
   assert.deepEqual(extraArtRequests, []);

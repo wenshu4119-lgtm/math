@@ -1,9 +1,9 @@
 :is(.staff-admin, .teacher-portal, .workbench-drawer, .staff-dialog) {
   --staff-line: var(--site-border, rgba(29, 29, 31, .07));
   --staff-panel: var(--site-surface, #fff);
-  --staff-hover: #f5f5f7;
-  --staff-selected: #fff3e9;
-  --staff-accent: #95460d;
+  --staff-hover: var(--site-canvas-alt);
+  --staff-selected: var(--site-tint);
+  --staff-accent: var(--site-accent);
   color: var(--site-text, #1d1d1f);
 }
 
@@ -65,7 +65,7 @@
 .staff-admin .staff-admin-nav > button:hover { background: var(--staff-hover); }
 .staff-admin .staff-admin-nav > button[aria-pressed="true"] {
   color: var(--staff-accent);
-  border-color: #e9c7ad;
+  border-color: var(--site-line-strong);
   background: var(--staff-selected);
 }
 
@@ -125,7 +125,7 @@
 }
 
 :is(.staff-admin, .teacher-portal, .staff-dialog, .workbench-drawer) :is(.v2-table, .workbench-table) :is(th, td) {
-  padding: 5px 9px;
+  padding: 9px 10px;
   border-bottom: 1px solid var(--staff-line);
   vertical-align: middle;
   line-height: 1.35;
@@ -150,7 +150,7 @@
 
 .teacher-portal .workbench-teacher-today { display: grid; gap: 6px; margin-block-end: 12px; }
 .teacher-portal .teacher-grid { grid-template-columns: minmax(180px, 228px) minmax(0, 1fr); gap: 12px; }
-.teacher-portal .teacher-card:has(.teacher-picker) { position: sticky; top: 12px; }
+.teacher-portal .teacher-card:has(.teacher-picker) { position: sticky; top: 84px; }
 .teacher-portal .teacher-stack { gap: 8px; }
 .teacher-portal .teacher-stack .teacher-card > :last-child { margin-block-end: 0; }
 .teacher-portal .teacher-list li { padding-block: 5px; }
@@ -306,7 +306,7 @@
 .referral-poster .staff-tools { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
 
 @media (max-width: 680px) {
-  .staff-admin .staff-operations, .teacher-portal .teacher-grid { grid-template-columns: 1fr; }
+  .staff-admin .staff-operations, .teacher-portal .teacher-grid { grid-template-columns: minmax(0, 1fr); }
   .staff-admin .staff-admin-nav { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .teacher-portal .teacher-card:has(.teacher-picker) { position: static; }
   :is(button, a)[data-staff-tool]:not([hidden]) { inline-size: 44px; min-inline-size: 44px; min-block-size: 44px; }

@@ -93,14 +93,14 @@
             ${(data.translation5 || []).map(t => `<div class="en-vocab-card" data-en-trans="${t.index}">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
                 <span class="en-badge en-badge-blue">${esc(t.directionLabel)}</span>
-                <button type="button" class="v2-btn v2-btn-sm" data-en-toggle-hw="${t.index}">✍️ 手写板</button>
+                <button type="button" class="v2-btn v2-btn-sm" data-en-toggle-hw="${t.index}">手写板</button>
               </div>
               <p style="font-weight:700;margin:6px 0;">${esc(t.source)}</p>
               <textarea class="v2-input" rows="2" data-en-trans-input="${t.index}" placeholder="输入译文核对主干采分点"></textarea>
               <div class="v2-hw-canvas-wrap hidden" data-en-hw-wrap="${t.index}" data-hw-wrap data-hw-empty="1" style="margin:6px 0;">
                 <canvas class="v2-hw-canvas" data-en-hw-canvas="${t.index}" data-hw-canvas></canvas>
               </div>
-              <button type="button" class="v2-btn v2-btn-sm v2-btn-primary" data-en-grade-trans="${t.index}">⚡ 零 AI 自动判分</button>
+              <button type="button" class="v2-btn v2-btn-sm v2-btn-primary" data-en-grade-trans="${t.index}">零 AI 自动判分</button>
               <div class="scene-hint" data-en-trans-res="${t.index}" style="margin-top:4px;"></div>
             </div>`).join('')}
           </div>
@@ -117,15 +117,15 @@
                 ${q.options?.length ? `<div style="display:flex;gap:10px;flex-wrap:wrap;">${q.options.map(op => `<label><input type="radio" name="enp_${u.id}_${q.qNo}" value="${esc(op.trim()[0])}" data-enp-q="${u.id}_${q.qNo}"> ${esc(op)}</label>`).join('')}</div>` : `<input class="v2-input" style="max-width:180px;" data-enp-q="${u.id}_${q.qNo}" placeholder="填空答案">`}
               </div>`).join('')}
             </div>`).join('')}
-            <button type="button" class="v2-btn v2-btn-primary" data-en-submit-pack>📊 交卷自动计分（满分 ${pack.totalScore} 分）</button>
+            <button type="button" class="v2-btn v2-btn-primary" data-en-submit-pack>交卷自动计分（满分 ${pack.totalScore} 分）</button>
             <p role="status" data-en-pack-status style="margin-top:6px;"></p>
           </div>
         </details>
 
         <section style="margin-top:12px;padding-top:10px;border-top:1px solid #e2e8f0;">
-          <h4 style="margin:0 0 8px;">📘 基础一般学生 · 四阶段 2 小时面授课阶梯讲义（含主题辐射词汇表 .docx）</h4>
+          <h4 style="margin:0 0 8px;">基础一般学生 · 四阶段 2 小时面授课阶梯讲义（含主题辐射词汇表 .docx）</h4>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            ${(data.lessonLadder || []).map(l => `<a class="v2-btn v2-btn-sm" href="/api/v1/english/lesson-handout-docx?stage=${l.stage}" target="_blank" rel="noopener">⬇️ 下载${esc(l.title.split('：')[0])}讲义 (.docx)</a>`).join('')}
+            ${(data.lessonLadder || []).map(l => `<a class="v2-btn v2-btn-sm" href="/api/v1/english/lesson-handout-docx?stage=${l.stage}" target="_blank" rel="noopener">下载${esc(l.title.split('：')[0])}讲义 (.docx)</a>`).join('')}
           </div>
         </section>
       </section>`;
@@ -137,13 +137,13 @@
         const idx = Number(btn.dataset.enPickV25);
         const item = vocabList.find(x => x.index === idx);
         const fb = host.querySelector(`[data-en-fb-v25="${idx}"]`);
-        if (fb && item) fb.textContent = btn.dataset.choice === item.correctChoice ? '✅ 掌握！' : `❌ 正解：${item.correctChoice}`;
+        if (fb && item) fb.textContent = btn.dataset.choice === item.correctChoice ? '掌握！' : `正解：${item.correctChoice}`;
       }));
       host.querySelectorAll('[data-en-pick-c10]').forEach(btn => btn.addEventListener('click', () => {
         const idx = Number(btn.dataset.enPickC10);
         const item = (data.confusableDerived10 || []).find(x => x.index === idx);
         const fb = host.querySelector(`[data-en-fb-c10="${idx}"]`);
-        if (fb && item) fb.textContent = `${btn.dataset.choice.toLowerCase() === item.answer.toLowerCase() ? '✅ 正确' : `❌ 正解：${item.answer}`} ｜ 口诀：${item.mnemonic}`;
+        if (fb && item) fb.textContent = `${btn.dataset.choice.toLowerCase() === item.answer.toLowerCase() ? '正确' : `正解：${item.answer}`} ｜ 口诀：${item.mnemonic}`;
       }));
       host.querySelectorAll('[data-en-toggle-hw]').forEach(btn => btn.addEventListener('click', () => {
         const idx = Number(btn.dataset.enToggleHw);

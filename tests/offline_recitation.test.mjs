@@ -152,7 +152,7 @@ test('Chromium reopens the installed shell offline, queues an answer, and resync
       window.MingshiOfflineRecitation.mount(document.querySelector('main'));
     })</script><main></main>`;
   const types = { '.css': 'text/css', '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json' };
-  const offlineAssets = ['/public/offline-recitation.html', '/public/shared/offline-recitation.js', '/public/styles/pwa.css',
+  const offlineAssets = ['/public/offline-recitation.html', '/public/shared/offline-recitation.js', '/public/styles/pwa.css', '/frontend/styles/site-design.css',
     '/public/shared/grade-answer-smart.mjs', '/public/shared/smart-grade-science.mjs', '/frontend/services/junior-math-answer.js'];
   const fixtureAssets = new Set([...offlineAssets, '/public/shared/pwa.js']);
   const server = createServer(async (req, res) => {

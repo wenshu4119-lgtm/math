@@ -100,7 +100,10 @@
   if (!diagnosisView) commands?.mount(document.querySelector('[data-command-palette]'));
   const trackLink = document.querySelector(`[data-track-link="${track}"]`);
   trackLink?.setAttribute('aria-current', 'page');
-  if (trackLink) document.querySelector('[data-track-label]').textContent = `当前：${trackLink.textContent}`;
+  if (trackLink) document.querySelector('[data-track-label]').textContent = trackLink.textContent;
+  document.querySelectorAll('[data-icon]').forEach(slot => {
+    slot.innerHTML = window.MrxuIcons?.icon(slot.dataset.icon, 17) || '';
+  });
   const mainLink = byId('main-site-link');
   const registrationLink = byId('registration-link');
   mainLink.href = registrationLink.href = registerUrl();
@@ -243,6 +246,10 @@
 
   const subjectTabs = byId('subject-tabs');
   const chapterTabs = byId('chapter-tabs');
+  const directory = byId('chapter-directory');
+  const compactDirectory = matchMedia('(max-width: 58rem)');
+  directory.open = !compactDirectory.matches;
+  compactDirectory.addEventListener('change', event => { directory.open = !event.matches; });
   const catalogStatus = byId('catalog-status');
   const catalogContent = byId('catalog-content');
   const catalogSearch = byId('catalog-search');
@@ -276,7 +283,7 @@
     const rows = [];
     function walk(node, chapter) {
       const title = text(node.title);
-      const label = { key: node.nodeId, title };
+      const label = { key: node.nodeId, title, group: text(node.group) };
       const children = array(node.children);
       if (children.length) {
         const section = node.group || children.some(child => !child.children?.length) ? label : chapter;
@@ -284,6 +291,9 @@
         return;
       }
       if (!title) return;
+      // The legacy exercise series arrives as individual topics alongside textbook chapters.
+      const series = !chapter && /^(junior_math_c(\d+))_i\d+$/.exec(node.nodeId);
+      if (series) chapter = { key: series[1], title: '题型专项 ' + series[2], group: '专题练习' };
       const preview = questionData(node.questionPreview);
       if (preview) preview.node ||= node.nodeId;
       rows.push({ id: node.nodeId, title, chapter: chapter || label, sourceExamCount: number(node.sourceExamCount),
@@ -303,14 +313,6 @@
     return control;
   }
 
-  function scrollFilterIntoView(control) {
-    const scroller = control.parentElement;
-    const controlRect = control.getBoundingClientRect();
-    const scrollerRect = scroller.getBoundingClientRect();
-    if (controlRect.left < scrollerRect.left) scroller.scrollLeft -= scrollerRect.left - controlRect.left;
-    if (controlRect.right > scrollerRect.right) scroller.scrollLeft += controlRect.right - scrollerRect.right;
-  }
-
   function renderSubjectFilters() {
     const controls = combinations[activeCombination][1].map(key => filterControl(subjectLabels[key], key === activeSubject, event => {
       activeSubject = key;
@@ -318,7 +320,6 @@
       activeNode = '';
       expandedCatalog = false;
       subjectTabs.querySelectorAll('button').forEach(control => control.setAttribute('aria-pressed', String(control === event.currentTarget)));
-      scrollFilterIntoView(event.currentTarget);
       renderCatalog();
     }));
     subjectTabs.querySelectorAll('button').forEach(control => control.remove());
@@ -341,18 +342,27 @@
     })));
   }
 
-  function frequencyStars(frequency) {
+  function frequencyScale(frequency) {
     if (frequency === null) return element('span', 'catalog-meta', '—');
     const count = Math.min(5, Math.round(frequency));
-    const stars = element('span', 'catalog-frequency', '★'.repeat(count) + '☆'.repeat(5 - count));
-    stars.setAttribute('aria-label', `考频 ${count} 星，满分 5 星`);
-    return stars;
+    const scale = element('span', 'catalog-frequency');
+    scale.setAttribute('role', 'img');
+    scale.setAttribute('aria-label', `考频 ${count} 星，满分 5 星`);
+    scale.title = `考频 ${count} / 5`;
+    for (let level = 1; level <= 5; level += 1) {
+      scale.append(element('i', level <= count ? 'filled' : ''));
+    }
+    return scale;
   }
 
   function renderCatalogRows(rows) {
     const table = element('table', 'catalog-table');
     const head = table.createTHead().insertRow();
-    ['章节专题', '核心考点', '考频星级', '母题数', '知识卡数', '题干预览'].forEach(label => {
+    const hasFrequency = rows.some(row => row.frequency !== null);
+    const columns = ['章节专题', '核心考点'];
+    if (hasFrequency) columns.push('考频');
+    columns.push('母题数', '知识卡', '题干预览');
+    columns.forEach(label => {
       const header = element('th', '', label);
       header.scope = 'col';
       head.append(header);
@@ -364,7 +374,7 @@
       if (row.id === activeNode) tr.setAttribute('aria-current', 'true');
       tr.insertCell().textContent = row.chapter.title;
       tr.insertCell().textContent = row.title;
-      tr.insertCell().append(frequencyStars(row.frequency));
+      if (hasFrequency) tr.insertCell().append(frequencyScale(row.frequency));
       tr.insertCell().textContent = row.questionCount ?? '—';
       tr.insertCell().textContent = row.knowledgeCount ?? '—';
       tr.insertCell().append(previewButton(row.preview, row.title));
@@ -375,7 +385,9 @@
       summary.append(element('span', 'catalog-meta', row.chapter.title), element('strong', '', row.title));
       const content = element('div', 'catalog-card-body');
       const meta = element('dl');
-      for (const [label, value] of [['考频', frequencyStars(row.frequency)], ['母题数', row.questionCount ?? '—'], ['知识卡数', row.knowledgeCount ?? '—']]) {
+      const fields = [['母题数', row.questionCount ?? '—'], ['知识卡数', row.knowledgeCount ?? '—']];
+      if (row.frequency !== null) fields.unshift(['考频', frequencyScale(row.frequency)]);
+      for (const [label, value] of fields) {
         const field = element('div');
         const description = element('dd');
         description.append(value);
@@ -415,37 +427,65 @@
 
   function renderCatalog() {
     const allRows = catalog.get(activeSubject) || [];
-    const chapters = new Map(allRows.map(row => [row.chapter.key, row.chapter.title]));
-    const controls = [['', '全部章节'], ...chapters].map(([key, label]) => filterControl(label, key === activeChapter, event => {
+    const chapters = new Map(allRows.map(row => [row.chapter.key, row.chapter]));
+    byId('chapter-count').textContent = chapters.size ? String(chapters.size) : '';
+    const chapterControl = (key, label) => filterControl(label, key === activeChapter, event => {
       activeChapter = key;
       activeNode = '';
       expandedCatalog = false;
       chapterTabs.querySelectorAll('button').forEach(control => control.setAttribute('aria-pressed', String(control === event.currentTarget)));
-      scrollFilterIntoView(event.currentTarget);
       syncCatalog();
       renderFilteredRows(allRows);
-    }));
+      if (compactDirectory.matches) {
+        directory.open = false;
+        directory.querySelector('summary').focus({ preventScroll: true });
+      }
+    });
+    const groups = new Map();
+    for (const { key, title, group } of chapters.values()) {
+      const name = group || '其他考点';
+      if (!groups.has(name)) groups.set(name, []);
+      groups.get(name).push(chapterControl(key, title));
+    }
+    // Keep the textbook volumes ahead of the supplemental exercises.
+    const ordered = [...groups].sort(([a], [b]) => Number(a === '专题练习') - Number(b === '专题练习'));
+    const controls = [chapterControl('', '全部章节')];
+    for (const [name, children] of ordered) {
+      if (ordered.length === 1) {
+        controls.push(...children);
+        break;
+      }
+      const group = element('details', 'chapter-group');
+      group.open = activeChapter ? (chapters.get(activeChapter)?.group || '其他考点') === name : controls.length === 1;
+      group.append(element('summary', '', name), ...children);
+      controls.push(group);
+    }
     chapterTabs.replaceChildren(...(chapters.size ? controls : []));
-    chapterTabs.scrollLeft = 0;
+    const current = chapterTabs.querySelector('[aria-pressed="true"]');
+    chapterTabs.scrollTop = current ? current.offsetTop - 8 : 0;
     syncCatalog();
     renderFilteredRows(allRows);
   }
 
   function renderFilteredRows(allRows) {
+    const chapter = chapterTabs.querySelector('[aria-pressed="true"]')?.textContent || '全部章节';
+    byId('current-range').textContent = subjectLabels[activeSubject] + ' · ' + chapter;
+    document.querySelector('[data-open-quick-assessment]').dataset.subjectKey = activeSubject;
     const query = catalogSearch.value.trim().normalize('NFKC').toLowerCase();
     const rows = allRows.filter(row => (!activeChapter || row.chapter.key === activeChapter)
-      && (!query || `${row.chapter.title} ${row.title}`.normalize('NFKC').toLowerCase().includes(query)));
+      && (!query || `${row.chapter.group} ${row.chapter.title} ${row.title}`.normalize('NFKC').toLowerCase().includes(query)));
     const ranked = [...rows].sort((a, b) => Number(b.id === activeNode) - Number(a.id === activeNode) || (b.sourceExamCount ?? b.frequency ?? 0) - (a.sourceExamCount ?? a.frequency ?? 0)
       || (b.questionCount ?? 0) - (a.questionCount ?? 0));
     const limited = rows.length > CATALOG_LIMIT && !expandedCatalog;
     const displayed = expandedCatalog ? rows : ranked.slice(0, CATALOG_LIMIT);
-    catalogStatus.textContent = limited ? `优先显示 ${CATALOG_LIMIT} 个高频考点 · 共 ${rows.length} 个`
+    const byFrequency = rows.some(row => row.sourceExamCount || row.frequency);
+    const selection = byFrequency ? '高频考点' : '母题较多的考点';
+    catalogStatus.textContent = limited ? `优先显示 ${CATALOG_LIMIT} 个${selection} · 共 ${rows.length} 个`
       : rows.length ? `共 ${rows.length} 个考点` : query ? '没有匹配的章节或考点。' : '当前学科暂无可展示的考点。';
-    const chapters = new Set(rows.map(row => row.chapter.key));
     catalogExpand.hidden = rows.length <= CATALOG_LIMIT;
     catalogExpand.setAttribute('aria-expanded', String(expandedCatalog));
-    catalogExpand.textContent = expandedCatalog ? `收起至 ${CATALOG_LIMIT} 个高频考点`
-      : activeChapter || query ? `展开全部 ${rows.length} 个考点` : `展开全部 ${chapters.size} 个章节目录`;
+    catalogExpand.textContent = expandedCatalog ? `收起至 ${CATALOG_LIMIT} 个考点`
+      : `展开全部 ${rows.length} 个考点`;
     if (rows.length) renderCatalogRows(displayed);
     else catalogContent.replaceChildren();
     renderBank(displayed);
@@ -1095,7 +1135,7 @@
       resultNote.textContent = '长图生成失败，请稍后再试。';
     } finally {
       saveDiagnosis.disabled = false;
-      saveDiagnosis.textContent = '📸 保存高清诊断长图';
+      saveDiagnosis.textContent = '保存高清诊断长图';
     }
   });
 

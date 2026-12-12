@@ -111,7 +111,7 @@
   }
 
   function copyButton(getUrl = () => location.href) {
-    return button('🔗 复制直达链接', () => void copyLink(getUrl()));
+    return button('复制直达链接', () => void copyLink(getUrl()));
   }
 
   function bindDetail(dialog, target, container, { sync = true } = {}) {

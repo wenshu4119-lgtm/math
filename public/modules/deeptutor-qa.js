@@ -208,7 +208,7 @@ function choiceKey(value) {
 function practiceCard(turn, submitPractice) {
   const { practice, practiceResult } = turn;
   const card = node('div', 'dtqa-practice');
-  card.append(node('h4', '', '🎯 举一反三随堂自测题'));
+  card.append(node('h4', '', '举一反三随堂自测题'));
   if (!practice) {
     card.append(node('p', 'dtqa-muted', '这个考点暂无可自动判分的同源基础题或中档题。'));
     return card;
@@ -330,10 +330,10 @@ const ATTACHMENTS = {
 };
 const FILE_LABELS = { image: 'IMG', pdf: 'PDF', docx: 'DOCX', pptx: 'PPTX' };
 const EXAMPLES = [
-  { icon: '📷', label: '拍照传题，拆解破题第一步', accept: '.jpg,.jpeg,.png,.webp', prompt: '请识别图片中的题目，先讲清破题第一步。' },
-  { icon: '📄', label: '上传试卷 PDF，逐题精讲', accept: '.pdf', prompt: '请按题号逐题讲解这份试卷，说明每题的破题关键。' },
-  { icon: '📊', label: '上传课件 PPTX，提炼核心考点', accept: '.pptx', prompt: '请提炼这份课件的核心考点，结合例题讲清应用方法。' },
-  { icon: '📝', label: '换一种基础通俗的讲法', prompt: '请从基础开始，用通俗的例子讲解这道题。' }
+  { photo: true, label: '拍照传题，拆解破题第一步', accept: '.jpg,.jpeg,.png,.webp', prompt: '请识别图片中的题目，先讲清破题第一步。' },
+  { label: '上传试卷 PDF，逐题精讲', accept: '.pdf', prompt: '请按题号逐题讲解这份试卷，说明每题的破题关键。' },
+  { label: '上传课件 PPTX，提炼核心考点', accept: '.pptx', prompt: '请提炼这份课件的核心考点，结合例题讲清应用方法。' },
+  { label: '换一种基础通俗的讲法', prompt: '请从基础开始，用通俗的例子讲解这道题。' }
 ];
 const CN_DAYS = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'short', timeZone: 'Asia/Shanghai' });
 const JPEG_THUMBNAIL = /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/;
@@ -420,11 +420,11 @@ function workbenchTurn(turn, { copy, redLight, simplify, grade }) {
     actions.append(control);
     return control;
   }
-  add('📋 复制解析', copy);
+  add('复制解析', copy);
   if (turn.canAddRedLight || turn.redLightAdded) {
-    add(turn.redLightAdded ? '✓ 已加入红灯错题本' : '🔴 加入我的红灯错题本', redLight).disabled = Boolean(turn.redLightAdded);
+    add(turn.redLightAdded ? '✓ 已加入红灯错题本' : '加入我的红灯错题本', redLight).disabled = Boolean(turn.redLightAdded);
   }
-  add('🔄 讲得再通俗基础一点', simplify);
+  add('讲得再通俗基础一点', simplify);
   answer.append(actions);
   article.append(questionBubble(turn), answer);
   return article;
@@ -644,7 +644,7 @@ export function mountDeepTutorQA(root, { context, onProgress, onLogin, onUpgrade
   photoUpload.setAttribute('capture', 'environment');
   photoUpload.accept = 'image/jpeg,image/png,image/webp';
   photoUpload.hidden = true;
-  const attach = button('📎 上传图片 / PDF / Word / PPTX', 'tool');
+  const attach = button('上传图片 / PDF / Word / PPTX', 'tool');
   const stage = node('select');
   stage.setAttribute('aria-label', '学段');
   const subject = node('select');
@@ -1101,7 +1101,7 @@ export function mountDeepTutorQA(root, { context, onProgress, onLogin, onUpgrade
     try {
       await navigator.clipboard.writeText(text);
       control.textContent = '✓ 已复制';
-      setTimeout(() => { control.textContent = '📋 复制解析'; }, 1600);
+      setTimeout(() => { control.textContent = '复制解析'; }, 1600);
     } catch {
       status(feedback, '无法访问剪贴板，请选中解析后复制。', 'error');
     }
@@ -1219,9 +1219,9 @@ export function mountDeepTutorQA(root, { context, onProgress, onLogin, onUpgrade
   }
 
   for (const example of EXAMPLES) {
-    const chip = button(example.icon + ' ' + example.label, 'chip');
+    const chip = button(example.label, 'chip');
     chip.addEventListener('click', () => {
-      if (example.icon === '📷' && !trial) {
+      if (example.photo && !trial) {
         photoUpload.value = '';
         photoUpload.click();
         return;

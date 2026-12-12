@@ -2,7 +2,8 @@ import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const project = new URL('../', import.meta.url);
-const documents = ['index.html', 'public/site-home.html', 'public/art-admissions.html', 'public/art-guest-trial.html', 'public/parent-learning.html'];
+const documents = ['index.html', 'public/site-home.html', 'public/art-admissions.html', 'public/art-guest-trial.html', 'public/parent-learning.html',
+  'public/enrollment/index.html', 'xiaodeng-preview.html'];
 const revisions = new Map();
 const site = 'https://mrxu.uk';
 const check = process.argv.includes('--check');

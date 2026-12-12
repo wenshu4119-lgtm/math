@@ -255,7 +255,7 @@
     const count = view.selected.size;
     const pages = Math.max(1, Math.ceil(view.total / view.limit) || 1);
     const page = Math.floor(view.offset / view.limit) + 1;
-    root.innerHTML = `<section class="qb-panel" aria-label="题库实战中心">
+    root.innerHTML = `<section class="qb-panel" data-study-stage="${esc(view.stage)}" aria-label="题库实战中心">
       <div class="qb-head"><h2>题库实战中心</h2><div class="qb-actions">
         ${canPractice(view) ? button('生成今日刷题战报', 'report', { disabled: !view.stats }) : !view.member ? button('登录记录练习', 'login') : ''}
       </div></div>

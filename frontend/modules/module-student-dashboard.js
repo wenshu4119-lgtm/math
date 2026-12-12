@@ -293,7 +293,7 @@
         const copy = document.createElement('button');
         copy.type = 'button';
         copy.className = 'command-action';
-        copy.textContent = '🔗 复制直达链接';
+        copy.textContent = '复制直达链接';
         copy.onclick = async () => {
           copy.disabled = true;
           try {
@@ -425,8 +425,8 @@
       </header>
       ${state.scenePreview || !emergencyDate ? '' : `<section class="workbench-card workbench-emergency" aria-label="考前急救">
         <div class="workbench-actions">
-          <button type="button" class="v2-btn v2-btn-primary" role="switch" aria-checked="${emergency}" data-student-emergency>🔥 考前 7 天急救模式：仅看红/黄灯</button>
-          ${emergency ? `<strong role="status">🔴 剩余 ${stats.red} 个红灯 · 🟡 剩余 ${stats.yellow} 个黄灯</strong>
+          <button type="button" class="v2-btn v2-btn-primary" role="switch" aria-checked="${emergency}" data-student-emergency>考前 7 天急救模式：仅看红/黄灯</button>
+          ${emergency ? `<strong role="status">剩余 ${stats.red} 个红灯 · 剩余 ${stats.yellow} 个黄灯</strong>
           <button type="button" class="v2-btn" data-student-rescue${stats.red + stats.yellow ? '' : ' disabled'}>一键连刷红黄灯</button>` : ''}
         </div></section>`}
       ${artCycle ? '' : `<div class="workbench-grid workbench-grid-three" data-wyj-reveal>${actions.map(([action, title, status, label]) => `

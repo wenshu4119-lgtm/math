@@ -72,17 +72,14 @@
 
         <div class="cover-min-pillars">
           <div class="cover-min-pillar">
-            <div class="cover-min-icon">✨</div>
             <div class="cover-min-ptitle">九维深拆解</div>
             <div class="cover-min-pdesc">零基础也能推懂真题</div>
           </div>
           <div class="cover-min-pillar">
-            <div class="cover-min-icon">🎯</div>
             <div class="cover-min-ptitle">考点靶向消灯</div>
             <div class="cover-min-pdesc">只攻红灯盲区不陪跑</div>
           </div>
           <div class="cover-min-pillar">
-            <div class="cover-min-icon">📱</div>
             <div class="cover-min-ptitle">家长实时看</div>
             <div class="cover-min-pdesc">每日涨分进度全透明</div>
           </div>
@@ -155,7 +152,7 @@
         <div class="grid-2" style="gap:6px;">
           ${subModules.map(m => `
             <div style="background:#FFFFFF; border:1px solid #C8E1FB; border-radius:6px; padding:5.5px 8px; font-size:9.5pt; line-height:1.42;">
-              <strong style="color:var(--ink); display:block; margin-bottom:1.5px;">📌 ${esc(m[0])}</strong>
+              <strong style="color:var(--ink); display:block; margin-bottom:1.5px;">${esc(m[0])}</strong>
               <span>${esc(m[1])}</span>
             </div>
           `).join('')}
@@ -163,9 +160,9 @@
       </div>
 
       <div class="b-card is-gold">
-        <h3 class="b-card-title">📲 三色消灯家长手机端实时透明管控机制</h3>
+        <h3 class="b-card-title">三色消灯家长手机端实时透明管控机制</h3>
         <div style="font-size:10pt; line-height:1.48;">
-          以上所有 520 分必过关考点全部录入系统，用 <strong style="color:var(--red);">🔴 红灯（失分卡点）</strong>、<strong style="color:var(--gold-accent);">🟡 黄灯（待巩固）</strong>、<strong style="color:var(--green);">🟢 绿灯（已过关）</strong> 实时标记。每一盏灯熄灭都对应预期总分上涨，且<strong>家长手机端实时同步可查看</strong>：今天灭了几盏红灯、还剩多少考点、距离 520 分还差几分，全程告别黑盒焦虑！
+          以上所有 520 分必过关考点全部录入系统，用 <strong style="color:var(--red);">红灯（失分卡点）</strong>、<strong style="color:var(--gold-accent);">黄灯（待巩固）</strong>、<strong style="color:var(--green);">绿灯（已过关）</strong> 实时标记。每一盏灯熄灭都对应预期总分上涨，且<strong>家长手机端实时同步可查看</strong>：今天灭了几盏红灯、还剩多少考点、距离 520 分还差几分，全程告别黑盒焦虑！
         </div>
       </div>
     `;
@@ -224,9 +221,9 @@
           <h3 class="b-card-title">【4·条件翻译】&amp;【5·破题口诀】</h3>
           ${decItems.map(it => `<div>• <strong>“${esc(safeBudgetText(it.condition, 32))}”</strong> → ${esc(safeBudgetText(it.translation, 64))}</div>`).join('')}
           <div style="background:#FFF; border:1px solid #FCD34D; border-radius:6px; padding:4.5px 7px;">
-            <strong style="color:#92400E;">💡 母题口诀：</strong>${esc(dim3.mnemonic || dim6.examChecklistMnemonic || '审清条件定模型，求完结果回代检验')}
+            <strong style="color:#92400E;">母题口诀：</strong>${esc(dim3.mnemonic || dim6.examChecklistMnemonic || '审清条件定模型，求完结果回代检验')}
           </div>
-          ${dim4.shortcutMethod?.fastPath ? `<div style="font-size:9pt;"><strong>⚡ 快捷视角：</strong>${esc(safeBudgetText(dim4.shortcutMethod.fastPath, 76))}</div>` : ''}
+          ${dim4.shortcutMethod?.fastPath ? `<div style="font-size:9pt;"><strong>快捷视角：</strong>${esc(safeBudgetText(dim4.shortcutMethod.fastPath, 76))}</div>` : ''}
         </div>
       </div>
 
@@ -242,8 +239,8 @@
       <div class="grid-2">
         <div class="b-card is-red">
           <h3 class="b-card-title">【7·命题陷阱与自检排雷】</h3>
-          ${traps.map(tr => `<div><strong>❌ ${esc(tr.trapTitle)}：</strong>${esc(safeBudgetText(tr.wrongReason, 46))} ｜ <strong>✅ 自检：</strong>${esc(safeBudgetText(tr.selfCheckAction, 44))}</div>`).join('')}
-          ${dim7.gaokaoTrend ? `<div style="font-size:8.6pt;"><strong>📈 趋势：</strong>${esc(safeBudgetText(dim7.gaokaoTrend, 60))}</div>` : ''}
+          ${traps.map(tr => `<div><strong>${esc(tr.trapTitle)}：</strong>${esc(safeBudgetText(tr.wrongReason, 46))} ｜ <strong>自检：</strong>${esc(safeBudgetText(tr.selfCheckAction, 44))}</div>`).join('')}
+          ${dim7.gaokaoTrend ? `<div style="font-size:8.6pt;"><strong>趋势：</strong>${esc(safeBudgetText(dim7.gaokaoTrend, 60))}</div>` : ''}
         </div>
         <div class="b-card is-teal">
           <h3 class="b-card-title">【8·同类母题变式与消灯验收】</h3>
@@ -334,7 +331,7 @@
       </div>
 
       <div class="master-note-box">
-        <strong>🎯 520分英语消灯标准：</strong>
+        <strong>520分英语消灯标准：</strong>
         本篇核心词（${vocabs.slice(0, 4).map(v => esc(v.word)).join(' / ')}）自动生成次日早间挖空默写，长难句拆主干独立译对 + 正确率 ≥ 85% 即点亮绿灯！
       </div>
     `;
@@ -370,7 +367,7 @@
         <h3 class="b-card-title">① 统编版人教教材精准页码溯源 &amp; 横向时空坐标系</h3>
         <div>
           <strong>教材定位：</strong>${esc(trace.book || '')} · ${esc(trace.unit || '')} · ${esc(trace.lesson || '')}（<strong style="color:var(--red);">${esc(trace.approxPage || '教材核心页')}</strong>）
-          ${trace.quote ? `<div style="margin-top:2.5px; background:#fff; padding:4px 7px; border-radius:5px; border:1px solid #C8E1FB;"><strong>📜 教材原句：</strong>“${esc(safeBudgetText(trace.quote, 95))}”</div>` : ''}
+          ${trace.quote ? `<div style="margin-top:2.5px; background:#fff; padding:4px 7px; border-radius:5px; border:1px solid #C8E1FB;"><strong>教材原句：</strong>“${esc(safeBudgetText(trace.quote, 95))}”</div>` : ''}
         </div>
         <div class="timeline-row">
           ${tls.map(t => `
@@ -403,7 +400,7 @@
       </div>
 
       <div class="master-note-box">
-        <strong>🚧 520分历史避坑便利贴：</strong>
+        <strong>520分历史避坑便利贴：</strong>
         ${notes.map(n => `<strong>【${esc(n.title)}】</strong>${esc(safeBudgetText(n.content, 88))}`).join(' ｜ ') || '紧扣时间坐标与阶层属性，严防历史时间错位与偷换因果。'}
       </div>
     `;
@@ -479,7 +476,7 @@
           <div>${esc(safeBudgetText(sBook, 145))}</div>
         </div>
         <div class="master-note-box">
-          <strong>🌟 高考名师答题规范术语与避坑：</strong><br>
+          <strong>高考名师答题规范术语与避坑：</strong><br>
           ${esc(safeBudgetText(sExtend || '作答必须落实到“空间载体 + 自然/人文因子 + 具体过程动词”，切忌空背套话漏掉中间推导。', 145))}
         </div>
       </div>
@@ -531,7 +528,7 @@
         <h3 class="b-card-title">${dd.isSubjective ? '③ 主观大题采分点拆解（原理 + 材料精准结合）' : '③ 逐项排雷：四选项与教材原理精准对照'}</h3>
         ${optAnas.length ? optAnas.map(oa => `
           <div style="background:#F5FAFF; padding:4px 8px; border-radius:5px; border-left:3.5px solid ${oa.isCorrect ? 'var(--green)' : 'var(--red)'}; font-size:9.2pt;">
-            <strong>${esc(oa.optionLabel)} 项（${oa.isCorrect ? '✅ 正确' : '❌ 排除'}）：</strong>${esc(safeBudgetText(oa.reason, 120))}
+            <strong>${esc(oa.optionLabel)} 项（${oa.isCorrect ? '正确' : '排除'}）：</strong>${esc(safeBudgetText(oa.reason, 120))}
           </div>
         `).join('') : scorings.map(sp => `
           <div style="background:#F5FAFF; padding:4.5px 8px; border-radius:5px; border-left:3.5px solid var(--sky-accent); font-size:9.2pt;">
@@ -546,7 +543,7 @@
           ${confusables.map(c => `<div><strong>• ${esc(c.title)}：</strong>${esc(safeBudgetText(c.distinction, 98))}</div>`).join('')}
         </div>
         <div class="master-note-box">
-          <strong>📌 高频背诵金句与时政标准模板：</strong><br>
+          <strong>高频背诵金句与时政标准模板：</strong><br>
           ${esc(safeBudgetText(dd.templateAndHotspot || recits.map(r => `${r.title}：${r.content}`).join('；'), 155))}
         </div>
       </div>
@@ -601,16 +598,16 @@
         <h3 class="b-card-title">③ 语文冲刺 105 分四大核心题型万能规范框架（照套直接踩分）</h3>
         <div class="grid-2" style="gap:8px;">
           <div style="background:#fff; padding:7px 9px; border-radius:6px; border:1px solid #FCD34D;">
-            <strong>📌 古诗炼字三段式：</strong>1. 释字义（点明修辞/词性活用）；2. 绘画面（结合意象还原视听画境）；3. 悟情感（营造……意境，表达……心境）。
+            <strong>古诗炼字三段式：</strong>1. 释字义（点明修辞/词性活用）；2. 绘画面（结合意象还原视听画境）；3. 悟情感（营造……意境，表达……心境）。
           </div>
           <div style="background:#fff; padding:7px 9px; border-radius:6px; border:1px solid #FCD34D;">
-            <strong>📌 现代文作用四维：</strong>1. 内容层（人物景物特征）；2. 结构层（承上启下/铺垫照应）；3. 手法层（比喻/对比效果）；4. 主旨深化层。
+            <strong>现代文作用四维：</strong>1. 内容层（人物景物特征）；2. 结构层（承上启下/铺垫照应）；3. 手法层（比喻/对比效果）；4. 主旨深化层。
           </div>
           <div style="background:#fff; padding:7px 9px; border-radius:6px; border:1px solid #FCD34D;">
-            <strong>📌 病句速查口诀：</strong>见“经过…使…”查主语残缺；见“能否/是否”查两面对一面；见“约/左右/近”查语义重复；见“解决…面貌”查搭配不当。
+            <strong>病句速查口诀：</strong>见“经过…使…”查主语残缺；见“能否/是否”查两面对一面；见“约/左右/近”查语义重复；见“解决…面貌”查搭配不当。
           </div>
           <div style="background:#fff; padding:7px 9px; border-radius:6px; border:1px solid #FCD34D;">
-            <strong>📌 议论文五段三论（保47+）：</strong>开头材料引出中心论点 → 主体三段（分论点+事例/名言+因果分析+回扣中心）→ 结尾联系青年收束升华。
+            <strong>议论文五段三论（保47+）：</strong>开头材料引出中心论点 → 主体三段（分论点+事例/名言+因果分析+回扣中心）→ 结尾联系青年收束升华。
           </div>
         </div>
       </div>
@@ -624,7 +621,7 @@
       </div>
 
       <div class="master-note-box">
-        <strong>🚨 语文冲击 105 分严防三大丢分雷区：</strong>
+        <strong>语文冲击 105 分严防三大丢分雷区：</strong>
         ① 赏析题只贴“生动形象”标签不译诗句画面（直接扣一半）；② 漏掉主旨情感词；③ 64 篇古诗文易错难字错一字整空 0 分，务必日日挖空默写！
       </div>
     `;
@@ -660,7 +657,7 @@
 
       <div class="grid-2">
         <div class="b-card">
-          <h3 class="b-card-title">📈 预期总分向 520 分攀升轨迹</h3>
+          <h3 class="b-card-title">预期总分向 520 分攀升轨迹</h3>
           <svg viewBox="0 0 360 175" style="width:100%; height:auto; background:#F7FBFF; border:1px solid #C8E1FB; border-radius:7px;">
             <line x1="40" y1="18" x2="40" y2="140" stroke="#94A3B8" stroke-width="1.2"/>
             <line x1="40" y1="140" x2="342" y2="140" stroke="#94A3B8" stroke-width="1.2"/>
@@ -681,7 +678,7 @@
         </div>
 
         <div class="b-card is-sky">
-          <h3 class="b-card-title">🚦 六科消灯进度实时分布</h3>
+          <h3 class="b-card-title">六科消灯进度实时分布</h3>
           <div style="display:flex; flex-direction:column; gap:10px; font-size:10.8pt;">
             <div>
               <div style="display:flex; justify-content:space-between;"><strong>语文（绿76% / 黄16% / 红8%）</strong><span style="color:var(--sky-deep); font-weight:800;">101 / 105分</span></div>
@@ -712,14 +709,14 @@
       </div>
 
       <div class="b-card is-gold">
-        <h3 class="b-card-title">📲 家长端每日 21:30 透明战报回执样张</h3>
+        <h3 class="b-card-title">家长端每日 21:30 透明战报回执样张</h3>
         <div style="background:#fff; border:1px solid #FCD34D; border-radius:7px; padding:10px 13px; font-size:11.2pt; line-height:1.6;">
           <strong>【今日作战结账 · 第 46 天】</strong> 有效学时：<strong>10.5 小时</strong> ｜ 当日攻坚：<strong>数学三角解三角形 + 英语七选五逻辑链</strong> ｜ 今日新增绿灯：<strong style="color:var(--green);">+16 盏</strong> ｜ 昨日错题 4 道已 100% 重做清零 ｜ 挖空默写正确率：<strong>97%</strong> ｜ 距 520 分目标还差：<strong>28 分</strong>。
         </div>
       </div>
 
       <div class="b-card is-teal">
-        <h3 class="b-card-title">💡 透明资产账本如何帮家长把好“每一分钱效果关”？</h3>
+        <h3 class="b-card-title">透明资产账本如何帮家长把好“每一分钱效果关”？</h3>
         <div class="grid-2" style="gap:10px; font-size:11.2pt; line-height:1.62;">
           <div style="background:#fff; border:1px solid var(--teal-border); border-radius:7px; padding:10px 12px;">
             <strong>1. 坚决防“坐着磨洋工”与假打卡：</strong>必须独立做对同类母题变式 + 通过次日闭卷挖空默写两道硬关卡，系统才准点亮绿灯折算预期涨分。
@@ -731,7 +728,7 @@
       </div>
 
       <div class="master-note-box" style="font-size:11pt; padding:10px 14px;">
-        <strong>📌 家长只需做 1 件事：</strong>每天睡前花 1 分钟看一眼手机同步战报——红灯有没有变少、绿灯有没有变多、距 520 分还差几分，剩下教学闭环全部由系统与主讲老师严格闭环落实！
+        <strong>家长只需做 1 件事：</strong>每天睡前花 1 分钟看一眼手机同步战报——红灯有没有变少、绿灯有没有变多、距 520 分还差几分，剩下教学闭环全部由系统与主讲老师严格闭环落实！
       </div>
     `;
     return wrapPage(17, 'PART 03 · 家长透明看板', '全周期学习资产账本 —— 家长端实时透明看板', '学费看得见涨分', body, 'is-editorial');
@@ -774,7 +771,7 @@
 
       <div class="grid-2">
         <div class="b-card is-gold">
-          <h3 class="b-card-title">✍️ 闭卷挖空默写卷实景样张</h3>
+          <h3 class="b-card-title">闭卷挖空默写卷实景样张</h3>
           <div style="background:#fff; border:1px dashed #D97706; border-radius:6px; padding:10px 12px; font-size:11pt; line-height:1.68;">
             <strong>【地理·湿地调节模板】</strong>湿地具有 <span style="border-bottom:1.2px solid #0F294A; display:inline-block; width:76px;"></span>、<span style="border-bottom:1.2px solid #0F294A; display:inline-block; width:76px;"></span> 功能，通过增加下渗与 <span style="border-bottom:1.2px solid #0F294A; display:inline-block; width:68px;"></span> 调节径流季节波动。<br>
             <strong>【政治·实践观点】</strong><span style="border-bottom:1.2px solid #0F294A; display:inline-block; width:52px;"></span> 是检验认识真理性的唯一标准；分析矛盾时要坚持 <span style="border-bottom:1.2px solid #0F294A; display:inline-block; width:86px;"></span> 具体分析。
@@ -782,7 +779,7 @@
         </div>
 
         <div class="b-card is-teal">
-          <h3 class="b-card-title">🖱️ “划词加入明日背诵”微循环</h3>
+          <h3 class="b-card-title">“划词加入明日背诵”微循环</h3>
           <div style="background:#fff; border:1px solid var(--teal-border); border-radius:6px; padding:10px 12px; font-size:11pt; line-height:1.62;">
             刷题或精读英语真题时遇到生词、高频采分金句，只需用鼠标<strong>划选文字</strong>点击 <strong>【+ 加入明日背诵】</strong>，系统自动在次日早晚把它编入专属挖空默写卷，做到<strong>做一题记一串、背一条拿一分！</strong>
           </div>
@@ -802,7 +799,7 @@
 
       <div class="grid-2" style="gap:10px;">
         <div class="b-card is-sky">
-          <h3 class="b-card-title">📄 武器一：《学生空白过关讲义》</h3>
+          <h3 class="b-card-title">武器一：《学生空白过关讲义》</h3>
           <div style="background:#fff; border:1px dashed #60A5FA; border-radius:7px; padding:9px 11px; font-size:10.8pt; line-height:1.58;">
             <strong style="color:var(--sky-deep);">① 零基础前置概念挖空卡</strong><br>
             仅保留概念名称与线索，关键公式课前手填：<br>
@@ -825,7 +822,7 @@
         </div>
 
         <div class="b-card is-gold">
-          <h3 class="b-card-title">🎓 武器二：《老师全维解析卷》</h3>
+          <h3 class="b-card-title">武器二：《老师全维解析卷》</h3>
           <div style="background:#fff; border:1px solid #FCD34D; border-radius:7px; padding:9px 11px; font-size:10.8pt; line-height:1.58;">
             <strong style="color:#92400E;">① 学员卡点预警与带教板书指令</strong><br>
             • <strong>高发盲区：</strong>520分冲刺档学员最易直接代端点 $x=0,2$ 而漏算内点极小值 $\\sqrt{a}\\in(0,2)$！<br>
@@ -834,7 +831,7 @@
           <div style="background:#fff; border:1px solid #FCD34D; border-radius:7px; padding:9px 11px; font-size:10.8pt; line-height:1.58;">
             <strong style="color:#92400E;">② 九维全解 + 阅卷踩分点拆解</strong><br>
             <strong>标准解答：</strong>$M_a'(x)=3x^2-3a$。$a\\le 0$ 时单增，$M_a(0)=2\\ne 0$ 舍去；$0&lt;\\sqrt{a}&lt;2$ 时极小值 $M_a(\\sqrt{a})=2-2a^{3/2}=0\\Rightarrow a=1$。<br>
-            <strong>❌ 排雷：</strong>严查 $a\\ge 4$ 时极值点越界情况！
+            <strong>排雷：</strong>严查 $a\\ge 4$ 时极值点越界情况！
           </div>
           <div style="background:#fff; border:1px solid #FCD34D; border-radius:7px; padding:9px 11px; font-size:10.8pt; line-height:1.56;">
             <strong style="color:#92400E;">③ 课堂消灯验收核对表</strong><br>
@@ -855,7 +852,7 @@
           <div><strong>课后（变式核验消灯）：</strong>当堂+晚间变式 100% 通过后勾选消灯，实时更新 520 分预测线。</div>
         </div>
         <div style="background:#fff; border:1px solid var(--teal-border); border-radius:6px; padding:9px 12px; font-size:10.8pt; margin-top:4px; line-height:1.58;">
-          <strong>✅ 效果实证对比：</strong>传统统一教辅全班用同一本带答案参考书，“会做的陪跑、不会的照抄解析”；同源双卷让每节课 100% 围绕个人红灯靶点展开，<strong>一节 55 分钟顶传统大班 3 节课！</strong>
+          <strong>效果实证对比：</strong>传统统一教辅全班用同一本带答案参考书，“会做的陪跑、不会的照抄解析”；同源双卷让每节课 100% 围绕个人红灯靶点展开，<strong>一节 55 分钟顶传统大班 3 节课！</strong>
         </div>
       </div>
     `;
@@ -877,7 +874,7 @@
           <div class="chain-arrow">→</div>
           <div class="chain-step"><strong>2. 逐题/逐条核验</strong><br>课堂逐题批改【重做对/仍不会】，默写逐条判过关。</div>
           <div class="chain-arrow">→</div>
-          <div class="chain-step"><strong>3. 未过关入死磕</strong><br>二次仍错自动入错题本并锁入“🔴 特别死磕队列”。</div>
+          <div class="chain-step"><strong>3. 未过关入死磕</strong><br>二次仍错自动入错题本并锁入“特别死磕队列”。</div>
           <div class="chain-arrow">→</div>
           <div class="chain-step"><strong>4. 清债解锁新课</strong><br>前债达标后系统解锁今日面授新考点与任务包。</div>
         </div>
@@ -885,7 +882,7 @@
 
       <div class="grid-2">
         <div class="b-card is-red">
-          <h3 class="b-card-title">🔥 “🔴 特别死磕队列”核心机制</h3>
+          <h3 class="b-card-title">“特别死磕队列”核心机制</h3>
           <ul class="dim-list" style="font-size:10.8pt;">
             <li>同一考点连续 2 次做错或挖空默写低于 80% 合格线；</li>
             <li>系统自动置顶标红，锁死该科后续高难度拓展章节；</li>
@@ -894,7 +891,7 @@
           </ul>
         </div>
         <div class="b-card is-teal">
-          <h3 class="b-card-title">📒 云端全周期错题本自动归档</h3>
+          <h3 class="b-card-title">云端全周期错题本自动归档</h3>
           <ul class="dim-list" style="font-size:10.8pt;">
             <li>每次标记“不会/做错”，原题、九维解析及卡点自动归档；</li>
             <li>支持按【语 | 数 | 英 | 政 | 史 | 地】分科一键调阅重战；</li>
@@ -905,7 +902,7 @@
       </div>
 
       <div class="b-card is-gold">
-        <h3 class="b-card-title">📋 昨日任务逐题核验与红黄绿灯流转实战记录</h3>
+        <h3 class="b-card-title">昨日任务逐题核验与红黄绿灯流转实战记录</h3>
         <table class="b-table">
           <thead>
             <tr><th style="width:14%;">昨日项目</th><th style="width:31%;">具体考点 / 背诵条款</th><th style="width:21%;">昨日暴露卡点</th><th style="width:18%;">今日核验结果</th><th style="width:16%;">灯态变化</th></tr>
@@ -913,15 +910,15 @@
           <tbody>
             <tr>
               <td>数学刷题</td><td>第20讲·三次函数区间极值</td><td>边界 $x=2$ 漏代入</td>
-              <td style="color:var(--green);"><strong>✅ 今日重做全对</strong></td><td>🟡 黄 → 🟢 绿灯</td>
+              <td style="color:var(--green);"><strong>今日重做全对</strong></td><td>黄 → 绿灯</td>
             </tr>
             <tr>
               <td>英语词群</td><td>高频阅读动词词群（25词）</td><td>第 19 词拼写误差</td>
-              <td style="color:var(--green);"><strong>✅ 复测 100% 默对</strong></td><td>🟢 稳固保持绿灯</td>
+              <td style="color:var(--green);"><strong>复测 100% 默对</strong></td><td>稳固保持绿灯</td>
             </tr>
             <tr>
               <td>政治大题</td><td>法治政府主体与基层治理</td><td>漏写制度依据关键词</td>
-              <td style="color:var(--red);"><strong>❌ 仍缺采分点·死磕</strong></td><td>🔴 置顶死磕队列</td>
+              <td style="color:var(--red);"><strong>仍缺采分点·死磕</strong></td><td>置顶死磕队列</td>
             </tr>
           </tbody>
         </table>
@@ -958,7 +955,7 @@
       </div>
 
       <div class="b-card is-gold">
-        <h3 class="b-card-title">🧭 核心六步闭环提分法口诀</h3>
+        <h3 class="b-card-title">核心六步闭环提分法口诀</h3>
         <div class="grid-3" style="gap:7px; font-size:10.4pt;">
           <div style="background:#fff; padding:6px 8px; border-radius:6px; border:1px solid #FCD34D;"><strong>① 一测亮红灯：</strong>2,467考点体检，520必考盲区亮红灯；</div>
           <div style="background:#fff; padding:6px 8px; border-radius:6px; border:1px solid #FCD34D;"><strong>② 砍难留易：</strong>舍弃高难末问，锁死基础与中档题；</div>
@@ -970,7 +967,7 @@
       </div>
 
       <div class="b-card">
-        <h3 class="b-card-title">⏱️ 全脱产 08:30 – 21:30（有效 10.5 小时）分钟级作战作息表</h3>
+        <h3 class="b-card-title">全脱产 08:30 – 21:30（有效 10.5 小时）分钟级作战作息表</h3>
         <table class="b-table is-schedule">
           <thead>
             <tr><th style="width:18%;">时间段</th><th style="width:27%;">作战单元名称</th><th style="width:8%;">时长</th><th style="width:47%;">核心执行动作与日清过关指标</th></tr>
@@ -1034,11 +1031,11 @@
 
       <div class="grid-2">
         <div class="b-card is-gold">
-          <h3 class="b-card-title">🔄 什么是“动态调舱排课”？</h3>
+          <h3 class="b-card-title">什么是“动态调舱排课”？</h3>
           <div>每 7~10 天根据周测得分率重检：若英语提前突破 105 分，系统立即把剩余冗余英语课时调拨给仍卡在 70 分的数学或地理，确保总分最大化！</div>
         </div>
         <div class="b-card is-teal">
-          <h3 class="b-card-title">📅 《全周期动态日历》与《冲刺计划书》</h3>
+          <h3 class="b-card-title">《全周期动态日历》与《冲刺计划书》</h3>
           <div>学员建档当天即可生成周次分页课表，哪一天攻哪一讲、哪一天做阶段模考，孩子与家长一目了然、绝不糊涂。</div>
         </div>
       </div>
@@ -1084,7 +1081,7 @@
       </div>
 
       <div class="vip-gift-card">
-        <div class="vip-gift-badge">🎁 美术联考现场专属礼遇卡（限前 50 名预约家庭）</div>
+        <div class="vip-gift-badge">美术联考现场专属礼遇卡（限前 50 名预约家庭）</div>
         <h3 style="margin:0; font-size:14.5pt; font-weight:900; color:var(--ink);">凭本白皮书到店或微信扫码添加授课老师，免费领取价值 398 元开学冲刺大礼包：</h3>
         <div class="grid-2" style="gap:10px;">
           <div style="background:#FFFFFF; border:1px solid #93C5FD; border-radius:8px; padding:10px 12px; font-size:10.8pt; line-height:1.55;">
@@ -1097,13 +1094,13 @@
           </div>
         </div>
         <div style="padding-top:6px; border-top:1px dashed #93C5FD; display:flex; justify-content:space-between; align-items:center; font-size:11pt; font-weight:800; color:var(--ink);">
-          <span>📍 学习规划管理中心：百步亭现代城一区商铺</span>
-          <span style="color:var(--sky-deep);">📞 预约专线：授课老师 18986280310</span>
+          <span>学习规划管理中心：百步亭现代城一区商铺</span>
+          <span style="color:var(--sky-deep);">预约专线：授课老师 18986280310</span>
         </div>
       </div>
 
       <div class="b-card is-sky">
-        <h3 class="b-card-title">💬 家长常见咨询高频 QA</h3>
+        <h3 class="b-card-title">家长常见咨询高频 QA</h3>
         <div style="font-size:10.8pt; line-height:1.58; display:flex; flex-direction:column; gap:5px;">
           <div><strong>Q1：孩子现在 380 分左右，冲刺 520 分来得及吗？</strong> 只要联考完即刻切入全脱产日清闭环，砍难留易死磕必拿分，往届大量 360~390 分学员实现 120~145 分强势跨越！</div>
           <div><strong>Q2：校考走读阶段能用吗？</strong> 系统支持“校考走读弹性模式”与“全脱产冲刺模式”一键切换，完美衔接校考期与返校百日冲刺。</div>
@@ -1121,11 +1118,11 @@
           <h1 class="back-min-title">艺考生文化课作战指挥舱</h1>
           <p class="back-min-sub">以“考点靶向消灯”为核心 —— 灭一盏红灯，涨一截实分，靶向冲刺 520 分</p>
           <div class="back-min-lamps">
-            <span class="back-min-pill is-red">🔴 锁定盲区</span>
+            <span class="back-min-pill is-red">锁定盲区</span>
             <span class="back-min-arrow">➔</span>
-            <span class="back-min-pill is-amber">🟡 靶向攻坚</span>
+            <span class="back-min-pill is-amber">靶向攻坚</span>
             <span class="back-min-arrow">➔</span>
-            <span class="back-min-pill is-green">🟢 过关涨分</span>
+            <span class="back-min-pill is-green">过关涨分</span>
           </div>
         </div>
 
@@ -1259,7 +1256,7 @@
 
     const btn = document.getElementById('brochureDownloadPdfBtn');
     const prog = document.getElementById('brochurePdfProgress');
-    const origText = btn ? btn.textContent : '⬇️ 一键下载 24 面 PDF 文件';
+    const origText = btn ? btn.textContent : '一键下载 24 面 PDF 文件';
     const setStatus = msg => {
       if (btn) btn.textContent = msg;
       if (prog) {
@@ -1270,7 +1267,7 @@
 
     try {
       if (btn) btn.disabled = true;
-      setStatus('⏳ 正在加载高清 PDF 渲染引擎...');
+      setStatus('正在加载高清 PDF 渲染引擎...');
 
       await Promise.all([
         loadScriptWithFallback(
@@ -1344,15 +1341,15 @@
         pdf.addImage(imgData, 'JPEG', 0, 0, 210, 297, undefined, 'FAST');
       }
 
-      setStatus('✅ 正在保存 24 面 A4 PDF...');
+      setStatus('正在保存 24 面 A4 PDF...');
       pdf.save('九维学母题_艺考生520分靶向过关白皮书_24面A4.pdf');
-      setStatus('✅ 已成功导出 24 面 A4 PDF');
+      setStatus('已成功导出 24 面 A4 PDF');
       setTimeout(() => {
         if (btn) btn.textContent = origText;
         if (prog) prog.classList.add('hidden');
       }, 3500);
     } catch (err) {
-      alert(`直接生成 PDF 失败：${err?.message || err}\n请点击右侧【🖨️ 打印预览】→ 选择“另存为 PDF”。`);
+      alert(`直接生成 PDF 失败：${err?.message || err}\n请点击右侧【打印预览】→ 选择“另存为 PDF”。`);
       if (btn) btn.textContent = origText;
       if (prog) prog.classList.add('hidden');
     } finally {

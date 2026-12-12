@@ -150,27 +150,27 @@ export function renderParentSharePage(method, headers) {
 <meta name="referrer" content="no-referrer">
 <title>家长学情战报 · 考点消灯</title>
 <style nonce="${nonce}">
-:root { color-scheme: light; font: 16px/1.6 "PingFang SC", "Microsoft YaHei", system-ui, sans-serif; color: #172f39; background: #eff4f5; }
+:root { color-scheme: light; font: 16px/1.6 "PingFang SC", "Microsoft YaHei", system-ui, sans-serif; color: #0f172a; background: #faf9f6; font-variant-numeric: tabular-nums; }
 * { box-sizing: border-box; }
 body { margin: 0; }
 main { width: min(100% - 28px, 760px); margin: 28px auto 48px; }
-header, section { margin-bottom: 14px; padding: clamp(18px, 4vw, 30px); border-radius: 16px; background: #fff; border: 1px solid #dce7ec; }
-header { background: #143e49; color: #fff; border: 0; }
+header, section { margin-bottom: 14px; padding: clamp(18px, 4vw, 30px); border-radius: 8px; background: #fff; border: 1px solid #dce0e4; }
+header { padding-inline: 0; background: transparent; border: 0; border-bottom: 1px solid #bfc7cf; border-radius: 0; }
 h1, h2, p { margin: 0; }
 h1 { font-size: clamp(24px, 7vw, 36px); }
 h2 { font-size: 19px; margin-bottom: 12px; }
-header p { color: #d5e9ee; margin-top: 5px; }
+header p { color: #566174; margin-top: 5px; }
 ul { list-style: none; padding: 0; margin: 0; }
 li + li { border-top: 1px solid #e4ebee; }
 li { padding: 10px 0; }
 li:last-child { padding-bottom: 0; }
 .light-counts { display: flex; flex-wrap: wrap; gap: 5px 8px; margin-top: 5px; }
 .light-counts span { padding: 2px 7px; border-radius: 5px; font-size: .85rem; background: #eef1f4; }
-.light-counts .green { background: #dbf3e5; color: #14532d; }
-.light-counts .yellow { background: #fff3c7; color: #6b4700; }
-.light-counts .red { background: #ffe5e4; color: #8d1e21; }
-.light-counts .gray { background: #e1e5e8; color: #455760; }
-.handout { display: flex; gap: 14px; align-items: center; justify-content: space-between; }
+.light-counts .green { background: #e7f3ed; color: #19694f; }
+.light-counts .yellow { background: #fdf1d6; color: #895309; }
+.light-counts .red { background: #fbece9; color: #a13e39; }
+.light-counts .gray { background: #eff1f3; color: #566273; }
+.handout { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; justify-content: space-between; }
 .handout strong, .comment p { overflow-wrap: anywhere; }
 .comment p { white-space: pre-wrap; margin-top: 3px; }
 small { color: #49616b; display: block; }

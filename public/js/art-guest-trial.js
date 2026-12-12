@@ -91,7 +91,7 @@
 
   function applyIcons(root) {
     root.querySelectorAll('[data-icon]').forEach(element => {
-      const size = element.closest('.principle-icon, .task-icon') || element.matches('.principle-icon, .task-icon') ? 19 : 16;
+      const size = element.closest('.task-icon') ? 19 : 16;
       element.innerHTML = window.MrxuIcons?.icon(element.dataset.icon, size) || '';
     });
   }
@@ -121,6 +121,15 @@
     share.searchParams.set('ref', state.channelCode);
     share.searchParams.set('via', state.visitorId);
     if (share.href !== location.href) history.replaceState(history.state, '', share);
+  }
+
+  function setupGoalLink(root) {
+    const link = root.querySelector('[data-plan-link]');
+    const target = new URL(link.href);
+    for (const [key, value] of Object.entries(currentPathAttribution())) {
+      if (value) target.searchParams.set(key, value);
+    }
+    link.href = target.href;
   }
 
   const courseAssetPath = path => apiRoot + 'course' + path.slice(4);
@@ -210,6 +219,12 @@
     courseView = components.ArtStudyCycle.mountToday(cycleRoot, courseState, courseAccount);
     components.ArtMock.mountStudent(mockRoot, courseState, courseAccount, { entry: false });
     components.StudentToday.render(todayRoot, courseState, courseAccount, courseView);
+    const overview = todayRoot.querySelector('.art-overview');
+    if (overview) {
+      overview.prepend(document.querySelector('#trial-plan').content.cloneNode(true));
+      applyIcons(overview);
+      setupGoalLink(overview);
+    }
   }
 
   function setState(next) {
@@ -864,6 +879,7 @@
   }
 
   applyIcons(document);
+  setupGoalLink(document);
   reconnect.addEventListener('click', refreshSession);
   document.querySelector('#choose-subjects').addEventListener('click', () => {
     if (state?.activeAttempt) showActiveAttempt(state.activeAttempt);

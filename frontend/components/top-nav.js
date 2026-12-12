@@ -18,11 +18,14 @@
     knowledge: '<path d="M12 5c-3-2-6-2-9-1v15c3-1 6-1 9 1 3-2 6-2 9-1V4c-3-1-6-1-9 1Zm0 0v15"/>',
     deeptutor: '<path d="M20 11a7 7 0 0 1-7 7H9l-5 3v-5a7 7 0 0 1 5-12h4a7 7 0 0 1 7 7Z"/><path d="M8 11h8m-8 3h5"/>'
   };
+  const rolePaths = { student: '/student', teacher: '/teacher', parent: '/parent', admin: '/admin' };
+  const icon = name => window.MrxuIcons?.icon(name, 18) || '';
+
   let sidebarChoice;
   let sidebarMedia;
 
   function sidebarIcon(key) {
-    return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${sidebarIcons[key]}</svg>`;
+    return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${sidebarIcons[key]}</svg>`;
   }
 
   function activeStepFor(state) {
@@ -99,19 +102,19 @@
   function renderPublicNav(root, state, account, app) {
     const module = state.activeModule;
     const active = (key, value = 'page') => module === key ? ` aria-current="${value}"` : '';
-    const route = { student: '/student', teacher: '/teacher', admin: '/admin', parent: '/parent' }[account?.role];
+    const route = rolePaths[account?.role];
     root.innerHTML = `<header class="wyj-public-header">
       <a class="wyj-public-brand" id="v2BrandHome" href="/" aria-label="考点消灯首页">
         <span class="wyj-public-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span>考点消灯</span>
       </a>
       <nav class="wyj-public-nav" id="wyjPublicNav" data-wyj-pill aria-label="产品导航">
-        <a href="/#learning-logic" data-home-anchor="learning-logic"${active('home', 'location')}>核心学习逻辑</a>
-        <a href="${module === 'qbank' ? '/qbank' : '/#catalog-preview'}" data-home-anchor="catalog-preview"${active('qbank')}>题库预览</a>
-        <a href="/knowledge"${active('knowledge')}>知识库体系</a>${!account || account.role === 'student' ? '<a href="/deeptutor">DeepTutor 答疑</a>' : ''}<a href="/#enrollment" data-home-anchor="enrollment">招生诊断端</a>
+        <a href="/#learning-logic" data-home-anchor="learning-logic"${active('home', 'location')} aria-label="核心学习逻辑"><span class="nav-expanded">核心</span>学习<span class="nav-expanded">逻辑</span></a>
+        <a href="${module === 'qbank' ? '/qbank' : '/#catalog-preview'}" data-home-anchor="catalog-preview"${active('qbank')} aria-label="题库预览">题库<span class="nav-expanded">预览</span></a>
+        <a href="/knowledge"${active('knowledge')} aria-label="知识库体系">知识库<span class="nav-expanded">体系</span></a>${!account || account.role === 'student' ? '<a href="/deeptutor">DeepTutor 答疑</a>' : ''}<a href="/#enrollment" data-home-anchor="enrollment" aria-label="招生诊断端"><span class="nav-expanded">招生</span>诊断<span class="nav-expanded">端</span></a>
       </nav>
       <div class="wyj-public-actions">
         <span data-command-palette></span>
-        <a href="/#contact" class="wyj-home-button" data-offline-enrollment>📍 联系线下报名</a>
+        <a href="/#contact" class="wyj-home-button" data-offline-enrollment aria-label="联系线下报名">${icon('map-pin')}<span class="nav-expanded">联系线下报名</span></a>
         ${route ? `<a class="wyj-home-button primary" href="${route}">进入工作台</a>`
           : '<button type="button" class="wyj-home-button primary" id="openAuthModalBtn">注册 / 登录</button>'}
       </div>
@@ -159,7 +162,8 @@
     const homeHref = demo ? `/admin#/demo/${role}` : portal || role === 'student' || role === 'admin' ? `/${role}` : '/';
     const direct = role === 'admin' && state.activeModule === 'admin' && window.location?.hash === '#direct-grant';
     const current = key => (key === 'direct' ? direct : state.activeModule === key && !(key === 'admin' && direct)) ? ' aria-current="page"' : '';
-    const link = (key, url, title, activeKey = key) => `<a href="${url}" data-v2-product="${key}"${current(activeKey)}${sidebar ? ` title="${title}"` : ''}>${sidebar ? sidebarIcon(key) : ''}<span>${title}</span></a>`;
+    const shortTitle = { qbank: '题库', knowledge: '知识库', deeptutor: '答疑' };
+    const link = (key, url, title, activeKey = key) => `<a href="${url}" data-v2-product="${key}"${current(activeKey)}${sidebar ? ` title="${title}"` : ''}>${sidebar ? sidebarIcon(key) : ''}<span>${title}</span>${!sidebar ? `<span class="nav-short">${shortTitle[key] || title}</span>` : ''}</a>`;
     return `<nav id="${sidebar ? 'v2RoleNavigation' : 'v2ProductNavigation'}" class="shell-product-nav" aria-label="${sidebar ? '工作台导航' : '产品导航'}"${sidebar ? ' data-wyj-pill' : ''}>
       ${role === 'admin' ? link('direct', '/admin#direct-grant', '极速建档授权') : ''}
       ${link('home', homeHref, homeLabel, portal ? role : role === 'student' ? 'dashboard' : role === 'admin' ? 'admin' : 'home')}
@@ -188,7 +192,7 @@
     if (sidebar) {
       sidebar.hidden = !useSidebar;
       sidebar.innerHTML = useSidebar ? `<button type="button" class="shell-sidebar-toggle" aria-controls="v2RoleNavigation" data-sidebar-toggle>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M9 5v14"/></svg><span>收起导航</span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M9 5v14"/></svg><span>收起导航</span>
       </button>${productLinks(state, account, demo, true)}` : '';
       const toggle = sidebar.querySelector('[data-sidebar-toggle]');
       if (toggle) {
@@ -214,7 +218,7 @@
     if (publicNav) return renderPublicNav(root, state, account, app);
     root.innerHTML = `<header class="shell-global-header${useSidebar ? '' : ' has-product-nav'}${switchable ? ' can-switch' : ''}">
       <button type="button" class="shell-brand" id="v2BrandHome" aria-label="考点消灯首页">
-        <span class="shell-brand-mark" aria-hidden="true">灯</span>
+        <span class="shell-brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
         <span class="shell-brand-copy">
           <span class="shell-brand-name">考点消灯</span>
           <span class="shell-brand-domain">mrxu.uk</span>
@@ -228,7 +232,7 @@
       <div class="shell-global-actions">
         <span data-command-palette></span>
         ${account ? `<button type="button" id="globalDownloadsCenterBtn" class="shell-icon-btn shell-download-button" aria-label="我的下载（Word 档案）" title="我的下载（Word 档案）">
-          <span aria-hidden="true">📥</span><span>我的下载</span><span id="globalDownloadsCountBadge" class="downloads-count-badge hidden">0</span>
+          ${icon('download')}<span>我的下载</span><span id="globalDownloadsCountBadge" class="downloads-count-badge hidden">0</span>
         </button>` : ''}
         ${account ? accountMenu(account, state, categoryLabel) : `<button type="button" class="v2-btn v2-btn-primary shell-login" id="openAuthModalBtn">
           <span>登录</span><span class="shell-login-view">${category !== 'guest_landing' ? esc(categoryLabel) : '访客'}</span>
@@ -238,13 +242,18 @@
 
     window.CommandPalette?.mount(root.querySelector('[data-command-palette]'));
     const menu = root.querySelector('.shell-account');
-    menu?.addEventListener('keydown', event => {
-      if (event.key === 'Escape' && menu.open) {
-        event.preventDefault();
-        menu.open = false;
-        menu.querySelector('summary').focus();
-      }
-    });
+    for (const dropdown of root.querySelectorAll('.shell-account, .shell-scenes-menu')) {
+      dropdown.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && dropdown.open) {
+          event.preventDefault();
+          dropdown.open = false;
+          dropdown.querySelector('summary').focus();
+        }
+      });
+      dropdown.addEventListener('focusout', event => {
+        if (event.relatedTarget && !dropdown.contains(event.relatedTarget)) dropdown.open = false;
+      });
+    }
     root.querySelector('#v2BrandHome')?.addEventListener('click', app.goHome);
     const products = { home: app.goHome, qbank: app.openQbank, knowledge: app.openKnowledge,
       deeptutor: () => window.MingshiV2Modules.ModuleDeepTutor.open() };

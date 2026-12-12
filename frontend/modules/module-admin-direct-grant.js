@@ -90,7 +90,7 @@
 
   function render(host, onProfileSaved) {
     host.innerHTML = `<section class="workbench-card direct-grant" aria-labelledby="directGrantTitle">
-      <h2 id="directGrantTitle">⚡ 极速建档授权</h2>
+      <h2 id="directGrantTitle">极速建档授权</h2>
       <form data-direct-create>
         <fieldset><legend>学员基础信息</legend><div class="direct-grant-grid">
           <label>学员姓名<input class="v2-input" name="student_name" required maxlength="50" autocomplete="off"></label>

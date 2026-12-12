@@ -34,7 +34,7 @@
                   data-matrix-qid="${esc(key)}"
                   title="${esc(nodeName ? `考点：${nodeName}` : `第 ${noLabel} 题`)}">
             <div>第 ${esc(noLabel)} 题</div>
-            <small>${isWrong ? '❌ 错题/不会' : '✅ 做对'}</small>
+            <small>${isWrong ? '错题/不会' : '做对'}</small>
           </button>
         `;
       }).join('');
@@ -43,7 +43,7 @@
         <div class="v2-matrix-card">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
             <div>
-              <strong style="font-size:15.5px;color:var(--text-main);">${esc(opts.title || '⚡ 3秒极速回填答题卡（默认全对，仅点选错题号）')}</strong>
+              <strong style="font-size:15.5px;color:var(--text-main);">${esc(opts.title || '3秒极速回填答题卡（默认全对，仅点选错题号）')}</strong>
               <div style="font-size:13.5px;color:var(--text-sub);margin-top:2px;">
                 共 <strong>${total}</strong> 题 · 做对 <strong style="color:var(--light-green);">${correctCount}</strong> 题 · 错题 <strong style="color:var(--light-red);">${wrongCount}</strong> 题 · 本次正确率 <strong>${accuracy}%</strong>
               </div>

@@ -75,7 +75,7 @@
               class="v2-tab-pill ${d?.dispatchId === item.dispatchId ? 'active' : ''}"
               data-acc-disp="${esc(item.dispatchId)}">
         ${esc(item.subjectLabel)} · ${esc(item.title)}
-        ${item.myAcceptance ? (item.myAcceptance.overallAccuracy >= 80 ? ' (✅已变灯)' : ' (🔁待复盘)') : ''}
+        ${item.myAcceptance ? (item.myAcceptance.overallAccuracy >= 80 ? ' (已变灯)' : ' (待复盘)') : ''}
       </button>
     `).join('') : '<span style="font-size:13.5px;color:var(--text-muted);">暂无可验收考点。授课老师确认面授完成后，验收题会在这里出现。</span>';
 
@@ -105,8 +105,8 @@
                         <div style="font-size:12.5px;color:var(--text-sub);margin-top:4px;">参考答案：${esc(q.answer)}</div>
                       </div>
                       <div style="display:flex;gap:6px;">
-                        <button type="button" class="v2-btn v2-btn-sm ${!isWrong ? 'v2-btn-success' : ''}" data-acc-mark="${esc(q.qId)}" data-acc-st="right">✅ 做对</button>
-                        <button type="button" class="v2-btn v2-btn-sm ${isWrong ? 'v2-btn-danger' : ''}" data-acc-mark="${esc(q.qId)}" data-acc-st="wrong">❌ 做错</button>
+                        <button type="button" class="v2-btn v2-btn-sm ${!isWrong ? 'v2-btn-success' : ''}" data-acc-mark="${esc(q.qId)}" data-acc-st="right">做对</button>
+                        <button type="button" class="v2-btn v2-btn-sm ${isWrong ? 'v2-btn-danger' : ''}" data-acc-mark="${esc(q.qId)}" data-acc-st="wrong">做错</button>
                       </div>
                     </div>
                   `;
@@ -134,7 +134,7 @@
                       ` : `
                         <div class="v2-hw-box">
                           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;flex-wrap:wrap;gap:6px;">
-                            <span style="font-size:13px;font-weight:700;color:var(--text-sub);">✍️ 平板手写验收作答区</span>
+                            <span style="font-size:13px;font-weight:700;color:var(--text-sub);">平板手写验收作答区</span>
                             <div style="display:flex;gap:6px;">
                               <button type="button" class="v2-btn v2-btn-sm" data-acc-undo="${esc(q.qId)}">撤销</button>
                               <button type="button" class="v2-btn v2-btn-sm" data-acc-clear="${esc(q.qId)}">清空</button>
@@ -148,8 +148,8 @@
                       `}
                       <div style="margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
                         <span style="font-size:13px;color:var(--text-sub);">核对判定：</span>
-                        <button type="button" class="v2-btn v2-btn-sm ${ans.selfMark === 'right' ? 'v2-btn-success' : ''}" data-acc-mark="${esc(q.qId)}" data-acc-st="right">✅ 我做对了</button>
-                        <button type="button" class="v2-btn v2-btn-sm ${ans.selfMark === 'wrong' ? 'v2-btn-danger' : ''}" data-acc-mark="${esc(q.qId)}" data-acc-st="wrong">❌ 仍需复盘</button>
+                        <button type="button" class="v2-btn v2-btn-sm ${ans.selfMark === 'right' ? 'v2-btn-success' : ''}" data-acc-mark="${esc(q.qId)}" data-acc-st="right">我做对了</button>
+                        <button type="button" class="v2-btn v2-btn-sm ${ans.selfMark === 'wrong' ? 'v2-btn-danger' : ''}" data-acc-mark="${esc(q.qId)}" data-acc-st="wrong">仍需复盘</button>
                       </div>
                       ${ans.showAns ? `
                         <div class="notice-box" style="margin-top:8px;">
@@ -178,17 +178,17 @@
             </div>
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
               <div class="v2-seg-group">
-                <button type="button" class="v2-seg-btn ${localUi.mode === 'handwriting' ? 'active' : ''}" data-acc-mode="handwriting">✍️ 平板手写验收</button>
-                <button type="button" class="v2-seg-btn ${localUi.mode === 'print' ? 'active' : ''}" data-acc-mode="print">⚡ 打印极速回填</button>
+                <button type="button" class="v2-seg-btn ${localUi.mode === 'handwriting' ? 'active' : ''}" data-acc-mode="handwriting">平板手写验收</button>
+                <button type="button" class="v2-seg-btn ${localUi.mode === 'print' ? 'active' : ''}" data-acc-mode="print">打印极速回填</button>
               </div>
-              <button type="button" class="v2-btn v2-btn-sm" id="accDownloadDocxBtn">📄 下载讲义 (.docx)</button>
+              <button type="button" class="v2-btn v2-btn-sm" id="accDownloadDocxBtn">下载讲义 (.docx)</button>
             </div>
           </div>
 
           ${unitsHtml}
 
           <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:14px;">
-            <button type="button" class="v2-btn v2-btn-primary" id="accSubmitBtn">✅ 提交课后变灯验收并同步后台 →</button>
+            <button type="button" class="v2-btn v2-btn-primary" id="accSubmitBtn">提交课后变灯验收并同步后台 →</button>
           </div>
         </section>
       `;
@@ -197,7 +197,7 @@
     const outcomeHtml = localUi.lastOutcome ? `
       <section class="v2-card" style="border:2px solid ${localUi.lastOutcome.overallAccuracy >= 80 ? 'var(--light-green)' : 'var(--light-red)'};background:${localUi.lastOutcome.overallAccuracy >= 80 ? 'var(--light-green-bg)' : 'var(--light-red-bg)'};">
         <h3 style="margin:0 0 8px;font-size:18px;font-weight:800;">
-          ${localUi.lastOutcome.overallAccuracy >= 80 ? '🟢 本节面授有效交付 · 变灯验收通过！' : '🔴 部分考点未达 80% · 已自动归入“待二次复盘”'}
+          ${localUi.lastOutcome.overallAccuracy >= 80 ? '本节面授有效交付 · 变灯验收通过！' : '部分考点未达 80% · 已自动归入“待二次复盘”'}
         </h3>
         <p style="margin:0 0 12px;font-size:14.5px;font-weight:700;">
           综合验收正确率：<strong>${localUi.lastOutcome.overallAccuracy}%</strong> ｜ ${esc(localUi.lastOutcome.deliveryLabel)}
@@ -215,8 +215,8 @@
           `).join('')}
         </div>
         <div style="display:flex;gap:10px;margin-top:14px;flex-wrap:wrap;">
-          <button type="button" class="v2-btn v2-btn-sm" id="accGoLightsBtn">🚦 查看 ① 考点消灯盘</button>
-          <button type="button" class="v2-btn v2-btn-primary v2-btn-sm" id="accGoBattleBtn">🏆 生成本次学习效果战报 →</button>
+          <button type="button" class="v2-btn v2-btn-sm" id="accGoLightsBtn">查看 ① 考点消灯盘</button>
+          <button type="button" class="v2-btn v2-btn-primary v2-btn-sm" id="accGoBattleBtn">生成本次学习效果战报 →</button>
         </div>
       </section>
     ` : '';
@@ -224,7 +224,7 @@
     rootEl.innerHTML = `
       <div class="v2-module-guide">
         <div>
-          <h2 class="v2-guide-title">📋 《面授攻坚讲义》课后变灯验收</h2>
+          <h2 class="v2-guide-title">《面授攻坚讲义》课后变灯验收</h2>
           <p class="v2-guide-one-liner">完成每考点 2 道同源变式验收题（≥80% 自动转黄/绿灯，&lt;80% 归入待二次复盘）</p>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">

@@ -5,11 +5,11 @@
   const esc = s => window.MingshiV2Api?.escapeHtml?.(s) ?? String(s ?? '');
   const nodeActions = () => window.MingshiV2Components?.NodeActions;
   const LIGHT_TEXT = {
-    gray: '⚪ 灰灯 · 未学',
-    red: '🔴 红灯 · 薄弱',
-    yellow: '🟡 黄灯 · 待巩固',
-    green: '🟢 绿灯 · 已过关',
-    locked_gray: '🛡️ 战略弃考 · 免考保护'
+    gray: '灰灯 · 未学',
+    red: '红灯 · 薄弱',
+    yellow: '黄灯 · 待巩固',
+    green: '绿灯 · 已过关',
+    locked_gray: '战略弃考 · 免考保护'
   };
   const CORE_SUBJECTS = ['math', 'en', 'cn', 'hist', 'geo', 'politics'];
   const CORE_LABELS = { math: '数', en: '英', cn: '语', hist: '史', geo: '地', politics: '政' };
@@ -326,12 +326,12 @@
           ${guestCatalog || info.lockedGray ? '' : `<div style="display:flex;justify-content:flex-end;gap:10px;margin-top:20px;flex-wrap:wrap;">
               ${allowsTeacherCall(state, info, guestCatalog) ? `
               <button type="button" class="v2-btn v2-btn-danger" id="v2NodeCallTeacherBtn">
-                ${info.needTeacher ? '🙋 已呼叫老师（更新标签）' : '🙋 呼叫老师讲解'}
+                ${info.needTeacher ? '已呼叫老师（更新标签）' : '呼叫老师讲解'}
               </button>
             ` : ''}
-            ${window.MingshiV2Modules?.ModuleDeepTutor?.isStudent() ? '<button type="button" class="v2-btn" data-m1-detail-deeptutor>🤖 问 DeepTutor 深度解答</button>' : ''}
-            <button type="button" class="v2-btn" id="v2NodeAddTaskBtn">➕ 加入今日任务</button>
-            <button type="button" class="v2-btn v2-btn-primary" id="v2NodePracticeNowBtn">✍️ 立即去练习（直达模块三）</button>
+            ${window.MingshiV2Modules?.ModuleDeepTutor?.isStudent() ? '<button type="button" class="v2-btn" data-m1-detail-deeptutor>问 DeepTutor 深度解答</button>' : ''}
+            <button type="button" class="v2-btn" id="v2NodeAddTaskBtn">加入今日任务</button>
+            <button type="button" class="v2-btn v2-btn-primary" id="v2NodePracticeNowBtn">立即去练习（直达模块三）</button>
           </div>`}
     `;
 
@@ -401,7 +401,7 @@
         ${!guestCatalog && knowledge?.canRead(state, node) ?
           `<button type="button" class="art-knowledge-link" data-m1-knowledge>${knowledge.knowledgeLabel}</button>` : ''}
         ${!guestCatalog && !info.lockedGray && window.MingshiV2Modules?.ModuleDeepTutor?.isStudent() ?
-          '<button type="button" class="art-knowledge-link" data-m1-deeptutor>🤖 问 DeepTutor 深度解答</button>' : ''}
+          '<button type="button" class="art-knowledge-link" data-m1-deeptutor>问 DeepTutor 深度解答</button>' : ''}
         ${nodeActions()?.markup(actions) || ''}
       </div>`;
   }
@@ -551,7 +551,7 @@
       panel.search = '';
     }
     const filters = [['all', '全部'], ['red', '红灯'], ['yellow', '黄灯'], ['green', '绿灯'], ['gray', '未学']];
-    if (camp) filters.push(['need_teacher', '🙋 待面授攻坚']);
+    if (camp) filters.push(['need_teacher', '待面授攻坚']);
     rootEl.innerHTML = `
       <div class="lights-panel">
         ${!guestCatalog && legacy ? `<div class="lights-heading">

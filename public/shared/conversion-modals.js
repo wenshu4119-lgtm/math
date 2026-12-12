@@ -214,7 +214,7 @@
       ]),
       contactRow('线下地址', address, status)
     );
-    showModal('📍 联系线下报名', [qr, details, status]);
+    showModal('联系线下报名', [qr, details, status]);
   }
 
   function guardPaidFeature(featureName) {

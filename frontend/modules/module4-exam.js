@@ -163,7 +163,7 @@
       <tr>
         <td style="min-width:210px;">
           <div style="font-weight:800;font-size:14.5px;color:var(--text-main);">${esc(item.code)}《${esc(item.nodeTitle)}》</div>
-          <div style="font-size:12.5px;color:var(--brand-primary);font-weight:700;margin-top:3px;">📘 ${esc(item.questionRef)}</div>
+          <div style="font-size:12.5px;color:var(--brand-primary);font-weight:700;margin-top:3px;">${esc(item.questionRef)}</div>
         </td>
         <td style="white-space:nowrap;">
           <span class="v2-badge ${esc(item.beforeLight)}">${esc(item.beforeLabel)}</span>
@@ -182,11 +182,11 @@
         <!-- 1. 报告头与核心考情总览条 -->
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
           <div>
-            <h3 style="margin:0 0 4px;font-size:19.5px;font-weight:800;color:var(--text-main);">📊 ${esc(sample.title)}</h3>
+            <h3 style="margin:0 0 4px;font-size:19.5px;font-weight:800;color:var(--text-main);">${esc(sample.title)}</h3>
           </div>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
             <span class="v2-badge blue" style="padding:5px 12px;font-size:13px;">${esc(sample.sampleBadge)}</span>
-            ${hasRealReports ? `<button type="button" class="v2-btn v2-btn-primary v2-btn-sm" id="m4SwitchToRealReportBtn">↩️ 回到我的报告</button>` : ''}
+            ${hasRealReports ? `<button type="button" class="v2-btn v2-btn-primary v2-btn-sm" id="m4SwitchToRealReportBtn">回到我的报告</button>` : ''}
           </div>
         </div>
 
@@ -194,7 +194,7 @@
 
         <!-- 2. 失分重灾区与“大考一票否决”灯态变更明细表 -->
         <div style="margin-bottom:18px;">
-          <h4 style="margin:0 0 10px;font-size:16px;font-weight:800;">🔥 失分重灾区与“大考一票否决”灯态变更明细表</h4>
+          <h4 style="margin:0 0 10px;font-size:16px;font-weight:800;">失分重灾区与“大考一票否决”灯态变更明细表</h4>
           <div style="overflow-x:auto;border:1px solid var(--border-main);border-radius:10px;">
             <table class="v2-table">
               <thead>
@@ -211,7 +211,7 @@
 
         <!-- 3. 丢分性质拆解 -->
         <div style="margin-bottom:18px;">
-          <h4 style="margin:0 0 10px;font-size:16px;font-weight:800;">⚖️ 丢分性质拆解（看清分数丢在哪里 · 哪些能抢回、哪些该战略舍弃）</h4>
+          <h4 style="margin:0 0 10px;font-size:16px;font-weight:800;">丢分性质拆解（看清分数丢在哪里 · 哪些能抢回、哪些该战略舍弃）</h4>
           <div class="v2-loss-split-track" title="基础中档抢救区 ${ls.rescuePct}% vs 压轴舍弃区 ${ls.skipPct}%">
             <div class="v2-loss-split-rescue" style="width:${ls.rescuePct}%;"></div>
             <div class="v2-loss-split-skip" style="width:${ls.skipPct}%;"></div>
@@ -230,7 +230,7 @@
 
         <!-- 4. 闭环联动去向提示栏 -->
         <div class="v2-loop-flow-card">
-          <strong style="font-size:16px;color:#166534;">🔗 闭环联动去向（考评报告自动驱动全站四模块调优）</strong>
+          <strong style="font-size:16px;color:#166534;">闭环联动去向（考评报告自动驱动全站四模块调优）</strong>
           ${(sample.loopActions || []).map(act => `
             <div class="v2-loop-row" style="font-size:14.5px;">
               <span class="v2-badge green">${esc(act.label)}</span>
@@ -239,11 +239,11 @@
           `).join('')}
           <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding-top:8px;border-top:1px solid rgba(22,163,74,0.2);">
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <button type="button" class="v2-btn v2-btn-sm" id="m4SampleGoLightsBtn">🚦 查看 ① 考点消灯盘</button>
+              <button type="button" class="v2-btn v2-btn-sm" id="m4SampleGoLightsBtn">查看 ① 考点消灯盘</button>
               <button type="button" class="v2-btn v2-btn-sm" id="m4SampleGoPlannerBtn">查看 ① 起点测算与排课</button>
             </div>
             <button type="button" class="v2-btn v2-btn-primary v2-btn-sm" id="m4ExportSampleWordBtn">
-              📥 导出本份诊断报告与错题重练卷（Word）
+              导出本份诊断报告与错题重练卷（Word）
             </button>
           </div>
         </div>
@@ -296,7 +296,7 @@
       return;
     }
     const report = realReports.find(r => r.reportId === localUi.selectedReportId) || realReports[0];
-    const lightBadge = { gray: '⚪ 灰灯', red: '🔴 红灯', yellow: '🟡 黄灯', green: '🟢 绿灯' };
+    const lightBadge = { gray: '灰灯', red: '红灯', yellow: '黄灯', green: '绿灯' };
 
     const barsHtml = (report.nodeChanges || []).map(nc => {
       const lossRate = 100 - Number(nc.examAccuracy || 0);
@@ -328,7 +328,7 @@
     const showRoadmap = (report.isArtDemoReport || state.stage === 'art_culture') && roadmapCfg.length > 0;
     const roadmapHtml = showRoadmap ? `
       <div style="margin-bottom:16px;">
-        <h4 style="margin:0 0 8px;font-size:15.5px;font-weight:800;">🗺️ 350分 ➔ 520分三阶段提分路线图</h4>
+        <h4 style="margin:0 0 8px;font-size:15.5px;font-weight:800;">350分 ➔ 520分三阶段提分路线图</h4>
         <div class="v2-roadmap-grid">
           ${roadmapCfg.map(rm => `
             <div class="v2-roadmap-step">
@@ -349,7 +349,7 @@
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
           <div>
             <span class="v2-badge blue">最新阶段学情诊断报告 · 已同步刷新模块一 & 模块二</span>
-            <h3 style="margin:6px 0 2px;font-size:19px;font-weight:800;">📊 ${esc(report.title)}</h3>
+            <h3 style="margin:6px 0 2px;font-size:19px;font-weight:800;">${esc(report.title)}</h3>
             <div style="font-size:13px;color:var(--text-muted);">
               学科：${esc(report.subjectLabel)} ｜ 生成时间：${esc(new Date(report.createdAt).toLocaleString('zh-CN'))}
             </div>
@@ -360,10 +360,10 @@
                 ${realReports.map(r => `<option value="${esc(r.reportId)}" ${r.reportId === report.reportId ? 'selected' : ''}>${esc(r.title)} (${r.scoreRate}%)</option>`).join('')}
               </select>
             ` : ''}
-            <button type="button" class="v2-btn v2-btn-sm" id="m4SwitchToSampleBtn">👁️ 查看报告样例</button>
-            <button type="button" class="v2-btn v2-btn-primary v2-btn-sm" id="m4GenBattleReportBtn">🏆 生成本次学习效果战报</button>
-            <button type="button" class="v2-btn v2-btn-sm" id="m4ExportReportWordBtn">📄 导出报告 Word</button>
-            <button type="button" class="v2-btn v2-btn-sm" id="m4PrintReportBtn">🖨️ 打印报告</button>
+            <button type="button" class="v2-btn v2-btn-sm" id="m4SwitchToSampleBtn">查看报告样例</button>
+            <button type="button" class="v2-btn v2-btn-primary v2-btn-sm" id="m4GenBattleReportBtn">生成本次学习效果战报</button>
+            <button type="button" class="v2-btn v2-btn-sm" id="m4ExportReportWordBtn">导出报告 Word</button>
+            <button type="button" class="v2-btn v2-btn-sm" id="m4PrintReportBtn">打印报告</button>
           </div>
         </div>
 
@@ -408,15 +408,15 @@
         </div>
 
         <div class="notice-box" style="margin-bottom:16px;">
-          <strong>💡 靶向提分建议与动态规划同步：</strong>
+          <strong>靶向提分建议与动态规划同步：</strong>
           <ul style="margin:6px 0 0 18px;padding:0;">
             ${(report.suggestions || []).map(s => `<li>${esc(s)}</li>`).join('')}
           </ul>
         </div>
 
         <div style="display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;">
-          <button type="button" class="v2-btn" id="m4GoLightsBtn">🚦 查看 ① 考点消灯盘变灯结果</button>
-          <button type="button" class="v2-btn v2-btn-primary" id="m4GoPlannerBtn">🔄 查看 ② 已动态重排的学习规划 →</button>
+          <button type="button" class="v2-btn" id="m4GoLightsBtn">查看 ① 考点消灯盘变灯结果</button>
+          <button type="button" class="v2-btn v2-btn-primary" id="m4GoPlannerBtn">查看 ② 已动态重排的学习规划 →</button>
         </div>
       </section>
     `;
@@ -570,11 +570,11 @@
                     <span class="v2-badge ${esc(info.light === 'locked_gray' ? 'gray' : info.light)}">${esc(info.label)}</span>
                     <span class="v2-badge blue">${esc(store.getSubjectShortLabel(w.stage || state.stage, w.subjectKey))} · ${esc(w.nodeTitle)}</span>
                     <span style="font-size:12.5px;color:var(--text-muted);">错题 #${idx + 1} · 出错 ${w.wrongCount || 1} 次</span>
-                    ${canCallTeacher && info.needTeacher ? `<span class="v2-badge red">🙋 待面授攻坚</span>` : ''}
+                    ${canCallTeacher && info.needTeacher ? `<span class="v2-badge red">待面授攻坚</span>` : ''}
                   </div>
                   ${knowledge?.canRead(state, w) ?
                     `<button type="button" class="v2-btn v2-btn-sm" data-m4-wb-knowledge="${esc(w.qId)}">${knowledge.knowledgeLabel}</button>` : ''}
-                  ${canAskDeepTutor && w.stem ? `<button type="button" class="v2-btn v2-btn-sm" data-m4-wb-deeptutor="${esc(w.qId)}">🤖 问 DeepTutor 深度解答</button>` : ''}
+                  ${canAskDeepTutor && w.stem ? `<button type="button" class="v2-btn v2-btn-sm" data-m4-wb-deeptutor="${esc(w.qId)}">问 DeepTutor 深度解答</button>` : ''}
                   ${canCallTeacher && (info.light === 'red' || usesDispatch && info.needTeacher) ? `<button type="button" class="v2-btn v2-btn-sm" data-m4-wb-call="${esc(w.nodeId)}" data-m4-wb-qid="${esc(w.qId)}">
                     ${usesDispatch && info.needTeacher ? '更新卡点标签' : '呼叫老师讲解'}
                   </button>` : ''}
@@ -615,9 +615,9 @@
             </select>
             <input type="file" id="m4PaperFileInput" accept="image/png,image/jpeg,image/webp" class="v2-input" style="max-width:300px;">
             <button type="button" class="v2-btn v2-btn-primary" id="m4AnalyzePaperBtn" ${localUi.analyzing ? 'disabled' : ''}>
-              ${localUi.analyzing ? '正在识图切题...' : '🔍 识别试卷题目与考点'}
+              ${localUi.analyzing ? '正在识图切题...' : '识别试卷题目与考点'}
             </button>
-            <button type="button" class="v2-btn" id="m4LoadDemoPaperBtn">📋 载入校内试卷样例（免拍照体验）</button>
+            <button type="button" class="v2-btn" id="m4LoadDemoPaperBtn">载入校内试卷样例（免拍照体验）</button>
           </div>
 
           <label style="display:inline-flex;align-items:center;gap:6px;font-size:13.5px;color:var(--text-sub);margin-bottom:10px;cursor:pointer;">
@@ -634,8 +634,8 @@
           ${parsedQs.length ? `
             <div style="margin-top:16px;">
               <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px;">
-                <strong style="font-size:16px;">📄 已识别试卷：${esc(localUi.parsedPaper.exam || '校内诊断试卷')}（共 ${parsedQs.length} 题）</strong>
-                <button type="button" class="v2-btn v2-btn-sm" id="m4AddManualPaperQBtn">➕ 手工新增一题</button>
+                <strong style="font-size:16px;">已识别试卷：${esc(localUi.parsedPaper.exam || '校内诊断试卷')}（共 ${parsedQs.length} 题）</strong>
+                <button type="button" class="v2-btn v2-btn-sm" id="m4AddManualPaperQBtn">手工新增一题</button>
               </div>
               <div style="overflow-x:auto;">
                 <table class="v2-table">
@@ -679,7 +679,7 @@
       }).join('') : '';
       tabBodyHtml = `
         <section class="v2-card">
-          <h3 class="v2-card-title">🎯 入口一：靶向组卷检测（仅考已学考点 + 高优先级错题）</h3>
+          <h3 class="v2-card-title">入口一：靶向组卷检测（仅考已学考点 + 高优先级错题）</h3>
           <p style="margin:0 0 12px;font-size:14.5px;color:var(--text-sub);">
             ${emergency ? '考前急救 · 当前学科待练红黄灯' : '当前学科已覆盖非灰灯考点'} <strong>${coveredNodes.length}</strong> 个，未消错题 <strong style="color:var(--light-red);">${pendingWrong.length}</strong> 道。
           </p>
@@ -699,14 +699,14 @@
           ${paper ? `
             <div style="border-top:1px solid var(--border-main);padding-top:16px;margin-top:12px;">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
-                <strong style="font-size:16.5px;">📝 ${esc(paper.title)}（共 ${paper.questions.length} 题）</strong>
+                <strong style="font-size:16.5px;">${esc(paper.title)}（共 ${paper.questions.length} 题）</strong>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
                   <div class="v2-seg-group">
                     <button type="button" class="v2-seg-btn ${localUi.targetedMode === 'matrix' ? 'active' : ''}" data-m4-tmode="matrix">打印 / 3秒错题回填</button>
                     <button type="button" class="v2-seg-btn ${localUi.targetedMode === 'handwriting' ? 'active' : ''}" data-m4-tmode="handwriting">线上手写直考</button>
                   </div>
-                  <button type="button" class="v2-btn v2-btn-sm" id="m4PaperWordBtn">📄 导出试卷 Word</button>
-                  <button type="button" class="v2-btn v2-btn-sm" id="m4PaperPrintBtn">🖨️ 打印试卷</button>
+                  <button type="button" class="v2-btn v2-btn-sm" id="m4PaperWordBtn">导出试卷 Word</button>
+                  <button type="button" class="v2-btn v2-btn-sm" id="m4PaperPrintBtn">打印试卷</button>
                 </div>
               </div>
 
@@ -732,11 +732,11 @@
                         ` : `
                           <div class="v2-hw-box">
                             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;flex-wrap:wrap;gap:6px;">
-                              <span style="font-size:13px;font-weight:700;color:var(--text-sub);">✍️ 线上手写考区</span>
+                              <span style="font-size:13px;font-weight:700;color:var(--text-sub);">线上手写考区</span>
                               <div style="display:flex;gap:6px;">
                                 <button type="button" class="v2-btn v2-btn-sm" data-m4-hw-undo="${esc(q.qId)}">撤销</button>
                                 <button type="button" class="v2-btn v2-btn-sm" data-m4-hw-clear="${esc(q.qId)}">清空</button>
-                                <button type="button" class="v2-btn v2-btn-primary v2-btn-sm" data-m4-hw-verify="${esc(q.qId)}">🤖 手写核验</button>
+                                <button type="button" class="v2-btn v2-btn-primary v2-btn-sm" data-m4-hw-verify="${esc(q.qId)}">手写核验</button>
                               </div>
                             </div>
                             <div class="v2-hw-canvas-wrap" data-hw-wrap data-hw-empty="1">
@@ -746,8 +746,8 @@
                             ${ans.aiFeedback ? `<div class="notice-box" style="margin-top:8px;">${esc(ans.aiFeedback)}</div>` : ''}
                             <div style="margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
                               <span style="font-size:13px;color:var(--text-sub);">参考答案：<strong>${esc(q.answer)}</strong> · 判分：</span>
-                              <button type="button" class="v2-btn v2-btn-sm ${ans.selfMark === 'right' ? 'v2-btn-success' : ''}" data-m4-mark="${esc(q.qId)}" data-m4-st="right">✅ 做对</button>
-                              <button type="button" class="v2-btn v2-btn-sm ${ans.selfMark === 'wrong' ? 'v2-btn-danger' : ''}" data-m4-mark="${esc(q.qId)}" data-m4-st="wrong">❌ 做错</button>
+                              <button type="button" class="v2-btn v2-btn-sm ${ans.selfMark === 'right' ? 'v2-btn-success' : ''}" data-m4-mark="${esc(q.qId)}" data-m4-st="right">做对</button>
+                              <button type="button" class="v2-btn v2-btn-sm ${ans.selfMark === 'wrong' ? 'v2-btn-danger' : ''}" data-m4-mark="${esc(q.qId)}" data-m4-st="wrong">做错</button>
                             </div>
                           </div>
                         `}
@@ -774,9 +774,9 @@
           <p class="v2-guide-one-liner">针对已学考点与错题检测，生成报告调优规划</p>
         </div>
         <div class="v2-seg-group">
-          ${online ? '' : `<button type="button" class="v2-seg-btn ${state.examSubTab === 'targeted' || !['upload', 'wrongbook'].includes(state.examSubTab) ? 'active' : ''}" data-m4-tab="targeted">🎯 靶向组卷检测</button>`}
+          ${online ? '' : `<button type="button" class="v2-seg-btn ${state.examSubTab === 'targeted' || !['upload', 'wrongbook'].includes(state.examSubTab) ? 'active' : ''}" data-m4-tab="targeted">靶向组卷检测</button>`}
           <button type="button" class="v2-seg-btn ${state.examSubTab === 'wrongbook' ? 'active' : ''}" data-m4-tab="wrongbook">错题本</button>
-          <button type="button" class="v2-seg-btn ${state.examSubTab === 'upload' ? 'active' : ''}" data-m4-tab="upload">📷 校内试卷上传诊断</button>
+          <button type="button" class="v2-seg-btn ${state.examSubTab === 'upload' ? 'active' : ''}" data-m4-tab="upload">校内试卷上传诊断</button>
         </div>
       </div>
       `}
@@ -953,7 +953,7 @@
     if (targetedMatrixWrap && localUi.activePaper) {
       window.MingshiV2Components.AnswerMatrix.mount(targetedMatrixWrap, {
         questions: localUi.activePaper.questions,
-        title: '⚡ 靶向检测极速答题卡（默认全对，仅点选做错题号）',
+        title: '靶向检测极速答题卡（默认全对，仅点选做错题号）',
         submitLabel: '提交检测结果 · 生成诊断报告并联动消灯 →',
         onSubmit: ({ questionResults }) => submitCurrentPaper(questionResults)
       });
@@ -1053,7 +1053,7 @@
           ...q,
           qId: q.qId || `sp_q_${idx + 1}_${q.manualNodeId}`
         })),
-        title: '⚡ 校内试卷极速回填答题卡（默认全对，仅点选错题号）',
+        title: '校内试卷极速回填答题卡（默认全对，仅点选错题号）',
         submitLabel: '提交试卷诊断 · 触发大考一票否决 & 刷新灯盘 →',
         onSubmit: ({ questionResults }) => {
           const subj = localUi.parsedPaper.subjectKey

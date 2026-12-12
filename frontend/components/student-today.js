@@ -114,6 +114,11 @@
     ['practice', '基础训练', 'pencil', 'yellow', '进度'],
     ['review', '错题复盘', 'rotate-ccw', 'red', '待消']
   ];
+  const handouts = ['handouts', '高中数学精品', 'library-big', 'indigo', '已完成'];
+  const handoutEntries = {
+    handouts: 'browse', 'handouts-practice': 'practice',
+    'handouts-catalog': 'catalog', 'handouts-wrong': 'wrong'
+  };
 
   const artActions = {
     recitation: [['read', '先学卡片', 'book-open'], ['recitation', '闭卷检测', 'play']],
@@ -121,17 +126,21 @@
     review: [['review', '错题复盘', 'rotate-ccw']]
   };
 
-  function card([key, title, glyph, color, metric], art) {
-    const actions = art ? artActions[key] : [[key, '开始', 'play']];
-    return `<article class="student-today-card" data-tone="${color}" ${art ? 'data-art-task' : ''} aria-labelledby="student-${key}-title">
+  function card([key, title, glyph, color, metric], art, enrolled) {
+    const math = key === 'handouts';
+    const actions = math ? [['handouts', '进入精讲', 'book-open'], ['handouts-practice', '闭卷自测', 'play']]
+      : art ? artActions[key] : [[key, '开始', 'play']];
+    const tools = math ? toolButton('handouts-catalog', '讲义目录', 'folder-open') +
+      toolButton('handouts-wrong', '精讲错题', 'rotate-ccw') : '';
+    return `<article class="student-today-card" data-tone="${color}" ${art && !enrolled ? 'data-art-task' : ''} aria-labelledby="student-${key}-title">
       <div class="student-today-card-main">
         <span class="student-today-card-icon">${icon(glyph, 32)}</span>
         <h2 id="student-${key}-title">${title}</h2><span class="student-today-metric" id="student-${key}-metric" data-today-metric="${key}" data-pending title="${metric}"></span>
         <div class="student-today-card-actions">${actions.map(([action, label, symbol], index) => `
           <button type="button" class="student-today-action" ${index === 0 ? 'data-primary-action' : ''} data-today-step="${action}"
-            ${art ? '' : `aria-labelledby="student-${key}-title student-${key}-action"`}
+            ${art || math ? '' : `aria-labelledby="student-${key}-title student-${key}-action"`}
             aria-describedby="student-${key}-metric" aria-haspopup="dialog">${icon(symbol, 22)}<span id="student-${key}-action${index || ''}">${label}</span></button>`).join('')}</div>
-      </div><div class="student-today-card-tools" data-today-tools="${key}" hidden></div>
+      </div><div class="student-today-card-tools" data-today-tools="${key}" ${tools ? '' : 'hidden'}>${tools}</div>
     </article>`;
   }
 
@@ -145,6 +154,30 @@
 
   function toolButton(key, label, glyph) {
     return `<button type="button" data-today-tool="${key}" class="student-today-tool" aria-haspopup="dialog">${icon(glyph, 24)}${label}</button>`;
+  }
+
+  async function refreshHandouts(ui) {
+    const request = ui.handoutRequest = new AbortController();
+    try {
+      const { documents } = await api().requestJson('/api/student/senior-math-jingjiang/documents', {
+        signal: request.signal, upgradeOnLocked: false
+      });
+      if (home !== ui || ui.handoutRequest !== request) return;
+      let completed = 0, total = 0;
+      for (const doc of documents) {
+        completed += doc.completedCount;
+        total += doc.questionCount;
+      }
+      setMetric(ui.root, 'handouts', total ? `${completed}/${total}` : '—');
+    } catch {
+      if (home === ui && ui.handoutRequest === request) setMetric(ui.root, 'handouts', '—');
+    }
+  }
+
+  function openHandouts(ui, entry, opener) {
+    ui.dialog = components.StudentHandouts.open({ entry, opener, onClose() {
+      if (home === ui) void refreshHandouts(ui);
+    } });
   }
 
   const recitationQueue = date => `/api/v1/art-sprint/recitation/today?${new URLSearchParams({ date })}`;
@@ -201,10 +234,11 @@
   function render(root, state, account, art) {
     sync(account);
     if (!root) return;
-    const key = `${cacheOwner}/${state.stage}/${Boolean(art)}`;
+    const enrolled = Boolean(cacheOwner && account.accountId && !account.trial && !account.anonymousCourse);
+    const key = `${cacheOwner}/${state.stage}/${Boolean(art)}/${enrolled}`;
     if (home?.key !== key || home.root !== root || !root.querySelector('[data-student-today]')) {
       close();
-      root.innerHTML = `<section class="student-today" data-student-today aria-labelledby="v2WorkspaceTitle">
+      root.innerHTML = `<section class="student-today" data-student-today data-study-stage="${art ? 'art' : api().escapeHtml(state.stage || '')}" aria-labelledby="v2WorkspaceTitle">
         <ul class="student-today-lights" aria-label="${account.anonymousCourse ? '科目任务进度' : '四色消灯'}">${lights.map(([color, text]) => `
           <li data-tone="${color}"><i aria-hidden="true"></i><span>${text}</span><strong data-light-count="${color}">—</strong></li>`).join('')}</ul>
         <div class="student-today-head"><h1 id="v2WorkspaceTitle" tabindex="-1">今日任务</h1>
@@ -213,14 +247,17 @@
           <a class="v2-btn" href="/qbank">题库母题</a><a class="v2-btn" href="/knowledge">知识卡与微讲义</a>
           <a class="v2-btn" href="/exam-photo-diagnosis?track=${state.stage === 'art_culture' ? 'art' : state.stage === 'junior' ? 'junior' : 'senior'}">靶向检测与拍卷诊断</a>
         </nav>` : ''}
-        <div class="student-today-grid">${cards.map(entry => card(entry, Boolean(art))).join('')}</div></section>`;
+        <div class="student-today-grid" ${enrolled ? 'data-modules' : ''}>${(enrolled ? [...cards, handouts] : cards)
+          .map(entry => card(entry, Boolean(art), enrolled)).join('')}</div></section>`;
       home = { root, key, state, art };
+      if (enrolled) void refreshHandouts(home);
       root.querySelector('[data-student-today]').onclick = event => {
         const control = event.target.closest('button');
         if (!control) return;
         if (control.hasAttribute('data-today-signout')) return window.MingshiV2App.signOut();
         const task = control.dataset.todayStep || control.dataset.todayTool;
         if (!task) return;
+        if (enrolled && Object.hasOwn(handoutEntries, task)) return openHandouts(home, handoutEntries[task], control);
         if (home.art) home.art.open(task, control);
         else openOrdinary(home, task, control);
       };
@@ -244,6 +281,7 @@
   }
 
   function close() {
+    home?.handoutRequest?.abort();
     if (home?.dialog?.open) home.dialog.close();
     home = null;
   }

@@ -98,7 +98,7 @@
 
         <!-- 2. 六科精准拆解与提分分配表 -->
         <div style="margin-bottom:18px;">
-          <h4 style="margin:0 0 10px;font-size:16.5px;font-weight:800;">📊 六科精准拆解与提分分配表（350分 ➔ 520分怎么算出来的）</h4>
+          <h4 style="margin:0 0 10px;font-size:16.5px;font-weight:800;">六科精准拆解与提分分配表（350分 ➔ 520分怎么算出来的）</h4>
           <div class="v2-blueprint-table-wrap">
             <table class="v2-blueprint-table">
               <thead>
@@ -116,21 +116,21 @@
 
         <!-- 3. 三阶段“四色消灯”推进路线图 -->
         <div style="margin-bottom:18px;">
-          <h4 style="margin:0 0 10px;font-size:16.5px;font-weight:800;">🗺️ 三阶段“四色消灯”推进路线图</h4>
+          <h4 style="margin:0 0 10px;font-size:16.5px;font-weight:800;">三阶段“四色消灯”推进路线图</h4>
           <div class="v2-timeline-grid">${timelineHtml}</div>
         </div>
 
         <!-- 4. 一键转化行动按钮 -->
         <div class="v2-blueprint-cta-bar">
           <div>
-            <strong style="font-size:16px;color:var(--text-main);">🚀 准备好按这套方案开启冲刺了吗？</strong>
+            <strong style="font-size:16px;color:var(--text-main);">准备好按这套方案开启冲刺了吗？</strong>
             <div style="font-size:13.5px;color:var(--text-sub);margin-top:2px;">
               一键套用后将自动以 350 分基线点亮模块一首批灯盘，并直接生成今日首批靶向任务前往模块三练习。
             </div>
           </div>
           <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
-            <button type="button" class="v2-btn" id="m2BpCustomScoreBtn">✏️ 自定义我的分数（修改基线/目标分）</button>
-            <button type="button" class="v2-btn v2-btn-primary" id="m2BpApplyStartBtn">⚡ 一键套用此“350➔520”规划方案并生成今日任务</button>
+            <button type="button" class="v2-btn" id="m2BpCustomScoreBtn">自定义我的分数（修改基线/目标分）</button>
+            <button type="button" class="v2-btn v2-btn-primary" id="m2BpApplyStartBtn">一键套用此“350➔520”规划方案并生成今日任务</button>
           </div>
         </div>
       </section>
@@ -293,7 +293,7 @@
           ` : `
             <div class="v2-hw-box">
               <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;flex-wrap:wrap;gap:6px;">
-                <span style="font-size:13px;font-weight:700;color:var(--text-sub);">✍️ 主观/填空手写区（防误触手写板）</span>
+                <span style="font-size:13px;font-weight:700;color:var(--text-sub);">主观/填空手写区（防误触手写板）</span>
                 <div style="display:flex;gap:6px;">
                   <button type="button" class="v2-btn v2-btn-sm" data-qz-undo="${esc(q.qId)}">撤销</button>
                   <button type="button" class="v2-btn v2-btn-sm" data-qz-clear="${esc(q.qId)}">清空</button>
@@ -305,8 +305,8 @@
               </div>
               <div style="margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
                 <span style="font-size:13px;color:var(--text-sub);">参考答案：<strong>${esc(q.answer)}</strong> · 自评：</span>
-                <button type="button" class="v2-btn v2-btn-sm ${ans.selfMark === 'right' ? 'v2-btn-success' : ''}" data-qz-mark="${esc(q.qId)}" data-qz-status="right">✅ 我会做</button>
-                <button type="button" class="v2-btn v2-btn-sm ${ans.selfMark === 'wrong' ? 'v2-btn-danger' : ''}" data-qz-mark="${esc(q.qId)}" data-qz-status="wrong">❌ 不会/做错</button>
+                <button type="button" class="v2-btn v2-btn-sm ${ans.selfMark === 'right' ? 'v2-btn-success' : ''}" data-qz-mark="${esc(q.qId)}" data-qz-status="right">我会做</button>
+                <button type="button" class="v2-btn v2-btn-sm ${ans.selfMark === 'wrong' ? 'v2-btn-danger' : ''}" data-qz-mark="${esc(q.qId)}" data-qz-status="wrong">不会/做错</button>
               </div>
             </div>
           `}
@@ -317,7 +317,7 @@
     containerEl.innerHTML = `
       <div class="v2-card" style="border-color:var(--brand-primary);">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
-          <h3 style="margin:0;font-size:17px;font-weight:800;">⚡ 入口二：在线快速摸底测评</h3>
+          <h3 style="margin:0;font-size:17px;font-weight:800;">入口二：在线快速摸底测评</h3>
           <div style="display:flex;gap:8px;align-items:center;">
             <select id="m2QuizSubjSelect" class="v2-select" style="width:150px;">
               ${subjects.map(s => `<option value="${esc(s.key)}" ${s.key === localUi.quizSubject ? 'selected' : ''}>${esc(s.label)}</option>`).join('')}
@@ -445,7 +445,7 @@
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
           <div>
             <h3 style="margin:0;font-size:18px;font-weight:800;">
-              ${isColdStart ? '👋 请选择一种方式建立您的真实学情基线（点亮首批考点灯）' : (isDemo ? '🚀 开启我的专属规划 / 初始定级三入口' : '🔄 重新定级 / 补充初始基线')}
+              ${isColdStart ? '请选择一种方式建立您的真实学情基线（点亮首批考点灯）' : (isDemo ? '开启我的专属规划 / 初始定级三入口' : '重新定级 / 补充初始基线')}
             </h3>
             <p style="margin:4px 0 0;font-size:14px;color:var(--text-sub);">
               当前学段：<strong>${stageNameMap[state.stage] || '高中'}</strong> · ${isDemo ? '提交任意定级入口后将自动清空演示数据，建立您的专属记录' : '三种方式任选其一即可快速点亮模块一灯盘'}
@@ -499,13 +499,13 @@
       <section class="v2-card">
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
           <div>
-            <h3 style="margin:0;font-size:18px;font-weight:800;">🧠 常态智能任务排程（红灯优先 · 考评联动）</h3>
+            <h3 style="margin:0;font-size:18px;font-weight:800;">常态智能任务排程（红灯优先 · 考评联动）</h3>
             <p style="margin:4px 0 0;font-size:14px;color:var(--text-sub);">
-              已读取模块一状态：🔴 红灯 <strong>${overview.red}</strong> · 🟡 黄灯 <strong>${overview.yellow}</strong> · ⚪ 灰灯 <strong>${overview.gray}</strong>
+              已读取模块一状态：红灯 <strong>${overview.red}</strong> · 黄灯 <strong>${overview.yellow}</strong> · 灰灯 <strong>${overview.gray}</strong>
               ${latestReport ? ` ｜ 最新诊断报告（${esc(latestReport.title)}）得分率 <strong>${latestReport.scoreRate}%</strong>` : ''}
             </p>
           </div>
-          <button type="button" class="v2-btn v2-btn-sm" id="m2RegenerateBtn">🔄 重新智能排程</button>
+          <button type="button" class="v2-btn v2-btn-sm" id="m2RegenerateBtn">重新智能排程</button>
         </div>
 
         <div class="v2-filter-row">
@@ -526,13 +526,13 @@
 
         <div class="v2-plan-grid">
           ${draftList.map((d, idx) => {
-            const lightMap = { red: '🔴 红灯', yellow: '🟡 黄灯', gray: '⚪ 灰灯', green: '🟢 绿灯' };
+            const lightMap = { red: '红灯', yellow: '黄灯', gray: '灰灯', green: '绿灯' };
             return `
               <label style="border:1.5px solid ${d.selected !== false ? 'var(--brand-primary)' : 'var(--border-main)'};border-radius:12px;padding:14px;background:${d.selected !== false ? '#F8FBFF' : '#FFFFFF'};cursor:pointer;display:flex;gap:10px;align-items:flex-start;">
                 <input type="checkbox" data-m2-draft="${idx}" ${d.selected !== false ? 'checked' : ''} style="margin-top:4px;">
                 <div style="min-width:0;flex:1;">
                   <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
-                    <span class="v2-badge ${esc(d.currentLight)}">${lightMap[d.currentLight] || '⚪'}</span>
+                    <span class="v2-badge ${esc(d.currentLight)}">${lightMap[d.currentLight] || '灰灯'}</span>
                     <span class="v2-badge blue">${esc(d.subjectLabel)}</span>
                   </div>
                   <div style="font-size:15px;font-weight:800;color:var(--text-main);">${esc(d.nodeTitle)}</div>
@@ -546,7 +546,7 @@
         <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:18px;flex-wrap:wrap;">
           <span style="font-size:14px;color:var(--text-sub);">已选中 <strong>${selectedCount}</strong> 个靶向考点（每个考点匹配 3 道精选练习题）</span>
           <button type="button" class="v2-btn v2-btn-primary" id="m2PushDailyBtn" ${selectedCount === 0 ? 'disabled' : ''}>
-            🚀 一键推送至【③ 每日靶向执行】 →
+            一键推送至【③ 每日靶向执行】 →
           </button>
         </div>
       </section>
@@ -555,13 +555,13 @@
     const currentTier = Number(state.targetScoreTier || 400);
     const currentStudyMode = state.studyMode === 'part_time' ? 'part_time' : 'full_time';
     const strategicLockCardHtml = `
-      <section class="v2-card" style="border:2px solid #DBEAFE;background:linear-gradient(135deg,#FFFFFF 0%,#F8FAFC 100%);">
+      <section class="v2-card" style="border:1px solid var(--site-border);background:var(--site-surface);">
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;">
           <div>
             <span class="v2-badge blue">零基础降维保护 · 战略弃考（灰灯锁定）</span>
-            <h3 style="margin:6px 0 4px;font-size:17.5px;font-weight:800;">🎯 设定当前阶段目标分段（自动屏蔽超纲压轴考点）</h3>
+            <h3 style="margin:6px 0 4px;font-size:17.5px;font-weight:800;">设定当前阶段目标分段（自动屏蔽超纲压轴考点）</h3>
             <p style="margin:0;font-size:14px;color:var(--brand-primary);font-weight:700;">
-              🛡️ 已为你屏蔽超纲压轴考点（当前共屏蔽 <strong>${overview.lockedGray || 0}</strong> 个，有效总灯数 <strong>${overview.total}</strong> 个），只需攻克核心抢分红灯即可达标
+              已为你屏蔽超纲压轴考点（当前共屏蔽 <strong>${overview.lockedGray || 0}</strong> 个，有效总灯数 <strong>${overview.total}</strong> 个），只需攻克核心抢分红灯即可达标
             </p>
           </div>
           <div style="display:flex;flex-direction:column;gap:8px;align-items:flex-end;">

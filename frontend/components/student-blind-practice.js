@@ -113,7 +113,7 @@
         body.innerHTML = details + (onPassed
           ? '<button type="button" class="v2-btn v2-btn-primary" data-blind-next>继续下一考点</button>' : '');
       } else if (result.questions.length) {
-        status.textContent = '🟡 黄灯（已看解析·待变式盲测）。独立答对本轮全部题目即可亮绿灯。';
+        status.textContent = '黄灯（已看解析·待变式盲测）。独立答对本轮全部题目即可亮绿灯。';
         body.innerHTML = `<form>${result.questions.map((question, index) => `<fieldset class="v2-card" data-blind-question="${esc(question.questionId)}">
           <legend>第 ${index + 1} 题</legend>${questionMarkup(question)}
           ${question.options.map(option => `<p>${esc(option.key)}. ${esc(option.label)}</p>`).join('')}

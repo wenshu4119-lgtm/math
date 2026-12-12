@@ -133,10 +133,10 @@
 
   function gainsMarkup(gains) {
     if (!gains) return '';
-    const contactText = '💬 联系专属老师扩科 / 续期';
+    const contactText = '联系专属老师扩科 / 续期';
     const advisor = gains.advisor?.url;
     return `<section class="parent-weekly-gains" aria-labelledby="parentWeeklyGainsTitle">
-      <h2 id="parentWeeklyGainsTitle">📈 本周提分战报</h2>
+      <h2 id="parentWeeklyGainsTitle">本周提分战报</h2>
       <p>${esc(gains.summary)}</p>
       <dl class="parent-gain-metrics">
         <div><dt>近 7 天独立过关</dt><dd>${Number(gains.greenCount)} 个</dd></div>
@@ -147,7 +147,7 @@
         <p>${esc(gains.latestComment?.text || '老师提交结课简评后会显示在这里。')}</p>
         ${gains.latestComment ? `<small>${esc(gains.latestComment.subject || '面授课')} · ${esc(family().formatAck(gains.latestComment))}</small>` : ''}
       </div>
-      <div class="scene-actions"><button class="v2-btn" type="button" data-parent-gain-poster>🖼️ 生成本周提分打卡海报</button>
+      <div class="scene-actions"><button class="v2-btn" type="button" data-parent-gain-poster>生成本周提分打卡海报</button>
         ${advisor ? `<a class="v2-btn v2-btn-primary" href="${esc(advisor)}" target="_blank" rel="noopener noreferrer">${contactText}</a>`
           : `<button class="v2-btn v2-btn-primary" type="button" data-offline-enrollment>${contactText}</button>`}
       </div><p role="status" data-parent-poster-status></p>

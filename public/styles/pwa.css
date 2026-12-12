@@ -26,14 +26,14 @@
   cursor: pointer;
 }
 .pwa-install [data-pwa-close] { border-color: transparent; }
-.offline-recitation-page { margin: 0; background: #f8fafc; color: #0f172a; font: 1rem/1.65 system-ui, sans-serif; }
+.offline-recitation-page { margin: 0; background: var(--site-canvas); color: var(--site-text); font: var(--site-base)/var(--site-leading) var(--site-font); font-variant-numeric: tabular-nums; }
 .offline-recitation-shell { width: min(100% - 2rem, 45rem); margin: 1rem auto; }
 .offline-recitation-shell header { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
 .offline-recitation h2 { margin: 0 0 .4rem; font-size: 1.15rem; }
-.offline-recitation-card { margin: .6rem 0; padding: .65rem .8rem; border: 1px solid #cbd5e1; border-radius: .65rem; background: #fff; }
+.offline-recitation-card { margin: .6rem 0; padding: .65rem .8rem; border: 1px solid #cbd5e1; border-radius: var(--site-radius); background: #fff; }
 .offline-recitation-card summary { cursor: pointer; font-weight: 600; }
 .offline-recitation-card p { white-space: pre-wrap; overflow-wrap: anywhere; }
-.offline-recitation-card[data-passed] { border-color: #86efac; }
+.offline-recitation-card[data-passed] { border-color: var(--site-lamp-green); }
 .offline-recitation-card[data-passed] summary { color: #166534; }
 .offline-recitation-card fieldset { display: grid; gap: .5rem; margin: .65rem 0; padding: .5rem; border: 1px solid #cbd5e1; border-radius: .45rem; }
 .offline-recitation-card label { display: flex; gap: .4rem; align-items: baseline; overflow-wrap: anywhere; }

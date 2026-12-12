@@ -1,6 +1,6 @@
 .lights-panel {
-  --lights-edge: #dce4ee;
-  --lights-accent: #124bb8;
+  --lights-edge: var(--site-border);
+  --lights-accent: var(--site-accent);
   --lights-surface: #ffffff;
   min-width: 0;
 }
@@ -238,7 +238,7 @@
 .lights-control[aria-pressed="true"],
 .lights-control[data-active="true"] {
   border-color: #cdddf6;
-  background: #edf4ff;
+  background: var(--site-tint);
   color: var(--lights-accent);
 }
 
@@ -399,10 +399,10 @@
   border-radius: 50%;
 }
 
-.lights-dot[data-light="red"] { background: #dc2626; }
-.lights-dot[data-light="yellow"] { background: #e5910c; }
-.lights-dot[data-light="green"] { background: #15904a; }
-.lights-dot[data-light="gray"] { background: #fff; border-color: #73839a; }
+.lights-dot[data-light="red"] { background: var(--site-lamp-red); }
+.lights-dot[data-light="yellow"] { background: var(--site-lamp-yellow); }
+.lights-dot[data-light="green"] { background: var(--site-lamp-green); }
+.lights-dot[data-light="gray"] { background: var(--site-lamp-gray); border-color: var(--site-lamp-gray); }
 .lights-node-trigger .lights-dot { width: 12px; height: 12px; }
 
 .node-action-popover {
@@ -459,7 +459,7 @@
 
 .node-action-popover button:hover,
 .node-action-popover button:focus-visible {
-  background: #edf4ff;
+  background: var(--site-tint);
 }
 
 .lights-locked {

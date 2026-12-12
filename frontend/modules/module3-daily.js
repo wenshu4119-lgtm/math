@@ -113,12 +113,12 @@
 
           <div class="v2-hw-box">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
-              <span style="font-size:13px;font-weight:700;color:var(--text-sub);">✍️ 防误触手写作答区（仅响应笔/鼠标）</span>
+              <span style="font-size:13px;font-weight:700;color:var(--text-sub);">防误触手写作答区（仅响应笔/鼠标）</span>
               <div style="display:flex;gap:6px;flex-wrap:wrap;">
                 ${document.fullscreenEnabled ? `<button type="button" class="v2-btn v2-btn-sm" data-m3-fullscreen="${esc(padKey)}">全屏手写</button>` : ''}
                 <button type="button" class="v2-btn v2-btn-sm" data-m3-hw-undo="${esc(padKey)}">撤销</button>
                 <button type="button" class="v2-btn v2-btn-sm" data-m3-hw-clear="${esc(padKey)}">清空</button>
-                <button type="button" class="v2-btn v2-btn-primary v2-btn-sm" data-m3-hw-verify="${esc(padKey)}">🤖 提交手写核验</button>
+                <button type="button" class="v2-btn v2-btn-primary v2-btn-sm" data-m3-hw-verify="${esc(padKey)}">提交手写核验</button>
               </div>
             </div>
             <div class="v2-hw-canvas-wrap" data-hw-wrap data-hw-empty="1">
@@ -133,8 +133,8 @@
             ` : ''}
             <div style="margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
               <span style="font-size:13px;color:var(--text-sub);">核对标记：</span>
-              <button type="button" class="v2-btn v2-btn-sm ${ans.selfMark === 'right' ? 'v2-btn-success' : ''}" data-m3-mark="${esc(padKey)}" data-m3-status="right">✅ 我做对了</button>
-              <button type="button" class="v2-btn v2-btn-sm ${ans.selfMark === 'wrong' ? 'v2-btn-danger' : ''}" data-m3-mark="${esc(padKey)}" data-m3-status="wrong">❌ 做错了 / 不会做</button>
+              <button type="button" class="v2-btn v2-btn-sm ${ans.selfMark === 'right' ? 'v2-btn-success' : ''}" data-m3-mark="${esc(padKey)}" data-m3-status="right">我做对了</button>
+              <button type="button" class="v2-btn v2-btn-sm ${ans.selfMark === 'wrong' ? 'v2-btn-danger' : ''}" data-m3-mark="${esc(padKey)}" data-m3-status="wrong">做错了 / 不会做</button>
             </div>
           </div>
 
@@ -192,10 +192,10 @@
       ? 93
       : (rightCount === totalM - 1 ? Number(sc.afterAccuracy || 83) : Math.max(40, Math.round((sc.beforeAccuracy + groupAcc) / 2)));
     const nextLightBadge = combinedAcc >= 90
-      ? '<span class="v2-badge green">🟢 绿灯（已过关 ≥90%）</span>'
+      ? '<span class="v2-badge green">绿灯（已过关 ≥90%）</span>'
       : (combinedAcc >= 80
-        ? '<span class="v2-badge yellow">🟡 黄灯（待巩固 80%-89%）</span>'
-        : '<span class="v2-badge red">🔴 红灯（仍需巩固）</span>');
+        ? '<span class="v2-badge yellow">黄灯（待巩固 80%-89%）</span>'
+        : '<span class="v2-badge red">红灯（仍需巩固）</span>');
 
     const tabsHtml = showcases.map(item => `
       <button type="button"
@@ -214,7 +214,7 @@
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
             <span class="v2-badge blue">第 ${q.no} 题 · ${esc(q.tag)}</span>
             <button type="button" class="v2-btn v2-btn-sm" data-m3-sc-mother="${esc(mKey)}">
-              ${isExpanded ? '收起母题拆解 ▴' : '📖 展开【考点母题拆解卡片】 ▾'}
+              ${isExpanded ? '收起母题拆解 ▴' : '展开【考点母题拆解卡片】 ▾'}
             </button>
           </div>
           <div class="v2-question-stem">${esc(q.stem)}</div>
@@ -227,15 +227,15 @@
           ${isExpanded ? `
             <div class="v2-mother-card">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-                <strong style="font-size:15px;color:#1E3A8A;">🧩 考点母题拆解卡片（拒绝死答案 · 讲透教材溯源与破题步骤）</strong>
-                <span class="v2-badge blue">📘 ${esc(mm.textbookLoc)}</span>
+                <strong style="font-size:15px;color:#1E3A8A;">考点母题拆解卡片（拒绝死答案 · 讲透教材溯源与破题步骤）</strong>
+                <span class="v2-badge blue">${esc(mm.textbookLoc)}</span>
               </div>
-              <div class="v2-mnemonic-box">💡 破题口诀：${esc(mm.mnemonic)}</div>
+              <div class="v2-mnemonic-box">破题口诀：${esc(mm.mnemonic)}</div>
               <ol class="v2-mother-steps">
                 ${(mm.steps || []).map(st => `<li>${esc(st)}</li>`).join('')}
               </ol>
               <div style="margin-top:8px;font-size:13.5px;color:#991B1B;background:#FEF2F2;padding:6px 10px;border-radius:6px;border:1px solid #FECACA;">
-                ⚠️ <strong>高频易错雷区：</strong>${esc(mm.trap)} ｜ <strong>标准答案：</strong>${esc(q.answer)}
+                <strong>高频易错雷区：</strong>${esc(mm.trap)} ｜ <strong>标准答案：</strong>${esc(q.answer)}
               </div>
             </div>
           ` : ''}
@@ -250,7 +250,7 @@
                 class="v2-matrix-cell ${isWrong ? 'is-wrong' : ''}"
                 data-m3-sc-mq="${esc(mq.qId)}">
           <div>第 ${esc(mq.no)} 题</div>
-          <small>${isWrong ? '❌ 错题/不会' : '✅ 做对'}</small>
+          <small>${isWrong ? '错题/不会' : '做对'}</small>
         </button>
       `;
     }).join('');
@@ -260,7 +260,7 @@
         <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
           <div>
             <span class="v2-badge blue">${isEmptyRealPreview ? '做题界面实录预览（以 350➔520 典型考点为例 · 零 AI 消耗）' : '350分 ➔ 520分 全链路实录演示 · 零 AI 额度消耗'}</span>
-            <h3 style="margin:6px 0 0;font-size:19px;font-weight:800;">🎯 靶向执行全流程实录演示卡：${esc(sc.topicTitle)}</h3>
+            <h3 style="margin:6px 0 0;font-size:19px;font-weight:800;">靶向执行全流程实录演示卡：${esc(sc.topicTitle)}</h3>
           </div>
           <div class="v2-tab-pills">${tabsHtml}</div>
         </div>
@@ -268,7 +268,7 @@
         <!-- ① 靶向任务由来标签 -->
         <div class="v2-provenance-bar">
           <span>① 任务由来：${esc(sc.provenanceTag)}</span>
-          <span class="v2-badge red">当前待消：🔴 红灯 (${sc.beforeAccuracy}%)</span>
+          <span class="v2-badge red">当前待消：红灯 (${sc.beforeAccuracy}%)</span>
         </div>
 
         <!-- ② 精选真题与母题精讲区 -->
@@ -284,7 +284,7 @@
             <!-- 左轨：线上手写直做实录 -->
             <div class="v2-track-panel">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-                <strong style="font-size:15px;color:#1E3A8A;">✍️ 左轨 · 线上手写直做实录</strong>
+                <strong style="font-size:15px;color:#1E3A8A;">左轨 · 线上手写直做实录</strong>
                 <span class="v2-badge red">${esc(sc.handwritingDemo.scoreText)}</span>
               </div>
 
@@ -297,8 +297,8 @@
                   <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;">
                     <button type="button" class="v2-btn v2-btn-sm" id="v2ScHwUndoBtn">撤销</button>
                     <button type="button" class="v2-btn v2-btn-sm" id="v2ScHwClearBtn">清空</button>
-                    <button type="button" class="v2-btn v2-btn-primary v2-btn-sm" id="v2ScHwSimGradeBtn">🤖 模拟本地批改预览</button>
-                    <button type="button" class="v2-btn v2-btn-sm" id="v2ScHwRestoreBtn">↩️ 恢复示范批改实录</button>
+                    <button type="button" class="v2-btn v2-btn-primary v2-btn-sm" id="v2ScHwSimGradeBtn">模拟本地批改预览</button>
+                    <button type="button" class="v2-btn v2-btn-sm" id="v2ScHwRestoreBtn">恢复示范批改实录</button>
                   </div>
                   ${localUi.showcaseTryFeedback ? `<div class="notice-box" style="margin-top:8px;">${esc(localUi.showcaseTryFeedback)}</div>` : ''}
                 </div>
@@ -311,7 +311,7 @@
                 </div>
                 <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
                   <span style="font-size:13px;color:var(--text-muted);">零 AI 额度消耗即可体验平板防误触手写板</span>
-                  <button type="button" class="v2-btn v2-btn-primary v2-btn-sm" id="v2ScTryWriteBtn">✍️ 清空自己试写一笔</button>
+                  <button type="button" class="v2-btn v2-btn-primary v2-btn-sm" id="v2ScTryWriteBtn">清空自己试写一笔</button>
                 </div>
               `}
             </div>
@@ -319,7 +319,7 @@
             <!-- 右轨：线下打印讲义 + 3秒回填预览 -->
             <div class="v2-track-panel">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-                <strong style="font-size:15px;color:#166534;">🖨️ 右轨 · 打印讲义 + 3秒回填预览</strong>
+                <strong style="font-size:15px;color:#166534;">右轨 · 打印讲义 + 3秒回填预览</strong>
                 <span class="v2-badge green">${esc(sc.handoutPreview.badge)}</span>
               </div>
 
@@ -333,14 +333,14 @@
                     ${(sc.handoutPreview.items || []).map(it => `<li>${esc(it)}</li>`).join('')}
                   </ul>
                   <div class="v2-handout-blank-area">
-                    ✍️ 专属留白手写区（线下书写解题步骤，做完扫码或回电脑 3 秒勾选错题号）
+                    专属留白手写区（线下书写解题步骤，做完扫码或回电脑 3 秒勾选错题号）
                   </div>
                 </div>
               </div>
 
               <div style="background:#F8FAFC;border:1px solid var(--border-main);border-radius:10px;padding:10px 12px;">
                 <div style="font-size:13.5px;font-weight:700;margin-bottom:6px;">
-                  ⚡ 默认全对、仅点选错题号（点击题号可实时联动下方 ④ 闭环结果）：
+                  默认全对、仅点选错题号（点击题号可实时联动下方 ④ 闭环结果）：
                 </div>
                 <div class="v2-matrix-grid" style="margin:6px 0 4px;">
                   ${matrixCellsHtml}
@@ -356,7 +356,7 @@
           <div class="v2-loop-row">
             <span>本组 ${totalM} 题对 ${rightCount} 题（本次正确率 ${groupAcc}% ➔ 累计提升至 ${combinedAcc}%）</span>
             <span>➔</span>
-            <span><strong>【回传模块一】：</strong>该考点由 <span class="v2-badge red">🔴 红灯</span> 升级为 ${nextLightBadge}</span>
+            <span><strong>【回传模块一】：</strong>该考点由 <span class="v2-badge red">红灯</span> 升级为 ${nextLightBadge}</span>
           </div>
           <div class="v2-loop-row">
             <span>${wrongItems.length
@@ -369,14 +369,14 @@
           </div>
           <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding-top:8px;border-top:1px solid rgba(22,163,74,0.22);">
             <span style="font-size:13.5px;color:#1E3A8A;font-weight:600;">
-              💡 登录后可解锁全科 2,006 考点真实手写 AI 批改与 Word 讲义无限导出
+              登录后可解锁全科 2,006 考点真实手写 AI 批改与 Word 讲义无限导出
             </span>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <button type="button" class="v2-btn v2-btn-sm" id="v2ScJumpLightsBtn">🚦 查看 ① 考点消灯盘</button>
-              <button type="button" class="v2-btn v2-btn-sm" id="v2ScJumpExamBtn">📋 查看 ④ 周测与诊断报告</button>
+              <button type="button" class="v2-btn v2-btn-sm" id="v2ScJumpLightsBtn">查看 ① 考点消灯盘</button>
+              <button type="button" class="v2-btn v2-btn-sm" id="v2ScJumpExamBtn">查看 ④ 周测与诊断报告</button>
               ${isEmptyRealPreview
                 ? `<button type="button" class="v2-btn v2-btn-primary v2-btn-sm" id="v2ScGoPlannerNowBtn">前往 ② 智能任务规划生成任务 →</button>`
-                : `<button type="button" class="v2-btn v2-btn-primary v2-btn-sm" id="v2ScStartRealBtn">🚀 开启我的专属规划</button>`}
+                : `<button type="button" class="v2-btn v2-btn-primary v2-btn-sm" id="v2ScStartRealBtn">开启我的专属规划</button>`}
             </div>
           </div>
         </div>
@@ -497,7 +497,7 @@
           <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
             ${bridge ? '' : `<button type="button" class="v2-btn v2-btn-primary" id="m3GoPlannerBtn">${legacy ? '智能任务规划' : '打开今日计划'}</button>`}
             <button type="button" class="v2-btn" id="m3GoLightsBtn">查看灯盘</button>
-            ${legacy && !isDemo ? `<button type="button" class="v2-btn" id="m3ToggleEmptyShowcaseBtn">${localUi.showEmptyRealShowcase ? '🔼 收起做题流程实录演示' : '🎬 展开做题流程实录演示'}</button>` : ''}
+            ${legacy && !isDemo ? `<button type="button" class="v2-btn" id="m3ToggleEmptyShowcaseBtn">${localUi.showEmptyRealShowcase ? '收起做题流程实录演示' : '展开做题流程实录演示'}</button>` : ''}
           </div>
         </div>
       `;
@@ -521,7 +521,7 @@
                     <div style="min-width:0;flex:1;">
                       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px;">
                         <span class="v2-badge ${esc(info.light === 'locked_gray' ? 'gray' : info.light)}">${esc(info.label)}</span>
-                        ${isCamp && info.needTeacher ? `<span class="v2-badge red">🙋 待面授攻坚</span>` : ''}
+                        ${isCamp && info.needTeacher ? `<span class="v2-badge red">待面授攻坚</span>` : ''}
                         <span class="v2-badge ${isDone ? 'green' : 'blue'}">${isDone ? `已完成 · 正确率 ${task.result?.accuracy ?? 100}%` : `待执行 · ${(task.questions || []).length}题`}</span>
                         <span style="font-size:13px;color:var(--text-muted);">${esc(task.reason)}</span>
                       </div>
@@ -531,7 +531,7 @@
                     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
                       ${!scoped && isCamp && (info.light === 'red' || info.needTeacher) ? `
                         <button type="button" class="v2-btn v2-btn-sm v2-btn-danger" data-m3-call-teacher="${esc(task.nodeId)}">
-                          ${info.needTeacher ? '🙋 已呼叫老师' : '🙋 呼叫老师讲解'}
+                          ${info.needTeacher ? '已呼叫老师' : '呼叫老师讲解'}
                         </button>
                       ` : ''}
                       <div class="v2-seg-group" role="group" aria-label="执行方案切换">
@@ -548,9 +548,9 @@
                           纸上作答后，在系统内勾选做错的题号。
                         </div>
                         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                          <button type="button" class="v2-btn v2-btn-sm" data-m3-word="${esc(task.taskId)}">📄 生成可打印讲义 (Word)</button>
-                          <button type="button" class="v2-btn v2-btn-sm" data-m3-pdf="${esc(task.taskId)}">🖨️ 打印 / 存为 PDF</button>
-                          <button type="button" class="v2-btn v2-btn-primary v2-btn-sm" data-m3-open-matrix="${esc(task.taskId)}">⚡ 回填结果（3秒交卷）</button>
+                          <button type="button" class="v2-btn v2-btn-sm" data-m3-word="${esc(task.taskId)}">生成可打印讲义 (Word)</button>
+                          <button type="button" class="v2-btn v2-btn-sm" data-m3-pdf="${esc(task.taskId)}">打印 / 存为 PDF</button>
+                          <button type="button" class="v2-btn v2-btn-primary v2-btn-sm" data-m3-open-matrix="${esc(task.taskId)}">回填结果（3秒交卷）</button>
                         </div>
                       </div>
                       <div id="m3Matrix_${esc(task.taskId)}" class="${isMatrixOpen ? '' : 'hidden'}"></div>
@@ -591,21 +591,21 @@
         </div>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
           <span class="v2-badge blue">今日进度：${completedCount} / ${tasks.length}（待做 ${pendingCount}）</span>
-          ${legacy ? '<button type="button" class="v2-btn v2-btn-sm" id="m3GenBattleReportBtn">🏆 生成今日学习效果战报</button>' : ''}
+          ${legacy ? '<button type="button" class="v2-btn v2-btn-sm" id="m3GenBattleReportBtn">生成今日学习效果战报</button>' : ''}
           ${completedCount > 0 ? `<button type="button" class="v2-btn v2-btn-sm" id="m3ClearDoneBtn">清理已完成</button>` : ''}
-          ${isDemo && legacy ? `<button type="button" class="v2-btn v2-btn-sm" id="m3ExitDemoBtn">🚀 开启我的专属定级</button>` : ''}
+          ${isDemo && legacy ? `<button type="button" class="v2-btn v2-btn-sm" id="m3ExitDemoBtn">开启我的专属定级</button>` : ''}
           ${legacy ? '<button type="button" class="v2-btn v2-btn-primary v2-btn-sm" id="m3GoExamBtn">前往考评与试卷诊断</button>' : ''}
         </div>
       </div>`}
       ${ruminationLocked ? `
         <div class="notice-box warn" style="margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
-          <span>🌅 <strong>全脱产早读强制反刍未完成：</strong>请先完成昨日错题重做 + 挖空默写核验（约15分钟），完成后立即解锁今日新课讲义与训练任务。</span>
+          <span><strong>全脱产早读强制反刍未完成：</strong>请先完成昨日错题重做 + 挖空默写核验（约15分钟），完成后立即解锁今日新课讲义与训练任务。</span>
           <button type="button" class="v2-btn v2-btn-primary v2-btn-sm" id="m3OpenRuminationBtn">立即开始 15 分钟反刍核验 →</button>
         </div>
       ` : ''}
       ${isDemo && legacy ? `
         <div class="notice-box" style="margin-bottom:14px;">
-          💡 <strong>免登录试用提示：</strong>当前展示“350分 ➔ 520分”艺考冲刺演示任务，您可直接浏览下方【靶向执行全流程实录演示卡】或试用顶部待做任务（严格零 AI 消耗，绝不污染正式存档）。
+          <strong>免登录试用提示：</strong>当前展示“350分 ➔ 520分”艺考冲刺演示任务，您可直接浏览下方【靶向执行全流程实录演示卡】或试用顶部待做任务（严格零 AI 消耗，绝不污染正式存档）。
         </div>
       ` : ''}
       ${tasksBodyHtml}

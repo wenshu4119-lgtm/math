@@ -1,42 +1,185 @@
+/* Shared by all public entry points and the authenticated application. */
 :root {
   color-scheme: light;
-  --site-canvas: #FAF9F6;
-  --site-canvas-alt: #F5F5F7;
-  --site-surface: #FFFFFF;
-  --site-text: #1D1D1F;
-  --site-muted: #6E6E73;
-  --site-border: rgba(29, 29, 31, 0.07);
-  --site-shadow: 0 4px 20px rgba(0, 0, 0, 0.03);
-  --site-radius: 22px;
-  --site-green: #1E6F50;
-  --site-green-bg: #ECF7F2;
-  --site-yellow: #B4690E;
-  --site-yellow-bg: #FEF6EA;
-  --site-red: #B9382C;
-  --site-red-bg: #FDF0EE;
-  --site-gray: #8E8E93;
-  --site-gray-bg: #F2F2F7;
-  --site-focus: #1E6F50;
-  --site-font: system-ui, -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+  --site-canvas: #faf9f6;
+  --site-canvas-alt: #f3f4f3;
+  --site-surface: #fff;
+  --site-text: #0f172a;
+  --site-body: #303b4c;
+  --site-muted: #566174;
+  --site-faint: #6a7280;
+  --site-border: #dce0e4;
+  --site-line-strong: #bfc7cf;
+  --site-accent: #193556;
+  --site-tint: #edf2f7;
+  --site-hover: color-mix(in srgb, var(--site-accent), black 17%);
+  --site-focus: var(--site-accent);
+  --site-green: #19694f;
+  --site-green-bg: #e7f3ed;
+  --site-yellow: #895309;
+  --site-yellow-bg: #fdf1d6;
+  --site-red: #a13e39;
+  --site-red-bg: #fbece9;
+  --site-gray: #566273;
+  --site-gray-bg: #eff1f3;
+  --site-lamp-gray: #a0abb5;
+  --site-lamp-red: #bf5750;
+  --site-lamp-yellow: #c88d23;
+  --site-lamp-green: #318567;
+
+  --site-font: "Inter", "Segoe UI", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+  --site-serif: "Source Han Serif SC", "Noto Serif SC", "Songti SC", "STSong", SimSun, Georgia, serif;
+  --site-caption: .8125rem;
+  --site-small: .875rem;
+  --site-base: 1rem;
+  --site-lead: 1.125rem;
+  --site-heading: clamp(1.4rem, 1.05rem + 1vw, 1.9rem);
+  --site-title: clamp(1.8rem, 1.1rem + 2vw, 2.8rem);
+  --site-leading: 1.6;
+  --site-reading: 1.9;
+  --site-tight: 1.3;
+  --site-unit: 4px;
+  --site-gap: 8px;
+  --site-pad: 16px;
+  --site-section: 24px;
+  --site-gutter: clamp(16px, 3.4vw, 44px);
+  --site-radius-sm: 6px;
+  --site-radius: 8px;
+  --site-shadow: none;
+  --site-float: 0 8px 24px rgb(15 23 42 / 9%);
+  --site-speed: 140ms;
 }
 
-.site-icon {
-  display: inline-block;
-  flex: none;
-  vertical-align: middle;
+/* The active textbook or question bank carries its own stage on the main host. */
+:root[data-enrollment-track="junior"],
+:root:has(#v2ModuleRoot [data-study-stage="junior"]),
+:root:has(#v2AppShell[data-scene-category="zhongkao_full"]:is([data-layout="demo"], [data-layout="workspace"])),
+:root:has(#v2AppShell[data-scene-category^="junior_"]:is([data-layout="demo"], [data-layout="workspace"])) {
+  --site-accent: #116961;
+  --site-tint: #e6f3ef;
+}
+:root[data-enrollment-track="senior"],
+:root:has(#v2ModuleRoot [data-study-stage="senior"]),
+:root:has(#v2AppShell[data-scene-category^="senior_"]:is([data-layout="demo"], [data-layout="workspace"])) {
+  --site-accent: #373f82;
+  --site-tint: #eff0f9;
+}
+:root[data-site="art"],
+:root[data-enrollment-track="art"],
+:root:has(#v2ModuleRoot :is([data-study-stage="art"], [data-study-stage="art_culture"])),
+:root:has(#v2AppShell[data-scene-category="art_full"]:is([data-layout="workspace"], [data-layout="student-dashboard"])) {
+  --site-accent: #174d45;
+  --site-tint: #eaf3ef;
 }
 
-.site-skeleton {
-  background: var(--site-gray-bg);
-  border-radius: var(--site-radius);
+:root {
+  --bg-page: var(--site-canvas);
+  --bg-card: var(--site-surface);
+  --bg-muted: var(--site-canvas-alt);
+  --text-main: var(--site-text);
+  --text-sub: var(--site-body);
+  --text-muted: var(--site-muted);
+  --border-main: var(--site-border);
+  --border-strong: var(--site-line-strong);
+  --brand-primary: var(--site-accent);
+  --brand-primary-soft: var(--site-tint);
+  --brand-primary-hover: var(--site-hover);
+  --radius-lg: var(--site-radius);
+  --radius-md: var(--site-radius-sm);
+  --radius-sm: var(--site-radius-sm);
+  --shadow-sm: var(--site-shadow);
+  --shadow-md: var(--site-float);
+  --shell-border: var(--site-border);
+  --shell-muted: var(--site-muted);
+  --shell-blue: var(--site-accent);
+  --shell-ink: var(--site-text);
+  --shell-surface: var(--site-canvas);
+  --wyj-canvas: var(--site-canvas);
+  --wyj-ink: var(--site-text);
+  --wyj-muted: var(--site-muted);
+  --wyj-line: var(--site-border);
+  --wyj-line-raised: var(--site-line-strong);
+  --wyj-shadow: var(--site-shadow);
+  --wyj-raised: var(--site-float);
+  --wyj-radius: var(--site-radius);
+  --wyj-green: var(--site-green);
+  --wyj-amber: var(--site-yellow);
+  --wyj-red: var(--site-red);
+  --wyj-gray: var(--site-gray);
+  --light-gray: var(--site-gray);
+  --light-gray-bg: var(--site-gray-bg);
+  --light-red: var(--site-red);
+  --light-red-bg: var(--site-red-bg);
+  --light-green: var(--site-green);
+  --light-green-bg: var(--site-green-bg);
+  --light-yellow: var(--site-yellow);
+  --light-yellow-bg: var(--site-yellow-bg);
 }
 
-:where(.site-accessible, [data-role-console]) :focus-visible {
-  outline: 3px solid var(--site-focus);
-  outline-offset: 4px;
+body, button, input, select, textarea, table, output, time, [role="status"],
+body :is(.v2-badge, .v2-btn, .student-today-action, .shell-nav-item, .kb-button, .qb-panel, .kb-hub) {
+  font-variant-numeric: tabular-nums;
 }
-
+body { font-family: var(--site-font); }
+input, progress, select { accent-color: var(--site-accent); }
+.site-icon { display: inline-block; flex: none; vertical-align: middle; }
+.site-skeleton { background: var(--site-gray-bg); border-radius: var(--site-radius); }
+:where(a, button, summary, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--site-focus);
+  outline-offset: 3px;
+}
 @media (forced-colors: active) {
-  :where(.site-accessible, [data-role-console]) :focus-visible { outline-color: Highlight; }
+  body :focus-visible { outline-color: Highlight; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root { --site-speed: 0ms; }
 }
 
+@media screen {
+  body :is(input:not([type]), input:is([type="search"], [type="text"], [type="password"], [type="email"], [type="number"], [type="tel"]), textarea, select) {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    border-radius: var(--site-radius-sm);
+    transition: border-color var(--site-speed), background-color var(--site-speed);
+  }
+  body :is(input, textarea, select):focus-visible {
+    border-color: var(--site-focus);
+    outline: 2px solid var(--site-focus);
+    outline-offset: 2px;
+    box-shadow: none;
+  }
+  body dialog[open]:not([data-wyj-drawer], .command-detail, .workbench-drawer) {
+    box-sizing: border-box;
+    max-inline-size: calc(100% - 24px);
+    max-block-size: calc(100dvh - 32px);
+    overscroll-behavior: contain;
+    border: 1px solid var(--site-border);
+    border-radius: var(--site-radius);
+    color: var(--site-text);
+    background: var(--site-surface);
+    box-shadow: var(--site-float);
+  }
+  body dialog[open]::backdrop {
+    background: rgb(15 23 42 / 38%);
+    backdrop-filter: none;
+  }
+  body dialog:is([data-wyj-drawer], .command-detail, .workbench-drawer) {
+    border-radius: 0;
+    box-shadow: var(--site-float);
+  }
+  :where(.katex-display, .katex-display > .katex) { min-inline-size: 0; }
+  .katex-display {
+    max-inline-size: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding-block: .35em;
+    overscroll-behavior-inline: contain;
+  }
+  .katex-display > .katex { min-inline-size: max-content; }
+  :where(.kb-diagram, .qb-diagram, .handout-diagram, .solution-diagram) svg {
+    display: block;
+    max-inline-size: 100%;
+    height: auto;
+    margin-inline: auto;
+  }
+}

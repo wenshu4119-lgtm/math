@@ -44,7 +44,7 @@
           nodeId: t.nodeId,
           title: t.nodeTitle,
           subjectLabel: t.subjectLabel || store.getSubjectShortLabel(state.stage, t.subjectKey),
-          lightLabel: info.light === 'green' ? '🟢 转绿过关' : '🟡 转黄巩固'
+          lightLabel: info.light === 'green' ? '转绿过关' : '转黄巩固'
         });
         clearedRedEstimate += 1;
       }
@@ -60,7 +60,7 @@
           nodeId: nd.nodeId,
           title: nd.title,
           subjectLabel: store.getSubjectShortLabel(state.stage, nd.subjectKey),
-          lightLabel: '🟢 已掌握过关'
+          lightLabel: '已掌握过关'
         });
       }
       if (info.light === 'red' && remainingFocusTips.length < 5) {
@@ -296,10 +296,10 @@
               <div class="v2-battle-compare-box">
                 <div style="font-size:13px;color:var(--text-muted);margin-bottom:6px;">学习 / 检测前</div>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                  <span class="v2-badge red">🔴 红灯 ${report.beforeCounts.red} 个</span>
-                  <span class="v2-badge yellow">🟡 黄灯 ${report.beforeCounts.yellow} 个</span>
-                  <span class="v2-badge green">🟢 绿灯 ${report.beforeCounts.green} 个</span>
-                  <span class="v2-badge gray">⚪ 灰灯 ${report.beforeCounts.gray || 0} 个</span>
+                  <span class="v2-badge red">红灯 ${report.beforeCounts.red} 个</span>
+                  <span class="v2-badge yellow">黄灯 ${report.beforeCounts.yellow} 个</span>
+                  <span class="v2-badge green">绿灯 ${report.beforeCounts.green} 个</span>
+                  <span class="v2-badge gray">灰灯 ${report.beforeCounts.gray || 0} 个</span>
                 </div>
               </div>
               <div style="display:flex;align-items:center;justify-content:center;font-weight:900;font-size:20px;color:var(--brand-primary);">
@@ -308,10 +308,10 @@
               <div class="v2-battle-compare-box is-after">
                 <div style="font-size:13px;color:#166534;font-weight:700;margin-bottom:6px;">学习 / 检测后</div>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                  <span class="v2-badge red">🔴 红灯 ${report.afterCounts.red} 个</span>
-                  <span class="v2-badge yellow">🟡 黄灯 ${report.afterCounts.yellow} 个</span>
-                  <span class="v2-badge green">🟢 绿灯 ${report.afterCounts.green} 个</span>
-                  <span class="v2-badge gray">⚪ 灰灯 ${report.afterCounts.gray || 0} 个</span>
+                  <span class="v2-badge red">红灯 ${report.afterCounts.red} 个</span>
+                  <span class="v2-badge yellow">黄灯 ${report.afterCounts.yellow} 个</span>
+                  <span class="v2-badge green">绿灯 ${report.afterCounts.green} 个</span>
+                  <span class="v2-badge gray">灰灯 ${report.afterCounts.gray || 0} 个</span>
                 </div>
               </div>
             </div>
@@ -324,7 +324,7 @@
                 ${report.masteredNodes.map((m, i) => `
                   <div class="v2-battle-node-row">
                     <span><strong>${i + 1}.</strong> [${esc(m.subjectLabel)}] ${esc(m.title)}</span>
-                    <span class="v2-badge green">${esc(m.lightLabel || '🟢 已掌握')}</span>
+                    <span class="v2-badge green">${esc(m.lightLabel || '已掌握')}</span>
                   </div>
                 `).join('')}
               </div>

@@ -107,7 +107,7 @@ SOFTWARE.
     const path = Object.hasOwn(paths, name) && paths[name];
     if (!path) return '';
     const dimension = Number.isFinite(size) ? size : 24;
-    return `<svg aria-hidden="true" focusable="false" class="site-icon" width="${dimension}" height="${dimension}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${path}</svg>`;
+    return `<svg aria-hidden="true" focusable="false" class="site-icon" width="${dimension}" height="${dimension}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${path}</svg>`;
   }
 
   window.MrxuIcons = Object.freeze({ icon });

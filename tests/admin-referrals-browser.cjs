@@ -90,7 +90,8 @@ async function main() {
     await target.getByRole('combobox').selectOption('enrolled');
     await target.getByRole('button', { name: '保存线索状态' }).click();
     await target.locator('[data-referral-status-badge]').getByText('已报名').waitFor();
-    await page.waitForFunction(() => document.querySelector('[data-referral-metrics] > div:last-child dd')?.textContent === '1');
+    const enrolled = page.locator('[data-referral-metrics] > div').filter({ has: page.getByText('已报名', { exact: true }) });
+    await enrolled.getByText('1', { exact: true }).waitFor();
     await page.getByRole('button', { name: '加载更多线索' }).click();
     await page.getByRole('rowheader', { name: /第三位同学/ }).waitFor();
     assert.equal(await page.locator('[data-referral-lead]').count(), 3);

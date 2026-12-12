@@ -1,8 +1,8 @@
 'use strict';
 
-const cacheName = 'mrxu-offline-shell-v3';
+const cacheName = 'mrxu-offline-shell-v4';
 const offlinePage = '/public/offline-recitation.html';
-const offlineAssets = [offlinePage, '/public/shared/offline-recitation.js', '/public/styles/pwa.css',
+const offlineAssets = [offlinePage, '/public/shared/offline-recitation.js', '/public/styles/pwa.css', '/frontend/styles/site-design.css',
   '/public/shared/grade-answer-smart.mjs', '/public/shared/smart-grade-science.mjs', '/frontend/services/junior-math-answer.js'];
 const localFirst = new Set(['/public/shared/offline-recitation.js', '/public/styles/pwa.css']);
 

@@ -61,15 +61,13 @@ body {
 
 @media (hover: hover) {
   :is(.wyj-card, .qb-question, .kb-card):hover {
-    transform: translateY(-2px);
     border-color: var(--wyj-line-raised);
-    box-shadow: var(--wyj-raised);
+    box-shadow: none;
   }
 }
 
 .wyj-glass {
-  background: rgba(248, 250, 252, 0.88);
-  backdrop-filter: blur(16px) saturate(145%);
+  background: var(--site-surface);
   border-bottom: 1px solid var(--wyj-line);
 }
 
@@ -110,8 +108,8 @@ body {
   left: 0;
   top: 0;
   border: 1px solid var(--wyj-line);
-  border-radius: 999px;
-  background: #eaf0f8;
+  border-radius: var(--site-radius-sm);
+  background: var(--site-tint);
   opacity: 0;
   pointer-events: none;
   transition: opacity var(--wyj-fast) var(--wyj-ease), transform var(--wyj-duration) var(--wyj-ease),
@@ -127,8 +125,8 @@ body {
 .wyj-revealing { animation: wyj-reveal var(--wyj-duration) var(--wyj-ease) var(--wyj-reveal-delay, 0ms) both; }
 
 @keyframes wyj-green-pulse {
-  0% { box-shadow: 0 0 0 0 rgba(16, 145, 98, .24); }
-  100% { box-shadow: 0 0 0 10px rgba(16, 145, 98, 0); }
+  from { background-color: var(--site-green-bg); }
+  to { background-color: transparent; }
 }
 .wyj-green-pulse { animation: wyj-green-pulse 650ms var(--wyj-ease); }
 [data-wyj-progress] { transition: width var(--wyj-drawer-duration) var(--wyj-ease), transform var(--wyj-drawer-duration) var(--wyj-ease); }
@@ -147,10 +145,10 @@ dialog[data-wyj-drawer] {
   overscroll-behavior: contain;
   border: 0;
   border-inline-start: 1px solid var(--wyj-line);
-  border-radius: 18px 0 0 18px;
+  border-radius: 0;
   background: var(--wyj-surface);
   color: var(--wyj-ink);
-  box-shadow: -16px 0 56px rgba(15, 23, 42, .15);
+  box-shadow: var(--site-float);
 }
 dialog[data-wyj-drawer]::backdrop { background: rgba(15, 23, 42, .32); }
 dialog[data-wyj-drawer][data-wyj-motion] {

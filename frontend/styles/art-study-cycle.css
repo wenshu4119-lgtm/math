@@ -34,3 +34,126 @@
 @media (max-width: 880px) {
   #v2ArtCycleRoot:not([hidden]) { grid-template-columns: 1fr; }
 }
+
+/* Both the trial and the enrolled study view use the same course controls. */
+.art-overview {
+  display: grid;
+  gap: 16px;
+  margin-bottom: 32px;
+}
+.art-overview:has(.trial-plan) { grid-template-columns: minmax(290px, 31%) minmax(0, 1fr); }
+.art-light-board {
+  padding: 20px 26px;
+  background: var(--site-surface);
+  border: 1px solid var(--site-border);
+  border-radius: var(--site-radius);
+}
+.art-light-board header { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.art-light-board h2 { font-size: 17px; font-weight: 700; margin: 0; }
+.art-light-board [data-pass-total] { font-size: 13px; color: var(--site-muted); }
+.art-light-bar { display: flex; margin-block: 14px 17px; height: 7px; background: var(--site-gray-bg); border-radius: 2px; overflow: hidden; }
+.art-light-board [data-tone="green"] { --lamp-tone: var(--site-lamp-green); }
+.art-light-board [data-tone="yellow"] { --lamp-tone: var(--site-lamp-yellow); }
+.art-light-board [data-tone="red"] { --lamp-tone: var(--site-lamp-red); }
+.art-light-board [data-tone="gray"] { --lamp-tone: var(--site-lamp-gray); }
+.art-light-bar i { flex: 0 1 0; background: var(--lamp-tone); }
+.art-light-board .student-today-lights { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; margin: 0; }
+.art-light-board .student-today-lights li {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 2px 7px;
+  background: none;
+  border: none;
+  border-radius: 0;
+  padding: 0 0 0 clamp(12px, 2vw, 36px);
+}
+.art-light-board .student-today-lights li:first-child { padding: 0; }
+.art-light-board .student-today-lights li + li { border-left: 1px solid var(--site-border); }
+.art-light-board .student-today-lights i { width: 8px; height: 8px; border-radius: 2px; background: var(--lamp-tone); }
+.art-light-board .student-today-lights span { font-size: 13px; font-weight: 600; }
+.art-light-board .student-today-lights strong { grid-column: 1/-1; font-size: 29px; line-height: 1.28; letter-spacing: -.025em; margin: 0; }
+.art-light-board .student-today-lights small { grid-column: 1/-1; color: var(--site-muted); font-size: 12px; }
+
+.student-today:has(.art-overview) .student-today-head { margin-bottom: 13px; }
+.student-today:has(.art-overview) .student-today-head h1 { font-size: 23px; letter-spacing: 0; line-height: 1.4; }
+.student-today-grid:has([data-art-task]) {
+  display: block;
+  border: 1px solid var(--site-border);
+  border-radius: var(--site-radius);
+  background: var(--site-surface);
+}
+.student-today .student-today-card[data-art-task] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(205px, 26%);
+  align-items: center;
+  padding: 21px 24px;
+  gap: 12px;
+  border: none;
+  box-shadow: none;
+  border-radius: var(--site-radius);
+  color: var(--site-text);
+}
+.student-today [data-art-task] + [data-art-task] { border-top: 1px solid var(--site-border); border-top-left-radius: 0; border-top-right-radius: 0; }
+.student-today [data-art-task] .student-today-card-main {
+  display: grid;
+  grid-template-columns: auto minmax(max-content, 1fr) minmax(85px, 1fr) minmax(255px, 41%);
+  grid-template-areas: 'icon title metric action';
+  min-height: auto;
+  align-items: center;
+  gap: 12px;
+  padding: 0;
+}
+.student-today [data-art-task] .student-today-card-icon { width: 36px; height: 36px; border-radius: 6px; background: var(--site-tint); color: var(--site-accent); }
+.student-today [data-art-task] .student-today-card-main h2 { font-size: 17px; }
+.student-today [data-art-task] .student-today-metric { font-size: 20px; font-weight: 600; }
+.student-today [data-art-task] .student-today-metric:not([data-pending])::after { content: attr(title); color: var(--site-muted); font-size: 12px; margin-left: 7px; font-weight: 400; }
+.student-today [data-art-task] .student-today-card-tools { padding: 0; justify-content: flex-end; gap: 4px; }
+.student-today [data-art-task] :is(.student-today-action, .student-today-tool) {
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  padding-inline: 12px;
+  color: var(--site-text);
+  background: var(--site-surface);
+  border: 1px solid var(--site-border);
+}
+.student-today [data-art-task] .student-today-tool { color: var(--site-accent); border-color: transparent; padding-inline: 6px; }
+.student-today [data-art-task] :is(.student-today-action, .student-today-tool):hover { background: var(--site-tint); }
+.student-today [data-art-task] .student-today-action[data-primary-action] { color: #fff; background: var(--site-accent); border-color: transparent; }
+.student-today [data-art-task] .student-today-card-actions:has(> :only-child) { width: calc(50% - 4px); }
+.student-today [data-art-task] .student-today-card-actions .student-today-action:only-child { width: 100%; }
+.student-today [data-art-task] .student-today-action[data-primary-action]:hover { background: var(--site-text); }
+.student-today [data-art-task] .site-icon { color: inherit; width: 17px; height: 17px; stroke-width: 1.5; }
+.student-today [data-art-task] .student-today-card-icon .site-icon { width: 21px; height: 21px; }
+
+@media (max-width: 960px) {
+  .student-today:has(.art-overview) { width: calc(100% - 32px); }
+  .student-today .student-today-card[data-art-task] { grid-template-columns: 1fr; gap: 4px; padding: 15px 18px 8px; }
+  .student-today [data-art-task] .student-today-card-tools { justify-content: end; }
+  .art-light-board { padding-inline: 18px; }
+}
+@media (max-width: 760px) {
+  .art-overview:has(.trial-plan) { grid-template-columns: 1fr; }
+  .art-overview { gap: 12px; margin-bottom: 18px; }
+  .art-light-board { padding: 14px 16px; }
+  .art-light-bar { margin-block: 10px 12px; }
+  .art-light-board .student-today-lights strong { font-size: 23px; }
+  .art-light-board .student-today-lights small { font-size: 11px; }
+  .art-light-board .student-today-lights li { gap: 2px 4px; padding-left: 9px; }
+  .art-light-board .student-today-lights span { font-size: 12px; }
+  .student-today:has(.art-overview) .student-today-head h1 { font-size: 19px; }
+  .student-today [data-art-task] .student-today-card-main {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: 'icon title metric' 'action action action';
+  }
+  .student-today [data-art-task] .student-today-card-icon { width: 30px; height: 30px; }
+  .student-today .student-today-card[data-art-task] { padding: 13px 14px 5px; }
+  .student-today [data-art-task] .student-today-card-tools { justify-content: start; gap: 8px; }
+  .student-today [data-art-task] .student-today-tool { padding-inline: 0 8px; font-size: 13px; }
+}
+@media (max-width: 365px) {
+  .art-light-board { padding-inline: 11px; }
+  .art-light-board .student-today-lights li { padding-left: 5px; }
+  .student-today [data-art-task] .student-today-action { padding-inline: 7px; }
+}

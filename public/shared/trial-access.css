@@ -7,9 +7,9 @@
   margin: 0 0 .75rem;
   padding: .4rem .72rem;
   border: 1px solid #ced8cb;
-  border-radius: 1rem;
-  background: #eff3ec;
-  color: #354d3b;
+  border-radius: var(--site-radius);
+  background: var(--site-tint);
+  color: var(--site-body);
   font-size: .8rem;
   font-weight: 650;
   line-height: 1.45;
@@ -25,17 +25,16 @@
   max-height: calc(100dvh - 1.5rem);
   margin: auto;
   padding: clamp(1rem, 4vw, 2rem);
-  border: 1px solid #e6e4dc;
-  border-radius: clamp(18px, 4vw, 26px);
+  border: 1px solid var(--site-border);
+  border-radius: var(--site-radius);
   background: #faf9f6;
   color: #252b26;
   overflow-y: auto;
-  box-shadow: 0 24px 70px #2028202b;
+  box-shadow: var(--site-float);
 }
 
 .trial-upgrade-dialog::backdrop {
   background: #252b265e;
-  backdrop-filter: blur(5px);
 }
 
 .trial-upgrade-head {
@@ -54,7 +53,7 @@
   width: 44px;
   height: 44px;
   padding: 0;
-  border: 1px solid #e6e4dc;
+  border: 1px solid var(--site-border);
   border-radius: 50%;
   background: #fff;
   color: #424940;
@@ -68,9 +67,9 @@
   margin: 0 0 .9rem;
   padding: .8rem .95rem;
   border: 1px solid #d3dbcf;
-  border-radius: .9rem;
-  background: #eef2eb;
-  color: #354d3b;
+  border-radius: var(--site-radius);
+  background: var(--site-tint);
+  color: var(--site-body);
   line-height: 1.55;
 }
 
@@ -87,7 +86,7 @@
   min-height: 44px;
   padding: .55rem .7rem;
   border: 1px solid #dcded5;
-  border-radius: .8rem;
+  border-radius: var(--site-radius);
   background: #fff;
   color: #27372b;
   font: inherit;
@@ -97,9 +96,9 @@
   cursor: pointer;
 }
 
-.trial-upgrade-actions > button:first-child { background: #3d5745; color: #fff; border-color: #3d5745; }
-.trial-upgrade-actions .trial-contact { border-radius: 2rem; }
-.trial-copy-status { margin: .3rem 0; color: #354d3b; font-size: .84rem; }
+.trial-upgrade-actions > button:first-child { background: var(--site-accent); color: #fff; border-color: var(--site-accent); }
+.trial-upgrade-actions .trial-contact { border-radius: var(--site-radius); }
+.trial-copy-status { margin: .3rem 0; color: var(--site-body); font-size: .84rem; }
 .trial-copy-status:empty { display: none; }
 .trial-copy-status textarea { max-width: 100%; }
 

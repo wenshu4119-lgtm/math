@@ -92,7 +92,7 @@ html, body {
 .v2-brand-badge {
   width: 34px;
   height: 34px;
-  border-radius: 10px;
+  border-radius: var(--site-radius);
   background: var(--brand-primary);
   color: #FFFFFF;
   font-weight: 800;
@@ -181,9 +181,9 @@ html, body {
   min-width: 140px;
   padding: 5px;
   border: 1px solid var(--border-main);
-  border-radius: 10px;
+  border-radius: var(--site-radius);
   background: #FFFFFF;
-  box-shadow: 0 8px 26px rgba(15, 23, 42, .14);
+  box-shadow: var(--site-float);
 }
 
 .v2-account-options button {
@@ -288,7 +288,7 @@ html, body {
 .v2-quiz-start {
   padding: clamp(19px, 5vw, 52px);
   border: 1px solid var(--border-main);
-  border-radius: 18px;
+  border-radius: var(--site-radius);
   background: #FFFFFF;
 }
 
@@ -296,7 +296,7 @@ html, body {
   margin-top: clamp(16px, 7vh, 80px);
   background: #142B5C;
   color: #FFFFFF;
-  box-shadow: 0 14px 32px rgba(20, 43, 92, .16);
+  box-shadow: var(--site-float);
 }
 
 .v2-quiz-start h2 {
@@ -367,7 +367,7 @@ html, body {
   margin-top: 16px;
   padding: 14px;
   border: 1px solid var(--border-main);
-  border-radius: 10px;
+  border-radius: var(--site-radius);
   background: #F8FAFC;
 }
 
@@ -399,7 +399,7 @@ html, body {
   align-items: center;
   gap: 8px;
   padding: 9px 16px;
-  border-radius: 10px;
+  border-radius: var(--site-radius);
   border: 1.5px solid var(--border-main);
   background: #FFFFFF;
   color: var(--text-sub);
@@ -491,9 +491,9 @@ html, body {
   display: flex;
 }
 
-.v2-progress-seg-green { background: var(--light-green); height: 100%; }
-.v2-progress-seg-yellow { background: var(--light-yellow); height: 100%; }
-.v2-progress-seg-red { background: var(--light-red); height: 100%; }
+.v2-progress-seg-green { background: var(--site-lamp-green); height: 100%; }
+.v2-progress-seg-yellow { background: var(--site-lamp-yellow); height: 100%; }
+.v2-progress-seg-red { background: var(--site-lamp-red); height: 100%; }
 
 .v2-light-pills {
   display: flex;
@@ -535,10 +535,10 @@ html, body {
   flex-shrink: 0;
 }
 
-.v2-dot.gray { background: var(--light-gray); }
-.v2-dot.red { background: var(--light-red); }
-.v2-dot.yellow { background: #F59E0B; }
-.v2-dot.green { background: var(--light-green); }
+.v2-dot.gray { background: var(--site-lamp-gray); }
+.v2-dot.red { background: var(--site-lamp-red); }
+.v2-dot.yellow { background: var(--site-lamp-yellow); }
+.v2-dot.green { background: var(--site-lamp-green); }
 
 /* ==================== 主容器与页面指引 ==================== */
 .v2-main {
@@ -599,14 +599,14 @@ html, body {
   justify-content: center;
   gap: 6px;
   padding: 9px 16px;
-  border-radius: 9px;
+  border-radius: var(--site-radius);
   font-size: 14.5px;
   font-weight: 700;
   border: 1px solid var(--border-strong);
   background: #FFFFFF;
   color: var(--text-main);
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: background-color var(--site-speed), border-color var(--site-speed);
   text-decoration: none;
 }
 
@@ -638,7 +638,8 @@ html, body {
 }
 
 .v2-btn-success:hover {
-  background: #15803D;
+  background: var(--site-green);
+  color: white;
 }
 
 .v2-btn-danger {
@@ -656,24 +657,24 @@ html, body {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 2px 9px;
-  border-radius: 999px;
+  padding: 2px 8px;
+  border-radius: var(--site-radius-sm);
   font-size: 12.5px;
   font-weight: 700;
   border: 1px solid transparent;
 }
 
-.v2-badge.gray { background: var(--light-gray-bg); color: #475569; border-color: var(--light-gray-border); }
-.v2-badge.red { background: var(--light-red-bg); color: #B91C1C; border-color: var(--light-red-border); }
-.v2-badge.yellow { background: var(--light-yellow-bg); color: #B45309; border-color: var(--light-yellow-border); }
-.v2-badge.green { background: var(--light-green-bg); color: #15803D; border-color: var(--light-green-border); }
+.v2-badge.gray { background: var(--light-gray-bg); color: var(--site-gray); border-color: var(--light-gray-border); }
+.v2-badge.red { background: var(--light-red-bg); color: var(--site-red); border-color: var(--light-red-border); }
+.v2-badge.yellow { background: var(--light-yellow-bg); color: var(--site-yellow); border-color: var(--light-yellow-border); }
+.v2-badge.green { background: var(--light-green-bg); color: var(--site-green); border-color: var(--light-green-border); }
 .v2-badge.blue { background: var(--brand-primary-soft); color: var(--brand-primary); border-color: #BFDBFE; }
 
 .v2-input, .v2-select, .v2-textarea {
   width: 100%;
   padding: 9px 12px;
   border: 1.5px solid var(--border-strong);
-  border-radius: 9px;
+  border-radius: var(--site-radius);
   font-size: 14.5px;
   color: var(--text-main);
   background: #FFFFFF;
@@ -697,9 +698,11 @@ html, body {
 
 .v2-seg-group {
   display: inline-flex;
+  flex-wrap: wrap;
+  max-width: 100%;
   background: var(--bg-muted);
   padding: 4px;
-  border-radius: 10px;
+  border-radius: var(--site-radius);
   gap: 4px;
 }
 
@@ -798,7 +801,7 @@ html, body {
 
 .v2-node-card {
   border: 1.5px solid var(--border-main);
-  border-radius: 12px;
+  border-radius: var(--site-radius);
   padding: 14px 16px;
   background: #FFFFFF;
   cursor: pointer;
@@ -899,7 +902,7 @@ html, body {
 /* ==================== 模块三 & 四：做题卡、手写板与 3 秒答题卡矩阵 ==================== */
 .v2-question-card {
   border: 1px solid var(--border-main);
-  border-radius: 12px;
+  border-radius: var(--site-radius);
   padding: 16px;
   background: #FFFFFF;
   margin-bottom: 12px;
@@ -923,7 +926,7 @@ html, body {
 .v2-option-btn {
   text-align: left;
   padding: 10px 12px;
-  border-radius: 9px;
+  border-radius: var(--site-radius);
   border: 1.5px solid var(--border-main);
   background: #FFFFFF;
   font-size: 14.5px;
@@ -945,7 +948,7 @@ html, body {
 
 .v2-hw-box {
   border: 1.5px dashed #94A3B8;
-  border-radius: 10px;
+  border-radius: var(--site-radius);
   padding: 10px;
   background: #F8FAFC;
   margin-top: 10px;
@@ -988,7 +991,7 @@ html, body {
 .v2-matrix-card {
   background: #F8FAFC;
   border: 1.5px solid var(--border-strong);
-  border-radius: 12px;
+  border-radius: var(--site-radius);
   padding: 16px;
   margin-top: 12px;
 }
@@ -1004,7 +1007,7 @@ html, body {
   border: 2px solid var(--light-green);
   background: var(--light-green-bg);
   color: #166534;
-  border-radius: 10px;
+  border-radius: var(--site-radius);
   padding: 10px 6px;
   text-align: center;
   cursor: pointer;
@@ -1038,7 +1041,7 @@ html, body {
 .v2-kpi-box {
   background: #F8FAFC;
   border: 1px solid var(--border-main);
-  border-radius: 12px;
+  border-radius: var(--site-radius);
   padding: 14px;
 }
 
@@ -1089,8 +1092,8 @@ html, body {
 }
 
 .v2-table th {
-  background: #F8FAFC;
-  font-weight: 800;
+  background: var(--site-canvas-alt);
+  font-weight: 650;
   color: var(--text-sub);
 }
 
@@ -1112,9 +1115,9 @@ html, body {
   max-height: 88vh;
   overflow-y: auto;
   background: #FFFFFF;
-  border-radius: 16px;
+  border-radius: var(--site-radius);
   border: 1px solid var(--border-main);
-  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.25);
+  box-shadow: var(--site-float);
   padding: 22px;
 }
 
@@ -1133,10 +1136,10 @@ html, body {
   background: #0F172A;
   color: #FFFFFF;
   padding: 12px 16px;
-  border-radius: 10px;
+  border-radius: var(--site-radius);
   font-size: 14px;
   font-weight: 600;
-  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.25);
+  box-shadow: var(--site-float);
 }
 
 .v2-toast.is-success { background: #166534; }
@@ -1159,18 +1162,20 @@ html, body {
   width: 100%;
   max-width: 520px;
   background: #FFFFFF;
-  border-radius: 16px;
+  border-radius: var(--site-radius);
   border: 1px solid var(--border-main);
   padding: 22px;
   box-shadow: var(--shadow-md);
 }
+
+.drawer-backdrop > :is(.legal-modal-box, .auth-card) { max-height: calc(100dvh - 32px); overflow: auto; }
 
 .legal-modal-head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   padding: 14px 18px;
-  border-radius: 12px 12px 0 0;
+  border-radius: var(--site-radius) var(--site-radius) 0 0;
 }
 
 .notice-box {
@@ -1178,7 +1183,7 @@ html, body {
   border: 1px solid #BFDBFE;
   color: #1E3A8A;
   padding: 10px 12px;
-  border-radius: 9px;
+  border-radius: var(--site-radius);
   font-size: 13.5px;
 }
 
@@ -1204,7 +1209,7 @@ html, body {
   width: 100%;
   padding: 9px 12px;
   border: 1.5px solid var(--border-strong);
-  border-radius: 9px;
+  border-radius: var(--site-radius);
   font-size: 14.5px;
 }
 
@@ -1213,7 +1218,7 @@ html, body {
   align-items: center;
   justify-content: center;
   padding: 8px 14px;
-  border-radius: 9px;
+  border-radius: var(--site-radius);
   font-size: 14px;
   font-weight: 700;
   border: 1px solid var(--border-strong);
@@ -1303,7 +1308,7 @@ html, body {
 
 /* ==================== 艺考生文化课 350->520 演示横幅与提分进度条 ==================== */
 .v2-demo-banner {
-  background: linear-gradient(90deg, #EFF6FF 0%, #F0FDF4 100%);
+  background: var(--site-tint);
   border-bottom: 1px solid #BFDBFE;
 }
 
@@ -1329,7 +1334,7 @@ html, body {
 }
 
 .v2-art-score-card {
-  background: linear-gradient(135deg, #FFFFFF 0%, #F8FBFF 100%);
+  background: var(--site-tint);
   border: 1.5px solid #BFDBFE;
   border-radius: var(--radius-lg);
   padding: 16px 20px;
@@ -1371,7 +1376,7 @@ html, body {
 }
 
 .v2-art-score-gain {
-  background: linear-gradient(90deg, #16A34A 0%, #22C55E 100%);
+  background: var(--site-lamp-green);
   height: 100%;
   transition: width 0.25s ease;
 }
@@ -1402,7 +1407,7 @@ html, body {
 .v2-roadmap-step {
   border: 1px solid var(--border-main);
   border-top: 4px solid var(--brand-primary);
-  border-radius: 10px;
+  border-radius: var(--site-radius);
   padding: 12px 14px;
   background: #F8FAFC;
 }
@@ -1426,7 +1431,7 @@ html, body {
   flex-wrap: wrap;
   background: #EFF6FF;
   border: 1px solid #BFDBFE;
-  border-radius: 10px;
+  border-radius: var(--site-radius);
   padding: 10px 14px;
   margin-bottom: 16px;
   font-size: 14.5px;
@@ -1438,7 +1443,7 @@ html, body {
   background: #F8FAFC;
   border: 1px solid var(--border-main);
   border-left: 4px solid #2563EB;
-  border-radius: 10px;
+  border-radius: var(--site-radius);
   padding: 14px 16px;
   margin-top: 10px;
 }
@@ -1471,7 +1476,7 @@ html, body {
 
 .v2-track-panel {
   border: 1.5px solid var(--border-main);
-  border-radius: 12px;
+  border-radius: var(--site-radius);
   padding: 16px;
   background: #FFFFFF;
   display: flex;
@@ -1481,14 +1486,14 @@ html, body {
 
 .v2-hw-demo-stage {
   border: 1.5px solid #CBD5E1;
-  border-radius: 10px;
+  border-radius: var(--site-radius);
   background: #FFFFFF;
   overflow: hidden;
 }
 
 .v2-handout-preview {
   border: 1.5px dashed #94A3B8;
-  border-radius: 10px;
+  border-radius: var(--site-radius);
   background: #FAFAFA;
   padding: 12px 14px;
 }
@@ -1516,9 +1521,9 @@ html, body {
 }
 
 .v2-loop-flow-card {
-  background: linear-gradient(90deg, #F0FDF4 0%, #EFF6FF 100%);
+  background: var(--site-tint);
   border: 1.5px solid #86EFAC;
-  border-radius: 12px;
+  border-radius: var(--site-radius);
   padding: 16px 18px;
   display: flex;
   flex-direction: column;
@@ -1547,9 +1552,9 @@ html, body {
 }
 
 .v2-blueprint-hero {
-  background: linear-gradient(135deg, #F8FBFF 0%, #EFF6FF 100%);
+  background: var(--site-tint);
   border: 1px solid #BFDBFE;
-  border-radius: 12px;
+  border-radius: var(--site-radius);
   padding: 18px 20px;
   margin-bottom: 18px;
 }
@@ -1578,7 +1583,7 @@ html, body {
 .v2-blueprint-kpi {
   background: #FFFFFF;
   border: 1px solid #DBEAFE;
-  border-radius: 10px;
+  border-radius: var(--site-radius);
   padding: 12px 14px;
 }
 
@@ -1604,7 +1609,7 @@ html, body {
 .v2-blueprint-table-wrap {
   overflow-x: auto;
   border: 1px solid var(--border-main);
-  border-radius: 12px;
+  border-radius: var(--site-radius);
   margin-bottom: 18px;
 }
 
@@ -1646,7 +1651,7 @@ html, body {
 .v2-timeline-card {
   background: #F8FAFC;
   border: 1.5px solid var(--border-main);
-  border-radius: 12px;
+  border-radius: var(--site-radius);
   padding: 16px;
   display: flex;
   flex-direction: column;
@@ -1660,7 +1665,7 @@ html, body {
 .v2-blueprint-cta-bar {
   background: #F8FBFF;
   border: 1.5px solid #BFDBFE;
-  border-radius: 12px;
+  border-radius: var(--site-radius);
   padding: 16px 18px;
   display: flex;
   align-items: center;
@@ -1690,7 +1695,7 @@ html, body {
 }
 
 .v2-loss-split-rescue {
-  background: linear-gradient(90deg, #DC2626 0%, #F97316 100%);
+  background: var(--site-lamp-red);
   height: 100%;
 }
 
@@ -1709,7 +1714,7 @@ html, body {
   background: #FEF2F2;
   border: 1.5px solid #FECACA;
   border-left: 5px solid var(--light-red);
-  border-radius: 10px;
+  border-radius: var(--site-radius);
   padding: 14px 16px;
 }
 
@@ -1717,7 +1722,7 @@ html, body {
   background: #F8FAFC;
   border: 1.5px solid #CBD5E1;
   border-left: 5px solid #64748B;
-  border-radius: 10px;
+  border-radius: var(--site-radius);
   padding: 14px 16px;
 }
 
@@ -1755,7 +1760,7 @@ html, body {
 }
 
 .v2-guest-hero-strip {
-  background: linear-gradient(135deg, #EFF6FF 0%, #FFFFFF 100%);
+  background: var(--site-tint);
   border: 1.5px solid #BFDBFE;
   border-radius: var(--radius-lg);
   padding: 16px 20px;
@@ -1780,18 +1785,18 @@ html, body {
 }
 
 .v2-btn-danger {
-  background: #FEE2E2;
-  border-color: #FCA5A5;
-  color: #991B1B;
+  background: var(--site-red-bg);
+  border-color: var(--light-red-border);
+  color: var(--site-red);
 }
 .v2-btn-danger:hover {
   background: #FECACA;
 }
 
 .v2-btn-success {
-  background: #DCFCE7;
-  border-color: #86EFAC;
-  color: #166534;
+  background: var(--site-green-bg);
+  border-color: var(--light-green-border);
+  color: var(--site-green);
 }
 
 .v2-code-chip {
@@ -1809,7 +1814,7 @@ html, body {
 .v2-battle-poster {
   background: #FFFFFF;
   border: 1.5px solid var(--border-strong);
-  border-radius: 16px;
+  border-radius: var(--site-radius);
   overflow: hidden;
   box-shadow: var(--shadow-md);
   max-width: 880px;
@@ -1817,7 +1822,7 @@ html, body {
 }
 
 .v2-battle-poster-head {
-  background: linear-gradient(135deg, #1E3A8A 0%, #1D4ED8 100%);
+  background: var(--site-accent);
   color: #FFFFFF;
   padding: 24px 26px;
   display: flex;
@@ -1830,7 +1835,7 @@ html, body {
 .v2-battle-score-pill {
   background: rgba(255, 255, 255, 0.14);
   border: 1px solid rgba(255, 255, 255, 0.3);
-  border-radius: 12px;
+  border-radius: var(--site-radius);
   padding: 12px 18px;
   text-align: center;
   color: #FFFFFF;
@@ -1850,7 +1855,7 @@ html, body {
 .v2-battle-compare-box {
   background: #F8FAFC;
   border: 1.5px solid var(--border-main);
-  border-radius: 12px;
+  border-radius: var(--site-radius);
   padding: 14px;
 }
 

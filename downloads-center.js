@@ -1,5 +1,5 @@
 // 考点消灯｜自主提分规划与学习效果检测系统 (mrxu.uk)
-// 全局 Word (.docx) 导出引擎调度器与右上角【📂 我的下载文件】归档中心控制器
+// 全局 Word (.docx) 导出引擎调度器与右上角【我的下载文件】归档中心控制器
 
 (() => {
   'use strict';
@@ -228,7 +228,7 @@
     const txtEl = $('globalDownloadBannerText');
     if (!banner || !txtEl) return;
     const fname = file?.fileName || 'Word 文档.docx';
-    txtEl.textContent = `✅ 已生成《${fname}》，正在下载，也可在右上角【我的下载文件】随时查看`;
+    txtEl.textContent = `已生成《${fname}》，正在下载，也可在右上角【我的下载文件】随时查看`;
     banner.classList.remove('hidden');
     clearTimeout(dlState.bannerTimer);
     dlState.bannerTimer = setTimeout(() => {
@@ -271,7 +271,7 @@
       body.innerHTML = `<div class="notice-box" style="margin:0;">
         ${dlState.files.length
           ? '当前筛选类别下暂无文件，点击左侧“全部文件”查看全部归档。'
-          : '暂无已生成的 Word (.docx) 文档。在冲刺工作台点击任意【📄 导出 Word (.docx)】按钮后，系统会自动将文件归档在此处并立即下载！'}
+          : '暂无已生成的 Word (.docx) 文档。在冲刺工作台点击任意【导出 Word (.docx)】按钮后，系统会自动将文件归档在此处并立即下载！'}
       </div>`;
       return;
     }
@@ -293,8 +293,8 @@
             </div>
           </div>
           <div class="dl-center-actions">
-            <a href="${escHtml(safeUrl)}" download="${escHtml(f.fileName)}" data-dl-download class="btn btn-primary btn-sm" style="text-decoration:none;">⬇️ 重新下载</a>
-            ${canDelete ? `<button type="button" class="btn btn-outline btn-sm" style="color:var(--red); border-color:#FCA5A5;" data-dl-delete="${escHtml(f.fileId)}">🗑️ 删除</button>` : ''}
+            <a href="${escHtml(safeUrl)}" download="${escHtml(f.fileName)}" data-dl-download class="btn btn-primary btn-sm" style="text-decoration:none;">重新下载</a>
+            ${canDelete ? `<button type="button" class="btn btn-outline btn-sm" style="color:var(--red); border-color:#FCA5A5;" data-dl-delete="${escHtml(f.fileId)}">删除</button>` : ''}
           </div>
         </div>
       `;
@@ -399,11 +399,11 @@
       renderDownloadsList();
     } catch (err) {
       alert(`删除文件失败：${err.message}`);
-      if (triggerBtn) { triggerBtn.disabled = false; triggerBtn.textContent = '🗑️ 删除'; }
+      if (triggerBtn) { triggerBtn.disabled = false; triggerBtn.textContent = '删除'; }
     }
   }
 
-  async function exportDocx(payload = {}, { triggerBtn = null, loadingText = '⏳ 正在生成 Word...' } = {}) {
+  async function exportDocx(payload = {}, { triggerBtn = null, loadingText = '正在生成 Word...' } = {}) {
     if (guardGuestExport()) {
       return { ok: false, blocked: true, message: GUEST_EXPORT_LOCK_MSG };
     }
@@ -496,7 +496,7 @@
       if (compBtn) {
         const docType = compBtn.dataset.dlCompendium;
         if (docType) {
-          exportDocx({ docType }, { triggerBtn: compBtn, loadingText: '⏳ 正在导出...' }).catch(() => {});
+          exportDocx({ docType }, { triggerBtn: compBtn, loadingText: '正在导出...' }).catch(() => {});
         }
         return;
       }

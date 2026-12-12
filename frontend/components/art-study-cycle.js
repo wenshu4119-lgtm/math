@@ -29,6 +29,45 @@
     return undefined;
   }
 
+  const lightScale = [
+    ['gray', '未做', '未检测'],
+    ['red', '薄弱', '< 80%'],
+    ['yellow', '待巩固', '80%–89%'],
+    ['green', '过关', '≥ 90%']
+  ];
+
+  function drawLightBoard(root) {
+    const list = root.querySelector('.student-today-lights');
+    if (!list) return;
+    let board = list.closest('.art-light-board');
+    if (!board) {
+      const overview = document.createElement('div');
+      overview.className = 'art-overview';
+      board = document.createElement('section');
+      board.className = 'art-light-board';
+      board.innerHTML = `<header><h2>考点消灯</h2><span data-pass-total></span></header>
+        <div class="art-light-bar" aria-hidden="true">${lightScale.map(([tone]) => `<i data-tone="${tone}"></i>`).join('')}</div>`;
+      list.before(overview);
+      overview.append(board);
+      board.append(list);
+      for (const [tone, label, threshold] of lightScale) {
+        const item = list.querySelector(`li[data-tone="${tone}"]`);
+        item.querySelector('span').textContent = label;
+        const note = document.createElement('small');
+        note.textContent = threshold;
+        item.append(note);
+        list.append(item);
+      }
+    }
+    const counts = lightScale.map(([tone]) => Number(list.querySelector(`[data-light-count="${tone}"]`).textContent));
+    const total = counts.reduce((sum, count) => sum + count, 0);
+    const known = Number.isFinite(total) && total > 0;
+    board.querySelector('[data-pass-total]').textContent = known ? `已过关 ${counts[3]} / ${total}` : '';
+    board.querySelectorAll('.art-light-bar i').forEach((segment, index) => {
+      segment.style.flexGrow = known ? String(counts[index]) : '0';
+    });
+  }
+
   function drawToday(view) {
     const root = view.root;
     if (!root?.querySelector('[data-student-today]') || todayViews.get(view.host) !== view) return;
@@ -47,6 +86,7 @@
         output.textContent = counts[output.dataset.lightCount] ?? '—';
       }
     }
+    drawLightBoard(root);
     setMetric(root, 'recitation', progress(view.recitationCalendar, view.recitationDay, view.recitationError));
     setMetric(root, 'practice', progress(view.practiceCalendar, view.practiceDay, view.practiceError));
     const reviews = [reviewSize(view.recitationReview), reviewSize(view.practiceReview)];

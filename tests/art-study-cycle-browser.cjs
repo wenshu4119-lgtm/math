@@ -82,6 +82,9 @@ async function main() {
           const url = new URL(path, location.href === 'about:blank' ? 'https://local.test' : location.href);
           const route = url.pathname;
           window.requests.push({ route, search: url.search, body, cache });
+          if (route === '/api/student/senior-math-jingjiang/documents') {
+            return { documents: [{ completedCount: 3, questionCount: 12 }, { completedCount: 1, questionCount: 18 }] };
+          }
           if (route === '/api/v1/art-study-cycle/status') return { cycle, hasTrialProgress: true };
           if (route.endsWith('/art-100d/enroll') || route.endsWith('/art-120d/calendar')) return calendar;
           if (route.endsWith('/quiz/active')) return { activeQuiz: null };
@@ -367,14 +370,15 @@ async function main() {
     await page.getByRole('heading', { name: '今日任务' }).waitFor();
     assert.equal(await page.locator('#v2ArtCycleRoot').isVisible(), false);
     assert.equal(await page.locator('.student-today-lights li').count(), 4);
-    assert.equal(await page.locator('.student-today-card').count(), 3);
-    assert.equal(await page.locator('[data-today-step]').count(), 5);
+    assert.equal(await page.locator('.student-today-card').count(), 4);
+    assert.equal(await page.locator('[data-today-step]').count(), 7);
+    assert.equal(await page.locator('[data-today-metric="handouts"]').textContent(), '4/30');
     assert.equal(await page.locator('#compact-today nav, #compact-today p').count(), 0);
     assert.equal(await page.locator('#v2AppShell').evaluate(element => getComputedStyle(element).backgroundColor), 'rgb(250, 249, 246)');
     const artCards = page.locator('.student-today-card');
     assert.deepEqual(await artCards.evaluateAll(cards => cards.map(element => getComputedStyle(element).backgroundColor)),
-      ['rgb(255, 255, 255)', 'rgb(255, 255, 255)', 'rgb(255, 255, 255)']);
-    for (const index of [0, 1]) {
+      Array(4).fill('rgb(255, 255, 255)'));
+    for (const index of [0, 1, 3]) {
       const rows = await artCards.nth(index).locator('.student-today-card-actions button')
         .evaluateAll(buttons => buttons.map(element => element.getBoundingClientRect().y));
       assert.equal(rows[0], rows[1]);

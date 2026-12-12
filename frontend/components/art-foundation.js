@@ -4,7 +4,7 @@
   const api = () => window.MingshiV2Api;
   const store = () => window.MingshiV2Store;
   const esc = value => api().escapeHtml(value);
-  const knowledgeLabel = '📖 查看秒懂知识卡与答题模板';
+  const knowledgeLabel = '查看秒懂知识卡与答题模板';
 
   function canRead(state, node) {
     return Boolean(node?.nodeId && node.subjectKey && !state.scenePreview && api().isLoggedIn());

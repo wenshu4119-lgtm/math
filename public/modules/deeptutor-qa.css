@@ -6,9 +6,9 @@
   --dtqa-muted: var(--wyj-muted, #475569);
   --dtqa-border: var(--wyj-line, rgba(15, 23, 42, 0.08));
   --dtqa-control-border: #cbd5e1;
-  --dtqa-accent: #1e293b;
-  --dtqa-focus: #345db7;
-  --dtqa-radius: 10px;
+  --dtqa-accent: var(--site-accent);
+  --dtqa-focus: var(--site-focus);
+  --dtqa-radius: var(--site-radius-sm);
   --dtqa-radius-card: var(--wyj-radius, 18px);
   container: dtqa / inline-size;
   color: var(--dtqa-text);
@@ -70,7 +70,7 @@
 .dtqa .dtqa-label {
   padding: 1px 7px;
   border: 1px solid var(--dtqa-border);
-  border-radius: 999px;
+  border-radius: var(--site-radius-sm);
   background: var(--dtqa-surface);
   color: var(--dtqa-text);
 }
@@ -172,7 +172,7 @@ body:has(.v2-app-shell[data-layout="deeptutor"]) .pwa-install { display: none; }
   --dtqa-subtle: #f5f7fc;
   --dtqa-border: #dbe2ee;
   --dtqa-hover: #e8edf9;
-  --dtqa-accent: #314cb8;
+  --dtqa-accent: var(--site-accent);
   --dtqa-focus: #3858c7;
   --dtqa-sidebar: #f2f5fb;
   --dtqa-column: 820px;
@@ -224,7 +224,7 @@ body:has(.v2-app-shell[data-layout="deeptutor"]) .pwa-install { display: none; }
 .dtqa .dtqa-button--new-chat {
   justify-content: flex-start;
   border-color: #bac8f4;
-  border-radius: 11px;
+  border-radius: var(--site-radius);
   color: #243e98;
   background: #e8eefc;
 }
@@ -306,7 +306,7 @@ body:has(.v2-app-shell[data-layout="deeptutor"]) .pwa-install { display: none; }
 .dtqa .dtqa-entitlement-list { display: flex; flex-wrap: wrap; gap: 5px; }
 .dtqa .dtqa-entitlement-list span {
   border: 1px solid #cdd9fa;
-  border-radius: 999px;
+  border-radius: var(--site-radius-sm);
   background: #e7eefe;
   padding: 2px 7px;
   color: #2b4190;
@@ -361,7 +361,7 @@ body:has(.v2-app-shell[data-layout="deeptutor"]) .pwa-install { display: none; }
   width: 48px;
   height: 48px;
   margin-bottom: 1px;
-  border-radius: 15px;
+  border-radius: var(--site-radius);
   font-size: 31px;
 }
 .dtqa .dtqa-welcome h2 { font-size: clamp(1.4rem, 3vw, 2.05rem); line-height: 1.25; letter-spacing: -.035em; }
@@ -374,7 +374,7 @@ body:has(.v2-app-shell[data-layout="deeptutor"]) .pwa-install { display: none; }
   max-width: 570px;
   margin-top: 7px;
 }
-.dtqa .dtqa-button--chip { min-height: 39px; border-radius: 999px; color: #263652; font-size: .82rem; font-weight: 550; }
+.dtqa .dtqa-button--chip { min-height: 39px; border-radius: var(--site-radius-sm); color: #263652; font-size: .82rem; font-weight: 550; }
 .dtqa .dtqa-chat-answers { display: grid; gap: 28px; padding-block: 20px 25px; }
 .dtqa .dtqa-chat-answers:empty { display: none; }
 .dtqa .dtqa-chat-turn, .dtqa .dtqa-chat-answer {
@@ -390,7 +390,7 @@ body:has(.v2-app-shell[data-layout="deeptutor"]) .pwa-install { display: none; }
   min-width: 0;
   padding: 10px 14px;
   border: 1px solid #e8edfa;
-  border-radius: 16px 16px 4px 16px;
+  border-radius: var(--site-radius);
   background: #edf2fd;
   overflow-wrap: anywhere;
 }
@@ -403,7 +403,7 @@ body:has(.v2-app-shell[data-layout="deeptutor"]) .pwa-install { display: none; }
   padding: 9px 12px;
   background: #f5f7fc;
   border: 1px solid #e0e6f3;
-  border-radius: 11px;
+  border-radius: var(--site-radius);
   color: #34466a;
   font-size: .85rem;
 }
@@ -446,10 +446,10 @@ body:has(.v2-app-shell[data-layout="deeptutor"]) .pwa-install { display: none; }
   gap: 6px;
   min-width: 0;
   border: 1px solid #ccd5e7;
-  border-radius: 19px;
+  border-radius: var(--site-radius);
   padding: 8px 9px;
-  background: #f9fbff;
-  box-shadow: 0 4px 16px rgb(25 45 83 / 8%);
+  background: var(--site-surface);
+  box-shadow: none;
 }
 .dtqa .dtqa-composer:focus-within { border-color: #a8b8e3; }
 .dtqa .dtqa-composer.is-dropping { outline: 2px dashed #3e60cd; outline-offset: 2px; background: #edf2ff; }
@@ -494,13 +494,13 @@ body:has(.v2-app-shell[data-layout="deeptutor"]) .pwa-install { display: none; }
   max-width: 100%;
   padding: 4px 8px;
   border: 1px solid var(--dtqa-border);
-  border-radius: 999px;
+  border-radius: var(--site-radius-sm);
   background: #fff;
   color: #2b3b5a;
   font-size: .79rem;
 }
 .dtqa .dtqa-composer-tools select { width: auto; }
-.dtqa .dtqa-button--tool[aria-pressed="true"] { border-color: #c3d1f7; background: #e8efff; color: #284698; }
+.dtqa .dtqa-button--tool[aria-pressed="true"] { border-color: #c3d1f7; background: var(--site-tint); color: var(--site-accent); }
 .dtqa .dtqa-button--send {
   flex: 0 0 37px;
   width: 37px;
@@ -531,7 +531,7 @@ body:has(.v2-app-shell[data-layout="deeptutor"]) .pwa-install { display: none; }
   min-width: 0;
   max-width: min(100%, 290px);
   border: 1px solid #dce4f4;
-  border-radius: 10px;
+  border-radius: var(--site-radius);
   background: #fff;
   padding: 4px 6px;
 }
@@ -563,7 +563,7 @@ body:has(.v2-app-shell[data-layout="deeptutor"]) .pwa-install { display: none; }
   width: min(420px, calc(100% - 28px));
   padding: 18px;
   border: 1px solid #cdd8f0;
-  border-radius: 15px;
+  border-radius: var(--site-radius);
   color: var(--dtqa-text);
   background: #fff;
 }
@@ -597,7 +597,7 @@ body:has(.v2-app-shell[data-layout="deeptutor"]) .pwa-install { display: none; }
     z-index: 3;
     inset: 0 auto 0 0;
     width: min(80vw, 295px);
-    box-shadow: 5px 0 24px rgb(15 23 42 / 18%);
+    box-shadow: var(--site-float);
   }
   .dtqa .dtqa-button--sidebar-backdrop {
     position: absolute;

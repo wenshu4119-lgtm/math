@@ -60,7 +60,7 @@
         const panel = toggleZh.closest('[data-en-practical]');
         if (!panel) return;
         const hidden = panel.classList.toggle('en-hide-zh');
-        toggleZh.textContent = hidden ? '👀 展开逐句中英对照精译' : '🙈 切换纯英文沉浸阅读';
+        toggleZh.textContent = hidden ? '展开逐句中英对照精译' : '切换纯英文沉浸阅读';
         return;
       }
 
@@ -86,7 +86,7 @@
         if (!radBox) return;
         const masked = radBox.classList.toggle('is-masked');
         radBox.querySelectorAll('.en-rad-item.is-peeked').forEach(el => el.classList.remove('is-peeked'));
-        radMaskBtn.textContent = masked ? '📖 切换学习模式（显示全部释义）' : '🧠 切换遮盖释义自测模式';
+        radMaskBtn.textContent = masked ? '切换学习模式（显示全部释义）' : '切换遮盖释义自测模式';
         radMaskBtn.setAttribute('aria-pressed', masked ? 'true' : 'false');
         return;
       }
@@ -163,10 +163,10 @@
       <div class="en-card en-card-passage" data-en-module="passage">
         <div class="en-card-head">
           <div>
-            <span class="en-badge en-badge-blue">📚 ${esc(enPractical.topicLabel || '高考英语真题语篇')}</span>
+            <span class="en-badge en-badge-blue">${esc(enPractical.topicLabel || '高考英语真题语篇')}</span>
             ${enPractical.title ? `<strong class="en-passage-title">${esc(enPractical.title)}</strong>` : ''}
           </div>
-          <button type="button" class="en-btn-toggle" data-en-toggle-zh>🙈 切换纯英文沉浸阅读</button>
+          <button type="button" class="en-btn-toggle" data-en-toggle-zh>切换纯英文沉浸阅读</button>
         </div>
         ${enPractical.modelEssay ? `<div class="en-essay-box">
           <div class="en-badge en-badge-teal">${esc(enPractical.modelEssay.tierLabel || '高分标杆范文')}</div>
@@ -181,7 +181,7 @@
       </div>
 
       ${vocab.length ? `<div class="en-card" data-en-module="vocab">
-        <h5 class="en-card-title">🧬 六维核心词汇网络（共 ${vocab.length} 词 · 人教版页码溯源）</h5>
+        <h5 class="en-card-title">六维核心词汇网络（共 ${vocab.length} 词 · 人教版页码溯源）</h5>
         <div class="en-vocab-grid">${vocab.map(v => `<article class="en-vocab-card" data-en-vocab-word="${esc(v.word)}">
           <div class="en-vocab-top">
             <div><strong class="en-vocab-word">${esc(v.word)}</strong> <span class="en-vocab-phon">${esc(v.phonetic || '')}</span></div>
@@ -201,10 +201,10 @@
       ${radGroups.length ? `<div class="en-card en-rad-card" data-thematic-radiation data-topic-key="${esc(rad.topicKey || '')}">
         <div class="en-card-head">
           <div>
-            <span class="en-badge en-badge-teal">🌐 主题辐射词汇学习（${esc(rad.topicLabel || '')} · ${Number(rad.totalCount || 0)} 项）</span>
+            <span class="en-badge en-badge-teal">主题辐射词汇学习（${esc(rad.topicLabel || '')} · ${Number(rad.totalCount || 0)} 项）</span>
             <p class="en-rad-desc">${esc(rad.summary || '')}</p>
           </div>
-          <button type="button" class="en-btn-toggle en-btn-mask" data-rad-toggle-mask aria-pressed="false">🧠 切换遮盖释义自测模式</button>
+          <button type="button" class="en-btn-toggle en-btn-mask" data-rad-toggle-mask aria-pressed="false">切换遮盖释义自测模式</button>
         </div>
         <div class="en-rad-groups">${radGroups.map(([groupTitle, list]) => `<section class="en-rad-group">
           <h6>${esc(groupTitle)}</h6>
@@ -232,7 +232,7 @@
       </div>` : ''}
 
       ${syntax.length ? `<div class="en-card" data-en-module="syntax">
-        <h5 class="en-card-title">🔍 长难句语法解剖（共 ${syntax.length} 句 · 映射高考语法填空）</h5>
+        <h5 class="en-card-title">长难句语法解剖（共 ${syntax.length} 句 · 映射高考语法填空）</h5>
         <div class="en-syn-legend"><span class="en-seg-trunk">蓝色实底 = 句子主干</span><span class="en-seg-modifier">琥珀底虚线 = 修饰成分</span></div>
         ${syntax.map((syn, idx) => `<div class="en-syn-item">
           <div class="en-syn-visual"><strong>句 ${idx + 1}：</strong>${(syn.segments || []).map(seg =>
@@ -242,7 +242,7 @@
             <div><strong>译文：</strong>${esc(syn.zh || '')}</div>
             <div><strong>主干提取：</strong><code>${esc(syn.trunkSummary || '')}</code></div>
             <div class="en-syn-point">${esc(syn.gaokaoGrammarPoint || '')}</div>
-            ${syn.miniDrill?.prompt ? `<details${openAttr}><summary>🎯 即时考点核验：${esc(syn.miniDrill.prompt)}</summary>
+            ${syn.miniDrill?.prompt ? `<details${openAttr}><summary>即时考点核验：${esc(syn.miniDrill.prompt)}</summary>
               <p class="en-syn-drill-ans"><strong>答案：</strong>${esc(syn.miniDrill.answer)} ｜ ${esc(syn.miniDrill.tip || '')}</p>
             </details>` : ''}
           </div>
@@ -250,16 +250,16 @@
       </div>` : ''}
 
       ${qaList.length ? `<div class="en-card" data-en-module="questions">
-        <h5 class="en-card-title">🎯 小题得分拆解与避坑指南（共 ${qaList.length} 题）</h5>
+        <h5 class="en-card-title">小题得分拆解与避坑指南（共 ${qaList.length} 题）</h5>
         ${qaList.map(q => `<div class="en-qa-item">
           <div class="en-qa-head">
             <strong>第 ${esc(q.qNo)} 题</strong>
             <span class="en-badge en-badge-blue">${esc(q.typeTag || '')}</span>
             ${q.answer ? `<span class="en-badge en-badge-teal">答案：${esc(q.answer)}</span>` : ''}
           </div>
-          ${q.evidenceQuote ? `<div class="en-qa-line"><strong>📍 原文定位：</strong>${esc(q.evidenceQuote)}</div>` : ''}
-          ${q.paraphraseMap ? `<div class="en-qa-line"><strong>🔁 同义/逻辑转换：</strong>${esc(q.paraphraseMap)}</div>` : ''}
-          ${q.distractors ? `<div class="en-qa-trap"><strong>⚠ 干扰与避坑：</strong>${esc(q.distractors)}</div>` : ''}
+          ${q.evidenceQuote ? `<div class="en-qa-line"><strong>原文定位：</strong>${esc(q.evidenceQuote)}</div>` : ''}
+          ${q.paraphraseMap ? `<div class="en-qa-line"><strong>同义/逻辑转换：</strong>${esc(q.paraphraseMap)}</div>` : ''}
+          ${q.distractors ? `<div class="en-qa-trap"><strong>干扰与避坑：</strong>${esc(q.distractors)}</div>` : ''}
         </div>`).join('')}
       </div>` : ''}
     </section>`;
@@ -289,7 +289,7 @@
     return `<section class="jm-practical-panel" aria-label="初中数学实战解析" data-practical-explanation="junior_math">
       <div class="jm-card jm-card-origin" data-practical-module="1">
         <div class="jm-origin-head">
-          <span class="jm-badge jm-badge-blue">📚 教材溯源</span>
+          <span class="jm-badge jm-badge-blue">教材溯源</span>
           <span class="jm-textbook-coord">${esc(m1.textbookCoord || '人教版初中数学')}</span>
         </div>
         ${formulas.length ? `<ul class="jm-formula-list">${formulas.map(item => `<li>
@@ -299,7 +299,7 @@
       </div>
 
       <div class="jm-card jm-card-visual" data-practical-module="2">
-        <h5 class="jm-card-title">🎯 破题抓手与【解析过程图解】</h5>
+        <h5 class="jm-card-title">破题抓手与【解析过程图解】</h5>
         ${cues.length ? `<ul class="jm-cue-list">${cues.map(cue => `<li>
           <span class="jm-cue-trigger">看到「${esc(String(cue.trigger || '').replace(/^看到[「【]?|[」】]$/g, ''))}」</span>
           <span class="jm-cue-arrow">→</span>
@@ -312,7 +312,7 @@
       </div>
 
       <div class="jm-card jm-card-steps" data-practical-module="3">
-        <h5 class="jm-card-title">✍️ 满分规范步骤（含中考采分点）</h5>
+        <h5 class="jm-card-title">满分规范步骤（含中考采分点）</h5>
         ${steps.length ? `<ol class="jm-step-list">${steps.map(step => `<li class="jm-step-row">
           <div class="jm-step-main">
             <span class="jm-step-no">（${esc(step.index)}）</span>
@@ -321,19 +321,19 @@
           ${step.scoreLabel ? `<span class="jm-score-badge">${esc(step.scoreLabel)}</span>` : ''}
         </li>`).join('')}</ol>` : ''}
         ${m3.shortcut ? `<div class="jm-shortcut-box">
-          <strong>⚡ 一题多解（${esc(m3.shortcut.title || '巧解')}）：</strong>
+          <strong>一题多解（${esc(m3.shortcut.title || '巧解')}）：</strong>
           <span>${esc(m3.shortcut.body)}</span>
         </div>` : ''}
       </div>
 
       <div class="jm-card jm-card-warning" data-practical-module="4">
-        <h5 class="jm-card-title">🚨 易错红线与老师微笔记</h5>
+        <h5 class="jm-card-title">易错红线与老师微笔记</h5>
         ${pitfalls.length ? `<ul class="jm-pitfall-list">${pitfalls.map(item => `<li>${esc(item)}</li>`).join('')}</ul>` : ''}
-        ${teacherNote ? `<p class="jm-teacher-note"><strong>💡 老师微笔记：</strong>${esc(teacherNote)}</p>` : ''}
+        ${teacherNote ? `<p class="jm-teacher-note"><strong>老师微笔记：</strong>${esc(teacherNote)}</p>` : ''}
       </div>
 
       ${variant ? `<details class="jm-drawer jm-drawer-variant" data-practical-drawer="variant"${openAttr}>
-        <summary>📝 趁热打铁：同源变式过关练</summary>
+        <summary>趁热打铁：同源变式过关练</summary>
         <div class="jm-drawer-body">
           <p class="jm-variant-stem">${esc(variant.stem)}</p>
           ${variant.hint ? `<p class="jm-variant-hint"><strong>破题提示：</strong>${esc(variant.hint)}</p>` : ''}
@@ -345,7 +345,7 @@
       </details>` : ''}
 
       ${relatedNodes.length ? `<details class="jm-drawer jm-drawer-links" data-practical-drawer="links"${openAttr}>
-        <summary>🔗 知识关联与前置地基（${relatedNodes.length}）</summary>
+        <summary>知识关联与前置地基（${relatedNodes.length}）</summary>
         <div class="jm-drawer-body">
           <div class="jm-link-chips">${relatedNodes.map(node => `<button type="button" class="jm-link-chip"
             data-practical-jump-node="${esc(node.nodeId)}"

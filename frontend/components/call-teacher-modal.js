@@ -26,7 +26,7 @@
         <div class="v2-modal-box" style="max-width:520px;">
           <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:10px;">
             <div>
-              <span class="v2-badge red">🙋 待面授攻坚红灯 · 呼叫老师讲解</span>
+              <span class="v2-badge red">待面授攻坚红灯 · 呼叫老师讲解</span>
               <h3 id="v2CallTeacherTitle" style="margin:6px 0 2px;font-size:18px;font-weight:800;">${esc(resolvedTitle)}</h3>
               ${resolvedChapter ? `<div style="font-size:13px;color:var(--text-muted);">${esc(resolvedChapter)}</div>` : ''}
             </div>
@@ -63,7 +63,7 @@
 
           <div style="display:flex;justify-content:flex-end;gap:10px;">
             <button type="button" class="v2-btn" id="v2CallTeacherCancelBtn">取消</button>
-            <button type="button" class="v2-btn v2-btn-primary" id="v2CallTeacherSubmitBtn">🙋 确认呼叫老师讲解</button>
+            <button type="button" class="v2-btn v2-btn-primary" id="v2CallTeacherSubmitBtn">确认呼叫老师讲解</button>
           </div>
         </div>
       </div>

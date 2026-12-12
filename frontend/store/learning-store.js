@@ -243,7 +243,7 @@
               examAccuracy: 100,
               beforeLight: 'gray',
               afterLight: 'green',
-              ruleTag: '✨ 试卷直接做对（灰灯直通绿灯）'
+              ruleTag: '试卷直接做对（灰灯直通绿灯）'
             });
           }
         } else if (mod === 1 || mod === 5 || mod === 9) {
@@ -309,7 +309,7 @@
               examAccuracy: 50,
               beforeLight: 'green',
               afterLight: 'red',
-              ruleTag: '⚠️ 大考一票否决（绿灯降红灯）'
+              ruleTag: '大考一票否决（绿灯降红灯）'
             });
           }
         }
@@ -1982,20 +1982,20 @@
         weakNodeIds.push(nid);
         if (before.light === 'green') {
           vetoDowngradedCount += 1;
-          ruleTag = '⚠️ 大考一票否决（绿灯降红灯）';
+          ruleTag = '大考一票否决（绿灯降红灯）';
         } else {
-          ruleTag = '🔴 大考出错锁定红灯';
+          ruleTag = '大考出错锁定红灯';
         }
       } else {
         rec.examOverride = 'green';
         rec.examVeto = false;
         if (before.light === 'gray') {
           directGreenCount += 1;
-          ruleTag = '✨ 试卷直接做对（灰灯直通绿灯）';
+          ruleTag = '试卷直接做对（灰灯直通绿灯）';
         } else if (before.light === 'red' || before.light === 'yellow') {
-          ruleTag = '🟢 考评复验通过消灯转绿';
+          ruleTag = '考评复验通过消灯转绿';
         } else {
-          ruleTag = '🟢 保持绿灯过关';
+          ruleTag = '保持绿灯过关';
         }
       }
 

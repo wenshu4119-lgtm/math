@@ -5,7 +5,7 @@
 
 .nine-dimensions-panel > h4 {
   margin: 0 0 8px;
-  color: #123967;
+  color: var(--site-accent);
   font-size: 16px;
   font-weight: 750;
 }
@@ -13,22 +13,23 @@
 .nine-dimensions-panel .nine-dimension {
   margin: 0;
   border: 0;
-  border-top: 1px solid #dee7f0;
+  border-top: 1px solid var(--site-border);
   border-radius: 0;
   padding: 9px 0;
 }
 
 .nine-dimension > :is(h5, summary) {
   margin: 0;
-  color: #203f64;
+  color: var(--site-accent);
   font-size: 14px;
   font-weight: 700;
 }
 
 .nine-dimension > p {
-  margin: 5px 0 0;
-  color: #25364a;
-  line-height: 1.6;
+  margin: 8px 0 0;
+  font-size: var(--site-base);
+  color: var(--site-body);
+  line-height: var(--site-reading);
   overflow-x: auto;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -66,7 +67,7 @@
   margin: 0 0 8px;
   font-size: 14.5px;
   font-weight: 750;
-  color: #123967;
+  color: var(--site-accent);
 }
 
 /* 模块一：教材溯源与核心公式（浅蓝精简条） */
@@ -412,7 +413,7 @@
   margin: 0 0 10px;
   font-size: 14.5px;
   font-weight: 750;
-  color: #123967;
+  color: var(--site-accent);
 }
 
 .en-passage-title {

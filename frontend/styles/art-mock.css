@@ -16,21 +16,21 @@
 .art-mock-entry, .art-mock-exam-head { justify-content: space-between; }
 .art-mock-entry {
   padding: .85rem 1rem;
-  color: #173953;
-  background: #f8fbff;
-  border: 1px solid #d4e1ee;
-  border-inline-start: .25rem solid #2467a0;
-  border-radius: .75rem;
+  color: var(--site-text, #173953);
+  background: var(--site-canvas-alt, #f8fbff);
+  border: 1px solid var(--site-border, #d4e1ee);
+  border-inline-start: .25rem solid var(--site-accent, #2467a0);
+  border-radius: var(--site-radius, 8px);
 }
 .art-mock-entry h2, .art-mock-exam-head h3 { margin: 0; font-size: 1.08rem; }
-.art-mock-exam-head p { margin: .25rem 0 0; color: #506278; }
+.art-mock-exam-head p { margin: .25rem 0 0; color: var(--site-muted, #506278); }
 .art-mock-exam-head output { font: 700 1.2rem/1.25 ui-monospace, monospace; }
-.art-mock-exam-head output[data-urgent], [data-mock-asset-status][data-error], .art-mock-message[data-error] { color: #991b1b; }
+.art-mock-exam-head output[data-urgent], [data-mock-asset-status][data-error], .art-mock-message[data-error] { color: var(--site-red, #991b1b); }
 .art-mock-row input, .art-mock-row select { max-width: min(100%, 14rem); }
 .art-mock-row [aria-pressed="true"], .art-mock-matrix [aria-current="true"] {
-  background: #e4f1fb;
-  border-color: #2467a0;
-  color: #123f67;
+  background: var(--site-tint, #e4f1fb);
+  border-color: var(--site-accent, #2467a0);
+  color: var(--site-accent, #123f67);
 }
 
 .art-mock-dialog {
@@ -39,9 +39,9 @@
   padding: 0;
   width: min(65rem, calc(100% - 1rem));
   max-height: 92dvh;
-  border: 1px solid #cbd9e7;
-  border-radius: .9rem;
-  color: #152f46;
+  border: 1px solid var(--site-border, #cbd9e7);
+  border-radius: var(--site-radius, 8px);
+  color: var(--site-text, #152f46);
   background: #fff;
   overflow: auto;
 }
@@ -55,11 +55,11 @@
   justify-content: space-between;
   gap: .75rem;
   padding: .85rem 1rem;
-  background: #f8fbff;
-  border-bottom: 1px solid #d4e1ee;
+  background: var(--site-canvas-alt, #f8fbff);
+  border-bottom: 1px solid var(--site-border, #d4e1ee);
 }
 .art-mock-dialog h2, .art-mock-card h3 { margin: 0; font-size: 1.12rem; }
-.art-mock-message { margin: .35rem 0 0; color: #4e6378; font-size: .875rem; }
+.art-mock-message { margin: .35rem 0 0; color: var(--site-muted, #4e6378); font-size: .875rem; }
 .art-mock-message:empty { display: none; }
 .art-mock-dialog-body { display: grid; gap: .85rem; padding: 1rem; }
 .art-mock-dialog-body > button { justify-self: start; }
@@ -76,24 +76,24 @@
   justify-content: space-between;
   gap: .6rem;
   padding: .6rem .8rem;
-  background: #f7fafc;
+  background: var(--site-canvas-alt, #f7fafc);
   border-radius: .5rem;
 }
 .art-mock-list > li div, .art-mock-editor, .art-mock-editor > label, .art-mock-editor fieldset label {
   display: grid;
   gap: .3rem;
 }
-.art-mock-list span { color: #485e75; font-size: .87rem; }
+.art-mock-list span { color: var(--site-muted, #485e75); font-size: .87rem; }
 .art-mock-list button { flex: 0 0 auto; }
 .art-mock-matrix, .art-mock-grade-matrix, .art-mock-roster {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(4rem, 1fr));
   gap: .35rem;
 }
-.art-mock-matrix button { min-height: 2.45rem; }
+.art-mock-matrix button { min-height: 2.75rem; }
 .art-mock-matrix [data-answered="true"]:not([aria-current="true"]) {
-  background: #e1f6e9;
-  color: #145b30;
+  background: var(--site-green-bg, #e1f6e9);
+  color: var(--site-green, #145b30);
 }
 .art-mock-grade-matrix, .art-mock-roster {
   grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr));
@@ -102,8 +102,8 @@
 .art-mock-grade-matrix input[type="number"] { max-width: 5rem; }
 .art-mock-card {
   min-width: 0;
-  border: 1px solid #d9e3ee;
-  border-radius: .65rem;
+  border: 1px solid var(--site-border, #d9e3ee);
+  border-radius: var(--site-radius, 8px);
   padding: .8rem;
 }
 .art-mock-card header, .art-mock-graded {
@@ -135,7 +135,7 @@ details.art-mock-card > summary span { margin-inline-start: .45rem; font-variant
   padding-inline-start: .8rem;
   margin-block: .75rem;
 }
-.art-mock-shared { padding: .65rem .8rem; margin-block: .65rem; background: #f6f9fc; border-radius: .4rem; }
+.art-mock-shared { padding: .65rem .8rem; margin-block: .65rem; background: var(--site-canvas-alt, #f6f9fc); border-radius: .4rem; }
 .art-mock-shared h4 { margin: 0 0 .35rem; }
 .art-mock-dialog fieldset { min-width: 0; border: 0; margin: .7rem 0; padding: 0; }
 .art-mock-dialog legend { font-weight: 650; margin-block-end: .25rem; }
@@ -147,10 +147,10 @@ details.art-mock-card > summary span { margin-inline-start: .45rem; font-variant
 .art-mock-choice {
   padding: .48rem .62rem;
   margin-block: .3rem;
-  border: 1px solid #d9e3ee;
+  border: 1px solid var(--site-border, #d9e3ee);
   border-radius: .4rem;
 }
-.art-mock-choice:has(input:checked) { border-color: #2467a0; background: #f2f8fe; }
+.art-mock-choice:has(input:checked) { border-color: var(--site-accent, #2467a0); background: var(--site-tint, #f2f8fe); }
 .art-mock-text-answer, .art-mock-editor textarea { width: 100%; resize: vertical; }
 .art-mock-text-answer { margin-block-end: .55rem; }
 .art-mock-ink {
@@ -159,16 +159,16 @@ details.art-mock-card > summary span { margin-inline-start: .45rem; font-variant
   height: clamp(9rem, 32vh, 19rem);
   margin-block: .6rem;
   background: #fff;
-  border: 1px solid #b4c6d8;
+  border: 1px solid var(--site-line-strong, #b4c6d8);
   border-radius: .4rem;
   touch-action: none;
 }
 .art-mock-exam-actions { justify-content: flex-end; }
 .art-mock-editor { gap: .75rem; }
 .art-mock-light { border-radius: .35rem; padding: .25rem .45rem; }
-.art-mock-light[data-light="red"] { background: #fde4e4; color: #861e1e; }
-.art-mock-light[data-light="yellow"] { background: #fff1cb; color: #714a03; }
-.art-mock-light[data-light="green"] { background: #d9f8e3; color: #155337; }
+.art-mock-light[data-light="red"] { background: var(--site-red-bg, #fde4e4); color: var(--site-red, #861e1e); }
+.art-mock-light[data-light="yellow"] { background: var(--site-yellow-bg, #fff1cb); color: var(--site-yellow, #714a03); }
+.art-mock-light[data-light="green"] { background: var(--site-green-bg, #d9f8e3); color: var(--site-green, #155337); }
 
 @media (max-width: 40rem) {
   .art-mock-list > li { align-items: flex-start; flex-direction: column; }

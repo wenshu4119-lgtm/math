@@ -1015,7 +1015,7 @@
           <button type="button" class="v2-btn v2-btn-sm" id="admBackLightsBtn">返回 ① 考点消灯盘</button>
         </div>
         <section class="v2-card" style="text-align:center;padding:40px 20px;">
-          <h3 style="margin:0 0 10px;font-size:19px;">🔐 需要使用管理员密码登录</h3>
+          <h3 style="margin:0 0 10px;font-size:19px;">需要使用管理员密码登录</h3>
           <p style="margin:0 0 18px;color:var(--text-sub);font-size:14.5px;">
             请使用管理员账号查看老师派单、学员与激活码管理功能。
           </p>
@@ -1064,7 +1064,7 @@
 
         <section class="v2-card">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
-            <h3 style="margin:0;font-size:17px;font-weight:800;">📋 激活码台账（共 ${localUi.codesList.length} 条）</h3>
+            <h3 style="margin:0;font-size:17px;font-weight:800;">激活码台账（共 ${localUi.codesList.length} 条）</h3>
             <div style="display:flex;gap:8px;align-items:center;">
               <select id="admCodeStatusFilter" class="v2-select" style="width:130px;">
                 <option value="all" ${localUi.codesFilter === 'all' ? 'selected' : ''}>全部状态</option>
@@ -1122,7 +1122,7 @@
         <section class="v2-card">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
             <div>
-              <h3 style="margin:0 0 4px;font-size:18px;font-weight:800;">🎯 按科聚合红灯派单台（按卡壳人数从高到低排序）</h3>
+              <h3 style="margin:0 0 4px;font-size:18px;font-weight:800;">按科聚合红灯派单台（按卡壳人数从高到低排序）</h3>
               <p style="margin:0;font-size:13.5px;color:var(--text-sub);">
                 当前待面授攻坚红灯考点 <strong>${bd.summary?.totalRedNodes || 0}</strong> 个 · 累计呼叫 <strong>${bd.summary?.totalHelpRequests || 0}</strong> 人次 · 待二次复盘 <strong>${bd.summary?.secondReviewCount || 0}</strong> 条
               </p>
@@ -1144,7 +1144,7 @@
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
               <input id="admTeacherNameInput" class="v2-input" style="width:140px;" value="${esc(localUi.teacherName)}" placeholder="授课老师姓名">
               <button type="button" class="v2-btn v2-btn-primary" id="admDispatchHandoutBtn" ${selectedCnt === 0 ? 'disabled' : ''}>
-                📄 勾选考点 (${selectedCnt}) ➔ 一键生成《面授攻坚讲义》
+                勾选考点 (${selectedCnt}) ➔ 一键生成《面授攻坚讲义》
               </button>
             </div>
           </div>
@@ -1201,7 +1201,7 @@
           <section class="v2-card" style="border:2px solid var(--light-green);background:var(--light-green-bg);">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
               <div>
-                <span class="v2-badge green">✅ 已派发《面授攻坚讲义》· 零 AI 损耗直出</span>
+                <span class="v2-badge green">已派发《面授攻坚讲义》· 零 AI 损耗直出</span>
                 <h3 style="margin:6px 0 4px;font-size:18px;font-weight:800;">${esc(localUi.lastDispatchResult.dispatch.title)}</h3>
                 <p style="margin:0;font-size:13.5px;color:var(--text-sub);">
                   授课老师：${esc(localUi.lastDispatchResult.dispatch.teacherName)} ｜ 包含 ${(localUi.lastDispatchResult.dispatch.units || []).length} 个红灯考点（每考点含母题、零基础推导、九维解析及 2 道同源变式验收题）
@@ -1217,7 +1217,7 @@
 
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;">
           <section class="v2-card">
-            <h3 style="margin:0 0 10px;font-size:16.5px;font-weight:800;">📦 已派发《面授攻坚讲义》与交付验收追踪</h3>
+            <h3 style="margin:0 0 10px;font-size:16.5px;font-weight:800;">已派发《面授攻坚讲义》与交付验收追踪</h3>
             ${(bd.dispatches || []).length ? (bd.dispatches || []).map(d => `
               <div style="border:1px solid var(--border-main);border-radius:10px;padding:10px 12px;margin-bottom:8px;">
                 <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
@@ -1241,7 +1241,7 @@
           </section>
 
           <section class="v2-card">
-            <h3 style="margin:0 0 10px;font-size:16.5px;font-weight:800;">🔁 待二次复盘列表（课后验收 &lt; 80%）</h3>
+            <h3 style="margin:0 0 10px;font-size:16.5px;font-weight:800;">待二次复盘列表（课后验收 &lt; 80%）</h3>
             ${(bd.secondReviewQueue || []).length ? (bd.secondReviewQueue || []).map(item => `
               <div style="border:1px solid var(--light-red-border);background:var(--light-red-bg);border-radius:10px;padding:10px 12px;margin-bottom:8px;">
                 <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">

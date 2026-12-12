@@ -271,9 +271,9 @@
     const panel = root.querySelector('[data-study-entries]');
     const compendiumBar = !compact && state.lockedStage !== 'junior'
       ? `<div class="scene-actions" style="margin:8px 0 12px;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 12px;border:1px solid #CBD5E1;border-radius:10px;background:#FFFFFF;">
-          <strong style="font-size:13px;color:#0F172A;">📚 艺考生五科核心必背合集（870 条 · 双版 1:1 对齐）：</strong>
-          ${btn('📄 下载完整背诵版 (.docx)', 'data-study-compendium="art_compendium_full"', true)}
-          ${btn('✍️ 下载挖空默写版 (.docx)', 'data-study-compendium="art_compendium_blank"')}
+          <strong style="font-size:13px;color:#0F172A;">艺考生五科核心必背合集（870 条 · 双版 1:1 对齐）：</strong>
+          ${btn('下载完整背诵版 (.docx)', 'data-study-compendium="art_compendium_full"', true)}
+          ${btn('下载挖空默写版 (.docx)', 'data-study-compendium="art_compendium_blank"')}
         </div>`
       : '';
     root.querySelector('[data-study-compendium]')?.parentElement?.remove?.();
@@ -281,7 +281,7 @@
     root.querySelectorAll('[data-study-compendium]').forEach(dlBtn => dlBtn.addEventListener('click', () => {
       const docType = dlBtn.dataset.studyCompendium;
       if (window.MingshiDownloads?.exportDocx) {
-        window.MingshiDownloads.exportDocx({ docType }, { triggerBtn: dlBtn, loadingText: '⏳ 正在导出合集...' }).catch(() => {});
+        window.MingshiDownloads.exportDocx({ docType }, { triggerBtn: dlBtn, loadingText: '正在导出合集...' }).catch(() => {});
       }
     }));
     const path = recitationPath(state, key, offset);

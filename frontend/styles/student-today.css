@@ -22,7 +22,7 @@
 .student-today {
   width: min(100% - 48px, 1120px);
   margin-inline: auto;
-  padding-block: clamp(30px, 7vw, 96px);
+  padding-block: clamp(24px, 4vw, 52px);
 }
 
 .student-today [data-tone="green"] { --tone: var(--site-green, #1e6f50); --tone-bg: var(--site-green-bg, #ecf7f2); }
@@ -36,7 +36,7 @@
   gap: 10px;
   list-style: none;
   padding: 0;
-  margin: 0 0 clamp(24px, 4vw, 49px);
+  margin: 0 0 var(--site-section);
 }
 
 .student-today-lights li {
@@ -45,7 +45,7 @@
   align-items: center;
   padding-inline: 14px;
   gap: 8px;
-  border-radius: 24px;
+  border-radius: var(--site-radius-sm);
   background: var(--tone-bg);
   font-size: .875rem;
   white-space: nowrap;
@@ -54,7 +54,7 @@
 .student-today-lights i { flex: 0 0 9px; height: 9px; border-radius: 50%; background: var(--tone); }
 .student-today-lights strong, .student-today-metric { font-variant-numeric: tabular-nums; }
 .student-today-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 23px; }
-.student-today-head h1 { margin: 0; font-size: clamp(2rem, 5vw, 3.6rem); font-weight: 750; line-height: 1.12; letter-spacing: -.045em; }
+.student-today-head h1 { margin: 0; font-size: var(--site-title); font-weight: 750; line-height: 1.12; letter-spacing: .01em; }
 .student-today-signout, .student-today-tool, .student-today-dialog [data-task-close] {
   display: inline-flex;
   align-items: center;
@@ -63,7 +63,7 @@
   min-width: 44px;
   min-height: 44px;
   border: 1px solid var(--site-border, rgba(29, 29, 31, .07));
-  border-radius: 14px;
+  border-radius: var(--site-radius-sm);
   background: var(--site-surface, #fff);
   color: var(--site-text, #1d1d1f);
   font: inherit;
@@ -71,7 +71,7 @@
 }
 
 .student-today-signout { color: var(--site-muted, #6e6e73); }
-.student-today-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(12px, 2vw, 22px); }
+.student-today-grid { min-width: 0; }
 
 .student-today-card {
   position: relative;
@@ -115,7 +115,7 @@
   place-items: center;
   width: 54px;
   height: 54px;
-  border-radius: 17px;
+  border-radius: var(--site-radius-sm);
   color: var(--tone);
   background: var(--tone-bg);
 }
@@ -132,7 +132,7 @@
   gap: 6px;
   padding-inline: 11px 15px;
   border: 1px solid var(--site-border, rgba(29, 29, 31, .07));
-  border-radius: 13px;
+  border-radius: var(--site-radius-sm);
   background: var(--site-surface, #fff);
   color: inherit;
   font: inherit;
@@ -141,8 +141,7 @@
 }
 
 .student-today-card-actions { grid-area: action; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; }
-.student-today-card:not([data-art-task]) .student-today-action::after { position: absolute; inset: 0; content: ''; }
-.student-today-card:not([data-art-task]) .student-today-card-main:hover { background: var(--tone-bg); }
+.student-today-card-main:has(.student-today-action:only-child) .student-today-action::after { position: absolute; inset: 0; content: ''; }
 .student-today-card[data-art-task] .student-today-card-actions { width: 100%; }
 .student-today-card[data-art-task] .student-today-action { flex: 1 1 max-content; white-space: nowrap; }
 .student-today-card[data-tone="red"][data-art-task] .student-today-action { flex: 0 1 auto; }
@@ -192,7 +191,7 @@ body:has(#v2AppShell[data-student-today]) :is(.art100d-dialog-header, .art-mock-
 
 body:has(#v2AppShell[data-student-today]) :is(.art100d-dialog, .art-quiz-dialog, .art-mock-dialog, .student-today-dialog) .v2-btn {
   min-height: 44px;
-  border-radius: 12px;
+  border-radius: var(--site-radius-sm);
   font: inherit;
 }
 
@@ -228,4 +227,110 @@ body:has(#v2AppShell[data-student-today]) :is(.art100d-badge.is-red, .art-quiz-l
   .student-today-lights { grid-template-columns: repeat(2, 1fr); gap: 6px; }
   .student-today-lights li { padding-inline: 10px; }
   .student-today-lights strong { margin-inline-start: auto; }
+}
+
+/* The four enrolled modules share one layout, including the art and general dashboards. */
+.student-today:has([data-modules]) {
+  width: min(100% - 64px, 1248px);
+  color: #0f172a;
+  font-variant-numeric: tabular-nums;
+}
+.student-today:has([data-modules]) .student-today-head { margin-bottom: 16px; }
+.student-today:has([data-modules]) .student-today-head h1 { font-size: 24px; letter-spacing: 0; line-height: 1.4; }
+.student-today:has([data-modules]) .scene-actions { margin-bottom: 16px; }
+.student-today-grid[data-modules] {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+[data-modules] [data-tone="green"] { --tone: #335e4b; --tone-bg: #dfebe2; }
+[data-modules] [data-tone="yellow"] { --tone: #825016; --tone-bg: #f7e9d3; }
+[data-modules] [data-tone="red"] { --tone: #934641; --tone-bg: #f6e4e1; }
+[data-modules] [data-tone="indigo"] { --tone: #2c4c7e; --tone-bg: #e2e8f3; }
+
+[data-modules] .student-today-card {
+  --inset: clamp(16px, 1.5vw, 22px);
+  padding: var(--inset);
+  border: 1px solid #dce0e4;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 2px 4px rgb(15 23 42 / 4%);
+}
+[data-modules] .student-today-card-main {
+  padding: 0;
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: 'icon' 'title' 'metric' 'action';
+  gap: 10px;
+  color: inherit;
+}
+[data-modules] .student-today-card-icon { width: 44px; height: 44px; border-radius: 10px; }
+[data-modules] .site-icon { width: 17px; height: 17px; stroke-width: 1.5; color: inherit; }
+[data-modules] .student-today-card-icon .site-icon { width: 24px; height: 24px; }
+[data-modules] .student-today-card-main h2 { margin-top: 5px; font-size: 20px; font-weight: 700; line-height: 1.4; }
+[data-modules] .student-today-metric {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  min-width: 76px;
+  height: 26px;
+  padding-inline: 10px;
+  background: var(--tone-bg);
+  color: var(--tone);
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 650;
+  letter-spacing: normal;
+  white-space: nowrap;
+}
+[data-modules] .student-today-metric:not([data-pending])::after { content: attr(title); font-size: 12px; font-weight: 500; }
+[data-modules] .student-today-card-actions {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  margin-top: 10px;
+  width: 100%;
+}
+[data-modules] .student-today-action {
+  height: 44px;
+  padding: 0 6px;
+  font-size: 14px;
+  font-weight: 600;
+  border-radius: 8px;
+  white-space: nowrap;
+  transition: background-color var(--site-speed);
+}
+[data-modules] .student-today-action[data-primary-action] { color: #fff; background: var(--tone); }
+[data-modules] .student-today-action[data-primary-action]:hover { background: color-mix(in srgb, var(--tone), black 12%); }
+[data-modules] .student-today-action[data-primary-action]:focus-visible { outline-color: #fff; }
+[data-modules] .student-today-card-tools { justify-content: start; gap: 6px; padding: 16px 0 0; }
+[data-modules] .student-today-tool {
+  min-height: 32px;
+  border-radius: 999px;
+  padding: 0 9px;
+  gap: 5px;
+  color: var(--site-muted);
+  font-size: 13px;
+  white-space: nowrap;
+}
+[data-modules] .student-today-tool .site-icon { width: 15px; height: 15px; }
+[data-modules] .student-today-tool:hover { background: var(--tone-bg); color: var(--tone); border-color: transparent; }
+@media (width < 1200px) {
+  .student-today-grid[data-modules] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .student-today:has([data-modules]) { width: min(100% - 40px, 940px); }
+}
+@media (width < 768px) {
+  .student-today:has([data-modules]) { width: min(100% - 28px, 560px); padding-block: 18px 28px; }
+  .student-today:has([data-modules]) .student-today-head { margin-bottom: 10px; }
+  .student-today:has([data-modules]) .student-today-head h1 { font-size: 21px; }
+  .student-today-grid[data-modules] { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  [data-modules] .student-today-card-main {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas: 'icon title' 'icon metric' 'action action';
+    gap: 5px 13px;
+  }
+  [data-modules] .student-today-card-main h2 { margin-top: 0; font-size: 18px; }
+  [data-modules] .student-today-metric { height: 23px; font-size: 13px; }
+  [data-modules] .student-today-card-actions { margin-top: 9px; }
+  [data-modules] .student-today-card-tools { padding-top: 11px; }
 }

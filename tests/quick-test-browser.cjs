@@ -10,6 +10,10 @@ async function main() {
       contentType: 'text/html; charset=UTF-8',
       body: '<main id="quiz"></main>'
     }));
+    for (const path of ['public/shared/grade-answer-smart.mjs', 'public/shared/smart-grade-science.mjs',
+      'frontend/services/junior-math-answer.js']) {
+      await page.route('https://mrxu.uk/' + path, route => route.fulfill({ path, contentType: 'text/javascript' }));
+    }
     await page.goto('https://mrxu.uk/?track=junior#/guest_landing/quick-test');
     await page.addScriptTag({ path: 'frontend/modules/module-quick-test.js' });
     await page.evaluate(() => {
@@ -54,6 +58,7 @@ async function main() {
     assert.equal(await countdown.textContent(), '00:01');
     assert.equal(await page.locator('#qtResult').count(), 0);
     await page.clock.runFor(1000);
+    await page.locator('#qtResult').waitFor({ state: 'attached' });
     assert.equal(await page.locator('#qtResult').count(), 1);
     assert.deepEqual(await page.evaluate(() => window.quizResults), [true, false, false, false, false, false]);
   } finally {
