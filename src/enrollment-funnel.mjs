@@ -1,4 +1,3 @@
-import {periodOperations} from './enrollment-ledger.mjs';
 const DEVICE_COOKIE = 'mrxu_enrollment_device';
 const SALES_COOKIE = 'mrxu_enrollment_sales';
 const DEVICE_ID = /^[A-Za-z0-9_-]{16,96}$/u;
@@ -268,8 +267,7 @@ export async function enrollmentFunnelSummary(db, date = new Date()) {
   const windows = await Promise.all([7, 30].map(async days => {
     const since = new Date(date.getTime() - days * DAY_MS).toISOString();
     const { results = [] } = await db.prepare(sql).bind(since, asOf).all();
-    const operations=await periodOperations(db,since,asOf);
-    return { days, since, operations, totals: totals(results), sites: SITES.map(site => {
+    return { days, since, totals: totals(results), sites: SITES.map(site => {
       const rows = results.filter(row => row.site === site);
       return { site, ...totals(rows), tags: rows.map(row => ({ tag: row.sales_tag || null, ...totals([row]) })) };
     }) };

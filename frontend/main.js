@@ -41,9 +41,6 @@
     parentIntent.set('sign', 'weekly');
     const studentId = entryParams.get('studentId');
     if (/^[a-z0-9_-]{1,128}$/i.test(studentId || '')) parentIntent.set('studentId', studentId);
-    const periodStart=entryParams.get('periodStart'),reportVersion=entryParams.get('reportVersion');
-    if (/^\d{4}-\d\d-\d\d$/.test(periodStart||''))parentIntent.set('periodStart',periodStart);
-    if (/^[a-f0-9]{64}$/.test(reportVersion||''))parentIntent.set('reportVersion',reportVersion);
   }
   function parentEntry() {
     const query = new URLSearchParams(parentIntent);

@@ -229,7 +229,6 @@ import { getAssignedRecitationMaterial, loadOfflineRecitationPack, recitationSum
 import { getPresetRecitation,withExplicitRecitationFields } from './preset-recitation.mjs';
 import { generateDynamicStudyPlan, getDynamicStudyPlan, adjustDynamicStudyPlan, completeDynamicPlanActivity,
   getDynamicPlanLesson, completeDynamicPlanLesson, getAssignedPlanRecitations, readLockedTargetScore, dynamicPlanSubject } from './dynamic-plan-store.mjs';
-import {scopeForFamily} from './src/family-week.mjs';
 import { buildFamilyReportDocx, loadFamilyPhaseMocks, loadFamilyReport, loadParentReport, recordFamilyPhaseGrade, signParentReport } from './family-report.mjs';
 import { buildZipStore } from './docx-builder.mjs';
 import {
@@ -10402,7 +10401,9 @@ async function handleParentPortal(request, env, url) {
   }
   const input = request.method === 'POST' ? await readJsonBody(request, MAX_SMALL_JSON) : { studentId: url.searchParams.get('studentId') };
   const student = await requireParentStudent(env.DB, identity, input?.studentId, 'parent');
-  const scope={...scopeForFamily(student),periodStart:input?.periodStart||url.searchParams.get('periodStart')||''};
+  const scope = { userId: student.studentId, stage: student.lockedStage || student.stage || 'senior',
+    allowedSubjects: student.sceneMode === 'weekend_burst' ? student.allowedSubjectKeys : null,
+    sceneMode: student.sceneMode, studentAlias: student.studentAlias, categoryLabel: student.categoryLabel, targetScoreTier: student.targetScoreTier };
   if (route === 'POST /api/parent/sign' || route === 'POST /api/parent/sign-report') {
     if (identity.sessionAccount && identity.membershipStatus === 'archived') return unifiedMembershipRequired(reply, identity);
     return reply({ ok: true, signature: await signParentReport(env.DB, scope, identity, { kind: 'weekly', ...input }) });
@@ -10413,8 +10414,7 @@ async function handleParentPortal(request, env, url) {
     if (!report.hasLearningData) return reply({ error: 'family_report_empty', message: '学员完成一次练习或保存计划后即可导出周报。' }, 409);
     return replyDocx(buildFamilyReportDocx(report));
   }
-  await requireParentStudent(env.DB,identity,student.studentId,'parent');
-  return reply({ok:true,report:{...report,studentId:student.studentId}},200,{'Cache-Control':'private, no-store'});
+  return reply({ ok: true, report });
 }
 
 async function handleTeacherPortal(request, env, url) {

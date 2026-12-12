@@ -198,6 +198,12 @@ def upload(client, root, run_id, archives, descriptions, *, encrypted=False):
 
 
 def publish(project, settings, run_id, archives, *, encrypted=False):
+    dependencies = project / ".backup" / "tools" / "python"
+    if not (dependencies / "paramiko").is_dir():
+        raise RuntimeError("The project-local Paramiko dependency is unavailable")
+    sys.path.insert(0, str(dependencies))
+    import paramiko
+
     if not RUN_ID_PATTERN.fullmatch(run_id):
         raise ValueError("Invalid Hostodo backup run ID")
     if encrypted:
@@ -207,23 +213,15 @@ def publish(project, settings, run_id, archives, *, encrypted=False):
     elif len(archives) != 4 or len({archive.name.casefold() for archive in archives}) != 4:
         raise ValueError("Hostodo requires four uniquely named archives")
 
-    descriptions = [describe_archive(archive) for archive in archives]
-    return with_backup_connection(project, settings, encrypted, lambda client, root:
-        upload(client, root + ("/encrypted" if encrypted else ""), run_id, archives, descriptions, encrypted=encrypted))
-
-
-def with_backup_connection(project, settings, encrypted, operation):
-    dependencies = project / ".backup" / "tools" / "python"
-    if not (dependencies / "paramiko").is_dir():
-        raise RuntimeError("The project-local Paramiko dependency is unavailable")
-    sys.path.insert(0, str(dependencies))
-    import paramiko
     root = settings["HOSTODO_REMOTE_ROOT"].rstrip("/")
     root_path = PurePosixPath(root)
     if not root_path.is_absolute() or len(root_path.parts) < 3 or any(
         not re.fullmatch(r"[A-Za-z0-9_-]+", part) for part in root_path.parts[1:]
     ):
         raise ValueError("Invalid Hostodo backup directory")
+    if encrypted:
+        root += "/encrypted"
+
     server = settings["HOSTODO_HOST"]
     user = settings["HOSTODO_USER"]
     port = int(settings["HOSTODO_PORT"])
@@ -232,6 +230,8 @@ def with_backup_connection(project, settings, encrypted, operation):
     if host_type != "ssh-ed25519":
         raise ValueError("Hostodo host pin must use Ed25519")
     host_key = paramiko.Ed25519Key(data=base64.b64decode(encoded_key, validate=True))
+    descriptions = [describe_archive(archive) for archive in archives]
+
     with paramiko.SSHClient() as client:
         client.get_host_keys().add(host_label, host_key.get_name(), host_key)
         client.set_missing_host_key_policy(paramiko.RejectPolicy())
@@ -249,7 +249,7 @@ def with_backup_connection(project, settings, encrypted, operation):
             finally:
                 del password
         client.get_transport().set_keepalive(20)
-        return operation(client, root)
+        return upload(client, root, run_id, archives, descriptions, encrypted=encrypted)
 
 
 def main():

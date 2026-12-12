@@ -4,7 +4,7 @@ import { copyFile, mkdir, readdir, rename, stat, unlink } from 'node:fs/promises
 import { basename, join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 
-export const defaultDriveRoot = 'G:\\我的云端硬盘\\非公开数据备份';
+const defaultDriveRoot = 'G:\\我的云端硬盘\\非公开数据备份';
 
 async function readMountedFile(path) {
   const info = await stat(path);
@@ -20,7 +20,7 @@ function checkFile(expected, actual) {
   }
 }
 
-export async function copyBackupFile(file, directory) {
+async function copyBackupFile(file, directory) {
   const destination = join(directory, file.name);
   try {
     const mounted = await readMountedFile(destination);
@@ -61,7 +61,7 @@ const findChild = [
   'LIMIT 2',
 ].join(' ');
 
-export async function findDriveDatabase(root) {
+async function findDriveDatabase(root) {
   if (!process.env.LOCALAPPDATA) throw new Error('Google Drive for desktop is unavailable for this Windows user.');
   const { DatabaseSync } = await import('node:sqlite');
   const driveFS = join(process.env.LOCALAPPDATA, 'Google', 'DriveFS');
@@ -89,19 +89,17 @@ export async function findDriveDatabase(root) {
   return { DatabaseSync, ...candidates[0] };
 }
 
-export function syncedDescendants(drive, folders, files) {
+function syncedChildren(drive, month, files) {
   const db = new drive.DatabaseSync(drive.database, { readOnly: true, timeout: 2500 });
   try {
     const child = db.prepare(findChild);
-    let parent = drive.rootId;
-    for (const name of folders) {
-      const found = child.all(parent, name, 1);
-      if (found.length !== 1) return null;
-      parent = found[0].stable_id;
-    }
+    const backups = child.all(drive.rootId, 'backups', 1);
+    if (backups.length !== 1) return null;
+    const months = child.all(backups[0].stable_id, month, 1);
+    if (months.length !== 1) return null;
     const matched = [];
     for (const file of files) {
-      const entries = child.all(parent, file.name, 0);
+      const entries = child.all(months[0].stable_id, file.name, 0);
       if (entries.length !== 1 || entries[0].bytes !== file.bytes
         || !/^[A-Za-z0-9_-]{12,}$/.test(entries[0].cloudId)) return null;
       matched.push({ ...file, cloudId: entries[0].cloudId });
@@ -146,7 +144,7 @@ export async function publishDrive({ batchId, month, files }) {
 
   const deadline = Date.now() + timeoutSeconds * 1000;
   do {
-    const synced = syncedDescendants(drive, ['backups', month], mountedFiles);
+    const synced = syncedChildren(drive, month, mountedFiles);
     if (synced) {
       return {
         directory: 'backups/' + month,

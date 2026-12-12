@@ -711,11 +711,3 @@ input, progress, select { accent-color: var(--site-accent); }
     display: none !important;
   }
 }
-
-.business-stages { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr)); gap:10px; margin:14px 0; }
-.business-stages>div { min-width:0; padding:12px; border:1px solid var(--site-border,#ddd8cf); border-radius:10px; }
-.business-stages dd { margin:5px 0; font-size:1.2rem; font-weight:650; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
-.business-stages small { color:#57534d; }
-.follow-actions { display:grid; gap:6px; min-width:12rem; max-width:20rem; white-space:normal; }
-[data-enrollment-journal] [hidden] { display:none!important; }
-[data-enrollment-history] { overflow-wrap:anywhere; }

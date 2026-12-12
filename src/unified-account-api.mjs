@@ -1,5 +1,3 @@
-import {recordEnrollment,enrollmentPeople} from './enrollment-ledger.mjs';
-import { saveFollowUp } from './family-followup.mjs';
 import { isStudentFileArchivePath } from './student-file-archive.mjs';
 import { inspectSystemHealth } from './admin-system-health.mjs';
 import { enrollmentFunnelSummary, QUICK_FUNNEL_PATH, recordFunnelRegistration, recordQuickFunnelTouch } from './enrollment-funnel.mjs';
@@ -101,9 +99,6 @@ export async function guardWorkspace(request, env, url) {
       target.searchParams.set('sign', 'weekly');
       const student = source.get('studentId');
       if (/^[a-z0-9_-]{1,128}$/i.test(student || '')) target.searchParams.set('studentId', student);
-      const start=source.get('periodStart'),version=source.get('reportVersion');
-      if (/^\d{4}-\d\d-\d\d$/.test(start||'')) target.searchParams.set('periodStart',start);
-      if (/^[a-f0-9]{64}$/.test(version||'')) target.searchParams.set('reportVersion',version);
     }
   }
   // The administrator sign-in shell can restore the tab's verified access-code session.
@@ -247,15 +242,12 @@ async function affectedBookings(db,identity,{accountId,studentId}) {
 }
 
 const ADMIN_READ = new Map([
-  ['/api/admin/enrollment-ledger',enrollmentPeople],
   ['/api/admin/accounts/affected',affectedBookings],
   ['/api/admin/accounts', listUnifiedAccounts], ['/api/admin/assignments', listTeacherAssignments],
   ['/api/admin/students/direct-list', listDirectStudents],
   ['/api/admin/activation-codes', listActivationCodes], ['/api/admin/audit', listAccountAudit]
 ]);
 const ADMIN_WRITE = new Map([
-  ['/api/admin/enrollment-ledger',recordEnrollment],
-  ['/api/admin/family-followup',saveFollowUp],
   ['/api/admin/accounts', writeUnifiedAccount], ['/api/admin/assignments', writeTeacherAssignment],
   ['/api/admin/accounts/enroll', enrollUnifiedStudent], ['/api/admin/students/direct-grant', directGrantStudent],
   ['/api/admin/accounts/reset-family-bind-code', resetStudentBindCode]

@@ -65,18 +65,6 @@
     </section>`;
   }
 
-  function reportIdentity(report) {
-    const week=report.week;
-    if (!week?.start||!report.tokens.weekly) return '';
-    const taught=report.teachingSummary;
-    return `<div class="family-version" data-report-identity><strong>${esc(report.alias)} · ${esc(report.periodTitle||'周报')}</strong>
-      <p>${esc(week.start)} 至 ${esc(week.end)} · 版本 ${esc(report.tokens.weekly.slice(0,10))}</p>
-      ${taught?`<p>本次按教学周签收。对应自然周 ${esc(report.naturalWeek.start)} 至 ${esc(report.naturalWeek.end)}。</p>
-        <p>${taught.daysPlanned?`出勤过关 ${taught.daysCompleted} / ${taught.daysPlanned} 天`:'本周暂无排期'} · ${taught.exam?.completed?`周考已出分 ${taught.exam.completed} 科`:'等待周考成绩'}</p>`:''}
-      ${report.weeklyGains?.latestComment?.text?`<p>教师简评　${esc(report.weeklyGains.latestComment.text)}</p>`:''}
-      </div>`;
-  }
-
   function confirmationsMarkup(ui, report) {
     const current = report.parentAcknowledgement;
     const pending = Object.entries(report.tokens).filter(([kind]) => !current[kind]).length + report.phaseScores.filter(item => !item.acknowledgement).length;
@@ -88,9 +76,9 @@
       </details>` : ''}
       ${report.adjustments?.length ? `<article><h4>已生效的重排方案</h4><ul>${report.adjustments.map(row => `<li>${esc(family().adjustmentText(row))}</li>`).join('')}</ul>
         ${signatureForm(ui, 'replan', report.tokens.replan, current.replan)}</article>` : ''}
-      ${report.tokens.weekly ? `<article data-parent-weekly-sign tabindex="-1"><h4>学情周报</h4>${reportIdentity(report)}${signatureForm(ui, 'weekly', report.tokens.weekly, current.weekly)}</article>` : ''}
+      ${report.tokens.weekly ? `<article data-parent-weekly-sign tabindex="-1"><h4>本周学情周报</h4>${signatureForm(ui, 'weekly', report.tokens.weekly, current.weekly)}</article>` : ''}
       ${report.signatureHistory?.length ? `<details><summary>我的签字记录（${report.signatureHistory.length} 条）</summary><ul>
-        ${report.signatureHistory.map(entry => `<li>${esc(signLabels[entry.kind])}${entry.periodStart?' · '+esc(entry.periodStart)+' 起 · 版本 '+esc(entry.snapshotId.slice(0,10)):''} · ${esc(family().formatAck(entry))}${entry.decision !== 'read' ? ' · ' + esc(decisionLabels[entry.decision]) : ''}
+        ${report.signatureHistory.map(entry => `<li>${esc(signLabels[entry.kind])} · ${esc(family().formatAck(entry))}${entry.decision !== 'read' ? ' · ' + esc(decisionLabels[entry.decision]) : ''}
           ${entry.phase ? ` · ${esc(entry.phase.subject)} ${entry.phase.score} / ${entry.phase.maxScore} 分` : ''}</li>`).join('')}
       </ul></details>` : ''}
     </section>`;
@@ -196,7 +184,7 @@
       write('考点消灯', 96, 132, 30, '#ceefdc', 700);
       write('本周提分打卡', 96, 220, 62, '#fff', 700);
       write(`${gains.since} 至 ${gains.through}`, 96, 353, 30, '#295b47');
-      write('本周消灯数', 96, 475, 29, '#295b47');
+      write('近 7 天消灯数', 96, 475, 29, '#295b47');
       write(`${gains.clearedRedCount} 个`, 96, 566, 74, '#116442', 700);
       write('累计绿灯占比', 490, 475, 29, '#295b47');
       write(`${gains.cumulativeGreenPercent}%`, 490, 566, 74, '#116442', 700);
@@ -260,11 +248,10 @@
   function reportMarkup(ui) {
     const report = ui.report;
     if (!report) return ui.busy ? '<p role="status">正在读取学情…</p>' : '';
-    if(report.hasLearningData===false&&!report.phaseScores?.length) return '<section class="workbench-card" data-report-empty><h2>等待第一份学习记录</h2><p>排好首周计划或完成第一次练习后，这里会显示学情周报和签字入口。已提交的试卷诊断可在下方档案中查看。</p></section>';
     return `${gainsMarkup(report.weeklyGains)}
       <div class="workbench-grid workbench-grid-two" data-wyj-reveal>${scoreSummary(report)}${recentScores(report)}</div>
       ${confirmationsMarkup(ui, report)}
-      <p class="family-lesson-banner">两小时面授课 <strong>${report.lessonsScheduled?`已上 ${report.lessonsCompleted} / 已安排 ${report.lessonsScheduled} 次`:'尚未排期，正式预约后显示上课时间'}</strong></p>
+      <p class="family-lesson-banner">两小时面授课 <strong>已上 ${report.lessonsCompleted} / 已安排 ${report.lessonsScheduled} 次</strong></p>
       ${family().reportBody(report)}${evidenceMarkup(report)}${gradesMarkup(ui, report)}${lessonsMarkup(report)}
       <div class="scene-actions">
         <button type="button" class="v2-btn v2-btn-primary" data-parent-png${report.hasLearningData ? '' : ' disabled'}>查看和保存战报长图</button>
@@ -449,10 +436,8 @@
     const redeem = query.get('redeem') === '1';
     const sign = query.get('sign') === 'weekly';
     const preferred = sign ? query.get('studentId') : '';
-    ui.periodStart=sign?query.get('periodStart')||'':'';
-    ui.wantedVersion=sign?query.get('reportVersion')||'':'';
     if (codes.length || redeem || sign) {
-      for (const key of ['code','redeem','sign','studentId','periodStart','reportVersion']) query.delete(key);
+      for (const key of ['code', 'redeem', 'sign', 'studentId']) query.delete(key);
       window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
     }
     await loadStudents(ui, preferred);
@@ -475,14 +460,9 @@
     study().mount(host, {
       signedIn: true,
       studentId: ui.selected,
-      week:ui.report?.teachingSummary?.week,
-      onChooseStudent: studentId => {
-        if (ui.selected!==studentId) {ui.report=null;ui.periodStart='';ui.wantedVersion='';}
-        ui.selected=studentId;
-      },
+      onChooseStudent: studentId => { ui.selected = studentId; },
       onBind: () => openBindDialog(ui),
-      onClassic: (studentId,periodStart) => {
-        ui.periodStart=periodStart||'';ui.wantedVersion='';
+      onClassic: studentId => {
         study().unmount(host);
         ui.classic = true;
         ui.studentsRequest = loadStudents(ui, studentId);
@@ -504,7 +484,7 @@
         ${!archived && ui.report?.tokens.weekly ? `<button type="button" class="v2-btn ${weeklyStatus ? '' : 'v2-btn-primary'}" data-parent-weekly-open>
           ${weeklyStatus ? '查看本周周报签字' : '在线确认签字本周周报'}</button>` : ''}
         ${!ui.demo && ui.students?.length ? `<div class="scene-actions"><label>查看学员 <select class="v2-select" data-parent-student>
-          ${ui.selectionBlocked?'<option value="">请核对并选择孩子</option>':''}${ui.students.map(student => `<option value="${esc(student.studentId)}"${student.studentId === ui.selected ? ' selected' : ''}>${esc(student.displayName)}</option>`).join('')}
+          ${ui.students.map(student => `<option value="${esc(student.studentId)}"${student.studentId === ui.selected ? ' selected' : ''}>${esc(student.displayName)}</option>`).join('')}
         </select></label><button class="v2-btn v2-btn-sm" type="button" data-parent-refresh${ui.busy ? ' disabled' : ''}>刷新</button></div>` : ''}
         ${!ui.demo ? `<div class="scene-actions">
           ${study() && ui.selected ? '<button class="v2-btn" type="button" data-parent-study-back>查看日报与周报</button>' : ''}
@@ -531,7 +511,6 @@
     ui.root.querySelector('[data-parent-study-back]')?.addEventListener('click', () => { ui.classic = false; draw(ui); });
     ui.root.querySelector('[data-parent-student]')?.addEventListener('change', event => {
       ui.selected = event.target.value;
-      ui.periodStart='';ui.wantedVersion='';ui.selectionBlocked=false;
       ui.report = null;
       ui.notice = '';
       void refreshReport(ui);
@@ -569,13 +548,8 @@
       ui.students = Array.isArray(students) ? students : [];
       if (ui.students.length) {
         const matched = ui.students.some(student => student.studentId === preferred);
-        ui.selectionBlocked=Boolean(preferred&&!matched);
-        ui.selected = matched ? preferred : ui.selectionBlocked?'':ui.students[0].studentId;
-        if (ui.selectionBlocked) {
-          ui.periodStart='';ui.wantedVersion='';
-          ui.notice = '当前账号未绑定链接中的学员，请先核对孩子姓名。';
-          return;
-        }
+        ui.selected = matched ? preferred : ui.students[0].studentId;
+        if (preferred && !matched) ui.notice = '当前账号未绑定链接中的学员，请先核对孩子姓名。';
         await refreshReport(ui);
       }
     } catch (error) { if (ui.version === version) ui.notice = error.message || '无法读取绑定的学员。'; }
@@ -583,22 +557,12 @@
   }
 
   async function refreshReport(ui) {
-    if(!ui.selected)return;
     const version = ++ui.version;
     ui.busy = true;
     draw(ui);
     try {
-      const { report } = await api().requestJson(endpoint + '/report?' + new URLSearchParams({studentId:ui.selected,...(ui.periodStart?{periodStart:ui.periodStart}:{})}), { upgradeOnLocked: false });
-      if (isCurrent(ui) && ui.version === version) {
-        if(report.studentId&&report.studentId!==ui.selected || ui.periodStart&&report.week?.start!==ui.periodStart) {
-          ui.report=null;ui.periodStart='';throw new Error('孩子或报告周期已变化，请点击刷新核对。');
-        }
-        ui.report=report;
-        if(ui.wantedVersion && report.tokens.weekly!==ui.wantedVersion) {
-          ui.notice='报告已经更正，原链接版本已失效。请重新阅读当前版本再签收。';
-          ui.wantedVersion='';
-        }
-      }
+      const { report } = await api().requestJson(endpoint + '/report?' + new URLSearchParams({ studentId: ui.selected }), { upgradeOnLocked: false });
+      if (isCurrent(ui) && ui.version === version) ui.report = report;
     } catch (error) {
       if (ui.version === version) ui.notice = error.message || '无法读取学员学情。';
     } finally {
@@ -611,7 +575,7 @@
     const data = new FormData(form);
     const selection = ui.selected;
     const body = { studentId: selection, kind: form.dataset.parentSign, snapshotId: form.dataset.snapshot,
-      confirmed: data.has('confirmed'), decision: data.get('decision') || 'read',...(ui.report.week?.start?{periodStart:ui.report.week.start}:{}) };
+      confirmed: data.has('confirmed'), decision: data.get('decision') || 'read' };
     ui.saving = true;
     ui.notice = '';
     draw(ui);
@@ -640,7 +604,7 @@
     ui.downloading = true;
     draw(ui);
     try {
-      const result = await api().downloadBinaryDocx(endpoint + '/report/docx', { method: 'POST', body: { studentId: selected,periodStart:ui.report.week?.start },
+      const result = await api().downloadBinaryDocx(endpoint + '/report/docx', { method: 'POST', body: { studentId: selected },
         fileName: `家长学情周报_${ui.report.week.start}.docx` });
       if (ui.selected === selected) ui.notice = result?.downloadGuided || result?.blocked
         ? '请在浏览器中打开后下载 Word 周报。' : '已开始下载 Word 周报。';

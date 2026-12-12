@@ -1,4 +1,3 @@
-import {familyWindow,courseWeekSummary} from './src/family-week.mjs';
 import {readEvidence} from './src/mastery-evidence.mjs';
 import { isNodeStrategicLockedGray, loadReportProgress } from './combat-upgrade-engine.mjs';
 import { DocxDocument, sanitizeDocxFileName } from './docx-builder.mjs';
@@ -166,12 +165,12 @@ function pendingReplanFor(lanes, labels) {
 function parentReceipt(row, includeAccount = false) {
   return { kind: row.kind, snapshotId: row.snapshot_id, displayName: row.display_name, recordedBy: 'parent_account',
     ...(includeAccount ? { parentAccountId: row.parent_account_id, ...(row.phase_json ? { phase:parseObject(row.phase_json) } : {}) } : {}),
-    ...(row.period_start?{periodStart:row.period_start}:{}),decision: row.decision, recordedAt: row.signed_at };
+    decision: row.decision, recordedAt: row.signed_at };
 }
 
 async function signatureHistory(db, scope, parentAccountId) {
   const { results } = await db.prepare(`SELECT parent_account_id,kind,snapshot_id,decision,display_name,signed_at,
-    json_extract(summary_json,'$.week.start') period_start,CASE WHEN kind='phase' THEN summary_json END phase_json
+    CASE WHEN kind='phase' THEN summary_json END phase_json
     FROM parent_report_signatures WHERE student_id=? AND stage=? ${parentAccountId ? 'AND parent_account_id=?' : ''}
     ORDER BY signed_at DESC, snapshot_id DESC LIMIT 60`)
     .bind(scope.userId, scope.stage, ...(parentAccountId ? [parentAccountId] : [])).all();
@@ -180,13 +179,11 @@ async function signatureHistory(db, scope, parentAccountId) {
 
 export async function loadFamilyReport(db, scope, now = Date.now()) {
   const { userId, stage, allowedSubjects, sceneMode, studentAlias, categoryLabel, targetScoreTier } = scope;
-  const period=await familyWindow(db,userId,dateAt(now),scope.periodStart);
-  const week={start:period.start,end:period.end,today:period.through};
-  const [lanes, lessons, evidence,teachingSummary] = await Promise.all([
+  const week = weekFor(now);
+  const [lanes, lessons, evidence] = await Promise.all([
     getDynamicStudyPlan(db, { userId, stage, allowedSubjects, reconcile: false, now }).then(result => result.plans),
     lessonRows(db, scope),
-    scope.viewOnly ? null : readEvidence(db,userId,{stage,allowedSubjects}),
-    scope.viewOnly?null:courseWeekSummary(db,period)
+    scope.viewOnly ? null : readEvidence(db,userId,{stage,allowedSubjects})
   ]);
   const lights = await loadReportProgress(db, userId, stage, sceneMode, null, lanes.map(lane => lane.subject));
   const subjects = subjectsFor(stage, allowedSubjects, lanes)
@@ -197,8 +194,6 @@ export async function loadFamilyReport(db, scope, now = Date.now()) {
   const overview = {
     title: REPORT_TITLE, stage, alias: lights.profile?.display_alias || studentAlias || '学员', category: categoryLabel,
     week: { start: week.start, end: week.end },
-    periodTitle:period.title, naturalWeek:period.calendar,
-    ...(teachingSummary?{teachingSummary}:{}),
     subjects: subjectProgress(stage, subjects, lanes, lights.progress, targetScoreTier), days: dailySummary(week, lanes), weekLessons,
     lessonsScheduled: lessons.length, lessonsCompleted: lessons.filter(lesson => lesson.status === 'done').length
   };
@@ -206,7 +201,7 @@ export async function loadFamilyReport(db, scope, now = Date.now()) {
   const recordedProgress = scope.viewOnly
     ? lights.progress.some(row => availableSubjects.has(row.subjectKey))
     : lights.progress.length > 0;
-  const hasLearningData = Boolean(teachingSummary?.daysPlanned||teachingSummary?.exam?.completed||evidence?.events?.length || lanes.length || recordedProgress || lessons.some(lesson => lesson.status === 'done'));
+  const hasLearningData = Boolean(evidence?.events?.length || lanes.length || recordedProgress || lessons.some(lesson => lesson.status === 'done'));
   const skipped = new Set(lanes.flatMap(lane => lane.strategicSkipNodeIds || []));
   const inWeek = time => {
     const date = dateAt(time);
@@ -218,7 +213,7 @@ export async function loadFamilyReport(db, scope, now = Date.now()) {
       || (row.before === 'red' && inWeek(row.transitionAt)))).length;
   if (scope.viewOnly) {
     const { summary, latestComment } = await buildParentWeeklyGains(db, { userId, stage, progress: lights.progress,
-      subjects: overview.subjects, lanes, now, today: week.today, since:week.start, includeAdvisor: false });
+      subjects: overview.subjects, lanes, now, today: week.today, includeAdvisor: false });
     return { ...overview, hasLearningData, weeklyClearedRedCount, weeklySummary: summary, latestComment };
   }
   const adjustments = adjustmentsFor(lanes, labels);
@@ -229,20 +224,8 @@ export async function loadFamilyReport(db, scope, now = Date.now()) {
     .map(lane => ({ subjectKey: lane.subject, subject: labels.get(lane.subject) || lane.subject,
       currentScore: lane.progress.actual.estimatedScore, targetScore: lane.targetScore, startScore: lane.startScore }));
   // The receipt contains only an evidence digest. Raw answers stay behind the child's role check.
-  const history=evidence?.events?.filter(e=>inWeek(e.recordedAt))||[];
-  if (history.length) overview.evidenceVersion=await digest(history);
-  const comments=await db.prepare(`SELECT subject_key,comment,recorded_at FROM teacher_lesson_closures
-    WHERE student_id=? AND date(recorded_at,'+8 hours') BETWEEN ? AND ? ORDER BY recorded_at DESC,rowid DESC LIMIT 40`)
-    .bind(userId,week.start,week.today).all().catch(e=>{
-      if(/no such table: teacher_lesson_closures/.test(e.message))return {results:[]};
-      throw e;
-    });
-  const feedback=(comments.results||[]).filter(row=>!allowedSubjects||allowedSubjects.includes(row.subject_key));
-  if (feedback.length) overview.feedbackVersion=await digest(feedback);
-  // Switching children or weeks invalidates the signature. A mere midnight
-  // transition with the same grades and schedule does not invalidate it.
-  const content={...overview,days:overview.days.map(d=>[d.date,d.planned,d.completed])};
-  const snapshots = { weekly: { id: await digest({studentId:userId,content}), value: overview } };
+  if (evidence?.events?.length) overview.evidenceVersion=await digest(evidence.events);
+  const snapshots = { weekly: { id: await digest(overview), value: overview } };
   if (adjustments.length) snapshots.replan = { id: await digest(adjustments), value: adjustments };
   const entries = Object.values(snapshots);
   const [acknowledgement, recentConfirmations, parentSignatureHistory] = await Promise.all([
@@ -255,7 +238,7 @@ export async function loadFamilyReport(db, scope, now = Date.now()) {
     acknowledgement[kind] = signed;
   }
   const weeklyGains = scope.parentAccountId ? await buildParentWeeklyGains(db, { userId, stage, progress: lights.progress,
-    subjects: overview.subjects, lanes, now, today: week.today, since:week.start }) : undefined;
+    subjects: overview.subjects, lanes, now, today: week.today }) : undefined;
   return { ...overview, evidence, adjustments, pendingReplan, completedLessons, acknowledgement, recentConfirmations, parentSignatureHistory, hasLearningData,
     ...(weeklyGains ? { weeklyGains } : {}),
     weeklyClearedRedCount, targetProgress,
@@ -307,8 +290,7 @@ export async function signParentReport(db, scope, parent, body, now = Date.now()
       (kind === 'lag' && !['catchup', 'lower'].includes(decision))) {
     fail(400, 'family_signature_invalid', '请核对待确认内容后签字。');
   }
-  if(body.studentId&&body.studentId!==scope.userId)fail(409,'family_signature_stale','孩子已切换，请核对姓名后签字。');
-  const report = await loadParentReport(db, {...scope,periodStart:body.periodStart||scope.periodStart}, parent.accountId, now);
+  const report = await loadParentReport(db, scope, parent.accountId, now);
   const snapshot = kind === 'phase' ? report.phaseSnapshots.find(entry => entry.id === body.snapshotId) : report.snapshots[kind];
   if (!snapshot || snapshot.id !== body.snapshotId) fail(409, 'family_signature_stale', '学情、重排方案或成绩已更新，请刷新后重新确认。');
   const stillBound = parent.sessionAccount ? `EXISTS (
@@ -327,7 +309,7 @@ export async function signParentReport(db, scope, parent, body, now = Date.now()
     .bind(parent.accountId,scope.userId,scope.stage,kind,snapshot.id,JSON.stringify(snapshot.value),decision,displayName,
       new Date(now).toISOString(),scope.userId,parent.accountId).run();
   const saved = await db.prepare(`SELECT parent_account_id,kind,snapshot_id,decision,display_name,signed_at,
-    json_extract(summary_json,'$.week.start') period_start,CASE WHEN kind='phase' THEN summary_json END phase_json
+    CASE WHEN kind='phase' THEN summary_json END phase_json
     FROM parent_report_signatures WHERE parent_account_id=? AND student_id=? AND stage=? AND kind=? AND snapshot_id=? AND ${stillBound}`)
     .bind(parent.accountId,scope.userId,scope.stage,kind,snapshot.id,scope.userId,parent.accountId).first();
   if (!saved) fail(403, 'student_not_assigned', '该学员当前与此家长账号未关联。');
