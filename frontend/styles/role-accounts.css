@@ -164,3 +164,41 @@ dialog.account-dialog>.account-dialog-head .account-dismiss {min-height:44px;min
   dialog.account-dialog>.account-dialog-head h2 {font-size:18px;}
   #accountRegisterForm>button[type=submit],#accountLoginForm>button[type=submit] {position:sticky;bottom:0;z-index:3;box-shadow:0 0 0 6px #fff;}
 }
+
+.account-entry-brand {
+  position: fixed;
+  inset: 0 0 auto;
+  height: 56px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-inline: max(16px, calc((100vw - 1180px) / 2));
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--site-primary, #193452);
+  background: #fff;
+  border-bottom: 1px solid var(--site-line, #e2e8f0);
+}
+.account-entry-status:not(:empty) {
+  margin: 25vh auto 0;
+  text-align: center;
+  color: var(--site-text, #172b43);
+}
+
+.account-entry-brand .brand-mark {
+  display: grid;
+  place-content: center;
+  grid-template: repeat(2, 5px) / repeat(2, 5px);
+  width: 30px;
+  height: 30px;
+  gap: 4px;
+  background: var(--site-accent);
+  border-radius: 8px;
+}
+.account-entry-brand .brand-mark > i {
+  height: 5px;
+  width: 5px;
+  border-radius: 50%;
+  background: var(--dot-fill, #e0e5ed);
+}

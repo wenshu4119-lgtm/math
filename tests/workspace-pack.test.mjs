@@ -5,6 +5,7 @@ import {createHash} from 'node:crypto';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {combineWorkspace} from '../scripts/pack-workspace.mjs';
+import {deferSignedOutModules} from '../src/guest-workspace.mjs';
 import {guardWorkspace} from '../src/unified-account-api.mjs';
 import {staticAssetCache} from '../src/site-shell.mjs';
 import worker from '../paper-worker.mjs';
@@ -41,6 +42,19 @@ test('未版本化页面无法混入合并包，版本冲突立即中止构建',
  const tag='<script src="/frontend/../../private.js?v=sha256-00000000000000000000" defer></script>';
  assert.throws(()=>combineWorkspace(tag,read),/Unsafe/);
 });
+test('访客首屏只延迟业务模块，脚本次序、指纹和覆盖范围不变，异常文档保留原加载方式',()=>{
+ const signedOut=deferSignedOutModules(source.html);
+ const template=signedOut.match(/<template id="workspace-after-auth">([\s\S]+?)<\/template>/);
+ assert.ok(template);
+ assert.ok(template[1].includes('/frontend/modules/module-knowledge.js?'));
+ assert.ok(!template[1].includes('/frontend/main.js?'));
+ assert.ok(!template[1].includes('/frontend/components/site-icons.js?'));
+ assert.equal(signedOut.replace(template[0]+'\n  ',template[1]),source.html);
+ assert.equal(deferSignedOutModules(signedOut),signedOut);
+ assert.equal(deferSignedOutModules(original),original);
+ const broken=source.html.replace('<script src="/frontend/main.js','<span>extra</span><script src="/frontend/main.js');
+ assert.equal(deferSignedOutModules(broken),broken);
+});
 test('静态合并包与角色权限分离，只有文件名和请求指纹相符时才允许长期缓存',async()=>{
  const hits=[];
  const get=async(path,mode)=>{
@@ -61,7 +75,8 @@ test('静态合并包与角色权限分离，只有文件名和请求指纹相�
    const response=await get('/login',mode);
    assert.equal(response.status,200);
    assert.match(response.headers.get('cache-control'),/no-store/);
-   assert.equal(await response.text(),mode==='ok'?source.html:original);
+   assert.equal(await response.text(),mode==='ok'?deferSignedOutModules(source.html):original);
+   assert.equal(response.headers.get('ETag'),null);
  }
  for(const [name,code] of source.packed) {
    for(const same of [true,false]){

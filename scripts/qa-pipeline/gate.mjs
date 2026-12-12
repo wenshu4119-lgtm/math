@@ -196,6 +196,16 @@ for(const q of rows){
       if(fields.length===new Set(fields).size)test(id,!gradeQbankAnswer(q,fields.reverse().join('；')).correct,'reject reversed blanks');
     }
   }
+  if(q.question_type==='填空'&&q.subject_key==='math'&&!/[;；]/.test(q.answer_text)&&q.answer_text.length<=90){
+    const value=q.answer_text.trim().replace(/\$/gu,'').trim();
+    test(id,gradeQbankAnswer(q,value).correct,'typed single math field');
+    test(id,!gradeQbankAnswer(q,'').correct,'reject empty single math field');
+    const asRatio=value.match(/^\\frac\s*\{([+-]?\d+)\}\s*\{([+-]?\d+)\}$/u);
+    if(asRatio&&Number(asRatio[2])!==0){
+      test(id,gradeQbankAnswer(q,asRatio[1]+'/'+asRatio[2]).correct,'written fraction');
+      test(id,!gradeQbankAnswer(q,(Number(asRatio[1])+1)+'/'+asRatio[2]).correct,'wrong numerator');
+    }
+  }
   if(q.question_type==='完形填空'){
     const prompts=json(q.en_study_json)?.questionAnalyses;
     test(id,prompts?.length>0&&prompts.every(x=>x.options?.length===4&&/^[A-D]$/.test(x.answer)&&x.options.every(v=>typeof v==='string'&&v.trim().length>2)),'cloze groups');

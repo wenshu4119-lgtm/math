@@ -10,11 +10,26 @@ async function main(){
  const {default:worker}=await import('../paper-worker.mjs');
  const {buildWorkspace}=await import('../scripts/pack-workspace.mjs');
  const {saved}=buildWorkspace(base);
+ const {DatabaseSync}=require('node:sqlite');
+ const {d1}=require('./helpers/senior-math-d1.cjs');
+ const sql=new DatabaseSync(':memory:');
+ const db=d1(sql,['schema.sql']);
+ // Cloudflare D1 resolves both direct and bound .run() statements asynchronously.
+ const DB={
+  prepare(query){
+   const bind=(...values)=>{
+    const raw=db.prepare(query).bind(...values);
+    return {...raw,raw,run:async()=>raw.run()};
+   };
+   return {...bind(),bind};
+  },
+  batch:rows=>db.batch(rows.map(row=>row.raw))
+ };
  const browser=await chromium.launch({executablePath:process.env.ENROLLMENT_CHROMIUM_PATH||process.env.CHROME_PATH,args:['--host-resolver-rules=MAP * ~NOTFOUND','--no-proxy-server']});
  try{
   for(const width of [390,1440]){
     let packed=false;
-    const env={DB:{},RBAC_STRICT_ACCOUNTS:'true',ASSETS:{async fetch(request){
+    const env={DB,RBAC_STRICT_ACCOUNTS:'true',ASSETS:{async fetch(request){
       let p=new URL(request.url).pathname;
       if (p==='/frontend/workspace-packs/'&&!packed)return new Response(null,{status:404});
       if (p.endsWith('/'))p+='index.html';
@@ -29,12 +44,14 @@ async function main(){
       const page=await browser.newPage({viewport:{width,height:880},isMobile:width<600,hasTouch:width<600,serviceWorkers:'block'});
       page.setDefaultTimeout(60000);
       const errors=[],files=[];
+      let failChunk=false;
       page.on('pageerror',e=>errors.push(e.message));
       await page.route('**/*',async route=>{
         const req=route.request(),url=new URL(req.url());
         if (url.origin!==origin||req.method()!=='GET')return route.fulfill({status:204,body:''});
         const p=url.pathname;
         if(/\.(?:css|m?js)$/.test(p))files.push(p);
+        if(failChunk&&p==='/frontend/modules/module-knowledge.js')return route.abort('failed');
         try{
           const res=await worker.fetch(new Request(url,{headers:await req.allHeaders()}),env);
           if(res.status>=400)errors.push([p,res.status]);
@@ -51,17 +68,42 @@ async function main(){
         controls:[...document.querySelectorAll('#accountLoginForm button, #accountLoginForm input')].map(el=>el.name||el.type)
       }));
       assert.equal(info.packed,packed);
-      assert.ok(info.role&&info.dialogs&&info.handouts&&info.overflow<=1);
+      assert.ok(info.role&&info.dialogs&&info.overflow<=1);
+      assert.equal(info.handouts,!packed);
+      const lazy=await page.locator('#workspace-after-auth').count();
+      assert.equal(lazy,Number(packed));
       assert.deepEqual(errors,[]);
       await page.locator('#accountLoginForm [name=identifier]').fill('fixture-user');
       assert.equal(await page.locator('#accountLoginForm [name=identifier]').inputValue(),'fixture-user');
-      runs.push({info,requests:files.length});
+      const initial=files.length;
+      const delayed=await page.evaluate(()=>document.getElementById('workspace-after-auth')?.content.querySelectorAll('script[src]').length||0);
+      runs.push({info,requests:initial,delayed});
+      if(packed){
+        assert(delayed>=15);
+        await page.locator('#authModalBackdrop [data-account-register]').click();
+        await page.locator('#accountRegisterDialog[open]').waitFor();
+        await page.locator('#accountRegisterDialog [data-account-login]').click();
+        await page.locator('#authModalBackdrop[open]').waitFor();
+        assert.equal(files.length,initial);
+        await page.keyboard.press('Escape');
+        await page.waitForFunction(()=>!!window.MingshiV2Components?.StudentHandouts && !document.getElementById('workspace-after-auth'));
+        assert.ok(await page.evaluate(()=>!!window.MingshiV2Modules?.ModuleMember));
+        assert.equal(files.filter(p=>p==='/frontend/components/student-handouts.js').length,1);
+        assert.deepEqual(errors,[]);
+        await page.goto(origin+'/login',{waitUntil:'domcontentloaded'});
+        await page.locator('#authModalBackdrop[open]').waitFor();
+        failChunk=true;
+        await page.keyboard.press('Escape');
+        await page.locator('[data-workspace-retry]').waitFor();
+        assert.equal(await page.evaluate(()=>document.activeElement?.hasAttribute('data-workspace-retry')),true);
+        assert.deepEqual(errors,[]);
+      }
       await page.close();
     }
     assert.deepEqual(runs[1].info.controls,runs[0].info.controls);
-    assert.equal(runs[0].requests-runs[1].requests,saved);
+    assert.equal(runs[0].requests-runs[1].requests,saved+runs[1].delayed);
     console.log('PASS',width,'login requests for CSS and JavaScript',runs[0].requests,'to',runs[1].requests);
   }
- }finally{await browser.close()}
+ }finally{await browser.close();sql.close()}
 }
 main().catch(error=>{console.error(error);process.exitCode=1});

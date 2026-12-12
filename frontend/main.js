@@ -303,7 +303,7 @@
   }
 
   function resumeRedemption() {
-    if (!redeemAfterLogin || !['student', 'parent'].includes(session?.role)) return;
+    if (!workspaceReady || !redeemAfterLogin || !['student', 'parent'].includes(session?.role)) return;
     redeemAfterLogin = false;
     if (session.role === 'parent') return;
     openMembership({ manual: true, redeem: true });
@@ -501,6 +501,86 @@
     return intent.size ? '/student?'+intent : session.redirectTo;
   }
 
+  function configureMembershipActions() {
+    const api = window.MingshiV2Api;
+    window.EnrollmentConversion?.setPaidFeatureCheck?.(() => ['student', 'admin'].includes(session?.role) && api.hasPremiumAccess());
+    window.EnrollmentConversion?.setUpgradeAction?.(feature => openMembership({ feature }));
+  }
+
+  const deferredWorkspace = $('workspace-after-auth');
+  let workspaceReady = !deferredWorkspace;
+  let workspaceRequest;
+
+  function entrySurface(message) {
+    const main = $('v2ModuleRoot');
+    main.innerHTML = '<div class="account-entry-brand"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>考点消灯</div>' +
+      '<div class="account-entry-status" role="status"></div>';
+    main.querySelector('[role=status]').textContent = message;
+    return main;
+  }
+
+  // Preserving execution order matters. Classic scripts inserted with async=false
+  // download in parallel and run in document order. A failed load is never retried
+  // in a half-initialized shell or by resubmitting the authentication form.
+  async function ensureWorkspace() {
+    if (workspaceReady) return true;
+    if (workspaceRequest) return workspaceRequest;
+    const target = entrySurface('正在打开工作台…');
+    workspaceRequest = Promise.all(Array.from(deferredWorkspace.content.querySelectorAll('script[src]'), source =>
+      new Promise((resolve, reject) => {
+        const url = new URL(source.getAttribute('src'), location.href);
+        if (url.origin !== location.origin || !/^\/(frontend|public)\//.test(url.pathname) ||
+            !/^\?v=sha256-[0-9a-f]{20}$/.test(url.search)) return reject(Error('Invalid workspace asset'));
+        const script = document.createElement('script');
+        script.async = false;
+        script.src = url.href;
+        script.onload = resolve;
+        script.onerror = reject;
+        document.head.append(script);
+      })
+    )).then(() => {
+      if (!window.MingshiV2Modules?.ModuleMember || !window.MingshiV2Components?.StudentHandouts) {
+        throw Error('Incomplete workspace');
+      }
+      configureMembershipActions();
+      deferredWorkspace.remove();
+      workspaceReady = true;
+      return true;
+    }).catch(() => {
+      target.innerHTML = '<section class="workbench-card" role="alert"><h2>工作台加载中断</h2>' +
+        '<p>请检查网络后重新打开，无需重复提交。</p>' +
+        '<button type="button" class="v2-btn v2-btn-primary" data-workspace-retry>重新打开</button></section>';
+      const retry = target.querySelector('[data-workspace-retry]');
+      retry.onclick = () => location.reload();
+      retry.focus();
+      return false;
+    });
+    return workspaceRequest;
+  }
+
+  function openEntryDialog(mode, path) {
+    if (mode === 'register') {
+      if (new URLSearchParams(location.search).get('role') === 'parent') $('parentRegisterDialog').showModal();
+      else openRegistration();
+    } else if (mode === 'login' || workspaceRoles.has(path.slice(1))) openLogin();
+  }
+
+  function openGuestEntry(mode, path) {
+    entrySurface('');
+    const dialogs = [$('authModalBackdrop'), $('accountRegisterDialog'), $('parentRegisterDialog')];
+    const controller = new AbortController();
+    const leave = async () => {
+      if (dialogs.some(dialog => dialog.open)) return;
+      controller.abort();
+      if (session) return;
+      if (!await ensureWorkspace() || session) return;
+      applyRoute(parseRoute());
+      await loadAccountData();
+    };
+    for (const dialog of dialogs) dialog.addEventListener('close', leave, {signal:controller.signal});
+    openEntryDialog(mode, path);
+  }
+
   async function refreshSession({ goToWorkspace = false } = {}) {
     const currentModule = window.MingshiV2Store.getState().activeModule;
     session = window.MingshiV2Api.getSessionAuth();
@@ -508,6 +588,7 @@
     if (goToWorkspace && session) {
       history.replaceState(null, '', workspaceEntry());
     }
+    if (!workspaceReady && !await ensureWorkspace()) return;
     const preserve = !goToWorkspace && !(currentModule === 'member' && artLearningScope()) && (currentModule === 'knowledge' ||
       (['qbank', 'deeptutor', 'member'].includes(currentModule) && session?.role === 'student'));
     applyRoute(preserve ? { module: currentModule } : parseRoute());
@@ -982,13 +1063,13 @@
     };
     const store = window.MingshiV2Store;
     const api = window.MingshiV2Api;
-    window.EnrollmentConversion?.setPaidFeatureCheck?.(() => ['student', 'admin'].includes(session?.role) && api.hasPremiumAccess());
-    window.EnrollmentConversion?.setUpgradeAction?.(feature => openMembership({ feature }));
+    if (workspaceReady) configureMembershipActions();
     document.querySelector('.shell-skip')?.addEventListener('click', event => {
       event.preventDefault();
       $('v2ModuleRoot').focus();
     });
     const followLocation = () => {
+      if (!workspaceReady) return;
       const route = parseRoute();
       const modules = window.MingshiV2Modules;
       const alreadyActive = route.module && route.module === store.getState().activeModule;
@@ -999,7 +1080,7 @@
     window.addEventListener('hashchange', followLocation);
     window.addEventListener('popstate', followLocation);
     store.subscribe(() => {
-      if (changingRoute) return;
+      if (changingRoute || !workspaceReady) return;
       const auth = api.getSessionAuth();
       if (auth?.accountId !== session?.accountId || auth?.studentId !== session?.studentId || auth?.role !== session?.role ||
         auth?.user_scene !== session?.user_scene || auth?.membershipStatus !== session?.membershipStatus) {
@@ -1049,6 +1130,13 @@
     if (session && (entryMode === 'login' || entryMode === 'register')) {
       history.replaceState(null, '', workspaceEntry());
     }
+    if (!workspaceReady) {
+      if (!session && (entryMode === 'login' || entryMode === 'register' || workspaceRoles.has(entryPath.slice(1)))) {
+        openGuestEntry(entryMode, entryPath);
+        return;
+      }
+      if (!await ensureWorkspace()) return;
+    }
     const initialRoute = parseRoute();
     const entryTarget = session?.role === 'student' ? null : window.CommandPalette?.currentTarget();
     applyRoute(initialRoute);
@@ -1057,12 +1145,9 @@
       if (location.pathname !== nativePath) void window.CommandPalette.openDetail(entryTarget, { native: false, sync: false });
     }
     window.MingshiDownloads?.refreshList?.({ silent: true });
-    if (!session && entryMode === 'register') {
-      if (new URLSearchParams(location.search).get('role') === 'parent') $('parentRegisterDialog').showModal();
-      else openRegistration();
-    }
-    else if (!session && (entryMode === 'login' || workspaceRoles.has(entryPath.slice(1)))) openLogin();
-    else if (upgrade && session?.role !== 'student') openMembership();
+    if (!session && (entryMode === 'register' || entryMode === 'login' || workspaceRoles.has(entryPath.slice(1)))) {
+      openEntryDialog(entryMode, entryPath);
+    } else if (upgrade && session?.role !== 'student') openMembership();
     resumeRedemption();
     // Guest catalogs are only needed if the visitor leaves authentication
     // without signing in. Successful authentication loads its own scoped data.

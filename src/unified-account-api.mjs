@@ -1,3 +1,4 @@
+import {deferSignedOutModules} from './guest-workspace.mjs';
 import {assignmentImpact,checkIntake,attachIntake} from './staff-intake.mjs';
 import {recordEnrollment,enrollmentPeople} from './enrollment-ledger.mjs';
 import { saveFollowUp } from './family-followup.mjs';
@@ -143,6 +144,14 @@ export async function guardWorkspace(request, env, url) {
   if (role === 'parent' || authPage) {
     headers.set('Referrer-Policy', 'no-referrer');
     headers.set('X-Robots-Tag', 'noindex, nofollow');
+  }
+  if (!identity && (authPage || adminSignInShell) && asset.status === 200 && request.method === 'GET') {
+    // Personal data still comes from the same authenticated API. This only changes
+    // when the browser evaluates code that isn't needed by the sign-in dialog.
+    const source = await asset.text();
+    const body = deferSignedOutModules(source);
+    for (const key of ['content-length','content-encoding','etag','last-modified','content-md5','digest']) headers.delete(key);
+    return new Response(body, {status:asset.status,headers});
   }
   return new Response(asset.body, { status: asset.status, headers });
 }
