@@ -2864,17 +2864,14 @@ async function handleApiV1(request, env, url, ctx) {
 
     // ==================== 第二闭环：双轨背诵清单 + 划词加入明日背诵 + 次日逐项核验 ====================
     if (path === '/api/v1/art-sprint/recitation/assign' && request.method === 'POST') {
-      if (!artIdentity || optRole !== 'admin') return reply({ error: 'admin_required' }, 403);
+      if (!artIdentity || optRole !== 'student') return reply({ error: 'login_required' }, 401);
       if (!env.DB) return reply({ error: 'd1_not_configured' }, 503);
       await ensureD1Tables(env.DB);
       const body = await readJsonBody(request, MAX_SMALL_JSON);
-      const studentId = String(body.studentId || '').trim();
-      if (!studentId || !await env.DB.prepare('SELECT student_id FROM student_profiles WHERE student_id = ?').bind(studentId).first()) {
-        return reply({ error: 'student_not_found' }, 404);
-      }
-      const account = await loadSceneAccount(env.DB, studentId);
+      const account = await loadSceneAccount(env.DB, artIdentity.studentId);
+      await ensureStudentRowForWallet(env.DB, artIdentity.studentId, account.studentAlias || '学员');
       const assigned = await assignSceneRecitation(env.DB, {
-        studentId, profileId: String(body.profileId || ''), itemId: String(body.itemId || ''), account
+        studentId: artIdentity.studentId, profileId: String(body.profileId || ''), itemId: String(body.itemId || ''), account
       });
       return reply({ ok: true, ...assigned });
     }
@@ -10734,10 +10731,9 @@ const worker = {
       return new Response(asset.body, { status: asset.status, headers });
     }
     const offlineRecitation = '/api/v1/art-sprint/recitation/offline/';
-    const selfClaim = url.pathname === '/api/v1/art-sprint/recitation/claim';
-    if (selfClaim || url.pathname.startsWith(offlineRecitation)) {
-      const action = selfClaim ? 'claim' : url.pathname.slice(offlineRecitation.length);
-      const method = action === 'pack' ? 'GET' : selfClaim || ['sync', 'grade'].includes(action) ? 'POST' : '';
+    if (url.pathname.startsWith(offlineRecitation)) {
+      const action = url.pathname.slice(offlineRecitation.length);
+      const method = action === 'pack' ? 'GET' : ['sync', 'grade'].includes(action) ? 'POST' : '';
       if (!method) return reply({ error: 'recitation_route_not_found' }, 404);
       if (request.method !== method) return reply({ error: 'method_not_allowed' }, 405, { Allow: method });
       if (!sameOrigin(request, url)) return reply({ error: 'origin_not_allowed' }, 403);
@@ -10762,17 +10758,6 @@ const worker = {
             .map(item => item.key).filter(subject => membershipAllows(access, offlineBand, subject)) } : {}) };
         if (action === 'pack') return reply(await loadOfflineRecitationPack(env.DB, actor.studentId, offlineAccount));
         const body = await readJsonBody(request, MAX_SMALL_JSON);
-        if (body.studentId && body.studentId !== actor.studentId) return reply({ error: 'student_mismatch' }, 403);
-        if (selfClaim) {
-          if (typeof body.itemId !== 'string' || !body.itemId.trim() || body.itemId.length > 160 ||
-              Object.keys(body).some(key => !['itemId', 'profileId', 'studentId'].includes(key))) {
-            return reply({ error: 'invalid_recitation_claim' }, 400);
-          }
-          await ensureStudentRowForWallet(env.DB, actor.studentId, account.studentAlias || '学员');
-          const assigned = await assignSceneRecitation(env.DB, { studentId: actor.studentId, account: offlineAccount,
-            profileId: String(body.profileId || ''), itemId: body.itemId.trim(), selfClaim: true });
-          return reply({ ok: true, ...assigned });
-        }
         const result = await syncOfflineRecitation(env.DB, actor.studentId, offlineAccount, body,
           profileId => syncRecitationVerificationLights(env.DB, profileId, 'passed'), undefined,
           { online: action === 'grade' });
@@ -10933,4 +10918,23 @@ export default {
       const publicArt = await publicArtGuestShell(request, response, url);
       const page = publicArt || response;
       // Keep the edge from injecting scripts into pages with their own CSP.
-      if (page.headers.has('Content-Security-Policy') && page.headers.g
+      if (page.headers.has('Content-Security-Policy') && page.headers.get('Cache-Control') === 'private, no-store') {
+        const headers = new Headers(page.headers);
+        headers.set('Cache-Control', 'private, no-store, no-transform');
+        return new Response(page.body, { status: page.status, statusText: page.statusText, headers });
+      }
+      if (publicArt) return publicArt;
+    }
+    if (html && response.headers.get('Cache-Control') === 'private, no-store' &&
+        response.headers.get('Referrer-Policy') === 'no-referrer') return response;
+    if (html && url.hostname === 'art.mrxu.uk' && response.status === 200 &&
+        (url.pathname === '/' || url.pathname === '/index.html')) return response;
+    const headers = new Headers(response.headers);
+    headers.set('Cache-Control', 'no-store, no-cache, must-revalidate');
+    headers.set('Pragma', 'no-cache');
+    if (mainHome) headers.append('Vary', 'Cookie');
+    headers.delete('ETag');
+    headers.delete('Last-Modified');
+    return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+  }
+};

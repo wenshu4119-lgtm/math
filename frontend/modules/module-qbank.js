@@ -604,17 +604,6 @@
       ?.toUpperCase().match(/[A-H]/g)?.sort().join('') || '';
   }
 
-  function multipleChoice(question) {
-    return /多选|多项|不定项/.test(question.questionType || '') || choiceKey(question.answer).length > 1;
-  }
-
-  function toggleChoice(question, picked, letter) {
-    const letters = new Set(multipleChoice(question) ? picked || '' : '');
-    if (letters.has(letter)) letters.delete(letter);
-    else letters.add(letter);
-    return [...letters].sort().join('');
-  }
-
   function figure(question) {
     const svg = question.diagramSvg;
     if (svg) return `<img class="qb-figure" src="data:image/svg+xml,${esc(encodeURIComponent(svg))}" alt="题目配图">`;
@@ -788,7 +777,7 @@
 
   function answerMarkup(view, question, index) {
     const choices = choiceList(question);
-    const multi = multipleChoice(question);
+    const multi = /多选|多项|不定项/.test(question.questionType || '') || choiceKey(question.answer).length > 1;
     return `<fieldset class="qb-attempt" data-qb-attempt="${index}" tabindex="-1"><legend>第 ${index + 1} 题</legend>
       ${stemMarkup(question)}
       ${choices.length ? `<div class="qb-choice-list">${choices.map(option => `<label>
@@ -1472,7 +1461,6 @@
 
   window.MingshiV2Modules = window.MingshiV2Modules || {};
   window.MingshiV2Modules.ModuleQbank = { render, openScope, jumpToNode, openLinkedDetail, restoreLocation,
-    choiceList, choiceKey, multipleChoice, toggleChoice,
     renderSharedAnalysis(root, question) {
       root.innerHTML = analysisMarkup(question);
       if (app()?.renderMath) app().renderMath(root);
