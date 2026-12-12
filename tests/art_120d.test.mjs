@@ -525,6 +525,12 @@ test('Day 3 subjective submission unlocks only its protected solutions and can b
   assert.equal(graded.light, 'green');
   assert.equal(graded.items[0].reviewSource, 'student');
   assert.equal(Object.hasOwn(graded.items[0], 'reviewInk'), false);
+  assert.deepEqual((await review([questionId])).data, graded);
+  const changed = await request('self-score', { today:retryDay,
+    body:{ attemptId:retry.attemptId, wrongIds:[questionId], rightIds:[] } });
+  assert.equal(changed.response.status, 409);
+  assert.equal(changed.data.error, 'review_conflict');
+  assert.equal((await request('result?day=3&subject=cn&attemptId=' + retry.attemptId, { today:retryDay })).data.light, 'green');
 });
 
 test('closed training grades a text rubric and reports scoring phrases', async () => {

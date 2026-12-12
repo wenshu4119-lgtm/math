@@ -8,6 +8,25 @@ const revisions = new Map();
 const site = 'https://mrxu.uk';
 const check = process.argv.includes('--check');
 
+// These actions only alter filters or unpublished previews. Check actual
+// handlers before updating hashes, including builds triggered by Wrangler.
+for (const [path, markers] of [
+  ['frontend/modules/module1-lights.js', ["querySelector('#m1ClearFiltersBtn')"]],
+  ['frontend/modules/module-knowledge.js', ["case 'clear':"]],
+  ['frontend/modules/module2-planner.js', ["querySelector('#m2ClearDemoRealBtn')"]],
+  ['frontend/modules/module3-daily.js', ["querySelector('#m3ExitDemoBtn')", "querySelector('#v2ScStartRealBtn')"]],
+  ['public/js/wyj-home.js', ["querySelector('[data-home-reset]')?.addEventListener"]]
+]) {
+  const script = readFileSync(new URL(path, project), 'utf8');
+  for (const marker of markers) {
+    const start = script.indexOf(marker);
+    const handler = script.slice(start, start + 320).split(/(?:\r?\n\s*}\);|\r?\n\s*case ')/)[0];
+    if (start < 0 || /MrxuDialogs|confirm\s*\(|data-confirm-reset/.test(handler)) {
+      throw new Error('Check single-step filters and demo controls: ' + path + ' ' + marker);
+    }
+  }
+}
+
 function save(file, source, original) {
   if (source === original) return;
   if (check) throw new Error('Static asset revisions are stale in ' + file);

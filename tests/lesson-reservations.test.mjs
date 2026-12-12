@@ -1,49 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DatabaseSync } from 'node:sqlite';
+import { actor, date, fixture } from './helpers/lesson-fixture.mjs';
 import { d1 } from './helpers/senior-math-d1.cjs';
-import { listLessonReservations, writeLessonReservation, translateReservationError, readSchoolBusy, hasLessonAssignments } from '../src/lesson-reservations.mjs';
+import { listLessonReservations, writeLessonReservation, readSchoolBusy, hasLessonAssignments } from '../src/lesson-reservations.mjs';
 
-const actor = { sessionAccount:true, role:'admin', accountId:'admin' };
-const date = '2026-12-08'; // Tuesday
-function fixture(t) {
-  const sql = new DatabaseSync(':memory:');
-  t.after(() => sql.close());
-  const migration = 'migrations/20270103_lesson_reservations.sql';
-  const db = d1(sql, ['schema.sql', migration, migration]);
-  sql.exec(`
-    INSERT INTO users(student_id,id,display_name,role) VALUES
-      ('admin','admin','管理员','admin'),('teacherA','tA','王老师','teacher'),('teacherB','tB','王老师','teacher'),
-      ('s1','account_one','同名','student'),('s2','account_two','同名','student');
-    INSERT INTO student_profiles(student_id,display_alias,stage,grade_label,enrollment_category,province,study_rhythm)
-      VALUES ('s1','学员甲','senior','高三','graduation_sprint','湖北','full_time'),
-             ('s2','学员乙','senior','高三','graduation_sprint','湖北','part_time');
-    INSERT INTO teacher_student_assignments(id,teacher_id,student_id,subject_key,status,assigned_by,created_at) VALUES
-      ('1','tA','account_one','math','active','admin','2026-12-01'),
-      ('2','tA','account_two','math','active','admin','2026-12-01'),
-      ('3','tB','account_one','cn','active','admin','2026-12-01');
-    INSERT INTO user_subject_plans(plan_id,user_id,subject,stage,start_score,target_score,exam_date,daily_minutes,started_at,created_at,updated_at)
-      VALUES ('p1','s1','math','senior',60,80,'2027-06-06',630,'1','1','1'),
-             ('p2','s2','math','senior',60,80,'2027-06-06',240,'1','1','1'),
-             ('p3','s1','cn','senior',60,80,'2027-06-06',630,'1','1','1');
-    INSERT INTO user_lesson_plans(lesson_id,user_id,plan_id,group_id,stage,subject,lesson_number,lesson_date,lesson_json)
-      VALUES ('L1','s1','p1','g1','senior','math',1,'2026-12-08','{}'), ('L2','s2','p2','g2','senior','math',1,'2026-12-08','{}'),
-             ('L3','s1','p3','g1','senior','cn',1,'2026-12-08','{}'), ('L4','s1','p3','g1','senior','cn',2,'2026-12-08','{}'),
-             ('L5','s1','p1','g1','senior','math',2,'2026-12-08','{}');
-    INSERT INTO art_student_profiles(profile_id,student_id,display_name,is_demo,start_date,end_date) VALUES
-      ('art1','s1','甲',0,'2026-12-08','2026-12-31'),('art_demo','demo','演示',1,'2026-12-08','2026-12-31');
-    INSERT INTO art_daily_tasks(task_id,profile_id,day_index,task_date)
-      VALUES ('day','art1',1,'2026-12-08'), ('demo','art_demo',1,'2026-12-08');
-  `);
-  const read = (studentId = 's1') => listLessonReservations(db,actor,{studentId});
-  const save = (values = {}) => writeLessonReservation(db,actor,{ action:'save', studentId:'s1',lessonId:'L1',
-    teacherId:'tA', date, startTime:'08:30', endTime:'10:30', signature:'讲义署名', ...values });
-  const amend = (lessons,task='day') => {
-    try { sql.prepare('UPDATE art_daily_tasks SET offline_lessons_json=? WHERE task_id=?').run(JSON.stringify(lessons),task); }
-    catch (error) { throw translateReservationError(error); }
-  };
-  return { sql, db, read, save, amend };
-}
 const other = { studentId:'s2',lessonId:'L2' };
 const chinese = { teacherId:'tB',lessonId:'L3' };
 const adjacent = { startTime:'10:30',endTime:'12:30' };
@@ -104,6 +64,25 @@ test('主站提交前双向核对，远端冲突、故障、异常响应都保�
   assert.deepEqual((await read()).reservations,[original]);
   await writeLessonReservation(db,actor,{...original,action:'remove',confirmed:true},{check:()=>assert.fail()});
   assert.deepEqual((await read()).reservations,[]);
+});
+
+test('主站写后只读复核独立时段，竞态冲突或失联时提示已保存，不误报提交失败', async t => {
+  const {db,read}=fixture(t);
+  for(const role of ['teacher','offline']) {
+    let calls=0;
+    const board=await writeLessonReservation(db,actor,{action:'save', studentId:'s1',lessonId:'L1',
+      teacherId:'tA',date,startTime:'08:30',endTime:'10:30'},{
+      async check() {
+        if (++calls===1) return {ok:true,conflict:null};
+        if (role==='offline') throw Error('offline');
+        return {ok:true,conflict:{index:0,role}};
+      }
+    });
+    assert.equal(calls,2);
+    assert.match(board.crossScheduleWarning,role==='teacher' ? /主站已保存.*老师课程冲突/ : /主站已保存.*未能再次核对/);
+    assert.equal((await read()).reservations.length,1);
+    await writeLessonReservation(db,actor,{...board.reservations[0],action:'remove',confirmed:true});
+  }
 });
 
 test('艺考手工改课按唯一生效教师核对独立课表，拒绝时保留原日程及原时段，版本竞争不会覆盖新课', async t => {

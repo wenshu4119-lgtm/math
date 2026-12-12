@@ -234,7 +234,7 @@
       if (event.currentTarget.dataset.cleared !== 'true') setDemo(root, true);
     });
     root.querySelector('[data-home-reset]')?.addEventListener('click', async event => {
-      if (await window.MrxuDialogs.confirmReset(event.currentTarget, 'example')) setDemo(root, false);
+      setDemo(root, false);
     });
     root.querySelector('[data-v2-home-quick]')?.addEventListener('click', event => {
       if (!plainClick(event)) return;

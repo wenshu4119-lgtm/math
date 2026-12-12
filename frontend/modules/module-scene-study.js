@@ -534,6 +534,10 @@
           } catch (error) { writeStatus(status, error.message || '未能保存本题核验记录。'); }
           finally {
             const saved = card.dataset.reviewSaved === '1';
+            if (saved || pending()) {
+              card.querySelector('[data-study-verify]')?.setAttribute('data-study-complete', '');
+              card.querySelector('[data-study-verify]')?.setAttribute('disabled', '');
+            }
             radios.forEach(input => { input.disabled = saved || Boolean(pending()); });
             if (submit && !saved && pending()) submit.textContent = '重试同步本题';
             if (submit) submit.disabled = saved;
@@ -546,6 +550,7 @@
           submit.textContent = '确认本题核验结果';
           const queued = pending();
           if (queued) {
+            card.querySelector('[data-study-verify]')?.setAttribute('disabled', '');
             for (const radio of radios) {
               radio.checked = radio.value === queued.answers[0].selfMark;
               radio.disabled = true;

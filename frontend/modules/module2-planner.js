@@ -639,7 +639,7 @@
     });
 
     rootEl.querySelector('#m2ClearDemoRealBtn')?.addEventListener('click', async event => {
-      if (!await window.MrxuDialogs.confirmReset(event.currentTarget, 'plan') || !store.isDemoMode?.()) return;
+      if (!store.isDemoMode?.()) return;
       store.exitDemoMode({ targetModule: 'planner', preserveStage: true });
       window.MingshiV2App?.toast?.('已清空演示数据，请选择定级方式建立您的真实灯盘', 'success');
     });

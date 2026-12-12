@@ -97,6 +97,20 @@ async function main() {
     assert.equal(await page.locator('[data-referral-lead]').count(), 3);
 
     await page.setViewportSize({ width: 390, height: 844 });
+    const tables = page.locator('.referral-table-wrap');
+    assert.ok(await tables.count());
+    for (const table of await tables.all()) {
+      await table.focus();
+      const info = await table.evaluate(el => {
+        const cell = el.querySelector('tbody th');
+        const start = cell.getBoundingClientRect().left;
+        el.scrollLeft = 100;
+        return { focused:document.activeElement === el, hint:getComputedStyle(el, '::before').content,
+          scrolled:el.scrollLeft > 0, fixed:Math.abs(start - cell.getBoundingClientRect().left) < 1 };
+      });
+      assert.match(info.hint, /左右滑动/);
+      assert.ok(info.focused && info.scrolled && info.fixed, JSON.stringify(info));
+    }
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
     await page.getByRole('textbox', { name: '老师姓名' }).fill('生成老师');
     await page.getByRole('textbox', { name: '学校或画室名' }).fill('生成画室');

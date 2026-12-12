@@ -150,8 +150,10 @@ async function digest(file) {
 // private modules. Git archives are immutable inputs; dirty files in the working
 // tree are never labelled as the files from the release commit.
 async function archiveRevision(root, recovery, name, version) {
-  const git = args => command('git', ['-C', root, ...args], { label: name + ' source snapshot' });
-  const commit = await git(['rev-parse', '--verify', 'HEAD']);
+  const git = args => command('git', ['-c', 'core.autocrlf=false', '-C', root, ...args], { label: name + ' source snapshot' });
+  const pinned = name === 'math' ? env.MRXU_RELEASE_COMMIT : env.MRXU_LESSON_COMMIT;
+  if (pinned && !/^[a-f0-9]{40}$/.test(pinned)) throw new Error('Invalid source revision');
+  const commit = await git(['rev-parse', '--verify', (pinned || 'HEAD') + '^{commit}']);
   const tree = await git(['rev-parse', '--verify', commit + '^{tree}']);
   const file = path.join(recovery, name + '.tar');
   if (version && !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(version)) {
@@ -204,7 +206,8 @@ async function prepareArchive(batchId, directory, report) {
     const recovery = path.join(stage, 'recovery');
     fs.mkdirSync(recovery);
     const revisions = [await archiveRevision(project, recovery, 'math', env.MRXU_MAIN_VERSION)];
-    if (fs.existsSync(path.join(companion, '.git', 'HEAD'))) {
+    if (fs.existsSync(path.join(companion, '.git')) &&
+        await command('git', ['-C', companion, 'rev-parse', '--verify', '--quiet', 'HEAD'], { codes: [0, 1] })) {
       revisions.push(await archiveRevision(companion, recovery, 'lesson-mrxu-uk', env.MRXU_LESSON_VERSION));
     }
     if (companionFiles.length) {

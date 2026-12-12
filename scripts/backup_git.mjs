@@ -295,7 +295,12 @@ function main() {
   const stagedPaths = splitPaths(git(['diff', '--cached', '--no-renames', '--name-only', '--diff-filter=ACMRT', '-z']));
   if ([...tracked.values()].some(entry => entry.stage !== '0')) throw new Error('Git contains an unmerged index.');
   const workingFiles = splitPaths(git(['ls-files', '--cached', '--others', '--exclude-standard', '-z']));
-  const files = [...new Set(workingFiles)].filter(isSafeRelative);
+  // In a release backup the allowlist and both scans still apply, but source
+  // bytes come from the same immutable Git tree as the encrypted archive.
+  const release = process.env.MRXU_RELEASE_COMMIT;
+  if (release && !/^[a-f0-9]{40}$/.test(release)) throw new Error('Invalid release revision.');
+  const frozen = release ? parseTree(release) : null;
+  const files = (frozen ? [...frozen.keys()] : [...new Set(workingFiles)]).filter(isSafeRelative);
   const ignored = new Set(splitPaths(git(['check-ignore', '--no-index', '--stdin', '-z'], {
     input: Buffer.from(`${files.join('\0')}\0`), codes: [0, 1],
   })));
@@ -305,6 +310,7 @@ function main() {
   const projectPath = `${fs.realpathSync(project).toLowerCase()}${path.sep}`;
   const candidate = files.filter(file => {
     if (!eligible(file)) return false;
+    if (frozen) return frozen.get(file).type === 'blob' && /^100(644|755)$/.test(frozen.get(file).mode);
     const candidatePath = path.join(project, file);
     if (!fs.lstatSync(candidatePath, { throwIfNoEntry: false })?.isFile()) return false;
     return fs.realpathSync(candidatePath).toLowerCase().startsWith(projectPath);
@@ -322,7 +328,13 @@ function main() {
     git(['read-tree', '--empty'], { env: indexEnv });
     const paths = Buffer.from(`${candidate.join('\0')}\0`);
     if (!candidate.length) throw new Error('The public Git allowlist produced an empty snapshot.');
-    git(['--literal-pathspecs', 'add', '--pathspec-from-file=-', '--pathspec-file-nul'], { label: 'building the isolated Git index', env: indexEnv, input: paths });
+    if (frozen) {
+      const entries = candidate.map(file => {
+        const { mode, oid } = frozen.get(file);
+        return mode + ' blob ' + oid + '\t' + file + '\0';
+      });
+      git(['update-index', '-z', '--index-info'], { env: indexEnv, input: Buffer.from(entries.join('')) });
+    } else git(['--literal-pathspecs', 'add', '--pathspec-from-file=-', '--pathspec-file-nul'], { label: 'building the isolated Git index', env: indexEnv, input: paths });
     const tree = gitText(['write-tree'], { env: indexEnv });
     const entries = parseTree(tree, indexEnv);
     const privateValues = readPrivateValues();

@@ -1,4 +1,4 @@
-// Page-owned resets are confirmed by MrxuDialogs.confirmReset in their action handlers.
+// Filters, single-stroke undo and unsaved previews are direct actions.
 // Guard the remaining bulk clear actions here. An ordinary undo is one step.
 // Cloud operations use their own resource-specific confirmation and validation.
 (() => {

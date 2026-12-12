@@ -33,7 +33,7 @@
   const lightScale = [
     ['gray', '未做', '未检测'],
     ['red', '薄弱', '< 80%'],
-    ['yellow', '待巩固', '80%–89%'],
+    ['yellow', '待巩固', '[80%, 90%)'],
     ['green', '过关', '≥ 90%']
   ];
 
@@ -178,10 +178,12 @@
       else if (view[key + 'Error'] || view[key + 'DayError']) retry(key);
       else setMetric(root, key, progress(view[key + 'Calendar'], view[key + 'Day']));
     }
-    const reviews = [reviewSize(view.recitationReview), reviewSize(view.practiceReview)];
+    const reviews = ['recitation', 'practice'].map(key => view[key + 'Locked'] && !view[key + 'Calendar']
+      ? 0 : reviewSize(view[key + 'Review']));
     const wrongCount = reviews.every(Number.isFinite) ? reviews[0] + reviews[1] : undefined;
     const reviewUnavailable = view.recitationReviewError || view.practiceReviewError ||
-      (!view.recitationCalendar && view.recitationError) || (!view.practiceCalendar && view.practiceError);
+      (!view.recitationCalendar && !view.recitationLocked && view.recitationError) ||
+      (!view.practiceCalendar && !view.practiceLocked && view.practiceError);
     if (view.recitationLocked && view.practiceLocked) setMetric(root, 'review', '未开通');
     else if (reviewUnavailable) retry('review');
     else setMetric(root, 'review', wrongCount);
@@ -342,6 +344,12 @@
       },
       open: (action, opener) => openToday(view, action, opener),
       refresh() {
+        for (const key of ['recitation', 'practice']) {
+          view.warmGeneration[key]++;
+          view[key + 'Calendar'] = view[key + 'Day'] = view[key + 'Review'] = undefined;
+          view[key + 'Error'] = view[key + 'DayError'] = view[key + 'ReviewError'] = view[key + 'Locked'] = false;
+        }
+        drawToday(view);
         cache.invalidate(calendarRoutes.recitation.prefix);
         cache.invalidate(calendarRoutes.practice.prefix);
         void components.Art100d?.ready(recitation, { fresh: true });

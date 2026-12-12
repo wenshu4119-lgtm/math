@@ -60,7 +60,8 @@ def snapshot(source, target, tables=KEY_TABLES):
             tables = tables + tuple(name for name in (
                 "lesson_reservations", "lesson_teacher_unavailable", "teacher_student_assignments",
                 "user_lesson_plans", "teacher_dispatch_acceptances", "teacher_classroom_assessments",
-                "student_cleanup_jobs",
+                "student_cleanup_jobs", "art_study_marks", "art_quiz_drafts",
+                "guest_course_art_study_marks", "guest_course_art_quiz_drafts",
             ) if name in known)
         for table in tables:
             db.execute(f'CREATE TABLE snapshot."{table}" AS SELECT * FROM main."{table}"')

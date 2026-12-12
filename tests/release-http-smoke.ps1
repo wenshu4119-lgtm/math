@@ -82,7 +82,7 @@ try {
         $landingHtml = Test-Response "$site/exam-photo-diagnosis?quick=1" 200 -PublicText
         if (!$clientScript.Contains('/exam-photo-diagnosis?quick=1')) { throw "Quick assessment entry is missing at $site." }
       }
-      if (!$landingHtml.Contains('id="quick-assessment-title"') -or !$landingHtml.Contains('3 分钟摸底')) { throw "Quick assessment form is missing at $site." }
+      if (!$landingHtml.Contains('id="quick-assessment-title"') -or !$landingHtml.Contains('data-quick-setup') -or !$landingHtml.Contains('data-quick-advance') -or $landingHtml -notmatch '3\s*分钟(?:五题)?摸底') { throw "Quick assessment form is missing at $site." }
       $track = if ($enrollmentHost) { $subdomain } else { 'senior' }
       $payload = @{ track = $track; subjectKey = 'en' } | ConvertTo-Json -Compress
       $quiz = Test-Response "$site/api/public/enrollment/quick-start" 200 POST -PublicText -Body $payload | ConvertFrom-Json

@@ -1,1 +1,17 @@
 /.githooks/post-commit text eol=lf
+# Browser version hashes and Worker releases must be reproducible on Windows and Linux.
+*.js text eol=lf
+*.mjs text eol=lf
+*.cjs text eol=lf
+*.css text eol=lf
+*.html text eol=lf
+*.svg text eol=lf
+*.sql text eol=lf
+*.jsonc text eol=lf
+/public/manifest.json text eol=lf
+/_redirects text eol=lf
+/scripts/** !text !eol
+/scripts/version-site-assets.mjs text eol=lf
+/platform-ui/** !text !eol
+/src/vendor/*.LICENSE text eol=lf
+/.assetsignore text eol=lf

@@ -836,12 +836,27 @@ export function reviewedQuizPart(part, correct) {
   return { ...reviewed, correct };
 }
 
+function checkedReviewReplay(result, input) {
+  // Two devices can review the same frozen handwriting. Only the first
+  // decision is graded. A later retry must match that decision exactly.
+  const marked = result.items.filter(item => item.reviewSource === 'student');
+  if (!marked.length) return result;
+  const same = (ids, correct) => {
+    const saved = marked.filter(item => item.correct === correct);
+    return Array.isArray(ids) && ids.length === saved.length && saved.every(item => ids.includes(item.id));
+  };
+  if (!same(input.wrongIds, false) || !same(input.rightIds ?? input.processRight ?? [], true)) {
+    invalid('review_conflict', '这份答卷已完成核对，本次更改未计分。请重新打开过关结果查看。', 409);
+  }
+  return result;
+}
+
 async function selfScoreQuiz(db, studentId, today, input) {
   const attempt = await getQuizAttempt(db, QUIZ_COURSE, studentId, checkedAttemptId(input?.attemptId));
   if (!attempt?.result) invalid('quiz_result_not_found', '交卷后才能核对主观题。', 404);
   if (attempt.state === 'submitted') {
     await rejectOtherArtQuiz(db, studentId);
-    return attempt.result;
+    return checkedReviewReplay(attempt.result, input);
   }
   if (!attempt.result.canSelfScore) invalid('self_score_unavailable', '这份答卷没有待核对的主观题。', 409);
   const pendingIds = new Set(attempt.result.items.filter(item => item.graded === false).map(item => item.id));
@@ -859,7 +874,7 @@ async function selfScoreQuiz(db, studentId, today, input) {
     const { reviewInk, ...reviewed } = item;
     return { ...reviewed, graded: true, reviewSource: 'student', correct, parts: item.parts.map(part => reviewedQuizPart(part, correct)) };
   });
-  return commitScores(db, attempt, today, items);
+  return checkedReviewReplay(await commitScores(db, attempt, today, items), input);
 }
 
 async function abandonUnsubmittedQuiz(db, studentId, attemptId) {

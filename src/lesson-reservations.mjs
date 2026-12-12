@@ -113,6 +113,20 @@ async function checkIndependent(reader, slots) {
     ' 与独立排课站的' + person + '课程冲突，请更换时段。');
 }
 
+// D1 and the independent snapshot cannot share an atomic transaction. Check
+// again after commit to catch simultaneous edits without reverting either side.
+export async function recheckIndependent(reader, slots) {
+  if (!reader || !slots?.length) return '';
+  try {
+    await checkIndependent(reader, slots);
+    return '';
+  } catch (error) {
+    return error.status === 409
+      ? '主站已保存。同步期间发现冲突，' + error.message
+      : '主站已保存，但未能再次核对独立排课站。请核对两端课表，无需重复提交。';
+  }
+}
+
 // Pin inferred teachers before the remote check. The write trigger then
 // revalidates these exact IDs even if the assignment changes during the RPC.
 export async function checkIndependentArt(db, reader, profile, task, lessons) {
@@ -127,6 +141,7 @@ export async function checkIndependentArt(db, reader, profile, task, lessons) {
     return { teacherId: lesson.teacherId, studentId: profile.student_id, date: task.task_date, start, end };
   });
   await checkIndependent(reader, slots);
+  return slots;
 }
 const bookingsFor = `SELECT r.id,r.version,r.source,r.lesson_id AS lessonId,r.task_id AS taskId,
     r.student_id AS studentId,r.teacher_id AS teacherId,t.display_name AS teacherName,r.subject AS subjectKey,
@@ -175,7 +190,8 @@ async function saveBooking(db, actor, input, reader) {
   const row = await db.prepare(`SELECT subject,lesson_date FROM user_lesson_plans
     WHERE lesson_id=? AND user_id=? AND status='pending'`).bind(lesson, student).first();
   if (!row || (input.date && day(input.date) !== row.lesson_date)) throw problem(409, 'lesson_plan_changed');
-  await checkIndependent(reader, [{ teacherId:teacher, studentId:student, date:row.lesson_date, start, end }]);
+  const slots = [{ teacherId:teacher, studentId:student, date:row.lesson_date, start, end }];
+  await checkIndependent(reader, slots);
   const replace = Boolean(input.id || input.version);
   const statements = [];
   if (replace) statements.push(removeBooking(db, actor, input));
@@ -187,7 +203,9 @@ async function saveBooking(db, actor, input, reader) {
       AND ${replace ? 'changes()=1' : 'NOT EXISTS (SELECT 1 FROM lesson_reservations WHERE lesson_id=?)'}`)
     .bind(replace ? input.id : crypto.randomUUID(), lesson, student, teacher, row.subject, row.lesson_date,
       start, end, signature, actor.accountId, ...(replace ? [] : [lesson])));
-  return (await db.batch(statements)).at(-1);
+  const result = (await db.batch(statements)).at(-1);
+  if (result?.meta?.changes !== 1) return result;
+  return { ...result, crossScheduleWarning:await recheckIndependent(reader, slots) };
 }
 
 function saveBlock(db, actor, input) {
@@ -228,5 +246,7 @@ export async function writeLessonReservation(db, actor, input = {}, reader) {
     throw translateReservationError(error);
   }
   if (result?.meta?.changes !== 1) throw problem(409, 'lesson_version_required');
-  return listLessonReservations(db, actor, { studentId });
+  const board = await listLessonReservations(db, actor, { studentId });
+  if (result.crossScheduleWarning) board.crossScheduleWarning = result.crossScheduleWarning;
+  return board;
 }

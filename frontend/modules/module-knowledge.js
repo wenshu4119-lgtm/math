@@ -1223,7 +1223,7 @@
         return void loadList(view);
       }
       case 'clear':
-        if (!await window.MrxuDialogs.confirmReset(trigger, 'knowledge') || !active(view)) return;
+        if (!active(view)) return;
         Object.assign(filters, { bookId: '', chapterId: '', nodeId: '', q: '', category: '', state: '' });
         view.search.value = '';
         view.search.focus();

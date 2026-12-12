@@ -450,7 +450,8 @@
   function refreshOrdinary(ui, fresh = false) {
     const { state, root } = ui;
     const date = store().todayShanghaiIso();
-    const free = api().getSessionAuth()?.membershipStatus === 'free';
+    const account = api().getSessionAuth();
+    const free = !(api().hasPremiumAccess?.(account) || api().getArtLearningScope?.(account)?.internal);
     // Count submitted targeted exams, including server-synced revisions only once.
     const shanghai = new Intl.DateTimeFormat('sv-SE', { timeZone:'Asia/Shanghai' });
     const attempts = new Map();
@@ -497,7 +498,7 @@
     if (!root) return;
     const enrolled = Boolean(cacheOwner && account.accountId && !account.trial && !account.anonymousCourse);
     const report = enrolled && state.studentView === 'report';
-    const key = `${cacheOwner}/${state.stage}/${Boolean(art)}/${enrolled}/${report}`;
+    const key = `${cacheOwner}/${state.stage}/${Boolean(art)}/${enrolled}/${report}/${account.membershipStatus}`;
     if (home?.key !== key || home.root !== root || !root.querySelector('[data-student-today]')) {
       close();
       root.innerHTML = `<section class="student-today" data-student-today data-study-stage="${art ? 'art' : api().escapeHtml(state.stage || '')}" aria-labelledby="v2WorkspaceTitle">

@@ -3,7 +3,7 @@
 
 import { findManualNodeById } from './manual-catalog.mjs';
 import { accuracyLight } from './src/accuracy-light.mjs';
-import { checkIndependentArt } from './src/lesson-reservations.mjs';
+import { checkIndependentArt, recheckIndependent } from './src/lesson-reservations.mjs';
 import { isArtSprintQuestionUsable } from './question-quality-gate.mjs';
 import { wrongQuestionForReview } from './src/art-mock-data.mjs';
 import { gaokaoWeeklyWrongQuestion } from './src/art-gaokao-weekly-review.mjs';
@@ -1955,7 +1955,7 @@ export async function updateSingleDayScheduleAndTasks(db, {
 
   const totalQuestions = nextQuestionIds.length + customQs.length;
 
-  await checkIndependentArt(db, lessonBusy, profileRow, taskRow, lessons);
+  const linkedSlots = await checkIndependentArt(db, lessonBusy, profileRow, taskRow, lessons);
   const changed = await db.prepare(
     `UPDATE art_daily_tasks
      SET subject_keys_json = ?, planned_nodes_json = ?, question_ids_json = ?, core_mother_q_ids_json = ?,
@@ -1980,6 +1980,7 @@ export async function updateSingleDayScheduleAndTasks(db, {
   if (changed.meta?.changes !== 1) {
     throw Object.assign(new Error('课表已更新，请刷新后重新核对时段。'), { code:'lesson_version_required', status:409 });
   }
+  const crossScheduleWarning = await recheckIndependent(lessonBusy, linkedSlots);
 
   const freshTasksRes = await db.prepare(
     `SELECT * FROM art_daily_tasks WHERE profile_id = ? ORDER BY day_index ASC`
@@ -2036,6 +2037,7 @@ export async function updateSingleDayScheduleAndTasks(db, {
     questions: [...bankHydrated, ...formattedCustom],
     lessonInventory: computeLessonInventory(formattedTasks, comboSubjects),
     duplicateSubjectWarning,
+    ...(crossScheduleWarning ? {crossScheduleWarning, message:crossScheduleWarning} : {}),
     timeSummary: fmtTask.timeSummary,
     targets: computeDailyVolumeTargets(fmtTask.timeSummary, 'full_time')
   };

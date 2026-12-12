@@ -124,12 +124,13 @@
       try {
         if (confirmation && !await window.MrxuDialogs.ask({ destructive:true, ...confirmation })) return;
         if (!active()) return;
-        await window.MingshiV2Api.requestJson('/api/v1/combat/admin/lesson-reservations', {
+        const result = await window.MingshiV2Api.requestJson('/api/v1/combat/admin/lesson-reservations', {
           method:'POST', body:{ ...payload, studentId, confirmed:Boolean(confirmation) }, upgradeOnLocked:false
         });
         if (!active()) return;
-        window.MingshiV2App?.toast?.('排课已更新。','success');
-        await refresh();
+        const warning = result?.crossScheduleWarning;
+        window.MingshiV2App?.toast?.(warning || '排课已更新。',warning ? 'warn' : 'success');
+        await refresh(warning);
       } catch (error) {
         message.textContent = error.message || '未能保存，原排课已保留。';
       } finally {

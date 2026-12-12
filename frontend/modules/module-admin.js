@@ -326,7 +326,7 @@
     }
   }
 
-  async function loadLessonBoard(rootEl, { clear = false } = {}) {
+  async function loadLessonBoard(rootEl, { clear = false, warning = '' } = {}) {
     const studentId = localUi.lessonStudentId;
     if (!studentId || !isAdmin()) return;
     const owner = adminOwner();
@@ -339,7 +339,7 @@
     renderContent(rootEl, window.MingshiV2Store.getState());
     try {
       const board = await window.MingshiV2Api.fetchAdminLessonBoard(studentId);
-      if (isCurrent()) localUi.lessonBoard = board;
+      if (isCurrent()) localUi.lessonBoard = { ...board, crossScheduleWarning:warning };
     } catch (error) {
       if (isCurrent()) localUi.lessonError = error.message || '排课数据读取失败。';
     } finally {
@@ -428,6 +428,7 @@
         <a class="v2-btn v2-btn-sm" href="https://lesson.mrxu.uk/" target="_blank" rel="noopener">打开独立排课台</a>
       </div>
       ${localUi.lessonError ? `<p role="alert">${esc(localUi.lessonError)}</p>` : ''}
+      ${board?.crossScheduleWarning ? `<p role="alert">${esc(board.crossScheduleWarning)}</p>` : ''}
       ${localUi.lessonLoading && !board ? skeleton('正在读取学员课表') : ''}
       ${!localUi.lessonLoading && board?.student?.studentId === localUi.lessonStudentId ? '<div data-adm-deeptutor-hotspots></div>' : ''}
       ${board ? '<div data-adm-plan-review></div>' : ''}
@@ -620,9 +621,9 @@
         root.querySelector('[data-adm-tab="accounts"]')?.click();
       },
       isCurrent:() => isAdmin() && localUi.lessonBoard === board && localUi.lessonStudentId === payload.studentId,
-      refresh:async () => {
+      refresh:async warning => {
         window.WYJMotion.closeDrawer(dialog);
-        await loadLessonBoard(root);
+        await loadLessonBoard(root, { warning });
         void loadWorkbench(root);
       }
     });
