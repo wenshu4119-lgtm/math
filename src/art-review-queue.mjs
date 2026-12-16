@@ -1,6 +1,7 @@
 // The queue is a projection of durable student records. There is no second
 // write after grading that a navigation, lost response or retry could skip.
 import {addDaysIso, getIsoWeekday} from '../art-sprint-engine.mjs';
+import {accuracyLight} from './accuracy-light.mjs';
 import {decisionGuard, getQuizAttempt} from './art-quiz-session.mjs';
 import {checkReplay, draftGuard, staleDraft} from './art-study-progress.mjs';
 
@@ -17,6 +18,7 @@ function extraAttempts(db, table, course, studentId) {
     json_extract(result_json,'$.short') AS short, json_extract(result_json,'$.queueOnly') AS partial,
     json_extract(result_json,'$.awaitingTeacher') AS held,
     json_extract(result_json,'$.selfDecisions') AS decisions,
+    json_extract(result_json,'$.wrongIds') AS autoWrong,
     coalesce(json_extract(result_json,'$.reviewWrongIds'),json_extract(result_json,'$.wrongIds'),'[]') AS wrong
     FROM ${table} a WHERE student_id=? AND course=? AND state<>'abandoned' AND result_json IS NOT NULL
     AND (json_extract(result_json,'$.awaitingTeacher') IS NOT 1 OR NOT EXISTS
@@ -51,6 +53,10 @@ export async function reviewQueue(db, course, studentId, today, subjects) {
     ${cards ? 'NULL' : 'review_open_on'} AS review_open_on,
     json_extract(last_submission_json,'$.attemptId') AS attempt_id,
     json_extract(last_submission_json,'$.reviewCarry') AS carried,
+    json_extract(last_submission_json,'$.autoGradedCount') AS auto_graded_count,
+    json_extract(last_submission_json,'$.pendingCount') AS pending_count,
+    json_extract(last_submission_json,'$.awaitingTeacher') AS awaiting_teacher,
+    json_extract(last_submission_json,'$.pendingIds') AS pending_ids_json,
     (SELECT json_group_array(json_extract(i.value,'$.id')) FROM json_each(last_submission_json,'$.items') i
       WHERE json_extract(i.value,'$.correct')=0 ${cards ? `OR EXISTS (
         SELECT 1 FROM json_each(i.value,'$.parts') part WHERE json_extract(part.value,'$.correct')=0)` : ''}) AS missed`;
@@ -88,7 +94,7 @@ export async function reviewQueue(db, course, studentId, today, subjects) {
   for (const batch of attempts) for (const a of batch.results) {
     const g = group(a);
     const day = a.day || today;
-    if (a.short || (a.partial && a.state === 'submitted' && !a.held)) {
+    if (a.short || (a.partial && a.state === 'submitted')) {
       // A later independent full assessment supersedes earlier practice.
       // A same-day correction is insufficient to clear a newly missed item.
       if (day < (g.progress?.last_attempt_on || '')) continue;
@@ -98,6 +104,9 @@ export async function reviewQueue(db, course, studentId, today, subjects) {
         g.attemptId = a.attempt_id;
       }
       for (const id of JSON.parse(a.wrong)) remember(g, id.replace(/^part:\d+:/u,''), day);
+      if (a.partial && a.held && !JSON.parse(a.autoWrong || '[]').length && g.wrong.size) {
+        g.holdReason = '已收录，待教师复核后开放复测。';
+      }
     } else if (a.progress_version === (g.progress?.version || 0)) {
       g.attemptId = a.attempt_id;
       g.holdReason = a.held ? '已收录，待教师复核后开放复测。' : '已收录，请先完成这份答卷的核对。';
@@ -172,14 +181,24 @@ export async function commitQueueOnly(db, {attempt, day, items, answerDigest, re
   const {attemptId,dayIndex,subjectKey,studentId,course,mode,itemIds} = attempt;
   const cards = course !== '120d';
   if (mode !== 'wrong_only' || attempt.progressVersion !== 0 || !items.length || items.length !== itemIds.length ||
-      items.some((item,i) => item.id !== itemIds[i] || typeof item.correct !== 'boolean')) {
+      items.some((item,i) => item.id !== itemIds[i] ||
+        (typeof item.correct !== 'boolean' && !(course === '120d' && !teacherReview && item.graded === false && item.correct === null)))) {
     fail('quiz_changed','本次复测内容已变化，请重新打开。');
   }
-  const wrongIds = items.filter(item => !item.correct).map(item => item.id);
+  const pendingIds = items.filter(item => item.graded === false).map(item => item.id);
+  const wrongIds = items.filter(item => item.graded !== false && !item.correct).map(item => item.id);
+  const autoGradedCount = items.length - pendingIds.length;
+  const correct = autoGradedCount - wrongIds.length;
+  const pendingCount = pendingIds.length;
+  const missedIds = items.filter(item => item.graded === false || missed(item, cards)).map(item => item.id);
+  const light = autoGradedCount > 0 ? accuracyLight(correct, autoGradedCount) : 'pending';
   const snapshot = {attemptId,dayIndex,subjectKey,mode,items,answerDigest,queueOnly:true,reviewedOn:day,
-    correct:items.length-wrongIds.length,total:items.length,wrong:wrongIds.length,wrongIds,
-    reviewWrongIds:items.filter(item => missed(item,cards)).map(item => item.id),
-    light:'pending',canRetest:false,nextReviewAt:addDaysIso(day,1),
+    correct,total:items.length,wrong:wrongIds.length,wrongIds,
+    autoGradedCount,pendingCount,autoScore:correct,autoMaxScore:autoGradedCount,
+    canSelfScore:false,awaitingTeacher:pendingCount > 0,
+    ...(pendingCount ? {pendingIds} : {}),
+    reviewWrongIds:missedIds,
+    light,canRetest:false,nextReviewAt:addDaysIso(day,1),
     ...(teacherReview ? {reviewSource:'teacher',reviewedBy:teacherReview,reviewedAt:new Date().toISOString()} : {})};
   const personal = course === '100d-review';
   const attempts = personal ? 'art_100d_review_attempts' : 'art_quiz_attempts';

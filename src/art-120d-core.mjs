@@ -58,8 +58,16 @@ export function reviewedCoreQuestion(row) {
   return updated;
 }
 
+export function isOpenEndedRubric(row) {
+  const answer = String(row.answer ?? '').trim();
+  return !answer || answer.includes('{{image:') ||
+    /^见.*(?:原书|教师版).*答案/u.test(answer) ||
+    /^(?:立意)?示例\s*[:：]|见下列论证/u.test(answer) ||
+    /写作|作文|续写|应用文|开放题/u.test(row.module ?? '');
+}
+
 export function coreReviewRequired(row) {
-  return row.gradeVersion===version&&row.grading_mode==='rubric';
+  return row.gradeVersion===version&&row.grading_mode==='rubric'&&isOpenEndedRubric(row);
 }
 
 // The slash separates accepted English forms, never arbitrary student guesses.

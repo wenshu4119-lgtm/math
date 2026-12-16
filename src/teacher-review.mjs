@@ -78,7 +78,8 @@ export async function verifyDailyAttempt(db, studentId, attemptId, reviewer, sco
     if (item.graded !== false) return item;
     if (![0,1].includes(scores[item.id])) fail(422,'请逐题核验。');
     const correct = scores[item.id] === 1;
-    return {...item,graded:true,correct,reviewSource:'teacher',
+    const { reviewInk, ...restItem } = item;
+    return {...restItem,graded:true,correct,score:correct?1:0,maxScore:1,gradeSource:'教师复核',reviewSource:'teacher',
       parts:item.parts.map(({pendingReview,feedback,...rest})=>({...rest,correct}))};
   });
   if (attempt.mode === 'wrong_only' && attempt.progressVersion === 0) {

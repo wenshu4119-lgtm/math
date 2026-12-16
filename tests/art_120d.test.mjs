@@ -118,7 +118,7 @@ function isolateAnswerImage(env) {
   };
 }
 
-test('120 天要求过程但只有结论的答卷必须待评，不能直接写分', async () => {
+test('120 天要求过程但只有结论的答卷必须待评，客观题即时写分且不阻塞交卷与复核', async () => {
   const { env, publish, request, services, sqlite } = fixture();
   publish();
   sqlite.prepare("UPDATE art_120d_questions SET stem='请给出必要计算过程',answer='4' WHERE question_id='math-1-1'").run();
@@ -126,26 +126,37 @@ test('120 天要求过程但只有结论的答卷必须待评，不能直接写�
   const [item] = await scoreQuizQuestions(rows, { answers: { 'math-1-1': '4' } }, env, null, 'student', services);
   assert.equal(item.graded, false);
   assert.equal(item.correct, null);
+  assert.equal(item.gradeSource, '待老师复核');
   assert.match(item.parts[0].feedback, /结论正确、过程待评/);
+  // Mixed paper: math-1-1 pending process, math-1-2..10 auto-graded immediately
   const opened = (await request('quiz?day=1&subject=math')).data;
-  const result = (await request('submit', { body: { attemptId: opened.attemptId, answers: { 'math-1-1': '4' } } })).data;
+  const answers = Object.fromEntries(opened.items.slice(1).map(q => [q.id, '0.5']));
+  answers['math-1-1'] = '4';
+  const result = (await request('submit', { body: { attemptId: opened.attemptId, answers } })).data;
   assert.equal(result.pendingCount, 1);
-  assert.equal(result.light, 'pending');
-  assert.equal(sqlite.prepare('SELECT count(*) n FROM art_120d_progress').get().n, 0);
-  const review = body => request('self-score', { body: { attemptId: opened.attemptId, wrongIds: [], ...body } });
-  assert.equal((await review({})).data.error, 'process_review_required');
-  const complete = (await review({ processRight: ['math-1-1'] })).data;
-  assert.equal(complete.correct, 0);
-  assert.equal(complete.pendingCount,1);
-  assert.equal(complete.canSelfScore,false);
-  assert.equal(complete.awaitingTeacher,true);
-  assert.equal(complete.items[0].gradeSource, '学生自评');
-  assert.equal(sqlite.prepare('SELECT count(*) n FROM art_120d_progress').get().n,0);
+  assert.equal(result.autoGradedCount, 9);
+  assert.equal(result.autoScore, 9);
+  assert.equal(result.autoMaxScore, 9);
+  assert.equal(result.canSelfScore, false);
+  assert.equal(result.awaitingTeacher, true);
+  assert.equal(result.light, 'green');
+  assert.equal(result.items[0].gradeSource, '待老师复核');
+  assert.equal(result.items[1].gradeSource, '系统已评改');
+  assert.equal(result.items[1].score, 1);
+  assert.equal(sqlite.prepare('SELECT count(*) n FROM art_120d_progress').get().n, 1);
+  // Single pending-only subject: closes as submitted without awarding a light
+  sqlite.prepare("UPDATE art_120d_questions SET stem='请给出必要计算过程',answer='4' WHERE question_id='cn-1-1'").run();
+  const cnQuiz = (await request('quiz?day=1&subject=cn')).data;
+  const cnResult = (await request('submit', { body: { attemptId: cnQuiz.attemptId, answers: { 'cn-1-1': '4' } } })).data;
+  assert.equal(cnResult.light, 'pending');
+  assert.equal(cnResult.pendingCount, 1);
+  assert.equal(cnResult.awaitingTeacher, true);
+  assert.equal(sqlite.prepare("SELECT count(*) n FROM art_120d_progress WHERE subject_key='cn'").get().n, 0);
   const {verifyDailyAttempt}=await import('../src/teacher-review.mjs');
   const reviewed=await verifyDailyAttempt(env.DB,'student',opened.attemptId,'teacher',{'math-1-1':1},start);
-  assert.equal(reviewed.correct,1);
+  assert.equal(reviewed.correct,10);
   assert.equal(reviewed.reviewSource,'teacher');
-  assert.equal(sqlite.prepare('SELECT count(*) n FROM art_120d_progress').get().n,1);
+  assert.equal(sqlite.prepare("SELECT count(*) n FROM art_120d_progress WHERE subject_key='math'").get().n,1);
   await assert.rejects(verifyDailyAttempt(env.DB,'student',opened.attemptId,'teacher',{'math-1-1':0},start),/已处理/);
 });
 
@@ -446,7 +457,7 @@ test('the shared automatic grader still scores handwritten and open-response ans
   assert.equal(calls.length, 4);
 });
 
-test('Day 3 subjective submission unlocks only its protected solutions and can be resumed and self-scored without AI', async () => {
+test('Day 3 subjective submission unlocks only its protected solutions and routes to teacher review without AI', async () => {
   const { env, publish, request, sqlite } = fixture();
   publish();
   isolateAnswerImage(env);
@@ -457,7 +468,8 @@ test('Day 3 subjective submission unlocks only its protected solutions and can b
   const otherImage = 'c'.repeat(64) + '.webp';
   const files = name => JSON.stringify([{ key: 'art-120d/' + name }]);
   sqlite.prepare(`UPDATE art_120d_questions SET grading_mode='rubric', options='[]',
-    answer=?, analysis=?, solution_images=? WHERE question_id=?`).run(standard, analysis, files(solutionImage), questionId);
+    answer=?, analysis=?, solution_images=?, source=? WHERE question_id=?`)
+    .run(standard, analysis, files(solutionImage), JSON.stringify({ answer_provenance: { requires_rubric_review: true } }), questionId);
   sqlite.prepare('UPDATE art_120d_questions SET solution_images=? WHERE question_id=?').run(files(otherImage), 'physics-3-1');
   let answerReads = 0;
   const getAnswer = env.ART_QUIZ_ANSWERS.get;
@@ -467,14 +479,12 @@ test('Day 3 subjective submission unlocks only its protected solutions and can b
   const { attemptId } = quiz;
   const answerRoute = 'images/' + solutionImage;
   const resultRoute = 'result?day=3&subject=cn&attemptId=' + attemptId;
-  const selfScore = wrongIds => request('self-score', { today, body: { attemptId, wrongIds } });
   assert.deepEqual(quiz.items[0].images, [ART_120D_API_PREFIX + 'images/' + image]);
   for (const key of ['answer', 'teacherContent', 'analysis', 'answer_image_url', 'solutionImages']) {
     assert.ok(!Object.hasOwn(quiz.items[0], key), key);
   }
   assert.equal((await request(answerRoute)).response.status, 409);
   assert.equal((await request(resultRoute)).response.status, 404);
-  assert.equal((await selfScore([])).response.status, 404);
   assert.equal(answerReads, 0);
 
   const response = await request('submit', { today, body: { attemptId, answers: { [questionId]: '交代背景，说明变化' } } });
@@ -483,8 +493,10 @@ test('Day 3 subjective submission unlocks only its protected solutions and can b
   const pending = response.data;
   assert.equal(pending.light, 'pending');
   assert.equal(pending.pendingCount, 1);
-  assert.equal(pending.canSelfScore, true);
+  assert.equal(pending.canSelfScore, false);
+  assert.equal(pending.awaitingTeacher, true);
   assert.equal(pending.items[0].graded, false);
+  assert.equal(pending.items[0].gradeSource, '待老师复核');
   assert.equal(pending.items[0].answer, standard);
   assert.equal(pending.items[0].analysis, analysis);
   assert.equal(pending.items[0].answer_image_url, ART_120D_API_PREFIX + answerRoute);
@@ -501,22 +513,21 @@ test('Day 3 subjective submission unlocks only its protected solutions and can b
   env.ART_QUIZ_ANSWERS.get = getAnswer;
   assert.equal((await request(answerRoute, { id: '' })).response.status, 401);
   assert.equal((await request(answerRoute, { id: 'student-2' })).response.status, 404);
-  assert.equal((await request('images/' + otherImage)).response.status, 409);
+  assert.equal((await request('images/' + otherImage)).response.status, 404);
   assert.equal((await request(resultRoute, { id: 'student-2' })).response.status, 404);
   assert.deepEqual((await request(resultRoute)).data, pending);
-  assert.deepEqual((await request('quiz/active')).data.activeQuiz,
-    { attemptId, dayIndex: 3, subjectKey: 'cn', mode: 'initial', submitted: true });
+  assert.equal((await request('quiz/active')).data.activeQuiz, null);
+  assert.equal((await request('day?day=3', { today })).data.subjects.find(s => s.key === 'cn').progress.hasSubmittedResult, true);
   assert.equal((await request('submit', { body: { attemptId, answers: { [questionId]: '不可修改' } } })).data.error, 'submission_conflict');
   assert.deepEqual((await request(resultRoute)).data, pending);
   assert.equal((await request('quiz/abandon', { body: { attemptId } })).data.error, 'quiz_already_submitted');
-  assert.equal((await selfScore(['physics-3-1'])).data.error, 'invalid_wrong_ids');
   assert.equal(sqlite.prepare('SELECT COUNT(*) count FROM art_120d_progress').get().count, 0);
 
-  const scored = (await selfScore([questionId])).data;
+  const { verifyDailyAttempt } = await import('../src/teacher-review.mjs');
+  const scored = await verifyDailyAttempt(env.DB, 'student', attemptId, 'teacher', { [questionId]: 0 }, today);
   assert.equal(scored.light, 'red');
   assert.deepEqual(scored.wrongIds, [questionId]);
   assert.equal(scored.items[0].graded, true);
-  assert.deepEqual((await selfScore([questionId])).data, scored);
   assert.equal((await request(answerRoute)).response.headers.get('Content-Type'), 'image/webp');
   const retryDay = '2026-12-11';
   const retryUrl = `quiz?day=3&subject=cn&mode=wrong_only&attemptId=${attemptId}`;
@@ -527,20 +538,14 @@ test('Day 3 subjective submission unlocks only its protected solutions and can b
     handwritingImages: { [questionId]: 'data:image/png;base64,iVBORw0KGgo=' } } })).data;
   assert.equal(hand.items[0].parts[0].submitted, '手写作答');
   assert.equal(hand.items[0].graded, false);
+  assert.equal(hand.items[0].gradeSource, '待老师复核');
+  assert.equal(hand.awaitingTeacher, true);
   const restored = await request('result?day=3&subject=cn&attemptId=' + retry.attemptId, { today: retryDay });
   assert.equal(restored.data.items[0].reviewInk, 'data:image/png;base64,iVBORw0KGgo=');
-  const review = rightIds => request('self-score', { today: retryDay, body: { attemptId: retry.attemptId, wrongIds: [], rightIds } });
-  assert.equal((await review([])).data.error, 'process_review_required');
-  const graded = (await review([questionId])).data;
-  assert.equal(graded.light, 'pending');
-  assert.equal(graded.items[0].reviewSource, 'student');
-  assert.equal(Object.hasOwn(graded.items[0], 'reviewInk'), false);
-  assert.deepEqual((await review([questionId])).data, graded);
-  const changed = await request('self-score', { today:retryDay,
-    body:{ attemptId:retry.attemptId, wrongIds:[questionId], rightIds:[] } });
-  assert.equal(changed.response.status, 409);
-  assert.equal(changed.data.error, 'review_conflict');
-  assert.equal((await request('result?day=3&subject=cn&attemptId=' + retry.attemptId, { today:retryDay })).data.light, 'pending');
+  const finalized = await verifyDailyAttempt(env.DB, 'student', retry.attemptId, 'teacher', { [questionId]: 1 }, retryDay);
+  assert.equal(finalized.light, 'green');
+  assert.equal(finalized.items[0].reviewSource, 'teacher');
+  assert.equal(Object.hasOwn(finalized.items[0], 'reviewInk'), false);
 });
 
 test('closed training grades a text rubric and reports scoring phrases', async () => {
@@ -571,7 +576,7 @@ test('closed training grades a text rubric and reports scoring phrases', async (
   }
 });
 
-test('closed training self-reviews manually verified subjective answers without a solution image', async () => {
+test('closed training marks manually verified subjective answers as awaiting teacher without blocking other subjects', async () => {
   const { publish, request, sqlite } = fixture();
   publish();
   const questionId = 'cn-1-1';
@@ -587,20 +592,16 @@ test('closed training self-reviews manually verified subjective answers without 
     answers: { [questionId]: '鼓励民间报告矿藏，扶持民间开采冶炼，严格控制矿产品交易。' } } });
   assert.equal(response.response.status, 200);
   const { data: pending } = response;
-  assert.equal(pending.canSelfScore, true);
+  assert.equal(pending.canSelfScore, false);
+  assert.equal(pending.awaitingTeacher, true);
   assert.equal(pending.pendingCount, 1);
   assert.equal(pending.items[0].graded, false);
+  assert.equal(pending.items[0].gradeSource, '待老师复核');
   assert.equal(pending.items[0].answer, answer);
   assert.equal(pending.items[0].analysis, analysis);
   assert.deepEqual(pending.items[0].solutionImages, []);
   assert.equal(pending.items[0].answer_image_url, null);
-
-  const unchecked = await request('self-score', { body: { attemptId: quiz.attemptId, wrongIds: [] } });
-  assert.equal(unchecked.data.error, 'process_review_required');
-  const scored = await request('self-score', { body: { attemptId: quiz.attemptId, wrongIds: [], rightIds: [questionId] } });
-  assert.equal(scored.response.status, 200);
-  assert.equal(scored.data.items[0].graded, false);
-  assert.equal(scored.data.items[0].correct, null);
+  assert.equal((await request('quiz?day=1&subject=math')).response.status, 200);
 });
 
 test('closed training seals solutions and paper writes until submission or abandonment', async () => {
@@ -1207,7 +1208,7 @@ test('120 天学习记录按人隔离，草稿拒绝旧版本和越卷写入，�
 const trainingQueue = 'review?queue=1';
 const trainingCount = 'review?queue=1&summary=1';
 
-test('基础错题队列：待自评时先收已判错的客观题，逐题保存手写自评，整科和教师复核补收漏项', async t => {
+test('基础错题队列：混合卷交卷即时自动判分并消灯入队，教师复核补齐剩余主观题', async t => {
   const { env, publish, request, sqlite } = fixture();
   t.after(() => sqlite.close());
   publish();
@@ -1219,37 +1220,31 @@ test('基础错题队列：待自评时先收已判错的客观题，逐题保�
   const answers = Object.fromEntries(quiz.items.slice(4).map(item => [item.id, '0.5']));
   Object.assign(answers, { 'math-1-1': '0.75', 'math-1-3': '手算结果为三分之一', 'math-1-4': '我的过程保留在草稿纸上' });
   const body = { attemptId, answers, handwritingImages: { 'math-1-2': 'data:image/png;base64,iVBORw0KGgo=' } };
-  const frozen = (await request('submit', { body })).data;
-  assert.equal(frozen.pendingCount, 3);
-  assert.deepEqual(frozen.wrongIds, ['math-1-1']);
+  const graded = (await request('submit', { body })).data;
+  assert.equal(graded.pendingCount, 3);
+  assert.equal(graded.autoGradedCount, 7);
+  assert.equal(graded.correct, 6);
+  assert.equal(graded.light, 'yellow');
+  assert.equal(graded.canSelfScore, false);
+  assert.equal(graded.awaitingTeacher, true);
+  assert.deepEqual(graded.wrongIds, ['math-1-1']);
   assert.deepEqual((await request(trainingCount)).data, { count: 1 });
-  const decide = (itemId, decision, id) => request('self-score', { id, body: { attemptId, itemId, decision } });
-  for (const [itemId, owner] of [['math-1-2', 'student-2'], ['math-1-1'], ['cn-1-1']]) {
-    const { response } = await decide(itemId, 'wrong', owner);
-    assert.ok(response.status >= 400 && response.status < 500);
-  }
-  assert.deepEqual((await request(trainingCount)).data, { count: 1 });
-  for (let i = 0; i < 2; i++) {
-    assert.deepEqual((await decide('math-1-2', 'wrong')).data, { itemId: 'math-1-2', decision: 'wrong' });
-    assert.deepEqual((await request(trainingCount)).data, { count: 2 });
-  }
-  assert.deepEqual((await decide('math-1-4', 'right')).data, { itemId: 'math-1-4', decision: 'right' });
-  assert.equal((await request('quiz/active')).data.activeQuiz.attemptId, attemptId);
+  assert.equal((await request('quiz/active')).data.activeQuiz, null);
   assert.equal((await request('submit', { body })).data.attemptId, attemptId);
-  assert.deepEqual((await request(trainingCount)).data, { count: 2 });
-  assert.deepEqual((await request(trainingCount, { id: 'student-2' })).data, { count: 0 });
-  assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM art_120d_progress').get().n, 0);
+  assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM art_120d_progress').get().n, 1);
+  const mathDay = (await request('day?day=1')).data.subjects.find(subject => subject.key === 'math');
+  assert.equal(mathDay.progress.light, 'yellow');
+  assert.equal(mathDay.progress.correct, 6);
+  assert.equal(mathDay.progress.autoGradedCount, 7);
+  assert.equal(mathDay.progress.pendingCount, 3);
+  assert.equal(mathDay.progress.hasSubmittedResult, true);
 
-  // The third item was never sent through the single-item route.
-  const final = { attemptId, wrongIds: ['math-1-2', 'math-1-3'], rightIds: ['math-1-4'] };
-  const held = (await request('self-score', { body: final })).data;
-  assert.equal(held.awaitingTeacher, true);
-  assert.equal(held.pendingCount, 1);
-  assert.equal((await request('self-score', { body: final })).data.awaitingTeacher, true);
-  assert.deepEqual((await request(trainingCount)).data, { count: 3 });
-  assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM art_120d_progress').get().n, 0);
+  // Can open another subject immediately while math subjective items await teacher review.
+  assert.equal((await request('quiz?day=1&subject=cn')).response.status, 200);
+  await request('quiz/abandon', { body: { attemptId: (await request('quiz/active')).data.activeQuiz.attemptId } });
+
   const { verifyDailyAttempt } = await import('../src/teacher-review.mjs');
-  await verifyDailyAttempt(env.DB, 'student', attemptId, 'teacher', { 'math-1-4': 0 }, start);
+  await verifyDailyAttempt(env.DB, 'student', attemptId, 'teacher', { 'math-1-2': 0, 'math-1-3': 0, 'math-1-4': 0 }, start);
   assert.deepEqual((await request(trainingCount)).data, { count: 4 });
   const queue = (await request(trainingQueue)).data;
   assert.equal(queue.groups.length, 1);
@@ -1371,8 +1366,14 @@ test('基础错题队列兼容旧卷：另一设备的过期自评不能覆盖�
   sqlite.prepare("UPDATE art_120d_questions SET grading_mode='rubric',options='[]',source=? WHERE question_id=?")
     .run(JSON.stringify({ answer_provenance: { requires_rubric_review: true } }), itemId);
   const { attemptId } = (await request('quiz?day=1&subject=cn')).data;
-  const frozen = (await request('submit', { body: { attemptId, answers: { [itemId]: '我的答案' } } })).data;
-  assert.equal(frozen.pendingCount, 1);
+  // Seed a legacy active canSelfScore sheet to verify backward compatibility.
+  sqlite.prepare(`UPDATE art_quiz_attempts SET result_json=? WHERE attempt_id=?`).run(JSON.stringify({
+    attemptId, dayIndex: 1, subjectKey: 'cn', mode: 'initial', attemptCount: 1, total: 1,
+    correct: 0, wrong: 0, wrongIds: [], pendingCount: 1, canSelfScore: true, light: 'pending',
+    items: [{ id: itemId, sequence: 1, module: '第一章', stem: '练习题', options: [], images: [], gradingMode: 'rubric',
+      graded: false, correct: null, answer: 'A', analysis: '标准解析', solutionImages: [],
+      parts: [{ submitted: '我的答案', expected: 'A', correct: null }] }]
+  }), attemptId);
   const decision = { itemId, decision: 'wrong' };
   assert.deepEqual((await request('self-score', { body: { attemptId, ...decision } })).data, decision);
   assert.deepEqual((await request(trainingCount)).data, { count: 1 });

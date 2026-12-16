@@ -8,6 +8,7 @@
 }
 .art120d-card { border-inline-start-color: var(--site-accent, #246756); }
 .art120d-dialog .art100d-badge.is-unassigned { color: var(--site-muted, #526174); background: var(--site-canvas-alt, #f4f6f8); }
+.art120d-dialog .art100d-badge.is-pending-review { color: var(--site-yellow, #634600); background: var(--site-yellow-bg, #fff0ba); }
 .art120d-dialog .art100d-group > .art100d-actions:last-child { margin: .85rem 0 0; }
 .art120d-question { display: grid; gap: .45rem; }
 .art120d-question .art100d-content { min-width: 0; }

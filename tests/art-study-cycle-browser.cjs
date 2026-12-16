@@ -42,10 +42,11 @@ async function main() {
       const detailReady = new Promise(resolve => window.releaseDetail = resolve);
       const submissionAccepted = new Promise(resolve => window.acceptTraining = resolve);
       const trainingAttempt = { attemptId: 'training', dayIndex: 5, subjectKey: 'math', mode: 'initial' };
-      const trainingResult = { attemptId: 'training', light: 'pending', correct: 1, wrong: 0, total: 2, canSelfScore: true,
-        items: [{ ...training, ...readyDetail, correct: true, graded: true, parts: [{ submitted: 'B', expected: 'B', correct: true }] },
-          { ...written, detail_analysis_status: 'pending', graded: false, teacherContent: '差为 2。', analysis: '3 减 1 得 2。', answer_image_url: answerImage,
-            parts: [{ submitted: '差为 2', expected: '差为 2。', correct: null }] }] };
+      const trainingResult = { attemptId: 'training', light: 'green', correct: 1, wrong: 0, total: 2,
+        autoGradedCount: 1, pendingCount: 1, autoScore: 1, autoMaxScore: 1, canSelfScore: false, awaitingTeacher: true,
+        items: [{ ...training, ...readyDetail, correct: true, graded: true, score: 1, maxScore: 1, gradeSource: '系统已评改', parts: [{ submitted: 'B', expected: 'B', correct: true }] },
+          { ...written, detail_analysis_status: 'pending', graded: false, score: null, maxScore: 1, gradeSource: '待老师复核', teacherContent: '差为 2。', analysis: '3 减 1 得 2。', answer_image_url: answerImage,
+            parts: [{ submitted: '差为 2', expected: '差为 2。', correct: null, pendingReview: true }] }] };
       const redResult = { attemptId: 'training-red', light: 'red', correct: 0, wrong: 1, total: 1,
         items: [{ ...trainingResult.items[0], correct: false, parts: [{ submitted: 'A', expected: 'B', correct: false }] }] };
       let trainingSubmitted = false;
@@ -126,9 +127,10 @@ async function main() {
           }
           if (route.endsWith('/art-120d/submit')) {
             if (body.attemptId === 'pen') {
-              return { ...trainingResult, attemptId: 'pen', correct: 0, total: 1,
+              return { ...trainingResult, attemptId: 'pen', light: 'pending', correct: 0, total: 1,
+                autoGradedCount: 0, pendingCount: 1, autoScore: 0, autoMaxScore: 0, canSelfScore: false, awaitingTeacher: true,
                 items: [{ ...trainingResult.items[1], detail_analysis_status: 'unavailable',
-                  parts: [{ submitted: '手写作答', expected: '差为 2。', correct: null }] }] };
+                  parts: [{ submitted: '手写作答', expected: '差为 2。', correct: null, pendingReview: true }] }] };
             }
             await submissionAccepted;
             trainingSubmitted = true;
@@ -276,18 +278,16 @@ async function main() {
     await closed.locator('.art120d-detail-model [data-render-math-called]').waitFor();
     await closed.getByText('详解准备中，可先查看教师版答案与解析。').waitFor();
     await page.waitForFunction(() => requests.some(item => item.route.endsWith('/art-120d/result')));
-    const selfCheck = closed.getByRole('combobox', { name: '核对作答' });
-    assert.equal(await selfCheck.inputValue(), '');
-    await closed.getByRole('button', { name: '提交自评，待复核' }).click();
-    await closed.getByText('还有题目未核对，请逐题选择正确或有误。').waitFor();
-    await selfCheck.selectOption('wrong');
-    await closed.getByText(/本题已加入错题复盘/).waitFor();
-    assert.deepEqual(await page.evaluate(() => requests.findLast(item => item.route.endsWith('art-120d/self-score')).body),
-      { attemptId:'training', itemId:'t2', decision:'wrong' });
+    await closed.getByText(/已自动评改 1 题/).waitFor();
+    await closed.getByText('系统已评改').first().waitFor();
+    await closed.getByText('待老师复核').first().waitFor();
+    await closed.getByText('得分 1/1').waitFor();
+    assert.equal(await closed.getByRole('button', { name: '提交自评，待复核' }).count(), 0);
+    await closed.getByRole('button', { name: '待老师复核（1）' }).click();
+    assert.equal(await closed.locator('.art-quiz-item').count(), 1);
+    await closed.getByRole('button', { name: '全部明细（2）' }).click();
     await page.evaluate(() => releaseDetail());
     await page.waitForFunction(() => document.querySelectorAll('.art120d-detail h4').length === 2);
-    assert.equal(await selfCheck.inputValue(), 'wrong');
-    await selfCheck.selectOption('right');
     const detailCard = closed.locator('.art120d-detail').first();
     assert.deepEqual(await detailCard.locator('[data-detail-dimension] h5').allTextContents(),
       ['一句话破题', '公式 / 模型 / 答题模板卡', '2–4 步拆解', '前置基础补漏']);
@@ -318,11 +318,7 @@ async function main() {
     await basicsPreview.getByRole('button', { name: '关闭预览' }).click();
     await closed.getByRole('button', { name: '返回今日任务' }).click();
     await daily.getByRole('button', { name: '开始闭卷作答', exact: true }).click();
-    assert.equal(await selfCheck.inputValue(), 'right');
-    await closed.getByRole('button', { name: '提交自评，待复核' }).click();
-    await closed.getByText(/已交卷，待教师确认主观题/).waitFor();
-    assert.deepEqual(await page.evaluate(() => requests.findLast(item => item.route.endsWith('art-120d/self-score')).body),
-      { attemptId: 'training', wrongIds: [], rightIds: ['t2'] });
+    await closed.getByText(/已自动评改 1 题/).waitFor();
     await closed.getByRole('button', { name: '返回今日任务' }).click();
     await daily.getByRole('button', { name: /^地理 / }).click();
     await daily.getByRole('button', { name: '查看纸卷' }).click();
@@ -538,9 +534,7 @@ async function main() {
     await confirmQuiz.getByRole('button', { name: '确认交卷' }).click();
     await closed.getByText('标准答案', { exact: true }).first().waitFor();
     assert.equal(await submitCount(), beforeSubmit + 1);
-    await selfCheck.selectOption('right');
-    await closed.getByRole('button', { name: '提交自评，待复核' }).click();
-    await closed.getByText(/已交卷，待教师确认主观题/).waitFor();
+    await closed.getByText(/已自动评改 1 题/).waitFor();
     await closed.getByRole('button', { name: '返回今日任务' }).click();
     await trainingDialog.getByRole('button', { name: '关闭', exact: true }).click();
 

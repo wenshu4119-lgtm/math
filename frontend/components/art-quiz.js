@@ -876,7 +876,7 @@
     return `${sheet ? `<details><summary>查看本题手写原图（共 ${parts.length} 空）</summary>
       <img src="${esc(handwritingImage)}" alt="本题各空的手写作答"></details>` : ''}
       <dl class="art-quiz-answer-list">${parts.map((part, index) => `
-      <div class="art-quiz-answer-row" ${part.correct === false ? 'data-wrong-answer' : part.correct === true ? 'data-correct-answer' : ''}>
+      <div class="art-quiz-answer-row" ${part.correct === false ? 'data-wrong-answer' : part.correct === true ? 'data-correct-answer' : (item.graded === false || part.pendingReview) ? 'data-pending-answer' : ''}>
       <dt>${parts.length > 1 ? `第 ${index + 1} 空` : '作答'}</dt>
       <dd ${science && !handwritingImage && [part.submitted, part.expected].every(v => v && v.length <= 20) ? 'data-short-pair' : ''}>
         <div><strong>你的作答</strong>
@@ -908,36 +908,62 @@
     const counts = { wrong: Number(result.wrong), all: Number(result.total), correct: Number(result.correct) };
     const pending = result.items.filter(item => item.graded === false);
     const canSelfScore = pending.length > 0 && result.canSelfScore !== false && typeof config.selfScore === 'function';
-    const entries = result.items.filter(item => filter === 'all' || (filter === 'correct' ? item.correct : item.correct === false && item.graded !== false));
-    const accuracy = Number.isFinite(result.accuracy) ? result.accuracy : counts.all ? 100 * counts.correct / counts.all : 0;
+    const autoTotal = Number.isFinite(result.autoGradedCount) ? Number(result.autoGradedCount) : Math.max(0, counts.all - pending.length);
+    const activeFilter = filter === 'pending' && !pending.length ? 'all' : filter;
+    const filterKeys = pending.length ? { ...actions, pending: '待老师复核' } : actions;
+    const filterCounts = { ...counts, pending: pending.length };
+    const entries = result.items.filter(item => activeFilter === 'all' ||
+      (activeFilter === 'correct' ? item.correct :
+       activeFilter === 'pending' ? item.graded === false :
+       item.correct === false && item.graded !== false));
+    const accuracy = Number.isFinite(result.accuracy) ? result.accuracy : autoTotal ? 100 * counts.correct / autoTotal : 0;
     const rate = accuracy.toFixed(1).replace(/\.0$/, '');
     const blank = result.blankStats;
     const blankSummary = blank ? `<p class="art-quiz-meta">填空 ${esc(blank.correct)} 对 · ${esc(blank.wrong)} 错${blank.unknown ?
       ` · ${esc(blank.unknown)} 空沿用纸笔判定` : ''}</p>` : '';
-    const light = pending.length ? 'pending' : Object.hasOwn(lights, result.light) ? result.light : 'pending';
+    const light = canSelfScore ? 'pending' : (Object.hasOwn(lights, result.light) ? result.light : 'pending');
     const daily = ['100d', '120d'].includes(config.course);
     const waiting = result.short || result.queueOnly || daily && (result.canRetest === false || config.reviewHeld);
-    const reviewNote = daily && !pending.length && result.nextReviewAt && !config.reviewHeld ?
+    const reviewNote = daily && autoTotal > 0 && result.nextReviewAt && !config.reviewHeld ?
       `<p class="art-quiz-meta">${waiting ? esc(result.nextReviewAt) + ' 开放正式复测' : '正式复测已开放'}，复测成绩更新灯色。当堂订正不计分。</p>` : '';
+    const summaryText = canSelfScore
+      ? `${esc(pending.length)} ${config.unit}待核对 · ${esc(counts.correct)} 正确 · ${esc(counts.wrong)} 错误 · 共 ${esc(counts.all)} ${config.unit}`
+      : pending.length && autoTotal > 0
+        ? `已自动评改 ${esc(autoTotal)} ${config.unit}（正确率 ${esc(rate)}%，得分 ${esc(counts.correct)}/${esc(autoTotal)}） · ${esc(pending.length)} ${config.unit}待老师复核 · ${esc(counts.correct)} 正确 · ${esc(counts.wrong)} 错误 · 共 ${esc(counts.all)} ${config.unit}`
+        : pending.length
+          ? `已交卷，共 ${esc(pending.length)} ${config.unit}待老师复核（可先对照标准答案与解析）`
+          : `正确率 ${esc(rate)}% · ${esc(counts.correct)} 正确 · ${esc(counts.wrong)} 错误 · 共 ${esc(counts.all)} ${config.unit}`;
+    const statusPills = config.course === '120d' && !canSelfScore ? `<div class="art-quiz-status-pills">
+      ${autoTotal ? `<span class="art-quiz-status-pill is-auto">系统已评改 ${esc(autoTotal)} ${config.unit}（${esc(counts.correct)}/${esc(autoTotal)}）</span>` : ''}
+      ${pending.length ? `<span class="art-quiz-status-pill is-pending">待老师复核 ${esc(pending.length)} ${config.unit}</span>` : ''}
+    </div>` : '';
     targetBody(state).innerHTML = `<section class="art-quiz-summary" aria-label="本科过关结果">
-      ${result.queueOnly ? '<strong>错题复测</strong>' : `<span class="art-quiz-light is-${light}">${lights[light]}</span>`}
-      <p>${pending.length ? canSelfScore ? `${esc(pending.length)} ${config.unit}待核对` : '已交卷，待教师确认主观题，自评不计正确' : `正确率 ${esc(rate)}%`}
-      · ${esc(counts.correct)} 正确 · ${esc(counts.wrong)} 错误 · 共 ${esc(counts.all)} ${config.unit}
-      ${result.attemptCount ? ` · 第 ${esc(result.attemptCount)} 次尝试` : ''}</p>${blankSummary}
+      ${result.queueOnly ? '<strong>错题复测</strong>' : `<span class="art-quiz-light is-${light}">${pending.length && !autoTotal && !canSelfScore ? '已交卷 · 待复核' : lights[light]}</span>`}
+      <p>${summaryText}${result.attemptCount ? ` · 第 ${esc(result.attemptCount)} 次尝试` : ''}</p>${statusPills}${blankSummary}
       ${daily && (counts.wrong || blank?.wrong) ? `<p class="art-quiz-meta">${config.course === '100d'
-        ? '含错空的卡片会按科目加入错题复盘，即使该卡已达标。' : '已判错的题目会按科目加入错题复盘。'}</p>` : ''}
+        ? '含错空的卡片会按科目加入错题复盘，即使该卡已达标。' : '已判错的题目会按科目加入错题复盘，可随时在「错题复盘」中练习。'}</p>` : ''}
       ${result.queueOnly ? '<p class="art-quiz-meta">本次仅复测待消项，整科过关成绩保持不变。</p>' :
         result.short ? '<p class="art-quiz-meta">分段短练 · 按本次填写的空数核对。不替代整科闭卷，不会提前改变正式灯色。</p>' : reviewNote}</section><div class="art-quiz-actions art-quiz-filters" aria-label="筛选逐题结果">
-      ${Object.keys(actions).map(key => button(`${actions[key]}（${counts[key]}）`, 'filter-' + key, { pressed: filter === key })).join('')}</div>
-      ${entries.length ? `<ol class="art-quiz-list">${entries.map((item, index) => `
-        <li class="art-quiz-item"><h3>第 ${esc(item.sequence ?? index + 1)} ${config.unit}
-          <span class="art-quiz-result-flag ${item.graded === false ? '' : item.correct ? 'is-correct' : 'is-wrong'}">${item.graded === false ? '待核对' : !item.correct ? '错误' :
-            config.course === '100d' && item.parts?.some(part => part.correct === false) ? '达标 · 有错空' : '正确'}</span>
-          <small>${esc(item.chapter || item.module || '')} · ${esc(item.gradeSource || (result.reviewSource === 'student' ? '学生自评' : item.graded === false ? '待核对' : '自动核验'))}</small></h3>
+      ${Object.keys(filterKeys).map(key => button(`${filterKeys[key]}（${filterCounts[key]}）`, 'filter-' + key, { pressed: activeFilter === key })).join('')}</div>
+      ${entries.length ? `<ol class="art-quiz-list">${entries.map((item, index) => {
+        const isPending = item.graded === false;
+        const sourceText = item.gradeSource || (result.reviewSource === 'student' ? '学生自评' : isPending ? (canSelfScore ? '待核对' : '待老师复核') : '系统已评改');
+        const flagText = isPending ? (canSelfScore ? '待核对' : '待老师复核') : !item.correct ? '错误' :
+          config.course === '100d' && item.parts?.some(part => part.correct === false) ? '达标 · 有错空' : '正确';
+        const flagClass = isPending ? 'is-pending' : item.correct ? 'is-correct' : 'is-wrong';
+        const sourceClass = isPending ? 'is-pending' : item.reviewSource === 'teacher' ? 'is-teacher' : 'is-auto';
+        const scoreBadge = config.course === '120d' && !isPending
+          ? `<span class="art-quiz-score">得分 ${esc(item.score ?? (item.correct ? 1 : 0))}/${esc(item.maxScore ?? 1)}</span>` : '';
+        return `<li class="art-quiz-item"><h3>第 ${esc(item.sequence ?? index + 1)} ${config.unit}
+          <span class="art-quiz-result-flag ${flagClass}">${flagText}</span>
+          ${scoreBadge}
+          <span class="art-quiz-grade-source ${sourceClass}">${esc(sourceText)}</span>
+          <small>${esc(item.chapter || item.module || '')}</small></h3>
           ${config.renderQuestion(item, index, false)}${answerMarkup(item, item.reviewInk || ink?.[item.id], scienceSubject.test(config.subjectKey))}${config.renderReference(item, result)}
-          ${canSelfScore && item.graded === false ? selfControls(state, item) : ''}</li>`).join('')}</ol>` : '<p class="art-quiz-empty">' + (filter === 'wrong' ? '暂无错题。可切换到「全部明细」查看每题反馈。' : '此筛选下没有题目，试试「全部明细」。') + '</p>'}
+          ${canSelfScore && isPending ? selfControls(state, item) : ''}</li>`;
+      }).join('')}</ol>` : '<p class="art-quiz-empty">' + (activeFilter === 'wrong' ? '暂无错题。可切换到「全部明细」查看每题反馈。' : '此筛选下没有题目，试试「全部明细」。') + '</p>'}
       <footer class="art-quiz-actions art-quiz-footer">
-        ${canSelfScore ? button('提交自评，待复核', 'self-score', { primary: true }) : pending.length ? '' :
+        ${canSelfScore ? button('提交自评，待复核', 'self-score', { primary: true }) : pending.length && !autoTotal ? '' :
           `${daily && counts.wrong ? button('当堂即时订正（不计分）', 'correct-now', { primary: waiting }) : ''}
           ${!waiting && counts.wrong ? button(`仅重测本次错题（${counts.wrong} 题）`, 'wrong-retry', { primary: true }) : ''}
           ${waiting ? '' : button('全科重新过关', 'full-retry', { primary: !counts.wrong })}`}
@@ -1002,8 +1028,9 @@
 
   function correctNow(state) {
     const { config, result } = state;
-    if (state.attempt || !result || result.items.some(item => item.graded === false)) return;
-    const questions = result.items.filter(item => item.correct === false);
+    if (state.attempt || !result || result.canSelfScore) return;
+    const questions = result.items.filter(item => item.graded !== false && item.correct === false);
+    if (!questions.length) return;
     const body = targetBody(state);
     body.innerHTML = `<h3>当堂即时订正</h3>
       <p class="art-quiz-meta">请重新作答，再展开参考答案自行核对。本次订正不保存、不计分、不改变灯色。</p>

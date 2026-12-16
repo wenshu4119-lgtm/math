@@ -331,8 +331,13 @@
 
   function badge(progress) {
     const light = Object.hasOwn(lights, progress?.light) ? progress.light : 'pending';
-    const count = !['pending', 'unassigned'].includes(light) && progress.total ? ` ${progress.correct}/${progress.total}` : '';
-    return `<span class="art100d-badge is-${light}">${lights[light]}${esc(count)}</span>`;
+    if (light === 'pending' && progress?.awaitingTeacher) {
+      return `<span class="art100d-badge is-pending-review">待老师复核${progress.pendingCount ? ` ${esc(progress.pendingCount)}题` : ''}</span>`;
+    }
+    const denominator = progress?.autoGradedCount > 0 ? progress.autoGradedCount : progress?.total;
+    const count = !['pending', 'unassigned'].includes(light) && denominator ? ` ${progress.correct}/${denominator}` : '';
+    const pending = progress?.pendingCount > 0 ? ` · ${progress.pendingCount}题待复核` : '';
+    return `<span class="art100d-badge is-${light}">${lights[light]}${esc(count)}${esc(pending)}</span>`;
   }
 
   function safeImage(value) {
@@ -453,7 +458,7 @@
     const reference = referenceContent(item);
     if (!reference) return detail;
     return `<details open><summary>教师版答案解析</summary>${reference}</details>
-      ${item.graded === false && result.canSelfScore !== false ?
+      ${item.graded === false && result.canSelfScore === true ?
         '<p class="art-quiz-meta">请对照标准答案和解析核对本题。请逐题选择「正确」或「有误」，未核对的题目暂不计分。</p>' : ''}
       ${detail}`;
   }
@@ -862,7 +867,8 @@
   function groupMarkup(ui, group) {
     const review = ui.pane === 'review';
     const waiting = group.progress?.canRetest === false || review && group.canGrade === false;
-    const canStart = group.items.length && ui.data.canGrade && !waiting && (!review || group.canGrade !== false);
+    const submittedAllPending = !review && group.progress?.light === 'pending' && group.progress?.hasSubmittedResult;
+    const canStart = group.items.length && ui.data.canGrade && !waiting && !submittedAllPending && (!review || group.canGrade !== false);
     const paper = ui.mode === 'paper';
     const controls = group.items.length ? `<div class="art100d-actions" aria-label="作答方式">${Object.entries(modes).map(([mode, label]) =>
       button(label, `data-mode="${mode}" aria-pressed="${ui.mode === mode}"`)).join('')}</div>` : '';
@@ -881,9 +887,11 @@
     if (!group.items.length) note = '本科本日无分配题目。';
     else if (review && group.holdReason) note = group.holdReason;
     else if (paper) note = '可核对并打印纸卷，成绩由授课老师录入。';
-    else if (waiting) note = group.progress.nextReviewAt ? `正式复测于 ${group.progress.nextReviewAt} 开放。当堂订正不计分、不改变灯色。` : '可先查看错题，正式复测暂未开放。';
+    else if (submittedAllPending) note = '本科答卷已提交，待老师复核。可点击「查看过关结果」查看作答对比与解析。';
+    else if (waiting) note = (group.progress.pendingCount > 0 ? `已完成 ${group.progress.autoGradedCount} 题自动评改（${group.progress.pendingCount} 题待老师复核）。` : '') +
+      (group.progress.nextReviewAt ? `正式复测于 ${group.progress.nextReviewAt} 开放。当堂订正不计分、不改变灯色。` : '可先查看错题，正式复测暂未开放。');
     else if (review && canStart) note = '闭卷复测答对后消除对应错题，整科过关需完成整科闭卷。';
-    else if (canStart && quizMode === 'initial') note = '建议先学详解，也可以直接检测。交卷后查看结果。';
+    else if (canStart && quizMode === 'initial') note = '建议先学详解，也可以直接检测。交卷后系统即时自动评改并生成对比明细。';
     else if (canStart) note = '正式复测计入成绩，按最新正确率更新灯色。';
     else if (!ui.data.canGrade && group.progress.light === 'pending') note = ui.view.calendar.current?.rest ?
       '周一安排错题复盘，训练日可提交新任务。' : '安排的训练日开始后可提交。';
@@ -895,7 +903,7 @@
         ${review && group.attemptId ? button('查看错题解析', 'data-open-quiz="wrong-result"') : ''}
         ${!paper && canStart ? button(quizMode === 'full_retry' ? '全科重新过关' : review ? (ui.view.compact ? '重测消灯' : '开始错题闭卷复测') : '开始闭卷作答',
           `data-open-quiz="${quizMode}"`, true) : ''}
-        ${!paper && !review && group.progress.light !== 'pending' && group.items.length ? button('查看过关结果', 'data-open-quiz="result"') : ''}
+        ${!paper && !review && (group.progress.light !== 'pending' || group.progress.hasSubmittedResult) && group.items.length ? button('查看过关结果', 'data-open-quiz="result"', submittedAllPending) : ''}
         ${!review && (group.progress.wrongIds?.length || ['red', 'yellow'].includes(group.progress.light)) ? button('进入错题复盘', 'data-pane="review" data-current-subject', true) : ''}
       </div></section>`;
   }

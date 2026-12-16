@@ -1,4 +1,4 @@
-import { coreReviewRequired, englishForms } from './art-120d-core.mjs';
+import { coreReviewRequired, englishForms, isOpenEndedRubric } from './art-120d-core.mjs';
 import { reviewedTraining, reviewedTrainingHistory, courseTitle } from './reviewed-curriculum.mjs';
 import { attachDraft, attachStudyMarks, checkReplay, draftGuard, markStudyItem, saveDraft, staleDraft, submissionDigest } from './art-study-progress.mjs';
 import { accuracyLight } from './accuracy-light.mjs';
@@ -125,13 +125,33 @@ function gradeLight(total, wrongCount) {
   return accuracyLight(total - wrongCount, total);
 }
 
-function progressResponse(row, count = 0) {
+function progressResponse(row, count = 0, submitted = null) {
   if (!row) {
+    if (submitted) {
+      const pendingCount = Number(submitted.pendingCount ?? count);
+      return {
+        light: 'pending', correct: 0, total: count, autoGradedCount: 0, pendingCount,
+        awaitingTeacher: Boolean(submitted.awaitingTeacher), hasSubmittedResult: true,
+        wrongIds: [], pendingIds: [], version: 0
+      };
+    }
     return { light: count ? 'pending' : 'unassigned', correct: 0, total: count, wrongIds: [], pendingIds: [], version: 0 };
   }
   const wrongIds = JSON.parse(row.wrong_ids);
+  let last = null;
+  try { last = row.last_submission_json ? JSON.parse(row.last_submission_json) : null; } catch {}
+  const pendingCount = Number(last?.pendingCount ?? row.pending_count ?? 0);
+  const autoGradedCount = pendingCount > 0 ? Number(last?.autoGradedCount ?? row.auto_graded_count ?? Math.max(0, row.total - pendingCount)) : row.total;
+  const correct = Math.max(0, autoGradedCount - wrongIds.length);
+  const awaitingTeacher = Boolean((last?.awaitingTeacher ?? row.awaiting_teacher) && pendingCount > 0);
+  let pendingReviewIds = [];
+  if (Array.isArray(last?.pendingIds)) pendingReviewIds = last.pendingIds;
+  else if (typeof row.pending_ids_json === 'string') {
+    try { const parsed = JSON.parse(row.pending_ids_json); if (Array.isArray(parsed)) pendingReviewIds = parsed; } catch {}
+  }
   return {
-    light: row.light, correct: row.total - wrongIds.length, total: row.total, version: row.version, wrongIds,
+    light: row.light, correct, total: row.total, autoGradedCount, pendingCount, awaitingTeacher,
+    hasSubmittedResult: true, pendingReviewIds, version: row.version, wrongIds,
     pendingIds: row.light === 'green' ? [] : wrongIds, reviewOpenOn: row.light === 'green' ? null : row.review_open_on
   };
 }
@@ -243,14 +263,15 @@ async function calendar(db, studentId, startDate, today, subjects) {
     lights: artTaskLights(assigned.length, scopedProgress) };
 }
 
-function dayOverview(startDate, today, dayIndex, offeredSubjects, questions, progressRows) {
+function dayOverview(startDate, today, dayIndex, offeredSubjects, questions, progressRows, submittedRows = []) {
   const date = startDate ? scheduledDate(startDate, dayIndex) : null;
   const assignedSubjects = new Set(questions.filter(row => offeredSubjects.some(({ key }) => key === row.subject_key))
     .map(row => row.subject_key));
   const subjects = offeredSubjects.filter(subject => subject.key !== 'geo' || assignedSubjects.has('geo')).map(subject => {
     const rows = questions.filter(row => row.subject_key === subject.key);
     const progress = progressRows.find(row => row.subject_key === subject.key);
-    return { ...subject, progress: { ...progressResponse(progress, rows.length), ...reviewTiming(progress, today) }, rows };
+    const submitted = submittedRows.find(row => row.subject_key === subject.key);
+    return { ...subject, progress: { ...progressResponse(progress, rows.length, submitted), ...reviewTiming(progress, today) }, rows };
   });
   return {
     dayIndex, scheduledDate: date, canGrade: Boolean(date && date <= today && getIsoWeekday(today) !== 1),
@@ -261,18 +282,27 @@ function dayOverview(startDate, today, dayIndex, offeredSubjects, questions, pro
 async function studyDay(db, actor, startDate, today, dayIndex, showSolution, offeredSubjects, coordination=false) {
   const isStudent = actor.role === 'student';
   const statements = [dayQuestions(db, dayIndex, showSolution)];
-  if (isStudent) statements.push(dayProgress(db, actor.studentId, dayIndex));
-  const [questions, progress] = await db.batch(statements);
+  if (isStudent) {
+    statements.push(dayProgress(db, actor.studentId, dayIndex));
+    statements.push(db.prepare(`SELECT subject_key, json_extract(result_json,'$.awaitingTeacher') AS awaitingTeacher,
+      json_extract(result_json,'$.pendingCount') AS pendingCount
+      FROM art_quiz_attempts a WHERE course='120d' AND student_id=? AND day_index=? AND state='submitted'
+      AND NOT EXISTS (SELECT 1 FROM art_quiz_attempts b WHERE b.course=a.course AND b.student_id=a.student_id
+        AND b.day_index=a.day_index AND b.subject_key=a.subject_key AND b.rowid>a.rowid AND b.state<>'abandoned')`)
+      .bind(actor.studentId, dayIndex));
+  }
+  const [questions, progress, submitted] = await db.batch(statements);
   const progressRows = progress?.results || [];
-  if (showSolution && isStudent && !progressRows.length) {
+  const submittedRows = submitted?.results || [];
+  if (showSolution && isStudent && !progressRows.length && !submittedRows.length) {
     invalid('quiz_not_submitted', '交卷后才能查看本日已判分科目的解析。', 403);
   }
-  const day = dayOverview(startDate, today, dayIndex, offeredSubjects, questions.results, progressRows);
+  const day = dayOverview(startDate, today, dayIndex, offeredSubjects, questions.results, progressRows, submittedRows);
   const levels=coordination && isStudent && !showSolution && !actor.courseSandbox && day.canGrade
     ? await subjectLevels(db,actor.studentId,today) : {};
   return { ...day, subjects: day.subjects.map(({ rows, ...subject }) => ({
     ...(levels[subject.key] ? {subjectLevel:levels[subject.key]} : {}),
-    ...subject, items: rows.map(row => questionResponse(row, showSolution && (!isStudent || subject.progress.version > 0)))
+    ...subject, items: rows.map(row => questionResponse(row, showSolution && (!isStudent || subject.progress.version > 0 || subject.progress.hasSubmittedResult)))
   })) };
 }
 
@@ -289,7 +319,7 @@ const teacherHold = `COALESCE((SELECT json_extract(result_json,'$.awaitingTeache
 
 async function requireVerified(db, studentId, { dayIndex, subjectKey }, version) {
   const hold = await db.prepare(`SELECT ${teacherHold} AS pending`).bind(studentId, dayIndex, subjectKey, version).first();
-  if (hold.pending) invalid('awaiting_teacher', '该科已交卷，正在等待老师复核。请先完成其他科目。', 409);
+  if (hold.pending) invalid('awaiting_teacher', '该科答卷已提交，待老师复核，请点击「查看过关结果」查看作答对比与解析。', 409);
 }
 
 async function gradedResponse(db, studentId, { dayIndex, subjectKey }) {
@@ -308,7 +338,7 @@ function dueForReview(row, today) {
 
 function verifyAttemptWindow(row, target, startDate, today) {
   if (target.version === 0) {
-    if (row) invalid('grade_already_recorded', '该科已有成绩，请从错题复测继续。', 409);
+    if (row) invalid('grade_already_recorded', '该科已完成自动评改，请点击「查看过关结果」查看明细，或于开放复测后重测错题。', 409);
     enforceStudyDate(startDate, today, target.dayIndex);
     return;
   }
@@ -415,15 +445,13 @@ function gradeTextAnswer(row, answer, detailAnalysis) {
   return grades.find(grade=>grade.correct) || grades[0];
 }
 
-function needsRubricReview(row, detailAnalysis) {
+function needsRubricReview(row, detailAnalysis, { allowTextKeyWithScan = false } = {}) {
   if (coreReviewRequired(row)) return true;
   if (row.grading_mode !== 'rubric') return false;
-  if (!row.answer?.trim() || row.answer.includes('{{image:') || /^见.*(?:原书|教师版).*答案/u.test(row.answer) ||
-      /写作|作文|续写|应用文|开放题/u.test(row.module ?? '')) return true;
-  if (!JSON.parse(row.solution_images || '[]').length) {
-    const source = JSON.parse(row.source || '{}');
-    return source?.answer_provenance?.requires_rubric_review === true;
-  }
+  if (isOpenEndedRubric(row)) return true;
+  const source = JSON.parse(row.source || '{}');
+  if (source?.answer_provenance?.requires_rubric_review === true) return true;
+  if (allowTextKeyWithScan || !JSON.parse(row.solution_images || '[]').length) return false;
   // A cropped solution can contain additional requirements. Use its text key
   // only when the stored explanation independently confirms the conclusion.
   const lastStep = detailAnalysis?.step_by_step?.at(-1)?.action ?? '';
@@ -686,17 +714,31 @@ async function scoreQuizQuestions(rows, input, env, request, studentId, services
     const typed = Object.hasOwn(answerById, id) ? answerById[id].trim() || null : null;
     const ink = Object.hasOwn(inkById, id);
     const detail = details?.get(id)?.detail ?? row.detail_analysis_json;
-    const manualRubric = needsRubricReview(row, detail);
-    if (selfScoreRubrics && manualRubric && (typed || ink)) {
-      if (ink) decodeHandwritingImage(inkById[id], services);
-      scores.set(id, { submitted: ink ? '手写作答' : typed, correct: null });
-      continue;
-    }
+    const manualRubric = needsRubricReview(row, detail, { allowTextKeyWithScan: selfScoreRubrics });
     if (ink) {
+      if (selfScoreRubrics && (manualRubric || !createAiService(env).isAvailable() || !env.PAPER_RATE_LIMITER)) {
+        decodeHandwritingImage(inkById[id], services);
+        scores.set(id, {
+          submitted: '手写作答',
+          correct: null,
+          pendingReview: true,
+          feedback: '手写作答已保存，待老师复核，可先对照标准答案与解析。'
+        });
+        continue;
+      }
       written.push(row);
       continue;
     }
     const submitted = typed;
+    if (selfScoreRubrics && manualRubric && submitted) {
+      scores.set(id, {
+        submitted,
+        correct: null,
+        pendingReview: true,
+        feedback: '本题为主观开放题，待老师复核，可先对照标准答案与解析。'
+      });
+      continue;
+    }
     if (submitted && manualRubric) {
       rubric.push({ row, submission: submitted });
     } else {
@@ -725,8 +767,13 @@ async function scoreQuizQuestions(rows, input, env, request, studentId, services
   return rows.map(row => {
     const { submitted, correct, ...feedback } = scores.get(row.question_id);
     const question = questionResponse(row, true);
+    const graded = correct !== null;
     return { ...question, content: question.stem, teacherContent: row.answer, correct,
-      ...(correct === null ? { graded: false } : {}), unanswered: submitted === null,
+      ...(graded ? {} : { graded: false }),
+      score: graded ? (correct ? 1 : 0) : null,
+      maxScore: 1,
+      gradeSource: graded ? '系统已评改' : '待老师复核',
+      unanswered: submitted === null,
       parts: [{ submitted, expected: row.answer, correct, ...feedback }] };
   });
 }
@@ -815,20 +862,33 @@ async function activeQuizResponse(db, studentId) {
 function carriedQuizResult(row, previousItem, priorWrongIds) {
   row=reviewedTraining(row);
   const question = questionResponse(row, true);
+  if (previousItem?.graded === false) {
+    return { ...question, content: question.stem, teacherContent: row.answer, correct: null, graded: false,
+      score: null, maxScore: 1, gradeSource: '待老师复核',
+      unanswered: previousItem.unanswered ?? false, carriedForward: true,
+      parts: previousItem.parts?.length ? previousItem.parts : [{ submitted: null, expected: row.answer, correct: null, pendingReview: true }] };
+  }
   const correct = !priorWrongIds.has(row.question_id);
   const prior = previousItem?.correct === correct ? previousItem.parts?.[0] : null;
   return { ...question, content: question.stem, teacherContent: row.answer, correct,
+    score: correct ? 1 : 0, maxScore: 1, gradeSource: '系统已评改',
     unanswered: prior ? prior.submitted === null : false, carriedForward: true,
     parts: [{ submitted: prior?.submitted ?? null, expected: row.answer, correct: prior?.correct ?? null }] };
 }
 
 function pendingQuizResult(attempt, items) {
-  const wrongIds = items.filter(item => item.correct === false).map(item => item.id);
-  const pendingCount = items.filter(item => item.graded === false).length;
+  const pendingIds = items.filter(item => item.graded === false).map(item => item.id);
+  const wrongIds = items.filter(item => item.graded !== false && item.correct === false).map(item => item.id);
+  const pendingCount = pendingIds.length;
+  const autoGradedCount = items.length - pendingCount;
+  const correct = autoGradedCount - wrongIds.length;
   const { attemptId, dayIndex, subjectKey, mode, progressVersion } = attempt;
   return { attemptId, dayIndex, subjectKey, mode, attemptCount: progressVersion + 1, total: items.length,
-    correct: items.length - wrongIds.length - pendingCount, wrong: wrongIds.length, wrongIds, items,
-    pendingCount, canSelfScore: pendingCount > 0, light: 'pending' };
+    correct, wrong: wrongIds.length, wrongIds, items,
+    autoGradedCount, pendingCount, autoScore: correct, autoMaxScore: autoGradedCount,
+    canSelfScore: false, awaitingTeacher: pendingCount > 0,
+    ...(pendingCount ? { pendingIds } : {}),
+    light: autoGradedCount > 0 ? accuracyLight(correct, autoGradedCount) : 'pending' };
 }
 
 async function commitScores(db, attempt, today, items) {
@@ -842,8 +902,22 @@ async function commitScores(db, attempt, today, items) {
 }
 
 async function answerSubmission(db, attempt, today) {
-  if (attempt.state === 'submitted' || attempt.result.pendingCount) return attempt.result;
-  return commitScores(db, attempt, today, attempt.result.items);
+  if (attempt.state === 'submitted' || attempt.result.canSelfScore) return attempt.result;
+  const autoGradedCount = attempt.result.items.filter(item => item.graded !== false).length;
+  if (autoGradedCount > 0) return commitScores(db, attempt, today, attempt.result.items);
+  const held = {
+    ...pendingQuizResult(attempt, attempt.result.items),
+    answerDigest: attempt.result.answerDigest,
+    canSelfScore: false,
+    awaitingTeacher: true
+  };
+  const change = await db.prepare(`UPDATE art_quiz_attempts SET state='submitted', submitted_at=datetime('now'), result_json=?
+    WHERE attempt_id=? AND student_id=? AND state='active'`)
+    .bind(JSON.stringify(held), attempt.attemptId, attempt.studentId).run();
+  if (change.meta.changes) return held;
+  const saved = await getQuizAttempt(db, QUIZ_COURSE, attempt.studentId, attempt.attemptId);
+  if (saved?.state === 'submitted') return checkReplay(saved.result, attempt.result.answerDigest);
+  invalid('quiz_not_active', '本次闯关已退出，请重新开卷。', 409);
 }
 
 async function submitQuiz(request, env, db, studentId, today, input, services) {
@@ -1014,14 +1088,34 @@ async function requireReviewScope(db, studentId, attemptId, queue = false) {
 }
 
 async function reviewedResult(db, env, studentId, result, today, waitUntil, requestDatabase) {
-  const items = (await augmentArt120dReview(db, env, result.items.map(reviewedTrainingHistory), waitUntil)).map(item => ({
-    ...item, gradeSource: item.reviewSource === 'student' ? '学生自评' : item.reviewSource === 'teacher' ? '教师复核' :
-      item.graded === false ? '待核对' : '自动核验'
-  }));
+  const items = (await augmentArt120dReview(db, env, result.items.map(reviewedTrainingHistory), waitUntil)).map(item => {
+    const graded = item.graded !== false;
+    return {
+      ...item,
+      score: graded ? (item.correct ? 1 : 0) : null,
+      maxScore: 1,
+      gradeSource: item.reviewSource === 'student' ? '学生自评'
+        : item.reviewSource === 'teacher' ? '教师复核'
+        : !graded ? (result.canSelfScore ? '待核对' : '待老师复核')
+        : '系统已评改'
+    };
+  });
+  const pendingCount = items.filter(item => item.graded === false).length;
+  const autoGradedCount = items.length - pendingCount;
+  const wrongCount = items.filter(item => item.graded !== false && item.correct === false).length;
+  const correctCount = autoGradedCount - wrongCount;
   const progress = await progressGroup(db, studentId, result).first();
   await requireReviewScope(requestDatabase(), studentId, result.attemptId);
-  const timing = result.awaitingTeacher || result.canSelfScore ? { canRetest: false } : reviewTiming(progress, today);
-  return { ...result, items, ...timing };
+  const timing = result.canSelfScore || !progress ? { canRetest: false } : reviewTiming(progress, today);
+  return {
+    ...result,
+    autoGradedCount: result.autoGradedCount ?? autoGradedCount,
+    pendingCount: result.pendingCount ?? pendingCount,
+    autoScore: result.autoScore ?? correctCount,
+    autoMaxScore: result.autoMaxScore ?? autoGradedCount,
+    items,
+    ...timing
+  };
 }
 
 async function reviewedWrongGroups(db, env, studentId, startDate, today, waitUntil, requestDatabase, subjects) {

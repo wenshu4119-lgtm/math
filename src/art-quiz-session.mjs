@@ -150,26 +150,43 @@ export async function commitQuiz(db, { attempt, allItemIds, day, reviewOpenOn, i
   const decisions = decisionGuard(attempt);
   const stateGuard = recheck ? "state='submitted' AND json_extract(result_json,'$.awaitingTeacher')=1" : "state='active'" + decisions.sql;
   if (!recheck && attempt.state !== 'active') throw failure('quiz_closed', '这份答卷已经退出，请重新开始。');
-  if (!allItemIds.length || items.length !== allItemIds.length || items.some((item, index) =>
-    item.id !== allItemIds[index] || typeof item.correct !== 'boolean')) {
+  if (!allItemIds.length || items.length !== allItemIds.length || items.some((item, index) => {
+    if (item.id !== allItemIds[index]) return true;
+    if (typeof item.correct === 'boolean') return false;
+    return !(course === '120d' && !teacherReview && item.graded === false && item.correct === null);
+  })) {
     throw failure('quiz_changed', '题目已更新，请退出并重新打开过关。');
   }
 
   const tables = courseTables(course);
   const total = items.length;
-  const wrongIds = items.filter(item => !item.correct).map(item => item.id);
-  const correct = total - wrongIds.length;
+  const pendingIds = items.filter(item => item.graded === false).map(item => item.id);
+  const wrongIds = items.filter(item => item.graded !== false && !item.correct).map(item => item.id);
+  const autoGradedCount = total - pendingIds.length;
+  if (!autoGradedCount) throw failure('quiz_changed', '没有已完成自动评改的题目。');
+  const correct = autoGradedCount - wrongIds.length;
   const attemptCount = progressVersion + 1;
-  const light = accuracyLight(correct, total);
+  const light = accuracyLight(correct, autoGradedCount);
+  const pendingCount = pendingIds.length;
   const snapshot = {
     ...(answerDigest ? { answerDigest } : {}),
     ...(recheck ? { reviewSource:'teacher', reviewedAt:new Date().toISOString(), reviewedBy:teacherReview } : {}),
-    attemptId, dayIndex, subjectKey, mode, attemptCount, correct, wrong: wrongIds.length, total, light, wrongIds, items
+    attemptId, dayIndex, subjectKey, mode, attemptCount, correct, wrong: wrongIds.length, total,
+    autoGradedCount, pendingCount, autoScore: correct, autoMaxScore: autoGradedCount,
+    canSelfScore: false, awaitingTeacher: pendingCount > 0,
+    ...(pendingCount ? { pendingIds } : {}),
+    light, wrongIds, items
   };
   const resultJson = JSON.stringify(snapshot);
   const lastSubmission = JSON.stringify({
-    attemptId, mode, ...(reviewCarry?.length ? {reviewCarry} : {}), items: items.map(({ id, correct, parts }) => ({
-      id, correct, parts: parts?.map(({ submitted, correct }) => ({ submitted, correct })) || []
+    attemptId, mode,
+    ...(pendingCount ? { autoGradedCount, pendingCount, pendingIds, awaitingTeacher: true } : {}),
+    ...(reviewCarry?.length ? {reviewCarry} : {}),
+    items: items.map(({ id, correct, graded, parts }) => ({
+      id, correct, ...(graded === false ? { graded: false } : {}),
+      parts: parts?.map(({ submitted, correct, pendingReview }) => ({
+        submitted, correct, ...(pendingReview ? { pendingReview: true } : {})
+      })) || []
     }))
   });
   const wrongJson = JSON.stringify(wrongIds);
@@ -178,6 +195,14 @@ export async function commitQuiz(db, { attempt, allItemIds, day, reviewOpenOn, i
   const optionalUpdate = course === '120d' ? ', review_open_on = excluded.review_open_on, submission_hash = excluded.submission_hash' : '';
   const catalogOwner = tables.personal ? 'AND student_id = ?' : '';
   const catalogParams = tables.personal ? [studentId] : [];
+  const progressGuardSql = recheck
+    ? `(COALESCE((SELECT version FROM ${tables.progress} WHERE student_id = ? AND day_index = ? AND subject_key = ?), 0) = ?
+        OR EXISTS (SELECT 1 FROM ${tables.progress} WHERE student_id = ? AND day_index = ? AND subject_key = ?
+          AND version = ? AND json_extract(last_submission_json, '$.attemptId') = ?))`
+    : `COALESCE((SELECT version FROM ${tables.progress} WHERE student_id = ? AND day_index = ? AND subject_key = ?), 0) = ?`;
+  const progressGuardParams = recheck
+    ? [studentId, dayIndex, subjectKey, progressVersion, studentId, dayIndex, subjectKey, attemptCount, attemptId]
+    : [studentId, dayIndex, subjectKey, progressVersion];
 
   // 120d freezes the submission under its own version guard before self-review.
   const guard = course === '120d' ? { sql: '', params: [] } : draftGuard(course, studentId, attemptId, revision);
@@ -186,7 +211,7 @@ export async function commitQuiz(db, { attempt, allItemIds, day, reviewOpenOn, i
      attempt_count, last_submission_json, wrong_item_ids_json${optionalColumns})
     SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?${optionalValues.map(() => ', ?').join('')}
     WHERE EXISTS (SELECT 1 FROM ${tables.attempts} WHERE attempt_id = ? AND course = ? AND student_id = ? AND ${stateGuard})
-      AND COALESCE((SELECT version FROM ${tables.progress} WHERE student_id = ? AND day_index = ? AND subject_key = ?), 0) = ?
+      AND ${progressGuardSql}
       AND (SELECT json_group_array(card_id) FROM (
         SELECT ${tables.itemId} AS card_id FROM ${tables.catalog}
         WHERE day_index = ? AND subject_key = ? ${catalogOwner} ORDER BY sequence
@@ -196,8 +221,8 @@ export async function commitQuiz(db, { attempt, allItemIds, day, reviewOpenOn, i
       graded_on = excluded.graded_on, last_attempt_on = excluded.last_attempt_on, attempt_count = excluded.attempt_count,
       last_submission_json = excluded.last_submission_json, wrong_item_ids_json = excluded.wrong_item_ids_json${optionalUpdate}`)
     .bind(studentId, dayIndex, subjectKey, total, wrongJson, light, attemptCount, day, day, attemptCount,
-      lastSubmission, wrongJson, ...optionalValues, attemptId, course, studentId, ...decisions.params, studentId, dayIndex, subjectKey,
-      progressVersion, dayIndex, subjectKey, ...catalogParams, JSON.stringify(allItemIds), ...guard.params);
+      lastSubmission, wrongJson, ...optionalValues, attemptId, course, studentId, ...decisions.params,
+      ...progressGuardParams, dayIndex, subjectKey, ...catalogParams, JSON.stringify(allItemIds), ...guard.params);
   const finish = db.prepare(`UPDATE ${tables.attempts} SET state = 'submitted', result_json = ?, submitted_at = datetime('now')
     WHERE attempt_id = ? AND ${stateGuard}
       AND EXISTS (SELECT 1 FROM ${tables.progress} WHERE student_id = ? AND day_index = ? AND subject_key = ?
