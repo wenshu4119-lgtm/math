@@ -1,6 +1,7 @@
 import {pendingTraining,verifyTraining} from './training-results.mjs';
 import { requireRoleStudent } from '../rbac-account-store.mjs';
 import { commitQuiz,getQuizAttempt } from './art-quiz-session.mjs';
+import { commitQueueOnly } from './art-review-queue.mjs';
 import { verifyMockAttempt } from './art-mock.mjs';
 import { needsSelfScore } from './art-mock-data.mjs';
 import { addDaysIso,defaultTodayShanghaiIso } from '../art-sprint-engine.mjs';
@@ -69,6 +70,10 @@ export async function pendingTeacherReviews(env, actor, studentId) {
 export async function verifyDailyAttempt(db, studentId, attemptId, reviewer, scores, day=defaultTodayShanghaiIso()) {
   const attempt = await getQuizAttempt(db,'120d',studentId,attemptId);
   if (!attempt?.result?.awaitingTeacher || attempt.state!=='submitted') fail(409,'这份答卷已处理，请刷新。');
+  const latest = await db.prepare(`SELECT attempt_id FROM art_quiz_attempts
+    WHERE course='120d' AND student_id=? AND day_index=? AND subject_key=? AND state<>'abandoned'
+    ORDER BY rowid DESC LIMIT 1`).bind(studentId,attempt.dayIndex,attempt.subjectKey).first();
+  if (latest?.attempt_id !== attemptId) fail(409,'该科已有新答卷，请刷新后复核。');
   const items = attempt.result.items.map(item => {
     if (item.graded !== false) return item;
     if (![0,1].includes(scores[item.id])) fail(422,'请逐题核验。');
@@ -76,6 +81,9 @@ export async function verifyDailyAttempt(db, studentId, attemptId, reviewer, sco
     return {...item,graded:true,correct,reviewSource:'teacher',
       parts:item.parts.map(({pendingReview,feedback,...rest})=>({...rest,correct}))};
   });
+  if (attempt.mode === 'wrong_only' && attempt.progressVersion === 0) {
+    return commitQueueOnly(db,{attempt,day,items,answerDigest:attempt.result.answerDigest,teacherReview:reviewer});
+  }
   return commitQuiz(db,{attempt,allItemIds:items.map(item=>item.id),day,reviewOpenOn:addDaysIso(day,1),items,
     answerDigest:attempt.result.answerDigest,teacherReview:reviewer});
 }

@@ -8,8 +8,8 @@
   const dateShanghai = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai' }).format(new Date());
   const button = (label, action, primary = false) => mock.button(label, `data-cycle-action="${action}"`, primary);
   const calendarRoutes = {
-    recitation: { prefix: '/api/v1/art-100d/', review: 'review?stage=test', day: value => `day?day=${value}&stage=test` },
-    practice: { prefix: '/api/v1/art-120d/', review: 'review?summary=1', day: value => `day?day=${value}` }
+    recitation: { prefix: '/api/v1/art-100d/', review: 'review?queue=1&summary=1', day: value => `day?day=${value}&stage=test` },
+    practice: { prefix: '/api/v1/art-120d/', review: 'review?queue=1&summary=1', day: value => `day?day=${value}` }
   };
 
   function reviewSize(packet) {
@@ -197,7 +197,7 @@
     updateTools('recitation', toolButton('recitation-calendar', '过关日历', 'calendar-check'));
     const weekly = view.practiceCalendar?.current?.week && !view.practiceCalendar.current.finished;
     updateTools('practice', toolButton('practice-calendar', '训练日历', 'calendar-days') +
-      (weekly ? toolButton('weekly', '周考', 'trophy') : ''));
+      (weekly ? toolButton('weekly', '全科周考', 'trophy') : ''));
     const phase = view.cycle?.phase;
     const secondRound = phase === 'round2' || phase === 'complete';
     const trialProgress = view.hasTrialProgress ? '<a class="student-today-tool" href="/art">3 天体验记录</a>' : '';
@@ -208,6 +208,27 @@
       (phase ? toolButton('exam', secondRound ? '阶段模考' : '全脱产摸底卷', 'shield-check') : '') + trialProgress);
   }
 
+  // A single self-assessment or study mark only changes this course's queue.
+  // Refresh it independently of the calendar and any in-flight lesson request.
+  async function refreshReview(view, key, fresh = false) {
+    if (todayViews.get(view.host) !== view) return;
+    const { prefix, review } = calendarRoutes[key];
+    const cache = components.StudentTaskCache;
+    const revision = ++view.reviewGeneration[key];
+    const current = () => todayViews.get(view.host) === view && revision === view.reviewGeneration[key];
+    if (fresh) cache.invalidate(prefix + 'review');
+    try {
+      const packet = await cache.read(prefix + review);
+      if (!current()) return;
+      view[key + 'Review'] = packet;
+      view[key + 'ReviewError'] = false;
+    } catch {
+      if (!current()) return;
+      view[key + 'ReviewError'] = true;
+    }
+    drawToday(view);
+  }
+
   function warmCourse(view, key, calendar) {
     if (!calendar) return;
     const cache = components.StudentTaskCache;
@@ -216,6 +237,7 @@
     view[key + 'Day'] = view[key + 'Review'] = undefined;
     view[key + 'DayError'] = view[key + 'ReviewError'] = false;
     const generation = ++view.warmGeneration[key];
+    const reviewGeneration = ++view.reviewGeneration[key];
     const current = () => todayViews.get(view.host) === view && view.warmGeneration[key] === generation;
     const warm = (route, kind, activeGroup) => {
       if (!route) return;
@@ -237,7 +259,7 @@
       if (!current()) return;
       warm(day && routes.day(day), 'Day', groups => key === 'recitation' ? groups[0] :
         groups.find(group => group.items.length && group.progress?.light === 'pending') || groups.find(group => group.items.length));
-      warm(routes.review, 'Review', groups => groups[0]);
+      if (reviewGeneration === view.reviewGeneration[key]) void refreshReview(view, key);
       if (key === 'practice' && calendar.current?.week && !calendar.current.finished) {
         void components.ArtGaokaoWeekly?.readStatus(calendar.current.week).catch(() => {});
       }
@@ -275,12 +297,16 @@
       case 'practice': return openCourse(view, 'practice', 'day', opener);
       case 'study': return openCourse(view, 'practice', 'learn', opener);
       case 'recitation-review': return openCourse(view, 'recitation', 'review', opener);
-      case 'review':
-        if (reviewSize(view.recitationReview) > 0 && reviewSize(view.practiceReview) > 0) {
+      case 'review': {
+        const cards = view.recitationLocked ? 0 : reviewSize(view.recitationReview);
+        const questions = view.practiceLocked ? 0 : reviewSize(view.practiceReview);
+        // While counts load, let the student choose a source instead of
+        // interpreting an unknown recitation count as an empty queue.
+        if (cards !== 0 && questions !== 0) {
           const chooser = mock.dialog('选择复盘任务', opener);
           if (!chooser) return;
-          chooser.body.innerHTML = button('背诵错卡 ' + reviewSize(view.recitationReview), 'recitation') +
-            button('基础错题 ' + reviewSize(view.practiceReview), 'practice');
+          chooser.body.innerHTML = button(Number.isFinite(cards) ? '背诵错卡 ' + cards : '背诵错卡', 'recitation') +
+            button(Number.isFinite(questions) ? '基础错题 ' + questions : '基础错题', 'practice');
           chooser.body.onclick = event => {
             const kind = event.target.closest('[data-cycle-action]')?.dataset.cycleAction;
             if (!['practice','recitation'].includes(kind)) return;
@@ -289,11 +315,13 @@
           };
           return;
         }
-        if (reviewSize(view.recitationReview) > 0 && !(reviewSize(view.practiceReview) > 0)) {
+        if (cards !== 0 || view.practiceLocked) {
           return openCourse(view, 'recitation', 'review', opener);
         }
         return openCourse(view, 'practice', 'review', opener);
+      }
       case 'practice-review': return openCourse(view, 'practice', 'review', opener);
+      case 'art-weekly': return components.ArtWeekly.open(opener);
       case 'weekly': {
         const week = view.practiceCalendar?.current?.week;
         if (components.ArtGaokaoWeekly && week) return components.ArtGaokaoWeekly.open(opener, week, undefined, { prefetched: true });
@@ -339,12 +367,20 @@
       };
     }
     const view = { host, owner, date, recitation, training, anonymousCourse: account.anonymousCourse,
-      resumePending:new Set(['recitation', 'practice']), warmGeneration: { recitation: 0, practice: 0 } };
+      resumePending:new Set(['recitation', 'practice']), warmGeneration: { recitation: 0, practice: 0 },
+      reviewGeneration: { recitation: 0, practice: 0 } };
     view.public = {
       draw(root) {
         view.root = root;
         drawToday(view);
         const task = new URLSearchParams(location.search).get('task');
+        if (task === 'art-weekly' && !view.openedFromLink && !view.resumePending.size) {
+          const opener = root.querySelector('[data-today-tool="art-weekly"]');
+          if (!opener) return;
+          view.openedFromLink = true;
+          if (!document.querySelector('dialog[open]')) openToday(view, task, opener);
+          return;
+        }
         const target = task === 'art-100d' ? 'recitation' : task === 'art-120d' ? 'practice' : '';
         if (target && !view.openedFromLink && !view.resumePending.size && view[target + 'Calendar']) {
           view.openedFromLink = true;
@@ -359,6 +395,7 @@
       refresh() {
         for (const key of ['recitation', 'practice']) {
           view.warmGeneration[key]++;
+          view.reviewGeneration[key]++;
           view[key + 'Calendar'] = view[key + 'Day'] = view[key + 'Review'] = undefined;
           view[key + 'Error'] = view[key + 'DayError'] = view[key + 'ReviewError'] = view[key + 'Locked'] = false;
         }
@@ -373,6 +410,7 @@
     for (const [key, component, target] of [['recitation', components.Art100d, recitation], ['practice', components.Art120d, training]]) {
       component?.mount(target, state, account, {
         compact: true,
+        onReviewChange: () => void refreshReview(view, key, true),
         getOpener: () => view.root?.querySelector(`[data-today-step="${key}"]`),
         onResumeChecked() {
           if (todayViews.get(host) !== view) return;
@@ -423,7 +461,7 @@
       <div><h2 id="art-cycle-review-title">③ 错题反刍与二轮真题考场</h2><p role="status">${mock.esc(phase)}</p>
       ${notice ? `<p>${mock.esc(notice)}</p>` : ''}</div>
       <div class="art100d-actions">
-        ${button('红黄灯错卡验收', 'recite-review')}${button('昨日／本周错题反刍', 'training-review')}
+        ${button('背诵错卡复盘', 'recite-review')}${button('基础错题复盘', 'training-review')}
         ${components.ArtGaokaoWeekly && data && data.phase !== 'upcoming' ? button('全科周考错题', 'gaokao-wrong') : ''}
         ${openMock}${second || completed ? button('真题错题本', 'wrong-book') : ''}
         ${view.error ? button('重新读取周期', 'retry') : ''}

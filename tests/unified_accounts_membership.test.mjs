@@ -293,7 +293,7 @@ test('艺考 100 天通过主站账号访问，招生域只跳转并保全旧题
   }
   const oldLogin = await call('/login?task=art-100d', { base: art, cookie: artStudent.cookie });
   assert.equal(oldLogin.res.headers.get('Location'), origin + '/login?task=art-100d');
-  for (const task of ['art-100d', 'art-120d']) {
+  for (const task of ['art-100d', 'art-120d', 'art-weekly']) {
     assert.equal((await call('/login?task=' + task, asArt)).res.headers.get('Location'), origin + '/student?task=' + task);
     assert.equal((await call('/student?task=' + task)).res.headers.get('Location'), origin + '/login?task=' + task);
   }

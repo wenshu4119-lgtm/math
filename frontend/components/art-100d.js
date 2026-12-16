@@ -5,6 +5,7 @@
   const escape = value => api().escapeHtml(value);
   const path = '/api/v1/art-100d';
   const cache = () => window.MingshiV2Components.StudentTaskCache;
+  const review = () => window.MingshiV2Components.ArtReview;
   const views = new WeakMap();
   const lightLabels = { pending: '灰灯 · 未过关评估', green: '绿灯 · 已过关', yellow: '黄灯 · 待巩固', red: '红灯 · 需重默' };
   const modes = { type: '在线填空', pen: '平板手写', paper: '查看纸卷' };
@@ -118,7 +119,7 @@
     const dialog = document.createElement('dialog');
     const ui = { view, dialog, pane: 'calendar', stage: action === 'recite' ? 'recite' : 'test',
       allowRecite: action === 'recite', mode: 'type', group: '', aids: 'highlight',
-      selection: 0, data: null, drafts: new Map(), requestId: 0, studyIndex: 0, studyBack: false };
+      selection: 0, data: null, drafts: new Map(), requestId: 0, study: null };
     const focusAction = opener?.dataset.art100dOpen;
     dialog.className = 'art100d-dialog art100d-knowledge-dialog no-print';
     dialog.setAttribute('aria-labelledby', 'art100d-dialog-title');
@@ -162,13 +163,14 @@
 
   async function loadPanel(ui, pane, stage = 'test', selection = ui.selection, keepGroup = false) {
     const previousGroup = keepGroup ? activeGroup(ui) : null;
+    ui.study = null;
     ui.pane = pane;
     ui.stage = stage;
     ui.selection = selection;
     ui.group = '';
     const id = ++ui.requestId;
-    const route = pane === 'day' ? `/day?day=${selection}&stage=${stage}` : '/review?stage=test';
-    const shared = ui.view.compact && stage !== 'recite' ? cache() : null;
+    const route = pane === 'day' ? `/day?day=${selection}&stage=${stage}` : '/review?queue=1&stage=recite';
+    const shared = ui.view.compact && pane === 'day' && stage !== 'recite' ? cache() : null;
     ui.data = shared?.peek(path + route) || null;
     ui.pending = !ui.data;
     if (ui.pending) renderDialog(ui);
@@ -176,7 +178,7 @@
       const data = ui.data || await (shared ? shared.read(path + route) : request(route));
       if (!ui.dialog.open || id !== ui.requestId) return;
       ui.data = data;
-      if (stage === 'recite') ui.studyKey = '';
+      if (stage === 'recite' && ui.view.compact) ui.study = makeStudy(data.subjects);
       ui.pending = false;
       if (previousGroup) {
         const match = activeGroups(ui)?.findIndex(entry => (entry.subjectKey || entry.key) === (previousGroup.subjectKey || previousGroup.key) &&
@@ -281,7 +283,7 @@
   }
 
   function activeGroups(ui) {
-    return ui.pane === 'review' ? ui.data?.groups : ui.data?.subjects;
+    return ui.pane === 'review' ? review().reviewGroups(ui) : ui.data?.subjects;
   }
 
   function activeGroup(ui) {
@@ -308,21 +310,76 @@
     return `<li class="art100d-item art100d-knowledge-card" data-item="${escape(item.id)}">
       <div class="art100d-item-index"><span>第 ${escape(item.sequence)} 卡</span><small>${escape(sourceLabel(item))}</small></div>
       <div class="art100d-content art100d-knowledge-content ${aids}" ${covered ? 'aria-hidden="true"' : ''}>${content}</div>
-      ${recite && ui.aids === 'mask' ? button(draft.revealed ? '重新遮住' : '显示答案', 'data-reveal') : ''}</li>`;
+      ${recite && ui.aids === 'mask' ? button(draft.revealed ? '重新遮住' : '显示答案', 'data-reveal') : ''}
+      ${recite && ui.data.canGrade ? review().markButton(ui, activeGroup(ui), item) : ''}</li>`;
   }
 
-  function studyFlags(ui, cards) {
-    const key = `art-100d:learned:${ui.view.owner}:${ui.data.scheduledDate}:${ui.selection}`;
-    if (ui.studyKey === key) return ui.studyLearned;
-    ui.studyKey = key;
-    const saved = new Set(ui.data.subjects.flatMap(group => group.learnedIds || []));
-    ui.studyLearned = new Set(cards.filter(({ item }) => saved.has(item.id)).map(({ item }) => item.id));
-    const firstUnlearned = cards.findIndex(({ item }) => !ui.studyLearned.has(item.id));
-    ui.studyIndex = Math.max(0, firstUnlearned);
-    return ui.studyLearned;
+  function reviewCards(group, paper) {
+    return `<ol class="art100d-item-list">${group.items.map(item => {
+      const front = item.frontContent
+        ? contentMarkup({ ...item, content: item.frontContent, images: item.frontImages, highlights: [] }, 'test')
+        : escape(sourceLabel(item));
+      return `<li class="art100d-item art100d-knowledge-card" data-item="${escape(item.id)}">
+        <div class="art100d-item-index">第 ${escape(item.sequence)} 卡</div>
+        <div class="art100d-content">${front}</div>
+        ${paper ? '' : `<details><summary>核对原文与要点</summary>
+          <div class="art100d-content is-highlighted">${contentMarkup(item, 'recite')}</div></details>`}</li>`;
+    }).join('')}</ol>`;
   }
 
-  const studyCards = ui => (ui.data?.subjects || []).flatMap(group => group.items.map(item => ({ group, item })));
+  // The all-subject queue and each subject share card state but keep separate cursors.
+  function makeStudy(subjects) {
+    const bySubject = subjects.filter(group => group.items.length).map(group => {
+      const saved = new Set(group.learnedIds);
+      const cards = group.items.map((item, index) => ({ group, item, index, learned: saved.has(item.id) }));
+      return { key: group.key, label: group.label, cards };
+    });
+    const all = { key: 'all', label: '全部', cards: bySubject.flatMap(subject => subject.cards) };
+    all.position = firstUnlearned(all);
+    return { all, queues: [all, ...bySubject], active: all, back: false, navigation: 0 };
+  }
+
+  const firstUnlearned = queue => Math.max(0, queue.cards.findIndex(card => !card.learned));
+  const learnedCount = queue => queue.cards.filter(card => card.learned).length;
+  const currentCard = ui => ui.study?.active.cards[ui.study.active.position];
+
+  function studyProgress(ui) {
+    const { all, active, queues } = ui.study;
+    const total = all.cards.length;
+    const done = learnedCount(all);
+    const { group, index } = currentCard(ui);
+    const count = group.items.length;
+    const learned = learnedCount(queues.find(queue => queue.key === group.key));
+    const tabs = queues.map(queue => {
+      const n = queue.cards.length;
+      const marked = learnedCount(queue);
+      return `<button type="button" data-study-subject="${escape(queue.key)}" aria-pressed="${active === queue}"
+        aria-label="${escape(queue.label)} ${n} 张，已学 ${marked} 张">
+        <b>${escape(queue.label)} ${n}</b><small>${marked === n ? icon('check', 14) + '已学完' : '已学 ' + marked}</small></button>`;
+    }).join('');
+    return `<div class="art100d-study-total"><span>今日已学 <strong>${done} / ${total}</strong> 张</span><span>还剩 ${total - done} 张</span></div>
+      <progress aria-label="今日卡片学习进度" value="${done}" max="${total}"></progress>
+      <div class="art100d-study-subjects" role="group" aria-label="今日科目">${tabs}</div>
+      <div class="art100d-study-meta" role="status">
+        <span><strong>${escape(group.label)}　${index + 1} / ${count}</strong>　该科已学 ${learned} 张</span>
+        <span>${active === all ? `全部 · 第 ${active.position + 1} / ${total} 张` :
+          learned === count ? '该科已学完' : `该科还剩 ${count - learned} 张`}</span>
+      </div>`;
+  }
+
+  function studyAction(ui) {
+    const { all, active, queues } = ui.study;
+    const remaining = active.cards.length - learnedCount(active);
+    if (!remaining) {
+      const next = queues.find(queue => queue !== all && queue.cards.some(card => !card.learned));
+      if (next) return button('继续学' + escape(next.label) + icon('chevron-right', 16), `data-study-next="${escape(next.key)}"`, true);
+      return ui.data.canGrade ? button('我已学完，开始闭卷过关', 'data-study-test', true) : button('全部已学完', 'disabled');
+    }
+    const card = currentCard(ui);
+    if (card.learned) return button('已学 · 继续未学卡', 'data-study-continue', true);
+    if (card.saving) return button('正在保存…', 'disabled data-study-mark', true);
+    return button(remaining === 1 ? '标记已学' : '已学，下一张', 'data-study-mark', true);
+  }
 
   function loadOptions(ui,group) {
     const load=group?.workload;
@@ -336,6 +393,21 @@
         <div class="art100d-actions">${buttons}</div></details>`:'';
     }).join('');
     const overview=window.ArtWorkload?.describe(ui.data.subjects.map(s=>s.key),ui.selection) || '';
+    if (ui.study) {
+      const short = load.short.count === 3 ? '3 卡短练' : '短练 ' + load.short.count + ' 段';
+      return `<section class="art100d-study-practice" aria-label="背诵任务分级">
+        <div><strong>${escape(group.label)}练习</strong>
+          <small>${load.cards} 张原卡 · ${load.blanks} 空 · ${load.teacherLimit ? '老师已减量，' : ''}必练 ${load.required.count} 段，约 ${load.required.minutes} 分钟</small>
+        </div>
+        <div class="art100d-actions">${button(short, 'data-short="starter"')}
+          ${button('分组练习' + icon('chevron-down', 16), 'data-study-groups aria-expanded="false" aria-controls="art100d-study-groups"')}
+          ${load.teacherLimit ? button('完成老师指定的 ' + load.required.count + ' 段', 'data-short="assigned"') : ''}</div>
+        <div id="art100d-study-groups" hidden>
+          <p>必练 ${load.required.count} 段，共 ${load.required.blanks} 空。每段最多 8 空，每组最多 3 段。</p>
+          ${levels}<p>${escape(overview)}</p>
+        </div>
+      </section>`;
+    }
     return `<section class="art-short-options" aria-label="背诵任务分级">
       <p>${escape(group.label)} · ${load.cards} 张原卡，${load.blanks} 空。${load.teacherLimit?'老师已减量，':''}必练 ${load.required.count} 段、${load.required.blanks} 空，约 ${load.required.minutes} 分钟。</p>
       <div class="art100d-actions">${button(load.short.count===3?'3 卡短练':'短练 '+load.short.count+' 段','data-short="starter"',true)}
@@ -343,40 +415,136 @@
       <details><summary>按层次分组练习 · 每段最多 8 空</summary>${levels}<p>${escape(overview)}</p></details></section>`;
   }
 
+  const studyLandscape = `<svg class="art100d-study-landscape" aria-hidden="true" viewBox="0 0 720 142" preserveAspectRatio="none">
+    <circle cx="624" cy="76" r="24" fill="#d9ab65" opacity=".5"/>
+    <path d="M0 94Q66 61 94 65T154 84L198 91 Q234 89 290 107L385 99Q446 85 478 80L506 71 533 76 550 86Q572 103 611 73L639 56 673 50 710 32 720 38V142H0Z" fill="#acbfae" fill-opacity=".3"/>
+    <path d="M0 56 26 71 47 74 85 92 112 93 149 107 199 116 231 118 390 128 470 118 491 108 530 95 578 99 608 90 635 85 666 65 720 53V142H0Z" fill="#89aaa1" fill-opacity=".27"/>
+    <path d="M0 92 45 96 72 105 103 111 118 118 151 123 217 134 280 142H0ZM720 80 683 86 650 104 605 111 567 120 494 129 426 142H720Z" fill="#508275" fill-opacity=".25"/>
+    <path transform="translate(65 10)" d="M510 52q5-2 10 3 2-6 8-7m-43 14q4-1 7 2 1-3 5-5m40-24q5-1 8 3 1-4 6-6" fill="none" stroke="#5b7b72" stroke-width="1.35"/>
+    </svg>`;
+
   function studyMarkup(ui) {
-    const cards = studyCards(ui);
-    if (!cards.length) return coverage(ui.data.subjects);
-    const learned = studyFlags(ui, cards);
-    const { group, item } = cards[ui.studyIndex];
-    const studied = learned.has(item.id);
-    const last = ui.studyIndex === cards.length - 1;
+    const card = currentCard(ui);
+    if (!card) return '<p role="status">当天暂无可学习的卡片。</p>';
+    const { group, item, index, learned } = card;
+    const { active, back } = ui.study;
     const tags = [...new Set([item.chapter, item.volume].filter(Boolean))];
     const front = item.frontContent ? { ...item, content: item.frontContent, images: item.frontImages, highlights: [] } : null;
+    const content = back ? contentMarkup(item, 'recite') : front ? contentMarkup(front, 'test') : escape(item.chapter || group.label);
+    const verse = group.key === 'cn' && ((back ? item.content : item.frontContent) || '').length < 90 &&
+      !(back ? item.images : item.frontImages)?.length;
     return `<section class="art100d-study" aria-label="逐张学习">
-      <div class="art100d-study-meta"><strong role="status">${ui.studyIndex + 1} / ${cards.length} · ${escape(group.label)}</strong>
-        <span>已学 ${learned.size} / ${cards.length}</span></div>
-      <article class="art100d-study-face" data-card-face>
-        <h3 tabindex="-1">${ui.studyBack ? '背面 · 完整要点' : '正面 · 语境提示'}</h3>
-        <div class="art100d-content ${ui.studyBack ? 'is-highlighted' : ''}">${ui.studyBack ? contentMarkup(item, 'recite') :
-          front ? contentMarkup(front, 'test') : escape(item.chapter || group.label)}</div>
-        ${tags.length ? `<div class="art120d-knowledge-tags" aria-label="关联知识">${tags.map(tag => `<span class="art120d-knowledge-tag">${escape(tag)}</span>`).join('')}</div>` : ''}
+      <div data-study-progress>${studyProgress(ui)}</div>
+      <article class="art100d-study-face" data-card-face aria-label="${escape(group.label)}第 ${index + 1} 张">
+        ${verse ? studyLandscape : ''}
+        <div class="art100d-study-side">
+          <h3 tabindex="-1">${back ? '背面 · 完整要点' : '正面 · 语境提示'}</h3>
+          <span data-study-badge>${learned ? '已学' : ''}</span>
+          ${ui.data.canGrade ? review().markButton(ui, group, item) : ''}
+        </div>
+        <div class="art100d-study-copy">
+          ${tags.length && (front || back) ? `<div class="art120d-knowledge-tags" aria-label="关联知识">${tags.map(tag => `<span class="art120d-knowledge-tag">${escape(tag)}</span>`).join('')}</div>` : ''}
+          <div class="art100d-content ${back ? 'is-highlighted' : ''}">${content}</div>
+        </div>
       </article>
-      ${loadOptions(ui,group)}
-      <div class="art100d-study-nav" aria-label="卡片翻阅">
-        ${button(icon('chevron-left') + '上一张', `data-study-move="-1" ${ui.studyIndex ? '' : 'disabled'}`)}
-        ${button(ui.studyBack ? '翻回正面' : '翻到背面', 'data-study-flip')}
-        ${button('下一张' + icon('chevron-right'), `data-study-move="1" ${last ? 'disabled' : ''}`)}
+      <div class="art100d-study-controls">
+        <div class="art100d-study-nav" aria-label="卡片翻阅">
+          ${button(icon('chevron-left', 16) + '上一张', `data-study-move="-1" ${active.position ? '' : 'disabled'}`)}
+          ${button(back ? '翻回正面' : '翻到背面', 'data-study-flip')}
+          ${button('下一张' + icon('chevron-right', 16), `data-study-move="1" ${active.position === active.cards.length - 1 ? 'disabled' : ''}`)}
+        </div>
+        <div class="art100d-study-footer">${studyAction(ui)}</div>
       </div>
-      <div class="art100d-study-footer">
-        ${learned.size === cards.length && ui.data.canGrade ? button('我已学完，开始闭卷过关', 'data-study-test', true) :
-          button(studied ? '已学' : last ? '标记已学' : '已学，下一张', `data-study-mark ${studied ? 'disabled' : ''}`, true)}
-      </div></section>`;
+      ${loadOptions(ui, group)}
+      <small class="art100d-study-hint">切科保留位置，翻页与短练不计入已学。</small>
+    </section>`;
+  }
+
+  function showStudyCard(ui, focus) {
+    ui.study.navigation++;
+    status(ui);
+    renderDialog(ui);
+    const target = ui.dialog.querySelector(focus) || ui.dialog.querySelector('[data-card-face] h3');
+    target?.focus({ preventScroll: true });
+    const face = ui.dialog.querySelector('[data-card-face]');
+    // Keep the start of a long card visible, including after paging from its bottom.
+    const header = ui.dialog.querySelector('.art100d-dialog-header');
+    if (face && face.getBoundingClientRect().top < header.getBoundingClientRect().bottom) ui.dialog.scrollTop = 0;
+  }
+
+  function chooseStudySubject(ui, key, restart) {
+    const queue = ui.study.queues.find(subject => subject.key === key);
+    if (!queue) return;
+    if (restart || queue.position == null) queue.position = firstUnlearned(queue);
+    ui.study.active = queue;
+    ui.study.back = false;
+    showStudyCard(ui, '[data-study-subject][aria-pressed="true"]');
+  }
+
+  function continueStudy(ui) {
+    const queue = ui.study.active;
+    const next = queue.cards.findIndex((card, i) => i > queue.position && !card.learned);
+    if (next >= 0) queue.position = next;
+    else if (queue.cards.some(card => !card.learned)) queue.position = firstUnlearned(queue);
+    else return showStudyCard(ui, '.art100d-study-footer button:enabled');
+    ui.study.back = false;
+    showStudyCard(ui, '.art100d-study-footer button:enabled');
+  }
+
+  // Update counts without replacing a newly selected card, quiz opener or expanded practice group.
+  function refreshStudyCounts(ui) {
+    const pill = document.activeElement?.dataset.studySubject;
+    const actionFocused = document.activeElement?.closest('.art100d-study-footer');
+    ui.dialog.querySelector('[data-study-progress]').innerHTML = studyProgress(ui);
+    ui.dialog.querySelector('[data-study-badge]').textContent = currentCard(ui).learned ? '已学' : '';
+    const footer = ui.dialog.querySelector('.art100d-study-footer');
+    footer.innerHTML = studyAction(ui);
+    if (pill) [...ui.dialog.querySelectorAll('[data-study-subject]')].find(el => el.dataset.studySubject === pill)?.focus({ preventScroll: true });
+    if (actionFocused) footer.querySelector('button:enabled')?.focus({ preventScroll: true });
+  }
+
+  async function saveStudyCard(ui, target) {
+    const card = currentCard(ui);
+    if (!card || card.learned || card.saving) return;
+    const { study } = ui;
+    const { navigation } = study;
+    const { group, item } = card;
+    card.saving = true;
+    target.disabled = true;
+    target.textContent = '正在保存…';
+    let failure = '';
+    try {
+      const saved = await request('/study-mark', { dayIndex: ui.selection, subjectKey: group.key, itemId: item.id, learned: true });
+      if (saved?.itemId !== item.id || saved.learned !== true) throw new Error('学习进度未确认，请重试。');
+    } catch (error) {
+      failure = error.message || '学习进度未保存，请重试。';
+    }
+    card.saving = false;
+    if (!ui.dialog.open || study !== ui.study || views.get(ui.view.host) !== ui.view) return;
+    if (!failure) card.learned = true;
+    if (failure || navigation !== study.navigation) {
+      refreshStudyCounts(ui);
+      if (failure) {
+        status(ui, `${group.label}第 ${card.index + 1} 张未保存。${failure}`, true);
+        if (navigation === study.navigation) ui.dialog.querySelector('[data-study-mark]')?.focus({ preventScroll: true });
+      }
+      return;
+    }
+    continueStudy(ui);
   }
 
   function addStudySwipe(ui) {
     let touch;
+    ui.dialog.addEventListener('keydown', event => {
+      if (!ui.study || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+          event.target.closest('input,textarea,select,details,[contenteditable]')) return;
+      if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+        event.preventDefault();
+        moveStudyCard(ui, event.key === 'ArrowRight' ? 1 : -1);
+      }
+    });
     ui.dialog.addEventListener('touchstart', event => {
-      touch = event.touches.length === 1 && event.target.closest('[data-card-face]') ? event.touches[0] : null;
+      touch = event.touches.length === 1 && event.target.closest('[data-card-face]') && !event.target.closest('button, .katex-display') ? event.touches[0] : null;
     }, { passive: true });
     ui.dialog.addEventListener('touchend', event => {
       if (!touch) return;
@@ -389,11 +557,13 @@
   }
 
   function moveStudyCard(ui, offset) {
-    const next = ui.studyIndex + offset;
-    if (ui.stage !== 'recite' || next < 0 || next >= studyCards(ui).length) return;
-    ui.studyIndex = next;
-    ui.studyBack = false;
-    renderDialog(ui, true);
+    if (!currentCard(ui)) return;
+    const queue = ui.study.active;
+    const next = queue.position + offset;
+    if (next < 0 || next >= queue.cards.length) return;
+    queue.position = next;
+    ui.study.back = false;
+    showStudyCard(ui, '[data-study-move="' + offset + '"]:enabled');
   }
 
   function renderDialog(ui, focus = false) {
@@ -402,7 +572,8 @@
     const day = ui.pane === 'day';
     const recite = day && ui.stage === 'recite';
     const label = day ? `${labelDay(slot)}${slot?.date ? ` · ${slot.date}` : ''}${slot?.restDate ? ` · 本周休息日 ${slot.restDate}` : ' · 本周休息日 周一'}` : labelDay(slot);
-    ui.dialog.querySelector('[data-art100d-caption]').textContent = label;
+    ui.dialog.querySelector('[data-art100d-caption]').textContent =
+      ui.pane === 'review' ? '错卡即时收录 · 当堂订正不计分，复测答对后消灯' : label;
     const body = ui.dialog.querySelector('[data-art100d-body]');
     if (ui.view.compact) ui.dialog.querySelector('h2').textContent =
       ui.pane === 'calendar' ? '过关日历' : recite ? '先学卡片' : day ? '闭卷检测' : '错卡复盘';
@@ -427,7 +598,7 @@
     else {
       const groups = activeGroups(ui) || [];
       const group = activeGroup(ui);
-      const subjectButtons = groups.map((entry, index) => button(`${day ? '' : `Day ${escape(entry.dayIndex)} · `}${escape(entry.label)} ${badge(entry.progress)}`,
+      const subjectButtons = groups.map((entry, index) => button(`${day ? '' : `Day ${escape(entry.dayIndex)} · `}${escape(entry.label)} ${day ? '' : `待消 ${entry.items.length} 卡 · `}${badge(entry.progress)}`,
         `data-group="${index}" aria-pressed="${entry === group}"`)).join('');
       const print = day ? `<div class="art100d-actions">${recite ? button('打印老师版 A4 批改单', 'data-print="recite"') :
         button('打印学生版 A4 小纸条', 'data-print="test"')}</div>` : '';
@@ -437,25 +608,27 @@
       const controls = recite ? ['highlight', 'mask'].map((value, index) => button(index ? '遮罩自查' : '重点词高亮', `data-aids="${value}" aria-pressed="${ui.aids === value}"`)).join('') :
         Object.entries(modes).map(([value, name]) => button(name, `data-mode="${value}" aria-pressed="${ui.mode === value}"`)).join('');
       const paper = !recite && ui.mode === 'paper' && group;
-      const waiting = group?.progress?.canRetest === false;
-      const guide = recite ? '按完整知识卡背诵，可遮住答案自查。' : paper ?
+      const waiting = group?.progress?.canRetest === false || (!day && group?.canGrade === false);
+      const guide = recite ? '按完整知识卡背诵，可遮住答案自查。' : !day && group?.holdReason ? escape(group.holdReason) : paper ?
         '可核对并打印纸卷，成绩由授课老师录入。' :
-        waiting ? `正式复测于 ${escape(group.progress.nextReviewAt)} 开放。当堂订正不计分、不改变灯色。` :
+        waiting ? (group.progress.nextReviewAt ? `正式复测于 ${escape(group.progress.nextReviewAt)} 开放。当堂订正不计分、不改变灯色。` : '可先查看错卡，正式复测暂未开放。') :
+        !day ? '可先回忆，再核对原文。闭卷复测答对后消除对应错卡，整科过关需完成整科闭卷。' :
         day && group?.progress?.light === 'pending' ? '建议先学卡片，也可以直接检测。交卷后查看结果。' :
         '正式复测计入成绩，按最新正确率更新灯色。';
       const quizMode = day ? (group?.progress?.light !== 'pending' ? 'full_retry' : 'initial') : 'wrong_only';
       const quizButtons = !recite && !paper && group ? `<div class="art100d-actions">
         ${!waiting && ui.data.canGrade && group.items.length ? button(day && quizMode === 'full_retry' ? '全科重新过关' :
-          day ? '开始闭卷作答' : '开始错题闭卷复测', `data-open-quiz="${quizMode}"`, true) : ''}
+          day ? '开始闭卷作答' : ui.view.compact ? '重测消灯' : '开始错题闭卷复测', `data-open-quiz="${quizMode}"`, true) : ''}
         ${day && group.progress?.light !== 'pending' ? button('查看过关结果', 'data-open-quiz="result"') : ''}
       </div>` : '';
       const groupMarkup = group ? `<section class="art100d-group"><h3>${day ? '' : `Day ${escape(group.dayIndex)} · `}${escape(group.label)}</h3>
         ${day?loadOptions(ui,group):''}<p class="art100d-meta">${guide}</p><div class="art100d-actions">${controls}</div>
-        ${recite || paper ? `<ol class="art100d-item-list">${group.items.map(item => itemMarkup(ui, item)).join('')}</ol>` : quizButtons}
-        ${!recite && day && !waiting && ['red', 'yellow'].includes(group.progress?.light) ? `<div class="art100d-actions">${button('进入错题复盘', 'data-open-review', true)}</div>` : ''}
+        ${!day ? quizButtons + reviewCards(group, paper) : recite || paper ? `<ol class="art100d-item-list">${group.items.map(item => itemMarkup(ui, item)).join('')}</ol>` : quizButtons}
+        ${!recite && day && (group.progress?.wrongIds?.length || ['red', 'yellow'].includes(group.progress?.light)) ? `<div class="art100d-actions">${button('进入错题复盘', 'data-open-review data-current-subject', true)}</div>` : ''}
         ${!recite && day && !ui.data.canGrade ? '<p class="art100d-meta">当天及之后的过关日可提交，周一安排错题复盘。</p>' : ''}</section>` : '';
       body.innerHTML = `${tabs}${day ? coverage(groups) : ''}${day && ui.data.sealed ? `<p class="art100d-badge is-green" role="status">今日 ${groups.length} 科全绿 · 通关印章已点亮</p>` : ''}${legend}${print}
-        ${groups.length ? `<div class="art100d-subjects" role="group" aria-label="${day ? '今日背诵科目' : '错题复盘科目'}">${subjectButtons}</div>${groupMarkup}` : day ? '<p>当前选科暂无对应的背诵任务。</p>' : '<p>当前没有待复盘的红灯或黄灯错题。</p>'}`;
+        ${day ? '' : review().subjectFilter(ui, '卡')}
+        ${groups.length ? `<div class="art100d-subjects" role="group" aria-label="${day ? '今日背诵科目' : '错卡学习日'}">${subjectButtons}</div>${groupMarkup}` : day ? '<p>当前选科暂无对应的背诵任务。</p>' : '<p>当前没有待复盘的错卡。</p>'}`;
       renderMath(body);
     }
     if (focus) body.querySelector('[data-group], [data-calendar-day], [data-open-calendar]')?.focus({ preventScroll: true });
@@ -463,39 +636,38 @@
 
   async function handleClick(ui, event) {
     const target = event.target.closest('button');
-    if (!target) return;
+    if (!target || target.disabled || !ui.dialog.contains(target)) return;
     if (target.hasAttribute('data-art100d-close')) return ui.close();
+    if (target.hasAttribute('data-review-subject')) {
+      ui.reviewSubject = target.dataset.reviewSubject;
+      ui.group = '';
+      renderDialog(ui);
+      ui.dialog.querySelector('[data-review-subject][aria-pressed="true"]')?.focus({ preventScroll: true });
+      return;
+    }
+    if (target.hasAttribute('data-unmastered')) {
+      const group = ui.view.compact ? currentCard(ui)?.group : activeGroup(ui);
+      return review().markUnmastered(ui, target, group, ui.selection, body => request('/study-mark', body), status);
+    }
     if (target.hasAttribute('data-study-test')) {
       ui.dialog.querySelector('[data-art100d-body]').replaceChildren();
       return void loadPanel(ui, 'day', 'test');
     }
+    if (target.dataset.studySubject) return chooseStudySubject(ui, target.dataset.studySubject, false);
+    if (target.dataset.studyNext) return chooseStudySubject(ui, target.dataset.studyNext, true);
     if (target.dataset.studyMove) return moveStudyCard(ui, Number(target.dataset.studyMove));
     if (target.hasAttribute('data-study-flip')) {
-      ui.studyBack = !ui.studyBack;
-      return renderDialog(ui, true);
+      ui.study.back = !ui.study.back;
+      return showStudyCard(ui, '[data-study-flip]');
     }
-    if (target.hasAttribute('data-study-mark')) {
-      const cards = studyCards(ui);
-      const { item, group } = cards[ui.studyIndex];
-      const key = ui.studyKey;
-      target.disabled = true;
-      try {
-        await request('/study-mark', { dayIndex: ui.selection, subjectKey: group.key, itemId: item.id, learned: true });
-        if (!ui.dialog.open || key !== ui.studyKey || ui.stage !== 'recite') return;
-        ui.studyLearned.add(item.id);
-        status(ui, '学习进度已同步。');
-        if (cards[ui.studyIndex]?.item.id !== item.id) return renderDialog(ui);
-      } catch (error) {
-        target.disabled = false;
-        status(ui, error.message || '学习进度未保存，请重试。', true);
-        return;
-      }
-      const unfinished = cards.findIndex(({ item }, index) => index > ui.studyIndex && !ui.studyLearned.has(item.id));
-      const next = unfinished >= 0 ? unfinished : cards.findIndex(({ item }) => !ui.studyLearned.has(item.id));
-      if (next >= 0) return moveStudyCard(ui, next - ui.studyIndex);
-      renderDialog(ui);
-      return ui.dialog.querySelector('[data-study-test]')?.focus({ preventScroll: true });
+    if (target.hasAttribute('data-study-groups')) {
+      const groups = ui.dialog.querySelector('#art100d-study-groups');
+      groups.hidden = !groups.hidden;
+      target.setAttribute('aria-expanded', String(!groups.hidden));
+      return;
     }
+    if (target.hasAttribute('data-study-continue')) return continueStudy(ui);
+    if (target.hasAttribute('data-study-mark')) return saveStudyCard(ui, target);
     if (target.hasAttribute('data-open-calendar')) {
       ++ui.requestId;
       ui.pane = 'calendar';
@@ -503,17 +675,22 @@
       status(ui);
       return renderDialog(ui, true);
     }
-    if (target.hasAttribute('data-open-review')) return void loadPanel(ui, 'review');
+    if (target.hasAttribute('data-open-review')) {
+      if (target.hasAttribute('data-current-subject')) ui.reviewSubject = activeGroup(ui)?.key;
+      return void loadPanel(ui, 'review');
+    }
     if (target.hasAttribute('data-retry-panel')) return void loadPanel(ui, ui.pane, ui.stage);
     if (target.dataset.calendarDay) return void loadPanel(ui, 'day', ui.allowRecite ? 'recite' : 'test', Number(target.dataset.calendarDay));
     if (target.dataset.print === ui.stage) return void printSheet(ui, target.dataset.print);
     if (target.hasAttribute('data-short')) {
-      const current=ui.stage==='recite' && ui.view.compact?studyCards(ui)[ui.studyIndex]?.group:activeGroup(ui);
+      const current=ui.stage==='recite' && ui.view.compact?currentCard(ui)?.group:activeGroup(ui);
       if (!current) return;
+      if (ui.study) ui.study.navigation++;
       return launchQuiz(ui.view,{dayIndex:ui.selection,subjectKey:current.key,subjectLabel:current.label,
         short:target.dataset.short,page:Number(target.dataset.part || 0)},{mode:'initial'},()=>{
-          cache()?.invalidate(path+'/');
-          if (ui.dialog.open) status(ui,'已保存短练，可继续下一组。');
+          if (views.get(ui.view.host) !== ui.view) return;
+          cache()?.invalidate(path + '/day?');
+          if (ui.dialog.open) status(ui, '可继续下一组短练。');
         },target,ui.mode==='pen'?'pen':'type');
     }
     if (target.dataset.openQuiz) return openQuiz(ui, activeGroup(ui), target.dataset.openQuiz, target);
@@ -541,8 +718,9 @@
 
   function launchQuiz(view, course, options, onReturn, opener, inputMode = 'type') {
     return window.MingshiV2Components.ArtQuiz?.open({
-      course: '100d', owner: view.owner, title: '知识背诵闭卷过关', unit: '卡', submitInk: true, penGuide: '按空格顺序编号手写，如 1. 第一空、2. 第二空。提交整份答卷后查看对错。', ...course, opener, inputMode, onReturn,
-      request: (route, body) => request('/' + route, body), renderMath,
+      course: '100d', owner: view.owner, title: '知识背诵闭卷过关', unit: '卡', submitInk: true,
+      penGuide: '点选题干空位后书写，交卷时自动标号。', ...course, opener, inputMode, onReturn,
+      request: (route, body) => request('/' + route, body), renderMath, onReviewChange: view.onReviewChange,
       renderQuestion: (item, index, canType, handwrite) => `<div class="art100d-knowledge-card">
         <div class="art100d-content">${contentMarkup(item, canType ? 'typing' : handwrite ? 'quiz-pen' : 'test')}</div></div>`,
       readAnswer: (element, item) => Array.from({ length: item.blankCount }, (_, index) =>
@@ -556,17 +734,21 @@
 
   function openQuiz(ui, group, action, opener) {
     if (!group) return;
-    const dayIndex = ui.pane === 'review' ? group.dayIndex : ui.selection;
+    const fromReview = ui.pane === 'review';
+    if (fromReview && (!ui.data.canGrade || group.canGrade === false || group.progress?.canRetest === false)) return;
+    const dayIndex = fromReview ? group.dayIndex : ui.selection;
     const subjectKey = group.subjectKey || group.key;
-    return launchQuiz(ui.view, { dayIndex, subjectKey, subjectLabel: group.label },
+    const opened = launchQuiz(ui.view, { dayIndex, subjectKey, subjectLabel: group.label },
       action === 'result' ? { result: true } : { mode: action }, async () => {
-        if (ui.view.compact) cache()?.invalidate(path + '/');
+        if (views.get(ui.view.host) !== ui.view) return;
+        if (ui.view.compact) cache()?.invalidate(path + '/day?');
         if (!ui.dialog.open) return;
-        const currentSlot = ui.view.calendar?.current;
+        ui.marked?.clear();
         void loadCalendar(ui.view);
-        if (currentSlot?.dayIndex) await loadPanel(ui, 'day', 'test', currentSlot.dayIndex, true);
-        else if (currentSlot?.rest) await loadPanel(ui, 'review');
+        await loadPanel(ui, fromReview ? 'review' : 'day', 'test', dayIndex, true);
       }, opener, ui.mode);
+    if (opened && fromReview) ui.dialog.querySelector('[data-art100d-body]').replaceChildren();
+    return opened;
   }
 
   async function resumeQuiz(view) {
@@ -576,6 +758,8 @@
       if (!activeQuiz || views.get(view.host) !== view) return;
       const subjectLabel = view.calendar.subjects?.find(subject => subject.key === activeQuiz.subjectKey)?.label || activeQuiz.subjectKey;
       launchQuiz(view, { ...activeQuiz, subjectLabel }, { activeQuiz }, async () => {
+        if (views.get(view.host) !== view) return;
+        cache()?.invalidate(path + '/day?');
         await loadCalendar(view);
         if (views.get(view.host) !== view || view.dialog?.open) return;
         const opener = view.getOpener?.() || view.host.querySelector('[data-art100d-open="test"], [data-art100d-open="review"]');

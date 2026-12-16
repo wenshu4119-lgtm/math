@@ -211,6 +211,8 @@ test('guest course reuses enrollment, calendar, grading and weekly handlers acro
   assert.equal(marked.light, 'red');
   assert.equal(marked.canRetest, false);
   assert.deepEqual((await call('100d/review?stage=test')).groups, []);
+  assert.deepEqual(await call('100d/review?queue=1&summary=1'), { count: 6 });
+  assert.equal((await call('100d/review?queue=1&stage=recite')).groups[0].canGrade, false);
   now(Date.parse('2026-12-09T09:00:00+08:00'));
   const review = await call('100d/review?stage=test');
   assert.equal(review.groups[0].items.length, 6);
@@ -218,6 +220,11 @@ test('guest course reuses enrollment, calendar, grading and weekly handlers acro
   const answers = Object.fromEntries(retry.items.map((item, index) => [item.id, ['答案标记' + (index + 1)]]));
   assert.equal((await call('100d/submit', { body: { attemptId: retry.attemptId, answers } })).light, 'green');
   assert.equal((await call('100d/calendar')).lights.green, 1);
+  assert.deepEqual(await call('100d/review?queue=1&summary=1'), { count: 0 });
+  await call('120d/study-mark', {body:{dayIndex:1,subjectKey:'math',itemId:'local_figure_choice',unmastered:true}});
+  assert.deepEqual(await call('120d/review?queue=1&summary=1'), {count:1});
+  assert.equal((await call('120d/review?queue=1')).groups[0].items[0].id, 'local_figure_choice');
+  assert.equal(sqlite.prepare('SELECT count(*) n FROM art_study_marks').get().n, 0);
 
   const training = await call('120d/quiz?day=1&subject=math', { host: main });
   assertClosed(training.items);

@@ -12,6 +12,71 @@
       ${pressed === undefined ? '' : `aria-pressed="${pressed}"`} ${disabled ? 'disabled' : ''}>${label}</button>`;
   }
 
+  function reviewGroups(ui) {
+    const groups = ui.data?.groups || [];
+    if (!ui.reviewSubject) return groups;
+    const filtered = groups.filter(group => group.subjectKey === ui.reviewSubject);
+    if (filtered.length) return filtered;
+    // Clearing the last question in this subject must leave other subjects visible.
+    ui.reviewSubject = '';
+    return groups;
+  }
+
+  function subjectFilter(ui, unit) {
+    const subjects = new Map([['', { label: '全部科目', count: 0 }]]);
+    for (const group of ui.data.groups) {
+      if (!group.subjectKey) continue;
+      const subject = subjects.get(group.subjectKey) || { label: group.label, count: 0 };
+      subject.count += group.items.length;
+      subjects.set(group.subjectKey, subject);
+      subjects.get('').count += group.items.length;
+    }
+    if (subjects.size === 1) return '';
+    return `<div class="art100d-subjects" role="group" aria-label="按科目筛选错题">${[...subjects].map(([key, subject]) =>
+      `<button type="button" class="v2-btn v2-btn-sm" data-review-subject="${esc(key)}" aria-pressed="${key === (ui.reviewSubject || '')}">
+        ${esc(subject.label)} ${subject.count}${unit}</button>`).join('')}</div>`;
+  }
+
+  const markKey = (day, group, itemId) => JSON.stringify([day, group.key, itemId]);
+  function markButton(ui, group, item) {
+    const key = markKey(ui.selection ?? ui.day, group, item.id);
+    const saved = group.unmasteredIds?.includes(item.id) || ui.marked?.has(key);
+    const pending = ui.marking?.has(key);
+    return `<button type="button" class="v2-btn v2-btn-sm" data-unmastered="${esc(item.id)}" data-mark-key="${esc(key)}"
+      ${pending || saved ? 'disabled' : ''}>${saved ? '已加入错题复盘' : pending ? '正在收录…' : '未掌握，加入复盘'}</button>`;
+  }
+
+  async function markUnmastered(ui, control, group, dayIndex, send, notify) {
+    const itemId = control.dataset.unmastered;
+    if (!group?.items.some(item => item.id === itemId) || control.disabled) return;
+    const key = markKey(dayIndex, group, itemId);
+    if (key !== control.dataset.markKey || ui.marking?.has(key)) return;
+    const { view } = ui;
+    ui.marking ||= new Set();
+    ui.marking.add(key);
+    control.disabled = true;
+    control.textContent = '正在收录…';
+    let failure = '';
+    try {
+      const saved = await send({ dayIndex, subjectKey: group.key, itemId, unmastered: true });
+      if (saved?.itemId !== itemId || saved.unmastered !== true) throw new Error('收录未确认，请重试。');
+    } catch (error) {
+      failure = error.message || '未能加入复盘，请重试。';
+    }
+    ui.marking.delete(key);
+    if (!failure) {
+      ui.marked ||= new Set();
+      ui.marked.add(key);
+      view.onReviewChange?.();
+    }
+    if (!ui.dialog.open) return;
+    const visible = [...ui.dialog.querySelectorAll('[data-unmastered]')].find(el => el.dataset.markKey === key);
+    if (!visible) return;
+    visible.disabled = !failure;
+    visible.textContent = failure ? '未掌握，加入复盘' : '已加入错题复盘';
+    notify(ui, failure || '已加入' + group.label + '错题复盘。', !!failure);
+  }
+
   function preventUnload(event) {
     if (!current?.attempt) return;
     event.preventDefault();
@@ -67,9 +132,14 @@
       else returnToTask(state);
     };
     dialog.onclick = event => void onClick(state, event);
+    dialog.addEventListener('focusin', event => {
+      if (event.target.matches('input[data-blank]')) {
+        chooseBlank(state, event.target.closest('[data-quiz-question]'), Number(event.target.dataset.blank), false);
+      }
+    });
     dialog.addEventListener('input', event => updateProgress(state, event.target));
-    dialog.addEventListener('pointerup', event => {
-      if (event.target.matches('canvas')) requestAnimationFrame(() => updateProgress(state, event.target));
+    for (const end of ['pointerup', 'pointercancel']) dialog.addEventListener(end, event => {
+      if (event.target.matches('canvas')) updateProgress(state, event.target);
     });
     dialog.addEventListener('keydown', event => {
       if (!state.attempt || state.busy || event.repeat || event.isComposing || event.key !== 'Enter' || !(event.ctrlKey || event.metaKey)) return;
@@ -149,6 +219,170 @@
       <small class="answer-source" data-channel-note></small>${padMarkup(item,index,unit)}`;
   }
 
+  // One mounted pad per card. Park the other blanks as vectors, including
+  // their original coordinate spaces, so changing slots never rasterizes ink.
+  const blankGroups = new WeakMap();
+
+  function bindBlanks(state, row, item) {
+    if (state.config.course !== '100d') return;
+    const fields = [...row.querySelectorAll('input[data-blank]')];
+    if (!fields.length || fields.length !== item.blankCount) return;
+    const draft = state.attempt.draft;
+    const saved = draft?.inkSlots?.[item.id];
+    const lines = draft?.strokes?.[item.id];
+    const wrap = row.querySelector('[data-hw-wrap]');
+    if (fields.length > 1 && lines?.length && saved?.counts?.length !== fields.length) {
+      // There are no defensible boundaries in an old whole-card drawing.
+      row.dataset.wholeDraft = String(lines.length);
+      wrap.querySelector('[data-quiz-action=undo]').textContent = '撤销新增笔画';
+      wrap.querySelector('[data-quiz-action=clear]').hidden = true;
+      return;
+    }
+    const question = '第' + (Number(row.dataset.quizQuestion) + 1) + '题';
+    const active = fields[saved?.active] ? saved.active : 0;
+    const strip = document.createElement('div');
+    strip.className = 'quiz-slots';
+    strip.setAttribute('role', 'group');
+    strip.setAttribute('aria-label', question + '切换空位');
+    const slots = fields.map((field, i) => {
+      const label = '第' + (i + 1) + '空';
+      const marker = document.createElement('button');
+      marker.type = 'button';
+      marker.dataset.inkPlaceholder = i;
+      marker.textContent = label;
+      field.after(marker);
+      field.placeholder = label;
+      const tab = document.createElement('button');
+      tab.type = 'button';
+      tab.dataset.quizSlot = i;
+      tab.innerHTML = label + '<small></small>';
+      strip.append(tab);
+      return { field, marker, tab, lines: [] };
+    });
+    wrap.before(strip);
+    wrap.style.setProperty('--art-quiz-pad-height', '170px');
+    wrap.insertAdjacentHTML('afterbegin', '<div class="quiz-ink-heading"><strong data-ink-target aria-live="polite"></strong><span data-ink-count></span></div>');
+    blankGroups.set(row, { question, slots, active, strip, wrap, canvas: wrap.querySelector('canvas') });
+  }
+
+  function storeInk(group) {
+    const pad = group.canvas.__hwController;
+    if (!pad) return;
+    const slot = group.slots[group.active];
+    slot.lines = pad.getStrokes();
+    slot.size = pad.getSize();
+  }
+
+  function blankStatus(row) {
+    const group = blankGroups.get(row);
+    const { question, slots, active, strip, wrap, canvas } = group;
+    const typing = row.dataset.channel === 'type';
+    const pad = canvas.__hwController;
+    let count = 0;
+    let parked = 0;
+    for (const [i, slot] of slots.entries()) {
+      const { field, marker, tab } = slot;
+      const selected = i === active;
+      const ink = selected && pad ? !pad.isEmpty() : slot.lines.length > 0;
+      const text = !!field.value.trim();
+      const done = typing ? text : ink;
+      if (done) count++;
+      if (typing ? ink : text) parked++;
+      const label = done ? (typing ? '已输入' : '已手写') : '未作答';
+      if (tab.lastElementChild.textContent !== label) tab.lastElementChild.textContent = label;
+      field.toggleAttribute('data-current', selected);
+      marker.setAttribute('aria-label', question + ' · 第' + (i + 1) + '空，' + label);
+      for (const el of [marker, tab]) {
+        el.setAttribute('aria-pressed', String(selected));
+        el.toggleAttribute('data-answered', done);
+      }
+    }
+    group.count = count;
+    group.parked = parked;
+    const target = question + ' · 第' + (active + 1) + '空';
+    const heading = wrap.querySelector('[data-ink-target]');
+    if (heading.textContent !== '当前作答：' + target) heading.textContent = '当前作答：' + target;
+    canvas.setAttribute('aria-label', target + '手写区');
+    wrap.querySelector('[data-ink-count]').textContent = '已写 ' + count + ' / ' + slots.length;
+    for (const btn of wrap.querySelectorAll('[data-quiz-action]')) {
+      btn.disabled = !pad || pad.isEmpty();
+      btn.title = btn.textContent + ' · ' + target;
+    }
+    strip.hidden = slots.length === 1;
+    const note = row.querySelector('[data-channel-note]');
+    const source = typing ? '本卡提交文字' : '本卡提交手写';
+    const other = typing ? '手写' : '文字';
+    const hint = typing ? '点选空位输入答案' : row.dataset.channel === 'touch' ?
+      '单指书写，画布外滑动翻页' : '用笔或鼠标写，手指可翻页';
+    note.textContent = source + ' · ' + (parked ? parked + ' 空' + other + '仅保留草稿' : hint);
+    if (typing && slots.length === 1) note.textContent += count ? ' · 已输入' : ' · 未作答';
+    return count === slots.length;
+  }
+
+  function chooseBlank(state, row, i, focus = true) {
+    const group = blankGroups.get(row);
+    const slot = group?.slots[i];
+    if (!slot || state.busy || state.confirming) return;
+    if (group.active !== i) {
+      storeInk(group);
+      group.active = i;
+      group.canvas.__hwController?.setStrokes(slot.lines, slot.size);
+      updateProgress(state, row);
+    }
+    revealTab(group);
+    if (!focus) return;
+    if (row.dataset.channel === 'type') {
+      slot.field.focus({ preventScroll: true });
+      slot.field.scrollIntoView({ block: 'nearest' });
+    } else {
+      group.wrap.scrollIntoView({ block: 'nearest' });
+    }
+  }
+
+  function revealTab({ slots, active, strip }) {
+    const tab = slots[active].tab;
+    const bounds = tab.getBoundingClientRect();
+    const area = strip.getBoundingClientRect();
+    if (bounds.left < area.left || bounds.right > area.right) {
+      strip.scrollLeft += bounds.left - area.left - (area.width - bounds.width) / 2;
+    }
+  }
+
+  // Keep the existing flat [x,y,w] draft and one size per card. Lay out
+  // the groups vertically for older readers, and record exact boundaries.
+  function saveBlanks(group, id, inkSlots, strokes, sizes) {
+    storeInk(group);
+    const { slots, active } = group;
+    const counts = slots.map(slot => slot.lines.length);
+    if (slots.length > 1) inkSlots[id] = { active, counts };
+    if (!counts.some(Boolean)) return;
+    const [width, height] = slots.find(slot => slot.lines.length).size;
+    const lane = Math.min(height, Math.floor(10000 / slots.length));
+    sizes[id] = [width, lane * slots.length];
+    strokes[id] = slots.flatMap(({ lines, size }, i) => lines.map(line =>
+      line.points.map(({ x, y, w }) => [x * width / size[0], (i + y / size[1]) * lane, w || 2].map(round))));
+  }
+
+  const round = n => Math.round(n * 10000) / 10000;
+
+  function restoreBlanks(group, pad, draft, id) {
+    const { slots, active } = group;
+    const lines = draft.strokes[id];
+    if (!lines.length) return;
+    const [width, height] = draft.sizes?.[id] || pad.getSize();
+    const lane = height / slots.length;
+    const counts = slots.length === 1 ? [lines.length] : draft.inkSlots[id].counts;
+    let start = 0;
+    slots.forEach((slot, i) => {
+      slot.size = [width, lane];
+      slot.lines = lines.slice(start, start + counts[i]).map(line => ({
+        points: line.map(([x, y, w]) => ({ x, y: y - i * lane, w }))
+      }));
+      start += counts[i];
+    });
+    pad.setStrokes(slots[active].lines, slots[active].size);
+  }
+
   function channelFor(state,row){
     return row.dataset.channel||(state.config.inputMode==='pen'?'pen':'type');
   }
@@ -187,14 +421,21 @@
       field.hidden=!typing;
       const label=field.closest('[data-quiz-typed-label]');if(label)label.hidden=!typing;
     }
+    const group = blankGroups.get(row);
     const note=row.querySelector('[data-channel-note]');
     note.textContent=typing?'本题提交文字或选项，保留已有笔迹。':channel==='touch'?
       '本题提交手写。用一根手指写，在画布外滑动翻页。':'本题提交手写。用笔或鼠标写，手指可翻页。';
+    if (!typing && row.hasAttribute('data-whole-draft')) {
+      note.textContent = '第' + (Number(row.dataset.quizQuestion) + 1) + '题 · 旧版整卡笔迹已保护。可继续标号书写，或切换文字输入。';
+    }
     if(!typing){pad.setInputMode(channel);pad.resize();}
+    if (group && !changed) blankStatus(row);
     if(changed){
       updateProgress(state,row);
-      if(typing)row.querySelector('input,textarea')?.focus({preventScroll:true});
+      if (group) chooseBlank(state, row, group.active);
+      else if (typing) row.querySelector('input,textarea')?.focus({preventScroll:true});
     }
+    if (group) revealTab(group);
   }
 
   async function ask(state, options) {
@@ -216,20 +457,24 @@
     const { config, attempt } = state;
     const answers = Object.create(null);
     const strokes = Object.create(null);
+    const inkSlots = Object.create(null);
     const channels=Object.create(null),sizes=Object.create(null);
     for (const row of state.dialog.querySelectorAll('[data-quiz-question]')) {
       const item = attempt.items[Number(row.dataset.quizQuestion)];
       const pad = row.querySelector('canvas')?.__hwController;
-      if (pad && !pad.isEmpty()) {
+      const group = blankGroups.get(row);
+      if (group) saveBlanks(group, item.id, inkSlots, strokes, sizes);
+      else if (pad && !pad.isEmpty()) {
         const size=pad.getSize?.();
         if(size)sizes[item.id]=size;
         strokes[item.id] = pad.getStrokes().map(line => line.points.map(({ x, y, w }) =>
-          [x, y, w || 2].map(n => Math.round(n * 10000) / 10000)));
+          [x, y, w || 2].map(round)));
       }
       if(config.submitInk)channels[item.id]=channelFor(state,row);
       answers[item.id] = config.readAnswer(row, item);
     }
-    return { attemptId: attempt.attemptId, inputMode: config.inputMode, revision: state.revision, answers, strokes, ...(config.submitInk?{channels,sizes}:{}) };
+    return { attemptId: attempt.attemptId, inputMode: config.inputMode, revision: state.revision, answers, strokes,
+      ...(config.submitInk ? { channels, sizes } : {}), ...(Object.keys(inkSlots).length ? { inkSlots } : {}) };
   }
 
   function restoreDraft(state) {
@@ -242,7 +487,9 @@
       const strokes = draft.strokes?.[item.id];
       const pen = row.querySelector('canvas')?.__hwController||
         (state.config.submitInk&&strokes&&mountPad(state,row,'pen'));
-      if (pen && Array.isArray(strokes)) pen.setStrokes(strokes.map(line => ({
+      const group = blankGroups.get(row);
+      if (group && pen && Array.isArray(strokes)) restoreBlanks(group, pen, draft, item.id);
+      else if (pen && Array.isArray(strokes)) pen.setStrokes(strokes.map(line => ({
         points: line.map(([x, y, w]) => ({ x, y, w }))
       })),draft.sizes?.[item.id]);
       const answer = draft.answers?.[item.id];
@@ -295,11 +542,22 @@
     const item = state.attempt.items[Number(row.dataset.quizQuestion)];
     const pen = channelFor(state,row)!=='type' && state.config.submitInk;
     const pad = pen && row.querySelector('canvas')?.__hwController;
-    const complete = pen ? pad && !pad.isEmpty() : filled(state.config.readAnswer(row, item));
+    if (row.hasAttribute('data-whole-draft')) {
+      row.querySelector('[data-quiz-action=undo]').disabled = !pad || pad.getStrokeCount() <= Number(row.dataset.wholeDraft);
+    }
+    const complete = blankGroups.has(row) ? blankStatus(row) :
+      pen ? pad && !pad.isEmpty() : filled(state.config.readAnswer(row, item));
     row.toggleAttribute('data-filled', !!complete);
-    const count = state.dialog.querySelectorAll('[data-quiz-question][data-filled]').length;
+    updateSummary(state);
+  }
+
+  function updateSummary(state) {
     const progress = state.dialog.querySelector('[data-quiz-progress]');
-    const next = '已作答 ' + count + ' / ' + state.attempt.items.length;
+    const rows = [...state.dialog.querySelectorAll('[data-quiz-question]')];
+    const groups = rows.map(row => blankGroups.get(row));
+    const next = groups.every(Boolean) ?
+      '已答 ' + groups.reduce((n, g) => n + g.count, 0) + ' / ' + groups.reduce((n, g) => n + g.slots.length, 0) + ' 空' :
+      '已作答 ' + rows.filter(row => row.hasAttribute('data-filled')).length + ' / ' + state.attempt.items.length;
     if (progress && progress.textContent !== next) progress.textContent = next;
   }
 
@@ -314,7 +572,9 @@
     targetBody(state).innerHTML = `<p class="art-quiz-meta">${guide}</p>
       <fieldset class="art-quiz-fieldset" data-quiz-fields>
         <ol class="art-quiz-list">${attempt.items.map((item, index) => `
-          <li class="art-quiz-item" data-quiz-question="${index}"><h3>第 ${esc(item.sequence ?? index + 1)} ${config.unit}
+          <li class="art-quiz-item" data-quiz-question="${index}"><h3>${config.course === '100d' ? '第' + (index + 1) + '题' :
+            '第 ' + esc(item.sequence ?? index + 1) + ' ' + config.unit}
+            ${config.course === '100d' && item.sequence != null && item.sequence !== index + 1 ? '<small>原卡 ' + esc(item.sequence) + '</small>' : ''}
             <small>${esc(item.chapter || item.module || '')}</small></h3>
           ${config.renderQuestion(item, index, true, false)}${config.submitInk ? channelPicker(item,item.sequence ?? index + 1,config.unit) :
             usePen ? padMarkup(item, item.sequence ?? index + 1, config.unit) : ''}</li>`).join('')}</ol>
@@ -326,6 +586,7 @@
       for(const row of state.dialog.querySelectorAll('[data-quiz-question]')){
         const item=attempt.items[Number(row.dataset.quizQuestion)];
         const saved=attempt.draft?.channels?.[item.id];
+        bindBlanks(state, row, item);
         selectChannel(state,row,saved||(sendInk?'pen':'type'));
       }
     }else if (usePen) {
@@ -335,9 +596,11 @@
       }
     }
     restoreDraft(state);
+    updateSummary(state);
     renderContent(state);
     exitButton(state);
-    state.dialog.querySelector('[data-quiz-question]')?.scrollIntoView({ block: 'nearest' });
+    if (config.course === '100d') state.dialog.scrollTop = 0;
+    else state.dialog.querySelector('[data-quiz-question]')?.scrollIntoView({ block: 'nearest' });
   }
 
   async function start(state, mode) {
@@ -415,7 +678,14 @@
       if (config.submitInk&&channelFor(state,element)!=='type') {
         const pad = element.querySelector('canvas')?.__hwController;
         if (!pad) throw new Error('手写板没有载入，请重新打开本次答卷。');
-        if (pad.isEmpty()) unanswered++;
+        const group = blankGroups.get(element);
+        if (group && group.slots.length > 1) {
+          storeInk(group);
+          if (group.slots.some(slot => !slot.lines.length)) unanswered++;
+          if (group.slots.some(slot => slot.lines.length)) {
+            handwritingImages[item.id] = window.MingshiHandwritingPad.numberedImage(group.slots);
+          }
+        } else if (pad.isEmpty()) unanswered++;
         else handwritingImages[item.id] = pad.toDataURL({ mimeType: 'image/png', maxWidth: 1000 });
       } else {
         const value = config.readAnswer(element, item);
@@ -440,14 +710,22 @@
     }
     const total = state.attempt.items.length;
     const unit = state.config.unit;
-    const detail = '已作答 ' + (total - collected.unanswered) + ' / ' + total + ' ' + unit + '。' +
+    const parked = [...state.dialog.querySelectorAll('[data-quiz-question]')].filter(row => blankGroups.get(row)?.parked);
+    const detail = (parked.length ? '第' + parked.map(row => Number(row.dataset.quizQuestion) + 1).join('、') +
+      '题还有其他方式的草稿。每题只提交当前方式的答案。\n' : '') +
+      (state.config.course === '100d' ? '已完成 ' : '已作答 ') + (total - collected.unanswered) + ' / ' + total + ' ' + unit + '。' +
       (collected.unanswered ? '还有 ' + collected.unanswered + ' ' + unit + '未完成，未作答部分计错。' : '已全部作答。') +
       '\n交卷后本次答案将锁定，可查看逐题反馈。';
     if (!await ask(state, { title: '确认提交答卷？', detail, accept: '确认交卷', cancel: '继续作答' })) {
       if (collected.unanswered) {
         const next = state.dialog.querySelector('[data-quiz-question]:not([data-filled])');
-        next?.scrollIntoView({ block: 'center' });
-        next?.querySelector('input, textarea')?.focus({ preventScroll: true });
+        const group = blankGroups.get(next);
+        if (group) {
+          chooseBlank(state, next, group.slots.findIndex(slot => !slot.tab.hasAttribute('data-answered')));
+        } else {
+          next?.scrollIntoView({ block: 'center' });
+          next?.querySelector('input, textarea')?.focus({ preventScroll: true });
+        }
       }
       return;
     }
@@ -466,6 +744,7 @@
       if (state.revision) collected.body.revision = state.revision;
       const result = await state.config.request('submit', collected.body);
       if (state.dialog.open) {
+        state.config.onReviewChange?.();
         state.submittedInk = collected.body.handwritingImages &&
           { attemptId: collected.body.attemptId, images: collected.body.handwritingImages };
         showResult(state, result);
@@ -515,7 +794,13 @@
     state.result = result;
     state.selfWrong.clear();
     state.selfRight = new Set();
-    state.filter = state.resultFilter ||
+    for (const item of result.items) {
+      if (item.graded !== false) continue;
+      const saved = result.selfDecisions?.[item.id];
+      if (saved === 'wrong') state.selfWrong.add(item.id);
+      if (saved === 'right') state.selfRight.add(item.id);
+    }
+    state.filter = result.canSelfScore && result.items.some(item => item.graded === false) ? 'all' : state.resultFilter ||
       (!state.config.showAllResults && result.wrong > 0 && !result.items.some(item => item.graded === false) ? 'wrong' : 'all');
     state.resultFilter = null;
     destroyPads(state);
@@ -529,10 +814,13 @@
     const parts = item.parts || [];
     if (!parts.length) return '';
     const positive = item.correct && parts.find(part => part.correct && part.feedback)?.feedback;
-    return `<dl class="art-quiz-answer-list">${parts.map((part, index) => `
+    const sheet = handwritingImage && parts.length > 1 && item.blankCount > 1;
+    return `${sheet ? `<details><summary>查看本题手写原图（共 ${parts.length} 空）</summary>
+      <img src="${esc(handwritingImage)}" alt="本题各空的手写作答"></details>` : ''}
+      <dl class="art-quiz-answer-list">${parts.map((part, index) => `
       <div class="art-quiz-answer-row" ${part.correct === false ? 'data-wrong-answer' : part.correct === true ? 'data-correct-answer' : ''}>
       <dt>${parts.length > 1 ? `第 ${index + 1} 空` : '作答'}</dt><dd><div><strong>你的作答</strong>
-        ${handwritingImage && index === 0 ? `<img src="${esc(handwritingImage)}" alt="你的手写作答">` : ''}
+        ${handwritingImage && !sheet && index === 0 ? `<img src="${esc(handwritingImage)}" alt="你的手写作答">` : ''}
         <span>${esc(part.submitted || (item.carriedForward && part.correct === null ? '沿用纸笔判定' : '未作答'))}</span></div>
         <div><strong>标准答案</strong><span>${esc(part.expected || '见下方原文与解析')}</span></div>
         ${(part.correct === false || part.pendingReview) && part.feedback ? `<p class="art-quiz-meta">${esc(part.feedback)}</p>` : ''}</dd></div>`).join('')}</dl>
@@ -547,7 +835,8 @@
     const process = needsProcessReview(item);
     return `<label>${process ? '核对推导' : '核对作答'}
       <select class="v2-select" data-quiz-process="${esc(item.id)}">
-        <option value="">未核对</option>
+        <option value="" ${state.config.saveDecision ? 'disabled' : ''}
+          ${!state.selfRight.has(item.id) && !state.selfWrong.has(item.id) ? 'selected' : ''}>未核对</option>
         <option value="right" ${state.selfRight.has(item.id) ? 'selected' : ''}>${process ? '过程完整且正确' : '正确'}</option>
         <option value="wrong" ${state.selfWrong.has(item.id) ? 'selected' : ''}>${process ? '过程缺失或有误' : '有误'}</option>
       </select></label>`;
@@ -567,19 +856,23 @@
       ` · ${esc(blank.unknown)} 空沿用纸笔判定` : ''}</p>` : '';
     const light = pending.length ? 'pending' : Object.hasOwn(lights, result.light) ? result.light : 'pending';
     const daily = ['100d', '120d'].includes(config.course);
-    const waiting = result.short || daily && result.canRetest === false;
-    const reviewNote = daily && !pending.length && result.nextReviewAt ?
+    const waiting = result.short || result.queueOnly || daily && (result.canRetest === false || config.reviewHeld);
+    const reviewNote = daily && !pending.length && result.nextReviewAt && !config.reviewHeld ?
       `<p class="art-quiz-meta">${waiting ? esc(result.nextReviewAt) + ' 开放正式复测' : '正式复测已开放'}，复测成绩更新灯色。当堂订正不计分。</p>` : '';
     targetBody(state).innerHTML = `<section class="art-quiz-summary" aria-label="本科过关结果">
-      <span class="art-quiz-light is-${light}">${lights[light]}</span>
+      ${result.queueOnly ? '<strong>错题复测</strong>' : `<span class="art-quiz-light is-${light}">${lights[light]}</span>`}
       <p>${pending.length ? canSelfScore ? `${esc(pending.length)} ${config.unit}待核对` : '已交卷，待教师确认主观题，自评不计正确' : `正确率 ${esc(rate)}%`}
       · ${esc(counts.correct)} 正确 · ${esc(counts.wrong)} 错误 · 共 ${esc(counts.all)} ${config.unit}
       ${result.attemptCount ? ` · 第 ${esc(result.attemptCount)} 次尝试` : ''}</p>${blankSummary}
-      ${result.short?'<p class="art-quiz-meta">分段短练 · 按本次填写的空数核对。不替代整科闭卷，不会提前改变正式灯色。</p>':reviewNote}</section><div class="art-quiz-actions art-quiz-filters" aria-label="筛选逐题结果">
+      ${daily && (counts.wrong || blank?.wrong) ? `<p class="art-quiz-meta">${config.course === '100d'
+        ? '含错空的卡片会按科目加入错题复盘，即使该卡已达标。' : '已判错的题目会按科目加入错题复盘。'}</p>` : ''}
+      ${result.queueOnly ? '<p class="art-quiz-meta">本次仅复测待消项，整科过关成绩保持不变。</p>' :
+        result.short ? '<p class="art-quiz-meta">分段短练 · 按本次填写的空数核对。不替代整科闭卷，不会提前改变正式灯色。</p>' : reviewNote}</section><div class="art-quiz-actions art-quiz-filters" aria-label="筛选逐题结果">
       ${Object.keys(actions).map(key => button(`${actions[key]}（${counts[key]}）`, 'filter-' + key, { pressed: filter === key })).join('')}</div>
       ${entries.length ? `<ol class="art-quiz-list">${entries.map((item, index) => `
         <li class="art-quiz-item"><h3>第 ${esc(item.sequence ?? index + 1)} ${config.unit}
-          <span class="art-quiz-result-flag ${item.graded === false ? '' : item.correct ? 'is-correct' : 'is-wrong'}">${item.graded === false ? '待核对' : item.correct ? '正确' : '错误'}</span>
+          <span class="art-quiz-result-flag ${item.graded === false ? '' : item.correct ? 'is-correct' : 'is-wrong'}">${item.graded === false ? '待核对' : !item.correct ? '错误' :
+            config.course === '100d' && item.parts?.some(part => part.correct === false) ? '达标 · 有错空' : '正确'}</span>
           <small>${esc(item.chapter || item.module || '')} · ${esc(item.gradeSource || (result.reviewSource === 'student' ? '学生自评' : item.graded === false ? '待核对' : '自动核验'))}</small></h3>
           ${config.renderQuestion(item, index, false)}${answerMarkup(item, item.reviewInk || ink?.[item.id])}${config.renderReference(item, result)}
           ${canSelfScore && item.graded === false ? selfControls(state, item) : ''}</li>`).join('')}</ol>` : '<p class="art-quiz-empty">' + (filter === 'wrong' ? '暂无错题。可切换到「全部明细」查看每题反馈。' : '此筛选下没有题目，试试「全部明细」。') + '</p>'}
@@ -601,6 +894,7 @@
     }
     targetBody(state).querySelectorAll('[data-quiz-process]').forEach(control => control.onchange = () => {
       const id = control.dataset.quizProcess;
+      if (config.saveDecision) return void saveDecision(state, control);
       state.selfWrong.delete(id);
       state.selfRight.delete(id);
       if (control.value === 'right') state.selfRight.add(id);
@@ -608,6 +902,42 @@
     });
     renderContent(state);
     config.onResultRendered?.(targetBody(state), result);
+  }
+
+  async function saveDecision(state, control) {
+    const { result, config } = state;
+    const itemId = control.dataset.quizProcess;
+    const decision = control.value;
+    if (state.busy || !['right', 'wrong'].includes(decision)) return;
+    const previous = state.selfWrong.has(itemId) ? 'wrong' : state.selfRight.has(itemId) ? 'right' : '';
+    if (previous === decision) return;
+    state.busy = true;
+    exitButton(state);
+    const controls = targetBody(state).querySelectorAll('[data-quiz-process], [data-quiz-action="self-score"]');
+    controls.forEach(el => { el.disabled = true; });
+    const currentResult = () => current === state && state.dialog.open && state.result === result;
+    status(state, '正在保存本题核对结果…');
+    try {
+      const saved = await config.saveDecision(result.attemptId, itemId, decision);
+      if (!currentResult()) return;
+      if (saved?.itemId !== itemId || saved.decision !== decision) throw new Error('本题未确认保存，请重新选择。');
+      state.selfRight.delete(itemId);
+      state.selfWrong.delete(itemId);
+      (decision === 'right' ? state.selfRight : state.selfWrong).add(itemId);
+      config.onReviewChange?.();
+      status(state, decision === 'wrong' ? '本题已加入错题复盘。请继续核对并提交自评。' : '本题已暂存。自评正确仍需教师复核。');
+    } catch (error) {
+      if (currentResult()) {
+        control.value = previous;
+        status(state, error.message || '本题未能保存，请重新选择。', true);
+      }
+    } finally {
+      state.busy = false;
+      if (currentResult()) {
+        controls.forEach(el => { el.disabled = false; });
+        exitButton(state);
+      }
+    }
   }
 
   function correctNow(state) {
@@ -646,7 +976,10 @@
     status(state, '正在提交核对结果…');
     try {
       const result = await state.config.selfScore(state.result.attemptId, [...state.selfWrong], [...state.selfRight]);
-      if (state.dialog.open) showResult(state, result);
+      if (state.dialog.open) {
+        state.config.onReviewChange?.();
+        showResult(state, result);
+      }
     } catch (error) {
       if (state.dialog.open) status(state, error.message || '核对结果暂时无法保存。', true);
     } finally {
@@ -665,8 +998,11 @@
     const control = event.target.closest('button');
     if (!control || state.busy || state.confirming) return;
     const action = control.dataset.quizAction;
+    const row = control.closest('[data-quiz-question]');
+    const index = control.dataset.inkPlaceholder ?? control.dataset.quizSlot;
+    if (index !== undefined && state.attempt) return chooseBlank(state, row, Number(index));
     if(control.dataset.channel && state.attempt){
-      selectChannel(state,control.closest('[data-quiz-question]'),control.dataset.channel,true);return;
+      selectChannel(state,row,control.dataset.channel,true);return;
     }
     if (action === 'close') returnToTask(state);
     else if (action === 'abandon') await abandon(state);
@@ -684,15 +1020,21 @@
       renderResult(state);
       state.dialog.querySelector(`[data-quiz-action="${action}"]`)?.focus();
     } else if (action === 'undo' || action === 'clear') {
+      const group = blankGroups.get(row);
+      if (action === 'clear' && row.hasAttribute('data-whole-draft')) return;
+      const active = group?.active;
+      const target = group ? group.question + '第' + (active + 1) + '空' : '本题';
       if (action === 'clear' && !await ask(state, {
-        title: '清空本题手写内容？', detail: '仅删除这道题的全部笔画，其他题不受影响。清空后无法撤销。', accept: '清空手写', destructive: true
+        title: '清空' + target + '的手写内容？', detail: '只删除' + target + '的笔画，保留其他作答和文字草稿。清空后无法撤销。', accept: '清空手写', destructive: true
       })) return;
+      if (group && (active !== group.active || row.dataset.channel === 'type')) return;
       control.closest('[data-hw-wrap]').querySelector('canvas').__hwController?.[action]();
       updateProgress(state, control);
     } else state.config.handleQuestionAction?.(control);
   }
 
   window.MingshiV2Components ||= {};
+  window.MingshiV2Components.ArtReview = { reviewGroups, subjectFilter, markButton, markUnmastered };
   window.MingshiV2Components.ArtQuiz = { open, syncOwner(owner) {
     if (current && current.config.owner !== owner) current.dialog.close();
   } };

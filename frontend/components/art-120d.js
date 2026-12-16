@@ -3,6 +3,7 @@
 
   const api = () => window.MingshiV2Api;
   const cache = () => window.MingshiV2Components.StudentTaskCache;
+  const reviewTools = () => window.MingshiV2Components.ArtReview;
   const path = '/api/v1/art-120d/';
   const studyPath = '/api/art/120d/study-guide';
   const esc = value => api().escapeHtml(value);
@@ -176,7 +177,7 @@
   }
 
   function activeGroup(ui) {
-    const groups = ui.data?.subjects || ui.data?.groups || [];
+    const groups = ui.pane === 'review' ? reviewTools().reviewGroups(ui) : ui.data?.subjects || [];
     return groups.find(group => groupKey(ui, group) === ui.groupKey) ||
       groups.find(group => group.items.length && group.progress?.light === 'pending') ||
       groups.find(group => group.items.length) || groups[0];
@@ -286,7 +287,7 @@
     if (!keepGroup) ui.groupKey = '';
     const id = ++ui.requestId;
     if (pane === 'learn') return loadStudyGuide(ui, controller, id);
-    const route = pane === 'day' ? `day?day=${day}` : 'review';
+    const route = pane === 'day' ? `day?day=${day}` : 'review?queue=1';
     const shared = ui.view.compact && pane === 'day' ? cache() : null;
     ui.data = pane === 'calendar' ? null : shared?.peek(path + route) || null;
     ui.pending = !ui.data && pane !== 'calendar';
@@ -724,8 +725,9 @@
       <h3>第 ${esc(item.sequence ?? index + 1)} 题</h3>${questionContent(item, index)}
       ${reference ? `<section class="art120d-study-reference"><h4>标准答案</h4>${reference}</section>` : ''}
       ${detailPanel(item, { dayIndex: ui.day, subjectKey: group.key, learn: true })}
-      <div class="art120d-study-mark">${button(studied ? '已看懂' : '标记已看懂',
-        `data-study-mark="${esc(item.id)}" aria-label="标记已看懂" aria-pressed="${studied}"`)}</div></li>`;
+      <div class="art120d-study-mark art100d-actions">${button(studied ? '已看懂' : '标记已看懂',
+        `data-study-mark="${esc(item.id)}" aria-label="标记已看懂" aria-pressed="${studied}"`)}
+        ${ui.data.canGrade ? reviewTools().markButton(ui, group, item) : ''}</div></li>`;
   }
 
   function studyPanel(ui, body) {
@@ -771,7 +773,7 @@
     updateStudyProgress(ui);
     const slot = day ? ui.view.calendar.calendar.find(row => row.dayIndex === ui.day) : current;
     ui.dialog.querySelector('[data-caption]').textContent = day ? `Day ${ui.day} · ${slot?.date || ''}` :
-      review ? '当堂订正不计分 · 次日可正式复测消灯' : 'Day 1–120 训练安排';
+      review ? '错题即时收录 · 当堂订正不计分，复测答对后消灯' : 'Day 1–120 训练安排';
     const nav = ui.view.compact ? '' : `<div class="art100d-actions" aria-label="训练导航">
       ${button('训练日历', `data-pane="calendar" aria-pressed="${ui.pane === 'calendar'}"`)}
       ${current?.dayIndex ? button('今日训练', `data-day="${esc(current.dayIndex)}" aria-pressed="${day && ui.day === current.dayIndex}"`) : ''}
@@ -790,11 +792,11 @@
       return;
     }
 
-    const groups = ui.data.subjects || ui.data.groups;
+    const groups = review ? reviewTools().reviewGroups(ui) : ui.data.subjects;
     const group = activeGroup(ui);
     ui.groupKey = group && groupKey(ui, group);
     const groupButtons = groups.map(entry => button(
-      `${review ? `Day ${esc(entry.dayIndex)} · ` : ''}${esc(entry.label)} ${badge(entry.progress)}`,
+      `${review ? `Day ${esc(entry.dayIndex)} · ` : ''}${esc(entry.label)} ${review ? `待消 ${entry.items.length} 题 · ` : ''}${badge(entry.progress)}`,
       `data-group="${esc(groupKey(ui, entry))}" aria-pressed="${entry === group}"`
     )).join('');
     const print = day && (!ui.view.compact || ui.mode === 'paper') ? `<div class="art100d-actions">
@@ -806,16 +808,16 @@
     </div>` : '';
     const stamp = day && ui.data.sealed ? '<p class="art100d-badge is-green art120d-stamp" role="status">全科绿灯 · 当日通关印章已点亮</p>' : '';
     const note = review && ui.data.rest ? '<p class="art100d-meta art120d-review-note">周一复盘上一轮训练的错题，也可补做更早的待复测题。</p>' : '';
-    body.innerHTML = `${nav}${stamp}${legend}${print}${note}${group ? `
-      <div class="art100d-subjects" role="group" aria-label="${review ? '待复测科目' : '训练科目'}">${groupButtons}</div>
-      ${groupMarkup(ui, group)}` : '<p>当前没有到期的红灯或黄灯错题。</p>'}`;
+    body.innerHTML = `${nav}${stamp}${legend}${print}${note}${review ? reviewTools().subjectFilter(ui, '题') : ''}${group ? `
+      <div class="art100d-subjects" role="group" aria-label="${review ? '错题学习日' : '训练科目'}">${groupButtons}</div>
+      ${groupMarkup(ui, group)}` : review ? '<p>当前没有待复盘的基础错题。</p>' : '<p>当天暂无分配题目。</p>'}`;
     renderMath(body);
 
   }
 
   function groupMarkup(ui, group) {
     const review = ui.pane === 'review';
-    const waiting = group.progress?.canRetest === false;
+    const waiting = group.progress?.canRetest === false || review && group.canGrade === false;
     const canStart = group.items.length && ui.data.canGrade && !waiting && (!review || group.canGrade !== false);
     const paper = ui.mode === 'paper';
     const controls = group.items.length ? `<div class="art100d-actions" aria-label="作答方式">${Object.entries(modes).map(([mode, label]) =>
@@ -833,22 +835,24 @@
     const quizMode = review ? 'wrong_only' : group.progress.light === 'pending' ? 'initial' : 'full_retry';
     let note = '';
     if (!group.items.length) note = '本科本日无分配题目。';
+    else if (review && group.holdReason) note = group.holdReason;
     else if (paper) note = '可核对并打印纸卷，成绩由授课老师录入。';
-    else if (waiting) note = `正式复测于 ${esc(group.progress.nextReviewAt)} 开放。当堂订正不计分、不改变灯色。`;
+    else if (waiting) note = group.progress.nextReviewAt ? `正式复测于 ${group.progress.nextReviewAt} 开放。当堂订正不计分、不改变灯色。` : '可先查看错题，正式复测暂未开放。';
+    else if (review && canStart) note = '闭卷复测答对后消除对应错题，整科过关需完成整科闭卷。';
     else if (canStart && quizMode === 'initial') note = '建议先学详解，也可以直接检测。交卷后查看结果。';
     else if (canStart) note = '正式复测计入成绩，按最新正确率更新灯色。';
     else if (!ui.data.canGrade && group.progress.light === 'pending') note = ui.view.calendar.current?.rest ?
       '周一安排错题复盘，训练日可提交新任务。' : '安排的训练日开始后可提交。';
     return `<section class="art100d-group"><h3>${review ? `Day ${esc(group.dayIndex)} · ` : ''}${esc(group.label)}
       ${review && group.thisWeek ? '<span class="art100d-badge">本周复盘</span>' : ''}</h3>
-      ${note ? `<p class="art100d-meta">${note}</p>` : ''}${controls}
+      ${note ? `<p class="art100d-meta">${esc(note)}</p>` : ''}${controls}
       ${list}${wrongDetails}
       <div class="art100d-actions">
         ${review && group.attemptId ? button('查看错题解析', 'data-open-quiz="wrong-result"') : ''}
         ${!paper && canStart ? button(quizMode === 'full_retry' ? '全科重新过关' : review ? (ui.view.compact ? '重测消灯' : '开始错题闭卷复测') : '开始闭卷作答',
           `data-open-quiz="${quizMode}"`, true) : ''}
         ${!paper && !review && group.progress.light !== 'pending' && group.items.length ? button('查看过关结果', 'data-open-quiz="result"') : ''}
-        ${!review && !waiting && ['red', 'yellow'].includes(group.progress.light) ? button('进入错题复盘', 'data-pane="review"', true) : ''}
+        ${!review && (group.progress.wrongIds?.length || ['red', 'yellow'].includes(group.progress.light)) ? button('进入错题复盘', 'data-pane="review" data-current-subject', true) : ''}
       </div></section>`;
   }
   function zoomScan(control) {
@@ -863,6 +867,16 @@
     const control = event.target.closest('button');
     if (!control) return;
     if (control.hasAttribute('data-close')) { ui.dialog.close(); return; }
+    if (control.hasAttribute('data-review-subject')) {
+      ui.reviewSubject = control.dataset.reviewSubject;
+      ui.groupKey = '';
+      renderPanel(ui);
+      ui.dialog.querySelector('[data-review-subject][aria-pressed="true"]')?.focus({ preventScroll: true });
+      return;
+    }
+    if (control.hasAttribute('data-unmastered')) {
+      return reviewTools().markUnmastered(ui, control, activeGroup(ui), ui.day, body => request('study-mark', body), status);
+    }
     if (control.hasAttribute('data-start-training')) {
       const selected = activeGroup(ui);
       if (selected?.items.length && ui.data?.canGrade) openQuiz(ui, selected,
@@ -902,6 +916,7 @@
     if (data.day) {
       await loadPane(ui, 'day', Number(data.day));
     } else if (data.pane) {
+      if (control.hasAttribute('data-current-subject')) ui.reviewSubject = group?.key;
       await loadPane(ui, data.pane);
     } else if (control.hasAttribute('data-retry')) {
       await loadPane(ui, ui.pane, ui.day, { keepGroup: ui.pane === 'learn' });
@@ -937,13 +952,14 @@
   function launchQuiz(view, course, options, onReturn, opener, inputMode = 'online') {
     return window.MingshiV2Components.ArtQuiz?.open({
       course: '120d', owner: view.owner, title: '120 天高考基础题', unit: '题', ...course, opener, inputMode, onReturn,
-      submitInk: true, request, renderMath, renderQuestion: questionContent, renderReference,
+      submitInk: true, request, renderMath, renderQuestion: questionContent, renderReference, onReviewChange: view.onReviewChange,
       showAllResults: true, clearResultDuringStart: true,
       onResultRendered: (root, result) => refreshPendingDetails(root, result, course),
       readAnswer: element => element.querySelector('[data-typed]')?.value ??
         [...element.querySelectorAll('[data-option]:checked')].map(option => option.value).join(''),
       selfScore: (attemptId, wrongIds, rightIds = []) => request('self-score',
         { attemptId, wrongIds, rightIds }),
+      saveDecision: (attemptId, itemId, decision) => request('self-score', { attemptId, itemId, decision }),
       handleQuestionAction: control => {
         if (control.hasAttribute('data-scan-zoom')) zoomScan(control);
         else if (control.hasAttribute('data-detail-link')) openKnowledgePreview(control);
@@ -954,15 +970,18 @@
   function openQuiz(ui, group, action, opener) {
     const review = ui.pane === 'review';
     const study = ui.pane === 'learn';
+    const reviewHeld = review && (!ui.data.canGrade || group.canGrade === false || group.progress?.canRetest === false);
+    if (reviewHeld && action === 'wrong_only') return;
     const dayIndex = review ? group.dayIndex : ui.day;
     const subjectKey = review ? group.subjectKey : group.key;
     const subjectLabel = group.label;
     const options = action === 'wrong-result' ? { result: true, resultFilter: 'wrong', attemptId: group.attemptId } :
       action === 'result' ? { result: true } : { mode: action };
     if (study || review) discardLearning(ui);
-    const opened = launchQuiz(ui.view, { dayIndex, subjectKey, subjectLabel },
+    const opened = launchQuiz(ui.view, { dayIndex, subjectKey, subjectLabel, reviewHeld },
       options, async () => {
-        if (ui.view.compact) cache()?.invalidate(path);
+        if (views.get(ui.view.host) !== ui.view) return;
+        if (ui.view.compact) cache()?.invalidate(path + 'day?');
         if (study) {
           await loadCalendar(ui.view);
           if (views.get(ui.view.host) === ui.view && !ui.view.dialog?.open) openDialog(ui.view, 'day', opener, subjectKey);
@@ -988,6 +1007,8 @@
       if (!activeQuiz || views.get(view.host) !== view) return;
       const subjectLabel = view.calendar.subjects?.find(subject => subject.key === activeQuiz.subjectKey)?.label || activeQuiz.subjectKey;
       launchQuiz(view, { ...activeQuiz, subjectLabel }, { activeQuiz }, async () => {
+        if (views.get(view.host) !== view) return;
+        cache()?.invalidate(path + 'day?');
         await loadCalendar(view);
         if (views.get(view.host) !== view || view.dialog?.open) return;
         const opener = view.getOpener?.() || view.host.querySelector('[data-training-open="day"], [data-training-open="review"]');

@@ -1,0 +1,2835 @@
+/* frontend/components/art-120d.js */
+(() => {
+  'use strict';
+
+  const api = () => window.MingshiV2Api;
+  const cache = () => window.MingshiV2Components.StudentTaskCache;
+  const path = '/api/v1/art-120d/';
+  const studyPath = '/api/art/120d/study-guide';
+  const esc = value => api().escapeHtml(value);
+  const views = new WeakMap();
+  const detailLoads = new WeakMap();
+  const refreshedDetails = new WeakMap();
+  const knowledgePreviews = new WeakMap();
+  let knowledgePreviewNumber = 0;
+  const lights = {
+    pending: '灰灯 · 未测', green: '绿灯 · 已过关', yellow: '黄灯 · 待复测',
+    red: '红灯 · 需重刷', unassigned: '本日无题'
+  };
+  const modes = { online: '在线作答', pen: '平板手写', paper: '查看纸卷' };
+  const request = (route, body, signal) => api().requestJson(path + route, {
+    ...(body ? { method: 'POST', body, timeoutMs: route === 'submit' ? 120000 : 60000 } : {}),
+    signal, upgradeOnLocked: false, cache: 'no-store'
+  });
+  const button = (label, attributes, primary = false) =>
+    `<button type="button" class="v2-btn v2-btn-sm${primary ? ' v2-btn-primary' : ''}" ${attributes}>${label}</button>`;
+  const icon = (name, size = 22) => window.MrxuIcons?.icon(name, size) || '';
+
+  function eligible(state, session) {
+    return session?.role === 'student' && Boolean(session.studentId) && !session.trial && !state?.scenePreview && (
+      ['art', 'art_culture'].includes(session.gradeBand) || session.stage === 'art_culture' ||
+      [session.user_scene, session.learnerCategory, state?.sceneCategory].includes('art_full') ||
+      session.subscriptions?.some(grant => grant.allowedBand === 'art')
+    );
+  }
+
+  function mount(host, state, session, options = {}) {
+    if (!host) return false;
+    const prior = views.get(host);
+    const allowed = eligible(state, session);
+    if (allowed && prior?.owner === session.studentId) return true;
+    prior?.dialog?.close();
+    views.delete(host);
+    host.replaceChildren();
+    host.hidden = !allowed || options.compact;
+    host.onclick = null;
+    if (!allowed) return false;
+
+    const view = { host, owner: session.studentId, calendar: null, loading: false, error: '', dialog: null, ...options };
+    views.set(host, view);
+    host.onclick = event => {
+      const target = event.target.closest('[data-training-open]');
+      if (!target) return;
+      const action = target.dataset.trainingOpen;
+      if (action === 'retry') void loadCalendar(view);
+      else if (action === 'weekly') {
+        const gaokao = window.MingshiV2Components.ArtGaokaoWeekly;
+        if (gaokao) gaokao.open(target, view.calendar?.current?.week, () => void loadWeeklyProgress(view));
+        else window.MingshiV2Components.ArtWeekly?.open(target);
+      }
+      else if (view.calendar) openDialog(view, action, target);
+    };
+    void loadCalendar(view).then(() => resumeQuiz(view)).finally(() => view.onResumeChecked?.());
+    return true;
+  }
+
+  function renderCard(view) {
+    if (views.get(view.host) !== view) return;
+    if (view.compact) return view.onCalendar?.(view.calendar, view.error, view.errorStatus);
+    const current = view.calendar?.current;
+    const sealed = view.calendar?.calendar.filter(slot => slot.sealed).length || 0;
+    const sunday = current?.weekDay === 6;
+    const gaokao = Boolean(window.MingshiV2Components.ArtGaokaoWeekly);
+    const label = view.weekly ? `本周全科周考（已完成 ${view.weekly.completed}/${view.weekly.total || 6} 科）` : '本周全科周考';
+    const schedule = current?.rest ? '周一错题复盘' : current?.dayIndex ? `第 ${current.week} 周 · Day ${current.dayIndex}` :
+      current?.finished ? '一轮 20 周训练已结束' : '查看本周训练与周考任务';
+    const status = view.error || (view.loading ? '正在读取训练排期…' : `${schedule} · 已通关 ${sealed}/120 天`);
+    const focusAction = view.host.contains(document.activeElement) ? document.activeElement.dataset.trainingOpen : '';
+    view.host.innerHTML = `<section class="art100d-card art120d-card" aria-labelledby="art120d-title">
+      <div><h2 id="art120d-title">② 基础题与周测训练</h2><p role="status">${esc(status)}</p></div>
+      <div class="art100d-actions">${view.error ? button('重新读取', 'data-training-open="retry"') : view.calendar ? `
+        ${current?.dayIndex ? button('开始今日训练', 'data-training-open="day"', !sunday) : ''}
+        ${gaokao ? (!current?.finished && current?.week ? button(label, 'data-training-open="weekly"', true) : '') :
+          button('本周所学周测', 'data-training-open="weekly"', sunday)}
+        ${button('训练日历', 'data-training-open="calendar"')}` : ''}</div>
+    </section>`;
+    if (focusAction) view.host.querySelector(`[data-training-open="${focusAction}"]`)?.focus({ preventScroll: true });
+  }
+
+  function loadCalendar(view) {
+    if (view.loading) return view.loading;
+    view.error = '';
+    view.errorStatus = 0;
+    view.loading = fetchCalendar(view);
+    return view.loading;
+  }
+
+  async function fetchCalendar(view) {
+    view.loading = true;
+    if (!view.calendar) renderCard(view);
+    try {
+      view.calendar = await request('calendar');
+      if (!view.compact) void loadWeeklyProgress(view);
+    } catch (error) {
+      view.errorStatus = error.status;
+      view.error = error.message || '暂时无法读取训练排期。';
+    } finally {
+      view.loading = false;
+      renderCard(view);
+    }
+    if (view.compact || views.get(view.host) !== view || !view.calendar || view.error || view.openedFromLink ||
+        new URLSearchParams(window.location.search).get('task') !== 'art-120d') return;
+    const current = view.calendar.current;
+    const action = current?.rest ? 'review' : current?.dayIndex ? 'day' : 'calendar';
+    const opener = view.host.querySelector('[data-training-open="' + action + '"]');
+    if (opener) {
+      view.openedFromLink = true;
+      view.host.scrollIntoView({ block: 'start' });
+      openDialog(view, action, opener);
+    }
+  }
+
+  async function loadWeeklyProgress(view) {
+    const current = view.calendar?.current;
+    const gaokao = window.MingshiV2Components.ArtGaokaoWeekly;
+    if (!gaokao || !current?.week || current.finished || view.loadingWeekly) return;
+    view.loadingWeekly = true;
+    try {
+      const progress = await gaokao.readStatus(current.week);
+      if (views.get(view.host) === view && view.calendar?.current?.week === current.week) {
+        view.weekly = progress;
+        renderCard(view);
+      }
+    } catch (_) { /* The entry remains available for a fresh request. */ }
+    finally { view.loadingWeekly = false; }
+  }
+
+  function openDialog(view, pane, opener, selectedSubject = '') {
+    if (view.dialog?.open) return;
+    const dialog = document.createElement('dialog');
+    const ui = {
+      view, dialog, pane, opener, day: view.calendar.current?.dayIndex || 1, groupKey: selectedSubject, mode: 'online',
+      data: null, requestId: 0
+    };
+    dialog.className = 'art100d-dialog art120d-dialog no-print';
+    dialog.setAttribute('aria-labelledby', 'art120d-dialog-title');
+    dialog.innerHTML = `<header class="art100d-dialog-header"><div>
+      <h2 id="art120d-dialog-title">${pane==='review'?'错题复盘':'120 天高考基础题'}</h2><p class="art100d-meta" data-caption></p>
+      <p class="art120d-study-progress" data-study-progress role="status" hidden></p>
+      <p class="art100d-dialog-status" data-status role="status"></p></div>
+      ${button('关闭', 'data-close')}</header><div class="art100d-dialog-body" data-body></div>
+      <footer class="art120d-study-footer" data-study-footer hidden></footer>`;
+    dialog.onclose = () => {
+      discardLearning(ui);
+      dialog.remove();
+      if (view.dialog === dialog) view.dialog = null;
+      if (ui.handoff) return;
+      if (opener?.isConnected) opener.focus({ preventScroll: true });
+      else if (opener?.dataset.trainingOpen && views.get(view.host) === view) {
+        view.host.querySelector(`[data-training-open="${opener.dataset.trainingOpen}"]`)?.focus({ preventScroll: true });
+      }
+    };
+    dialog.onclick = event => { void handleClick(ui, event); };
+    document.body.append(dialog);
+    view.dialog = dialog;
+    dialog.showModal();
+    void loadPane(ui, pane, ui.day, { keepGroup: Boolean(selectedSubject) });
+  }
+
+  function status(ui, message = '', isError = false) {
+    const target = ui.dialog.querySelector('[data-status]');
+    target.textContent = message;
+    target.toggleAttribute('data-error', isError);
+  }
+
+  function groupKey(ui, group) {
+    return ui.pane === 'review' ? `${group.dayIndex}/${group.subjectKey}` : group.key;
+  }
+
+  function activeGroup(ui) {
+    const groups = ui.data?.subjects || ui.data?.groups || [];
+    return groups.find(group => groupKey(ui, group) === ui.groupKey) ||
+      groups.find(group => group.items.length && group.progress?.light === 'pending') ||
+      groups.find(group => group.items.length) || groups[0];
+  }
+
+  function discardLearning(ui) {
+    ui.loadController?.abort();
+    knowledgePreviews.get(ui.dialog)?.close(false);
+    ui.data = null;
+    ui.studyGroups = null;
+    ui.studyMarks = null;
+    ui.dialog.querySelector('[data-body]').replaceChildren();
+    ui.dialog.querySelector('[data-study-footer]').replaceChildren();
+    updateStudyProgress(ui);
+  }
+
+  function studyGuideRequest(params, signal) {
+    return api().requestJson(`${studyPath}?${params}`, { signal, timeoutMs: 40000, upgradeOnLocked: false, cache: 'no-store' });
+  }
+
+  async function loadStudyGuide(ui, controller, id) {
+    const current = () => ui.dialog.open && ui.requestId === id && !controller.signal.aborted;
+    const dayRoute = `day?day=${ui.day}`;
+    const taskCache = ui.view.compact ? cache() : null;
+    ui.data = null;
+    ui.pending = true;
+    status(ui);
+    renderPanel(ui);
+    try {
+      if (!ui.studyGroups) {
+        const day = await (taskCache ? taskCache.read(path + dayRoute) : request(dayRoute, null, controller.signal));
+        if (!current()) return;
+        ui.studyGroups = day.subjects.filter(group => group.items.length).map(({ key, label }) => ({ key, label }));
+        if (!ui.studyGroups.some(group => group.key === ui.groupKey)) {
+          ui.groupKey = day.subjects.find(group => group.items.length && group.progress?.light === 'pending')?.key || ui.studyGroups[0]?.key || '';
+        }
+        renderPanel(ui);
+      }
+      if (ui.groupKey) {
+        const params = new URLSearchParams({ day: ui.day, subject: ui.groupKey });
+        const data = await studyGuideRequest(params, controller.signal);
+        if (!current()) return;
+        ui.data = data;
+        ui.studyMarks = null;
+        pollStudyDetails(ui, params, controller.signal, current);
+      }
+      ui.pending = false;
+      renderPanel(ui);
+    } catch (error) {
+      if (!current()) return;
+      ui.pending = false;
+      renderPanel(ui);
+      status(ui, error.message || '读取详解失败，请重试。', true);
+    }
+  }
+
+  function pollStudyDetails(ui, params, signal, current) {
+    const delays = [1500, 3500, 7500];
+    const schedule = () => {
+      if (current() && delays.length && activeGroup(ui)?.items.some(item => item.detail_analysis_status === 'pending')) {
+        setTimeout(poll, delays.shift());
+      }
+    };
+    async function poll() {
+      if (!current()) return;
+      try {
+        const result = await studyGuideRequest(params, signal);
+        if (!current()) return;
+        const nextGroup = result.subjects.find(group => group.key === ui.groupKey);
+        const group = activeGroup(ui);
+        if (!nextGroup || !group) return;
+        const updated = new Map(nextGroup.items.map(item => [item.id, item]));
+        for (const item of group.items) {
+          const newer = updated.get(item.id);
+          if (item.detail_analysis_status !== 'pending' || !newer || newer.detail_analysis_status === 'pending') continue;
+          Object.assign(item, newer);
+          const panel = [...ui.dialog.querySelectorAll('[data-detail-question]')]
+            .find(element => element.dataset.detailQuestion === item.id);
+          const target = panel?.querySelector('[data-detail-content]');
+          if (target) {
+            const preview = knowledgePreviews.get(ui.dialog);
+            if (preview && target.contains(preview.control)) preview.close(false);
+            target.innerHTML = detailContents(item);
+            renderMath(target);
+          }
+        }
+        if (JSON.stringify(group.microGuides) !== JSON.stringify(nextGroup.microGuides)) {
+          group.microGuides = nextGroup.microGuides;
+          const guide = ui.dialog.querySelector('[data-study-micro-guide]');
+          guide.innerHTML = microGuideMarkup(group);
+          renderMath(guide);
+        }
+        updateStudyRetry(ui);
+      } catch { /* The loaded question and answer remain available while an explanation is generated. */ }
+      schedule();
+    }
+    schedule();
+  }
+
+  async function loadPane(ui, pane, day = ui.day, { keepGroup = false } = {}) {
+    if (pane !== 'learn' && ui.pane === 'learn') discardLearning(ui);
+    ui.loadController?.abort();
+    const controller = new AbortController();
+    ui.loadController = controller;
+    ui.pane = pane;
+    ui.day = day;
+    if (!keepGroup) ui.groupKey = '';
+    const id = ++ui.requestId;
+    if (pane === 'learn') return loadStudyGuide(ui, controller, id);
+    const route = pane === 'day' ? `day?day=${day}` : 'review';
+    const shared = ui.view.compact && pane === 'day' ? cache() : null;
+    ui.data = pane === 'calendar' ? null : shared?.peek(path + route) || null;
+    ui.pending = !ui.data && pane !== 'calendar';
+    status(ui);
+    if (ui.pending || pane === 'calendar') renderPanel(ui);
+    if (pane === 'calendar') return;
+    try {
+      const data = ui.data || await (shared ? shared.read(path + route) : request(route, null, controller.signal));
+      if (!ui.dialog.open || ui.requestId !== id) return;
+      ui.data = data;
+      ui.pending = false;
+      status(ui);
+      renderPanel(ui);
+    } catch (error) {
+      if (ui.dialog.open && ui.requestId === id) {
+        ui.pending = false;
+        renderPanel(ui);
+        status(ui, error.message || '读取失败，请重试。', true);
+      }
+    }
+  }
+
+  function calendarMarkup(calendar) {
+    const weeks = new Map();
+    for (const slot of calendar.calendar) {
+      if (!weeks.has(slot.week)) weeks.set(slot.week, []);
+      weeks.get(slot.week).push(slot);
+    }
+    return `<p class="art100d-meta">20 周 · 周二至周六训练 · 周日周测 · 周一复盘。</p>
+      <div class="art100d-calendar art120d-calendar">${[...weeks].map(([week, slots]) => `
+        <section class="art100d-week"><h3>第 ${esc(week)} 周</h3>${slots.map(slot => {
+          const today = slot.date === calendar.today ? 'aria-current="date"' : '';
+          const date = esc(slot.date.slice(5));
+          if (slot.rest && today) return `<button type="button" data-pane="review" data-open-review ${today}>周一复盘<small>${date}</small></button>`;
+          if (slot.rest) return `<span class="art100d-rest-label">周一复盘<small>${date}</small></span>`;
+          const label = esc(`${slot.date}，Day ${slot.dayIndex}${slot.sealed ? '，已点亮通关印章' : ''}`);
+          return `<button type="button" data-day="${esc(slot.dayIndex)}" data-sealed="${Boolean(slot.sealed)}" ${today} aria-label="${label}">
+            Day ${esc(slot.dayIndex)}<small>${date}${slot.sealed ? ' ✓' : ''}</small></button>`;
+        }).join('')}</section>`).join('')}</div>`;
+  }
+
+  function badge(progress) {
+    const light = Object.hasOwn(lights, progress?.light) ? progress.light : 'pending';
+    const count = !['pending', 'unassigned'].includes(light) && progress.total ? ` ${progress.correct}/${progress.total}` : '';
+    return `<span class="art100d-badge is-${light}">${lights[light]}${esc(count)}</span>`;
+  }
+
+  function safeImage(value) {
+    if (typeof value !== 'string' || !value.trim()) return '';
+    try {
+      const url = new URL(value, window.location.origin);
+      return (url.protocol === 'https:' || url.origin === window.location.origin) && !url.username && !url.password ? url.href : '';
+    } catch { return ''; }
+  }
+
+  function sourceParts(urls = [], { print = false, explanation = false, questionNumber } = {}) {
+    const used = new Set();
+    const image = index => {
+      const url = safeImage(urls[index]);
+      if (!url) return '';
+      const label = `${explanation ? '标准答案图' : '原题图'}第 ${index + 1} 段`;
+      const src = !print && !explanation ? cache()?.image(urls[index]) || url : url;
+      const imageType = explanation ? 'data-answer-image' : 'data-question-image';
+      const markup = `<img src="${esc(src)}" alt="${label}" data-course-image="${esc(url)}" ${imageType} decoding="async"${explanation && !print ? ' loading="lazy"' : ''}>`;
+      if (print) {
+        const caption = questionNumber && (explanation || urls.length > 1) ?
+          `<span class="art120d-print-scan-caption">第 ${esc(questionNumber)} 题 · ${label}</span>` : '';
+        return `<span class="art120d-print-scan">${caption}${markup}</span>`;
+      }
+      return `<span class="art120d-scan"><span data-scan-frame>${markup}</span>
+        ${button('放大原图', `data-scan-zoom aria-pressed="false" aria-label="放大${label}"`)}</span>`;
+    };
+    return {
+      text: value => String(value ?? '').split(/(\$\$[^]*?\$\$|\$[^$\n]+\$|\{\{image:\d+\}\})/g).map(part => {
+        const match = part.match(/^\{\{image:(\d+)\}\}$/);
+        if (!match) return esc(part);
+        const index = Number(match[1]) - 1;
+        used.add(index);
+        return image(index);
+      }).join(''),
+      remaining: () => urls.map((_, index) => used.has(index) ? '' : image(index)).join('')
+    };
+  }
+
+  function choiceOptions(item, formatter) {
+    return (item.options || []).map(option => ({
+      raw: option, html: formatter.text(option),
+      inScan: /^\s*[A-HＡ-Ｈ][.．、]\s*见原题选项[。.]?\s*$/u.test(option)
+    }));
+  }
+
+  function questionImages(item) {
+    return item.images?.length ? item.images : item.question_image_url ? [item.question_image_url] : [];
+  }
+
+  function questionContent(item, index, interactive = false) {
+    const source = sourceParts(questionImages(item));
+    const stem = source.text(item.stem ?? item.content);
+    const options = choiceOptions(item, source);
+    const labelPattern = /^\s*([A-HＡ-Ｈ])[\s.．、:：)）]/u;
+    const labels = options.map(option => option.raw.match(labelPattern)?.[1]?.normalize('NFKC'));
+    const optionControls = interactive && item.gradingMode === 'choice' &&
+      options.length > 1 && labels.every(Boolean) && new Set(labels).size === labels.length;
+    const optionsToShow = options.map((option, i) => {
+      if (!optionControls) return option.inScan ? '' : `<li class="art100d-content">${option.html}</li>`;
+      const type = item.selectionMode === 'multiple' || item.multipleChoice === true ? 'checkbox' : 'radio';
+      return `<li><label class="art120d-option"><input type="${type}" name="art120d-option-${index}" data-option
+        value="${labels[i]}"><span class="art100d-content">${option.inScan ? labels[i] : option.html}</span></label></li>`;
+    }).join('');
+    const optionMarkup = optionsToShow ? `<ul class="art120d-options${optionControls && options.every(option => option.inScan) ? ' is-letter-only' : ''}"
+      aria-label="第 ${esc(item.sequence)} 题选项">${optionsToShow}</ul>` : '';
+    const typed = interactive && !optionControls ? textAnswerMarkup(item) : '';
+    return `<div class="art100d-content">${stem}</div>${optionMarkup}<div class="art100d-content">${source.remaining()}</div>${typed}`;
+  }
+
+  function textAnswerMarkup(item) {
+    const number = esc(item.sequence);
+    if (item.gradingMode === 'rubric') return `<label data-quiz-typed-label>第 ${number} 题作答<textarea
+      class="v2-input" data-typed maxlength="4096" rows="3"></textarea></label>`;
+    const label = item.gradingMode === 'choice'
+      ? (item.multipleChoice || item.selectionMode === 'multiple' ? '多选字母（连写）' : '单选字母') : '填空答案';
+    return `<label data-quiz-typed-label>第 ${number} 题${label}<input type="text" class="v2-input" data-typed
+      maxlength="4096" autocomplete="off" spellcheck="false"></label>`;
+  }
+
+  function paperQuestionMarkup(ui, group, item, index) {
+    const wrong = group.progress?.wrongIds?.includes(item.id);
+    return `<li class="art100d-item art120d-question">
+      <div class="art100d-item-index">${esc(item.sequence)}. <small>${esc(item.module)}</small>
+      ${wrong && ui.pane === 'day' ? '<span class="art100d-badge is-red">上次错题</span>' : ''}</div>
+      ${questionContent(item, index)}</li>`;
+  }
+  function compactLesson() {
+    try { return sessionStorage.getItem('mrxu.explanation.mode')!=='standard'; }
+    catch { return true; }
+  }
+  function originBadge(item) {
+    const label=item.detail_origin || (item.detail_analysis_json?'预存详解':item.detail_analysis_status==='pending'?'按需生成':
+      item.solutionImages?.length||item.answer_image_url?'仅原图':'待审');
+    return `<span class="art100d-badge" data-review-origin>${esc(label)}</span>`;
+  }
+
+  function referenceContent(item) {
+    const images = item.solutionImages?.length ? item.solutionImages : item.answer_image_url ? [item.answer_image_url] : [];
+    const expected = item.teacherContent ?? item.answer;
+    const answerText = Array.isArray(expected) ? expected.join('；') : expected;
+    if (!item.analysis && !images.length && !answerText) return '';
+    const source = sourceParts(images, { explanation: true, questionNumber: item.sequence });
+    const answer = source.text(answerText);
+    const text=item.detail_analysis_json?.edition?'':String(item.analysis||'');
+    const [main,...extra]=text.split(/(?=(?:解法|方法|思路)[二三四2-4][：:、.．\s])/u);
+    const analysis=source.text(main);
+    const others=extra.length?`<details data-extra-method ${compactLesson()?'':'open'}>
+      <summary>其他解法 · 先学会第一种再看</summary>${extra.map(line=>`<p class="art100d-content">${source.text(line)}</p>`).join('')}</details>`:'';
+    return `<div class="art120d-answer">
+      ${answer ? `<p class="art100d-content"><strong>答案</strong> ${answer}</p>` : ''}
+      ${analysis ? `<p class="art100d-content"><strong>解析</strong> ${analysis}</p>` : ''}
+      ${others}${source.remaining()}${item.correctionNote?`<p role="note">${esc(item.correctionNote)}</p>`:''}</div>`;
+  }
+
+  function renderReference(item, result) {
+    const detail = detailPanel(item, result, refreshedDetails.get(result)?.get(item.id));
+    const reference = referenceContent(item);
+    if (!reference) return detail;
+    return `<details open><summary>教师版答案解析</summary>${reference}</details>
+      ${item.graded === false && result.canSelfScore !== false ?
+        '<p class="art-quiz-meta">请对照标准答案和解析核对本题。请逐题选择「正确」或「有误」，未核对的题目暂不计分。</p>' : ''}
+      ${detail}`;
+  }
+
+  function detailPanel(item, scope, content = item) {
+    return `<div ${detailScope(item.id, scope)}>
+      <div data-detail-content>${detailContents(content)}</div></div>`;
+  }
+
+  function detailScope(questionId, scope) {
+    return `data-detail-question="${esc(questionId)}" data-detail-attempt="${esc(scope.attemptId || '')}"
+      data-detail-day="${esc(scope.dayIndex || '')}" data-detail-subject="${esc(scope.subjectKey || '')}"${scope.learn ? ' data-detail-learn' : ''}`;
+  }
+
+  function knowledgeTag(kind, link, prefix) {
+    return `<button type="button" class="art120d-knowledge-tag" data-detail-link="${kind}" data-link-id="${esc(link.id)}"
+      data-link-title="${esc(link.title)}" aria-expanded="false">${prefix}：${esc(link.title)}</button>`;
+  }
+
+  function detailContents(item) {
+    const detail = item.detail_analysis_json;
+    const links = item.detail_analysis_links || {};
+    const cards = detail?.linked_cards?.length ? detail.linked_cards : links.linked_cards || [];
+    const guides = detail?.linked_guides?.length ? detail.linked_guides : links.linked_guides || [];
+    const basics = (detail?.prerequisite_basics || []).map(title => {
+      const card = cards.find(link => link.title.replace(/\s+/g, '') === title.replace(/\s+/g, ''));
+      return `<li>${card ? knowledgeTag('card', card, '前置基础') : esc(title)}</li>`;
+    });
+    const tags = [...cards.map(link => knowledgeTag('card', link, '关联背诵卡')),
+      ...guides.map(link => knowledgeTag('guide', link, '关联讲义'))];
+    const connection = tags.length ? `<h5>知识关联</h5><div class="art120d-knowledge-tags">${tags.join('')}</div>` : '';
+    const availability = item.detail_analysis_status === 'pending' ? '<p role="status">详解准备中，可先查看教师版答案与解析。</p>' :
+      item.detail_analysis_status === 'unavailable' ? '<p>本题四维详解暂不可用。</p>' : '';
+    if (!detail) return `<section class="art120d-detail">${originBadge(item)}${availability}${connection}</section>`;
+    return `<section class="art120d-detail">${originBadge(item)}<h4>零基础详解与知识关联</h4>
+      <section class="art120d-detail-card art120d-detail-hook" data-detail-dimension="hook_line">
+        <h5>一句话破题</h5><p class="art100d-content">${esc(detail.hook_line)}</p></section>
+      <section class="art120d-detail-card art120d-detail-model" data-detail-dimension="formula_or_model">
+        <h5>公式 / 模型 / 答题模板卡</h5><p class="art100d-content">${esc(detail.formula_or_model)}</p></section>
+      <section class="art120d-detail-card" data-detail-dimension="step_by_step">
+        <h5>2–4 步拆解</h5><ol class="art120d-detail-steps">${detail.step_by_step.map(step => `<li>
+          <div><h6>${esc(step.step_title)}</h6><p class="art100d-content">${esc(step.action)}</p>
+          ${step.pitfall ? `<p class="art120d-detail-pitfall art100d-content"><strong>易错点</strong> ${esc(step.pitfall)}</p>` : ''}</div></li>`).join('')}</ol></section>
+      <section class="art120d-detail-card" data-detail-dimension="prerequisite_basics">
+        <h5>前置基础补漏</h5><ul class="art120d-detail-basics">${basics.join('')}</ul></section>
+      ${detail.rubric?.length?`<section class="art120d-detail-card" data-review-rubric><h5>主观题核对量表</h5>
+        <p>按原答逐项检查，缺少依据请交给教师复核。自评不计入独立通过。</p>
+        <ol>${detail.rubric.map(point=>`<li>${esc(point)}</li>`).join('')}</ol></section>`:''}
+      ${connection}</section>`;
+  }
+
+  function readQuizResult(course, attemptId) {
+    const params = new URLSearchParams({ day: course.dayIndex, subject: course.subjectKey, attemptId });
+    return request(`result?${params}`);
+  }
+
+  function updateDetailPanels(root, result, latest) {
+    if (latest?.attemptId !== result.attemptId || !Array.isArray(latest.items)) return;
+    const patches = refreshedDetails.get(result) || new Map();
+    refreshedDetails.set(result, patches);
+    const latestItems = new Map(latest.items.map(item => [item.id, item]));
+    const panels = new Map([...root.querySelectorAll('[data-detail-question]')]
+      .filter(panel => panel.dataset.detailAttempt === result.attemptId)
+      .map(panel => [panel.dataset.detailQuestion, panel]));
+    for (const item of result.items) {
+      const previous = patches.get(item.id) || item;
+      const updated = latestItems.get(item.id);
+      if (previous.detail_analysis_json || !updated ||
+          (!updated.detail_analysis_json && (previous.detail_analysis_status !== 'pending' ||
+            updated.detail_analysis_status !== 'unavailable'))) continue;
+      const detail = { detail_origin:updated.detail_origin, detail_analysis_json: updated.detail_analysis_json, detail_analysis_status: updated.detail_analysis_status,
+        detail_analysis_links: updated.detail_analysis_links || previous.detail_analysis_links };
+      patches.set(item.id, detail);
+      const panel = panels.get(item.id)?.querySelector('[data-detail-content]');
+      if (panel) {
+        panel.innerHTML = detailContents(detail);
+        if (detail.detail_analysis_json) renderMath(panel);
+      }
+    }
+  }
+
+  function refreshPendingDetails(root, result, course) {
+    const parent = root.closest('dialog');
+    const preview = knowledgePreviews.get(parent);
+    if (preview && !preview.panel.isConnected) preview.close(false);
+    if (detailLoads.get(root)?.result === result) return;
+    const load = { result };
+    detailLoads.set(root, load);
+    if (!result.attemptId) return;
+    const stop = () => { if (detailLoads.get(root) === load) detailLoads.delete(root); };
+    const stillOpen = () => parent?.open && detailLoads.get(root) === load && root.querySelector('.art-quiz-summary');
+    const hasPending = () => result.items.some(item =>
+      (refreshedDetails.get(result)?.get(item.id) || item).detail_analysis_status === 'pending');
+    const delays = [800, 1800, 3500, 6500, 10000];
+    const poll = async () => {
+      if (!stillOpen() || !hasPending()) return stop();
+      try {
+        const latest = await readQuizResult(course, result.attemptId);
+        if (stillOpen()) updateDetailPanels(root, result, latest);
+      } catch { /* The original submitted result remains usable while details load. */ }
+      if (delays.length && stillOpen() && hasPending()) setTimeout(poll, delays.shift());
+      else stop();
+    };
+    if (hasPending()) setTimeout(poll, delays.shift());
+  }
+
+  function openKnowledgePreview(control) {
+    const parent = control.closest('dialog');
+    const detail = control.closest('[data-detail-question]');
+    if (!parent || !detail) return;
+    const { detailAttempt, detailQuestion, detailDay, detailSubject } = detail.dataset;
+    const { detailLink, linkId, linkTitle } = control.dataset;
+    const current = knowledgePreviews.get(parent);
+    if (current?.control === control) {
+      current.close();
+      return;
+    }
+    current?.close(false);
+    const tagLabel = control.textContent;
+    const panel = document.createElement('section');
+    const panelId = `art120d-knowledge-preview-${++knowledgePreviewNumber}`;
+    const titleId = `${panelId}-title`;
+    panel.id = panelId;
+    panel.className = 'art120d-knowledge-preview';
+    panel.setAttribute('data-knowledge-preview', '');
+    panel.setAttribute('aria-labelledby', titleId);
+    panel.innerHTML = `<header><h5 id="${titleId}" tabindex="-1">${esc(linkTitle)}</h5>
+      ${button('关闭预览', 'data-close-knowledge')}</header><div class="art120d-knowledge-body">
+      <p role="status"></p><div data-knowledge-content></div>
+      <div data-knowledge-retry hidden>${button('重新读取原文', 'data-retry-knowledge')}</div></div>`;
+    let activeRequest;
+    const closeWithParent = () => close(false);
+    const onEscape = event => {
+      if (event.key !== 'Escape') return;
+      if (!panel.isConnected) {
+        close(false);
+        return;
+      }
+      event.preventDefault();
+      close();
+    };
+    function close(restoreFocus = true) {
+      activeRequest?.abort();
+      knowledgePreviews.delete(parent);
+      panel.remove();
+      parent.removeEventListener('close', closeWithParent);
+      parent.removeEventListener('keydown', onEscape);
+      const restore = control.isConnected ? control : [...detail.querySelectorAll('[data-detail-link]')]
+        .find(tag => tag.dataset.linkId === linkId && tag.textContent === tagLabel);
+      restore?.setAttribute('aria-expanded', 'false');
+      restore?.removeAttribute('aria-controls');
+      if (restoreFocus && parent.open) restore?.focus({ preventScroll: true });
+    }
+
+    const params = new URLSearchParams({ questionId: detailQuestion, type: detailLink, id: linkId });
+    if (detailAttempt) params.set('attemptId', detailAttempt);
+    else {
+      params.set('day', detailDay);
+      params.set('subject', detailSubject);
+    }
+    if (detail.hasAttribute('data-detail-learn')) params.set('stage', 'learn');
+    const title = panel.querySelector('h5');
+    const status = panel.querySelector('[role="status"]');
+    const content = panel.querySelector('[data-knowledge-content]');
+    const retry = panel.querySelector('[data-knowledge-retry]');
+    async function load() {
+      activeRequest?.abort();
+      const controller = new AbortController();
+      activeRequest = controller;
+      status.textContent = '正在读取原文…';
+      retry.hidden = true;
+      try {
+        const preview = await request(`knowledge-preview?${params}`, null, controller.signal);
+        if (!panel.isConnected || controller.signal.aborted) return;
+        if (!preview?.content) throw new Error('关联知识原文暂不可用。');
+        title.textContent = preview.title || linkTitle;
+        content.innerHTML = studyMaterial(preview, detailLink === 'guide');
+        status.textContent = '';
+        renderMath(content);
+      } catch {
+        if (!panel.isConnected || controller.signal.aborted) return;
+        status.textContent = '暂时无法读取关联知识原文。';
+        retry.hidden = false;
+      }
+    }
+
+    panel.onclick = event => {
+      if (event.target.closest('[data-close-knowledge]')) close();
+      else if (event.target.closest('[data-retry-knowledge]')) {
+        title.focus({ preventScroll: true });
+        void load();
+      }
+    };
+    knowledgePreviews.set(parent, { control, panel, close });
+    parent.addEventListener('close', closeWithParent, { once: true });
+    parent.addEventListener('keydown', onEscape);
+    control.setAttribute('aria-controls', panelId);
+    control.setAttribute('aria-expanded', 'true');
+    detail.append(panel);
+    title.focus({ preventScroll: true });
+    panel.scrollIntoView({ block: 'nearest' });
+    void load();
+  }
+
+  function renderMath(root, attempt = 0) {
+    if (typeof window.renderMathInElement === 'function') {
+      window.renderMathInElement(root, {
+        delimiters: [{ left: '$$', right: '$$', display: true }, { left: '$', right: '$', display: false }],
+        throwOnError: false, strict: false
+      });
+    } else if (attempt < 8) {
+      setTimeout(() => { if (root.isConnected) renderMath(root, attempt + 1); }, 250);
+    }
+  }
+
+  function studyMaterial(material, guide) {
+    const level = material.stage === 'junior' ? '初中前置' : guide && material.stage === 'senior' ? '高中讲义' : '';
+    const source = [...new Set([level, material.textbookRef, material.chapter])]
+      .filter(value => value && value !== material.title).join(' · ');
+    return `${source ? `<p class="art100d-meta">${esc(source)}</p>` : ''}
+      <div class="art100d-content">${esc(material.content)}</div>`;
+  }
+
+  function microGuideMarkup(group) {
+    const seen = new Set();
+    const entries = (group.microGuides || []).flatMap(guide => {
+      const sources = guide.studyGuide ? [guide.studyGuide] : guide.studyCards || [];
+      return guide.points?.length ? [{ ...sources[0], title: sources[0]?.title || guide.topic || group.label, points: guide.points }] : sources;
+    }).filter(entry => {
+      const key = entry.id || entry.title;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+    if (!entries.length) return '';
+    return `<section class="art120d-study-material" aria-labelledby="art120d-micro-guide"><h3 id="art120d-micro-guide">
+      ${icon('book-open')} 今日微讲义</h3>${entries.map(entry => `<div><h4>${esc(entry.title)}</h4>${entry.points?.length ?
+        `<ul>${entry.points.map(point => `<li class="art100d-content">${esc(point)}</li>`).join('')}</ul>` : studyMaterial(entry, true)}</div>`).join('')}</section>`;
+  }
+
+  function readStudyMarks(ui, group) {
+    const key = `art-120d:learned:${ui.view.owner}:${ui.data.scheduledDate}:${ui.day}:${group.key}`;
+    if (ui.studyMarks?.key !== key) {
+      const saved = new Set(group.learnedIds || []);
+      ui.studyMarks = { key, ids: new Set(group.items.filter(item => saved.has(item.id)).map(item => item.id)) };
+    }
+    return ui.studyMarks.ids;
+  }
+
+  function updateStudyProgress(ui, group) {
+    const progress = ui.dialog.querySelector('[data-study-progress]');
+    progress.hidden = !group?.items.length;
+    const start = ui.dialog.querySelector('[data-start-training]');
+    if (start && group) {
+      const complete = ui.studyMarks.ids.size === group.items.length;
+      start.innerHTML = icon('play', 18) + (complete ? ' 我已学懂，开始闭卷过关' : ' 直接检测（还有未学题目）');
+    }
+    progress.textContent = progress.hidden ? '' : `已学懂 ${ui.studyMarks.ids.size}/${group.items.length} 题`;
+  }
+
+  function updateStudyRetry(ui) {
+    const retry = ui.dialog.querySelector('[data-study-retry-details]');
+    if (retry) retry.hidden = !activeGroup(ui)?.items.some(item => ['pending', 'unavailable'].includes(item.detail_analysis_status));
+  }
+
+  function studyQuestion(ui, group, item, index, studied) {
+    const reference = referenceContent(item);
+    return `<li class="art120d-study-question art120d-question">
+      <h3>第 ${esc(item.sequence ?? index + 1)} 题</h3>${questionContent(item, index)}
+      ${reference ? `<section class="art120d-study-reference"><h4>标准答案</h4>${reference}</section>` : ''}
+      ${detailPanel(item, { dayIndex: ui.day, subjectKey: group.key, learn: true })}
+      <div class="art120d-study-mark">${button(studied ? '已看懂' : '标记已看懂',
+        `data-study-mark="${esc(item.id)}" aria-label="标记已看懂" aria-pressed="${studied}"`)}</div></li>`;
+  }
+
+  function studyPanel(ui, body) {
+    const group = activeGroup(ui);
+    const subjects = (ui.studyGroups || []).map(entry =>
+      button(esc(entry.label), `data-group="${esc(entry.key)}" aria-pressed="${entry.key === ui.groupKey}"`)).join('');
+    const focusedSubject = body.contains(document.activeElement) && document.activeElement.dataset.group;
+    const skeleton = '<div class="student-task-skeleton" role="status" aria-label="读取逐题详解"><span></span><span></span></div>';
+    const marks = group ? readStudyMarks(ui, group) : null;
+    const panel = group?.items.length ? `<div data-study-micro-guide>${microGuideMarkup(group)}</div><ol class="art120d-study-questions">
+      ${group.items.map((item, i) => studyQuestion(ui, group, item, i, marks.has(item.id))).join('')}</ol>
+      <div data-study-retry-details hidden>${button('重新读取未完成的详解', 'data-retry')}</div>` : ui.pending ? skeleton :
+      ui.studyGroups?.length || !ui.studyGroups ? button('重新读取', 'data-retry') : '<p>今日暂无基础题。</p>';
+    body.innerHTML = `${subjects ? `<div class="art100d-subjects" role="group" aria-label="逐题详解科目">${subjects}</div>` : ''}${panel}`;
+    const footer = ui.dialog.querySelector('[data-study-footer]');
+    footer.hidden = !group?.items.length || !ui.data.canGrade;
+    footer.innerHTML = footer.hidden ? '' : group.progress?.canRetest === false ?
+      `<p>正式复测于 ${esc(group.progress.nextReviewAt)} 开放。可先查看结果并订正。</p>` :
+      button(`${icon('play', 18)} 我已学懂，开始闭卷过关`, 'data-start-training', true);
+    updateStudyProgress(ui, group);
+    updateStudyRetry(ui);
+    renderMath(body);
+    if (focusedSubject) [...body.querySelectorAll('[data-group]')].find(control => control.dataset.group === focusedSubject)?.focus({ preventScroll: true });
+  }
+
+  function renderPanel(ui) {
+    knowledgePreviews.get(ui.dialog)?.close(false);
+    const body = ui.dialog.querySelector('[data-body]');
+    const current = ui.view.calendar.current;
+    const day = ui.pane === 'day';
+    const review = ui.pane === 'review';
+    ui.dialog.toggleAttribute('data-study-pane', ui.pane === 'learn');
+    if (ui.view.compact) ui.dialog.querySelector('h2').textContent =
+      ui.pane === 'calendar' ? '训练日历' : ui.pane === 'learn' ? '今日逐题详解' : review ? '错题复盘' : '闭卷过关';
+    if (ui.pane === 'learn') {
+      ui.dialog.querySelector('[data-caption]').textContent = `Day ${ui.day}`;
+      studyPanel(ui, body);
+      return;
+    }
+    const footer = ui.dialog.querySelector('[data-study-footer]');
+    footer.hidden = true;
+    footer.replaceChildren();
+    updateStudyProgress(ui);
+    const slot = day ? ui.view.calendar.calendar.find(row => row.dayIndex === ui.day) : current;
+    ui.dialog.querySelector('[data-caption]').textContent = day ? `Day ${ui.day} · ${slot?.date || ''}` :
+      review ? '当堂订正不计分 · 次日可正式复测消灯' : 'Day 1–120 训练安排';
+    const nav = ui.view.compact ? '' : `<div class="art100d-actions" aria-label="训练导航">
+      ${button('训练日历', `data-pane="calendar" aria-pressed="${ui.pane === 'calendar'}"`)}
+      ${current?.dayIndex ? button('今日训练', `data-day="${esc(current.dayIndex)}" aria-pressed="${day && ui.day === current.dayIndex}"`) : ''}
+      ${button('本周所学周测', 'data-open-weekly')}
+      ${button('错题复盘', `data-pane="review" aria-pressed="${review}"`)}
+    </div>`;
+    if (ui.pane === 'calendar') {
+      body.innerHTML = nav + calendarMarkup(ui.view.calendar);
+      window.MingshiV2Components.ArtStudyCycle?.addCalendarJump(body, '120 天训练');
+      return;
+    }
+    if (!ui.data) {
+      body.innerHTML = nav + (ui.pending
+        ? '<div class="student-task-skeleton" role="status" aria-label="读取任务"><span></span><span></span></div>'
+        : button('重新读取', 'data-retry'));
+      return;
+    }
+
+    const groups = ui.data.subjects || ui.data.groups;
+    const group = activeGroup(ui);
+    ui.groupKey = group && groupKey(ui, group);
+    const groupButtons = groups.map(entry => button(
+      `${review ? `Day ${esc(entry.dayIndex)} · ` : ''}${esc(entry.label)} ${badge(entry.progress)}`,
+      `data-group="${esc(groupKey(ui, entry))}" aria-pressed="${entry === group}"`
+    )).join('');
+    const print = day && (!ui.view.compact || ui.mode === 'paper') ? `<div class="art100d-actions">
+      ${button('打印各科学生版 A4', 'data-print="student"')}
+    </div>` : '';
+    const legend = day && !ui.view.compact ? `<div class="art100d-legend" aria-label="四色消灯规则">
+      <span class="art100d-badge">灰灯 未测</span><span class="art100d-badge is-green">绿灯 ≥ 90%</span>
+      <span class="art100d-badge is-yellow">黄灯 80% 至不足 90%</span><span class="art100d-badge is-red">红灯 &lt; 80%</span>
+    </div>` : '';
+    const stamp = day && ui.data.sealed ? '<p class="art100d-badge is-green art120d-stamp" role="status">全科绿灯 · 当日通关印章已点亮</p>' : '';
+    const note = review && ui.data.rest ? '<p class="art100d-meta art120d-review-note">周一复盘上一轮训练的错题，也可补做更早的待复测题。</p>' : '';
+    body.innerHTML = `${nav}${stamp}${legend}${print}${note}${group ? `
+      <div class="art100d-subjects" role="group" aria-label="${review ? '待复测科目' : '训练科目'}">${groupButtons}</div>
+      ${groupMarkup(ui, group)}` : '<p>当前没有到期的红灯或黄灯错题。</p>'}`;
+    renderMath(body);
+
+  }
+
+  function groupMarkup(ui, group) {
+    const review = ui.pane === 'review';
+    const waiting = group.progress?.canRetest === false;
+    const canStart = group.items.length && ui.data.canGrade && !waiting && (!review || group.canGrade !== false);
+    const paper = ui.mode === 'paper';
+    const controls = group.items.length ? `<div class="art100d-actions" aria-label="作答方式">${Object.entries(modes).map(([mode, label]) =>
+      button(label, `data-mode="${mode}" aria-pressed="${ui.mode === mode}"`)).join('')}</div>` : '';
+    const list = paper ? `<ol class="art100d-item-list">${group.items.map((item, index) => paperQuestionMarkup(ui, group, item, index)).join('')}</ol>` : '';
+    const recordedWrong = review ? group.items : [];
+    const refreshWrongDetails = recordedWrong.some(item => ['pending', 'unavailable'].includes(item.detail_analysis_status)) ?
+      button('重新读取错题详解', 'data-retry-review-details') : '';
+    const wrongList = `<ol class="art100d-item-list">${recordedWrong.map((item, index) => `<li class="art100d-item art120d-question">
+        <h4>第 ${esc(item.sequence)} 题</h4>${questionContent(item, index)}
+        <details open class="art120d-review-details"><summary>四维详解与知识关联</summary>${renderReference(item, group)}</details></li>`).join('')}</ol>
+      ${refreshWrongDetails}`;
+    const wrongDetails = recordedWrong.length ? ui.view.compact ? `<div data-review-detail-list>${wrongList}</div>` :
+      `<details data-review-detail-list><summary>查看错题详解</summary>${wrongList}</details>` : '';
+    const quizMode = review ? 'wrong_only' : group.progress.light === 'pending' ? 'initial' : 'full_retry';
+    let note = '';
+    if (!group.items.length) note = '本科本日无分配题目。';
+    else if (paper) note = '可核对并打印纸卷，成绩由授课老师录入。';
+    else if (waiting) note = `正式复测于 ${esc(group.progress.nextReviewAt)} 开放。当堂订正不计分、不改变灯色。`;
+    else if (canStart && quizMode === 'initial') note = '建议先学详解，也可以直接检测。交卷后查看结果。';
+    else if (canStart) note = '正式复测计入成绩，按最新正确率更新灯色。';
+    else if (!ui.data.canGrade && group.progress.light === 'pending') note = ui.view.calendar.current?.rest ?
+      '周一安排错题复盘，训练日可提交新任务。' : '安排的训练日开始后可提交。';
+    return `<section class="art100d-group"><h3>${review ? `Day ${esc(group.dayIndex)} · ` : ''}${esc(group.label)}
+      ${review && group.thisWeek ? '<span class="art100d-badge">本周复盘</span>' : ''}</h3>
+      ${note ? `<p class="art100d-meta">${note}</p>` : ''}${controls}
+      ${list}${wrongDetails}
+      <div class="art100d-actions">
+        ${review && group.attemptId ? button('查看错题解析', 'data-open-quiz="wrong-result"') : ''}
+        ${!paper && canStart ? button(quizMode === 'full_retry' ? '全科重新过关' : review ? (ui.view.compact ? '重测消灯' : '开始错题闭卷复测') : '开始闭卷作答',
+          `data-open-quiz="${quizMode}"`, true) : ''}
+        ${!paper && !review && group.progress.light !== 'pending' && group.items.length ? button('查看过关结果', 'data-open-quiz="result"') : ''}
+        ${!review && !waiting && ['red', 'yellow'].includes(group.progress.light) ? button('进入错题复盘', 'data-pane="review"', true) : ''}
+      </div></section>`;
+  }
+  function zoomScan(control) {
+    const frame = control.closest('.art120d-scan').querySelector('[data-scan-frame]');
+    const expanded = frame.classList.toggle('is-expanded');
+    control.setAttribute('aria-pressed', expanded);
+    control.setAttribute('aria-label', (expanded ? '适应屏幕，' : '放大') + frame.querySelector('img').alt);
+    control.textContent = expanded ? '适应屏幕' : '放大原图';
+    if (!expanded) frame.scrollLeft = 0;
+  }
+  async function handleClick(ui, event) {
+    const control = event.target.closest('button');
+    if (!control) return;
+    if (control.hasAttribute('data-close')) { ui.dialog.close(); return; }
+    if (control.hasAttribute('data-start-training')) {
+      const selected = activeGroup(ui);
+      if (selected?.items.length && ui.data?.canGrade) openQuiz(ui, selected,
+        selected.progress?.light === 'pending' ? 'initial' : 'full_retry', ui.opener);
+      return;
+    }
+    if (control.hasAttribute('data-study-mark')) {
+      const group = activeGroup(ui);
+      if (!group) return;
+      const { key, ids } = ui.studyMarks;
+      const questionId = control.dataset.studyMark;
+      const understood = !ids.has(questionId);
+      control.disabled = true;
+      try {
+        await request('study-mark', { dayIndex: ui.day, subjectKey: group.key, itemId: questionId, learned: understood });
+        if (!ui.dialog.open || ui.studyMarks?.key !== key) return;
+        if (understood) ids.add(questionId);
+        else ids.delete(questionId);
+        status(ui, '学习进度已同步。');
+      } catch (error) {
+        status(ui, error.message || '学习进度未保存，请重试。', true);
+        return;
+      } finally {
+        control.disabled = false;
+      }
+      control.textContent = understood ? '已看懂' : '标记已看懂';
+      control.setAttribute('aria-pressed', String(understood));
+      updateStudyProgress(ui, group);
+      return;
+    }
+    if (control.hasAttribute('data-open-weekly')) {
+      window.MingshiV2Components.ArtWeekly?.open(control);
+      return;
+    }
+    const data = control.dataset;
+    const group = activeGroup(ui);
+    if (data.day) {
+      await loadPane(ui, 'day', Number(data.day));
+    } else if (data.pane) {
+      await loadPane(ui, data.pane);
+    } else if (control.hasAttribute('data-retry')) {
+      await loadPane(ui, ui.pane, ui.day, { keepGroup: ui.pane === 'learn' });
+    } else if (control.hasAttribute('data-retry-review-details')) {
+      await loadPane(ui, 'review', ui.day, { keepGroup: true });
+      const details = ui.dialog.querySelector('[data-review-detail-list]');
+      if (details) {
+        if (details.matches('details')) details.open = true;
+        details.querySelector('summary, button')?.focus();
+      }
+    } else if (ui.pane === 'learn' && data.group) {
+      if (ui.groupKey !== data.group) {
+        ui.groupKey = data.group;
+        ui.dialog.querySelector('[data-body]').scrollTop = 0;
+        await loadPane(ui, 'learn', ui.day, { keepGroup: true });
+      }
+    } else if (data.mode || data.group) {
+      if (data.mode) ui.mode = data.mode;
+      if (data.group) ui.groupKey = data.group;
+      renderPanel(ui);
+      ui.dialog.querySelector(data.mode ? `[data-mode="${ui.mode}"]` : '[data-group][aria-pressed="true"]')?.focus();
+    } else if (data.openQuiz && group) {
+      openQuiz(ui, group, data.openQuiz, control);
+    } else if (control.hasAttribute('data-scan-zoom')) {
+      zoomScan(control);
+    } else if (control.hasAttribute('data-detail-link')) {
+      openKnowledgePreview(control);
+    } else if (data.print === 'student') {
+      await printDay(ui);
+    }
+  }
+
+  function launchQuiz(view, course, options, onReturn, opener, inputMode = 'online') {
+    return window.MingshiV2Components.ArtQuiz?.open({
+      course: '120d', owner: view.owner, title: '120 天高考基础题', unit: '题', ...course, opener, inputMode, onReturn,
+      submitInk: true, request, renderMath, renderQuestion: questionContent, renderReference,
+      showAllResults: true, clearResultDuringStart: true,
+      onResultRendered: (root, result) => refreshPendingDetails(root, result, course),
+      readAnswer: element => element.querySelector('[data-typed]')?.value ??
+        [...element.querySelectorAll('[data-option]:checked')].map(option => option.value).join(''),
+      selfScore: (attemptId, wrongIds, rightIds = []) => request('self-score',
+        { attemptId, wrongIds, rightIds }),
+      handleQuestionAction: control => {
+        if (control.hasAttribute('data-scan-zoom')) zoomScan(control);
+        else if (control.hasAttribute('data-detail-link')) openKnowledgePreview(control);
+      }
+    }, options);
+  }
+
+  function openQuiz(ui, group, action, opener) {
+    const review = ui.pane === 'review';
+    const study = ui.pane === 'learn';
+    const dayIndex = review ? group.dayIndex : ui.day;
+    const subjectKey = review ? group.subjectKey : group.key;
+    const subjectLabel = group.label;
+    const options = action === 'wrong-result' ? { result: true, resultFilter: 'wrong', attemptId: group.attemptId } :
+      action === 'result' ? { result: true } : { mode: action };
+    if (study || review) discardLearning(ui);
+    const opened = launchQuiz(ui.view, { dayIndex, subjectKey, subjectLabel },
+      options, async () => {
+        if (ui.view.compact) cache()?.invalidate(path);
+        if (study) {
+          await loadCalendar(ui.view);
+          if (views.get(ui.view.host) === ui.view && !ui.view.dialog?.open) openDialog(ui.view, 'day', opener, subjectKey);
+          return;
+        }
+        if (!ui.dialog.open) return;
+        void loadCalendar(ui.view);
+        await loadPane(ui, review ? 'review' : 'day', dayIndex, { keepGroup: true });
+      }, opener, ui.mode);
+    if (study && opened) {
+      ui.handoff = true;
+      ui.dialog.close();
+    } else if ((study || review) && !opened) {
+      void loadPane(ui, ui.pane, ui.day, { keepGroup: true });
+    }
+    return opened;
+  }
+
+  async function resumeQuiz(view) {
+    if (!view.calendar || views.get(view.host) !== view) return;
+    try {
+      const { activeQuiz } = await request('quiz/active');
+      if (!activeQuiz || views.get(view.host) !== view) return;
+      const subjectLabel = view.calendar.subjects?.find(subject => subject.key === activeQuiz.subjectKey)?.label || activeQuiz.subjectKey;
+      launchQuiz(view, { ...activeQuiz, subjectLabel }, { activeQuiz }, async () => {
+        await loadCalendar(view);
+        if (views.get(view.host) !== view || view.dialog?.open) return;
+        const opener = view.getOpener?.() || view.host.querySelector('[data-training-open="day"], [data-training-open="review"]');
+        if (opener) openDialog(view, opener.dataset.trainingOpen || (view.calendar.current?.dayIndex ? 'day' : 'review'), opener);
+      }, view.getOpener?.() || view.host.querySelector('[data-training-open="day"]'));
+    } catch { /* A quiz can still be opened from the task center. */ }
+  }
+
+  function printQuestion(item) {
+    const images = questionImages(item);
+    const source = sourceParts(images, { print: true, questionNumber: item.sequence });
+    const stem = source.text(item.stem);
+    const options = choiceOptions(item, source).filter(option => !option.inScan);
+    const compactStudentQuestion = images.length <= 1;
+    return `<li value="${esc(item.sequence)}"${compactStudentQuestion ? ' class="art120d-print-keep"' : ''}>
+      <h3 class="art120d-print-number">第 ${esc(item.sequence)} 题</h3>
+      <div class="art100d-content">${stem}</div>
+      ${options.length ? `<ul class="art120d-options">${options.map(option => `<li class="art100d-content">${option.html}</li>`).join('')}</ul>` : ''}
+      ${source.remaining()}<div class="answer-space ${item.gradingMode === 'rubric' ? 'long' : ''}">第 ${esc(item.sequence)} 题作答</div></li>`;
+  }
+
+  async function printDay(ui) {
+    if (!ui.data || ui.pane !== 'day') return;
+    const popup = window.open('', '_blank');
+    if (!popup) { status(ui, '请允许本站打开打印弹窗。', true); return; }
+    popup.document.body.textContent = '正在准备 A4 打印稿…';
+    const day = ui.day;
+    try {
+      const data = ui.data;
+      if (popup.closed) return;
+      const title = `Day ${day} · 高考基础题 · 学生版练习卷`;
+      const mathCss = document.querySelector('link[href*="katex.min.css"]')?.href;
+      popup.document.open();
+      popup.document.write(`<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>${esc(title)}</title>
+        ${mathCss ? `<link rel="stylesheet" href="${esc(mathCss)}" crossorigin="anonymous" referrerpolicy="no-referrer">` : ''}
+        <style>
+        @page { size: A4; margin: 13mm; }
+        body { color: #182335; font: 10.5pt/1.48 system-ui, "Microsoft YaHei", sans-serif; margin: 0 auto; max-width: 184mm; padding: 8mm; }
+        h1 { font-size: 17pt; margin: 0 0 2mm; }
+        h2 { font-size: 12pt; margin: 4mm 0 2mm; break-after: avoid; }
+        ol { list-style: none; padding-inline-start: 0; }
+        .art120d-print-number { font-size: inherit; margin: 0 0 1mm; break-after: avoid; }
+        .art120d-print-keep { break-inside: avoid; }
+        ol > li { border-bottom: 1px dotted #788393; margin-bottom: 2.5mm; padding-bottom: 2mm; }
+        .art120d-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); list-style: none; padding: 0; gap: 0 3mm; }
+        .art100d-content { white-space: pre-wrap; overflow-wrap: anywhere; }
+        .art120d-print-scan { display: block; margin: 1.5mm 0; break-inside: avoid; page-break-inside: avoid; }
+        .art120d-print-scan-caption { display: block; font-size: 9pt; color: #46556c; margin-block-end: 1mm; }
+        .art120d-print-scan img { display: block; max-width: 100%; max-height: 249mm; width: auto; height: auto; margin: 0 auto; }
+        .answer-space { min-height: 5mm; border-bottom: 1px solid #646b78; margin-block: 2.5mm; color: #4c5a6f; break-inside: avoid; }
+        .answer-space.long { min-height: 21mm; }
+        #art120d-print-status { font-size: 10pt; color: #44546b; }
+        @media print { body { max-width: none; padding: 0; } button, #art120d-print-status { display: none; } }
+        </style></head><body>
+        <button type="button" id="print" disabled>打印 / 保存 PDF</button><p id="art120d-print-status" role="status">正在加载插图与公式…</p>
+        <h1>${esc(title)}</h1>
+        <p>${esc(data.scheduledDate)}　姓名 __________________</p>
+        ${data.subjects.filter(group => group.items.length).map(group => `<section><h2>${esc(group.label)}（${group.items.length} 题）</h2>
+          <ol>${group.items.map(printQuestion).join('')}</ol></section>`).join('')}</body></html>`);
+      popup.document.close();
+      renderMath(popup.document.body);
+      const stylesheet = popup.document.querySelector('link[rel="stylesheet"]');
+      const styleReady = !stylesheet || stylesheet.sheet ? Promise.resolve() : new Promise(resolve => {
+        stylesheet.addEventListener('load', resolve, { once: true });
+        stylesheet.addEventListener('error', resolve, { once: true });
+      });
+      const ready = Promise.allSettled([
+        ...Array.from(popup.document.images, image => image.decode()),
+        styleReady.then(() => popup.document.fonts?.ready)
+      ]);
+      await Promise.race([ready, new Promise(resolve => setTimeout(resolve, 5000))]);
+      if (popup.closed) return;
+      const control = popup.document.getElementById('print');
+      control.onclick = () => popup.print();
+      control.disabled = false;
+      popup.document.getElementById('art120d-print-status').remove();
+      popup.focus();
+      popup.print();
+    } catch (error) {
+      if (!popup.closed) popup.document.body.textContent = error.message || '暂时无法生成打印稿。';
+    }
+  }
+
+  window.MingshiV2Components ||= {};
+  window.MingshiV2Components.Art120d = { mount, ready: (host, { fresh = false } = {}) => {
+    const view = views.get(host);
+    return view && (view.calendar && !fresh ? Promise.resolve() : loadCalendar(view));
+  }, open(host, pane, opener) {
+    const view = views.get(host);
+    if (!view?.calendar) return false;
+    openDialog(view, ['day', 'learn'].includes(pane) && !view.calendar.current?.dayIndex ? 'review' : pane, opener);
+    return true;
+  }, openReview(host, opener) {
+    const view = views.get(host);
+    if (view?.calendar) openDialog(view, 'review', opener);
+    return Boolean(view?.calendar);
+  } };
+})();
+
+;
+/* frontend/components/art-mock.js */
+(() => {
+  'use strict';
+
+  const title = '真题模拟考场（21–25金考卷）';
+  const subjects = {
+    cn: '语文', math: '数学', en: '英语', hist: '历史', geo: '地理',
+    politics: '政治', phys: '物理', chem: '化学', bio: '生物'
+  };
+  const aliases = { physics: 'phys', chemistry: 'chem', biology: 'bio' };
+  const defaultSubjects = Object.keys(subjects).slice(0, 6);
+  const kinds = { single: '单选题', multiple: '多选题', fill: '填空题', subjective: '主观题', group: '共用材料' };
+  const api = () => window.MingshiV2Api;
+  const session = () => api().getSessionAuth();
+  const esc = text => api().escapeHtml(text);
+  const subjectKey = value => aliases[value] || value;
+  const subjectName = value => subjects[subjectKey(value)] || value;
+  const fmt = value => value != null && Number.isFinite(Number(value)) ? Number(Number(value).toFixed(2)) : '—';
+  const choice = q => q.kind === 'single' || q.kind === 'multiple';
+  const autoScore = q => q.autoGraded ?? (choice(q) || (q.kind === 'fill' && q.requiresSelfScore !== true));
+  const questionNo = q => q.parentNumber && !String(q.number).startsWith(String(q.parentNumber) + '(')
+    && !String(q.number).startsWith(String(q.parentNumber) + '（') ? `${q.parentNumber}（${q.number}）` : q.number;
+  const values = list => Array.isArray(list) ? list : (list ? [list] : []);
+  const scoreable = paper => (paper.questions || []).filter(q => q.kind !== 'group');
+  const math = root => window.MingshiV2App?.renderMath(root);
+  const request = (path, { staff = false, body, signal } = {}) => api().requestJson(
+    `/api/v1/${staff ? 'admin/' : ''}art-mock/${path}`, {
+      signal, ...(body === undefined ? {} : { method: 'POST', body, timeoutMs: 45000 }), upgradeOnLocked: false
+    });
+
+  function artStudent(state, account = session()) {
+    return account?.role === 'student' && Boolean(account.studentId) && !account.trial && !state?.scenePreview &&
+      (['art', 'art_culture'].includes(account.gradeBand) || account.stage === 'art_culture' ||
+        [account.user_scene, account.userScene, account.learnerCategory, state?.sceneCategory].includes('art_full') ||
+        account.subscriptions?.some(grant => grant.allowedBand === 'art'));
+  }
+
+  function button(label, attributes = '', primary = false) {
+    return `<button type="button" class="v2-btn v2-btn-sm${primary ? ' v2-btn-primary' : ''}" ${attributes}>${esc(label)}</button>`;
+  }
+
+  function options(question) {
+    if (Array.isArray(question.choices)) return question.choices.map((value, index) => {
+      const letter = String.fromCharCode(65 + index);
+      if (typeof value === 'string') return [letter, value.replace(new RegExp('^' + letter + '[.．、]\\s*'), '')];
+      return [value.key || value.label || value.id || letter, value.text ?? value.content ?? value.value ?? ''];
+    });
+    return Object.entries(question.choices || {});
+  }
+
+  function assetUrl(image) {
+    const value = typeof image === 'string' ? image : (image?.url || image?.key || image?.path || '');
+    const object = /^jinkaojuan\/[\da-f]{64}\.webp$/.exec(value);
+    if (object) {
+      const path = '/api/v1/art-mock/images/' + object[0];
+      return api().courseAssetPath?.(path) || path;
+    }
+    if (!value) return '';
+    try {
+      const url = new URL(value, window.location.origin);
+      if (url.origin === window.location.origin &&
+          /^\/api(?:\/art\/guest-trial\/course)?\/v1\/(?:admin\/)?(?:art-mock\/(?:images|assets)\/|art-gaokao-weekly\/images$)/.test(url.pathname)) {
+        return url.pathname + url.search;
+      }
+    } catch (_) {}
+    return '';
+  }
+
+  function images(collection, label) {
+    const headerAuth = Boolean(api().getAccessCode());
+    return values(collection).map((image, index) => {
+      const src = assetUrl(image);
+      return src ? `<figure class="art-mock-figure"><img ${headerAuth ? 'data-mock-asset' : 'src'}="${esc(src)}"
+        alt="${esc(image?.alt || `${label} ${index + 1}`)}"></figure>` : '';
+    }).join('');
+  }
+
+  async function authenticateImages(root, objectUrls) {
+    const code = api().getAccessCode();
+    const credentials = api().getRole() === 'admin' ? 'omit' : 'same-origin';
+    const assets = new Map();
+    const results = await Promise.allSettled([...root.querySelectorAll('img[data-mock-asset]')].map(async image => {
+      const path = image.dataset.mockAsset;
+      if (!assets.has(path)) assets.set(path, fetch(path, {
+        headers: { 'X-Paper-Access-Code': code }, credentials
+      }).then(async response => {
+        if (!response.ok) throw new Error('无法读取附图。');
+        const objectUrl = URL.createObjectURL(await response.blob());
+        objectUrls.push(objectUrl);
+        return objectUrl;
+      }));
+      image.src = await assets.get(path);
+    }));
+    const failed = results.find(result => result.status === 'rejected');
+    if (failed) throw failed.reason;
+  }
+
+  function questionContent(q, { showOptions = true, repeats = new Set() } = {}) {
+    const media = values(q.images).filter(image => {
+      const id = assetUrl(image);
+      if (!id || repeats.has(id)) return false;
+      repeats.add(id);
+      return true;
+    });
+    return `<div class="art-mock-text">${esc(q.stem)}</div>${images(media, `第 ${questionNo(q)} 题插图`)}
+      ${showOptions && options(q).length ? `<ul class="art-mock-options">${options(q).map(([key, value]) =>
+        `<li><strong>${esc(key)}.</strong> ${esc(value)}</li>`).join('')}</ul>` : ''}`;
+  }
+
+  function sharedMaterial(paper, q) {
+    const parent = q.parentNumber && paper.questions.find(item => item.kind === 'group' && item.number === q.parentNumber);
+    return parent ? `<section class="art-mock-shared"><h4>第 ${esc(parent.number)} 题共用材料</h4>${questionContent(parent)}</section>` : '';
+  }
+
+  function answerText(answer) {
+    if (Array.isArray(answer)) return answer.map(answerText).join('、');
+    if (answer && typeof answer === 'object') return Object.values(answer).map(answerText).join('；');
+    return String(answer ?? '');
+  }
+
+  function solution(q, repeats = new Set()) {
+    const media = values(q.solutionImages || q.answerImages).filter(image => {
+      const id = assetUrl(image);
+      if (!id || repeats.has(id)) return false;
+      repeats.add(id);
+      return true;
+    });
+    return `<div class="art-mock-solution">${q.answer != null ? `<p class="art-mock-text"><strong>参考答案</strong> ${esc(answerText(q.answer))}</p>` : ''}
+      ${q.explanation ? `<p class="art-mock-text"><strong>解析</strong> ${esc(q.explanation)}</p>` : ''}${images(media, `第 ${questionNo(q)} 题答案解析图`)}</div>`;
+  }
+
+  let currentDialog;
+  function dialog(heading, opener) {
+    if (currentDialog?.element.open) return null;
+    const element = document.createElement('dialog');
+    element.className = 'art-mock-dialog no-print';
+    element.setAttribute('aria-labelledby', 'artMockDialogHeading');
+    element.innerHTML = `<header class="art-mock-dialog-header"><div><h2 id="artMockDialogHeading">${esc(heading)}</h2>
+      <p class="art-mock-message" data-mock-message role="status"></p></div>${button('关闭', 'data-mock-close')}</header>
+      <div class="art-mock-dialog-body" data-mock-body></div>`;
+    const ui = {
+      element, body: element.querySelector('[data-mock-body]'),
+      status(message = '', error = false) {
+        const target = element.querySelector('[data-mock-message]');
+        target.textContent = message;
+        target.toggleAttribute('data-error', error);
+      }
+    };
+    currentDialog = ui;
+    element.querySelector('[data-mock-close]').onclick = () => element.close();
+    element.onclose = () => {
+      ui.dispose?.();
+      element.remove();
+      if (currentDialog === ui) currentDialog = null;
+      if (opener?.isConnected) opener.focus({ preventScroll: true });
+    };
+    document.body.append(element);
+    element.showModal();
+    return ui;
+  }
+
+  function selectOptions(entries, current) {
+    return entries.map(([key, label]) =>
+      `<option value="${esc(key)}"${String(key) === String(current) ? ' selected' : ''}>${esc(label)}</option>`).join('');
+  }
+
+  function catalogFilters(filters, allowed) {
+    const choices = Object.entries(subjects).filter(([key]) => !allowed || allowed.has(key));
+    return `<form class="art-mock-row" data-mock-filters>
+      <label>科目 <select class="v2-select" name="subject">${selectOptions([['', '全部科目'], ...choices], filters.subject)}</select></label>
+      <label>年份 <select class="v2-select" name="year">${selectOptions([['', '全部年份'], ...[2025, 2024, 2023, 2022, 2021].map(year => [year, year])], filters.year)}</select></label>
+      <label>卷区 <input class="v2-input" name="region" value="${esc(filters.region)}" maxlength="40" placeholder="如新课标Ⅰ卷"></label>
+      <button class="v2-btn v2-btn-sm" type="submit">筛选</button></form>`;
+  }
+
+  function paperMeta(paper) {
+    return [paper.year, subjectName(paper.subject), paper.region, paper.totalPoints > 0 ? `满分 ${fmt(paper.totalPoints)} 分` : '',
+      paper.durationMinutes > 0 ? `${fmt(paper.durationMinutes)} 分钟` : ''].filter(Boolean).join(' · ');
+  }
+
+  function paperList(papers, label, idAttr = 'data-mock-paper') {
+    if (!papers.length) return '<p>当前筛选范围暂无试卷。</p>';
+    return `<ul class="art-mock-list">${papers.map(paper => `<li><div><strong>${esc(paper.title)}</strong>
+      <span>${esc(paperMeta(paper))}${paper.published === false ? ' · 待核验或未开放' : ''}</span></div>
+      ${button(label, `${idAttr}="${esc(paper.id)}"`)}</li>`).join('')}</ul>`;
+  }
+
+  function formObject(form) {
+    return Object.fromEntries(new FormData(form));
+  }
+
+  function authKey() {
+    const account = session();
+    return account ? [account.role, account.accountId, account.studentId].join('/') : '';
+  }
+
+  window.MingshiV2Components ||= {};
+  window.MingshiV2Components.ArtMock = { title, subjects, defaultSubjects, kinds, api, session, esc, subjectKey, subjectName, fmt,
+    choice, autoScore, questionNo, values, scoreable, math, request, artStudent, button, options, images, questionContent, sharedMaterial,
+    answerText, solution, dialog, selectOptions, catalogFilters, paperMeta, paperList, formObject, authKey,
+    assetUrl, authenticateImages };
+})();
+
+;
+/* frontend/components/art-mock-student.js */
+(() => {
+  'use strict';
+
+  const mock = window.MingshiV2Components.ArtMock;
+  const { title, subjects, defaultSubjects, kinds, esc, session, subjectKey, subjectName, fmt, request, button,
+    choice, autoScore, options, questionNo, questionContent, answerText, solution, images, dialog, paperMeta, paperList,
+    catalogFilters, formObject, math, authKey, artStudent, scoreable, sharedMaterial, authenticateImages } = mock;
+  const studentMounts = new WeakMap();
+  const recoverable = new Map();
+  let studentOwner = '';
+  const draftKey = (owner, id) => `art-mock/${owner}/${id}`;
+  const mockTransport = {
+    load: (id, body) => request(id ? `attempts/${encodeURIComponent(id)}` : 'attempts', { body }),
+    write: (id, action, body) => request(`attempts/${encodeURIComponent(id)}/${action}`, { body })
+  };
+
+  function clearMedia(ui) {
+    ui.mediaUrls?.forEach(url => URL.revokeObjectURL(url));
+    ui.mediaUrls = null;
+  }
+
+  function loadMedia(ui) {
+    clearMedia(ui);
+    const urls = [];
+    ui.mediaUrls = urls;
+    void authenticateImages(ui.body, urls).catch(error => {
+      if (ui.element.open && ui.mediaUrls === urls) ui.status(error.message || '附图暂时无法读取。', true);
+    }).finally(() => {
+      if (ui.mediaUrls !== urls) urls.forEach(url => URL.revokeObjectURL(url));
+    });
+  }
+
+  function remember(ui) {
+    const key = draftKey(ui.owner, ui.attempt.id);
+    const value = { answers: ui.answers, handwriting: ui.handwriting, revision: ui.attempt.revision, updatedAt: Date.now() };
+    recoverable.set(key, value);
+    try { sessionStorage.setItem(key, JSON.stringify(value)); } catch (_) {}
+  }
+
+  function recover(owner, id) {
+    const key = draftKey(owner, id);
+    if (recoverable.has(key)) return recoverable.get(key);
+    try { return JSON.parse(sessionStorage.getItem(key)); } catch (_) { return null; }
+  }
+
+  function forget(owner, id) {
+    const key = draftKey(owner, id);
+    recoverable.delete(key);
+    try { sessionStorage.removeItem(key); } catch (_) {}
+  }
+
+  function mount(host, state, account, { entry = true } = {}) {
+    if (!host) return;
+    const allowed = artStudent(state, account);
+    const owner = allowed ? authKey() : '';
+    if (studentOwner !== owner) {
+      mock.studentDialog?.element.close();
+      recoverable.clear();
+      studentOwner = owner;
+    }
+    host.hidden = !allowed || !entry;
+    if (!allowed || !entry) {
+      host.replaceChildren();
+      studentMounts.delete(host);
+      return;
+    }
+    if (studentMounts.get(host) === owner) return;
+    studentMounts.set(host, owner);
+    host.innerHTML = `<section class="art-mock-entry" aria-labelledby="artMockWorkspaceTitle">
+      <h2 id="artMockWorkspaceTitle">${title}</h2>
+      ${button('进入考场', 'data-art-mock-enter', true)}</section>`;
+    host.querySelector('[data-art-mock-enter]').onclick = event => openStudent(event.currentTarget);
+  }
+
+  function openStudent(opener, purpose = 'stage', initialPane = 'catalog') {
+    const account = session();
+    if (!artStudent(window.MingshiV2Store?.getState(), account)) return;
+    const ui = createExamSession(opener, purpose === 'placement' ? '艺考全脱产摸底卷' : title, { purpose });
+    if (!ui) return;
+    ui.enrolled = new Set((account.enrolledSubjects?.length ? account.enrolledSubjects : account.allowedSubjectKeys || [])
+      .map(subjectKey).filter(key => subjects[key]));
+    void showHome(ui, initialPane);
+  }
+
+  function createExamSession(opener, heading, { purpose, transport = mockTransport, weekly = false, closesOn = '', onClose, onBack } = {}) {
+    studentOwner = authKey();
+    const ui = dialog(heading, opener);
+    if (!ui) return null;
+    mock.studentDialog = ui;
+    Object.assign(ui, {
+      purpose, transport, weekly, closesOn, onBack, owner: studentOwner, filters: { year: '', subject: '', region: '' },
+      allSubjects: false, index: 0, version: 0
+    });
+    ui.dispose = () => {
+      if (ui.attempt?.status === 'in_progress') {
+        try { commitInk(ui); } catch (_) {}
+        if (ui.dirty) void save(ui, true);
+      }
+      clearInterval(ui.clock);
+      clearTimeout(ui.autosave);
+      clearMedia(ui);
+      ui.pad?.destroy();
+      if (mock.studentDialog === ui) mock.studentDialog = null;
+      if (authKey() === ui.owner) onClose?.();
+    };
+    return ui;
+  }
+
+  function openWeeklyExam(opener, { transport, attemptId, week, subjectKey: subject, closesOn, onClose, onBack }) {
+    if (!artStudent(window.MingshiV2Store?.getState(), session())) return;
+    const ui = createExamSession(opener, `第 ${week} 周 ${subjectName(subject)}周考`, { transport, weekly: true, closesOn, onClose, onBack });
+    if (!ui) return;
+    void loadAttempt(ui, attemptId, attemptId ? undefined : { week, subjectKey: subject }, opener);
+  }
+
+  function paneNav(pane) {
+    const panes = [['catalog', '选卷'], ['history', '我的考试'], ['wrong', '真题错题本']];
+    return `<nav class="art-mock-row" aria-label="考场导航">${panes.map(([id, label]) =>
+      button(label, `data-mock-pane="${id}" aria-pressed="${pane === id}"`)).join('')}</nav>`;
+  }
+
+  async function showHome(ui, pane) {
+    clearMedia(ui);
+    const version = ++ui.version;
+    ui.status('正在读取…');
+    ui.body.innerHTML = paneNav(pane) + '<div data-mock-pane-body></div>';
+    ui.body.querySelectorAll('[data-mock-pane]').forEach(control => {
+      control.onclick = () => void showHome(ui, control.dataset.mockPane);
+    });
+    const body = ui.body.querySelector('[data-mock-pane-body]');
+    const current = () => ui.element.open && ui.version === version;
+    try {
+      if (pane === 'catalog') {
+        const params = new URLSearchParams(Object.entries(ui.filters).filter(([, value]) => value));
+        const [catalog, schedule] = await Promise.all([request(`papers?${params}`), request('assignments')]);
+        if (!current()) return;
+        renderCatalog(ui, body, catalog.papers || [], schedule.assignments || [], catalog.subjects || Object.keys(subjects));
+      } else if (pane === 'history') {
+        const data = await request('attempts');
+        if (!current()) return;
+        renderHistory(ui, body, data.attempts || []);
+      } else {
+        const data = await request(`wrong-book?offset=${ui.wrongOffset || 0}`);
+        if (!current()) return;
+        renderWrongBook(ui, body, data.questions || [], data.nextOffset);
+      }
+      ui.status();
+    } catch (error) {
+      if (!current()) return;
+      ui.status(error.message || '读取考场失败。', true);
+      body.innerHTML = button('重试', 'data-mock-retry');
+      body.querySelector('[data-mock-retry]').onclick = () => void showHome(ui, pane);
+    }
+  }
+
+  function renderCatalog(ui, body, papers, assignments, available) {
+    const accessible = new Set(available.map(subjectKey));
+    const configured = ui.enrolled.size ? [...ui.enrolled] : ui.allSubjects ? [...accessible] : defaultSubjects;
+    const allowed = new Set(configured.filter(key => accessible.has(key)));
+    if (!allowed.size && !ui.enrolled.size) accessible.forEach(key => allowed.add(key));
+    const filtered = papers.filter(paper => allowed.has(subjectKey(paper.subject)));
+    const scope = [...allowed].map(subjectName).join('、');
+    body.innerHTML = `${assignments.length ? `<h3>教师已布置</h3>
+      <ul class="art-mock-list">${assignments.map(row => `<li><div><strong>${esc(row.title)}</strong>
+        <span>${esc(row.scheduledDate)} · ${esc(subjectName(row.subject))} · ${esc(row.mode === 'offline' ? '线下考试' : '线上模考')}</span></div>
+        ${row.attemptId ? button(row.status === 'graded' ? '查看成绩' : row.status === 'submitted' ? '继续自评' : '继续作答',
+          `data-mock-assignment="${esc(row.id)}"`)
+          : row.mode === 'offline' ? '' : button('进入已布置考试', `data-mock-assignment="${esc(row.id)}"`)}
+      </li>`).join('')}</ul>` : ''}
+      <div class="art-mock-row"><strong>${ui.enrolled.size ? '已选科目' : '当前范围'}</strong>
+      <span>${esc(scope)}</span>${ui.enrolled.size || ![...accessible].some(key => !defaultSubjects.includes(key)) ? '' :
+        button(ui.allSubjects ? '文化课六科' : '查看所有开放科目', 'data-mock-scope')}</div>
+      ${catalogFilters(ui.filters, allowed)}${paperList(filtered, ui.purpose === 'placement' ? '开始模考定级' : '开始计时')}`;
+    body.querySelector('[data-mock-filters]').onsubmit = event => {
+      event.preventDefault();
+      ui.filters = formObject(event.currentTarget);
+      void showHome(ui, 'catalog');
+    };
+    const toggle = body.querySelector('[data-mock-scope]');
+    if (toggle) toggle.onclick = () => {
+      ui.allSubjects = !ui.allSubjects;
+      ui.filters.subject = '';
+      void showHome(ui, 'catalog');
+    };
+    body.onclick = event => {
+      const control = event.target.closest('[data-mock-paper],[data-mock-assignment]');
+      if (!control) return;
+      const assigned = assignments.find(row => row.id === control.dataset.mockAssignment);
+      const paper = filtered.find(row => row.id === control.dataset.mockPaper) || assigned;
+      if (!paper || ui.loadingAttempt) return;
+      if (assigned?.attemptId) {
+        control.disabled = true;
+        void loadAttempt(ui, assigned.attemptId, undefined, control);
+        return;
+      }
+      const confirmStart = window.confirm(`开始《${paper.title}》？答题时间为 ${paper.durationMinutes} 分钟，关闭窗口也会继续计时。`);
+      if (!confirmStart) return;
+      control.disabled = true;
+      void loadAttempt(ui, undefined, assigned ? { paperId: assigned.paperId, assignmentId: assigned.id, purpose: 'stage' }
+        : { paperId: paper.id, purpose: ui.purpose }, control);
+    };
+  }
+
+  function renderHistory(ui, body, attempts) {
+    body.innerHTML = attempts.length ? `<ul class="art-mock-list">${attempts.map(attempt => `<li>
+      <div><strong>${esc(attempt.title || '真题模考')}</strong><span>${esc(attempt.scheduledDate || String(attempt.startedAt || '').slice(0, 10))}
+        · ${attempt.purpose === 'placement' ? '模考定级' : '阶段模考'} · ${attempt.status === 'graded'
+          ? `${fmt(attempt.score)} / ${fmt(attempt.totalPoints)} 分` : attempt.status === 'submitted' ? '待完成自评' : '计时中'}</span></div>
+      ${button(attempt.status === 'graded' ? '查看结果' : attempt.status === 'submitted' ? '继续自评' : '继续作答',
+        `data-mock-attempt="${esc(attempt.id)}"`)}</li>`).join('')}</ul>` : '<p>暂无考试记录。</p>';
+    body.onclick = event => {
+      const control = event.target.closest('[data-mock-attempt]');
+      if (!control || ui.loadingAttempt) return;
+      control.disabled = true;
+      void loadAttempt(ui, control.dataset.mockAttempt, undefined, control);
+    };
+  }
+
+  function renderWrongBook(ui, body, questions, nextOffset) {
+    if (!questions.length) {
+      body.innerHTML = '<p>暂无真题错题。考试出分后，失分题会自动收录到这里。</p>';
+      return;
+    }
+    body.innerHTML = `<div class="art-mock-result-list">${questions.map(row => {
+      const q = row.question || row;
+      return `<details class="art-mock-card"><summary>${esc(row.title || row.paperTitle || subjectName(row.subject) || '真题')}
+        · 第 ${esc(questionNo(q))} 题${row.score == null ? '' : ` · ${fmt(row.score)} / ${fmt(q.points)} 分`}</summary>
+        ${questionContent(q)}<details><summary>核对答案与解析</summary>${solution(q)}</details></details>`;
+    }).join('')}</div><div class="art-mock-row">
+      ${ui.wrongOffset ? button('上一页', 'data-mock-wrong-prev') : ''}
+      ${nextOffset == null ? '' : button('下一页', 'data-mock-wrong-next')}</div>`;
+    body.querySelector('[data-mock-wrong-prev]')?.addEventListener('click', () => {
+      ui.wrongOffset = Math.max(0, ui.wrongOffset - 60);
+      void showHome(ui, 'wrong');
+    });
+    body.querySelector('[data-mock-wrong-next]')?.addEventListener('click', () => {
+      ui.wrongOffset = nextOffset;
+      void showHome(ui, 'wrong');
+    });
+    math(body);
+    loadMedia(ui);
+  }
+
+  async function loadAttempt(ui, id, body, control) {
+    ui.loadingAttempt = true;
+    ui.status('正在读取试卷…');
+    try {
+      const data = await ui.transport.load(id, body);
+      if (!ui.element.open) return;
+      receiveAttempt(ui, data);
+    } catch (error) { ui.status(error.message || '暂时无法打开试卷。', true); }
+    finally {
+      ui.loadingAttempt = false;
+      if (control) control.disabled = false;
+    }
+  }
+
+  function receiveAttempt(ui, { attempt, paper }) {
+    if (!attempt?.id || !paper?.questions?.length) throw new Error('试卷内容缺失，请联系教务。');
+    if (ui.weekly && attempt.status === 'active') attempt = { ...attempt, status: 'in_progress' };
+    ui.attempt = attempt;
+    ui.paper = paper;
+    ui.questions = scoreable(paper);
+    ui.index = 0;
+    ui.strokes = Object.create(null);
+    ui.inkQuestions = new Set();
+    ui.dirty = false;
+    ui.saveError = false;
+    if (attempt.status !== 'in_progress') {
+      forget(ui.owner, attempt.id);
+      renderResult(ui);
+      if (attempt.status === 'graded') void refreshLights(ui, attempt.id);
+      return;
+    }
+    const local = recover(ui.owner, attempt.id);
+    const pending = local && local.revision === attempt.revision;
+    ui.answers = { ...(pending ? local.answers : attempt.answers) };
+    ui.handwriting = { ...(pending ? local.handwriting : attempt.handwriting) };
+    ui.dirty = Boolean(pending);
+    ui.deadline = Date.parse(attempt.deadlineAt || (ui.closesOn ? `${ui.closesOn}T23:59:59+08:00` : ''));
+    if (!Number.isFinite(ui.deadline) && !ui.weekly) throw new Error('考试截止时间缺失，请重新打开。');
+    renderExam(ui);
+    if (ui.dirty) scheduleSave(ui);
+    clearInterval(ui.clock);
+    ui.clock = setInterval(() => tick(ui), ui.weekly ? 15000 : 500);
+    tick(ui);
+  }
+
+  async function refreshLights(ui, id) {
+    const api = mock.api();
+    const store = window.MingshiV2Store;
+    if (!api.fetchMyHelpAndDispatches || !store?.syncTeacherClassroomLights || ui.lightsRefreshed === id) return;
+    try {
+      const result = await api.fetchMyHelpAndDispatches(session()?.studentId);
+      if (authKey() !== ui.owner || !Array.isArray(result.classroomLights)) return;
+      ui.lightsRefreshed = id;
+      store.syncTeacherClassroomLights(result.classroomLights);
+    } catch (_) {}
+  }
+
+  function remaining(ui) {
+    return Number.isFinite(ui.deadline) ? Math.max(0, Math.ceil((ui.deadline - Date.now()) / 1000)) : Infinity;
+  }
+
+  function tick(ui) {
+    const seconds = remaining(ui);
+    if (ui.weekly) {
+      if (seconds) return;
+      clearInterval(ui.clock);
+      const fields = ui.body.querySelector('[data-mock-answers]');
+      if (fields) fields.disabled = true;
+      const submitter = ui.body.querySelector('[data-mock-submit]');
+      if (submitter) submitter.disabled = true;
+      ui.status('本周交卷时间已结束。', true);
+      return;
+    }
+    const output = ui.body.querySelector('[data-mock-countdown]');
+    if (output) {
+      output.textContent = `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
+      output.toggleAttribute('data-urgent', seconds < 300);
+    }
+    if (!seconds) {
+      clearInterval(ui.clock);
+      void submit(ui, true);
+    }
+  }
+
+  function filled(ui, q) {
+    return Boolean(ui.answers[q.id]?.length || ui.handwriting[q.id]);
+  }
+
+  function renderExam(ui) {
+    const { paper, index } = ui;
+    const q = ui.questions[index];
+    const selected = mock.values(ui.answers[q.id]);
+    const expired = !remaining(ui);
+    const activeOptions = options(q);
+    ui.body.innerHTML = `<div class="art-mock-exam-head"><div><h3>${esc(paper.title)}</h3><p>${esc(paperMeta(paper))}</p></div>
+      ${ui.weekly ? `<p>建议用时 ${fmt(paper.durationMinutes)} 分钟${ui.closesOn ? ` · ${esc(ui.closesOn)} 23:59 截止` : ''}</p>` :
+        '<div><span>剩余时间</span> <output data-mock-countdown role="timer"></output></div>'}</div>
+      <nav class="art-mock-matrix" aria-label="答题卡">${ui.questions.map((item, position) =>
+        button(questionNo(item), `data-mock-jump="${position}" aria-label="第 ${esc(questionNo(item))} 题，${filled(ui, item) ? '已作答' : '未作答'}"
+          aria-current="${position === index}" data-answered="${filled(ui, item)}"`)).join('')}</nav>
+      <section class="art-mock-card" data-mock-question>
+        <header><h3 tabindex="-1" data-mock-question-title>第 ${esc(questionNo(q))} 题</h3>
+          <span>${esc([q.section, kinds[q.kind], `${fmt(q.points)} 分`].filter(Boolean).join(' · '))}</span></header>
+        ${sharedMaterial(paper, q)}${questionContent(q, { showOptions: !choice(q) })}
+        <fieldset data-mock-answers ${expired ? 'disabled' : ''}><legend>作答</legend>
+          ${choice(q) ? (activeOptions.length ? activeOptions : ['A', 'B', 'C', 'D'].map(letter => [letter, ''])).map(([key, value]) =>
+            `<label class="art-mock-choice"><input type="${q.kind === 'multiple' ? 'checkbox' : 'radio'}" name="mock-answer"
+              value="${esc(key)}" ${selected.includes(key) ? 'checked' : ''}><strong>${esc(key)}.</strong>
+              <span class="art-mock-text">${esc(value)}</span></label>`).join('') :
+            `${q.kind === 'fill' ? '<p>有多处填空时，用分号分隔各处答案。</p>' : ''}
+              <textarea class="v2-input art-mock-text-answer" rows="${q.kind === 'fill' ? '2' : '4'}" maxlength="8000"
+              name="mock-answer" aria-label="第 ${esc(questionNo(q))} 题文字答案">${esc(ui.answers[q.id])}</textarea>`}
+          ${q.kind === 'subjective' ? `<div class="art-mock-row">${button('打开手写板', 'data-mock-pen')}
+            ${ui.handwriting[q.id] ? button('清除已存手写', 'data-mock-erase') : ''}</div><div data-mock-pen-area></div>` : ''}
+        </fieldset></section>
+      <footer class="art-mock-exam-actions">${button('上一题', `data-mock-jump="${index - 1}" ${index ? '' : 'disabled'}`)}
+        ${button('下一题', `data-mock-jump="${index + 1}" ${index + 1 < ui.questions.length ? '' : 'disabled'}`)}
+        ${button('交卷', 'data-mock-submit', true)}</footer>`;
+    ui.status(ui.dirty ? '正在保存答题记录…' : `作答自动保存。关闭窗口后可从「${ui.weekly ? '本周全科周考' : '我的考试'}」继续。`);
+    ui.body.onclick = async event => {
+      const target = event.target.closest('button');
+      if (!target || target.disabled || ui.submitting) return;
+      if (target.hasAttribute('data-mock-jump')) {
+        try { commitInk(ui); }
+        catch (error) { ui.status(error.message, true); return; }
+        ui.pad?.destroy();
+        ui.pad = null;
+        ui.index = Number(target.dataset.mockJump);
+        renderExam(ui);
+        tick(ui);
+        ui.body.querySelector('[data-mock-question-title]')?.focus();
+      } else if (target.hasAttribute('data-mock-pen')) {
+        openPen(ui, q, target);
+      } else if (target.hasAttribute('data-mock-erase')) {
+        if (!await window.MrxuDialogs.ask({
+          title: '清除本题手写作答？', detail: '将删除当前题目已保存的全部笔画，其他题不受影响。清除后无法恢复。',
+          accept: '清除手写', destructive: true
+        }) || !target.isConnected || ui.submitting) return;
+        ui.handwriting[q.id] = null;
+        delete ui.strokes[q.id];
+        ui.inkQuestions.delete(q.id);
+        ui.pad?.destroy();
+        ui.pad = null;
+        scheduleSave(ui);
+        renderExam(ui);
+        tick(ui);
+      } else if (target.hasAttribute('data-mock-submit')) void submit(ui);
+    };
+    ui.body.querySelector('[data-mock-answers]').oninput = event => {
+      if (event.target.name !== 'mock-answer' || ui.submitting || !remaining(ui)) return;
+      ui.answers[q.id] = q.kind === 'multiple'
+        ? [...ui.body.querySelectorAll('[name="mock-answer"]:checked')].map(input => input.value) : event.target.value;
+      updateMatrix(ui, q);
+      scheduleSave(ui);
+    };
+    math(ui.body);
+    loadMedia(ui);
+  }
+
+  function updateMatrix(ui, q) {
+    const target = ui.body.querySelector(`.art-mock-matrix [data-mock-jump="${ui.index}"]`);
+    if (!target) return;
+    target.dataset.answered = String(filled(ui, q));
+    target.setAttribute('aria-label', `第 ${questionNo(q)} 题，${filled(ui, q) ? '已作答' : '未作答'}`);
+  }
+
+  function openPen(ui, q, target) {
+    const handwriting = window.MingshiHandwritingPad;
+    if (!handwriting) { ui.status('手写板加载失败，可以继续输入文字答案。', true); return; }
+    const area = ui.body.querySelector('[data-mock-pen-area]');
+    target.disabled = true;
+    const saved = ui.handwriting[q.id];
+    area.innerHTML = `${saved && !ui.strokes[q.id] ? `<details class="art-mock-saved-ink"><summary>查看已保存的手写答案</summary>
+      <img alt="已保存的手写答案"></details><p>在下方另写会替换已保存的笔迹。</p>` : ''}
+      <div data-hw-wrap><canvas class="art-mock-ink" aria-label="手写作答"></canvas></div>
+      <div class="art-mock-row">${button('撤销上一笔', 'data-mock-undo')}${button('保存笔迹', 'data-mock-commit-pen', true)}</div>`;
+    if (saved && !ui.strokes[q.id] && safeInk(saved)) area.querySelector('img').src = saved;
+    const canvas = area.querySelector('canvas');
+    const onStroke = () => {
+      ui.inkQuestions.add(q.id);
+      ui.dirty = true;
+      clearTimeout(ui.autosave);
+      ui.autosave = setTimeout(() => void save(ui), 1200);
+    };
+    ui.pad = handwriting.mount(canvas, { onChange: onStroke });
+    const onStrokeEnd = event => {
+      if (['pen', 'mouse','touch'].includes(event.pointerType) && !ui.pad.isEmpty()) onStroke();
+    };
+    canvas.addEventListener('pointerup', onStrokeEnd);
+    canvas.addEventListener('pointercancel', onStrokeEnd);
+    if (ui.strokes[q.id]) ui.pad.setStrokes(ui.strokes[q.id]);
+    area.querySelector('[data-mock-undo]').onclick = () => ui.pad.undo();
+    area.querySelector('[data-mock-commit-pen]').onclick = () => void save(ui);
+  }
+
+  function safeInk(value) {
+    return typeof value === 'string' && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(value);
+  }
+
+  function commitInk(ui) {
+    const q = ui.questions[ui.index];
+    if (!ui.pad || !ui.inkQuestions.has(q.id)) return;
+    if (ui.pad.isEmpty()) {
+      ui.handwriting[q.id] = null;
+      delete ui.strokes[q.id];
+    } else {
+      const otherBytes = Object.entries(ui.handwriting).reduce((sum, [id, value]) => sum + (id === q.id ? 0 : value?.length || 0), 0);
+      const limit = Math.min(340000, 1370000 - otherBytes);
+      let ink;
+      for (const maxWidth of [900, 640, 480, 320]) {
+        ink = ui.pad.toDataURL({ mimeType: 'image/webp', quality: 0.7, maxWidth });
+        if (safeInk(ink) && ink.length <= limit) break;
+      }
+      if (!safeInk(ink) || ink.length > limit) throw new Error('笔迹超出整卷保存容量，请撤销部分笔迹或改用文字输入。');
+      ui.handwriting[q.id] = ink;
+      ui.strokes[q.id] = ui.pad.getStrokes();
+    }
+    ui.inkQuestions.delete(q.id);
+    updateMatrix(ui, q);
+  }
+
+  function scheduleSave(ui) {
+    ui.dirty = true;
+    remember(ui);
+    clearTimeout(ui.autosave);
+    ui.autosave = setTimeout(() => void save(ui), remaining(ui) <= 8 ? 0 : 850);
+  }
+
+  async function save(ui, closing = false) {
+    if (!ui.dirty || ui.submitting || authKey() !== ui.owner) return;
+    if (ui.saving) {
+      await ui.saving.catch(() => {});
+      if (ui.dirty && closing) await save(ui, true);
+      return;
+    }
+    try { commitInk(ui); }
+    catch (error) { if (!closing) ui.status(error.message, true); return; }
+    ui.dirty = false;
+    const savedId = ui.attempt.id;
+    remember(ui);
+    ui.saving = ui.transport.write(savedId, 'save', {
+      answers: { ...ui.answers }, handwriting: { ...ui.handwriting }, revision: ui.attempt.revision
+    });
+    try {
+      const { attempt } = await ui.saving;
+      ui.attempt.revision = attempt.revision;
+      if (!ui.dirty && !ui.submitting) {
+        forget(ui.owner, savedId);
+        if (!closing) ui.status('答题记录已保存。');
+      } else if (ui.dirty) remember(ui);
+      ui.saveError = false;
+    } catch (error) {
+      ui.dirty = true;
+      ui.saveError = true;
+      if (!closing && !ui.submitting) ui.status(`${error.message || '网络暂时中断'}。请重试保存或交卷。`, true);
+    } finally {
+      ui.saving = null;
+    }
+    if (ui.dirty && !ui.saveError && !ui.submitting) await save(ui, closing);
+  }
+
+  async function submit(ui, automatic = false) {
+    if (!ui.attempt || ui.attempt.status !== 'in_progress' || ui.submitting) return;
+    if (!automatic && !window.confirm('确认交卷？交卷后作答将锁定。')) return;
+    try { commitInk(ui); }
+    catch (error) { ui.status(error.message, true); return; }
+    ui.submitting = true;
+    ui.status(automatic ? '时间到，正在交卷…' : '正在交卷…');
+    const fields = ui.body.querySelector('[data-mock-answers]');
+    if (fields) fields.disabled = true;
+    clearTimeout(ui.autosave);
+    if (ui.saving) await ui.saving.catch(() => {});
+    try {
+      const data = await ui.transport.write(ui.attempt.id, 'submit', {
+        answers: ui.answers, handwriting: ui.handwriting, revision: ui.attempt.revision
+      });
+      clearInterval(ui.clock);
+      ui.pad?.destroy();
+      ui.pad = null;
+      if (ui.element.open) receiveAttempt(ui, data);
+      else forget(ui.owner, ui.attempt.id);
+    } catch (error) {
+      if (fields) fields.disabled = !remaining(ui);
+      if (ui.element.open) ui.status(`${error.message || '交卷失败'}。可点击交卷重试。`, true);
+    } finally {
+      ui.submitting = false;
+    }
+  }
+
+  function renderResult(ui) {
+    const { attempt, paper } = ui;
+    const awaiting = attempt.status === 'submitted' && !attempt.selfAssessed;
+    const written = ui.questions.filter(q => q.needsSelfScore === true || !autoScore(q));
+    const pending = new Set(attempt.pendingQuestionIds || written.map(q => q.id));
+    ui.status(attempt.selfAssessed ? '学生自评已保存，等待教师复核。自评不会更改正式成绩或灯色。' :
+      awaiting ? '已交卷，请对照参考答案逐题自评。' : (attempt.gradeSource || '自动核验')+' · 成绩已出分。');
+    ui.body.innerHTML = `<div class="art-mock-exam-head"><div><h3>${esc(paper.title)}</h3>
+      <p>${esc(paperMeta(paper))}</p></div><div><strong>${attempt.score == null ? '待核对' : fmt(attempt.score)+' / '+fmt(attempt.totalPoints || paper.totalPoints)+' 分'}</strong>
+      ${awaiting ? '<span>（当前已判分）</span>' : ''}</div></div>
+      ${button(ui.weekly ? '返回全科周考' : '返回我的考试', 'data-mock-back')}
+      <form class="art-mock-result-list" data-mock-result>${ui.questions.map(q => {
+        const existing = attempt.scores?.[q.id];
+        const score = typeof existing === 'number' ? existing : existing?.score;
+        const manual = awaiting && pending.has(q.id);
+        const ink = attempt.handwriting?.[q.id];
+        return `<details class="art-mock-card" ${manual ? 'open' : ''}>
+          <summary>第 ${esc(questionNo(q))} 题 · ${score == null ? '满分 ' + fmt(q.points) : fmt(score) + ' / ' + fmt(q.points)} 分</summary>
+          ${sharedMaterial(paper, q)}${questionContent(q)}${attempt.answers?.[q.id]?.length ? `<p class="art-mock-text"><strong>作答</strong> ${esc(answerText(attempt.answers[q.id]))}</p>` : ''}
+          ${safeInk(ink) ? `<img class="art-mock-result-ink" alt="第 ${esc(questionNo(q))} 题手写答案" data-mock-result-ink="${esc(q.id)}">` : ''}
+          ${(attempt.gradingFeedback?.[q.id] || []).map(message => `<p class="art-mock-text">${esc(message)}</p>`).join('')}
+          ${solution(q)}${manual ? `<label class="art-mock-row">实得分（0–${fmt(q.points)}） <input class="v2-input" type="number"
+            name="${esc(q.id)}" min="0" max="${esc(q.points)}" step="any" required></label>` : ''}</details>`;
+      }).join('')}
+      ${awaiting ? `<div class="art-mock-row">${button('将空白作答填为 0 分', 'data-mock-fill-zero')}
+        <button class="v2-btn v2-btn-primary" type="submit">提交自评并出分</button></div>` : renderNodes(attempt.nodes, ui.weekly)}</form>`;
+    ui.body.querySelectorAll('[data-mock-result-ink]').forEach(img => { img.src = attempt.handwriting[img.dataset.mockResultInk]; });
+    ui.body.querySelector('[data-mock-back]').onclick = () => {
+      if (!ui.weekly) return void showHome(ui, 'history');
+      ui.element.addEventListener('close', () => ui.onBack?.(), { once: true });
+      ui.element.close();
+    };
+    const form = ui.body.querySelector('[data-mock-result]');
+    form.querySelector('[data-mock-fill-zero]')?.addEventListener('click', () => {
+      for (const input of form.querySelectorAll('input')) {
+        if (input.value === '' && !attempt.answers?.[input.name]?.length && !attempt.handwriting?.[input.name]) input.value = 0;
+      }
+    });
+    form.onsubmit = async event => {
+      event.preventDefault();
+      if (!awaiting || ui.submitting) return;
+      ui.submitting = true;
+      const control = form.querySelector('[type=submit]');
+      control.disabled = true;
+      ui.status('正在提交自评…');
+      try {
+        const scores = Object.fromEntries(Object.entries(formObject(form)).map(([id, value]) => [id, Number(value)]));
+        const data = await ui.transport.write(attempt.id, 'self-score', { scores });
+        if (ui.element.open) receiveAttempt(ui, data);
+      } catch (error) { ui.status(error.message || '自评提交失败。', true); }
+      finally {
+        ui.submitting = false;
+        control.disabled = false;
+      }
+    };
+    math(ui.body);
+    loadMedia(ui);
+  }
+
+  function renderNodes(nodes, weekly) {
+    const entries = Array.isArray(nodes) ? nodes : Object.values(nodes || {});
+    const labels = { green: '绿灯', yellow: '黄灯', red: '红灯' };
+    return entries.length ? `<section class="art-mock-card"><h3>${weekly ? '周考消灯结果' : '大考消灯结果'}</h3><ul class="art-mock-list">
+      ${entries.map(row => `<li><div><strong>${esc(row.title || row.nodeTitle || row.nodeId)}</strong>
+        <span>${fmt(row.earned)} / ${fmt(row.max)} 分 · 得分率 ${fmt(row.accuracy)}%</span></div>
+        <span class="art-mock-light" data-light="${esc(row.nextLight)}">${esc(labels[row.nextLight] || '已记录')}</span></li>`).join('')}
+      </ul></section>` : '';
+  }
+
+  mock.mountStudent = mount;
+  mock.openStudent = openStudent;
+  mock.openWeeklyExam = openWeeklyExam;
+})();
+
+;
+/* frontend/components/art-weekly.js */
+(() => {
+  'use strict';
+
+  const api = () => window.MingshiV2Api;
+  const esc = value => api().escapeHtml(value);
+  const mock = () => window.MingshiV2Components.ArtMock;
+  const quiz = () => window.MingshiV2Components.ArtQuiz;
+  const request = (route, body) => api().requestJson('/api/v1/art-weekly/' + route, {
+    ...(body === undefined ? {} : { method: 'POST', body, timeoutMs: 120000 }), upgradeOnLocked: false
+  });
+  const lights = { green: '绿灯', yellow: '黄灯', red: '红灯', pending: '灰灯', gray: '灰灯' };
+  const button = (label, attrs, primary = false) => mock().button(label, attrs, primary);
+  let activeDialog;
+
+  function normalizeQuestion(item, index) {
+    const sequence = item.sequence ?? item.number ?? index + 1;
+    const options = Array.isArray(item.options) ? item.options : [];
+    return { ...item, sequence, options, blankCount: Math.max(0, Number(item.blankCount) || 0) };
+  }
+
+  function normalizedResult(data) {
+    const result = data.result || data;
+    const exam = data.exam || {};
+    const items = (result.items || []).map((item, index) => {
+      const row = normalizeQuestion(item, index);
+      const values = value => Array.isArray(value) ? value.join('；') : value;
+      return { ...row, parts: row.parts || [{ submitted: values(row.submitted), expected: values(row.expected), correct: row.correct }] };
+    });
+    return { ...result, items, attemptId: exam.id || result.attemptId, light: result.light || 'pending',
+      canSelfScore: exam.canSelfScore === true };
+  }
+
+  function activeQuiz(exam) {
+    if (!exam) return null;
+    return { attemptId: exam.id, draft: exam.draft, items: (exam.questions || []).map(normalizeQuestion) };
+  }
+
+  function safeImage(value) {
+    const href = typeof value === 'string' ? value : value?.url;
+    if (!href) return '';
+    try {
+      const src = new URL(href, window.location.origin);
+      return src.origin === window.location.origin && !src.username && !src.password &&
+        (src.pathname === '/api/v1/art-weekly/images' || src.pathname === api().courseAssetPath?.('/api/v1/art-weekly/images')) ? src.href : '';
+    } catch { return ''; }
+  }
+
+  function asset(value, label) {
+    const source = safeImage(value);
+    const attribute = api().getAccessCode() ? 'data-mock-asset' : 'src';
+    return source ? `<img ${attribute}="${esc(source)}" alt="${label}" decoding="async">` : '';
+  }
+
+  function renderQuestion(item, index, interactive) {
+    const referenced = new Set();
+    const image = number => {
+      referenced.add(number);
+      return asset(item.images?.[number], `本题插图 ${number + 1}`);
+    };
+    let blanks = 0;
+    const blank = () => {
+      const label = `第 ${item.sequence} 题第 ${++blanks} 空`;
+      return interactive ? `<input type="text" class="v2-input art100d-blank-input" data-weekly-blank aria-label="${esc(label)}"
+        maxlength="4096" autocomplete="off" spellcheck="false">` : '<span class="art100d-blank">&nbsp;</span>';
+    };
+    const content = value => String(value || '').split(/(\{\{blank\}\}|\{\{image:\d+\}\})/g).map(text => {
+      if (text === '{{blank}}') return blank();
+      const match = /^\{\{image:(\d+)\}\}$/.exec(text);
+      return match ? image(Number(match[1]) - 1) : esc(text);
+    }).join('');
+    const stem = content(item.stem || item.content);
+    const paddedBlanks = [];
+    while (blanks < item.blankCount) paddedBlanks.push(blank());
+    const labels = item.options.map(option => {
+      const text = typeof option === 'string' ? option : option?.text || '';
+      const code = typeof option === 'object' ? option?.key : /^\s*([A-HＡ-Ｈ])[\s.．、:：)）]/u.exec(text)?.[1];
+      return { code: code?.normalize('NFKC'), text };
+    });
+    const optionControls = interactive && item.gradingMode === 'choice' && labels.length > 1 &&
+      labels.every(option => /^[A-H]$/.test(option.code || '')) && new Set(labels.map(option => option.code)).size === labels.length;
+    const options = labels.map(option => {
+      if (!optionControls) return `<li>${content(option.text)}</li>`;
+      const type = item.selectionMode === 'multiple' || item.multipleChoice === true ? 'checkbox' : 'radio';
+      return `<li><label><input type="${type}" name="art-weekly-${index}" data-weekly-choice value="${option.code}"> ${content(option.text)}</label></li>`;
+    }).join('');
+    const tail = item.images?.map((_, part) => referenced.has(part) ? '' : image(part)).join('') || '';
+    const textAnswer = interactive && !optionControls && !blanks ? `<label data-quiz-typed-label>第 ${esc(item.sequence)} 题作答
+      ${item.gradingMode === 'rubric' ? '<textarea data-weekly-typed class="v2-input" rows="3" maxlength="4096"></textarea>' :
+      '<input type="text" data-weekly-typed class="v2-input" maxlength="4096" autocomplete="off">'}</label>` : '';
+    const scope = item.sourceDay ? `<p class="art-quiz-meta">本周已分配 · Day ${esc(item.sourceDay)} · ${item.sourceType === '100d' ? '知识卡' : '基础题'}</p>` : '';
+    return `${scope}<div class="art100d-content">${stem}${paddedBlanks.join(' ')}${tail}</div>
+      ${options ? `<ul class="art120d-options">${options}</ul>` : ''}${textAnswer}`;
+  }
+
+  function readAnswer(element) {
+    const blanks = [...element.querySelectorAll('[data-weekly-blank]')];
+    if (blanks.length) return blanks.map(input => input.value);
+    return element.querySelector('[data-weekly-typed]')?.value ??
+      [...element.querySelectorAll('[data-weekly-choice]:checked')].map(input => input.value).join('');
+  }
+
+  function renderReference(item) {
+    const analysis = item.analysis || item.feedback;
+    const solutionImages = (item.solutionImages || []).map((value, index) => asset(value, `答案解析图 ${index + 1}`)).join('');
+    if (!item.teacherContent && !analysis && !solutionImages) return '';
+    return `<details><summary>老师版答案与解析</summary><div class="art100d-content">${esc(item.teacherContent || '')}
+      ${esc(analysis || '')}${solutionImages}</div></details>`;
+  }
+
+  function launch(ui, week, subject, action, opener) {
+    const subjectKey = subject.subjectKey;
+    const practice = action === 'practice' || (['resume', 'result'].includes(action) && subject.practice);
+    const result = action === 'result';
+    const frame = data => data.result ? { report: normalizedResult(data) } : activeQuiz(data.exam);
+    const read = async (route, body) => {
+      if (route.startsWith('result?')) {
+        return normalizedResult(await request('result?attemptId=' + encodeURIComponent(subject.attemptId)));
+      }
+      if (route === 'quiz/draft') return request(route, body);
+      if (route === 'quiz/abandon') return request('abandon', body);
+      return normalizedResult(await request(route, body));
+    };
+    const startAttempt = async (mode, previous) => {
+      if (mode === 'wrong_only' || mode === 'full_retry') {
+        return frame(await request('retry', { attemptId: previous, mode }));
+      }
+      if (action === 'resume') return frame(await request('result?attemptId=' + encodeURIComponent(subject.attemptId)));
+      return frame(await request('start', { week, subjectKey, practice }));
+    };
+    return quiz()?.open({
+      course: 'weekly', owner: api().getSessionAuth()?.studentId, title: '本周所学周测', unit: '题',
+      periodLabel: `第 ${week} 教学周${practice ? ' · 本周随练' : ''}`, subjectLabel: mock().subjectName(subjectKey),
+      dayIndex: week, subjectKey, opener, inputMode: 'online', request: read, startAttempt,
+      selfScore: async (attemptId, wrongIds, rightIds = []) => normalizedResult(await request('self-score',
+        { attemptId, wrongIds, rightIds })),
+      renderQuestion, readAnswer, renderReference, renderMath: mock().math, loadImages: mock().authenticateImages,
+      onReturn: () => ui.element.open && load(ui, week)
+    }, { result, attemptId: subject.attemptId });
+  }
+
+  function render(ui) {
+    const calendar = ui.calendar;
+    const current = calendar.weeks.find(entry => entry.week === ui.week);
+    if (!current) { ui.body.innerHTML = '<p>当前没有可选的一轮周测。</p>'; return; }
+    const available = current.available === true;
+    const practiceOpen = current.practiceAvailable !== false && (current.week <= calendar.currentWeek || Boolean(current.practiceAvailable));
+    const active = calendar.active;
+    ui.body.innerHTML = `${active ? `<div class="art-mock-row">
+      ${button(`继续第 ${active.week} 周${mock().subjectName(active.subjectKey)}${active.practice ? '随练' : '正式周测'}`, 'data-weekly-resume', true)}</div>` : ''}
+      <div class="art-mock-row"><label>教学周 <select class="v2-select" data-weekly-week>${calendar.weeks.map(entry =>
+      `<option value="${Number(entry.week)}" ${entry.week === ui.week ? 'selected' : ''}>第 ${esc(entry.week)} 周</option>`).join('')}</select></label></div>
+      <p>${available ? '正式周测已开放。' : `正式周测开放日 ${esc(current.opensOn || '周日')}。`}${practiceOpen ? ' 随练只抽取当前已排期开放的内容。' : ''}</p>
+      ${current.subjects?.length ? `<ul class="art-mock-list">${current.subjects.map((subject, index) => {
+        const status = subject.status;
+        const completed = subject.attemptId && ['graded', 'awaiting_review'].includes(status);
+        const report = completed ? status === 'awaiting_review' ? subject.practice ? '随练待核对主观题' : '待教师确认主观题' :
+          `${lights[subject.light] || '已出分'}${Number.isFinite(subject.accuracy) ? ` · ${subject.accuracy}%` : ''}` : '';
+        const resultLabel = status === 'awaiting_review' ? subject.practice ? '继续核对随练' : '查看交卷状态' :
+          subject.practice ? '查看随练结果' : '查看结果';
+        const canStartFormal = !active && available && (!completed || subject.practice === true);
+        const canStartPractice = !active && practiceOpen && status !== 'awaiting_review';
+        return `<li><div><strong>${esc(mock().subjectName(subject.subjectKey))}</strong>${report ? `<span>${esc(report)}</span>` : ''}</div>
+          <div class="art-mock-row">${canStartFormal ? button('开始正式周测', `data-weekly-action="official" data-index="${index}"`, true) : ''}
+          ${completed && !active ? button(resultLabel, `data-weekly-action="result" data-index="${index}"`, !canStartFormal) : ''}
+          ${canStartPractice ? button('本周随练', `data-weekly-action="practice" data-index="${index}"`, !available && !completed) : ''}</div></li>`;
+      }).join('')}</ul>` : '<p>本周暂无已分配的周测科目。</p>'}`;
+    const resume = ui.body.querySelector('[data-weekly-resume]');
+    if (resume) resume.onclick = () => launch(ui, active.week, active, 'resume', resume);
+    ui.body.querySelector('[data-weekly-week]').onchange = event => {
+      ui.week = Number(event.currentTarget.value);
+      render(ui);
+      ui.body.querySelector('[data-weekly-week]')?.focus();
+    };
+    ui.body.querySelectorAll('[data-weekly-action]').forEach(control => control.onclick = () => {
+      const subject = current.subjects[Number(control.dataset.index)];
+      if (subject) launch(ui, current.week, subject, control.dataset.weeklyAction, control);
+    });
+  }
+
+  async function load(ui, selected) {
+    ui.status('正在读取教学周…');
+    try {
+      const data = await request('calendar');
+      if (!ui.element.open) return;
+      ui.calendar = data;
+      ui.week = data.weeks.some(entry => entry.week === selected) ? selected :
+        data.active?.week ?? data.weeks.find(entry => entry.week === data.currentWeek)?.week ?? data.weeks.at(-1)?.week;
+      ui.status();
+      render(ui);
+    } catch (error) {
+      if (ui.element.open) ui.status(error.message || '周测排期暂无法读取。', true);
+    }
+  }
+
+  function open(opener, week) {
+    const ui = mock().dialog('本周所学周测', opener);
+    if (!ui) return;
+    activeDialog = { ui, owner: api().getSessionAuth()?.studentId };
+    ui.dispose = () => { if (activeDialog?.ui === ui) activeDialog = null; };
+    void load(ui, week);
+  }
+
+  window.MingshiV2Components.ArtWeekly = { open, syncOwner(owner) {
+    if (activeDialog && activeDialog.owner !== owner) activeDialog.ui.element.close();
+  } };
+})();
+
+;
+/* frontend/components/art-gaokao-weekly.js */
+(() => {
+  'use strict';
+
+  const components = window.MingshiV2Components;
+  const mock = components.ArtMock;
+  const { esc, button, authKey, subjectName, fmt, math, questionContent, solution, answerText,
+    authenticateImages, selectOptions, formObject } = mock;
+  const prefix = '/api/v1/art-gaokao-weekly/';
+  const staffPrefix = '/api/v1/admin/art-gaokao-weekly/';
+  const statusLabels = { not_started: '待开考', ready: '待开考', active: '作答中 · 草稿可续', in_progress: '作答中 · 草稿可续',
+    submitted: '已交卷 · 待核分', awaiting_review: '已交卷 · 待核分', graded: '已出分', unavailable: '卷面待补足',
+    locked: '尚未开放', expired: '交卷已截止' };
+  const summaries = new Map();
+
+  function request(path, { body, staff = false } = {}) {
+    return mock.api().requestJson((staff ? staffPrefix : prefix) + path, {
+      timeoutMs: 45000, ...(body === undefined ? {} : { method: 'POST', body }), upgradeOnLocked: false
+    });
+  }
+
+  function readStatus(week, fresh = false) {
+    const owner = authKey();
+    const key = `${owner}/${week}`;
+    const previous = summaries.get(key);
+    if (!fresh && previous && Date.now() - previous.at < 20000) return previous.value;
+    const value = request(`calendar?${new URLSearchParams({ week })}`).catch(error => {
+      if (summaries.get(key)?.value === value) summaries.delete(key);
+      throw error;
+    });
+    if (summaries.size >= 40) summaries.clear();
+    summaries.set(key, { at: Date.now(), value });
+    return value;
+  }
+
+  function open(opener, week, onChange, { prefetched = false } = {}) {
+    const ui = mock.dialog('本周全科周考', opener);
+    if (!ui) return;
+    const owner = authKey();
+    ui.body.innerHTML = '<div class="student-task-skeleton" role="status" aria-label="读取周考"><span></span><span></span></div>';
+    void readStatus(week, !prefetched).then(data => {
+      if (!ui.element.open || owner !== authKey()) return;
+      ui.status();
+      renderLobby(ui, data, opener, owner, onChange);
+    }).catch(error => {
+      if (ui.element.open) {
+        ui.body.innerHTML = '';
+        ui.status(error.message || '暂时无法读取周考任务。', true);
+      }
+    });
+  }
+
+  function reasonText(row) {
+    return typeof row.reason === 'string' ? row.reason : row.reason?.message || '已学范围内的题量或题型暂未凑齐。';
+  }
+
+  function renderLobby(ui, data, opener, owner, onChange) {
+    const { week, opensOn, closesOn, subjects = [] } = data;
+    ui.body.innerHTML = `<div class="gaokao-week-banner"><span>第 ${esc(week)} 教学周</span>
+      <strong>${fmt(data.completed ?? 0)} / ${fmt(data.total ?? 6)} 科已完成</strong>
+      <p>${esc(opensOn)} 至 ${esc(closesOn)} 23:59 · 六科分开作答，进度自动保存</p></div>
+      ${subjects.length ? `<ul class="gaokao-week-subjects">${subjects.map(row => {
+        const state = statusLabels[row.status] || '待开考';
+        const disabled = ['locked','expired'].includes(row.status) || row.status === 'unavailable' && !row.coverage;
+        const action = row.status === 'graded' ? '查看成绩' : ['submitted','awaiting_review'].includes(row.status) ? '查看与核分' :
+          ['active','in_progress'].includes(row.status) ? row.canSubmit === false ? '查看已存草稿' : '继续答题' :
+            row.coverage ? '重新核对题量' : '开始答题';
+        return `<li><div><h3>${esc(subjectName(row.subjectKey) || row.title)}</h3>
+          <p>${fmt(row.totalPoints)} 分 · ${fmt(row.questionCount)} 题 · 建议 ${fmt(row.durationMinutes)} 分钟</p>
+          ${row.subjectKey === 'en' ? '<p>英语只考笔试，卷面分折算为 150 分。</p>' : ''}
+          ${row.reason ? `<p class="gaokao-week-shortage">${esc(reasonText(row))}</p>` : ''}
+          ${row.coverage?.shortages?.length ? `<p>缺少 ${row.coverage.shortages.map(item =>
+            `${esc(item.section)} ${fmt(item.required - item.available)} 题`).join('、')}</p>` : ''}</div>
+          <div><span data-weekly-status="${esc(row.status)}">${esc(state)}</span>
+          ${row.score != null ? `<strong>${fmt(row.score)} / ${fmt(row.totalPoints)}</strong>` : ''}
+          ${disabled ? '' : button(action, `data-gaokao-subject="${esc(row.subjectKey)}"`, true)}</div></li>`;
+      }).join('')}</ul>` : '<p>当前账号还没有完整的六科选科配置。</p>'}
+      <p class="gaokao-week-note">试卷只从已学内容中抽取。题量不足的学科，待本周学习推进或薄弱题补足后再开放。</p>
+      ${button('周考错题', 'data-gaokao-wrong')}
+      ${components.ArtWeekly ? button('本周所学周测', 'data-gaokao-practice') : ''}`;
+    ui.body.onclick = async event => {
+      if (owner !== authKey()) return;
+      if (event.target.closest('[data-gaokao-practice]')) {
+        ui.element.close();
+        return components.ArtWeekly.open(opener, week);
+      }
+      if (event.target.closest('[data-gaokao-wrong]')) {
+        ui.element.close();
+        return showWrongBook(opener);
+      }
+      const control = event.target.closest('[data-gaokao-subject]');
+      const row = subjects.find(item => item.subjectKey === control?.dataset.gaokaoSubject);
+      if (!row) return;
+      if (!row.attemptId && !window.confirm(`开始第 ${week} 周${subjectName(row.subjectKey)}周考？可暂存后继续，交卷后才能查看解析。`)) return;
+      let started;
+      if (!row.attemptId) {
+        control.disabled = true;
+        ui.status(`正在按已学范围生成${subjectName(row.subjectKey)}试卷…`);
+        try {
+          started = await request('start', { body: { week, subjectKey: row.subjectKey } });
+        } catch (error) {
+          if (!ui.element.open || owner !== authKey()) return;
+          if (error.code === 'weekly_scope_insufficient') {
+            const { required, available, shortages } = error.data;
+            Object.assign(row, { status: 'unavailable', coverage: { required, available, shortages },
+              reason: `当前已学范围可用 ${fmt(available)} / ${fmt(required)} 题。` });
+            renderLobby(ui, data, opener, owner, onChange);
+          }
+          ui.status(error.message || '暂时无法生成本周试卷。', true);
+          return;
+        } finally { control.disabled = false; }
+        if (!ui.element.open || owner !== authKey()) return;
+      }
+      ui.element.close();
+      mock.openWeeklyExam(opener, {
+        week, subjectKey: row.subjectKey, attemptId: row.attemptId, closesOn,
+        transport: {
+          load: (id, body) => started || (id ? request(`attempt?${new URLSearchParams({ id })}`) : request('start', { body })),
+          write: (id, action, body) => request(action, { body: { attemptId: id, ...body } })
+        },
+        onBack: () => open(opener, week, onChange),
+        onClose() {
+          summaries.delete(`${owner}/${week}`);
+          onChange?.();
+        }
+      });
+    };
+  }
+
+  function showWrongBook(opener) {
+    const ui = mock.dialog('全科周考错题本', opener);
+    if (!ui) return;
+    const media = [];
+    ui.dispose = () => media.splice(0).forEach(url => URL.revokeObjectURL(url));
+    ui.status('正在读取已交卷错题…');
+    void request('wrong-book').then(data => {
+      if (!ui.element.open) return;
+      ui.status();
+      const questions = data.questions || [];
+      ui.body.innerHTML = questions.length ? `<div class="art-mock-result-list">${questions.map(row => `<details class="art-mock-card">
+        <summary>${esc(row.title || subjectName(row.subject))} · 第 ${esc(row.number)} 题 · ${fmt(row.score)} / ${fmt(row.points)} 分</summary>
+        ${questionContent(row)}${solution(row)}</details>`).join('')}</div>` : '<p>暂无已交卷的全科周考错题。</p>';
+      math(ui.body);
+      return authenticateImages(ui.body, media).finally(() => { if (!ui.element.open) ui.dispose(); });
+    }).catch(error => { if (ui.element.open) ui.status(error.message || '暂时无法读取错题。', true); });
+  }
+
+  function openReview(opener, { students = [], week }) {
+    const ui = mock.dialog(`第 ${week} 周全科周考复核`, opener);
+    if (!ui) return;
+    const media = [];
+    const clear = () => media.splice(0).forEach(url => URL.revokeObjectURL(url));
+    ui.dispose = clear;
+    if (!students.length) { ui.body.textContent = '当前班级暂无可复核学员。'; return; }
+    const entries = students.map(student => [student.id, student.name]);
+    let selectedStudent = entries[0][0];
+    let sequence = 0;
+
+    async function loadList() {
+      const current = ++sequence;
+      clear();
+      ui.status('正在读取学员周考…');
+      ui.body.innerHTML = `<div class="art-mock-row"><label>学员 <select class="v2-select" data-gaokao-review-student>
+        ${selectOptions(entries, selectedStudent)}</select></label></div><div data-gaokao-review-list></div>`;
+      ui.body.querySelector('select').onchange = event => { selectedStudent = event.target.value; void loadList(); };
+      try {
+        const { attempts = [] } = await request(`list?${new URLSearchParams({ studentId: selectedStudent, week })}`, { staff: true });
+        if (!ui.element.open || current !== sequence) return;
+        const reviewed = attempts.filter(row => ['submitted','awaiting_review','graded'].includes(row.status));
+        ui.body.querySelector('[data-gaokao-review-list]').innerHTML = reviewed.length ? `<ul class="art-mock-list">${reviewed.map(row =>
+          `<li><div><strong>${esc(subjectName(row.subjectKey) || row.title)}</strong><span>${esc(statusLabels[row.status])}</span></div>
+          ${button('查看答卷', `data-gaokao-review-attempt="${esc(row.id || row.attemptId)}"`)}</li>`).join('')}</ul>` : '<p>这位学员本周还没有交卷。</p>';
+        ui.body.querySelectorAll('[data-gaokao-review-attempt]').forEach(control => {
+          control.onclick = () => void loadAttempt(control.dataset.gaokaoReviewAttempt);
+        });
+        ui.status();
+      } catch (error) { if (ui.element.open && current === sequence) ui.status(error.message || '暂时无法读取周考。', true); }
+    }
+
+    async function loadAttempt(id) {
+      const current = ++sequence;
+      ui.status('正在读取答卷…');
+      try {
+        const { attempt, paper } = await request(`attempt?${new URLSearchParams({ id, studentId: selectedStudent })}`, { staff: true });
+        if (!ui.element.open || current !== sequence) return;
+        const scored = (paper.questions || []).filter(q => q.kind !== 'group');
+        const pending = new Set(attempt.pendingQuestionIds || []);
+        const manual = scored.filter(q => q.needsSelfScore || pending.has(q.id));
+        ui.status();
+        ui.body.innerHTML = `${button('返回学员周考列表', 'data-gaokao-review-back')}<h3>${esc(paper.title)}</h3>
+          <p>当前成绩 ${fmt(attempt.score)} / ${fmt(attempt.totalPoints)} 分</p>
+          <form class="art-mock-result-list">${manual.map(q => `<details class="art-mock-card" ${pending.has(q.id) ? 'open' : ''}>
+            <summary>第 ${esc(mock.questionNo(q))} 题 · ${fmt(q.points)} 分</summary>${mock.sharedMaterial(paper, q)}${questionContent(q)}
+            <p class="art-mock-text">学员作答 ${esc(answerText(attempt.answers?.[q.id]))}</p>
+            ${/^data:image\/(?:webp|png|jpeg);base64,[\w+/]+=*$/i.test(attempt.handwriting?.[q.id] || '') ?
+            `<img class="art-mock-result-ink" alt="学员手写答案" src="${esc(attempt.handwriting[q.id])}">` : ''}
+            ${solution(q)}<label>复核得分 <input class="v2-input" type="number" min="0" max="${esc(q.points)}" step="any"
+              name="${esc(q.id)}" value="${esc(attempt.scores?.[q.id] ?? '')}" required> / ${fmt(q.points)} 分</label></details>`).join('')}
+            ${manual.length ? '<button class="v2-btn v2-btn-primary" type="submit">保存复核成绩</button>' : '<p>本卷无需人工核分。</p>'}</form>`;
+        ui.body.querySelector('[data-gaokao-review-back]').onclick = () => void loadList();
+        ui.body.querySelector('form').onsubmit = async event => {
+          event.preventDefault();
+          if (ui.saving) return;
+          const scores = Object.fromEntries(Object.entries(formObject(event.target)).map(([key, value]) => [key, Number(value)]));
+          ui.saving = true;
+          try {
+            await request('review', { staff: true, body: { studentId: selectedStudent, attemptId: id, scores } });
+            if (ui.element.open) await loadAttempt(id);
+          } catch (error) { if (ui.element.open) ui.status(error.message || '保存复核失败。', true); }
+          finally { ui.saving = false; }
+        };
+        math(ui.body);
+        await authenticateImages(ui.body, media);
+      } catch (error) { if (ui.element.open && current === sequence) ui.status(error.message || '暂时无法查看答卷。', true); }
+    }
+
+    void loadList();
+  }
+
+  components.ArtGaokaoWeekly = { readStatus, open, openReview, showWrongBook };
+})();
+
+;
+/* frontend/components/art-study-cycle.js */
+(() => {
+  'use strict';
+
+  const components = window.MingshiV2Components;
+  const mock = components.ArtMock;
+  const views = new WeakMap();
+  const todayViews = new WeakMap();
+  const dateShanghai = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai' }).format(new Date());
+  const button = (label, action, primary = false) => mock.button(label, `data-cycle-action="${action}"`, primary);
+  const calendarRoutes = {
+    recitation: { prefix: '/api/v1/art-100d/', review: 'review?stage=test', day: value => `day?day=${value}&stage=test` },
+    practice: { prefix: '/api/v1/art-120d/', review: 'review?summary=1', day: value => `day?day=${value}` }
+  };
+
+  function reviewSize(packet) {
+    return packet?.count ?? packet?.groups?.reduce((count, group) => count + group.items.length, 0);
+  }
+
+  function progress(calendar, packet) {
+    if (packet?.subjects) {
+      const assigned = packet.subjects.filter(group => group.items?.length);
+      if (!assigned.length) return '暂无内容';
+      return `${assigned.filter(group => group.progress?.light === 'green').length}/${assigned.length}`;
+    }
+    if (!calendar?.current?.dayIndex && calendar?.calendar) {
+      const days = calendar.calendar.filter(slot => slot.dayIndex);
+      if (!days.length) return '暂无排期';
+      return `${days.filter(slot => slot.sealed).length}/${days.length}`;
+    }
+    return undefined;
+  }
+
+  const lightScale = [
+    ['gray', '未做', '未检测'],
+    ['red', '薄弱', '< 80%'],
+    ['yellow', '待巩固', '[80%, 90%)'],
+    ['green', '过关', '≥ 90%']
+  ];
+
+  // The course API provides counts, not an ordering of knowledge points.
+  // Render a count matrix only on demand, without assigning it artificial IDs.
+  const matrixObservers = new WeakMap();
+  function renderLightMatrix(details, counts) {
+    const plot = details.querySelector('svg');
+    const total = counts.reduce((sum, n) => sum + n, 0);
+    const columns = details.clientWidth < 480 ? 48 : 88;
+    const key = [columns, ...counts].join('/');
+    if (plot.dataset.counts === key) return;
+    plot.dataset.counts = key;
+    plot.setAttribute('viewBox', '0 0 ' + columns * 8 + ' ' + Math.ceil(total / columns) * 8);
+    let offset = 0;
+    const paths = [];
+    for (const [index, count] of counts.entries()) {
+      if (!count) continue;
+      const shape = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      shape.dataset.tone = lightScale[index][0];
+      let squares = '';
+      for (let i = 0; i < count; ++i, ++offset) {
+        const x = (offset % columns) * 8 + 1;
+        const y = Math.floor(offset / columns) * 8 + 1;
+        squares += 'M' + x + ' ' + y + 'h6v6h-6Z';
+      }
+      shape.setAttribute('d', squares);
+      paths.push(shape);
+    }
+    plot.replaceChildren(...paths);
+  }
+
+  function addCalendarJump(body, name) {
+    const grid = body.querySelector('.art100d-calendar');
+    const weeks = [...grid.querySelectorAll('.art100d-week')];
+    if (!weeks.length) return;
+    const bar = document.createElement('div');
+    bar.className = 'course-jump';
+    const label = document.createElement('strong');
+    label.textContent = name;
+    const pick = document.createElement('select');
+    pick.setAttribute('aria-label', '跳转至课程周');
+    pick.add(new Option('选择周次', ''));
+    weeks.forEach((week, i) => pick.add(new Option(week.querySelector('h3').textContent, String(i))));
+    function go(target) {
+      if (!target) return;
+      target.tabIndex = -1;
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: 'center', behavior: 'instant' });
+      pick.value = '';
+    }
+    pick.onchange = () => { if (pick.value !== '') go(weeks[Number(pick.value)]); };
+    const today = grid.querySelector('[aria-current="date"]');
+    const jump = document.createElement('button');
+    jump.type = 'button';
+    jump.textContent = today ? '回到本周' : '回到首周';
+    jump.onclick = event => {
+      event.stopPropagation();
+      go(today?.closest('.art100d-week') || weeks[0]);
+    };
+    bar.append(label, pick, jump);
+    grid.before(bar);
+  }
+
+  function drawLightBoard(root, taskBoard) {
+    const list = root.querySelector('.student-today-lights');
+    if (!list) return;
+    let board = list.closest('.art-light-board');
+    if (!board) {
+      const overview = document.createElement('div');
+      overview.className = 'art-overview';
+      board = document.createElement('section');
+      board.className = 'art-light-board';
+      board.innerHTML = `<header><h2>${taskBoard ? '课程任务进度' : '考点消灯'}</h2><span data-pass-total></span></header>
+        <div class="art-light-bar" aria-hidden="true">${lightScale.map(([tone]) => `<i data-tone="${tone}"></i>`).join('')}</div>`;
+      list.before(overview);
+      overview.append(board);
+      board.append(list);
+      const detail = document.createElement('details');
+      detail.className = 'art-light-matrix';
+      detail.innerHTML = '<summary>查看灯盘明细</summary><small>' +
+        (taskBoard ? '每格代表日历上的一项学科任务。' : '每格代表 1 个考点，按灯色汇总。') + '</small>' +
+        '<svg aria-hidden="true" focusable="false"></svg>';
+      board.append(detail);
+      for (const [tone, label, threshold] of lightScale) {
+        const item = list.querySelector(`li[data-tone="${tone}"]`);
+        if (item.querySelector('[data-light-filter]')) continue;
+        item.querySelector('span').textContent = label;
+        const note = document.createElement('small');
+        note.textContent = threshold;
+        item.append(note);
+        list.append(item);
+      }
+    }
+    const counts = lightScale.map(([tone]) => Number(list.querySelector(`[data-light-count="${tone}"]`).textContent));
+    const total = counts.reduce((sum, count) => sum + count, 0);
+    const known = Number.isFinite(total) && total > 0;
+    board.querySelector('[data-pass-total]').textContent = known ? `已过关 ${counts[3]} / ${total}` : '';
+    const detail = board.querySelector('.art-light-matrix');
+    detail.hidden = !known || !counts.every(n => Number.isSafeInteger(n) && n >= 0);
+    const update = () => {
+      matrixObservers.get(detail)?.disconnect();
+      matrixObservers.delete(detail);
+      if (!detail.open || detail.hidden || !detail.isConnected) return;
+      renderLightMatrix(detail, counts);
+      if (typeof ResizeObserver !== 'function') return;
+      const observer = new ResizeObserver(() => {
+        if (!detail.isConnected || !detail.open) return observer.disconnect();
+        renderLightMatrix(detail, counts);
+      });
+      matrixObservers.set(detail, observer);
+      observer.observe(detail);
+    };
+    detail.ontoggle = update;
+    update();
+    board.querySelectorAll('.art-light-bar i').forEach((segment, index) => {
+      segment.style.flexGrow = known ? String(counts[index]) : '0';
+    });
+  }
+
+  function drawToday(view) {
+    const root = view.root;
+    if (!root?.querySelector('[data-student-today]') || todayViews.get(view.host) !== view) return;
+    const { setMetric, toolButton } = components.StudentToday;
+    if (view.anonymousCourse) {
+      const calendars = [view.recitationCalendar, view.practiceCalendar];
+      const counts = Object.fromEntries(['gray','red','yellow','green'].map(color => {
+        const values = calendars.map(calendar => calendar?.lights?.[color]);
+        return [color, values.every(Number.isFinite) ? values[0] + values[1] : null];
+      }));
+      // Calendar lights measure subject-days. Keep the legacy trial's point counts on its own page.
+      for (const output of root.querySelectorAll('[data-light-count]')) {
+        output.textContent = counts[output.dataset.lightCount] ?? '—';
+      }
+    }
+    drawLightBoard(root, view.anonymousCourse);
+    const retry = key => components.StudentToday.metricRetry(view, key, () => {
+      if (todayViews.get(view.host) === view) view.public.refresh();
+    });
+    for (const key of ['recitation', 'practice']) {
+      if (view[key + 'Locked']) setMetric(root, key, '未开通');
+      else if (view[key + 'Error'] || view[key + 'DayError']) retry(key);
+      else setMetric(root, key, progress(view[key + 'Calendar'], view[key + 'Day']));
+    }
+    const reviews = ['recitation', 'practice'].map(key => view[key + 'Locked'] && !view[key + 'Calendar']
+      ? 0 : reviewSize(view[key + 'Review']));
+    const wrongCount = reviews.every(Number.isFinite) ? reviews[0] + reviews[1] : undefined;
+    const reviewUnavailable = view.recitationReviewError || view.practiceReviewError ||
+      (!view.recitationCalendar && !view.recitationLocked && view.recitationError) ||
+      (!view.practiceCalendar && !view.practiceLocked && view.practiceError);
+    if (view.recitationLocked && view.practiceLocked) setMetric(root, 'review', '未开通');
+    else if (reviewUnavailable) retry('review');
+    else setMetric(root, 'review', wrongCount);
+    const updateTools = (step, markup) => {
+      const tools = root.querySelector(`[data-today-tools="${step}"]`);
+      if (tools.dataset.markup === markup) return;
+      tools.dataset.markup = markup;
+      tools.innerHTML = markup;
+      tools.hidden = !markup;
+    };
+    updateTools('recitation', toolButton('recitation-calendar', '过关日历', 'calendar-check'));
+    const weekly = view.practiceCalendar?.current?.week && !view.practiceCalendar.current.finished;
+    updateTools('practice', toolButton('practice-calendar', '训练日历', 'calendar-days') +
+      (weekly ? toolButton('weekly', '周考', 'trophy') : ''));
+    const phase = view.cycle?.phase;
+    const secondRound = phase === 'round2' || phase === 'complete';
+    const trialProgress = view.hasTrialProgress ? '<a class="student-today-tool" href="/art">3 天体验记录</a>' : '';
+    updateTools('review', (view.recitationCalendar ? toolButton('recitation-review',
+      Number.isFinite(reviews[0]) ? '背诵错卡 ' + reviews[0] : '背诵错卡', 'book-open') : '') +
+      (view.practiceCalendar ? toolButton('practice-review',
+        Number.isFinite(reviews[1]) ? '基础错题 ' + reviews[1] : '基础错题', 'clipboard-check') : '') +
+      (phase ? toolButton('exam', secondRound ? '阶段模考' : '全脱产摸底卷', 'shield-check') : '') + trialProgress);
+  }
+
+  function warmCourse(view, key, calendar) {
+    if (!calendar) return;
+    const cache = components.StudentTaskCache;
+    const routes = calendarRoutes[key];
+    const day = calendar.current?.dayIndex;
+    view[key + 'Day'] = view[key + 'Review'] = undefined;
+    view[key + 'DayError'] = view[key + 'ReviewError'] = false;
+    const generation = ++view.warmGeneration[key];
+    const current = () => todayViews.get(view.host) === view && view.warmGeneration[key] === generation;
+    const warm = (route, kind, activeGroup) => {
+      if (!route) return;
+      void cache.read(routes.prefix + route).then(packet => {
+        if (!current()) return;
+        view[key + kind] = packet;
+        view[key + kind + 'Error'] = false;
+        const group = activeGroup(packet.subjects || packet.groups || []);
+        cache.warmImages(...(group?.items?.slice(0, 3) || []));
+        drawToday(view);
+      }).catch(error => {
+        if (!current()) return;
+        view[key + kind + 'Error'] = true;
+        if (kind === 'Day' && [402,403].includes(error.status)) view[key + 'Locked'] = true;
+        drawToday(view);
+      });
+    };
+    cache.idle(() => {
+      if (!current()) return;
+      warm(day && routes.day(day), 'Day', groups => key === 'recitation' ? groups[0] :
+        groups.find(group => group.items.length && group.progress?.light === 'pending') || groups.find(group => group.items.length));
+      warm(routes.review, 'Review', groups => groups[0]);
+      if (key === 'practice' && calendar.current?.week && !calendar.current.finished) {
+        void components.ArtGaokaoWeekly?.readStatus(calendar.current.week).catch(() => {});
+      }
+    });
+  }
+
+  function openCourse(view, kind, action, opener) {
+    const [component, host] = kind === 'recitation' ? [components.Art100d, view.recitation] : [components.Art120d, view.training];
+    if (component?.open(host, action, opener)) return;
+    const ui = mock.dialog(action==='review'?'错题复盘':kind === 'recitation' ? '背诵过关' : '基础训练', opener);
+    if (!ui) return;
+    const waiting = () => { ui.body.innerHTML = '<div class="student-task-skeleton" role="status" aria-label="读取任务"><span></span><span></span></div>'; };
+    async function retry() {
+      waiting();
+      await component?.ready(host);
+      if (!ui.element.open || todayViews.get(view.host) !== view) return;
+      if (component?.open(host, action, opener)) {
+        ui.element.close();
+        return;
+      }
+      const locked=view[kind+'Locked'];
+      ui.body.innerHTML = button('重试', 'retry')+(locked?'<a class="v2-btn" href="/art">免费体验</a><a class="v2-btn" href="/student?redeem=1">开通课程</a>':'');
+      ui.status(locked?'当前账号未开通此科，可免费体验或使用激活码。':'任务暂时无法读取。', true);
+      ui.body.querySelector('button').onclick = () => void retry();
+    }
+    void retry();
+  }
+
+  function openToday(view, action, opener) {
+    switch (action) {
+      case 'recitation-calendar': return openCourse(view, 'recitation', 'calendar', opener);
+      case 'practice-calendar': return openCourse(view, 'practice', 'calendar', opener);
+      case 'recitation': return openCourse(view, 'recitation', 'test', opener);
+      case 'read': return openCourse(view, 'recitation', 'recite', opener);
+      case 'practice': return openCourse(view, 'practice', 'day', opener);
+      case 'study': return openCourse(view, 'practice', 'learn', opener);
+      case 'recitation-review': return openCourse(view, 'recitation', 'review', opener);
+      case 'review':
+        if (reviewSize(view.recitationReview) > 0 && reviewSize(view.practiceReview) > 0) {
+          const chooser = mock.dialog('选择复盘任务', opener);
+          if (!chooser) return;
+          chooser.body.innerHTML = button('背诵错卡 ' + reviewSize(view.recitationReview), 'recitation') +
+            button('基础错题 ' + reviewSize(view.practiceReview), 'practice');
+          chooser.body.onclick = event => {
+            const kind = event.target.closest('[data-cycle-action]')?.dataset.cycleAction;
+            if (!['practice','recitation'].includes(kind)) return;
+            chooser.element.close();
+            openCourse(view, kind, 'review', opener);
+          };
+          return;
+        }
+        if (reviewSize(view.recitationReview) > 0 && !(reviewSize(view.practiceReview) > 0)) {
+          return openCourse(view, 'recitation', 'review', opener);
+        }
+        return openCourse(view, 'practice', 'review', opener);
+      case 'practice-review': return openCourse(view, 'practice', 'review', opener);
+      case 'weekly': {
+        const week = view.practiceCalendar?.current?.week;
+        if (components.ArtGaokaoWeekly && week) return components.ArtGaokaoWeekly.open(opener, week, undefined, { prefetched: true });
+        return components.ArtWeekly?.open(opener);
+      }
+      case 'exam':
+        if (view.cycle?.phase === 'round2') return mock.openStudent(opener, 'stage');
+        if (view.cycle?.phase === 'complete') return mock.openStudent(opener, 'stage', 'history');
+        return mock.openStudent(opener, 'placement');
+    }
+  }
+
+  function mountToday(host, state, account) {
+    const allowed = mock.artStudent(state, account);
+    const cache = components.StudentTaskCache;
+    cache.sync(account);
+    if (!host) return null;
+    host.hidden = true;
+    const recitation = host.querySelector('#v2Art100dRoot');
+    const training = host.querySelector('#v2Art120dRoot');
+    const owner = allowed ? account.studentId : '';
+    const date = dateShanghai();
+    const previous = todayViews.get(host);
+    if (previous?.owner === owner && previous.date === date) return previous.public;
+    if (previous || !allowed) {
+      todayViews.delete(host);
+      components.Art100d?.mount(recitation, state, null);
+      components.Art120d?.mount(training, state, null);
+    }
+    components.ArtQuiz?.syncOwner(owner);
+    components.ArtWeekly?.syncOwner(owner);
+    if (!allowed) return null;
+    if (account.membershipStatus==='free' && !account.anonymousCourse && !account.subscriptions?.some(s=>s.allowedBand==='art')) {
+      return {
+        freeArt:true,
+        draw(root) {
+          for (const key of ['recitation','practice','review']) components.StudentToday.setMetric?.(root,key,'免费体验');
+        },
+        open(action) {
+          location.assign('/art?activity='+encodeURIComponent(action));
+        },
+        refresh(){}
+      };
+    }
+    const view = { host, owner, date, recitation, training, anonymousCourse: account.anonymousCourse,
+      resumePending:new Set(['recitation', 'practice']), warmGeneration: { recitation: 0, practice: 0 } };
+    view.public = {
+      draw(root) {
+        view.root = root;
+        drawToday(view);
+        const task = new URLSearchParams(location.search).get('task');
+        const target = task === 'art-100d' ? 'recitation' : task === 'art-120d' ? 'practice' : '';
+        if (target && !view.openedFromLink && !view.resumePending.size && view[target + 'Calendar']) {
+          view.openedFromLink = true;
+          if (document.querySelector('dialog[open]')) return;
+          const opener = root.querySelector(target === 'recitation' ? '[data-today-step="read"]' : '[data-today-step="practice"]');
+          const day = view[target + 'Calendar'].current;
+          const action = day?.rest ? 'review' : !day?.dayIndex ? 'calendar' : target === 'recitation' ? 'recite' : 'day';
+          openCourse(view, target, action, opener);
+        }
+      },
+      open: (action, opener) => openToday(view, action, opener),
+      refresh() {
+        for (const key of ['recitation', 'practice']) {
+          view.warmGeneration[key]++;
+          view[key + 'Calendar'] = view[key + 'Day'] = view[key + 'Review'] = undefined;
+          view[key + 'Error'] = view[key + 'DayError'] = view[key + 'ReviewError'] = view[key + 'Locked'] = false;
+        }
+        drawToday(view);
+        cache.invalidate(calendarRoutes.recitation.prefix);
+        cache.invalidate(calendarRoutes.practice.prefix);
+        void components.Art100d?.ready(recitation, { fresh: true });
+        void components.Art120d?.ready(training, { fresh: true });
+      }
+    };
+    todayViews.set(host, view);
+    for (const [key, component, target] of [['recitation', components.Art100d, recitation], ['practice', components.Art120d, training]]) {
+      component?.mount(target, state, account, {
+        compact: true,
+        getOpener: () => view.root?.querySelector(`[data-today-step="${key}"]`),
+        onResumeChecked() {
+          if (todayViews.get(host) !== view) return;
+          view.resumePending.delete(key);
+          if (view.root) view.public.draw(view.root);
+        },
+        onCalendar(calendar, error, status) {
+          if (todayViews.get(host) !== view) return;
+          view[key + 'Error'] = error;
+          view[key + 'Locked'] = [402,403].includes(status);
+          if (calendar && view[key + 'Calendar'] !== calendar) {
+            view[key + 'Calendar'] = calendar;
+            warmCourse(view, key, calendar);
+          }
+          if (view.root) view.public.draw(view.root);
+        }
+      });
+    }
+    void mock.api().requestJson('/api/v1/art-study-cycle/status', { upgradeOnLocked: false }).then(data => {
+      if (todayViews.get(host) !== view) return;
+      view.cycle = data.cycle;
+      view.hasTrialProgress = data.hasTrialProgress === true;
+      drawToday(view);
+    }).catch(() => {});
+    return view.public;
+  }
+
+  function statusText(cycle) {
+    if (cycle.phase === 'upcoming') return `一轮 ${cycle.startDate} 开始`;
+    if (cycle.phase === 'complete') return '两轮学习周期已结束';
+    const phase = cycle.phase === 'round2' ? '二轮套卷冲刺' : '一轮跟学';
+    return `第 ${cycle.week} 教学周 · ${cycle.rest ? '周一错题复盘' : `Day ${cycle.dayIndex}`} · ${phase}`;
+  }
+
+  function render(view) {
+    if (views.get(view.host) !== view) return;
+    const target = view.host.querySelector('[data-cycle-review]');
+    const { data } = view;
+    const second = data?.phase === 'round2';
+    const completed = data?.phase === 'complete';
+    view.host.dataset.cyclePhase = data?.phase || '';
+    const phase = data ? statusText(data) : view.error || '正在读取学习周期…';
+    const notice = second || completed ? '' : '全脱产摸底卷用于入学定级，按科计时作答。二轮真题考场将在 Day 121 解锁。';
+    const openMock = second ? button('进入《21–25金考卷》真题考场', 'mock', true) :
+      completed ? button('查看真题模考战报', 'history', true) : data ? button('开始全脱产摸底卷', 'placement') : '';
+    const focus = target.contains(document.activeElement) ? document.activeElement.dataset.cycleAction : '';
+    target.innerHTML = `<section class="art100d-card art-cycle-review" aria-labelledby="art-cycle-review-title">
+      <div><h2 id="art-cycle-review-title">③ 错题反刍与二轮真题考场</h2><p role="status">${mock.esc(phase)}</p>
+      ${notice ? `<p>${mock.esc(notice)}</p>` : ''}</div>
+      <div class="art100d-actions">
+        ${button('红黄灯错卡验收', 'recite-review')}${button('昨日／本周错题反刍', 'training-review')}
+        ${components.ArtGaokaoWeekly && data && data.phase !== 'upcoming' ? button('全科周考错题', 'gaokao-wrong') : ''}
+        ${openMock}${second || completed ? button('真题错题本', 'wrong-book') : ''}
+        ${view.error ? button('重新读取周期', 'retry') : ''}
+      </div></section>`;
+    if (focus) target.querySelector(`[data-cycle-action="${focus}"]`)?.focus({ preventScroll: true });
+  }
+
+  async function load(view) {
+    if (view.loading) return;
+    view.loading = true;
+    view.error = '';
+    render(view);
+    try {
+      const result = await mock.api().requestJson('/api/v1/art-study-cycle/status', { upgradeOnLocked: false });
+      if (!result.cycle?.phase) throw new Error('学习周期暂无法读取。');
+      view.data = result.cycle;
+    } catch (error) {
+      view.error = error.message || '学习周期暂无法读取。';
+    } finally {
+      view.loading = false;
+      render(view);
+    }
+  }
+
+  function mount(host, state, account, visible = true) {
+    if (!host) return;
+    const eligible = mock.artStudent(state, account);
+    const owner = eligible ? account.studentId : '';
+    const prior = views.get(host);
+    const recitation = host.querySelector('#v2Art100dRoot');
+    const training = host.querySelector('#v2Art120dRoot');
+    const review = host.querySelector('[data-cycle-review]');
+    host.hidden = !eligible || !visible;
+    components.ArtQuiz?.syncOwner(owner);
+    components.ArtWeekly?.syncOwner(owner);
+    components.Art100d?.mount(recitation, state, eligible && (visible || prior?.owner === owner) ? account : null);
+    components.Art120d?.mount(training, state, eligible && (visible || prior?.owner === owner) ? account : null);
+    if (!eligible) {
+      views.delete(host);
+      if (prior) {
+        review.replaceChildren();
+        delete host.dataset.cyclePhase;
+      }
+      return;
+    }
+    if (!visible) return;
+    if (prior?.owner === owner) {
+      if (prior.data?.today && prior.data.today !== dateShanghai()) void load(prior);
+      return;
+    }
+    const view = { host, owner, data: null };
+    views.set(host, view);
+    review.onclick = event => {
+      const opener = event.target.closest('[data-cycle-action]');
+      const action = opener?.dataset.cycleAction;
+      if (views.get(host) !== view || !action) return;
+      if (action === 'retry') void load(view);
+      else if (action === 'recite-review' || action === 'training-review') {
+        const opened = action === 'recite-review' ? components.Art100d?.openReview(recitation, opener) :
+          components.Art120d?.openReview(training, opener);
+        if (!opened) window.MingshiV2App?.toast?.('正在读取任务排期，请稍后重试。', 'warn');
+      } else if (action === 'placement') mock.openStudent(opener, 'placement');
+      else if (action === 'mock') mock.openStudent(opener, 'stage');
+      else if (action === 'history') mock.openStudent(opener, 'stage', 'history');
+      else if (action === 'wrong-book') mock.openStudent(opener, 'stage', 'wrong');
+      else if (action === 'gaokao-wrong') components.ArtGaokaoWeekly?.showWrongBook(opener);
+    };
+    void load(view);
+  }
+
+  components.ArtStudyCycle = { mount, mountToday, addCalendarJump, eligible: mock.artStudent };
+})();
+

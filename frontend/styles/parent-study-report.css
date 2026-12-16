@@ -104,9 +104,8 @@ body.parent-learning-page:has(#parentStudyRoot) { min-height: 100dvh; display: f
 .study-parent-bind-note { margin-top: 11px !important; font-size: 13px; }
 .study-parent-bind-feedback { color: #a92d32; min-height: 0; font-size: 14px; }
 .study-parent-bind-feedback:empty { display: none; }
-.study-parent-controls { display: flex; gap: 10px; justify-content: space-between; align-items: end; margin-bottom: 14px; }
-.study-parent-period { display: flex; gap: 6px; align-items: stretch; min-width: 0; }
-.study-parent-period .study-parent-square { height: auto; }
+.study-parent-controls { display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+.study-parent-controls .report-period { flex: 1 1 315px; background: white; border: 1px solid var(--study-border); border-radius: var(--site-radius); padding-inline: 6px; }
 .study-parent-field {
   display: flex; flex-direction: column; justify-content: center; gap: 1px;
   min-width: 0; padding: 4px 8px;
@@ -521,6 +520,210 @@ body.parent-learning-page:has(#parentStudyRoot) { min-height: 100dvh; display: f
   .report-compact .report-hero-number { font-size: 26pt; }
   .report-compact .report-scores thead { display: table-header-group; }
   .report-compact .study-parent-lamp { border: 1px solid currentColor; }
+}
+
+/* Keep the report period next to its values, including in empty states. */
+.report-compact .report-hero {
+  display: block;
+  padding: 0 clamp(14px, 3.6vw, 26px) clamp(17px, 3.6vw, 24px);
+}
+.study-parent .report-period {
+  display: grid;
+  grid-template-columns: auto minmax(0,1fr) auto;
+  align-items: center;
+  gap: 6px;
+  min-height: 60px;
+  border-bottom: 1px solid var(--study-border);
+}
+.report-compact .report-period { margin-inline: -4px; }
+.report-compact .report-account-link { font-size: 14px; min-height: 40px; font-weight: 550; }
+.report-compact .report-masthead:has(+ .report-account-link) { margin-bottom: 4px; }
+.report-period > button,
+.report-period-field,
+.report-period-field > span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 44px;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 600;
+}
+.study-parent .report-period > button {
+  padding: 0 5px;
+  color: var(--study-green);
+  background: transparent;
+  border: 0;
+  border-radius: var(--site-radius-sm);
+  font-size: 14px;
+  font-weight: 600;
+}
+.study-parent .report-period > button:disabled { color: #6a7481; opacity: 1; }
+.report-period > button svg { width: 16px; height: 16px; }
+.report-period-field {
+  position: relative;
+  justify-self: center;
+  min-width: 0;
+  max-width: 100%;
+  padding-inline: 10px;
+  border-radius: var(--site-radius);
+  background: var(--site-green-bg);
+  color: var(--study-text);
+  cursor: pointer;
+}
+.report-period-field > span { font-size: 16px; gap: 7px; font-weight: 670; color: var(--site-green); }
+.report-period-field svg { color: var(--study-green); flex-shrink: 0; }
+.report-period-field > :is(input,select) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  cursor: pointer;
+  font-size: 16px;
+}
+.report-period-field input::-webkit-calendar-picker-indicator {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+.report-period-field:focus-within { outline: 2px solid var(--site-focus); outline-offset: 1px; }
+.report-compact .report-overview {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 86px;
+  padding-top: clamp(14px, 3.5vw, 20px);
+}
+.report-compact .report-overview .report-date {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 9px;
+  color: var(--study-muted);
+  font-size: 14px;
+  font-weight: 500;
+  margin: 4px 0 0;
+}
+.report-compact .report-overview .report-back,
+.study-parent [data-days-feedback] button {
+  padding: 0;
+  min-height: 28px;
+  color: var(--study-green);
+  border: 0;
+  background: none;
+  font-size: 14px;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.report-compact .report-progress,
+.report-day-rate i {
+  display: block;
+  overflow: hidden;
+  height: 6px;
+  border-radius: 9px;
+  background: var(--site-gray-bg, #eff1f3);
+}
+.report-compact .report-progress { margin-top: 13px; }
+.report-compact .report-progress > span,
+.report-day-rate i i { display: block; height: 100%; background: var(--site-green); border-radius: inherit; }
+.report-compact .report-no-score { color: var(--site-muted); font-weight: 550; font-size: 14px; }
+.report-compact[aria-busy="true"] .report-overview { opacity: .58; }
+.report-compact .report-error { margin: 0 0 12px; }
+.study-parent .report-week-days {
+  --day-gap: clamp(6px, 2vw, 15px);
+  --day-padding: clamp(12px, 3.4vw, 24px);
+  padding: 0 var(--day-padding) 9px;
+  overflow: hidden;
+}
+.study-parent-panel + .report-week-days { margin-top: 15px; }
+.report-week-days > header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 3px 12px;
+  padding-block: 18px 12px;
+}
+.report-week-days h2 { font-size: 18px; font-weight: 690; line-height: 1.4; }
+.report-week-days > header span { color: var(--study-muted); font-size: 13px; }
+.report-week-days ol { margin: 0; padding: 0; list-style: none; }
+.report-week-days li { margin: 0; border-top: 1px solid var(--study-border); }
+.report-week-days .report-day-cells {
+  display: grid;
+  width: 100%;
+  min-height: 49px;
+  padding: 0;
+  grid-template-columns: minmax(105px,1fr) minmax(60px,1.35fr) minmax(57px,.77fr) 16px;
+  align-items: center;
+  column-gap: var(--day-gap);
+  text-align: left;
+  border: 0;
+  background: transparent;
+  color: var(--study-text);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.report-week-days .report-day-cells > svg { width: 100%; max-width: 16px; height: 16px; color: var(--site-muted); }
+.report-week-days .report-day-labels { min-height: 30px; color: var(--study-muted); font-size: 12px; }
+.report-week-days .report-day-labels > span:nth-child(n+2),
+.report-day-count, .report-day-note { text-align: end; }
+.report-day-name { display: flex; align-items: center; gap: 7px; white-space: nowrap; }
+.report-day-name b { font-weight: 620; }
+.report-day-name time, .report-day-note { font-size: 13px; color: var(--study-muted); }
+.report-day-name small { font-size: 11px; color: #185943; padding: 2px 5px; border-radius: 4px; background: #d8ede4; }
+.report-day-rate { display: flex; align-items: center; gap: 8px; }
+.report-day-rate > i { flex: 1; }
+.report-day-rate b { min-width: 40px; text-align: end; font-weight: 650; }
+.report-day-count { white-space: nowrap; }
+.report-week-days .report-day-cells.is-muted { color: var(--study-muted); }
+.report-week-days li[aria-current="date"] { background: #f0f8f4; box-shadow: 0 0 0 var(--day-padding) #f0f8f4; clip-path: inset(0 calc(-1 * var(--day-padding))); }
+.report-week-days li[aria-current="date"] .report-day-name b { color: #185943; }
+.report-week-days [data-days-feedback]:not(:empty) { padding: 8px 0 3px; color: var(--site-red); font-size: 14px; }
+@media (hover: hover) {
+  .study-parent .report-period > button:enabled:hover { background: var(--site-green-bg); }
+  .report-period-field:hover { background: #d7ebe2; }
+  .report-week-days button.report-day-cells:hover { background: var(--site-canvas); }
+}
+@media (max-width: 510px) {
+  .study-parent .report-period { gap: 3px; min-height: 54px; }
+  .study-parent .report-period > button { font-size: 13px; gap: 2px; padding: 0 2px; }
+  .report-period-field { padding-inline: 3px; }
+  .report-period-field > span { font-size: 14px; gap: 4px; }
+  .report-week-days > header { display: grid; gap: 4px; }
+  .report-compact .report-overview .report-date { font-size: 13px; }
+  .report-compact .report-overview { min-height: 74px; }
+  .report-week-days .report-day-cells { column-gap: 6px; grid-template-columns: 111px minmax(51px,1fr) 57px 14px; }
+  .report-day-name { gap: 5px; }
+  .report-day-name small { padding: 1px 3px; }
+  .report-day-rate { gap: 4px; }
+}
+@media (max-width: 368px) {
+  .report-period-field > span { font-size: 13px; }
+  .report-period-field svg:first-child { display: none; }
+  .study-parent .report-period > button svg { width: 13px; }
+  .report-week-days .report-day-cells { font-size: 13px; grid-template-columns: 101px minmax(40px,1fr) 57px 12px; column-gap: 4px; }
+  .report-day-name time { font-size: 12px; }
+  .report-day-rate > i { display: none; }
+  .report-day-rate b { flex: 1; }
+  .report-compact .report-overview .report-date { font-size: 12px; }
+  .report-compact .report-hero-number { font-size: 32px; }
+}
+@media print {
+  .report-period > button, .report-period-field > :is(input,select),
+  .report-period-field svg, .report-week-days .report-day-cells > svg { display: none !important; }
+  .report-compact .report-period { display: flex; min-height: 0; }
+  .report-compact .report-week-days .report-day-cells { display: grid !important; min-height: 30px; }
+  .report-week-days { break-inside: avoid; }
+  .report-progress, .report-day-rate { print-color-adjust: exact; }
 }
 
 .study-parent .study-parent-header-actions .study-parent-link {min-height:44px;font-size:14px;}

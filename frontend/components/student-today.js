@@ -755,7 +755,8 @@
     const source=home?.owner===cacheOwner&&state.studentView==='handouts'?home.hub:null;
     const transfer=source?home.handoutEntry:null;
     const report = enrolled && state.studentView === 'report';
-    const key = `${cacheOwner}/${state.stage}/${Boolean(art)}/${enrolled}/${report}/${account.membershipStatus}`;
+    const showWeekly = Boolean(art && !art.freeArt && !report);
+    const key = `${cacheOwner}/${state.stage}/${Boolean(art)}/${enrolled}/${report}/${account.membershipStatus}/${showWeekly}`;
     if (home?.key !== key || home.root !== root || !root.querySelector('[data-student-today]')) {
       close();
       root.innerHTML = `<section class="student-today" data-student-today data-study-stage="${art ? 'art' : api().escapeHtml(state.stage || '')}" aria-labelledby="v2WorkspaceTitle">
@@ -772,6 +773,13 @@
           <a class="v2-btn" href="/qbank">题库</a><a class="v2-btn" href="/knowledge">知识库</a>
           <a class="v2-btn" href="/exam-photo-diagnosis?track=${state.stage === 'art_culture' ? 'art' : state.stage === 'junior' ? 'junior' : 'senior'}">靶向检测与拍卷诊断</a>
         </nav>` : ''}
+        ${showWeekly ? `<button type="button" class="student-weekly-entry" data-today-tool="art-weekly" aria-haspopup="dialog"
+          aria-labelledby="student-weekly-title student-weekly-start" aria-describedby="student-weekly-scope">
+          <span class="student-weekly-icon">${icon('clipboard-list', 24)}</span>
+          <span><strong id="student-weekly-title">每周所学检测</strong>
+            <small id="student-weekly-scope">随时练习本周的背诵卡和基础题</small></span>
+          <span id="student-weekly-start">选择科目 ${icon('chevron-right', 18)}</span>
+        </button>` : ''}
         <div class="student-today-grid" ${report ? 'hidden' : ''} ${enrolled ? 'data-modules' : ''}>${(enrolled ? [...cards, handouts] : cards)
           .map(entry => card(entry, Boolean(art), enrolled)).join('')}</div>
         ${enrolled ? `<div class="student-personal-actions">

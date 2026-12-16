@@ -34,7 +34,8 @@
   const fallbackFooter = () => !document.getElementById('v2WorkspaceLegalFooter') && !document.getElementById('parentLearningFooter') &&
     window.MrxuLegal?.footerMarkup ? `<footer class="site-legal-footer no-print" aria-label="合规与公开致谢">${window.MrxuLegal.footerMarkup()}</footer>` : '';
   const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[ch]);
-  const iso = value => /^\d{4}-\d\d-\d\d$/.test(value || '') ? value : '';
+  const iso = value => typeof value==='string' && /^\d{4}-\d\d-\d\d$/.test(value) &&
+    Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0,10)===value ? value : '';
   const todayText = () => new Intl.DateTimeFormat('sv-SE', { timeZone:'Asia/Shanghai' }).format(new Date());
   const formatDay = value => iso(value) ? `${Number(value.slice(5,7))}月${Number(value.slice(8))}日` : '—';
   const dayText = value => iso(value) ? `${formatDay(value)} · 周${'日一二三四五六'[new Date(value + 'T00:00:00Z').getUTCDay()]}` : '—';
@@ -61,10 +62,11 @@
     ui.host.innerHTML = `<section class="study-parent" data-study-parent-root>${data ? `${header(data,ui.options)}${picker(ui)}
       <nav class="study-parent-tabs" role="tablist" aria-label="报告类型"><button id="study-parent-tab-daily" role="tab" type="button" data-study-action="daily" tabindex="${tab==='daily' ? 0 : -1}" aria-selected="${tab==='daily'}" aria-controls="study-parent-tab-panel">${icon('daily')}每日执行日报</button><button id="study-parent-tab-weekly" role="tab" type="button" data-study-action="weekly" tabindex="${tab==='weekly' ? 0 : -1}" aria-selected="${tab==='weekly'}" aria-controls="study-parent-tab-panel">${icon('weekly')}每周考情周报</button></nav>
       ${error ? `<p class="study-parent-error" role="alert">${esc(error)} <button class="study-parent-link" type="button" data-study-action="retry">重试</button></p>` : ''}
-      <div id="study-parent-tab-panel" role="tabpanel" aria-labelledby="study-parent-tab-${tab}"${waiting ? ' aria-busy="true"' : ''}>${tab==='daily' ? dailyMarkup(data) : weeklyMarkup(data)}</div>
+      <div id="study-parent-tab-panel" role="tabpanel" aria-labelledby="study-parent-tab-${tab}"${waiting ? ' aria-busy="true"' : ''}>${tab==='daily' ? dailyMarkup(data) : weeklyMarkup(ui)}</div>
       <footer class="study-parent-actions"><button type="button" class="study-parent-button primary" data-study-action="image">${icon('image')}生成战报卡片</button><button type="button" class="study-parent-button" data-study-action="copy">${icon('copy')}复制摘要</button><span class="study-parent-sr" role="status" data-study-status></span></footer>`
     : waiting ? `${header(null,ui.options)}<div class="study-parent-card study-parent-empty" role="status">正在读取学情报告…</div>`
     : error ? `${header(null,ui.options)}<div class="study-parent-card study-parent-empty"><p role="alert">${esc(error)}</p><button type="button" class="study-parent-button" data-study-action="retry">重新读取</button></div>` : binding(ui)}${fallbackFooter()}</section>`;
+    if (data && tab==='weekly' && !waiting && !error) void readWeekDays(ui);
   }
 
   async function request(path, options) {
@@ -91,6 +93,8 @@
   async function load(ui, changes = {}) {
     const switching=changes.studentId && changes.studentId!==ui.data?.student?.id;
     const pending = { ...(switching?{}:ui.filter), ...changes };
+    cancelDetails(ui);
+    if (switching) ui.days.clear();
     ui.controller?.abort();
     const controller = new AbortController();
     ui.controller = controller;
@@ -118,18 +122,25 @@
         return;
       }
       if(pending.studentId&&data.student.id!==pending.studentId)throw new Error('孩子信息已变化，请重新选择。');
+      if ((pending.date && data.daily?.date !== pending.date) ||
+          (pending.week && Number(data.weekly?.week)!==Number(pending.week))) {
+        throw new Error('返回的报告与所选时间不一致，请重新读取。');
+      }
+      if (ui.data?.student?.id!==data.student.id || ui.data?.today!==data.today ||
+          ui.data?.startDate!==data.startDate || ui.data?.mode!==data.mode) ui.days.clear();
       ui.data = data;
       ui.bindOpen = false;
       if (data.mode === 'bound') rememberBinding(true);
       ui.date = data.daily?.date || data.today;
       ui.week = data.weekly?.week ?? data.currentWeek ?? 1;
-      ui.filter = ui.options.compact ? { studentId: ui.account ? data.student.id : undefined } :
-        { date:ui.date, week:ui.week, studentId:ui.account ? data.student.id : undefined };
+      ui.filter = { date:ui.date, week:ui.week, studentId:ui.account ? data.student.id : undefined };
+      rememberDay(ui,data.daily);
       if (data.mode==='account') ui.options.onChooseStudent?.(data.student?.id);
     } catch (error) {
       if (controller.signal.aborted) return;
-      if ((error.status===401 || error.status===404) && !pending.studentId) {
+      if (error.status===401 || error.status===403 || (error.status===404 && !pending.studentId)) {
         ui.data = null;
+        ui.days.clear();
         ui.filter = {};
         ui.account = false;
         if (!ui.options.signedIn && bindingWasRemembered()) {
@@ -144,6 +155,11 @@
       if (!controller.signal.aborted) {
         ui.waiting = false;
         draw(ui);
+        if (ui.focusAfterLoad) {
+          const target=ui.host.querySelector(ui.error?'[data-study-action="retry"]':ui.focusAfterLoad);
+          (target && !target.disabled ? target : ui.host.querySelector('.report-period :is(input,select)'))?.focus({preventScroll:true});
+          ui.focusAfterLoad='';
+        }
       }
     }
   }
@@ -223,6 +239,8 @@
     button.disabled = true;
     try {
       await write('art-unbind');
+      cancelDetails(ui);
+      ui.days.clear();
       ui.bindingCode = '';
       rememberBinding(false);
       ui.data = null;
@@ -358,6 +376,8 @@
   }
 
   function selectTab(ui, tab) {
+    if (ui.waiting) return;
+    if (tab!==ui.tab) cancelDetails(ui);
     ui.tab=tab;
     if (ui.options.compact) updateCompactTab(ui);
     else draw(ui);
@@ -365,31 +385,47 @@
   }
 
   function click(ui, event) {
+    const dateInput=event.target.closest('[data-study-date]');
+    if (dateInput?.showPicker && !dateInput.disabled) {
+      try { dateInput.showPicker(); } catch (_) { /* The platform also supports direct date entry. */ }
+      return;
+    }
     const button=event.target.closest('[data-study-action]');
     const action=button?.dataset.studyAction;
-    if (!action) return;
+    if (!action || button.disabled) return;
     if (action==='daily' || action==='weekly') selectTab(ui,action);
     else if (action==='copy') void copySummary(ui,button);
     else if (action==='image') void openPoster(ui,button);
     else if(action==='growth'&&!ui.waiting)ui.options.onClassic?.(ui.data?.student?.id,'',true);
     else if (action==='classic' && !ui.waiting) ui.options.onClassic?.(ui.data?.student?.id,ui.tab==='weekly'?iso(ui.data?.weekly?.startDate):'');
     else if (action==='bind-account') ui.options.onBind?.();
-    else if (action==='add-pupil') { ui.bindOpen = true; draw(ui); ui.host.querySelector('[name="code"]')?.focus(); }
+    else if (action==='add-pupil') { cancelDetails(ui); ui.bindOpen = true; draw(ui); ui.host.querySelector('[name="code"]')?.focus(); }
     else if (action==='cancel-binding') { ui.bindOpen = false; draw(ui); ui.host.querySelector('[data-study-action="add-pupil"]')?.focus(); }
     else if (action==='logout') void signOut(ui, button);
     else if (action==='print') window.print();
     else if (action==='unbind') void unbind(ui,button);
     else if (action==='retry') void load(ui,ui.lastAttempt);
+    else if (action==='retry-days') void readWeekDays(ui);
+    else if (action==='open-day') {
+      const day=button.dataset.date;
+      if (!allowedDay(ui.data,day) || ui.waiting) return;
+      ui.tab='daily';
+      ui.focusAfterLoad='[data-study-action="daily"]';
+      void load(ui,{date:day});
+    }
+    else if (action==='today' || action==='this-week') {
+      changePeriod(ui,action==='today' ? ui.data.today : currentWeek(ui.data));
+    }
     else if (action==='previous' || action==='next') {
       const shift=action==='next' ? 1 : -1;
-      if (ui.tab==='daily') void load(ui,{ date:moveDate(ui.date,shift) });
-      else void load(ui,{ week:ui.week+shift });
+      changePeriod(ui,ui.tab==='daily' ? moveDate(ui.date,shift) : Number(ui.week)+shift,action);
     }
   }
 
   function unmount(host) {
     const view=views.get(host);
     if (!view) return;
+    cancelDetails(view);
     view.controller?.abort();
     view.lifecycle.abort();
     views.delete(host);
@@ -405,7 +441,7 @@
     const lifecycle=new AbortController();
     const { linkCode, ...viewOptions } = options;
     const ui={ host, options:viewOptions, lifecycle, tab:options.week?'weekly':'daily', data:null, waiting:false,
-      account: Boolean(options.signedIn), filter:{ studentId:options.studentId,week:options.week } };
+      account: Boolean(options.signedIn), days:new Map(), filter:{ studentId:options.studentId,week:options.week } };
     views.set(host,ui);
     const signals={ signal:lifecycle.signal };
     host.addEventListener('click',event=>click(ui,event),signals);
@@ -416,8 +452,12 @@
     },signals);
     host.addEventListener('change',event=>{
       const target=event.target;
-      if (target.matches('[data-study-date]') && iso(target.value)) void load(ui,{ date:target.value });
-      if (target.matches('[data-study-week]')) void load(ui,{ week:Number(target.value) });
+      if (target.matches('[data-study-date]')) {
+        if (!changePeriod(ui,target.value)) target.value=ui.date;
+      }
+      if (target.matches('[data-study-week]')) {
+        if (!changePeriod(ui,Number(target.value))) target.value=String(ui.week);
+      }
       if (target.matches('[data-study-pupil]')) {
         ui.date=null;ui.week=null;
         void load(ui,{studentId:target.value});
@@ -434,7 +474,7 @@
 
   function refresh(host, studentId) {
     const ui=views.get(host);
-    if (ui) void load(ui,{ studentId });
+    if (ui) { ui.days.clear(); void load(ui,{ studentId }); }
   }
 
   function binding(ui) {
@@ -449,21 +489,164 @@
     </section>`;
   }
 
+  const currentWeek = data => Math.min(30, Math.max(1, Number(data.currentWeek || data.weekly?.week) || 1));
+  const reportToday = data => iso(data.today) || todayText();
+  const firstDay = data => iso(data.startDate) && data.startDate <= reportToday(data) ? data.startDate : '';
+  const allowedDay = (data,date) => !!iso(date) && date <= reportToday(data) && (!firstDay(data) || date >= firstDay(data));
+
+  function changePeriod(ui,value,action) {
+    if (!ui.data || ui.waiting) return false;
+    const weekly=ui.tab==='weekly';
+    if (weekly ? !Number.isInteger(value) || value<1 || value>currentWeek(ui.data) || value===ui.week
+      : !allowedDay(ui.data,value) || value===ui.date) return false;
+    ui.focusAfterLoad=action ? `[data-study-action="${action}"]` : weekly ? '[data-study-week]' : '[data-study-date]';
+    void load(ui,weekly ? { week:value } : { date:value });
+    return true;
+  }
+
+  function periodBar(ui,weekly) {
+    const {data,waiting}=ui;
+    const today=reportToday(data);
+    const first=firstDay(data);
+    const date=iso(ui.date)||today;
+    const week=Number(ui.week)||1;
+    const last=currentWeek(data);
+    const back=weekly?'上一周':'前一天';
+    const forward=weekly?'下一周':'后一天';
+    const earliest=weekly ? week<=1 : first && date<=first;
+    const latest=weekly ? week>=last : date>=today;
+    const options=weekly ? Array.from({length:last},(_,i)=>{
+      const w=i+1;
+      const start=iso(data.startDate) && moveDate(data.startDate,i*7);
+      return `<option value="${w}"${w===week?' selected':''}>第 ${w} 周${start?' · '+range(start,moveDate(start,6)):''}</option>`;
+    }).join(''):'';
+    const control=weekly ? `<select aria-label="选择教学周" data-study-week${waiting?' disabled':''}>${options}</select>` :
+      `<input type="date" aria-label="选择日报日期" data-study-date value="${date}" max="${today}"${first?' min="'+first+'"':''}${waiting?' disabled':''}>`;
+    const label=weekly ? '第 '+num(week)+' 教学周' : (date.slice(0,4)===today.slice(0,4)?'':date.slice(0,4)+'年')+dayText(date);
+    return `<div class="report-period" role="group" aria-label="${weekly?'切换教学周':'切换日报日期'}">
+      <button type="button" data-study-action="previous"${waiting||earliest?' disabled':''}>${icon('left')}${back}</button>
+      <label class="report-period-field"><span aria-hidden="true">${reportIcon(weekly?'calendar-days':'calendar-check',18)}${label}${reportIcon('chevron-down',16)}</span>${control}</label>
+      <button type="button" data-study-action="next"${waiting||latest?' disabled':''}>${forward}${icon('right')}</button>
+    </div>`;
+  }
+
+  // Match familyWindow().calendar. Scores keep their original teaching period.
+  function calendarDays(data) {
+    const first=iso(data.weekly?.startDate) || reportToday(data);
+    const monday=moveDate(first,-((new Date(first+'T00:00:00Z').getUTCDay()+6)%7));
+    return Array.from({length:7},(_,i)=>moveDate(monday,i));
+  }
+
+  function rememberDay(ui,day) {
+    if (!day || !allowedDay(ui.data,day.date)) return;
+    const planned=count(day.planned);
+    const completed=Math.min(planned,count(day.completed));
+    const percent=planned ? Math.min(100,Math.max(0,number(day.percent)?day.percent:Math.round(100*completed/planned))) : null;
+    ui.days.set(day.date,{planned,completed,percent,rest:!!day.rest});
+  }
+
+  function dayState(data,date) {
+    if (date>reportToday(data)) return '未到';
+    if (iso(data.startDate) && date<data.startDate) return '未开课';
+    if (!iso(data.weekly?.startDate) && !iso(data.startDate)) return '未排期';
+    return '';
+  }
+
+  function dayRow(ui,date,index,failed=false) {
+    const today=reportToday(ui.data);
+    const day=ui.days.get(date);
+    const unavailable=dayState(ui.data,date);
+    const state=unavailable || (failed?'读取失败':!day?'读取中':day.planned?'':day.rest?'休息日':'无任务');
+    const title='周'+'一二三四五六日'[index];
+    const stamp=date.slice(5).replace('-','/');
+    const dateLabel=`<span class="report-day-name"><b>${title}</b><time datetime="${date}">${stamp}</time>${date===today?'<small>今天</small>':''}</span>`;
+    const progress=state ? `<span class="report-day-note">${state}</span>` :
+      `<span class="report-day-rate"><i aria-hidden="true"><i style="width:${day.percent}%"></i></i><b>${num(day.percent)}%</b></span>`;
+    const total=state?'—':`${num(day.completed)} / ${num(day.planned)}`;
+    const cells=`${dateLabel}${progress}<span class="report-day-count">${total}</span>`;
+    const readable=!unavailable && day && !failed;
+    return readable ? `<button type="button" class="report-day-cells" data-study-action="open-day" data-date="${date}">
+      ${cells}${icon('right')}<span class="study-parent-sr">查看当日日报</span></button>` :
+      `<div class="report-day-cells is-muted">${cells}</div>`;
+  }
+
+  function weekDetails(ui) {
+    const dates=calendarDays(ui.data);
+    return `<section class="study-parent-card report-week-days" aria-labelledby="report-days-title">
+      <header><h2 id="report-days-title">本周每日执行明细</h2><span>自然周 · ${range(dates[0],dates[6])}</span></header>
+      <div class="report-day-cells report-day-labels" aria-hidden="true"><span>日期</span><span>完成率</span><span>达成数</span></div>
+      <ol data-report-days aria-label="周一至周日执行明细">${dates.map((date,index)=>`<li data-report-date="${date}"${date===reportToday(ui.data)?' aria-current="date"':''}>${dayRow(ui,date,index)}</li>`).join('')}</ol>
+      <div data-days-feedback role="status"></div>
+    </section>`;
+  }
+
+  function cancelDetails(ui) {
+    ui.detailController?.abort();
+    ui.detailController=null;
+  }
+
+  async function readWeekDays(ui) {
+    const {data}=ui;
+    const days=ui.host.querySelector('[data-report-days]');
+    if (!data || !days || ui.waiting || ui.tab!=='weekly' || ui.detailController) return;
+    const controller=new AbortController();
+    ui.detailController=controller;
+    const dates=calendarDays(data);
+    const queue=dates.filter(d=>!dayState(data,d) && !ui.days.has(d));
+    const feedback=ui.host.querySelector('[data-days-feedback]');
+    const active=()=>!controller.signal.aborted && days.isConnected && ui.data===data && ui.tab==='weekly';
+    let failures=0;
+    const paint=(date,failed)=> {
+      const i=dates.indexOf(date);
+      days.children[i].innerHTML=dayRow(ui,date,i,failed);
+    };
+    for(const date of queue) paint(date,false);
+    days.setAttribute('aria-busy',String(queue.length>0));
+    feedback.textContent='';
+    // No prefetch on the daily tab. Read only missing past dates, two at a time.
+    async function nextDay() {
+      while (queue.length && active()) {
+        const date=queue.shift();
+        const params=new URLSearchParams({date,week:String(ui.week)});
+        if (ui.account) params.set('studentId',data.student.id);
+        try {
+          const result=await request('art-report?'+params,{signal:controller.signal});
+          if (!active()) return;
+          if (result.student?.id!==data.student.id || result.mode!==data.mode ||
+              result.daily?.date!==date || result.today!==data.today || result.startDate!==data.startDate) {
+            throw new Error('报告范围已变化');
+          }
+          rememberDay(ui,result.daily);
+          paint(date,false);
+        } catch (error) {
+          if (!active()) return;
+          if (error.status===401 || error.status===403) {
+            cancelDetails(ui);
+            ui.days.clear();
+            ui.data=null;
+            ui.filter={};
+            ui.error='当前查看权限已变化，请重新读取报告。';
+            ui.lastAttempt={};
+            draw(ui);
+            return;
+          }
+          failures++;
+          paint(date,true);
+        }
+      }
+    }
+    await Promise.all([nextDay(),nextDay()]);
+    if (!active()) return;
+    ui.detailController=null;
+    days.setAttribute('aria-busy','false');
+    if (failures) feedback.innerHTML=`有 ${failures} 天暂未读到记录。<button type="button" data-study-action="retry-days">重新读取</button>`;
+  }
+
   function picker(ui) {
-    const { data, tab } = ui;
-    const weekly = tab === 'weekly';
-    const date = iso(ui.date) || iso(data.today) || todayText();
-    const week = Number(ui.week ?? data.currentWeek ?? data.weekly?.week ?? 1) || 1;
-    const minDate = iso(data.startDate) && data.startDate <= data.today ? data.startDate : '';
-    const label = weekly ? '教学周' : '日期';
-    const previous = weekly ? '上一周' : '前一天';
-    const next = weekly ? '下一周' : '后一天';
-    const children = list(data.students);
-    return `<div class="study-parent-controls"><div class="study-parent-period" aria-label="选择报告时间">
-      <button type="button" class="study-parent-square" data-study-action="previous" title="${previous}" aria-label="${previous}"${ui.waiting || (weekly ? week <= 1 : minDate && date <= minDate) ? ' disabled' : ''}>${icon('left')}</button>
-      <label class="study-parent-field"><span>${label}</span>${weekly ? `<select data-study-week>${Array.from({length:30}, (_,i) => `<option value="${i+1}"${week === i+1 ? ' selected' : ''}>第 ${i+1} 周</option>`).join('')}</select>` : `<input data-study-date type="date" value="${date}" max="${iso(data.today) || todayText()}"${minDate ? ` min="${minDate}"` : ''}>`}</label>
-      <button type="button" class="study-parent-square" data-study-action="next" title="${next}" aria-label="${next}"${ui.waiting || (weekly ? week >= 30 : date >= (iso(data.today) || todayText())) ? ' disabled' : ''}>${icon('right')}</button>
-      </div>${children.length > 1 ? `<label class="study-parent-field pupil"><span>学员</span><select data-study-pupil>${children.map(item => `<option value="${esc(item.id)}"${item.id === data.student?.id ? ' selected' : ''}>${esc(item.alias)}</option>`).join('')}</select></label>` : ''}</div>`;
+    const children=list(ui.data.students);
+    const pupil=children.length>1 ? `<label class="study-parent-field pupil"><span>学员</span><select data-study-pupil>${children.map(item =>
+      `<option value="${esc(item.id)}"${item.id===ui.data.student?.id?' selected':''}>${esc(item.alias)}</option>`).join('')}</select></label>` : '';
+    return `<div class="study-parent-controls">${periodBar(ui,ui.tab==='weekly')}${pupil}</div>`;
   }
 
   function dailyRows(rows) {
@@ -502,18 +685,20 @@
 
   function emptyActivity(data,weekly) {
     return `<div class="report-panel study-parent-panel" data-study-content><section class="study-parent-card" data-report-empty>
-      <h1>${weekly?'每周考情周报':'今日执行日报'}</h1><h2>${esc(data.student?.alias||'孩子')} · ${weekly?'本周暂无排期':'当日暂无学习记录'}</h2>
+      <h1>${weekly?'每周考情周报':data.daily?.date===data.today?'今日执行日报':'历史执行日报'}</h1><h2>${esc(data.student?.alias||'孩子')} · ${weekly?'本周暂无排期':'当日暂无学习记录'}</h2>
       <p>教务排好首个学习日后会列出任务。孩子第一次交卷后，这里会显示完成情况；周考批改后显示成绩。</p></section></div>`;
   }
 
-  function weeklyMarkup(data) {
+  function weeklyMarkup(ui) {
+    const {data}=ui;
     const week = data.weekly || {};
     const exam = week.exam;
-    if(!week.daysPlanned&&!week.daysCompleted&&!exam?.completed&&!week.newGreen&&!week.wrongCorrected)return emptyActivity(data,true);
+    if(!week.daysPlanned&&!week.daysCompleted&&!exam?.completed&&!week.newGreen&&!week.wrongCorrected)return emptyActivity(data,true)+weekDetails(ui);
     const weak = list(week.weak).slice(0,3);
     return `<div class="study-parent-panel" data-study-content>
       <section class="study-parent-overview study-parent-card" aria-label="本周概况"><div><p class="study-parent-kicker">第 ${esc(week.week || data.currentWeek || 1)} 教学周 · ${range(week.startDate,week.endDate)}</p><h1>每周考情周报</h1><p>${esc(data.student?.alias || '学员')}<span class="study-parent-dot">·</span>${exam ? `${num(exam.completed || 0)} / ${num(exam.total ?? list(exam.subjects).length)} 科已出分` : '本周学习记录'}</p></div>
       <div class="study-parent-total"><small>周考累计得分</small><b>${exam?.completed ? num(exam.score) : '—'}${exam?.max ? `<em> / ${num(exam.max)}</em>` : ''}</b><span class="${exam?.delta > 0 ? 'rising' : exam?.delta < 0 ? 'falling' : ''}">较上周 ${delta(exam?.delta)}</span></div></section>
+      ${weekDetails(ui)}
       ${weeklyScores(exam)}
       <section aria-labelledby="study-parent-gains-title"><div class="study-parent-section-heading"><h2 id="study-parent-gains-title">本周学习与消灯</h2></div><div class="study-parent-metrics">
       <article class="study-parent-card"><span>出勤过关</span><b>${week.daysPlanned?`${num(week.daysCompleted)}<em> / ${num(week.daysPlanned)} 天</em>`:'暂无排期'}</b></article>
@@ -578,16 +763,17 @@
   }
 
   function drawCompact(ui) {
-    const report = ui.waiting ? compactLoading() :
+    const report = ui.waiting && !ui.data ? compactLoading() :
       ui.bindOpen || (!ui.data && !ui.error) ? compactBinding(ui) : ui.data ? `
-      ${ui.account ? '' : `<a class="report-plain" href="${esc(parentDestination(ui, '/login'))}">登录家长账号签字、兑换权益</a>`}
+      ${ui.account ? '' : `<a class="report-plain report-account-link" href="${esc(parentDestination(ui, '/login'))}">登录家长账号签字、兑换权益</a>`}
       <div class="report-tabs" role="tablist" aria-label="战报类型">${compactTabs.map(([tab, label, title, name]) => `<button type="button"
         id="report-tab-${tab}" role="tab" aria-label="${title}" aria-controls="report-panel-${tab}"
         data-study-action="${tab}">${reportIcon(name, 28)}${label}</button>`).join('')}</div>
       ${ui.error ? compactError(ui.error) : ''}
+      ${ui.waiting ? '<p class="study-parent-sr" role="status">正在读取所选报告</p>' : ''}
       ${compactTabs.map(([tab]) => `<section id="report-panel-${tab}" role="tabpanel" aria-labelledby="report-tab-${tab}" tabindex="0" hidden></section>`).join('')}`
       : compactError(ui.error);
-    ui.host.innerHTML = `<section class="study-parent report-compact" data-study-parent-root>${compactHeader(ui)}${report}${fallbackFooter()}</section>`;
+    ui.host.innerHTML = `<section class="study-parent report-compact" data-study-parent-root aria-busy="${ui.waiting}">${compactHeader(ui)}${report}${fallbackFooter()}</section>`;
     updateCompactTab(ui);
   }
 
@@ -597,13 +783,15 @@
       const panel = ui.host.querySelector('#report-panel-' + tab);
       if (!button || !panel) continue;
       const selected = tab === ui.tab;
+      button.disabled=ui.waiting;
       button.tabIndex = selected ? 0 : -1;
       button.setAttribute('aria-selected', String(selected));
       if (selected && !panel.firstElementChild) {
-        panel.innerHTML = tab === 'daily' ? compactDaily(ui.data) : compactWeekly(ui.data);
+        panel.innerHTML = tab === 'daily' ? compactDaily(ui) : compactWeekly(ui);
       }
       panel.hidden = !selected;
     }
+    if (ui.tab==='weekly' && ui.data && !ui.waiting && !ui.error) void readWeekDays(ui);
   }
 
   function taskTotal(rows, key) {
@@ -626,9 +814,12 @@
     </li>`;
   }
 
-  function compactDaily(data) {
+  function compactDaily(ui) {
+    const {data}=ui;
     const day = data.daily || {};
-    if(!day.planned&&!day.rest&&!day.completed&&!list(day.reviewed).length)return emptyActivity(data,false);
+    const isToday=!day.date || day.date===reportToday(data);
+    const progress=day.planned ? Math.max(0,Math.min(100,number(day.percent)?day.percent:Math.round(100*count(day.completed)/day.planned))) : null;
+    const empty=!day.planned&&!day.rest&&!day.completed&&!list(day.reviewed).length;
     const rows = list(day.subjects);
     const recitation = taskTotal(rows, 'recitation');
     const practice = taskTotal(rows, 'foundation');
@@ -640,18 +831,24 @@
     const reviewLight = globalThis.MrxuAccuracy.accuracyLight(reviewedCount, reviewed.length);
     const completed = task => task.planned ? '已完成 ' + num(task.completed) + ' 项，共 ' + num(task.planned) + ' 项' : '暂无任务';
     return `<div class="report-panel">
-      <section class="report-hero study-parent-card" aria-label="今日进度">
-        <div><p class="report-date">${dayText(day.date || data.today)}</p><h1>今日执行日报</h1></div>
-        <strong class="report-hero-number"><span class="study-parent-sr">总完成度 </span><span>${day.planned ? num(day.percent) + '%' : '—'}</span></strong>
+      <section class="report-hero study-parent-card" aria-label="${isToday?'今日':'当日'}进度">
+        ${periodBar(ui,false)}
+        <div class="report-overview">
+          <div><h1>${isToday?'今日':'历史'}执行日报</h1>
+          <p class="report-date">${day.planned?'已完成 '+num(day.completed)+' / '+num(day.planned)+' 项':day.rest?'休息复盘日':empty?'当日暂无学习记录':'当日无新增任务'}
+          ${isToday?'':'<button type="button" class="report-back" data-study-action="today">回到今天</button>'}</p></div>
+          <strong class="report-hero-number"><span class="study-parent-sr">总完成度 </span><span>${day.planned ? num(progress) + '%' : '—'}</span></strong>
+        </div>
+        ${day.planned?`<div class="report-progress" aria-hidden="true"><span style="width:${progress}%"></span></div>`:''}
       </section>
-      <ol class="report-steps" aria-label="今日三步">
+      ${empty?'<p class="study-parent-card report-empty" data-report-empty>当日没有已排期的任务，可切换日期查看其他学习记录。</p>':`<ol class="report-steps" aria-label="${isToday?'今日':'当日'}三步">
         ${reportStep('book-open', '知识背诵', recitation.light, recitation.planned ? num(recitation.completed) : '—',
           recitation.planned ? '/ ' + num(recitation.planned) : '', completed(recitation))}
         ${reportStep('pencil', '基础训练', practice.light, practice.planned ? num(practice.completed) : '—',
           practice.planned ? '/ ' + num(practice.planned) : '', completed(practice))}
         ${reportStep('rotate-ccw', '错题反刍', reviewLight, correctionsPresent ? num(remaining) : '—',
-          correctionsPresent ? '题待消' : '', correctionsPresent ? '今日任务待消 ' + num(remaining) + ' 题' : '暂无订正记录')}
-      </ol>
+          correctionsPresent ? '题待消' : '', correctionsPresent ? '当日任务待消 ' + num(remaining) + ' 题' : '暂无订正记录')}
+      </ol>`}
     </div>`;
   }
 
@@ -671,21 +868,26 @@
     </section>`;
   }
 
-  function compactWeekly(data) {
+  function compactWeekly(ui) {
+    const {data}=ui;
     const week = data.weekly || {};
     const { exam } = week;
-    if(!week.daysPlanned&&!week.daysCompleted&&!exam?.completed&&!week.newGreen&&!week.wrongCorrected)return emptyActivity(data,true);
+    const empty=!week.daysPlanned&&!week.daysCompleted&&!exam?.completed&&!week.newGreen&&!week.wrongCorrected;
     const complete = exam?.completed && exam.completed === exam.total;
     const possible = complete ? exam.max : list(exam?.subjects)
       .filter(subject => number(subject.score)).reduce((sum, subject) => sum + count(subject.max), 0);
     return `<div class="report-panel">
       <section class="report-hero study-parent-card" aria-label="本周进度">
-        <div><p class="report-date">第 ${num(week.week || data.currentWeek || 1)} 周${week.startDate && week.endDate ? ' · ' + range(week.startDate, week.endDate) : ''}</p>
-        <h1>每周考情周报</h1></div>
-        <div class="report-score-total"><span class="study-parent-sr">${complete ? '周考总分' : '已出分科目合计'} </span>
-          <strong class="report-hero-number">${num(exam?.score)}</strong>${possible ? `<span> / ${num(possible)}</span>` : ''}</div>
+        ${periodBar(ui,true)}
+        <div class="report-overview">
+          <div><h1>每周考情周报</h1><p class="report-date">${week.startDate && week.endDate ? range(week.startDate,week.endDate) : '本周暂无排期'}
+          ${ui.week<currentWeek(data)?'<button type="button" class="report-back" data-study-action="this-week">回到本周</button>':''}</p></div>
+          <div class="report-score-total"><span class="study-parent-sr">${complete ? '周考总分' : '已出分科目合计'} </span>
+            ${number(exam?.score)?`<strong class="report-hero-number">${num(exam.score)}</strong>${possible ? `<span> / ${num(possible)}</span>` : ''}`:'<span class="report-no-score">尚未出分</span>'}</div>
+        </div>
       </section>
-      ${compactScores(exam)}
+      ${weekDetails(ui)}
+      ${empty?'<p class="study-parent-card report-empty" data-report-empty>本周暂无排期或周考成绩。</p>':compactScores(exam)}
       <section class="study-parent-card report-weekly-lights" aria-labelledby="report-lights-title">
         <h2 id="report-lights-title">消灯变化</h2>
         <dl><div class="is-green"><dt>新增绿灯</dt><dd>${number(week.newGreen) && week.newGreen > 0 ? '+' : ''}${num(week.newGreen)}</dd></div>

@@ -31,7 +31,7 @@ export function collectChangedAssets(previous) {
     check(base!==root&&lstatSync(base).isDirectory()&&!lstatSync(base).isSymbolicLink(),'Expected a separate release directory');
     for(const doc of docs){
       const text=file(base,doc).toString('utf8');
-      for(const [,path,ext,hash] of text.matchAll(/\b(?:src|href)="(\/(?:public|frontend)\/[\w./-]+\.(css|js))\?v=sha256-([0-9a-f]{20})"/gu)){
+      for(const [,path,ext,hash] of text.matchAll(/\b(?:src|href)="(\/(?:(?:public|frontend)\/[\w./-]+|handwriting-pad)\.(css|js))\?v=sha256-([0-9a-f]{20})"/gu)){
         const pack=chunk.exec(path);
         if(pack){
           check(pack[2]===hash,'Versioned pack mismatch');
@@ -55,7 +55,7 @@ export function collectChangedAssets(previous) {
 export function verifyRetainedAssets(manifest){
   const expected=new Set();
   for(const [key,digest] of Object.entries(manifest)){
-    const match=/^(\/(?:frontend|public)\/[\w./-]+\.(js|css))\?v=sha256-([0-9a-f]{20})$/.exec(key);
+    const match=/^(\/(?:(?:frontend|public)\/[\w./-]+|handwriting-pad)\.(js|css))\?v=sha256-([0-9a-f]{20})$/.exec(key);
     check(match&&!key.includes('..')&&/^[a-f0-9]{64}$/.test(digest)&&digest.startsWith(match[3]),'Invalid prior UI manifest');
     check(Object.hasOwn(siteAssetVersions,match[1])||chunk.test(match[1]),'Unrecognized legacy resource');
     const name=digest+'.'+match[2];

@@ -5,18 +5,42 @@ function fail(code, message, status = 400) {
 }
 
 export async function attachStudyMarks(db, course, studentId, day) {
-  const { results } = await db.prepare(`SELECT subject_key,item_id FROM art_study_marks
-    WHERE student_id=? AND course=? AND day_index=?`).bind(studentId, course, day.dayIndex).all();
+  const { results } = await db.prepare(`SELECT subject_key,item_id,course,learned_at FROM art_study_marks
+    WHERE student_id=? AND course IN (?,?) AND day_index=?`).bind(studentId, course, course + ':unmastered', day.dayIndex).all();
+  const flags = results.filter(row => row.course !== course);
+  const cleared = new Map();
+  if (flags.length) {
+    const table = course === '120d' ? 'art_120d' : day.dayIndex > 100 ? 'art_100d_review' : 'art_100d';
+    const attempts = day.dayIndex > 100 && course === '100d' ? 'art_100d_review_attempts' : 'art_quiz_attempts';
+    const rows = await db.prepare(`SELECT subject_key,max(day) AS day FROM (
+      SELECT subject_key,last_attempt_on AS day FROM ${table}_progress WHERE student_id=? AND day_index=?
+      UNION ALL SELECT subject_key,json_extract(result_json,'$.reviewedOn') FROM ${attempts}
+      WHERE student_id=? AND day_index=? AND course=? AND state='submitted' AND json_extract(result_json,'$.queueOnly')=1
+    ) GROUP BY subject_key`).bind(studentId,day.dayIndex,studentId,day.dayIndex,
+      attempts === 'art_quiz_attempts' ? course : '100d-review').all();
+    for (const row of rows.results) cleared.set(row.subject_key, row.day);
+  }
   for (const group of day.subjects) {
-    const ids = new Set(results.filter(row => row.subject_key === group.key).map(row => row.item_id));
+    const ids = new Set(results.filter(row => row.course === course && row.subject_key === group.key).map(row => row.item_id));
     group.learnedIds = group.items.filter(item => ids.has(item.id)).map(item => item.id);
+    group.unmasteredIds = flags.filter(row => row.subject_key === group.key && row.learned_at >= (cleared.get(group.key) || ''))
+      .map(row => row.item_id).filter(id => group.items.some(item => item.id === id));
   }
   return day;
 }
 
-export async function markStudyItem(db, course, studentId, dayIndex, group, input) {
-  if (!group || !group.items.some(item => item.id === input.itemId) || typeof input.learned !== 'boolean') {
+export async function markStudyItem(db, course, studentId, dayIndex, group, input, today) {
+  const flag = input.unmastered === true && input.learned === undefined;
+  if (!group || !group.items.some(item => item.id === input.itemId) || (!flag && typeof input.learned !== 'boolean')) {
     fail('invalid_study_item', '请选择当天已分配的学习内容。');
+  }
+  if (flag) {
+    // An explicit flag is separate from the reversible "read" checkbox.
+    await db.prepare(`INSERT INTO art_study_marks(student_id,course,day_index,subject_key,item_id,learned_at)
+      VALUES (?,?,?,?,?,?) ON CONFLICT(student_id,course,day_index,subject_key,item_id)
+      DO UPDATE SET learned_at=excluded.learned_at WHERE learned_at<excluded.learned_at`)
+      .bind(studentId,course + ':unmastered',dayIndex,group.key,input.itemId,today).run();
+    return {itemId:input.itemId,unmastered:true};
   }
   const sql = input.learned
     ? 'INSERT OR IGNORE INTO art_study_marks(student_id,course,day_index,subject_key,item_id) VALUES (?,?,?,?,?)'
@@ -33,7 +57,7 @@ export async function attachDraft(db, studentId, course, packet) {
   return packet;
 }
 
-function validDraft({ inputMode, answers, strokes, channels, sizes }, itemIds, course) {
+function validDraft({ inputMode, answers, strokes, channels, sizes, inkSlots }, itemIds, course) {
   const selected = new Set(itemIds);
   const record = data => data && typeof data === 'object' && !Array.isArray(data) &&
     Object.keys(data).every(key => selected.has(key));
@@ -49,7 +73,18 @@ function validDraft({ inputMode, answers, strokes, channels, sizes }, itemIds, c
   return validMode && modes && geometry && record(answers) && record(strokes) &&
     Object.values(answers).every(answer => text(answer) || Array.isArray(answer) && answer.every(text)) &&
     Object.values(strokes).every(lines => Array.isArray(lines) && lines.every(line =>
-      Array.isArray(line) && line.length && line.every(point)));
+      Array.isArray(line) && line.length && line.every(point))) &&
+    (inkSlots === undefined || (course === '100d' || course === '100d-review') && record(inkSlots) &&
+      Object.entries(inkSlots).every(([id, slot]) => {
+        if (!slot || !Array.isArray(slot.counts) || !Array.isArray(answers[id]) ||
+            Object.keys(slot).some(key => key !== 'active' && key !== 'counts')) return false;
+        const { active, counts } = slot;
+        const n = strokes[id]?.length || 0;
+        return counts.length === answers[id].length && Number.isSafeInteger(active) && active >= 0 &&
+          active < counts.length && (!n || sizes?.[id]) &&
+          counts.every(k => Number.isSafeInteger(k) && k >= 0 && k <= n) &&
+          counts.reduce((sum, k) => sum + k, 0) === n;
+      }));
 }
 
 export function staleDraft() {
@@ -70,7 +105,7 @@ export function draftGuard(course, studentId, attemptId, revision) {
 export async function saveDraft(db, studentId, course, attempt, input) {
   if (!attempt || attempt.state !== 'active' || attempt.result || attempt.attemptId !== input.attemptId) staleDraft();
   const { inputMode, answers, strokes, revision } = input;
-  const payload = { inputMode, answers, strokes, channels:input.channels, sizes:input.sizes };
+  const payload = { inputMode, answers, strokes, channels:input.channels, sizes:input.sizes, inkSlots:input.inkSlots };
   if (!validDraft(payload, attempt.itemIds, course) || !Number.isSafeInteger(revision) || revision < 0) {
     fail('invalid_draft', '请只保存本次答卷的作答内容。');
   }

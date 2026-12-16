@@ -50,6 +50,49 @@
     ctx.restore();
   }
 
+  // The grader expects one numbered sheet per card. Only draw ink vectors,
+  // never the screen, so controls and hidden text cannot enter recognition.
+  function numberedImage(groups) {
+    const sheet = document.createElement('canvas');
+    const columns = Math.ceil(groups.length / 32);
+    const cellWidth = Math.floor(990 / columns);
+    const rows = Math.ceil(groups.length / columns);
+    const cellHeight = Math.min(180, Math.floor(4032 / rows));
+    sheet.width = columns * cellWidth;
+    sheet.height = cellHeight * rows;
+    const ctx = sheet.getContext('2d');
+    if (!ctx || cellWidth < 100) throw new Error('暂时无法生成手写答卷，笔迹已保留。');
+    ctx.fillStyle = DEFAULT_BG;
+    ctx.fillRect(0, 0, sheet.width, sheet.height);
+    ctx.font = 'bold 24px sans-serif';
+    ctx.textBaseline = 'middle';
+    groups.forEach(({ lines }, index) => {
+      const left = (index % columns) * cellWidth;
+      const top = Math.floor(index / columns) * cellHeight;
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.strokeRect(left + .5, top + .5, cellWidth - 1, cellHeight - 1);
+      ctx.fillStyle = DEFAULT_INK;
+      ctx.fillText((index + 1) + '.', left + 10, top + cellHeight / 2);
+      if (!lines.length) return;
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const line of lines) for (const { x, y } of line.points) {
+        x0 = Math.min(x0, x); x1 = Math.max(x1, x);
+        y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+      }
+      const width = x1 - x0 + 10, height = y1 - y0 + 10;
+      const scale = Math.min(2, (cellWidth - 78) / width, (cellHeight - 16) / height);
+      ctx.save();
+      ctx.translate(left + 62, top + (cellHeight - height * scale) / 2);
+      ctx.scale(scale, scale);
+      ctx.translate(5 - x0, 5 - y0);
+      paintStrokes(ctx, 0, 0, lines);
+      ctx.restore();
+    });
+    const png = sheet.toDataURL('image/png');
+    if (!png.startsWith('data:image/png;base64,')) throw new Error('手写答卷生成失败，笔迹已保留。');
+    return png;
+  }
+
   function mount(canvasEl, options = {}) {
     if (!canvasEl) return null;
     if (canvasEl.__hwController && typeof canvasEl.__hwController.destroy === 'function') {
@@ -325,6 +368,7 @@
   const api = {
     ALLOWED_POINTER_TYPES,
     isAllowedPointer,
+    numberedImage,
     mount,
     mountAllIn,
     getController

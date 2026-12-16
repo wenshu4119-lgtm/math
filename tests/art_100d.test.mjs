@@ -582,6 +582,64 @@ test('背诵学习标记与手写草稿支持换设备恢复，不含教师版�
   assert.equal((await request('quiz/draft', { body: { ...draft, revision: 1 } })).response.status, 409);
 });
 
+async function threeBlankQuiz() {
+  const { request, sqlite, env } = fixture();
+  await request('enroll', { body: {} });
+  const id = 'cn-1-1';
+  sqlite.prepare('UPDATE art_100d_items SET student_test_content=?, answers=? WHERE item_id=?')
+    .run('① {{blank}}，在（{{blank}}）中，最后是 {{blank}}。', '["春天","夏天","秋天"]', id);
+  const { data: quiz } = await request('quiz?day=1&subject=cn');
+  assert.equal(quiz.items[0].blankCount, 3);
+  return { request, env, id, quiz };
+}
+
+test('多空草稿恢复当前空、笔画分组和文字，拒绝越界、错配和跨账号改写', async () => {
+  const { request, id, quiz: { attemptId } } = await threeBlankQuiz();
+  const slots = { active: 2, counts: [1, 0, 1] };
+  const draft = { attemptId, revision: 0, inputMode: 'pen', channels: { [id]: 'touch' },
+    answers: { [id]: ['', '保留的文字', ''] }, strokes: { [id]: [[[15, 30, 2]], [[45, 60, 3]]] },
+    sizes: { [id]: [318, 177] }, inkSlots: { [id]: slots } };
+  const save = async changes => (await request('quiz/draft', { body: { ...draft, ...changes } })).data;
+  for (const change of [{ active: 3 }, { active: 1.5 }, { counts: [1, 1] }, { counts: [1, 0, 0] },
+    { counts: [2, -1, 1] }, { counts: [0.5, 0.5, 1] }]) {
+    assert.equal((await save({ inkSlots: { [id]: { ...slots, ...change } } })).error, 'invalid_draft');
+  }
+  assert.equal((await save({ inkSlots: { foreign: slots } })).error, 'invalid_draft');
+  assert.equal((await save({ sizes: {} })).error, 'invalid_draft');
+  assert.equal((await save({})).revision, 1);
+  assert.equal((await save({})).error, 'draft_conflict');
+  await request('enroll', { id: 'other-student', body: {} });
+  assert.equal((await request('quiz/draft', { id: 'other-student', body: { ...draft, revision: 1 } })).response.status, 409);
+  const restored = (await request('quiz/active')).data.activeQuiz.draft;
+  for (const key of ['inkSlots', 'answers', 'channels', 'strokes', 'sizes']) assert.deepEqual(restored[key], draft[key]);
+  const empty = { [id]: { active: 1, counts: [0, 0, 0] } };
+  assert.equal((await save({ revision: 1, inkSlots: empty, strokes: {}, sizes: {} })).revision, 2);
+  const stale = await request('submit', { body: { attemptId, revision: 1, answers: draft.answers } });
+  assert.equal(stale.data.error, 'draft_conflict');
+  assert.deepEqual((await request('quiz/active')).data.activeQuiz.draft.inkSlots, empty);
+});
+
+test('整卡手写转写中间漏空时不挪动后续答案，重交不重复识别或计分', async () => {
+  const { request, env, id, quiz } = await threeBlankQuiz();
+  let calls = 0;
+  Object.assign(env, {
+    PAPER_AI_ENABLED: 'true', CF_AI_PLAN_TYPE: 'free', CF_AI_DAILY_FREE_NEURONS: '10000',
+    PAPER_RATE_LIMITER: { limit: async () => ({ success: true }) },
+    AI: { run: async () => { calls++; return { response: '{"readable":true,"answers":["春天",null,"秋天"]}' }; } }
+  });
+  const answers = Object.fromEntries(quiz.items.slice(1).map(item => [item.id, ['标准答案']]));
+  const body = { attemptId: quiz.attemptId, answers, handwritingImages: { [id]: 'data:image/png;base64,AA==' } };
+  const submit = async changes => (await request('submit', { body: { ...body, ...changes } })).data;
+  assert.equal((await submit({ answers: { ...answers, [id]: ['', '夏天', ''] } })).error, 'invalid_handwriting_images');
+  const result = await submit({});
+  assert.deepEqual(result.items[0].parts.map(p => [p.submitted, p.correct]), [['春天', true], [null, false], ['秋天', true]]);
+  assert.deepEqual(result.wrongIds, [id]);
+  assert.deepEqual(result.blankStats, { correct: 11, wrong: 1, unknown: 0, total: 12 });
+  assert.equal((await submit({})).attemptCount, 1);
+  assert.equal((await submit({ answers: {} })).error, 'submission_conflict');
+  assert.equal(calls, 1);
+});
+
 test('79 空长卡分十段，三卡短练不改整科成绩，整卡无需 79 空一次全部正确',async()=>{
   const {request,sqlite}=fixture();
   const {taskSlices,workload,piecesForAttempt,pieceId}=await import('../src/art-workload.mjs');
@@ -612,4 +670,218 @@ test('79 空长卡分十段，三卡短练不改整科成绩，整卡无需 79 �
   const report=(await request('submit',{body:{attemptId:regular.attemptId,answers:a}})).data;
   assert.equal(report.items[0].correct,true);
   assert.equal(report.items[0].parts.filter(q=>!q.correct).length,7);
+});
+
+const cardQueue = 'review?queue=1&stage=test';
+const cardCount = 'review?queue=1&summary=1';
+const wednesday = '2026-12-09';
+
+test('背诵错卡队列：未掌握按科目即时保存，草稿退出不判错，隔日仅消本科且不生成整科成绩', async t => {
+  const { request, sqlite } = fixture();
+  t.after(() => sqlite.close());
+  await request('enroll', { body: {} });
+  await request('enroll', { body: {}, id: 'other-student' });
+  const mark = { dayIndex: 1, subjectKey: 'cn', itemId: 'cn-1-2', unmastered: true };
+  const save = body => request('study-mark', { body });
+  assert.equal((await save(mark)).response.status, 200);
+  assert.deepEqual((await request(cardCount)).data, { count: 1 });
+  assert.equal((await save(mark)).response.status, 200);
+  assert.equal((await save({ ...mark, itemId: 'math-1-3' })).response.status, 400);
+  assert.equal((await save({ ...mark, subjectKey: 'math', itemId: 'math-1-3' })).response.status, 200);
+  assert.deepEqual((await request(cardCount)).data, { count: 2 });
+  assert.deepEqual((await request(cardCount, { id: 'other-student' })).data, { count: 0 });
+  const { groups } = (await request(cardQueue)).data;
+  assert.deepEqual(Object.fromEntries(groups.map(group => [group.subjectKey, group.items.map(item => item.id)])),
+    { cn: ['cn-1-2'], math: ['math-1-3'] });
+  for (const group of groups) assert.equal(group.progress.canRetest, false);
+  const retry = 'quiz?day=1&subject=cn&mode=wrong_only';
+  assert.equal((await request(retry)).data.error, 'review_not_open');
+
+  const { attemptId } = (await request('quiz?day=1&subject=cn')).data;
+  const draft = { attemptId, inputMode: 'type', revision: 0, answers: { 'cn-1-5': ['草稿中的错答'] }, strokes: {} };
+  assert.equal((await request('quiz/draft', { body: draft })).data.revision, 1);
+  assert.equal((await request('review?queue=1&stage=recite')).data.error, 'quiz_in_progress');
+  assert.equal((await request('quiz/abandon', { body: { attemptId } })).data.ok, true);
+  assert.deepEqual((await request(cardCount)).data, { count: 2 });
+
+  const next = (await request(cardQueue, { today: wednesday })).data;
+  assert.equal(next.groups.find(group => group.subjectKey === 'cn').progress.canRetest, true);
+  const quiz = (await request(retry, { today: wednesday })).data;
+  assert.deepEqual(quiz.items.map(item => item.id), ['cn-1-2']);
+  assert.doesNotMatch(JSON.stringify(quiz), /标准答案|teacherContent|expected/);
+  const body = { attemptId: quiz.attemptId, answers: { 'cn-1-2': ['标准答案'] } };
+  const result = (await request('submit', { today: wednesday, body })).data;
+  assert.equal(result.queueOnly, true);
+  assert.equal(result.correct, 1);
+  assert.equal((await request('submit', { today: wednesday, body })).data.queueOnly, true);
+  assert.deepEqual((await request(cardCount, { today: wednesday })).data, { count: 1 });
+  assert.deepEqual((await request(cardQueue, { today: wednesday })).data.groups.map(group => group.subjectKey), ['math']);
+  assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM art_100d_progress').get().n, 0);
+  assert.equal((await request('quiz?day=1&subject=cn', { today: wednesday })).data.total, 10);
+});
+
+test('背诵错卡队列：同一卡片三个短练分段均错只收原卡一次，隔日可凭原卡复测', async t => {
+  const { request, sqlite } = fixture();
+  t.after(() => sqlite.close());
+  sqlite.exec("UPDATE art_100d_items SET chapter='拓展' WHERE subject_key='cn' AND day_index=1");
+  const keys = Array.from({ length: 19 }, (_, i) => '第' + (i + 1) + '空');
+  sqlite.prepare(`UPDATE art_100d_items SET chapter='必背',student_test_content=?,answers=?,teacher_recite_content=?
+    WHERE item_id='cn-1-1'`).run(keys.map(() => '原文{{blank}}').join('，'), JSON.stringify(keys), keys.join('，'));
+  await request('enroll', { body: {} });
+  const short = (await request('quiz?day=1&subject=cn&short=starter')).data;
+  assert.deepEqual(short.items.map(item => item.id), ['part:0:cn-1-1', 'part:1:cn-1-1', 'part:2:cn-1-1']);
+  const body = { attemptId: short.attemptId, answers: {} };
+  assert.equal((await request('submit', { body })).data.wrong, 3);
+  assert.equal((await request('submit', { body })).data.short, true);
+  assert.deepEqual((await request(cardCount)).data, { count: 1 });
+  const queue = (await request(cardQueue)).data;
+  assert.deepEqual(queue.groups.flatMap(group => group.items.map(item => item.id)), ['cn-1-1']);
+  assert.equal(queue.groups[0].progress.canRetest, false);
+  const retry = (await request('quiz?day=1&subject=cn&mode=wrong_only', { today: wednesday })).data;
+  assert.deepEqual(retry.items.map(item => [item.id, item.blankCount]), [['cn-1-1', 19]]);
+  const fixed = (await request('submit', { today: wednesday, body: {
+    attemptId: retry.attemptId, answers: { 'cn-1-1': keys }
+  } })).data;
+  assert.equal(fixed.queueOnly, true);
+  assert.deepEqual((await request(cardCount, { today: wednesday })).data, { count: 0 });
+  assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM art_100d_progress').get().n, 0);
+});
+
+test('背诵错卡队列：单科九成绿灯仍留一张错卡，重交不重复，隔日答对才消卡', async t => {
+  const { request, sqlite } = fixture();
+  t.after(() => sqlite.close());
+  await request('enroll', { body: {} });
+  const quiz = (await request('quiz?day=1&subject=cn')).data;
+  const answers = Object.fromEntries(quiz.items.map(item => [item.id, ['标准答案']]));
+  answers['cn-1-4'] = ['错误答案'];
+  const body = { attemptId: quiz.attemptId, answers };
+  const result = (await request('submit', { body })).data;
+  assert.equal(result.light, 'green');
+  assert.equal(result.correct, 9);
+  assert.deepEqual(result.wrongIds, ['cn-1-4']);
+  assert.equal((await request('submit', { body })).data.attemptCount, 1);
+  assert.deepEqual((await request(cardCount)).data, { count: 1 });
+  const queue = (await request(cardQueue)).data;
+  assert.deepEqual(queue.groups.map(group => [group.subjectKey, group.items.map(item => item.id)]), [['cn', ['cn-1-4']]]);
+  assert.equal(queue.groups[0].progress.canRetest, false);
+  assert.deepEqual((await request('review')).data.groups, []);
+  const retry = 'quiz?day=1&subject=cn&mode=wrong_only';
+  assert.equal((await request(retry)).data.error, 'review_not_open');
+  const opened = (await request(retry, { today: wednesday })).data;
+  assert.deepEqual(opened.items.map(item => item.id), ['cn-1-4']);
+  const fixed = (await request('submit', { today: wednesday, body: {
+    attemptId: opened.attemptId, answers: { 'cn-1-4': ['标准答案'] }
+  } })).data;
+  assert.equal(fixed.correct, 10);
+  assert.equal(fixed.attemptCount, 2);
+  assert.equal((await request('submit', { today: wednesday, body })).data.attemptCount, 1);
+  assert.deepEqual((await request(cardCount, { today: wednesday })).data, { count: 0 });
+});
+
+test('背诵错卡队列兼容旧卷：错题复测草稿仍可提交，旧卷未包含的达标长卡错空继续待消', async t => {
+  const { env, request, sqlite } = fixture();
+  t.after(() => sqlite.close());
+  const keys = Array.from({ length: 10 }, (_, i) => '词语' + i);
+  sqlite.prepare(`UPDATE art_100d_items SET student_test_content=?,answers=?,teacher_recite_content=?
+    WHERE item_id='cn-1-1'`).run(keys.map(() => '原文{{blank}}').join('，'), JSON.stringify(keys), keys.join('，'));
+  await request('enroll', { body: {} });
+  const quiz = (await request('quiz?day=1&subject=cn')).data;
+  const answers = Object.fromEntries(quiz.items.map(item => [item.id, ['标准答案']]));
+  answers['cn-1-1'] = keys.slice(0, 9);
+  answers['cn-1-2'] = ['错误答案'];
+  const first = (await request('submit', { body: { attemptId: quiz.attemptId, answers } })).data;
+  assert.deepEqual(first.wrongIds, ['cn-1-2']);
+  assert.deepEqual((await request(cardCount)).data, { count: 2 });
+
+  // The earlier release opened a frozen retest using only the whole-card wrong IDs.
+  const { openQuiz } = await import('../src/art-quiz-session.mjs');
+  const { attemptId } = await openQuiz(env.DB, { course: '100d', studentId: 'first-student', dayIndex: 1,
+    subjectKey: 'cn', mode: 'wrong_only', itemIds: first.wrongIds, progressVersion: 1 });
+  const draft = { attemptId, answers: { 'cn-1-2': ['标准答案'] }, inputMode: 'type', strokes: {}, revision: 0 };
+  assert.equal((await request('quiz/draft', { today: wednesday, body: draft })).data.revision, 1);
+  const active = (await request('quiz/active', { today: wednesday })).data.activeQuiz;
+  assert.deepEqual(active.items.map(item => item.id), first.wrongIds);
+  assert.deepEqual(active.draft.answers, draft.answers);
+  const body = { attemptId, answers: active.draft.answers, revision: active.draft.revision };
+  const saved = await request('submit', { today: wednesday, body });
+  assert.equal(saved.response.status, 200);
+  assert.equal(saved.data.attemptCount, 2);
+  assert.equal((await request('quiz/active', { today: wednesday })).data.activeQuiz, null);
+  const left = (await request(cardQueue, { today: wednesday })).data.groups;
+  assert.deepEqual(left.flatMap(group => group.items.map(item => item.id)), ['cn-1-1']);
+  const today = '2026-12-10';
+  const retry = (await request('quiz?day=1&subject=cn&mode=wrong_only', { today })).data;
+  assert.deepEqual(retry.items.map(item => item.id), ['cn-1-1']);
+  assert.equal((await request('submit', { today, body: {
+    attemptId: retry.attemptId, answers: { 'cn-1-1': keys }
+  } })).response.status, 200);
+  assert.deepEqual((await request(cardCount, { today })).data, { count: 0 });
+});
+
+test('背诵错卡队列换科：不再展示或新开原科错卡，重新分配后原记录仍在', async t => {
+  const { request, sqlite } = fixture();
+  t.after(() => sqlite.close());
+  await request('enroll', { body: {} });
+  const body = { dayIndex: 1, subjectKey: 'cn', itemId: 'cn-1-1', unmastered: true };
+  assert.equal((await request('study-mark', { body })).response.status, 200);
+  sqlite.exec(`CREATE TABLE student_admin_settings (student_id TEXT PRIMARY KEY, art_subjects_json TEXT);
+    INSERT INTO student_admin_settings VALUES ('first-student','["math"]')`);
+  assert.deepEqual((await request('day?day=1')).data.subjects.map(group => group.key), ['math']);
+  assert.deepEqual((await request(cardCount)).data, { count: 0 });
+  assert.deepEqual((await request('review?queue=1&stage=recite')).data.groups, []);
+  const path = 'quiz?day=1&subject=cn&mode=wrong_only';
+  assert.equal((await request(path, { today: wednesday })).response.status, 403);
+  assert.equal((await request('quiz/active')).data.activeQuiz, null);
+  sqlite.exec(`UPDATE student_admin_settings SET art_subjects_json='["cn","math"]'`);
+  assert.deepEqual((await request(cardCount, { today: wednesday })).data, { count: 1 });
+  assert.deepEqual((await request(path, { today: wednesday })).data.items.map(item => item.id), ['cn-1-1']);
+});
+
+test('背诵错卡队列纸笔复测：只消除纸卷上的错卡，保留另行标记的未掌握卡', async t => {
+  const { request, sqlite } = fixture();
+  t.after(() => sqlite.close());
+  await request('enroll', { body: {} });
+  const math = (await request('day?day=1')).data.subjects.find(group => group.key === 'math');
+  const scope = { dayIndex: 1, subjectKey: 'math' };
+  const wrongIds = ['math-1-1', 'math-1-2', 'math-1-3'];
+  assert.equal((await request('grade', { body: { ...scope, worksheetToken: math.worksheetToken, wrongIds } })).response.status, 200);
+  const flag = { ...scope, itemId: 'math-1-6', unmastered: true };
+  assert.equal((await request('study-mark', { today: wednesday, body: flag })).response.status, 200);
+  const today = '2026-12-10';
+  const paper = (await request('review', { today })).data.groups[0];
+  assert.deepEqual(paper.items.map(item => item.id), wrongIds);
+  assert.deepEqual((await request(cardCount, { today })).data, { count: 4 });
+  const body = { ...scope, version: 1, worksheetToken: paper.worksheetToken, wrongIds: [] };
+  assert.equal((await request('review', { today, body })).response.status, 200);
+  assert.equal((await request('review', { today, body })).data.progress.version, 2);
+  const left = (await request(cardQueue, { today })).data.groups;
+  assert.deepEqual(left.flatMap(group => group.items.map(item => item.id)), [flag.itemId]);
+  assert.deepEqual((await request(cardCount, { today })).data, { count: 1 });
+});
+
+test('背诵错卡队列 Day 101：个性化复习和原学习日出现同一卡，复测只更新所选日期', async t => {
+  const { request, sqlite } = fixture();
+  t.after(() => sqlite.close());
+  await request('enroll', { body: {} });
+  const itemId = 'cn-1-10';
+  const submitWithOneMiss = async (day, today) => {
+    const quiz = (await request('quiz?day=' + day + '&subject=cn', { today })).data;
+    assert.ok(quiz.items.some(item => item.id === itemId));
+    const answers = Object.fromEntries(quiz.items.filter(item => item.id !== itemId).map(item => [item.id, ['标准答案']]));
+    const { data } = await request('submit', { today, body: { attemptId: quiz.attemptId, answers } });
+    assert.deepEqual(data.wrongIds, [itemId]);
+  };
+  await submitWithOneMiss(1, tuesday);
+  await submitWithOneMiss(101, artStudyDate(tuesday, 101));
+  const today = artStudyDate(tuesday, 102);
+  const pending = async () => (await request(cardQueue, { today })).data.groups
+    .map(group => [group.dayIndex, group.subjectKey, group.items.map(item => item.id)]).sort((a, b) => a[0] - b[0]);
+  assert.deepEqual(await pending(), [[1, 'cn', [itemId]], [101, 'cn', [itemId]]]);
+  const quiz = (await request('quiz?day=101&subject=cn&mode=wrong_only', { today })).data;
+  assert.deepEqual(quiz.items.map(item => item.id), [itemId]);
+  const result = await request('submit', { today, body: { attemptId: quiz.attemptId, answers: { [itemId]: ['标准答案'] } } });
+  assert.equal(result.response.status, 200);
+  assert.deepEqual(await pending(), [[1, 'cn', [itemId]]]);
+  assert.equal(sqlite.prepare('SELECT version FROM art_100d_progress WHERE day_index=1').get().version, 1);
+  assert.equal(sqlite.prepare('SELECT version FROM art_100d_review_progress WHERE day_index=101').get().version, 2);
 });

@@ -88,6 +88,10 @@ async function main() {
           if (route === '/api/v1/art-study-cycle/status') return { cycle, hasTrialProgress: true };
           if (route.endsWith('/art-100d/enroll') || route.endsWith('/art-120d/calendar')) return calendar;
           if (route.endsWith('/study-mark')) {
+            if (body.unmastered) {
+              window.flaggedCard ||= body.itemId === 'k';
+              return { itemId:body.itemId, unmastered:true };
+            }
             group.learnedIds = group.learnedIds.filter(key => key !== body.itemId);
             if (body.learned) group.learnedIds.push(body.itemId);
             return { itemId: body.itemId, learned: body.learned };
@@ -147,10 +151,16 @@ async function main() {
             if (link) return { ...link, chapter: '校本资料', stage: 'junior', textbookRef: '九年级上册',
               content: '原文 $a-b>0$。<script>throw new Error("本行只应作文本")</script>' };
           }
+          if (route.endsWith('/art-120d/self-score') && body.itemId) {
+            trainingResult.selfDecisions = { [body.itemId]:body.decision };
+            return {itemId:body.itemId,decision:body.decision};
+          }
           if (route.endsWith('/art-120d/self-score')) return { ...trainingResult, light:'pending', correct:1, canSelfScore:false,
             items: trainingResult.items.map(item => item.id==='t2' ? {...item,correct:null,graded:false,gradeSource:'学生自评'} : item) };
           if (route.endsWith('/art-120d/quiz/abandon')) return { ok: true };
-          if (route.endsWith('/art-100d/review')) return { groups: [] };
+          if (route.endsWith('/art-100d/review') && url.searchParams.get('summary') === '1') return {count:window.flaggedCard ? 1 : 0};
+          if (route.endsWith('/art-100d/review')) return { groups: window.flaggedCard ? [{...group,items:[{...card,content:'二倍的 3 是 6'}],
+            canGrade:false,progress:{...progress,canRetest:false,nextReviewAt:'2026-12-17',wrongIds:['k']}}] : [] };
           if (route.endsWith('/art-120d/review') && url.searchParams.get('summary') === '1') return { count: 2 };
           if (route.endsWith('/art-120d/review')) return { groups: [{ ...group, attemptId: 'training-red',
             progress: { ...progress, light: 'red' }, items: [{ ...training, ...readyDetail }] },
@@ -271,6 +281,9 @@ async function main() {
     await closed.getByRole('button', { name: '提交自评，待复核' }).click();
     await closed.getByText('还有题目未核对，请逐题选择正确或有误。').waitFor();
     await selfCheck.selectOption('wrong');
+    await closed.getByText(/本题已加入错题复盘/).waitFor();
+    assert.deepEqual(await page.evaluate(() => requests.findLast(item => item.route.endsWith('art-120d/self-score')).body),
+      { attemptId:'training', itemId:'t2', decision:'wrong' });
     await page.evaluate(() => releaseDetail());
     await page.waitForFunction(() => document.querySelectorAll('.art120d-detail h4').length === 2);
     assert.equal(await selfCheck.inputValue(), 'wrong');
@@ -305,11 +318,10 @@ async function main() {
     await basicsPreview.getByRole('button', { name: '关闭预览' }).click();
     await closed.getByRole('button', { name: '返回今日任务' }).click();
     await daily.getByRole('button', { name: '开始闭卷作答', exact: true }).click();
-    assert.equal(await selfCheck.inputValue(), '');
-    await selfCheck.selectOption('right');
+    assert.equal(await selfCheck.inputValue(), 'right');
     await closed.getByRole('button', { name: '提交自评，待复核' }).click();
     await closed.getByText(/已交卷，待教师确认主观题/).waitFor();
-    assert.deepEqual(await page.evaluate(() => requests.find(item => item.route.endsWith('art-120d/self-score')).body),
+    assert.deepEqual(await page.evaluate(() => requests.findLast(item => item.route.endsWith('art-120d/self-score')).body),
       { attemptId: 'training', wrongIds: [], rightIds: ['t2'] });
     await closed.getByRole('button', { name: '返回今日任务' }).click();
     await daily.getByRole('button', { name: /^地理 / }).click();
@@ -436,6 +448,9 @@ async function main() {
     assert.equal(await knowledge.getByText('乘法', { exact: true }).count(), 1);
     await knowledge.getByRole('button', { name: '翻到背面' }).click();
     await knowledge.getByText('二倍的 3 是 6').waitFor();
+    await knowledge.locator('[data-unmastered="k"]').click();
+    await knowledge.getByRole('button',{name:'已加入错题复盘'}).waitFor();
+    await page.waitForFunction(() => document.querySelector('[data-today-metric="review"]').textContent === '3');
     await knowledge.getByRole('button', { name: '标记已学' }).click();
     await knowledge.getByRole('button', { name: '我已学完，开始闭卷过关' }).click();
     await page.getByRole('button', { name: '开始闭卷作答', exact: true }).waitFor();
@@ -451,7 +466,20 @@ async function main() {
 
     assert.deepEqual(await artCards.nth(1).locator('.student-today-card-actions button').allTextContents()
       .then(labels => labels.map(label => label.trim())), ['先学详解', '直接检测']);
-    await artCards.nth(1).getByRole('button', { name: '周考' }).waitFor();
+    await artCards.nth(1).getByRole('button', { name: '全科周考', exact: true }).waitFor();
+    const entry = page.getByRole('button', { name: /每周所学检测/ });
+    await page.evaluate(() => {
+      weekFixture.available = false;
+      weekFixture.subjects = [{ subjectKey: 'math', status: 'not_started' }];
+    });
+    assert.equal(await page.evaluate(() => requests.filter(r => r.route.includes('/art-weekly/')).length), 0);
+    await entry.press('Enter');
+    const weeklyPicker = page.getByRole('dialog', { name: '每周所学检测' });
+    await weeklyPicker.getByRole('group', { name: '数学' }).getByRole('button', { name: '本周随练' }).waitFor();
+    assert.equal(await weeklyPicker.locator('[data-weekly-action="official"]').count(), 0);
+    assert.equal(await page.evaluate(() => requests.filter(r => r.route.endsWith('/art-weekly/start')).length), 0);
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => document.activeElement.matches('[data-today-tool="art-weekly"]'));
     await page.getByRole('button', { name: '先学详解', exact: true }).click();
     const trainingDialog = page.locator('dialog.art120d-dialog');
     await trainingDialog.getByRole('heading', { name: '今日逐题详解' }).waitFor();
@@ -471,6 +499,10 @@ async function main() {
     assert.equal(await page.evaluate(() => new URLSearchParams(requests.findLast(item => item.route.endsWith('art-120d/knowledge-preview')).search)
       .get('stage')), 'learn');
     await studyPreview.getByRole('button', { name: '关闭预览' }).click();
+    await firstQuestion.locator('[data-unmastered="t"]').click();
+    await firstQuestion.getByRole('button',{name:'已加入错题复盘'}).waitFor();
+    assert.deepEqual(await page.evaluate(() => requests.findLast(item => item.route.endsWith('art-120d/study-mark')).body),
+      {dayIndex:5,subjectKey:'math',itemId:'t',unmastered:true});
     await firstQuestion.getByRole('button', { name: '标记已看懂' }).click();
     await trainingDialog.getByText('已学懂 1/2 题').waitFor();
     const cta = trainingDialog.getByRole('button', { name: '直接检测（还有未学题目）' });
@@ -513,8 +545,16 @@ async function main() {
     await trainingDialog.getByRole('button', { name: '关闭', exact: true }).click();
 
     await page.getByRole('button', { name: '错题复盘', exact: true }).click();
+    const chooser = page.getByRole('dialog', {name:'选择复盘任务'});
+    await chooser.getByRole('button',{name:'背诵错卡 1'}).click();
+    await knowledge.locator('[data-review-subject="math"]').click();
+    await knowledge.getByText(/2026-12-17/).first().waitFor();
+    assert.equal(await knowledge.getByRole('button',{name:'重测消灯'}).count(),0);
+    await knowledge.getByRole('button',{name:'关闭',exact:true}).click();
+    await page.getByRole('button', { name: '错题复盘', exact: true }).click();
+    await chooser.getByRole('button',{name:'基础错题 2'}).click();
     await trainingDialog.getByRole('button', { name: '重测消灯' }).waitFor();
-    assert.equal(await page.evaluate(() => requests.filter(request => request.route.endsWith('/art-120d/review') && !request.search).length), 1);
+    assert.equal(await page.evaluate(() => requests.filter(request => request.route.endsWith('/art-120d/review') && request.search === '?queue=1').length), 1);
     assert.equal(await trainingDialog.locator('[data-detail-dimension]:visible').count(), 4);
     await trainingDialog.getByText('四维详解与知识关联', { exact: true }).click();
     assert.equal(await trainingDialog.locator('[data-detail-dimension]:visible').count(), 0);
@@ -537,7 +577,8 @@ async function main() {
     const leave = page.locator('dialog.site-confirm[open]');
     await leave.getByRole('button', { name: '继续确认' }).click();
     await leave.getByRole('button', { name: '放弃作答' }).click();
-    await trainingDialog.getByRole('button', { name: /语文/ }).click();
+    await trainingDialog.locator('[data-review-subject="cn"]').click();
+    assert.equal(await trainingDialog.locator('[data-group]').count(), 1);
     await trainingDialog.getByText('答案 中心句在首段。').waitFor();
     await trainingDialog.getByRole('button', { name: '关联讲义：第2.2节' }).click();
     await guidePreview.locator('[data-knowledge-content]').getByText(/原文/).waitFor();
@@ -552,8 +593,8 @@ async function main() {
     await page.evaluate(() => {
       const original = window.MingshiV2Api.requestJson;
       window.MingshiV2Api.requestJson = async (path, options) => {
-        if (path.includes('/art-100d/review?stage=test')) return { count:3, groups:[] };
-        if (path.includes('/art-120d/review?summary=1')) return { count:window.onlyCards ? 0 : 2 };
+        if (path.includes('/art-100d/review?queue=1&summary=1')) return { count:3, groups:[] };
+        if (path.includes('/art-120d/review?queue=1&summary=1')) return { count:window.onlyCards ? 0 : 2 };
         return original(path, options);
       };
       artAccount = { ...artAccount, accountId:'two-queues', studentId:'two-queues' };
@@ -562,7 +603,6 @@ async function main() {
     const mainReview = page.locator('[data-today-step="review"]');
     await page.waitForFunction(() => document.querySelector('[data-today-metric="review"]').textContent === '5');
     await mainReview.click();
-    const chooser = page.getByRole('dialog', { name:'选择复盘任务' });
     await chooser.getByRole('button',{name:'背诵错卡 3'}).waitFor();
     await chooser.getByRole('button',{name:'基础错题 2'}).waitFor();
     await chooser.getByRole('button',{name:'关闭'}).click();
@@ -575,6 +615,21 @@ async function main() {
     await mainReview.click();
     await knowledge.waitFor();
     await knowledge.getByRole('button',{name:'关闭',exact:true}).click();
+    // The weekly picker uses its own calendar, including when training failed to load.
+    await page.evaluate(() => {
+      const original = MingshiV2Api.requestJson;
+      MingshiV2Api.requestJson = async (path, opts) => {
+        if (path.includes('/art-120d/calendar')) throw new Error('训练日历不可用');
+        return original(path, opts);
+      };
+      history.replaceState(null, '', '/student?task=art-weekly');
+      artAccount = { ...artAccount, accountId:'weekly-link', studentId:'weekly-link' };
+      mountCompact();
+    });
+    await weeklyPicker.getByRole('button', { name: '本周随练' }).waitFor();
+    await weeklyPicker.getByRole('button', { name: '关闭' }).click();
+    await entry.waitFor();
+    assert.equal(await page.locator('[data-today-tool="weekly"]').count(), 0);
     if (process.env.ENROLLMENT_AXE_PATH) {
       await page.addScriptTag({ path: process.env.ENROLLMENT_AXE_PATH });
       const violations = await page.evaluate(async () => (await axe.run('#compact-today', {

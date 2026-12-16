@@ -37,6 +37,7 @@ async function main() {
     let schoolAccount = false;
     let bindingRequests = 0;
     let reportRequests = 0;
+    const reportReads = [];
     let releaseReport;
     const firstReport = new Promise(resolve => { releaseReport = resolve; });
     const identity = { id:'student-in-test', alias:'小林' };
@@ -83,15 +84,24 @@ async function main() {
         await route.fulfill({json:{ok:true}});
         return;
       }
+      assert.equal(route.request().method(),'GET');
+      reportReads.push(Object.fromEntries(url.searchParams));
       if (++reportRequests === 1) await firstReport;
       if (!bound && !schoolAccount) {
         await route.fulfill({status:401,json:{ok:false}});
         return;
       }
       if (schoolAccount) assert.equal(url.searchParams.get('studentId'), identity.id);
+      const date=url.searchParams.get('date') || daily.date;
+      const week=Number(url.searchParams.get('week')) || weekly.week;
+      assert(date<='2026-12-10' && date>='2026-12-01');
+      assert(week===1||week===2);
+      const details=date==='2026-12-09' ? {planned:20,completed:10,percent:50,subjects:[{
+        subject:'math',recitation:{planned:8,completed:6,correct:5,wrong:1},foundation:{planned:12,completed:4,correct:3,wrong:1}
+      }]} : date==='2026-12-07' ? {rest:true,planned:0,completed:0,percent:null,subjects:[]} : {};
       await route.fulfill({json:{ok:true,mode:schoolAccount ? 'account' : 'bound',student:identity,students:[identity],today:'2026-12-10',currentWeek:2,startDate:'2026-12-01',
-        daily:{...daily,date:url.searchParams.get('date') || daily.date},
-        weekly:{...weekly,week:Number(url.searchParams.get('week')) || weekly.week}
+        daily:{...daily,date,...details},
+        weekly:{...weekly,week,...(week===1?{startDate:'2026-12-01',endDate:'2026-12-07',newGreen:2}: {})}
       }});
     });
     await page.goto('https://fixture.example/parent');
@@ -135,14 +145,56 @@ async function main() {
     assert.equal(await page.getByRole('tab',{name:'每周考情周报'}).getAttribute('aria-selected'),'true');
     assert.equal(await page.locator('.report-scores .is-red').count(),2);
     assert.equal(await page.getByRole('tabpanel').count(),1);
-    assert.equal(reportRequests,reportCount);
+    await page.locator('[data-report-days][aria-busy="false"]').waitFor();
+    assert.equal(reportRequests,reportCount+3);
+    assert.deepEqual(reportReads.slice(reportCount).map(x=>x.date).sort(),['2026-12-07','2026-12-08','2026-12-09']);
+    assert(reportReads.slice(reportCount).every(x=>x.week==='2'));
+    const rows=page.locator('[data-report-days] li');
+    assert.equal(await rows.count(),7);
+    assert.deepEqual(await rows.locator('time').evaluateAll(ts=>ts.map(t=>t.dateTime)),
+      ['2026-12-07','2026-12-08','2026-12-09','2026-12-10','2026-12-11','2026-12-12','2026-12-13']);
+    assert.equal(await rows.getByText('未到').count(),3);
+    assert.equal(await rows.getByText('休息日').count(),1);
+    assert.equal(await rows.getByText('50%').count(),1);
+    assert.equal(await rows.getByText('10 / 20').count(),1);
+    assert(await page.getByRole('button',{name:'下一周'}).isDisabled());
+    await todayTab.click();
+    await page.getByRole('tab',{name:'每周考情周报'}).click();
+    await page.locator('[data-report-days][aria-busy="false"]').waitFor();
+    assert.equal(reportRequests,reportCount+3,'reopening the same report should reuse the existing dates');
     assert.equal(await page.getByText(/会员套餐|立即开通|档案与签字|生成战报卡片|复制摘要/u).count(),0);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
     if (process.env.ART_PARENT_WEEK_SCREENSHOT) await page.screenshot({path:process.env.ART_PARENT_WEEK_SCREENSHOT,fullPage:true});
     await checkAccessibility();
     await page.setViewportSize({width:320,height:700});
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
-    await todayTab.click();
+    await page.getByRole('button',{name:'上一周'}).click();
+    await page.locator('[data-report-days][aria-busy="false"]').waitFor();
+    assert(await page.getByRole('button',{name:'上一周'}).isDisabled());
+    assert.equal(await page.locator('[data-study-week]').inputValue(),'1');
+    await page.getByText('+2',{exact:true}).waitFor();
+    assert.equal(await rows.getByText('未开课').count(),1);
+    await page.getByRole('button',{name:'下一周'}).click();
+    await page.locator('[data-report-days][aria-busy="false"]').waitFor();
+    await page.locator('[data-report-date="2026-12-09"] button').click();
+    await page.getByRole('heading',{name:'历史执行日报'}).waitFor();
+    assert.equal(await page.locator('[data-study-date]').inputValue(),'2026-12-09');
+    assert.deepEqual(await page.locator('.report-step-count b').allTextContents(),['6','4','2']);
+    await page.getByRole('button',{name:'后一天'}).click();
+    await page.getByRole('heading',{name:'今日执行日报'}).waitFor();
+    assert(await page.getByRole('button',{name:'后一天'}).isDisabled());
+    assert.equal(await page.locator('[data-study-date]').getAttribute('max'),'2026-12-10');
+    const beforeFuture=reportRequests;
+    await page.locator('[data-study-date]').evaluate(el=>{el.value='2026-12-11';el.dispatchEvent(new Event('change',{bubbles:true}))});
+    assert.equal(await page.locator('[data-study-date]').inputValue(),'2026-12-10');
+    assert.equal(reportRequests,beforeFuture);
+    await page.getByRole('button',{name:'前一天'}).click();
+    await page.getByRole('heading',{name:'历史执行日报'}).waitFor();
+    await page.locator('[data-study-date]').fill('2026-12-01');
+    await page.locator('[data-study-date][value="2026-12-01"]').waitFor();
+    assert(await page.getByRole('button',{name:'前一天'}).isDisabled());
+    await page.getByRole('button',{name:'回到今天'}).click();
+    await page.getByRole('heading',{name:'今日执行日报'}).waitFor();
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
     await page.setViewportSize({width:390,height:844});
     await page.getByRole('button',{name:'切换绑定'}).click();
