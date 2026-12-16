@@ -1,0 +1,166 @@
+.role-accounts, .role-admin-review { min-width: 0; }
+.role-accounts .role-overflow { overflow: auto; margin-block: 14px; }
+.role-account-editor { margin-block: 16px; padding: 14px; border: 1px solid var(--border-main); border-radius: 12px; }
+.role-account-editor h3 { margin-top: 0; }
+.role-account-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: 12px; margin-bottom: 12px; }
+.role-account-fields label { display: grid; gap: 5px; min-width: 0; }
+.role-account-fields :is(input,select) { width: 100%; min-width: 0; }
+.role-accounts [data-rbac-issued] code { overflow-wrap: anywhere; }
+.role-admin-review { margin-top: 12px; }
+.role-plan-reviews { display: grid; gap: 10px; padding-left: 18px; }
+.role-plan-reviews span { display: block; margin-block: 5px 8px; }
+.role-batch { margin-top: 12px; }
+.role-batch > summary { cursor: pointer; font-weight: 650; }
+.role-lesson-checks { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: 8px; max-height: 14rem; overflow: auto; margin-bottom: 12px; }
+
+.account-dialog {
+  width: min(calc(100% - 30px), 440px);
+  box-sizing: border-box;
+  max-height: calc(100dvh - 30px);
+  padding: clamp(20px, 5vw, 30px);
+  border: 1px solid var(--site-line-strong);
+  border-radius: var(--site-radius-sm);
+  background: #fff;
+  color: var(--site-text);
+  box-shadow: var(--site-float);
+}
+.account-dialog::backdrop { background: rgb(15 23 42 / 38%); }
+.account-dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
+.account-dialog-head h2 { margin: 0; font-size: clamp(20px, 5vw, 27px); color: var(--site-text); }
+.account-dialog [hidden] { display: none; }
+.account-dismiss { border: 1px solid var(--site-line-strong); border-radius: var(--site-radius-sm); width: 38px; height: 38px; flex: none; background: var(--site-canvas-alt); color: var(--site-text); font: 24px/1 system-ui; cursor: pointer; }
+.account-form, .account-receipt { display: grid; gap: 12px; }
+.account-form label, .account-receipt label { display: grid; gap: 5px; font-weight: 650; }
+[data-admin-form-conditional][hidden], [data-enrollment-parent][hidden], [data-create-membership-code] [data-issue][hidden] { display: none; }
+[data-create-membership-code] [data-issue] { min-inline-size: 0; max-inline-size: 100%; margin: 0; padding: 0; border: 0; }
+[data-create-membership-code] :is(label, select, input) { min-inline-size: 0; max-inline-size: 100%; }
+[data-code-ledger] li > div { min-inline-size: 0; overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  [data-create-membership-code] > label, [data-create-membership-code] [data-issue], [data-create-membership-code] [data-issue] > label { inline-size: 100%; }
+}
+.account-form :is(input, select), .account-receipt textarea { box-sizing: border-box; width: 100%; min-width: 0; color: var(--site-text); }
+.account-form > button[type="submit"] { min-height: 44px; margin-top: 4px; background: var(--site-accent); border-color: var(--site-accent); color: #fff; }
+.account-form > button[type="submit"]:hover { background: var(--site-hover); }
+.account-register-stage, .account-register-subjects { margin: 0; padding: 0; min-inline-size: 0; border: 0; }
+.account-register-stage legend, .account-register-subjects legend { margin-bottom: 5px; padding: 0; font-weight: 650; }
+.account-stage-options, .account-subject-options { display: flex; flex-wrap: wrap; gap: 6px; }
+.account-stage-options label { flex: 1 1 auto; }
+.account-stage-options label, .account-subject-options label { position: relative; display: block; cursor: pointer; }
+.account-stage-options input, .account-subject-options input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.account-stage-options span, .account-subject-options span { display: grid; min-height: 44px; place-items: center; padding-inline: 9px; border: 1px solid var(--site-line-strong); border-radius: var(--site-radius-sm); text-align: center; font-size: .9rem; }
+.account-subject-options span { min-width: 44px; box-sizing: border-box; }
+.account-register-stage input:checked + span { background: var(--site-accent); color: #fff; border-color: var(--site-accent); }
+.account-register-stage input:focus-visible + span { outline: 2px solid var(--site-accent); outline-offset: 2px; }
+.account-register-cascade { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 180ms ease, opacity 160ms ease; }
+.account-register-cascade:not([inert]) { grid-template-rows: 1fr; opacity: 1; }
+.account-register-cascade > div { min-height: 0; overflow: hidden; }
+.account-register-cascade > div > :first-child { margin-top: 8px; }
+@media (prefers-reduced-motion: reduce) { .account-register-cascade { transition: none; } }
+.account-text-button { padding: 6px 0; margin-top: 8px; border: 0; background: transparent; color: var(--site-accent); text-decoration: underline; font: inherit; cursor: pointer; }
+.account-feedback { margin: 14px 0 0; }
+.account-receipt h3 { margin: 0; }
+.account-receipt textarea { height: auto; resize: vertical; }
+.account-membership-note { padding: 12px 14px; border: 1px solid var(--site-line-strong); border-radius: var(--site-radius-sm); background: var(--site-canvas-alt); }
+.account-admin-tools { display: grid; gap: 14px; }
+.account-admin-tools summary { cursor: pointer; font-weight: 700; }
+.account-admin-tools form { margin-block: 10px; }
+
+.direct-grant { margin-block: 14px; }
+.direct-grant h2 { margin-block: 0 14px; }
+.direct-grant fieldset { border: 1px solid var(--border-main); border-radius: var(--site-radius-sm); margin: 12px 0; min-width: 0; padding: 12px; }
+.direct-grant legend { padding-inline: 6px; font-weight: 700; }
+.direct-grant-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 12px; }
+.direct-grant-grid label, .direct-grant-dialog label, .direct-grant-search label { display: grid; gap: 5px; font-weight: 600; }
+.direct-grant-grid input, .direct-grant-grid select, .direct-grant-dialog input, .direct-grant-dialog select { min-width: 0; width: 100%; }
+.direct-grant [name="valid_days"] { max-width: 12rem; border-radius: 20px; }
+.direct-grant-subjects > div { display: flex; flex-wrap: wrap; gap: 10px 18px; }
+.direct-grant-subjects label { padding-block: 4px; }
+.direct-grant-submit { width: 100%; min-height: 44px; }
+.direct-grant-status { min-height: 1.25em; margin: 8px 0; }
+.direct-grant-status[data-failed="true"] { color: var(--danger, #a52831); }
+.direct-grant-note { color: var(--text-sub); font-size: .9rem; }
+.direct-grant-search { display: flex; align-items: end; gap: 8px; flex-wrap: wrap; }
+.direct-grant-search label { min-width: min(100%, 16rem); }
+.direct-grant-credential { margin-top: 16px; padding: 15px; border: 1px solid #83b69a; background: #eef8f1; color: #133524; border-radius: 12px; }
+.direct-grant-credential h3 { margin-top: 0; }
+.direct-grant-credential dl { display: grid; grid-template-columns: auto 1fr; gap: 7px 14px; overflow-wrap: anywhere; }
+.direct-grant-credential dd { margin: 0; }
+.direct-grant-password { font-family: ui-monospace, monospace; font-weight: 700; white-space: pre-wrap; }
+.direct-grant-credential textarea { display: block; width: 100%; min-height: 8em; }
+.direct-grant-dialog { width: min(100% - 24px, 460px); padding: 18px; }
+.direct-grant-dialog form { display: grid; gap: 9px; }
+.direct-grant-dialog h3, .direct-grant-dialog p { margin: 0; }
+.direct-grant-account-link { justify-content: flex-start; margin-block: 12px; }
+.admin-enrolled-subjects { min-width: 0; border: 1px solid var(--border-main); border-radius: 9px; margin: 8px 0; padding: 10px; }
+.admin-enrolled-subjects legend { padding-inline: 4px; font-weight: 650; }
+.admin-enrolled-options { display: flex; flex-wrap: wrap; gap: 7px 14px; }
+.admin-enrolled-options label { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.admin-enrolled-subjects[hidden] { display: none; }
+.account-diagnosis-list { display: grid; gap: 12px; margin-block: 10px; }
+.account-diagnosis-list details { padding: 10px 12px; border: 1px solid var(--border-main); border-radius: 8px; }
+.account-trend-svg { display: block; width: 100%; height: auto; max-width: 180px; margin-top: 8px; color: #155e75; }
+
+.account-receipt[hidden] { display: none; }
+
+.account-dialog.admin-student-profile { width: min(calc(100% - 30px), 600px); }
+.admin-student-profile-form { display: grid; gap: 12px; }
+.admin-student-profile-form > label { display: grid; gap: 5px; font-weight: 650; }
+.admin-student-profile-form .role-account-fields { margin: 0; }
+.admin-student-profile-form fieldset, .admin-student-profile-form p { margin: 0; }
+.admin-student-profile-form fieldset p { margin-block: 6px; }
+.admin-student-profile-meta { color: #52636a; overflow-wrap: anywhere; }
+.admin-student-profile-error { color: #9b2534; }
+.admin-student-profile-error:empty { display: none; }
+.admin-student-delete-warning {
+  padding: 12px 14px;
+  border: 1px solid #dba6ae;
+  border-radius: var(--site-radius-sm);
+  background: #fff2f3;
+  color: #812b37;
+  overflow-wrap: anywhere;
+}
+.admin-student-delete-warning p { margin-top: 6px; }
+
+.admin-student-delete-warning { overflow-wrap: anywhere; }
+.admin-student-profile .v2-btn-danger:enabled { background: var(--site-red); color: #fff; border-color: var(--site-red); }
+.admin-student-profile .v2-btn-danger:enabled:hover { background: #802f2c; }
+
+.account-password .password-owner, .account-password [data-receipt]:not([hidden]) {
+  background: var(--site-canvas-alt, #fbfaf6);
+  border: 1px solid var(--site-line, #dedbd4);
+  padding: 12px 14px;
+  border-radius: var(--site-radius-sm, 8px);
+  overflow-wrap: anywhere;
+}
+.account-password .password-field { display: grid; gap: 6px; min-width: 0; }
+.account-password .password-field > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.account-password [data-receipt]:not([hidden]) { display: grid; gap: 12px; }
+.account-password :is(h3, [data-receipt] p) { margin: 0; }
+.account-password input { min-width: 0; width: 100%; box-sizing: border-box; }
+.account-password :is(input, .v2-btn) { min-height: 44px; }
+.account-password small { color: var(--site-text-secondary, #59564e); }
+.account-password [data-receipt] input { font: 16px ui-monospace, monospace; }
+.account-risk-zone { min-width:0; padding:.25rem 0; color:#862b23; }
+.account-risk-zone > summary { cursor:pointer; display:list-item; font-weight:650; padding:.6rem .25rem; font-size:14px }
+.account-risk-zone[open] { padding:.4rem .6rem; border:1px solid #e8c5be; border-radius:8px }
+.account-risk-zone button { margin:.3rem .3rem 0 0 }
+dialog.account-risk-dialog { max-block-size:calc(100dvh - 28px); overflow:auto; overscroll-behavior:contain; overflow-wrap:anywhere }
+dialog.account-risk-dialog > header { position:sticky;top:0;z-index:5;display:grid;grid-template-columns:minmax(0,1fr) auto;
+  gap:.35rem; background:#fff; padding-block:12px; border-bottom:1px solid #e6d4d0 }
+dialog.account-risk-dialog .risk-identity,dialog.account-risk-dialog > header>strong,dialog.account-risk-dialog > header>code {
+  grid-column:1/-1; display:grid; gap:.25rem; font-size:16px; color:#682219; min-width:0; line-height:1.4; white-space:normal;overflow-wrap:anywhere }
+dialog.account-risk-dialog .account-dismiss { grid-column:2; grid-row:1 }
+dialog.account-risk-dialog :is(input,select) {min-height:44px; min-width:0; max-width:100%; width:100%; box-sizing:border-box}
+dialog.account-risk-dialog :is(footer,.scene-actions) {position:sticky;bottom:0;background:#fff; padding-block:.7rem; display:flex; gap:10px; flex-wrap:wrap}
+dialog.account-risk-dialog details[open] ul {max-height:140px; overflow:auto; font-size:14px; padding-left:20px}
+
+/* Keep the identity and exit above the keyboard, independent of the form length. */
+dialog.account-dialog:has(> .account-dialog-head) {padding-block-start:0;overflow:auto;overscroll-behavior:contain;scroll-padding-block:80px 74px;}
+dialog.account-dialog>.account-dialog-head {position:sticky;top:0;z-index:6;background:#fff;padding-block:10px;border-bottom:1px solid var(--site-border);}
+dialog.account-dialog>.account-dialog-head .account-dismiss {min-height:44px;min-width:44px;}
+@media (max-height:550px) {
+  dialog.account-dialog:has(> .account-dialog-head) {max-height:calc(100dvh - 12px);padding-inline:14px;padding-bottom:12px;}
+  dialog.account-dialog>.account-dialog-head {padding-block:4px;margin-bottom:8px;}
+  dialog.account-dialog>.account-dialog-head h2 {font-size:18px;}
+  #accountRegisterForm>button[type=submit],#accountLoginForm>button[type=submit] {position:sticky;bottom:0;z-index:3;box-shadow:0 0 0 6px #fff;}
+}

@@ -14,6 +14,7 @@ const output = process.env.HANDOUT_SCREENSHOTS;
 const password = crypto.randomUUID();
 const read = file => readFileSync(path.join(project, file));
 const errors = [];
+const delayedCatalog = new WeakMap();
 const requests = [];
 
 function asset(request) {
@@ -49,6 +50,11 @@ async function login(browser, worker, env, name, mobile) {
     try {
       const request = new Request(url, { method: incoming.method(), headers: await incoming.allHeaders(), body: incoming.postDataBuffer() });
       const p = url.pathname;
+      const pending=delayedCatalog.get(incoming.frame().page());
+      if(pending && p===api+'/documents'){
+        pending.requested.resolve();
+        await pending.release.promise;
+      }
       const response = ['/login', '/student'].includes(p) || p.startsWith('/api/auth/') || p.startsWith(api)
         ? await worker.fetch(request, env) : p.startsWith('/api/') ? Response.json(overview(p)) : asset(request);
       const body = Buffer.from(await response.arrayBuffer());
@@ -57,7 +63,11 @@ async function login(browser, worker, env, name, mobile) {
         submitted: p === api + '/submit' ? incoming.postDataJSON().id : null
       });
       await route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers), body });
-    } catch (error) { errors.push(String(error)); await route.abort(); }
+    } catch (error) {
+      errors.push([url.pathname,String(error)]);
+      console.error('Isolated route failed',url.pathname,error.message);
+      await route.abort().catch(()=>{});
+    }
   });
   await page.goto(origin + '/login');
   const form = page.locator('#accountLoginForm');
@@ -339,9 +349,22 @@ async function verifyReader(page, handouts) {
 }
 
 async function verifyMobile(page) {
-  await verifyGrid(page, 390, 1);
-  const dialog = page.locator('dialog[data-handouts]');
+  await verifyGrid(page,390,1);
+  const catalog={requested:Promise.withResolvers(),release:Promise.withResolvers()};
+  delayedCatalog.set(page,catalog);
   await page.locator('[data-today-step=handouts]').click();
+  const loading=page.locator('.sh-paper[aria-busy=true] .sh-message');
+  try{
+    await Promise.all([loading.waitFor(),catalog.requested.promise]);
+    const visible=await loading.evaluate(el=>{
+      let opacity=1;
+      for(let p=el;p;p=p.parentElement)opacity*=Number(getComputedStyle(p).opacity);
+      return [opacity,getComputedStyle(el).color];
+    });
+    assert.deepEqual(visible,[1,'rgb(52, 68, 90)']);
+    console.log('PASS mobile slow handout request, full contrast with no ancestor opacity');
+  } finally {delayedCatalog.delete(page);catalog.release.resolve();}
+  const dialog = page.locator('dialog[data-handouts]');
   const start = dialog.locator('[data-handout-start]');
   await start.waitFor();
   await dialog.locator('[data-stem] .katex').first().waitFor();

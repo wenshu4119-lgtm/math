@@ -259,6 +259,13 @@ summary { color: var(--site-accent); cursor: pointer; }
 .foot-row { padding-block: 18px; flex-wrap: wrap; gap: 4px 22px; }
 .foot-row > span { margin-right: auto; }
 .foot-row details { max-width: 28rem; }
+.foot-row details [data-contact-phone] {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
 .foot-row > a, .foot-row summary { padding-block: 9px; }
 .foot-row a:hover, .foot-row summary:hover, .section-head a:hover { text-decoration: underline; }
 

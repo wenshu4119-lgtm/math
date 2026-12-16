@@ -92,6 +92,31 @@ async function main(){
         assert.ok(await page.evaluate(()=>!!window.MingshiV2Modules?.ModuleMember));
         assert.equal(files.filter(p=>p==='/frontend/components/student-handouts.js').length,1);
         assert.deepEqual(errors,[]);
+        await page.goto(origin+'/login',{waitUntil:'domcontentloaded'});
+        // The last release may still have its signed-out login shell open at the switch.
+        const {retainedAssets}=await import('../src/retained-assets.mjs');
+        const oldKeys=Object.keys(retainedAssets);
+        const staleScript=oldKeys.find(key=>key.startsWith('/frontend/workspace-packs/js-') &&
+          (readFileSync(join(base,'public/prior-ui/'+retainedAssets[key]+'.js'),'utf8')).includes('frontend/components/student-today.js'));
+        assert.ok(staleScript);
+        let replaced=0;
+        await page.route(origin+'/login',async route=>{
+          const old=await worker.fetch(new Request(origin+'/login'),env);
+          const html=(await old.text()).replace(/\/frontend\/workspace-packs\/js-[\da-f]{20}\.js\?v=sha256-[\da-f]{20}/g,key=>{
+            const bytes=readFileSync(join(base,key.split('?')[0].slice(1)),'utf8');
+            if(!bytes.includes('frontend/components/student-today.js'))return key;
+            replaced++;return staleScript;
+          });
+          await route.fulfill({contentType:'text/html;charset=utf-8',body:html});
+        },{times:1});
+        await page.reload({waitUntil:'domcontentloaded'});
+        await page.locator('#authModalBackdrop[open]').waitFor();
+        assert.equal(replaced,1);
+        await page.keyboard.press('Escape');
+        await page.waitForFunction(()=>!!window.MingshiV2Components?.StudentToday && !document.getElementById('workspace-after-auth'));
+        assert.ok(files.includes(staleScript.split('?')[0]));
+        assert.deepEqual(errors,[]);
+        console.log('PASS',width,'old HTML starts a deferred student bundle after the deployment without retry');
         await page.context().addCookies([{name:'mrxu_session',value:'malformed',url:origin,httpOnly:true,secure:true}]);
         await page.goto(origin+'/login',{waitUntil:'domcontentloaded'});
         await page.locator('#authModalBackdrop[open]').waitFor();

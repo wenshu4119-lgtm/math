@@ -1,3 +1,4 @@
+import { priorSiteAsset } from './src/site-shell.mjs';
 import { reviewedBankQuestion } from './src/reviewed-curriculum.mjs';
 import {teacherWorkload} from './src/art-workload.mjs';
 import { deliverySummary, completionCheck } from './src/lesson-fulfilment.mjs';
@@ -10906,6 +10907,10 @@ export default {
   scheduled: worker.scheduled,
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    if(url.search.startsWith('?v=sha256-')) {
+      const prior=await priorSiteAsset(request,env,url);
+      if(prior)return prior;
+    }
     if (isPublicHome(request, url)) {
       const account = hasSiteSession(request) && request.method === 'GET'
         ? await Promise.resolve(cookieSession(request, env.DB, { readOnly: true })).catch(() => null) : null;

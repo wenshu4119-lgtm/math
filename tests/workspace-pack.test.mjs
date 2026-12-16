@@ -102,3 +102,37 @@ test('初次探测未登录状态无个人资料，身份查询及练习接口�
  assert.equal((await read('/api/parent/art-report?studentId=unknown',headers)).status,401);
  assert.equal((await read('/api/student/senior-math-jingjiang/access',headers)).status,401);
 });
+
+test('灰度切换后仅精确的已发布路径与哈希能取回旧版资源，损坏时拒绝缓存',async()=>{
+  const {retainedAssets}=await import('../src/retained-assets.mjs');
+  const {priorSiteAsset}=await import('../src/site-shell.mjs');
+  const {verifyRetainedAssets}=await import('../scripts/retain-site-assets.mjs');
+  assert.ok(verifyRetainedAssets(retainedAssets)>0);
+  const rows=Object.entries(retainedAssets);
+  assert.ok(rows.some(([key])=>key.includes('/workspace-packs/')));
+  for(const [handle,expected] of rows){
+    const url=new URL(handle,'https://mrxu.uk');
+    assert.ok(!source.html.includes(handle),'历史版本不可进入新入口');
+    const ext=url.pathname.endsWith('.css')?'css':'js';
+    const env={ASSETS:{fetch:async req=>{
+      const p=new URL(req.url).pathname;
+      assert.equal(p,'/public/prior-ui/'+expected+'.'+ext);
+      assert.equal(req.headers.has('Cookie'),false);
+      return new Response(read(p.slice(1)));
+    }}};
+    const response=await worker.fetch(new Request(url,{headers:{Cookie:'unrelated=one'}}),env);
+    assert.equal(response.status,200);
+    assert.equal(createHash('sha256').update(await response.text()).digest('hex'),expected);
+    assert.match(response.headers.get('Cache-Control'),/immutable/);
+    assert.equal(response.headers.get('Set-Cookie'),null);
+    const head=await worker.fetch(new Request(url,{method:'HEAD'}),env);
+    assert.equal(head.status,200);
+    assert.equal(await head.text(),'');
+    assert.equal(await priorSiteAsset(new Request(url,{method:'POST'}),env,url),null);
+    const wrong=new URL(url);wrong.search='?v=sha256-'+'a'.repeat(20);
+    assert.equal(await priorSiteAsset(new Request(wrong),env,wrong),null);
+    const bad=await priorSiteAsset(new Request(url),{ASSETS:{fetch:async()=>new Response('stale')}},url);
+    assert.equal(bad.status,503);
+    assert.equal(bad.headers.get('Cache-Control'),'no-store');
+  }
+});

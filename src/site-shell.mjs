@@ -1,3 +1,4 @@
+import {retainedAssets} from './retained-assets.mjs';
 import { siteAssetVersions } from './site-asset-versions.mjs';
 
 const HOME_HOSTS = new Set(['mrxu.uk', 'localhost', '127.0.0.1']);
@@ -111,6 +112,26 @@ export async function publicArtGuestShell(request, response, url) {
   headers.set('Cache-Control', 'private, no-store');
   for (const name of ['ETag', 'Last-Modified', 'Content-Length', 'Content-Encoding']) headers.delete(name);
   return new Response(body, { status: response.status, statusText: response.statusText, headers });
+}
+
+// A tab can receive HTML before a deploy and request its deferred JS after it.
+// Serve only a byte-verified, previously published static path and hash pair.
+export async function priorSiteAsset(request,env,url) {
+  if(!['GET','HEAD'].includes(request.method)||!url.search.startsWith('?v=sha256-'))return null;
+  const key=url.pathname+url.search;
+  if(!Object.hasOwn(retainedAssets,key))return null;
+  const digest=retainedAssets[key],ext=url.pathname.endsWith('.css')?'css':'js';
+  const address=new URL('/public/prior-ui/'+digest+'.'+ext,url.origin);
+  const source=await env.ASSETS.fetch(new Request(address));
+  const error=()=>new Response(null,{status:503,headers:{'Cache-Control':'no-store'}});
+  if(source.status!==200)return error();
+  const body=await source.arrayBuffer();
+  const actual=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',body)),
+    b=>b.toString(16).padStart(2,'0')).join('');
+  if(actual!==digest||url.search!=='?v=sha256-'+actual.slice(0,20))return error();
+  const headers={'Cache-Control':'public, max-age=31536000, immutable',
+    'X-Content-Type-Options':'nosniff','Content-Type':ext==='css'?'text/css;charset=UTF-8':'text/javascript;charset=UTF-8'};
+  return new Response(request.method==='HEAD'?null:body,{headers});
 }
 
 export function staticAssetCache(request, response, url) {
