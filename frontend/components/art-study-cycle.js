@@ -194,10 +194,13 @@
       tools.innerHTML = markup;
       tools.hidden = !markup;
     };
-    updateTools('recitation', toolButton('recitation-calendar', '过关日历', 'calendar-check'));
+    updateTools('recitation', toolButton('recitation-calendar', '过关日历', 'calendar-check') +
+      (view.coordination&&!view.recitationLocked?toolButton('classics','古诗文过关','book-open'):'')+
+      (view.coordination?toolButton('materials','讲义与作业','clipboard-check'):''));
     const weekly = view.practiceCalendar?.current?.week && !view.practiceCalendar.current.finished;
     updateTools('practice', toolButton('practice-calendar', '训练日历', 'calendar-days') +
-      (weekly ? toolButton('weekly', '周考', 'trophy') : ''));
+      (weekly ? toolButton('weekly', view.coordination?'全科周考':'周考', 'trophy') : '')+
+      (view.coordination && weekly?toolButton('art-weekly','每周所学检测','clipboard-check'):''));
     const phase = view.cycle?.phase;
     const secondRound = phase === 'round2' || phase === 'complete';
     const trialProgress = view.hasTrialProgress ? '<a class="student-today-tool" href="/art">3 天体验记录</a>' : '';
@@ -290,6 +293,13 @@
 
   function openToday(view, action, opener) {
     switch (action) {
+      case 'classics': if(view.coordination)return window.ArtClassics?.open(opener);return;
+      case 'materials': {
+        if(!view.coordination)return;
+        const dialog=mock.dialog('老师的讲义与作业',opener);
+        if(dialog) window.ArtTeacherMaterials?.mountStudent(dialog.body);
+        return;
+      }
       case 'recitation-calendar': return openCourse(view, 'recitation', 'calendar', opener);
       case 'practice-calendar': return openCourse(view, 'practice', 'calendar', opener);
       case 'recitation': return openCourse(view, 'recitation', 'test', opener);
@@ -321,6 +331,7 @@
         return openCourse(view, 'practice', 'review', opener);
       }
       case 'practice-review': return openCourse(view, 'practice', 'review', opener);
+      case 'art-weekly': return components.ArtWeekly?.open(opener);
       case 'weekly': {
         const week = view.practiceCalendar?.current?.week;
         if (components.ArtGaokaoWeekly && week) return components.ArtGaokaoWeekly.open(opener, week, undefined, { prefetched: true });
@@ -424,6 +435,7 @@
     void mock.api().requestJson('/api/v1/art-study-cycle/status', { upgradeOnLocked: false }).then(data => {
       if (todayViews.get(host) !== view) return;
       view.cycle = data.cycle;
+      view.coordination = data.artCoordination===true && !view.anonymousCourse;
       view.hasTrialProgress = data.hasTrialProgress === true;
       drawToday(view);
     }).catch(() => {});

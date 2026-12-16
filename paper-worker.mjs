@@ -257,6 +257,10 @@ import { ART_100D_API_PREFIX, handleArt100d } from './src/art-100d.mjs';
 import { ART_120D_API_PREFIX, handleArt120d } from './src/art-120d.mjs';
 import { ART_120D_EXPLANATION_BUILD_PATH, handleArt120dExplanationBuild } from './src/art-120d-explanation-build.mjs';
 import { ART_MOCK_API_PREFIX, ADMIN_ART_MOCK_API_PREFIX, handleArtMock } from './src/art-mock.mjs';
+import { CLASSICS_PREFIX,handleClassics,teacherClassicPlan } from './src/art-classics.mjs';
+import { isArtMaterialsPath,handleArtMaterials } from './src/art-teacher-materials.mjs';
+import { getTeacherRoundProgress } from './src/art-round-progress.mjs';
+import { teacherSubjectLevel } from './src/art-subject-levels.mjs';
 import { ART_STUDY_CYCLE_API, handleArtStudyCycle } from './src/art-study-cycle.mjs';
 import { ART_WEEKLY_API_PREFIX, ADMIN_ART_WEEKLY_API_PREFIX, handleArtWeekly } from './src/art-weekly-exams.mjs';
 import { GAOKAO_WEEKLY_API_PREFIX, ADMIN_GAOKAO_WEEKLY_API_PREFIX, handleArtGaokaoWeekly } from './src/art-gaokao-weekly.mjs';
@@ -268,6 +272,7 @@ import {
   getKnowledgeViewer, listKnowledgeCards, writeKnowledgeState
 } from './knowledge-hub.mjs';
 import { loadAdminWorkbench } from './admin-workbench.mjs';
+import { SUMMARY_PATH, handleAdminSummary } from './src/admin-summary.mjs';
 import { loadWorkbenchNotices } from './workbench-notices.mjs';
 import { handleDeepTutorQa, isDeepTutorStaffRead } from './src/deeptutor-qa-api.mjs';
 import { handleContentFeedback, isContentFeedbackPath } from './src/content-feedback.mjs';
@@ -1743,6 +1748,17 @@ async function handleHandwritingImage(request, env, url) {
 
 async function handleApiV1(request, env, url, ctx) {
   const path = url.pathname;
+  // Summary queries must bypass the combat bootstrap and its schema/assignment writes.
+  if (path === SUMMARY_PATH) {
+    if (!sameOrigin(request,url)) return reply({ error:'origin_not_allowed' },403);
+    if (!env.DB) return reply({ error:'d1_not_configured' },503);
+    try {
+      const actor = await resolveAccessIdentity(request,env,url);
+      return await handleAdminSummary(request,env,actor);
+    } catch {
+      return reply({ error:'summary_unavailable',message:'总体汇总暂时无法读取，请稍后重试。' },503);
+    }
+  }
   let access;
   let memberIdentity;
 
@@ -10446,6 +10462,18 @@ async function handleTeacherPortal(request, env, url) {
   const actor = await resolveAccessIdentity(request, env, url);
   if (!actor) return reply({ error: 'login_required', message: '请登录授课老师账号。' }, 401);
   if (actor.role !== 'teacher') return reply({ error: 'teacher_role_required', message: '请登录授课老师账号。' }, 403);
+  if (['/api/teacher/art-round-progress','/api/teacher/art-subject-level','/api/teacher/art-classic-plan'].includes(url.pathname)) {
+    if (env.ART_COORDINATION!=='1') return reply({error:'not_found'},404);
+    if (actor.shared || actor.trial || actor.courseSandbox || request.headers.get('Sec-Fetch-Site')==='cross-site') return reply({error:'forbidden'},403);
+    const write=request.method==='POST', round=url.pathname.endsWith('art-round-progress');
+    if ((!write&&request.method!=='GET')||(write&&round)) return reply({error:'method_not_allowed'},405);
+    const body=write?await readJsonBody(request,16384):Object.fromEntries(url.searchParams);
+    if(!body?.studentId)return reply({error:'student_required'},422);
+    const db=env.DB.withSession?.('first-primary')||env.DB;
+    const answer=round?await getTeacherRoundProgress(db,actor,body.studentId):
+      url.pathname.endsWith('art-classic-plan')?await teacherClassicPlan(db,actor,body,write):await teacherSubjectLevel(db,actor,body,write);
+    return reply(answer,200,{'Cache-Control':'private, no-store'});
+  }
   await ensureD1Tables(env.DB);
   const route = `${request.method} ${url.pathname}`;
   if (request.method === 'GET') {
@@ -10459,7 +10487,7 @@ async function handleTeacherPortal(request, env, url) {
       case 'GET /api/teacher/stage-review': return reply(await teacherPhase(env.DB,actor,Object.fromEntries(url.searchParams)),200,{'Cache-Control':'private, no-store'});
       case 'GET /api/teacher/day': return reply(await ownTeachingDay(env.DB,actor,Object.fromEntries(url.searchParams),env.LESSON_BUSY),200,{'Cache-Control':'private, no-store'});
       case 'GET /api/teacher/variant': return reply(await teacherVariant(env.DB,actor,Object.fromEntries(url.searchParams)),200,{'Cache-Control':'private, no-store'});
-      case 'GET /api/teacher/art-load': return reply(await teacherWorkload(env.DB,actor,Object.fromEntries(url.searchParams)));
+      case 'GET /api/teacher/art-load': return reply(await teacherWorkload(env.DB,actor,Object.fromEntries(url.searchParams),false,env));
       case 'GET /api/teacher/reviews': return reply(await pendingTeacherReviews(env,actor,studentId),200,{'Cache-Control':'private, no-store'});
       case 'GET /api/teacher/student': {
         const data=await loadTeacherStudent(env.DB,actor,studentId);
@@ -10467,7 +10495,7 @@ async function handleTeacherPortal(request, env, url) {
           const row=await env.DB.prepare('SELECT * FROM user_lesson_plans WHERE user_id=? AND lesson_id=?').bind(studentId,data.closeLights.lessonId).first();
           if (row) data.closeLights.usage=await completionCheck(env.DB,row,{reader:env.LESSON_BUSY,teacherId:actor.accountId});
         }
-        return reply({ok:true,...data});
+        return reply({ok:true,...data,...(env.ART_COORDINATION==='1'?{artCoordination:true}:{})},200,{'Cache-Control':'private, no-store'});
       }
       case 'GET /api/teacher/deeptutor': {
         const target = new URL(url);
@@ -10499,7 +10527,7 @@ async function handleTeacherPortal(request, env, url) {
     case 'POST /api/teacher/stage-review': return reply(await teacherPhase(env.DB,actor,input,true));
     case 'POST /api/teacher/day': return reply(await ownTeachingDay(env.DB,actor,input,env.LESSON_BUSY,true));
     case 'POST /api/teacher/variant': return reply(await teacherVariant(env.DB,actor,input,true));
-    case 'POST /api/teacher/art-load': return reply(await teacherWorkload(env.DB,actor,input,true));
+    case 'POST /api/teacher/art-load': return reply(await teacherWorkload(env.DB,actor,input,true,env));
     case 'POST /api/teacher/reviews': return reply(await applyTeacherReview(env,actor,input));
     case 'POST /api/teacher/acceptance': return reply({ ok: true, ...(await recordTeacherAcceptance(env.DB, actor, input,env.LESSON_BUSY)) });
     case 'POST /api/teacher/feedback': return reply(await recordTeacherFeedback(env.DB, actor, input));
@@ -10648,6 +10676,16 @@ const worker = {
       return handleStudentReviewQueue(request, env, url, { resolveAccessIdentity, reply });
     }
 
+    if (env.ART_COORDINATION==='1' && isArtMaterialsPath(url.pathname)) {
+      if (!['POST','GET'].includes(request.method)) return reply({error:'method_not_allowed'},405);
+      if (request.headers.get('Sec-Fetch-Site')==='cross-site'||(request.method==='POST'&&!sameOrigin(request,url))) return reply({error:'origin_not_allowed'},403);
+      const owner=await resolveAccessIdentity(request,env,url);
+      if (!owner || owner.courseSandbox) return reply({error:'login_required'},401);
+      return handleArtMaterials(request,env,owner);
+    }
+    if (env.ART_COORDINATION==='1' && url.pathname.startsWith(CLASSICS_PREFIX)) {
+      return handleClassics(request,env,url,{reply,readJsonBody,resolveAccessIdentity,loadSceneAccount,sameOrigin});
+    }
     const unified = await handleUnifiedAccountApi(request, env, url, { resolveAccessIdentity, getSessionAccount, readJsonBody,
       reply, sameOrigin, verifyStudentAdminCode, invalidateWorkerReadCache });
     if (unified) return unified;

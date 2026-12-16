@@ -60,7 +60,7 @@ for (const file of ['public/js/admin-senior-math-jingjiang.js', 'frontend/compon
   'public/modules/deeptutor-qa.js', 'frontend/modules/module-deeptutor.js', 'public/enrollment/enrollment.js',
   'frontend/modules/module-parent-portal.js', 'frontend/modules/module4-exam.js']) {
   const original = readFileSync(new URL(file, project), 'utf8');
-  const versioned = original.replace(/'(\/(?:public\/(?:styles|js)\/admin-senior-math-jingjiang\.(?:css|js)|frontend\/components\/admin-manual-question\.js|public\/shared\/(?:manual-question|photo-upload)\.mjs|public\/modules\/deeptutor-qa\.js)(?:\?v=[^']+)?)'/g,
+  const versioned = original.replace(/'(\/(?:public\/(?:styles|js)\/admin-senior-math-jingjiang\.(?:css|js)|frontend\/components\/admin-(?:manual-question|summary)\.js|public\/shared\/(?:manual-question|photo-upload)\.mjs|public\/modules\/deeptutor-qa\.js)(?:\?v=[^']+)?)'/g,
     (_, reference) => "'" + versionReference(reference) + "'")
     .replace(/'\.\.\/shared\/photo-upload\.mjs(?:\?v=[^']+)?'/g,
       () => "'" + versionReference('/public/shared/photo-upload.mjs').replace(/^\/public\//, '../') + "'");

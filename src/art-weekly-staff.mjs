@@ -222,10 +222,18 @@ export async function highFrequency(db, roster, subject, schedule) {
       WHERE q.state='submitted' AND ((q.course='100d' AND q.subject_key=? AND q.day_index BETWEEN r.recite_first AND r.recite_last)
         OR (q.course='120d' AND q.subject_key=? AND q.day_index BETWEEN r.practice_first AND r.practice_last))
     ),
+    weekly_extra AS (
+      SELECT e.student_id,j.value->>'$.id' id,j.value->>'$.correct' AS right,
+        json_extract(e.question_snapshot_json,'$['||j.key||']') AS question
+      FROM art_weekly_exams e JOIN roster USING(student_id),json_each(e.result_json,'$.items') j
+      WHERE e.week_index=? AND e.subject_key=? AND e.practice=0 AND e.status='graded'
+        AND j.value->>'$.sourceType'='qbank'
+    ),
     weekly AS (
       SELECT w.student_id,w.source_type AS course,w.item_id AS id,w.correct AS right
       FROM art_weekly_exam_items w JOIN roster r USING(student_id)
       WHERE w.week_index=? AND w.subject_key=?
+      UNION ALL SELECT student_id,'qbank',id,right FROM weekly_extra
     ),
     evidence AS (SELECT * FROM legacy_cards UNION ALL SELECT * FROM legacy_training UNION ALL SELECT * FROM reviews
       UNION ALL SELECT * FROM quizzes UNION ALL SELECT * FROM weekly),
@@ -237,14 +245,18 @@ export async function highFrequency(db, roster, subject, schedule) {
       FROM unique_students GROUP BY course,id HAVING SUM(1-right)>0
       ORDER BY missed DESC,1.0*SUM(1-right)/COUNT(*) DESC,course,id
     )
-    SELECT c.*,a.student_test_content AS prompt,catalog.stem AS stem,COALESCE(a.chapter,catalog.module) AS title,
-      a.teacher_recite_content AS teacher_content,COALESCE(a.answers,catalog.answer) AS expected,catalog.analysis,
-      COALESCE(a.student_images,catalog.images) AS images,COALESCE(a.teacher_images,catalog.solution_images) AS solutions,catalog.options
+    SELECT c.*,a.student_test_content AS prompt,COALESCE(catalog.stem,b.question->>'$.stem') AS stem,
+      COALESCE(a.chapter,catalog.module,b.question->>'$.module') AS title,
+      a.teacher_recite_content AS teacher_content,COALESCE(a.answers,catalog.answer,b.question->>'$.expected') AS expected,
+      COALESCE(catalog.analysis,b.question->>'$.analysis') AS analysis,
+      COALESCE(a.student_images,catalog.images) AS images,COALESCE(a.teacher_images,catalog.solution_images) AS solutions,
+      COALESCE(catalog.options,json_extract(b.question,'$.options')) AS options
     FROM counted c LEFT JOIN art_100d_items a ON c.course='100d' AND a.item_id=c.id
     LEFT JOIN art_120d_questions catalog ON c.course='120d' AND catalog.question_id=c.id
-    WHERE a.item_id IS NOT NULL OR catalog.question_id IS NOT NULL
+    LEFT JOIN (SELECT id,MIN(question) question FROM weekly_extra GROUP BY id) b ON c.course='qbank' AND b.id=c.id
+    WHERE a.item_id IS NOT NULL OR catalog.question_id IS NOT NULL OR b.id IS NOT NULL
     ORDER BY c.missed DESC,1.0*c.missed/c.attempted DESC,c.course,c.id`).bind(teachingWindows(roster,schedule),
-      subject,foundation,subject,subject,subject,foundation,schedule.week,subject));
+      subject,foundation,subject,subject,subject,foundation,schedule.week,subject,schedule.week,subject));
   const names = new Map(roster.map(student => [student.studentId, student.studentAlias]));
   return rows.map(row => ({ id: row.id, title: row.title, course: row.course, attempted: row.attempted, missed: row.missed,
     rate: Math.round(1000 * row.missed / row.attempted) / 10,
@@ -274,8 +286,11 @@ async function matrix(db, roster, schedule) {
       FROM art_100d_review_progress a JOIN roster r USING(student_id) WHERE a.day_index BETWEEN r.recite_first AND r.recite_last
       UNION ALL SELECT a.student_id,a.subject_key,a.earned,a.points
       FROM art_weekly_exam_items a JOIN roster USING(student_id) WHERE a.week_index=?
+      UNION ALL SELECT e.student_id,e.subject_key,j.value->>'$.earned',j.value->>'$.points'
+      FROM art_weekly_exams e JOIN roster USING(student_id),json_each(e.result_json,'$.items') j
+      WHERE e.week_index=? AND e.practice=0 AND e.status='graded' AND j.value->>'$.sourceType'='qbank'
     ) SELECT student_id,subject_key,SUM(score) AS score,SUM(total) AS total FROM progress GROUP BY student_id,subject_key`)
-      .bind(teachingWindows(roster,schedule),schedule.week),
+      .bind(teachingWindows(roster,schedule),schedule.week,schedule.week),
     db.prepare(`SELECT a.profile_id,a.subject_key,CASE WHEN ${measuredArtLight} THEN a.current_light ELSE 'gray' END AS current_light,COUNT(*) AS count
       FROM art_node_light_table a WHERE a.profile_id IN (SELECT value FROM json_each(?))
       GROUP BY a.profile_id,a.subject_key,3`).bind(JSON.stringify(roster.map(({ profileId }) => profileId).filter(Boolean)))

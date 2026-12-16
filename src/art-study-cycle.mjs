@@ -153,5 +153,5 @@ export async function handleArtStudyCycle(request, env, url, { resolveAccessIden
     getArtCycle(env.DB, actor.studentId, today, { enroll: true }),
     hasConvertedTrial(env.DB, actor.accountId)
   ]);
-  return reply({ ok: true, cycle, hasTrialProgress }, 200, PRIVATE);
+  return reply({ ok: true, cycle, hasTrialProgress, ...(env.ART_COORDINATION==='1' && !actor.courseSandbox ? {artCoordination:true} : {}) }, 200, PRIVATE);
 }

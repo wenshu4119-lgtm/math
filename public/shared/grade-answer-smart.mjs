@@ -174,23 +174,32 @@ function compareAnswer(student, expected, options, requireSteps) {
         result(range.correct,'science',[],range.correct ? '' : '请核对集合元素、端点数值与开闭符号。');
     }
     const scienceKey = normalizeScienceAnswer(reference, { subject: scienceSubject });
-    if (!requireSteps && scienceKey && scienceKey === normalizeScienceAnswer(original, { subject: scienceSubject })) {
+    const scienceGiven = normalizeScienceAnswer(original, { subject: scienceSubject });
+    if (!requireSteps && scienceKey && scienceKey === scienceGiven) {
       return result(true, 'normalized');
     }
-      if (/^(?:math(?:ematics)?|数学)$/iu.test(scienceSubject) && original !== reference && /\\(?!frac|[dt]frac|sqrt|le|ge|ne|cdot|times|div|left|right|in|alpha|beta|theta|gamma|Delta|delta|rho|vec|mathbb|mathrm|pi|sin|cos|tan|log|ln|[(){}])([a-z]{3,})/i.test(original+reference)) {
+    if (/^(?:math(?:ematics)?|数学)$/iu.test(scienceSubject)) {
+      const power = /^(\d+)\^([a-z])(?:[+-]\d+)?$/iu.exec(scienceKey);
+      if (!requireSteps && power && scienceGiven === scienceKey.replace('^', '')) {
+        const [, base, exponent] = power;
+        return result(false, 'science', [scienceKey],
+          base + exponent + ' 表示 ' + base + ' 乘以 ' + exponent + '。次方要用 ^，请输入 ' + scienceKey + '。');
+      }
+      if (original !== reference && /\\(?!frac|[dt]frac|sqrt|le|ge|ne|cdot|times|div|left|right|in|subset(?:eq|neq)?\b|alpha|beta|theta|gamma|Delta|delta|rho|vec|mathbb|mathrm|pi|sin|cos|tan|log|ln|[(){}])([a-z]{3,})/i.test(original+reference)) {
         return pendingFormulaGrade();
       }
+    }
     const grade = gradeScienceAnswer(original, reference,
       { subject: scienceSubject, stepByStep: scienceSteps(options), allowUnitless: options.juniorMath === true, requireSteps });
     if (grade?.pendingReview) return grade;
     if (grade?.correct) return result(true, 'science');
     if (grade) return result(false, 'science', grade.missingPoints || grade.missing, grade.feedback);
-    const hasIndices = /[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻₀₁₂₃₄₅₆₇₈₉_^]/u;
+    const hasIndices = /[⁰¹²³⁴⁵⁶⁷⁸⁹ⁿ⁺⁻₀₁₂₃₄₅₆₇₈₉_^]/u;
     const symbolOnly = !/\p{Script=Han}/u.test(reference);
     if (symbolOnly && (hasIndices.test(reference) || hasIndices.test(original))) {
       return result(false, 'science', [reference]);
     }
-    if (requireSteps && scienceKey && scienceKey === normalizeScienceAnswer(original, { subject: scienceSubject })) return pendingProcessGrade();
+    if (requireSteps && scienceKey && scienceKey === scienceGiven) return pendingProcessGrade();
     if (options.juniorMath && matchesJuniorMathAnswer(original, reference)) return requireSteps ? pendingProcessGrade() : result(true, 'science');
     // Never let a symbolic expression fall through to punctuation- and case-
     // insensitive prose matching, even when it occurs within Chinese text.

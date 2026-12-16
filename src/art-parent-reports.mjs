@@ -1,5 +1,6 @@
 import { addDaysIso, diffDaysIso } from '../art-sprint-engine.mjs';
 import { artStudyWeek } from './art-study-cycle.mjs';
+import { readRoundOne } from './art-round-progress.mjs';
 import { listRoleStudents } from '../rbac-account-store.mjs';
 import { aggregateArtParentReport, ART_PARENT_STUDENT_FIELDS, ART_PARENT_STUDENT_JOINS,
   ART_PARENT_STUDY_START_SQL, parentReportCycle, parentStudentView } from './art-parent-report-data.mjs';
@@ -195,11 +196,23 @@ async function report(request,env,actor,url,now) {
   const today=dateAt(now);
   const cycle=parentReportCycle(child,today);
   const filters=validateParams(url.searchParams,today,cycle.currentWeek);
+  const coordinated=env.ART_COORDINATION==='1';
+  if (coordinated && (filters.week>cycle.currentWeek ||
+      (filters.date<today && (!cycle.startDate || filters.date<cycle.startDate)) ||
+      (url.searchParams.has('week') && (!cycle.startDate || cycle.startDate>today)))) {
+    fail(400,'parent_report_query_invalid','请选择开课后至今天的日期或已经开始的教学周。');
+  }
   const archive=await closedReports(env.DB,child.student_id,filters,cycle).catch(()=>({}));
   let result;
+  let progress;
   try {
-    result=await aggregateArtParentReport(env.DB,child,filters);
-    result.daily=historicalDay(result.daily,archive.daily);
+    if (coordinated) {
+      const first=cycle.startDate && artStudyWeek(cycle.startDate,filters.week).startDate;
+      const weekDates=first ? Array.from({length:7},(_,i)=>addDaysIso(first,i)) : [];
+      progress=await readRoundOne(env.DB,child,today,null,[filters.date,...weekDates]);
+    }
+    result=await aggregateArtParentReport(env.DB,child,{...filters,coordinated,bundle:progress?.bundle});
+    if (!coordinated) result.daily=historicalDay(result.daily,archive.daily);
     if (archive.weekly) {
       result.weekly.weak=archive.weekly.weak;
       result.weekly.newGreen=Math.max(archive.weekly.newGreen,result.weekly.newGreen);
@@ -209,7 +222,8 @@ async function report(request,env,actor,url,now) {
     if (!archive.daily || !archive.weekly) throw error;
     result={today,...cycle,...archive,source:'snapshot'};
   }
-  return reply({ok:true,mode,student:parentStudentView(child),students,...result});
+  return reply({ok:true,mode,student:parentStudentView(child),students,...result,
+    ...(coordinated ? {coordinated:true,roundOne:progress?.roundOne || null} : {})});
 }
 
 export async function handleArtParentApi(request,env,services,now=Date.now()) {
@@ -269,13 +283,14 @@ export async function captureArtParentReports(env,scheduledTime=Date.now()) {
       ORDER BY u.student_id LIMIT ?`).bind(today,today,today,weeklyLimit).all()
   ]);
   for (const student of daily.results || []) {
-    const report=await aggregateArtParentReport(db,student,{date:yesterday,week:parentReportCycle(student,yesterday).currentWeek,today});
+    const report=await aggregateArtParentReport(db,student,{date:yesterday,week:parentReportCycle(student,yesterday).currentWeek,
+      today,coordinated:env.ART_COORDINATION==='1'});
     await writeSnapshot(db,student.student_id,'daily',yesterday,report.daily,stamp);
   }
   for (const student of weekly.results || []) {
     const cycle=parentReportCycle(student,today);
     const week=Math.floor(diffDaysIso(cycle.startDate,student.period)/7)+1;
-    const report=await aggregateArtParentReport(db,student,{date:yesterday,week,today});
+    const report=await aggregateArtParentReport(db,student,{date:yesterday,week,today,coordinated:env.ART_COORDINATION==='1'});
     await writeSnapshot(db,student.student_id,'weekly',student.period,report.weekly,stamp);
   }
   await db.batch([

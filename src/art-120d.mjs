@@ -15,6 +15,7 @@ import { artCourseStudentAccess, artTrialImagePath, serveArtTrialItem } from './
 import { membershipAllows } from './membership-api.mjs';
 import { augmentArt120dReview, loadArt120dKnowledgePreview, readArt120dDetails } from './art-120d-explanations.mjs';
 import { art120dAuthoredStudyExample } from './art-120d-study-examples.mjs';
+import { dailyVariants, subjectLevels } from './art-subject-levels.mjs';
 import { reviewQueue, commitQueueOnly, saveReviewDecision, paperReviewSnapshot } from './art-review-queue.mjs';
 
 export const ART_120D_API_PREFIX = '/api/v1/art-120d/';
@@ -38,7 +39,7 @@ const METHODS = new Map([
   ['calendar', ['GET']], ['day', ['GET']], ['solutions', ['GET']], ['grade', ['POST']],
   ['review', ['GET', 'POST']], ['handwriting', ['POST']], ['quiz', ['GET']],
   ['study-mark', ['POST']], ['quiz/draft', ['POST']], ['quiz/active', ['GET']], ['quiz/abandon', ['POST']], ['submit', ['POST']], ['self-score', ['POST']], ['result', ['GET']],
-  ['learn', ['GET']], ['study-guide', ['GET']], ['knowledge-preview', ['GET']]
+  ['learn', ['GET']], ['study-guide', ['GET']], ['knowledge-preview', ['GET']], ['variants', ['POST']]
 ]);
 const QUIZ_COURSE = '120d';
 const PICTURE = /^[0-9a-f]{64}\.webp$/;
@@ -257,7 +258,7 @@ function dayOverview(startDate, today, dayIndex, offeredSubjects, questions, pro
   };
 }
 
-async function studyDay(db, actor, startDate, today, dayIndex, showSolution, offeredSubjects) {
+async function studyDay(db, actor, startDate, today, dayIndex, showSolution, offeredSubjects, coordination=false) {
   const isStudent = actor.role === 'student';
   const statements = [dayQuestions(db, dayIndex, showSolution)];
   if (isStudent) statements.push(dayProgress(db, actor.studentId, dayIndex));
@@ -267,7 +268,10 @@ async function studyDay(db, actor, startDate, today, dayIndex, showSolution, off
     invalid('quiz_not_submitted', '交卷后才能查看本日已判分科目的解析。', 403);
   }
   const day = dayOverview(startDate, today, dayIndex, offeredSubjects, questions.results, progressRows);
+  const levels=coordination && isStudent && !showSolution && !actor.courseSandbox && day.canGrade
+    ? await subjectLevels(db,actor.studentId,today) : {};
   return { ...day, subjects: day.subjects.map(({ rows, ...subject }) => ({
+    ...(levels[subject.key] ? {subjectLevel:levels[subject.key]} : {}),
     ...subject, items: rows.map(row => questionResponse(row, showSolution && (!isStudent || subject.progress.version > 0)))
   })) };
 }
@@ -1163,7 +1167,9 @@ async function studyGuideDay(db, env, actor, startDate, today, dayIndex, subject
     return { ...guide, module:courseTitle(guide.module), points: detail ? [detail.formula_or_model, ...detail.prerequisite_basics] : [] };
   }));
   await rejectOtherArtQuiz(requestDatabase(), actor.studentId);
+  const levels=env.ART_COORDINATION==='1' && !actor.courseSandbox && day.canGrade ? await subjectLevels(db,actor.studentId,today) : {};
   return attachStudyMarks(db, QUIZ_COURSE, actor.studentId, { ...day, subjects: groups.map(({ rows, ...group }) => ({
+    ...(levels[group.key] ? {subjectLevel:levels[group.key]} : {}),
     ...group,
     items: rows.map(row => byId.get(row.question_id)),
     microGuides: microGuides.filter(guide => guide.subjectKey === group.key)
@@ -1397,6 +1403,18 @@ export async function handleArt120d(request, env, url, services, today = default
       }
     }
     if (action === 'calendar') return reply(await calendar(db, actor.studentId, startDate, today, subjects), 200, PRIVATE_HEADERS);
+    if (action === 'variants') {
+      if (actor.courseSandbox || getIsoWeekday(today)===1) invalid('variant_unavailable','当前仅开放原有练习与复测。',403);
+      const input=await readJsonBody(request,24*1024);
+      // A client holding an issued extension may still submit its own frozen attempt after rollback.
+      if (env.ART_COORDINATION!=='1' && !(typeof input?.attemptId==='string' && input.attemptId && input.answers)) {
+        invalid('route_not_found','当前未开放分层加练。',404);
+      }
+      const dayIndex=validatedDay(input?.dayIndex);
+      checkSubject(input.subjectKey);
+      enforceLearningDate(startDate,today,dayIndex);
+      return reply(await dailyVariants(db,actor.studentId,{...input,dayIndex},today,requestDatabase,scheduledDate(startDate,dayIndex)),200,PRIVATE_HEADERS);
+    }
     if (action === 'quiz') {
       return reply(await startQuiz(db, actor.studentId, startDate, today, url, checkSubject), 200, PRIVATE_HEADERS);
     }
@@ -1441,7 +1459,7 @@ export async function handleArt120d(request, env, url, services, today = default
       const dayIndex = validatedDay(url.searchParams.get('day'));
       const showSolution = action === 'solutions';
       if (actor.role === 'student' && showSolution) await rejectOtherArtQuiz(db, actor.studentId);
-      const result = await studyDay(db, actor, startDate, today, dayIndex, showSolution, subjects);
+      const result = await studyDay(db, actor, startDate, today, dayIndex, showSolution, subjects,env.ART_COORDINATION==='1');
       if (actor.role === 'student' && showSolution) await rejectOtherArtQuiz(requestDatabase(), actor.studentId);
       return reply(result, 200, PRIVATE_HEADERS);
     }

@@ -87,7 +87,8 @@
     const textAnswer = interactive && !optionControls && !blanks ? `<label data-quiz-typed-label>第 ${esc(item.sequence)} 题作答
       ${item.gradingMode === 'rubric' ? '<textarea data-weekly-typed class="v2-input" rows="3" maxlength="4096"></textarea>' :
       '<input type="text" data-weekly-typed class="v2-input" maxlength="4096" autocomplete="off">'}</label>` : '';
-    const scope = item.sourceDay ? `<p class="art-quiz-meta">本周已分配 · Day ${esc(item.sourceDay)} · ${item.sourceType === '100d' ? '知识卡' : '基础题'}</p>` : '';
+    const scope = item.sourceType==='qbank' ? '<p class="art-quiz-meta">本周所学 · 同考点题库练习</p>' :
+      item.sourceDay ? `<p class="art-quiz-meta">本周已分配 · Day ${esc(item.sourceDay)} · ${item.sourceType === '100d' ? '知识卡' : '基础题'}</p>` : '';
     return `${scope}<div class="art100d-content">${stem}${paddedBlanks.join(' ')}${tail}</div>
       ${options ? `<ul class="art120d-options">${options}</ul>` : ''}${textAnswer}`;
   }
@@ -109,7 +110,7 @@
 
   function launch(ui, week, subject, action, opener) {
     const subjectKey = subject.subjectKey;
-    const practice = action === 'practice' || (['resume', 'result'].includes(action) && subject.practice);
+    const practice = action === 'practice' || action==='review' || (['resume', 'result'].includes(action) && subject.practice);
     const result = action === 'result';
     const frame = data => data.result ? { report: normalizedResult(data) } : activeQuiz(data.exam);
     const read = async (route, body) => {
@@ -124,6 +125,7 @@
       if (mode === 'wrong_only' || mode === 'full_retry') {
         return frame(await request('retry', { attemptId: previous, mode }));
       }
+      if (action === 'review') return frame(await request('retry',{attemptId:subject.attemptId,mode:'wrong_only'}));
       if (action === 'resume') return frame(await request('result?attemptId=' + encodeURIComponent(subject.attemptId)));
       return frame(await request('start', { week, subjectKey, practice }));
     };
@@ -159,9 +161,16 @@
           subject.practice ? '查看随练结果' : '查看结果';
         const canStartFormal = !active && available && (!completed || subject.practice === true);
         const canStartPractice = !active && practiceOpen && status !== 'awaiting_review';
-        return `<li><div><strong>${esc(mock().subjectName(subject.subjectKey))}</strong>${report ? `<span>${esc(report)}</span>` : ''}</div>
-          <div class="art-mock-row">${canStartFormal ? button('开始正式周测', `data-weekly-action="official" data-index="${index}"`, true) : ''}
+        const p=subject.levelPolicy, pending=subject.pendingReview;
+        const policy=p?`<p>${esc(p.label)} · 达标线 ${esc(p.threshold)}%${subject.metTarget===null?'':subject.metTarget?' · 已达标':' · 待达标'}<br>
+          共 ${esc(p.total)} 题 · 中高档 ${esc(p.mediumCount)} 题（目标 ${esc(p.mediumTarget)}%） · 综合 ${esc(p.mixedCount)} 题（目标 ${esc(p.mixedTarget)}%）
+          ${p.total<p.requested || p.mediumCount<Math.round(p.total*p.mediumTarget/100) || p.mixedCount<Math.round(p.total*p.mixedTarget/100)?
+            '<br>已学范围内候选不足，按可用题组卷。':''}</p>`:'';
+        return `<li><div><strong id="weekly-subject-${index}">${esc(mock().subjectName(subject.subjectKey))}</strong>${report ? `<span>${esc(report)}</span>` : ''}
+          ${policy}${pending?`<p>${pending.priority?'优先':''}待复测 ${esc(pending.count)} 题 · ${esc(pending.due)} 起独立复测</p>`:''}</div>
+          <div class="art-mock-row" role="group" aria-labelledby="weekly-subject-${index}">${canStartFormal ? button('开始正式周测', `data-weekly-action="official" data-index="${index}"`, true) : ''}
           ${completed && !active ? button(resultLabel, `data-weekly-action="result" data-index="${index}"`, !canStartFormal) : ''}
+          ${pending && pending.due<=calendar.today && !active ? button('错题反刍',`data-weekly-action="review" data-index="${index}"`,true):''}
           ${canStartPractice ? button('本周随练', `data-weekly-action="practice" data-index="${index}"`, !available && !completed) : ''}</div></li>`;
       }).join('')}</ul>` : '<p>本周暂无已分配的周测科目。</p>'}`;
     const resume = ui.body.querySelector('[data-weekly-resume]');

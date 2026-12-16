@@ -55,11 +55,65 @@
     </header>`;
   }
 
+  function progressMarkup(round,teacher=false) {
+    if (!round) return '<p class="study-parent-muted" role="status">当前首轮进度暂不可用。</p>';
+    const rows=list(round.subjects);
+    const describe=row=>!number(row.difference) ?
+      ({upcoming:'尚未开课',unverified:'旧记录待核对',exempt:'已免修',incomplete:'计划不完整',no_plan:'暂无任务基数'}[row.reason] || '暂无可比记录') :
+      !row.difference?'同步':(row.difference>0?'超前 ':'滞后 ')+num(Math.abs(row.difference))+' 天';
+    const level=row=>row.level==='advanced'?'进阶拔高档':row.level==='basic'?'基础筑基档':'沿用原计划';
+    const current=round.dayIndex ? '第 '+num(round.dayIndex)+' / 120 天' : round.startDate ? '尚未开课' : '尚未排期';
+    return `<section class="art-round" aria-label="120 天第一轮进度">
+      <header><h2>120 天第一轮进度</h2><small>截至今天 · ${iso(round.asOf)}</small></header>
+      <div class="art-round-overview"><strong>${current}</strong><span class="${round.warning?'art-lag':''}">${describe(round)}</span></div>
+      ${round.dayIndex ? `<div class="art-round-scale">
+        <label>应达 <progress max="120" value="${num(round.expectedDays)}"></progress><b>${num(round.expectedPercent)}%</b></label>
+        ${number(round.actualDays)?`<label>实际 <progress max="120" value="${num(round.actualDays)}"></progress><b>${num(round.actualPercent)}%</b></label>`:''}
+      </div>` : ''}
+      <p>${teacher?'仅统计任教学科。':''}${number(round.actualDays)?`已完成相当于 ${num(round.actualDays)} 天，按 ${num(round.comparableSubjects)} 科等权计算。`:'计划或完成凭证不足，暂不估算进度。'}</p>
+      <div class="art-round-subjects">${rows.map(row=>`<article>
+        <div><strong>${esc(nameOf(row))}</strong><small>${level(row)}</small></div>
+        <div><span>${number(row.actualDays)?num(row.actualDays)+' 天 · '+num(row.actualPercent)+'%':'—'}</span>
+          <b class="${row.warning?'art-lag':''}">${describe(row)}</b></div></article>`).join('')}</div>
+      <details><summary>进度怎么算</summary><p>每周六个学习日，周一休整。每天每科按已完成的必做项占比折算，累计最多 120 天。短练、自测和重复复测不额外计入。滞后超过 2 天会提示。上方档位是当前设置。</p></details>
+    </section>`;
+  }
+
+  function dayNote(day) {
+    if (!day) return '';
+    const message=[day.rest?'周一休整':day.planned && !day.completed?'已安排，尚未完成':'',
+      day.legacy?'旧记录待核对，暂不计入首轮进度':'',
+      iso(day.updatedOn) ? '补交或批阅更新至 '+day.updatedOn:''].filter(Boolean).join(' · ');
+    return message ? `<p class="art-day-note">${esc(message)}</p>` : '';
+  }
+
+  function weekDetail(data) {
+    const week=data.weekly || {};
+    const days=list(week.days);
+    const study=list(week.studyExam);
+    if (!data.coordinated) return '';
+    return `<section class="art-week-detail study-parent-card"><h2>教学周每日明细</h2><small>周二开课，至次周一休整日。</small>
+      ${days.length ? days.map(day=>{
+        const date=iso(day.date);
+        const future=day.future || !date || date>data.today;
+        const state=future?'未开放':day.rest?'周一休整':day.legacy?'旧记录待核对':!day.planned?'暂无记录':
+          !day.completed?'已安排，尚未完成':num(day.completed)+' / '+num(day.planned)+' 项';
+        return `<button type="button" data-study-action="open-day" data-date="${date}" ${future?'disabled':''}>
+          <span>${dayText(date)}</span><b>${state}${!future?' ›':''}</b></button>`;
+      }).join('') : '<p>该周未保存逐日明细，可切换到日报查看。</p>'}
+      </section>${week.week<=20?`<section class="art-week-detail study-parent-card"><h2>本周所学周测</h2>
+        ${study.length?study.map(item=>`<p><strong>${esc(nameOf(item))}</strong>　
+          ${number(item.score)?num(item.score)+' / '+num(item.total)+' 分':esc(examStatuses[item.status] || '暂未出分')}
+          ${number(item.threshold)?' · 达标线 '+num(item.threshold)+'%':''}
+          ${typeof item.metTarget==='boolean'?(item.metTarget?' · 已达标':' · 待巩固'):''}</p>`).join(''):'<p>暂无正式周测记录。</p>'}
+      </section>`:''}`;
+  }
+
   function draw(ui) {
     if (views.get(ui.host) !== ui || !ui.host.isConnected) return;
     if (ui.options.compact) { drawCompact(ui); return; }
     const { data, waiting, error, tab } = ui;
-    ui.host.innerHTML = `<section class="study-parent" data-study-parent-root>${data ? `${header(data,ui.options)}${picker(ui)}
+    ui.host.innerHTML = `<section class="study-parent" data-study-parent-root>${data ? `${header(data,ui.options)}${data.coordinated?progressMarkup(data.roundOne):''}${picker(ui)}
       <nav class="study-parent-tabs" role="tablist" aria-label="报告类型"><button id="study-parent-tab-daily" role="tab" type="button" data-study-action="daily" tabindex="${tab==='daily' ? 0 : -1}" aria-selected="${tab==='daily'}" aria-controls="study-parent-tab-panel">${icon('daily')}每日执行日报</button><button id="study-parent-tab-weekly" role="tab" type="button" data-study-action="weekly" tabindex="${tab==='weekly' ? 0 : -1}" aria-selected="${tab==='weekly'}" aria-controls="study-parent-tab-panel">${icon('weekly')}每周考情周报</button></nav>
       ${error ? `<p class="study-parent-error" role="alert">${esc(error)} <button class="study-parent-link" type="button" data-study-action="retry">重试</button></p>` : ''}
       <div id="study-parent-tab-panel" role="tabpanel" aria-labelledby="study-parent-tab-${tab}"${waiting ? ' aria-busy="true"' : ''}>${tab==='daily' ? dailyMarkup(data) : weeklyMarkup(ui)}</div>
@@ -135,6 +189,7 @@
       ui.week = data.weekly?.week ?? data.currentWeek ?? 1;
       ui.filter = { date:ui.date, week:ui.week, studentId:ui.account ? data.student.id : undefined };
       rememberDay(ui,data.daily);
+      if(data.coordinated)for(const item of list(data.weekly?.days))rememberDay(ui,item);
       if (data.mode==='account') ui.options.onChooseStudent?.(data.student?.id);
     } catch (error) {
       if (controller.signal.aborted) return;
@@ -268,7 +323,7 @@
         ...(list(week.weak).length ? ['下周关注：' + week.weak.slice(0,3).map(node => `${nameOf(node)} ${node.title}`).join('、')] : [])].join('\n');
     }
     const day = data.daily || {};
-    const tasks = list(day.subjects).flatMap(row => [['知识卡',row.recitation],['基础题',row.foundation]].filter(([,item]) => item)
+    const tasks = list(day.subjects).flatMap(row => [['知识卡',row.recitation],['基础题',row.foundation],['古诗文',row.classic]].filter(([,item]) => item)
       .map(([course,item]) => `${nameOf(row)} ${course} ${num(item.completed)} / ${num(item.planned)}，${number(item.accuracy) ? `正确率 ${num(item.accuracy)}%` : '未评分'}${item.reviewed ? '，错题已订正' : item.wrong > 0 ? '，错题待订正' : ''}`));
     return [`${alias} · ${day.date || data.today} 每日执行日报`, day.planned ? `完成 ${num(day.completed)} / ${num(day.planned)} 项（${num(day.percent)}%）· 印章${day.sealed ? '已点亮' : '待点亮'}` : '当天暂无新任务', ...tasks].join('\n');
   }
@@ -572,12 +627,12 @@
 
   function weekDetails(ui) {
     const dates=calendarDays(ui.data);
-    return `<section class="study-parent-card report-week-days" aria-labelledby="report-days-title">
+    return `${weekDetail(ui.data)}${ui.data.coordinated?'<details class="study-parent-card"><summary>切换参考 · 自然周明细（周一至周日）</summary>':''}<section class="study-parent-card report-week-days" aria-labelledby="report-days-title">
       <header><h2 id="report-days-title">本周每日执行明细</h2><span>自然周 · ${range(dates[0],dates[6])}</span></header>
       <div class="report-day-cells report-day-labels" aria-hidden="true"><span>日期</span><span>完成率</span><span>达成数</span></div>
       <ol data-report-days aria-label="周一至周日执行明细">${dates.map((date,index)=>`<li data-report-date="${date}"${date===reportToday(ui.data)?' aria-current="date"':''}>${dayRow(ui,date,index)}</li>`).join('')}</ol>
       <div data-days-feedback role="status"></div>
-    </section>`;
+    </section>${ui.data.coordinated?'</details>':''}`;
   }
 
   function cancelDetails(ui) {
@@ -651,7 +706,7 @@
 
   function dailyRows(rows) {
     return rows.length ? `<div class="study-parent-subjects">${rows.map(row => {
-      const skills = [[row.recitation,'知识卡背诵'],[row.foundation,'高考基础题']].filter(([item]) => item);
+      const skills = [[row.recitation,'知识卡背诵'],[row.classic,'古诗文过关'],[row.foundation,'高考基础题']].filter(([item]) => item);
       return `<article class="study-parent-subject study-parent-card"><h3>${esc(nameOf(row))}</h3>${skills.length ? skills.map(([item,title]) => {
         const review = item.reviewed ? '错题已订正' : item.wrong > 0 ? '错题待订正' : '';
         return `<div class="study-parent-task"><div class="study-parent-task-name"><strong>${title}</strong>${review ? `<small class="${item.reviewed ? 'reviewed' : ''}">${review}</small>` : ''}</div><div class="study-parent-task-measure" aria-label="已完成 ${num(item.completed)}，应完成 ${num(item.planned)}"><b>${num(item.completed)}</b><span>/ ${num(item.planned)}</span></div><div class="study-parent-task-state">${lamp(lightOf(item))}<small>${number(item.accuracy) ? `${num(item.accuracy)}% 正确` : '—'}</small></div></div>`;
@@ -668,7 +723,7 @@
     return `<div class="study-parent-panel" data-study-content>
       <section class="study-parent-overview study-parent-card" aria-label="今日总览"><div><p class="study-parent-kicker">${dayText(day.date || data.today)}${day.dayIndex ? ` · Day ${esc(day.dayIndex)}` : ''}</p><h1>每日执行日报</h1><p>${esc(data.student?.alias || '学员')}<span class="study-parent-dot">·</span>${planned ? `已完成 ${num(day.completed)} / ${num(planned)} 项` : '当日暂无新任务'}</p><span class="study-parent-stamp${day.sealed ? ' sealed' : ''}">${icon('check')}印章 ${stamp}</span></div>
       <div class="study-parent-ring" style="--ratio:${percent}%" aria-label="总完成度 ${planned ? num(percent) + '%' : '暂无计划'}"><b>${planned ? num(percent) + '%' : '—'}</b><small>总完成度</small></div></section>
-      <div class="study-parent-section-heading"><h2>应执行任务与结果</h2><span>已完成 / 应完成</span></div>${dailyRows(list(day.subjects))}</div>`;
+      <div class="study-parent-section-heading"><h2>应执行任务与结果</h2><span>已完成 / 应完成</span></div>${data.coordinated?dayNote(day):''}${dailyRows(list(day.subjects))}</div>`;
   }
 
   function weeklyScores(exam) {
@@ -766,6 +821,7 @@
     const report = ui.waiting && !ui.data ? compactLoading() :
       ui.bindOpen || (!ui.data && !ui.error) ? compactBinding(ui) : ui.data ? `
       ${ui.account ? '' : `<a class="report-plain report-account-link" href="${esc(parentDestination(ui, '/login'))}">登录家长账号签字、兑换权益</a>`}
+      ${ui.data.coordinated?progressMarkup(ui.data.roundOne):''}
       <div class="report-tabs" role="tablist" aria-label="战报类型">${compactTabs.map(([tab, label, title, name]) => `<button type="button"
         id="report-tab-${tab}" role="tab" aria-label="${title}" aria-controls="report-panel-${tab}"
         data-study-action="${tab}">${reportIcon(name, 28)}${label}</button>`).join('')}</div>
@@ -849,6 +905,7 @@
         ${reportStep('rotate-ccw', '错题反刍', reviewLight, correctionsPresent ? num(remaining) : '—',
           correctionsPresent ? '题待消' : '', correctionsPresent ? '当日任务待消 ' + num(remaining) + ' 题' : '暂无订正记录')}
       </ol>`}
+      ${data.coordinated?dayNote(day)+dailyRows(rows):''}
     </div>`;
   }
 
@@ -910,5 +967,5 @@
   }
 
   window.MingshiV2Components ||= {};
-  window.MingshiV2Components.ParentStudyReport = { mount, unmount, refresh };
+  window.MingshiV2Components.ParentStudyReport = { mount, unmount, refresh, progressMarkup };
 })();

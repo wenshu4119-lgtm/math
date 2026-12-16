@@ -4,6 +4,8 @@
   const esc = value => window.MingshiV2Api.escapeHtml(value);
   const lights = { green: '绿灯 · 已过关', yellow: '黄灯 · 待复测', red: '红灯 · 需重测', pending: '灰灯 · 待评' };
   const actions = { wrong: '只看错题', all: '全部明细', correct: '只看答对' };
+  const scienceSubject = /^(?:math|mathematics|phys|physics|chem|chemistry|bio|biology|数学|物理|化学|生物)$/i;
+  const symbols = [['^', '次方'], ['⊆', '子集'], ['∈', '属于'], ['≠', '不等于'], ['√', '根号']];
   const skeleton = '<div class="student-task-skeleton" role="status" aria-label="读取答卷"><span></span><span></span></div>';
   let current = null;
 
@@ -200,6 +202,47 @@
       if (state.dialog.open && state.media === urls) status(state, error.message || '附图暂不可用。', true);
     }).finally(() => {
       if (state.media !== urls) urls.forEach(url => URL.revokeObjectURL(url));
+    });
+  }
+
+  function addFormulaTools(state, items) {
+    if (!scienceSubject.test(state.config.subjectKey)) return;
+    targetBody(state).querySelectorAll('.art-quiz-list > .art-quiz-item').forEach((row, index) => {
+      if (items[index]?.gradingMode === 'choice') return;
+      const fields = [...row.querySelectorAll('input[data-blank], input[data-typed], textarea[data-typed]')];
+      if (!fields.length) return;
+      const bar = document.createElement('div');
+      bar.className = 'art-quiz-symbols';
+      bar.setAttribute('role', 'group');
+      bar.setAttribute('aria-label', '常用数学符号');
+      // Use a neutral example so the hint cannot give away the subset count.
+      const hintId = 'quiz-power-hint-' + index;
+      bar.innerHTML = `<small id="${hintId}">次方用 <b>^</b>，例如 x² 输入 <b>x^2</b></small>
+        <div>${symbols.map(([key, name]) =>
+          `<button type="button" data-quiz-symbol="${key}" aria-label="插入${name} ${key}">${key}</button>`
+        ).join('')}</div>`;
+      row.insertBefore(bar, row.querySelector('.hw-mode-picker'));
+      let lastFocused = fields.find(field => !field.value) || fields[0];
+      fields.forEach((field, i) => {
+        field.setAttribute('autocapitalize', 'off');
+        field.setAttribute('aria-describedby', [field.getAttribute('aria-describedby'), hintId].filter(Boolean).join(' '));
+        if (field.hasAttribute('data-blank') && !field.placeholder) field.placeholder = `第${i + 1}空`;
+        field.addEventListener('focus', () => { lastFocused = field; });
+      });
+      // Keep the selection and mobile keyboard in the field while tapping a key.
+      bar.onpointerdown = event => { if (event.target.closest('button')) event.preventDefault(); };
+      bar.onclick = event => {
+        const key = event.target.closest('button')?.dataset.quizSymbol;
+        // Restored drafts can have a selected blank before any field gains focus.
+        const active = row.querySelector('input[data-blank][data-current]') || lastFocused;
+        if (!key || state.busy || state.confirming || active.disabled) return;
+        event.stopPropagation();
+        const { selectionStart: start, selectionEnd: end, maxLength } = active;
+        active.focus({ preventScroll: true });
+        if (maxLength >= 0 && active.value.length - (end - start) + key.length > maxLength) return;
+        active.setRangeText(key, start, end, 'end');
+        active.dispatchEvent(new Event('input', { bubbles: true }));
+      };
     });
   }
 
@@ -597,6 +640,7 @@
     }
     restoreDraft(state);
     updateSummary(state);
+    addFormulaTools(state, attempt.items);
     renderContent(state);
     exitButton(state);
     if (config.course === '100d') state.dialog.scrollTop = 0;
@@ -810,7 +854,17 @@
     state.dialog.querySelector('[data-quiz-action="filter-' + state.filter + '"]')?.focus();
   }
 
-  function answerMarkup(item, handwritingImage) {
+  function answerValue(value, science) {
+    // Only typeset unambiguous keyboard expressions. Keep prose and missing carets intact.
+    const text = String(value);
+    if (science && (/^(?:\d+|[a-z])\s*\^\s*(?:[a-z0-9]|\{[a-z0-9]+\})(?:\s*[+-]\s*\d+)?$/iu.test(text) ||
+        /^[a-z]\s*[⊆⊊⊂∈∉≠]\s*[a-z]$/iu.test(text))) {
+      return '$' + esc(text) + '$';
+    }
+    return esc(text);
+  }
+
+  function answerMarkup(item, handwritingImage, science) {
     const parts = item.parts || [];
     if (!parts.length) return '';
     const positive = item.correct && parts.find(part => part.correct && part.feedback)?.feedback;
@@ -819,10 +873,12 @@
       <img src="${esc(handwritingImage)}" alt="本题各空的手写作答"></details>` : ''}
       <dl class="art-quiz-answer-list">${parts.map((part, index) => `
       <div class="art-quiz-answer-row" ${part.correct === false ? 'data-wrong-answer' : part.correct === true ? 'data-correct-answer' : ''}>
-      <dt>${parts.length > 1 ? `第 ${index + 1} 空` : '作答'}</dt><dd><div><strong>你的作答</strong>
+      <dt>${parts.length > 1 ? `第 ${index + 1} 空` : '作答'}</dt>
+      <dd ${science && !handwritingImage && [part.submitted, part.expected].every(v => v && v.length <= 20) ? 'data-short-pair' : ''}>
+        <div><strong>你的作答</strong>
         ${handwritingImage && !sheet && index === 0 ? `<img src="${esc(handwritingImage)}" alt="你的手写作答">` : ''}
-        <span>${esc(part.submitted || (item.carriedForward && part.correct === null ? '沿用纸笔判定' : '未作答'))}</span></div>
-        <div><strong>标准答案</strong><span>${esc(part.expected || '见下方原文与解析')}</span></div>
+        <span class="art-quiz-answer-value">${answerValue(part.submitted || (item.carriedForward && part.correct === null ? '沿用纸笔判定' : '未作答'), science)}</span></div>
+        <div><strong>标准答案</strong><span class="art-quiz-answer-value">${answerValue(part.expected || '见下方原文与解析', science)}</span></div>
         ${(part.correct === false || part.pendingReview) && part.feedback ? `<p class="art-quiz-meta">${esc(part.feedback)}</p>` : ''}</dd></div>`).join('')}</dl>
       ${positive ? `<p class="art-quiz-meta">${esc(positive)}</p>` : ''}`;
   }
@@ -874,7 +930,7 @@
           <span class="art-quiz-result-flag ${item.graded === false ? '' : item.correct ? 'is-correct' : 'is-wrong'}">${item.graded === false ? '待核对' : !item.correct ? '错误' :
             config.course === '100d' && item.parts?.some(part => part.correct === false) ? '达标 · 有错空' : '正确'}</span>
           <small>${esc(item.chapter || item.module || '')} · ${esc(item.gradeSource || (result.reviewSource === 'student' ? '学生自评' : item.graded === false ? '待核对' : '自动核验'))}</small></h3>
-          ${config.renderQuestion(item, index, false)}${answerMarkup(item, item.reviewInk || ink?.[item.id])}${config.renderReference(item, result)}
+          ${config.renderQuestion(item, index, false)}${answerMarkup(item, item.reviewInk || ink?.[item.id], scienceSubject.test(config.subjectKey))}${config.renderReference(item, result)}
           ${canSelfScore && item.graded === false ? selfControls(state, item) : ''}</li>`).join('')}</ol>` : '<p class="art-quiz-empty">' + (filter === 'wrong' ? '暂无错题。可切换到「全部明细」查看每题反馈。' : '此筛选下没有题目，试试「全部明细」。') + '</p>'}
       <footer class="art-quiz-actions art-quiz-footer">
         ${canSelfScore ? button('提交自评，待复核', 'self-score', { primary: true }) : pending.length ? '' :
@@ -955,6 +1011,7 @@
           ${config.renderReference(item, result)}</details>
         </li>`).join('')}</ol>
       <footer class="art-quiz-actions art-quiz-footer">${button('返回过关结果', 'correction-back', { primary: true })}</footer>`;
+    addFormulaTools(state, questions);
     renderContent(state);
     body.querySelector('input,textarea,summary')?.focus();
   }

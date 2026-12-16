@@ -762,3 +762,58 @@ body.parent-learning-page:has(#parentStudyRoot) { min-height: 100dvh; display: f
   .growth-layout {display:block;}
   .growth-subject {break-inside:avoid;}
 }
+
+.art-round,.art-week-detail,.art-level-box {
+  box-sizing:border-box; min-width:0; margin-block:12px; padding:clamp(12px,2.5vw,20px);
+  border:1px solid var(--site-border,#d6e4dd); border-radius:var(--site-radius,12px);
+  background:var(--site-surface,white); color:var(--site-text,#173d34); font-variant-numeric:tabular-nums;
+}
+.art-round header,.art-round-overview,.art-round-subjects article>div,.art-week-detail button {
+  display:flex; justify-content:space-between; align-items:center; gap:5px 10px; flex-wrap:wrap;
+}
+.art-round h2,.art-week-detail h2 { font-size:1.05rem; margin:0; color:var(--site-text,#173d34); }
+.art-round :is(small,p,details),.art-week-detail p,.art-day-note,.art-level-form small {
+  font-size:.83rem; color:#47605c; line-height:1.6;
+}
+.art-round .art-round-overview { margin-block:10px; color:#125544; font-weight:650; }
+.art-round-overview strong { font-size:1.35rem; }
+.art-round .art-lag { background:#fff0e5; color:#8c3919; border-radius:6px; padding-inline:5px; }
+.art-round-scale { display:grid; gap:4px; margin:6px auto; }
+.art-round-scale label {
+  display:grid; grid-template-columns:2.5em minmax(0,1fr) 4.8em; align-items:center; gap:6px;
+  font-size:.87rem; color:#345750;
+}
+.art-round-scale label b { text-align:right; }
+.art-round-scale progress { width:100%; min-width:0; height:.8rem; accent-color:#728885; }
+.art-round-scale label+label progress { accent-color:#147656; }
+.art-round-subjects { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr)); gap:7px; margin-top:11px; }
+.art-round-subjects article { padding:9px 11px; background:#f2f8f5; border-radius:7px; font-size:.86rem; }
+.art-round-subjects article>div+div { margin-top:5px; }
+.art-round-subjects b { font-weight:600; color:#145d47; }
+.art-round details { margin-top:9px; }
+.art-round summary { cursor:pointer; padding:3px 0; }
+.art-round summary:focus-visible { outline:2px solid #16715e; }
+.art-week-detail h2 { margin-bottom:7px; }
+.art-week-detail button {
+  display:flex; min-height:45px; width:100%; padding:6px 2px; border:0; border-top:1px solid #dce7e1;
+  background:transparent; color:#244a40; font-size:.9rem;
+}
+.art-week-detail button:hover:not(:disabled) { background:#f0f8f4; }
+.study-parent .art-day-note { padding:10px 0; }
+.art-teacher-round .art-level-box,.art-level-form { display:grid; gap:10px; overflow-wrap:anywhere; }
+.art-level-form label { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+.art-level-form input:not([type=checkbox]) { min-width:0; max-width:100%; width:100%; }
+.art-teacher-round [data-policy] { color:#195244; background:#eaf7f2; font-size:.88rem; padding:10px; border-radius:8px; }
+.art-teacher-round [data-round-status] { color:#185642; }
+.study-parent .study-parent-controls { flex-wrap:wrap; }
+.study-parent .study-parent-field { min-width:0; }
+@media (max-width:540px) {
+  .study-parent .study-parent-field.pupil { width:100%; max-width:none; }
+  .study-parent .study-parent-period { width:100%; }
+  .study-parent .study-parent-period .study-parent-field { flex:1; }
+}
+@media print {
+  .study-parent-controls,.art-round details,.art-level-box {display:none;}
+  .art-round,.art-week-detail {break-inside:avoid;}
+  .parent-learning-page .report-compact .art-week-detail button {display:flex !important;}
+}

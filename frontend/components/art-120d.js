@@ -739,7 +739,7 @@
     const marks = group ? readStudyMarks(ui, group) : null;
     const panel = group?.items.length ? `<div data-study-micro-guide>${microGuideMarkup(group)}</div><ol class="art120d-study-questions">
       ${group.items.map((item, i) => studyQuestion(ui, group, item, i, marks.has(item.id))).join('')}</ol>
-      <div data-study-retry-details hidden>${button('重新读取未完成的详解', 'data-retry')}</div>` : ui.pending ? skeleton :
+      ${variantLink(group)}<div data-study-retry-details hidden>${button('重新读取未完成的详解', 'data-retry')}</div>` : ui.pending ? skeleton :
       ui.studyGroups?.length || !ui.studyGroups ? button('重新读取', 'data-retry') : '<p>今日暂无基础题。</p>';
     body.innerHTML = `${subjects ? `<div class="art100d-subjects" role="group" aria-label="逐题详解科目">${subjects}</div>` : ''}${panel}`;
     const footer = ui.dialog.querySelector('[data-study-footer]');
@@ -815,6 +815,48 @@
 
   }
 
+  function variantLink(group) {
+    const level=group?.subjectLevel;
+    return level?.configured ? `<section data-variant-box><p class="art100d-meta">${esc(level.label)} · 同考点选练
+      · 中高档目标 ${esc(level.policy.dailyMedium)}%，综合题目标 ${esc(level.policy.dailyMixed)}%。选练单独记录，不改变正式成绩。</p>
+      ${button('打开分层加练','data-variant-open')}<div data-variant-content></div></section>` : '';
+  }
+
+  async function variants(ui,control) {
+    const group=activeGroup(ui),box=control.closest('[data-variant-box]');
+    const content=box?.querySelector('[data-variant-content]');
+    if (!group || !content) return;
+    const input={dayIndex:ui.day,subjectKey:group.key};
+    if(control.hasAttribute('data-variant-submit')) {
+      input.attemptId=control.dataset.variantSubmit;
+      input.answers=Object.fromEntries([...content.querySelectorAll('[data-variant-answer]')].map(el=>[el.dataset.variantAnswer,el.value]));
+    }
+    control.disabled=true;
+    try {
+      const data=await request('variants',input);
+      if(!box.isConnected || !ui.dialog.open || group.key!==activeGroup(ui)?.key || ui.day!==input.dayIndex) return;
+      const p=data.levelPolicy;
+      content.innerHTML=`<p>${esc(p.label)} · 本组 ${esc(p.total)} 题，其中中高档 ${esc(p.mediumCount)} 题、综合 ${esc(p.mixedCount)} 题。
+        ${p.total<p.requested || p.mediumCount<Math.round(p.total*p.mediumTarget/100) || p.mixedCount<Math.round(p.total*p.mixedTarget/100)?
+          '已审同考点题不足，按实际可用范围出题。':''}</p>
+        <ol class="art100d-item-list">${data.items.map((q,index)=>{
+          const result=data.result?.[index];
+          return `<li class="art100d-item"><p>${esc(q.stem)}</p>${q.options.map(o=>`<p>${esc(o)}</p>`).join('')}
+            ${result?`<p>${result.correct?'答对了':'需要巩固'} · 你的答案 ${esc(result.submitted)} · 参考答案 ${esc(result.expected)}</p>
+              <p>${esc(result.analysis)}</p>` :
+              `<label>第 ${index+1} 题作答 <input class="v2-input" data-variant-answer="${esc(q.id)}" maxlength="512"
+                placeholder="${q.gradingMode==='choice'?'填写选项字母':'填写答案'}"></label>`}</li>`;
+        }).join('')}</ol>
+        ${data.result?'':button('提交本组加练',`data-variant-submit="${esc(data.attemptId)}"`,true)}`;
+      box.querySelector('[data-variant-open]').hidden=true;
+      renderMath(content);
+      content.querySelector('input')?.focus();
+      status(ui,data.result?'分层加练结果已保存。':'');
+    } catch(e) {
+      if (box.isConnected) status(ui,e.message || '加练暂时不可用，请稍后再试。',true);
+    } finally {control.disabled=false;}
+  }
+
   function groupMarkup(ui, group) {
     const review = ui.pane === 'review';
     const waiting = group.progress?.canRetest === false || review && group.canGrade === false;
@@ -846,7 +888,7 @@
     return `<section class="art100d-group"><h3>${review ? `Day ${esc(group.dayIndex)} · ` : ''}${esc(group.label)}
       ${review && group.thisWeek ? '<span class="art100d-badge">本周复盘</span>' : ''}</h3>
       ${note ? `<p class="art100d-meta">${esc(note)}</p>` : ''}${controls}
-      ${list}${wrongDetails}
+      ${list}${wrongDetails}${review?'':variantLink(group)}
       <div class="art100d-actions">
         ${review && group.attemptId ? button('查看错题解析', 'data-open-quiz="wrong-result"') : ''}
         ${!paper && canStart ? button(quizMode === 'full_retry' ? '全科重新过关' : review ? (ui.view.compact ? '重测消灯' : '开始错题闭卷复测') : '开始闭卷作答',
@@ -867,6 +909,7 @@
     const control = event.target.closest('button');
     if (!control) return;
     if (control.hasAttribute('data-close')) { ui.dialog.close(); return; }
+    if (control.matches('[data-variant-open],[data-variant-submit]')) return variants(ui,control);
     if (control.hasAttribute('data-review-subject')) {
       ui.reviewSubject = control.dataset.reviewSubject;
       ui.groupKey = '';

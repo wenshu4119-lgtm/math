@@ -639,6 +639,11 @@
         const data=await request(save?'art-load':'art-load?'+new URLSearchParams(input),save?input:undefined);
         const load=data.workload;
         status.textContent=(save?'已保存。':'')+`原量 ${load.cards} 卡、${load.blanks} 空，必练 ${load.required.count} 段、${load.required.blanks} 空，约 ${load.required.minutes} 分钟。`;
+        if (load.queue) {
+          const q=load.queue;
+          const summary=q.selected.map((t,i)=>`${i+1}. 第 ${t.dayIndex} 天 · ${t.title} 第 ${t.segment} 段（${t.reason}）`).join('　');
+          status.textContent+=` 本科必练顺序　${summary || '已占满'}。${q.classicCount?'古诗文已占 '+q.classicCount+' 段。':''}${q.carriedDone?'今日已补练一段。':''}尚有 ${q.unmapped} 段未关联考点，${q.unmatchedCount} 个已讲考点未匹配。已开试卷保留原顺序。`;
+        }
       } catch(e) {status.textContent=e.message || '请重新核对任务。';}
       finally {btn.disabled=false;}
     };
@@ -700,11 +705,18 @@
       + tool('刷新工作台','refresh') + '</div></header><p data-teacher-message role="status">' + esc(view.error || '') + '</p>'
       + agenda(view) + todayBoard(view) + '<div data-teach-next>'+teachNextMarkup(view)+'</div>' + reviewTodos(view) + '<div class="teacher-grid">' + card('我的名下学员', rosterMarkup(view) + (!panel && detail ? closureMarkup(detail.closeLights) : ''))
       + '<div class="teacher-stack" data-teacher-acceptance tabindex="-1">'
+      + (selectedStudent && detail.artCoordination && !panel ? '<div data-teacher-round></div><div data-classic-settings></div><div data-class-materials></div>':'')
       + content + (selectedStudent ? loadControl(detail)+'<div data-teacher-review></div><div data-workbench-archive></div><div data-teacher-pitfall-export></div><div data-teacher-deeptutor-hotspots></div>' : '') + '</div></div></div>';
     if (restoreRefresh) view.root.querySelector('[data-teacher-action="refresh"]')?.focus({ preventScroll: true });
     if (restorePicker) view.root.querySelector('[data-teacher-student]')?.focus({ preventScroll: true });
     if (selectedStudent) {
       bindLoad(view,selectedStudent);
+      if(detail.artCoordination && !panel){
+        const subjectKeys=detail.subjects.map(s=>s.key);
+        void window.ArtTeacherProgress?.mount(view.root.querySelector('[data-teacher-round]'),selectedStudent,subjectKeys);
+        if(subjectKeys.includes('cn'))window.ArtClassics?.settings(view.root.querySelector('[data-classic-settings]'),selectedStudent);
+        window.ArtTeacherMaterials?.mount(view.root.querySelector('[data-class-materials]'),selectedStudent,subjectKeys);
+      }
       const phases=view.root.querySelector('[data-teacher-stage]');
       if(phases)phases.onclick=()=>window.TeacherPhaseReview?.open({
         student:detail.student,opener:phases,request,esc,active:()=>isCurrent(view)&&view.selected===selectedStudent

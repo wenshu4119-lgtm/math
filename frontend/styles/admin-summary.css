@@ -1,0 +1,378 @@
+/* Administrators only. Keep these rules scoped inside the workbench. */
+.staff-admin .admin-summary { --green:#174d45;--teal:#217161;--ink:#142338;--body:#374a5a;--soft:#56677a;--line:#dce3e6;--wash:#ecf5f1;--canvas:#f5f7f8;--red:#a13e39;--amber:#87510c;--navy:#193556;font-size:14px;color:var(--ink);line-height:1.55;min-width:0;font-variant-numeric:tabular-nums; }
+.staff-admin .admin-summary * { box-sizing:border-box }
+.staff-admin .admin-summary h1, .staff-admin .admin-summary h2, .staff-admin .admin-summary h3, .staff-admin .admin-summary p { margin:0 }
+.staff-admin .admin-summary h1, .staff-admin .admin-summary h2, .staff-admin .admin-summary h3, .staff-admin .admin-summary b, .staff-admin .admin-summary strong { font-weight:650 }
+.staff-admin .admin-summary h1 { font-size:26px;letter-spacing:-.4px;line-height:1.35 }
+.staff-admin .admin-summary h2 { font-size:18px;line-height:1.45 }
+.staff-admin .admin-summary h3 { font-size:15px }
+.staff-admin .admin-summary small, .staff-admin .admin-summary .muted, .staff-admin .admin-summary .hint { color:var(--soft);font-size:13px }
+.staff-admin .admin-summary button, .staff-admin .admin-summary a, .staff-admin .admin-summary select, .staff-admin .admin-summary input { font:inherit;color:inherit;touch-action:manipulation }
+.staff-admin .admin-summary button, .staff-admin .admin-summary a, .staff-admin .admin-summary select { cursor:pointer }
+.staff-admin .admin-summary button { background:none;border:1px solid transparent;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;gap:6px;line-height:1.35;font-weight:550;padding:0;transition:background .15s,border-color .15s }
+.staff-admin .admin-summary button:disabled { cursor:default!important;color:#84909a!important;background:#f5f6f6!important;border-color:#e4e9e9!important }
+.staff-admin .admin-summary button:focus-visible, .staff-admin .admin-summary a:focus-visible, .staff-admin .admin-summary input:focus-visible, .staff-admin .admin-summary select:focus-visible { outline:3px solid #287dbc;outline-offset:2px }
+.staff-admin .admin-summary button:active:not(:disabled) { filter:brightness(.96) }
+.staff-admin .admin-summary svg { display:block;flex-shrink:0 }
+.staff-admin .admin-summary a { text-decoration:none }
+.staff-admin .admin-summary em { font-style:normal }
+.staff-admin .admin-summary mark { background:#f8eccb;color:#743f12;padding:0 3px;border-radius:3px }
+.staff-admin .admin-summary input, .staff-admin .admin-summary select { background:white;border:1px solid #d2dadd;border-radius:7px;height:40px;padding:0 10px;min-width:0 }
+.staff-admin .admin-summary select:hover { border-color:#809da4 }
+.staff-admin .admin-summary button:where(.plain,.tint,.primary) { min-height:44px;padding:9px 15px }
+.staff-admin .admin-summary button.plain, .staff-admin .admin-summary .iconbtn { border-color:#cdd8d9;background:#fff;color:#27394a }
+.staff-admin .admin-summary .plain:hover, .staff-admin .admin-summary .iconbtn:hover { background:var(--wash);border-color:#94afa6 }
+.staff-admin .admin-summary .tint { color:var(--green);background:var(--wash);border-color:#c5ded4 }
+.staff-admin .admin-summary .tint:hover { background:#daeee4 }
+.staff-admin .admin-summary .primary { background:var(--green);color:#fff;font-weight:600 }
+.staff-admin .admin-summary .primary:hover { background:#0c3a34 }
+.staff-admin .admin-summary .iconbtn { height:37px;width:37px;color:var(--soft);border-color:var(--line);flex-shrink:0 }
+.staff-admin .admin-summary .red { color:var(--red) }
+.staff-admin .admin-summary .green { color:var(--teal) }
+.staff-admin .admin-summary .amber { color:var(--amber) }
+.staff-admin .admin-summary .line { font-size:13px;color:var(--soft);margin-bottom:6px }
+.staff-admin .admin-summary .line strong { font-size:16px;color:var(--green);margin-inline:3px }
+.staff-admin .admin-summary .track { display:block;height:6px;width:100%;background:#e7eeec;border-radius:999px;overflow:hidden }
+.staff-admin .admin-summary .track span { height:100%;display:block;background:#2d806c;border-radius:999px }
+.staff-admin .admin-summary dialog { color:var(--ink);position:fixed;margin:auto;max-width:calc(100vw - 24px);width:540px;background:white;border:0;padding:0;border-radius:16px;max-height:90dvh;box-shadow:0 20px 65px #192e3d35;overscroll-behavior:contain }
+.staff-admin .admin-summary dialog::backdrop { background:rgba(16,34,43,.36);backdrop-filter:blur(2px) }
+.staff-admin .admin-summary .paneHead { position:sticky;top:0;z-index:2;gap:12px;align-items:flex-start;border-bottom:1px solid var(--line);padding:22px 24px 18px;background:white }
+.staff-admin .admin-summary .paneHead h2 { font-size:20px;outline:none }
+.staff-admin .admin-summary .paneHead p { font-size:13px;color:var(--soft);margin-top:6px }
+.staff-admin .admin-summary .paneBody { padding:0 24px 24px }
+.staff-admin .admin-summary .qitem, .staff-admin .admin-summary .group { display:block;padding:18px 0;border-bottom:1px solid var(--line) }
+.staff-admin .admin-summary .group:last-child { border:0;padding-bottom:0 }
+.staff-admin .admin-summary .qitem input { display:block;margin-top:10px;width:100% }
+.staff-admin .admin-summary .qitem p, .staff-admin .admin-summary .group button { margin:7px 8px 6px 0 }
+.staff-admin .admin-summary .paneBody .primary { width:100%;margin-top:18px }
+.staff-admin .admin-summary .group h3 { margin-bottom:6px }
+.staff-admin .admin-summary .group small { font-weight:400;margin-left:5px }
+.staff-admin .admin-summary .admin { padding: 12px 0 20px;min-width:0 }
+.staff-admin .admin-summary .ahead, .staff-admin .admin-summary .dateinfo, .staff-admin .admin-summary .crumb, .staff-admin .admin-summary .filterbox, .staff-admin .admin-summary .choices, .staff-admin .admin-summary .period, .staff-admin .admin-summary .pick, .staff-admin .admin-summary .scope, .staff-admin .admin-summary .kname, .staff-admin .admin-summary .sectiontitle, .staff-admin .admin-summary .sectiontitle h2, .staff-admin .admin-summary .percent, .staff-admin .admin-summary .roundfoot, .staff-admin .admin-summary .roundhead, .staff-admin .admin-summary .legend, .staff-admin .admin-summary .legend span, .staff-admin .admin-summary .filecard>span:first-child, .staff-admin .admin-summary .filemissing, .staff-admin .admin-summary .names { display:flex;align-items:center }
+.staff-admin .admin-summary .ahead, .staff-admin .admin-summary .filterbox, .staff-admin .admin-summary .scope, .staff-admin .admin-summary .sectiontitle, .staff-admin .admin-summary .roundfoot, .staff-admin .admin-summary .roundhead { justify-content:space-between }
+.staff-admin .admin-summary .ahead { margin:0 0 19px;gap:12px }
+.staff-admin .admin-summary .crumb { font-size:12px;color:var(--soft);gap:4px;margin-bottom:5px }
+.staff-admin .admin-summary .dateinfo { gap:8px;color:var(--soft);font-size:13px }
+.staff-admin .admin-summary .dateinfo button { margin-left:10px;font-size:13px;min-height:36px;padding:7px 12px }
+.staff-admin .admin-summary .filterbox { gap:16px;padding:12px 16px;background:white;border:1px solid var(--line);border-radius:12px }
+.staff-admin .admin-summary .period { background:#eef2f5;border-radius:8px;gap:2px;padding:3px }
+.staff-admin .admin-summary .period button { padding:7px clamp(12px,1.2vw,18px);min-height:34px;font-size:14px;color:var(--body);white-space:nowrap;border-radius:6px }
+.staff-admin .admin-summary .period button:hover { background:#e3e9ee }
+.staff-admin .admin-summary .period button[aria-pressed=true] { background:var(--navy);color:#fff }
+.staff-admin .admin-summary .choices { gap:clamp(10px,1.5vw,22px);flex-wrap:wrap }
+.staff-admin .admin-summary .pick { gap:7px;white-space:nowrap;font-size:13px;color:var(--soft) }
+.staff-admin .admin-summary .pick select { font-size:14px;color:var(--ink);min-width:102px;height:37px;padding-left:9px;cursor:pointer }
+.staff-admin .admin-summary .scope { font-size:12.5px;color:var(--soft);margin:11px 2px }
+.staff-admin .admin-summary .kpis { display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) 1.52fr;gap:12px }
+.staff-admin .admin-summary .box, .staff-admin .admin-summary .kpi { background:white;border:1px solid var(--line);border-radius:12px;min-width:0;overflow:hidden }
+.staff-admin .admin-summary .kpi { display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:0;text-align:left;padding:16px 18px;color:var(--ink);position:relative }
+.staff-admin .admin-summary .kpi:hover, .staff-admin .admin-summary .filecard:hover, .staff-admin .admin-summary .stock:hover { border-color:#9eafb9;background:#fbfcfd }
+.staff-admin .admin-summary .kname { gap:7px;font-size:14px;color:var(--body);width:100%;white-space:nowrap }
+.staff-admin .admin-summary .kname svg:first-child { color:var(--teal) }
+.staff-admin .admin-summary .kname svg:last-child { margin-left:auto;color:#8090a0 }
+.staff-admin .admin-summary .kval, .staff-admin .admin-summary .roundhead strong { font-size:30px;font-weight:650;letter-spacing:-.7px;line-height:1.3;margin:8px 0 5px }
+.staff-admin .admin-summary .kval small, .staff-admin .admin-summary .roundhead small { font-size:14px;font-weight:450;letter-spacing:0;margin-left:5px }
+.staff-admin .admin-summary .knote { color:var(--soft);font-size:12.5px;font-weight:400 }
+.staff-admin .admin-summary .kpi>.track { height:4px;position:absolute;bottom:0;left:0;right:0;border-radius:0 }
+.staff-admin .admin-summary .round, .staff-admin .admin-summary .round:hover { color:white;background:var(--navy);border-color:var(--navy);padding:15px 19px;justify-content:space-between }
+.staff-admin .admin-summary .round:hover { background:#204369 }
+.staff-admin .admin-summary .round :is(.kname,.kname svg:first-child,.kname svg:last-child) { color:#e5eff6 }
+.staff-admin .admin-summary .roundhead, .staff-admin .admin-summary .roundfoot { width:100%;gap:4px }
+.staff-admin .admin-summary .roundhead { align-items:baseline }
+.staff-admin .admin-summary .roundhead strong { font-size:23px;margin:5px 0 6px;white-space:nowrap }
+.staff-admin .admin-summary .roundhead small, .staff-admin .admin-summary .roundhead span, .staff-admin .admin-summary .roundfoot, .staff-admin .admin-summary .nonart { font-size:12px;color:#d8e4ef }
+.staff-admin .admin-summary .roundhead small { font-size:14px;margin-left:0 }
+.staff-admin .admin-summary .roundfoot b { color:#ffe0a9;font-weight:550 }
+.staff-admin .admin-summary .nonart { margin:auto 0 }
+.staff-admin .admin-summary .bull { position:relative;background:#ffffff38;width:100%;height:5px;border-radius:8px;margin:2px 0 10px }
+.staff-admin .admin-summary .actual { display:block;background:#82cfb7;height:100%;border-radius:inherit }
+.staff-admin .admin-summary .bull em { width:2px;height:11px;position:absolute;top:-3px;background:#ffd588;border-radius:2px }
+.staff-admin .admin-summary .box, .staff-admin .admin-summary .twocol { margin-top:16px }
+.staff-admin .admin-summary .twocol { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px }
+.staff-admin .admin-summary .twocol .box { margin:0 }
+.staff-admin .admin-summary .sectiontitle { padding:17px 20px;gap:8px }
+.staff-admin .admin-summary .sectiontitle h2 { gap:9px;font-size:17px }
+.staff-admin .admin-summary .sectiontitle h2 svg { color:var(--teal) }
+.staff-admin .admin-summary .warnbtn { background:#fff4e3;color:#884c07;border:1px solid #f3dfc1;border-radius:7px;min-height:32px;font-size:13px;padding:5px 10px }
+.staff-admin .admin-summary .warnbtn:hover { background:#f9e7cc }
+.staff-admin .admin-summary .matrix .sectiontitle { padding-block:14px }
+.staff-admin .admin-summary .link { color:#1c5e78;gap:3px;min-height:28px;white-space:nowrap;font-size:13px }
+.staff-admin .admin-summary .link:hover, .staff-admin .admin-summary .rowname:hover { text-decoration:underline }
+.staff-admin .admin-summary .rowname { font-size:15px;color:var(--navy);font-weight:650;min-height:31px }
+.staff-admin .admin-summary table { border-collapse:collapse;width:100%;text-align:left }
+.staff-admin .admin-summary th, .staff-admin .admin-summary td { vertical-align:middle;padding:10px 12px;border-block:1px solid #e9edef;font-weight:400 }
+.staff-admin .admin-summary thead th { white-space:nowrap;font-size:13px;color:var(--soft);font-weight:550;background:#f6f8fa }
+.staff-admin .admin-summary table :is(th,td):first-child { padding-left:22px }
+.staff-admin .admin-summary table :is(th,td):last-child { padding-right:20px }
+.staff-admin .admin-summary tr[data-row] { cursor:pointer }
+.staff-admin .admin-summary tr[data-row]:hover, .staff-admin .admin-summary .tierrow:hover, .staff-admin .admin-summary .alertrow:hover, .staff-admin .admin-summary .filemissing:hover { background:#f6faf9 }
+.staff-admin .admin-summary .subtle { color:var(--soft) }
+.staff-admin .admin-summary .percent { gap:10px }
+.staff-admin .admin-summary .percent .track { width:clamp(60px,7vw,96px);height:6px }
+.staff-admin .admin-summary .percent span:last-child { font-size:13px }
+.staff-admin .admin-summary .subjectsTable tbody :is(th,td) { padding-block:8px }
+.staff-admin .admin-summary .subjectsTable .weak small { margin-left:10px }
+.staff-admin .admin-summary .badge { display:inline-flex;align-items:center;justify-content:center;background:#eff2f5;color:#566474;padding:3px 8px;border-radius:6px;font-size:12px;line-height:1.5;font-weight:500;white-space:nowrap }
+.staff-admin .admin-summary .calm { background:#eaf1f9;color:#34547a }
+.staff-admin .admin-summary .good { background:#e6f5ee;color:#19634e }
+.staff-admin .admin-summary .warn { background:#fdf1de;color:#875216 }
+.staff-admin .admin-summary .footnote, .staff-admin .admin-summary .subnote, .staff-admin .admin-summary .end { font-size:12.5px;color:var(--soft);line-height:1.65 }
+.staff-admin .admin-summary .footnote { padding:12px 21px 14px }
+.staff-admin .admin-summary .subnote { margin:-6px 20px 14px }
+.staff-admin .admin-summary .legend { gap:14px;padding:0 20px 13px;flex-wrap:wrap }
+.staff-admin .admin-summary .legend span { gap:5px;font-size:12.5px;color:var(--soft) }
+.staff-admin .admin-summary .legend i { height:9px;width:9px;border-radius:3px }
+.staff-admin .admin-summary .color0 { background:#305b83 }
+.staff-admin .admin-summary .color1 { background:#419679 }
+.staff-admin .admin-summary .color2 { background:#dce4ea }
+.staff-admin .admin-summary .tierrow, .staff-admin .admin-summary .alertrow { width:100%;border:0;border-radius:0;border-top:1px solid #edf0f3;display:grid;font-weight:450;text-align:left;align-items:center;padding:0 20px;gap:14px }
+.staff-admin .admin-summary .tierrow { grid-template-columns:42px 1fr 92px 16px;min-height:43px }
+.staff-admin .admin-summary .dist { display:flex;width:100%;overflow:hidden;height:9px;border-radius:3px;gap:1px }
+.staff-admin .admin-summary .tiernums { display:grid;grid-template-columns:repeat(3,1fr);text-align:right }
+.staff-admin .admin-summary .tierrow>svg, .staff-admin .admin-summary .alertrow>svg, .staff-admin .admin-summary .filemissing>svg { color:#8493a0 }
+.staff-admin .admin-summary .alertrow { grid-template-columns:1fr 1.7fr auto 16px;min-height:53px }
+.staff-admin .admin-summary .alertrow span:nth-child(2) { color:var(--soft);font-size:13px }
+.staff-admin .admin-summary .alertrow b { font-size:13px }
+.staff-admin .admin-summary .dotname { font-weight:600 }
+.staff-admin .admin-summary .empty { padding:28px 20px;color:var(--soft);background:#f8fafb;border-radius:7px;margin:12px 20px }
+.staff-admin .admin-summary .alerts .list { padding-top:0 }
+.staff-admin .admin-summary .filepair { display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:4px 20px 16px }
+.staff-admin .admin-summary .filecard, .staff-admin .admin-summary .stock { display:flex;flex-direction:column;align-items:flex-start;gap:7px;text-align:left;background:#f8fafb;border:1px solid #e1e8eb;border-radius:9px;padding:16px }
+.staff-admin .admin-summary .filecard>span:first-child { gap:7px }
+.staff-admin .admin-summary .filecard strong, .staff-admin .admin-summary .stock b { font-size:23px;font-weight:650 }
+.staff-admin .admin-summary .filecard .track { margin-top:8px }
+.staff-admin .admin-summary .filemissing { width:calc(100% - 40px);margin:0 20px 18px;background:#fdf5e7;padding:12px;color:#81510e }
+.staff-admin .admin-summary .filemissing b { margin-left:auto }
+.staff-admin .admin-summary .stocks { display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin:0 20px 20px }
+.staff-admin .admin-summary .stock { gap:6px }
+.staff-admin .admin-summary .stock small, .staff-admin .admin-summary .filecard small { font-weight:400;font-size:12px }
+.staff-admin .admin-summary .stock span { color:var(--body) }
+.staff-admin .admin-summary .drawer { margin:0 0 0 auto;max-height:100dvh;height:100dvh;max-width:100%;width:min(600px,100vw);border-radius:16px 0 0 16px }
+.staff-admin .admin-summary .drawer .paneHead p { color:var(--teal) }
+.staff-admin .admin-summary .drawer .paneBody>h3 { margin:21px 0 9px }
+.staff-admin .admin-summary .callout { background:#eff6f4;border-radius:9px;color:var(--green);padding:16px;margin:18px 0 }
+.staff-admin .admin-summary .callout p, .staff-admin .admin-summary .rule p, .staff-admin .admin-summary .paneBody>p { font-size:13px;line-height:1.75;color:var(--soft);margin-top:5px }
+.staff-admin .admin-summary .rule { padding:17px 0;border-bottom:1px solid #e9edef }
+.staff-admin .admin-summary .mini { margin-top:14px }
+.staff-admin .admin-summary .mini table { font-size:13px }
+.staff-admin .admin-summary .mini :is(th,td) { padding:10px 6px!important }
+.staff-admin .admin-summary .mini th { font-size:12px }
+.staff-admin .admin-summary .mini .link { font-size:13px }
+.staff-admin .admin-summary .mini .empty { margin:10px 0 }
+.staff-admin .admin-summary .names { gap:12px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding:0 0 14px }
+.staff-admin .admin-summary .more { margin-top:18px }
+.staff-admin .admin-summary .more summary { color:var(--teal);cursor:pointer;min-height:40px;font-weight:650 }
+@media(min-width:781px) and (max-height:805px){
+.staff-admin .admin-summary .admin { padding: 12px 0 20px;min-width:0 }
+.staff-admin .admin-summary .ahead { margin-bottom:12px }
+.staff-admin .admin-summary .kpi { padding-block:13px }
+.staff-admin .admin-summary .subjectsTable tbody :is(th,td) { padding-block:6px }
+}
+@media(max-width:1240px){
+.staff-admin .admin-summary .admin { padding: 12px 0 20px;min-width:0 }
+.staff-admin .admin-summary .kpis { gap:9px }
+.staff-admin .admin-summary .kpi { padding-inline:13px }
+.staff-admin .admin-summary .choices { gap:10px }
+.staff-admin .admin-summary .pick span { display:none }
+.staff-admin .admin-summary .pick select { min-width:112px }
+.staff-admin .admin-summary .stocks { grid-template-columns:repeat(3,minmax(0,1fr)) }
+.staff-admin .admin-summary .stock { padding:13px }
+}
+@media(max-width:1030px){
+.staff-admin .admin-summary .filterbox { padding:10px;gap:12px }
+.staff-admin .admin-summary .choices { gap:7px }
+.staff-admin .admin-summary .pick select { min-width:96px }
+.staff-admin .admin-summary .kpi { padding-inline:12px }
+.staff-admin .admin-summary .kval { font-size:26px }
+.staff-admin .admin-summary .knote { font-size:12px }
+.staff-admin .admin-summary .roundhead span, .staff-admin .admin-summary .roundfoot, .staff-admin .admin-summary .roundhead small { font-size:11px }
+.staff-admin .admin-summary .roundhead strong { font-size:21px }
+.staff-admin .admin-summary .round .kname, .staff-admin .admin-summary .kname { font-size:13px }
+.staff-admin .admin-summary .kname svg:last-child { display:none }
+.staff-admin .admin-summary .percent .track { width:45px }
+.staff-admin .admin-summary .subjectsTable :is(td,th) { padding-inline:8px }
+.staff-admin .admin-summary .alertrow { gap:7px }
+.staff-admin .admin-summary .tierrow { gap:8px }
+.staff-admin .admin-summary .admin { padding: 12px 0 20px;min-width:0 }
+.staff-admin .admin-summary .filecard { padding:12px }
+.staff-admin .admin-summary .twocol { gap:12px }
+}
+@media(max-width:900px){
+.staff-admin .admin-summary .kpis { grid-template-columns:repeat(4,1fr) }
+.staff-admin .admin-summary .round { grid-column:1/-1;display:grid;grid-template-columns:1.1fr 1fr 1fr 1.4fr;gap:15px;align-items:center }
+.staff-admin .admin-summary .roundhead { flex-direction:column }
+.staff-admin .admin-summary .roundhead strong { margin:0 }
+.staff-admin .admin-summary .roundfoot { flex-wrap:wrap }
+.staff-admin .admin-summary .bull { margin:0 }
+.staff-admin .admin-summary .filterbox { flex-wrap:wrap;gap:9px }
+.staff-admin .admin-summary .choices { display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:100% }
+.staff-admin .admin-summary .pick select { width:100%;min-width:0 }
+.staff-admin .admin-summary .period { width:100%;display:grid;grid-template-columns:repeat(4,1fr) }
+.staff-admin .admin-summary .sectiontitle { padding:15px }
+.staff-admin .admin-summary .sectiontitle h2 { font-size:16px }
+.staff-admin .admin-summary .legend { gap:9px;padding-inline:15px }
+.staff-admin .admin-summary .legend span { font-size:12px }
+.staff-admin .admin-summary .tierrow, .staff-admin .admin-summary .alertrow { padding-inline:14px }
+.staff-admin .admin-summary .alertrow { font-size:13px }
+.staff-admin .admin-summary .alertrow span:nth-child(2) { font-size:12px }
+.staff-admin .admin-summary .alertrow { grid-template-columns:1fr 1.8fr auto 14px }
+.staff-admin .admin-summary .subjectsTable .weak small { display:block;margin-left:0 }
+.staff-admin .admin-summary .percent .track { display:none }
+}
+@media(max-width:780px){
+.staff-admin .admin-summary .twocol { grid-template-columns:1fr }
+.staff-admin .admin-summary .subjectsTable { font-size:13px }
+.staff-admin .admin-summary .subjectsTable :is(th,td) { padding-inline:5px }
+.staff-admin .admin-summary .subjectsTable :is(th,td):first-child { padding-left:14px }
+.staff-admin .admin-summary .subjectsTable :is(th,td):last-child { padding-right:14px }
+.staff-admin .admin-summary .subjectsTable thead th { font-size:12px }
+.staff-admin .admin-summary .matrix .sectiontitle { padding-inline:15px }
+.staff-admin .admin-summary .alertrow { font-size:14px;min-height:45px }
+.staff-admin .admin-summary .alertrow span:nth-child(2) { font-size:13px }
+.staff-admin .admin-summary .legend { gap:14px }
+.staff-admin .admin-summary .dateinfo svg:first-child, .staff-admin .admin-summary .dateinfo>span { display:none }
+.staff-admin .admin-summary .dateinfo button>svg:first-child { display:block }
+.staff-admin .admin-summary .ahead { margin-bottom:13px }
+.staff-admin .admin-summary .period button { font-size:13px }
+.staff-admin .admin-summary .admin { padding: 12px 0 20px;min-width:0 }
+.staff-admin .admin-summary .admin h1 { font-size:23px }
+.staff-admin .admin-summary .scope { font-size:12px }
+.staff-admin .admin-summary .round { gap:12px;grid-template-columns:1.15fr 1fr .9fr 1.6fr }
+}
+@media(max-width:665px){
+.staff-admin .admin-summary .kpis { grid-template-columns:1fr 1fr;gap:8px }
+.staff-admin .admin-summary .round { display:flex;gap:0;padding:14px 15px }
+.staff-admin .admin-summary .roundhead { flex-direction:row }
+.staff-admin .admin-summary .roundhead strong { margin:4px 0 6px }
+.staff-admin .admin-summary .bull { margin:0 0 8px }
+.staff-admin .admin-summary .roundhead span, .staff-admin .admin-summary .roundfoot { font-size:12px }
+.staff-admin .admin-summary .round .kname svg:last-child, .staff-admin .admin-summary .kname svg:last-child { display:block }
+.staff-admin .admin-summary .kpi { padding:12px 14px }
+.staff-admin .admin-summary .kval { font-size:24px;margin:4px 0 }
+.staff-admin .admin-summary .kname { font-size:13px }
+.staff-admin .admin-summary .subjectsTable, .staff-admin .admin-summary .subjectsTable tbody { display:block }
+.staff-admin .admin-summary .subjectsTable thead { position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%) }
+.staff-admin .admin-summary .subjectsTable tr { display:grid;grid-template-columns:1.2fr 1fr 1fr 1fr;align-items:center;padding:12px 15px;gap:11px 6px;border-bottom:1px solid var(--line) }
+.staff-admin .admin-summary .subjectsTable tr:first-child { border-top:1px solid var(--line) }
+.staff-admin .admin-summary .subjectsTable tr :is(th,td) { margin:0;border:0;padding:0!important }
+.staff-admin .admin-summary .subjectsTable th { display:flex }
+.staff-admin .admin-summary .subjectsTable td:nth-child(7) { grid-row:3;grid-column:1/4;display:flex;align-items:center;gap:7px }
+.staff-admin .admin-summary .subjectsTable td:nth-child(6) { grid-area:1/2/2/5;text-align:right }
+.staff-admin .admin-summary .subjectsTable td:nth-child(8) { text-align:right }
+.staff-admin .admin-summary .subjectsTable .weak small { display:inline }
+.staff-admin .admin-summary .subjectsTable td:nth-child(n+2):nth-child(-n+5) { font-size:15px;font-weight:600 }
+.staff-admin .admin-summary .subjectsTable td:nth-child(n+2):nth-child(-n+5):before, .staff-admin .admin-summary .subjectsTable td:nth-child(7):before { content:attr(data-title);font-size:12px;display:block;color:var(--soft);font-weight:400 }
+.staff-admin .admin-summary .percent span:last-child { font-size:15px }
+.staff-admin .admin-summary .subjectsTable .link, .staff-admin .admin-summary .subjectsTable .rowname { min-height:26px }
+.staff-admin .admin-summary .scope span:last-child { display:none }
+.staff-admin .admin-summary .stocks { grid-template-columns:1fr 1fr;gap:8px;margin:0 14px 14px }
+.staff-admin .admin-summary .stock { padding:11px }
+.staff-admin .admin-summary .filepair { padding:0 14px 14px;gap:8px }
+.staff-admin .admin-summary .filemissing { margin:0 14px 14px;width:calc(100% - 28px) }
+.staff-admin .admin-summary .footnote, .staff-admin .admin-summary .subnote { font-size:12px }
+.staff-admin .admin-summary .footnote { padding:11px 14px }
+.staff-admin .admin-summary .subnote { margin:-4px 14px 13px }
+}
+@media(max-width:540px){
+.staff-admin .admin-summary .line { margin-bottom:5px }
+.staff-admin .admin-summary .line strong { font-size:15px }
+.staff-admin .admin-summary .paneHead, .staff-admin .admin-summary .paneBody { padding-inline:16px }
+.staff-admin .admin-summary .drawer { border-radius:0 }
+.staff-admin .admin-summary .drawer .mini th { white-space:normal }
+.staff-admin .admin-summary .mini td, .staff-admin .admin-summary .mini .link { font-size:12px }
+.staff-admin .admin-summary .mini .link svg { display:none }
+.staff-admin .admin-summary .mini :is(th,td) { padding:9px 4px!important }
+.staff-admin .admin-summary .mini .badge { padding:3px }
+.staff-admin .admin-summary .mini td:first-child { min-width:45px }
+.staff-admin .admin-summary .paneHead h2 { font-size:18px }
+.staff-admin .admin-summary .admin { padding: 12px 0 20px;min-width:0 }
+.staff-admin .admin-summary .admin h1 { font-size:22px }
+.staff-admin .admin-summary .filterbox { padding:9px }
+.staff-admin .admin-summary .choices { grid-template-columns:1fr 1fr }
+.staff-admin .admin-summary .choices select { height:39px }
+.staff-admin .admin-summary .period button { padding:7px 0 }
+.staff-admin .admin-summary .period { gap:1px }
+.staff-admin .admin-summary .sectiontitle h2 { gap:6px;font-size:16px }
+.staff-admin .admin-summary .warnbtn { padding:4px 7px;font-size:12px }
+.staff-admin .admin-summary .warnbtn svg:first-child { display:none }
+.staff-admin .admin-summary .sectiontitle { padding:14px }
+.staff-admin .admin-summary .twocol, .staff-admin .admin-summary .box { margin-top:12px }
+.staff-admin .admin-summary .tierrow { grid-template-columns:35px 1fr 75px 15px }
+.staff-admin .admin-summary .filecard .knote { font-size:12px }
+.staff-admin .admin-summary .filecard, .staff-admin .admin-summary .stock { padding:10px }
+.staff-admin .admin-summary .filepair .filecard strong, .staff-admin .admin-summary .stock b { font-size:21px }
+.staff-admin .admin-summary .legend { gap:10px }
+}
+@media(max-width:380px){
+.staff-admin .admin-summary .kpi { padding:10px }
+.staff-admin .admin-summary .kpi:not(.round) .kname svg:last-child { display:none }
+.staff-admin .admin-summary .kname { font-size:12px }
+.staff-admin .admin-summary .sectiontitle h2 { font-size:15px }
+.staff-admin .admin-summary .matrix .sectiontitle { padding-inline:11px }
+.staff-admin .admin-summary .warnbtn { padding:3px 5px }
+.staff-admin .admin-summary .legend { gap:7px }
+.staff-admin .admin-summary .legend span { font-size:11px }
+.staff-admin .admin-summary .alertrow { gap:4px;grid-template-columns:1fr 1.8fr auto 12px }
+.staff-admin .admin-summary .alertrow span:nth-child(2) { font-size:12px }
+.staff-admin .admin-summary .subjectsTable td:nth-child(7) { gap:4px;font-size:12px }
+.staff-admin .admin-summary .subjectsTable td:nth-child(7):before { display:none }
+.staff-admin .admin-summary .subjectsTable td:nth-child(7) small { font-size:12px }
+.staff-admin .admin-summary .subjectsTable td:nth-child(n+2):nth-child(-n+5), .staff-admin .admin-summary .percent span:last-child { font-size:14px }
+.staff-admin .admin-summary .knote { font-size:11px }
+}
+.staff-admin .admin-summary .mini.three :is(td,th):first-child { min-width:7em }
+.staff-admin .admin-summary .mini.three :is(td,th):nth-child(2) { min-width:3.4em }
+@media(max-width:665px){.staff-admin .admin-summary .subjectsTable thead{display:none}}
+.staff-admin .admin-summary .backLink { margin:10px 0 -4px }
+.staff-admin .admin-summary .roundstats { padding-top:10px;font-weight:600 }
+.staff-admin .admin-summary .mini:has(+.roundstats) tr:last-child td { border-bottom-color:var(--line) }
+body:has(.admin-summary dialog[open]) { overflow:hidden }
+.staff-admin .admin-summary .paneHead { display:flex; justify-content:space-between }
+.staff-admin .admin-summary .admin { padding-inline:0 }
+.staff-admin .admin-summary .filterbox { flex-wrap:wrap }
+.staff-admin .admin-summary .choices { flex:1;display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:9px;min-width:min(100%,530px) }
+.staff-admin .admin-summary .pick { flex-direction:column;align-items:flex-start;gap:2px; }
+.staff-admin .admin-summary .pick span { display:none }
+.staff-admin .admin-summary .pick select { width:100%; min-width:0; text-overflow:ellipsis }
+.staff-admin .admin-summary .weak { max-width:210px;overflow-wrap:anywhere }
+.staff-admin .admin-summary .summary-status,.staff-admin .admin-summary .notices { background:var(--wash);padding:12px;margin:8px 0 12px;border-radius:8px }
+.staff-admin .admin-summary .notices summary { cursor:pointer }
+.staff-admin .admin-summary .notices .footnote { padding:5px 0 0 }
+.staff-admin .admin-summary [data-items] { margin:18px 0 }
+.staff-admin .admin-summary [data-items] h3 { margin:14px 0 }
+.staff-admin .admin-summary .pager { display:flex;align-items:center;justify-content:space-between;gap:8px;margin:14px 0 }
+.staff-admin .admin-summary .mini { overflow-wrap:anywhere;overflow-x:auto }
+.staff-admin .admin-summary .mini .link { white-space:normal;min-width:3em }
+.staff-admin .admin-summary .filemissing { display:flex;justify-content:space-between }
+.staff-admin .admin-summary .alertrow { overflow-wrap:anywhere }
+.staff-admin .admin-summary .admin button { white-space:normal }
+.staff-admin .admin-summary .admin .link {white-space:nowrap}
+.staff-admin .admin-summary .admin .weak small {white-space:nowrap}
+.staff-admin .admin-summary .dateinfo { gap:4px }
+.staff-admin .admin-summary .dateinfo button { margin:0 }
+.staff-admin .admin-summary .admin .track { min-width:0 }
+.staff-admin .admin-summary [aria-busy] .admin {opacity:.7}
+@media(max-width:900px) {
+ .staff-admin .admin-summary .choices { grid-template-columns:repeat(3,1fr) }
+ .staff-admin .admin-summary .choices select { height:42px }
+}
+@media(max-width:665px) {
+ .staff-admin .admin-summary .choices { grid-template-columns:1fr 1fr;min-width:100% }
+ .staff-admin .admin-summary .ahead {flex-wrap:wrap;gap:6px}
+ .staff-admin .admin-summary .ahead h1 {font-size:19px}
+ .staff-admin .admin-summary .dateinfo button {padding-inline:6px}
+ .staff-admin .admin-summary .matrix .sectiontitle {flex-wrap:wrap}
+ .staff-admin .admin-summary .subjectsTable .weak {max-width:none;flex-wrap:wrap}
+ .staff-admin .admin-summary .sectiontitle {flex-wrap:wrap}
+ .staff-admin .admin-summary .tierrow,.staff-admin .admin-summary .alertrow {min-height:46px}
+ .staff-admin .admin-summary .mini .link {min-height:38px}
+ .staff-admin .admin-summary .admin .kpis {grid-template-columns:repeat(2,minmax(0,1fr))}
+ .staff-admin .admin-summary .admin .alertrow {grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) auto 14px}
+}
+
+@media (min-width:1101px) {
+  .staff-admin[data-admin-panel] .staff-admin-nav:has([data-adm-tab="summary"]) { grid-template-columns:repeat(6,minmax(0,1fr)) }
+}
+@media (max-width:665px) {
+  .staff-admin .admin-summary .choices .pick:last-child:nth-child(odd) { grid-column:1/-1 }
+}

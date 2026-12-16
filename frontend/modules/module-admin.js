@@ -777,7 +777,7 @@
   ];
 
   const adminTabs = [
-    ['today', '今日待办', 'layout-dashboard'], ['direct', '极速建档授权', 'zap'],
+    ['today', '今日待办', 'layout-dashboard'], ['summary', '总体汇总结果', 'chart-column'], ['direct', '极速建档授权', 'zap'],
     ['dispatch', '按科聚合派单', 'list-checks'], ['lessons', '教务总控与排课台', 'calendar-days'],
     ['accounts', '学员与账号管理', 'users'], ['users', '学员档案', 'user-round'],
     ['codes', '会员等级与激活码管理', 'ticket'], ['inventory', '题库与讲义资产中心', 'library-big'],
@@ -1298,6 +1298,7 @@
     if (localUi.activeTab === 'inventory' && localUi.assetTab === 'manual' && manualEditor && rootEl.contains(manualEditor)) return;
     if (localUi.activeTab === 'direct' && rootEl.querySelector('[data-adm-direct-host]')) return;
     if (localUi.activeTab === 'referrals' && rootEl.querySelector('[data-adm-referral-host]')) return;
+    if (localUi.activeTab === 'summary' && rootEl.querySelector('[data-admin-summary]')?.dataset.owner === adminOwner() && adminOwner()) return;
     rememberPanel();
     const focusedTab = document.activeElement?.closest?.('[data-adm-tab]');
     const restoreTab = focusedTab && rootEl.contains(focusedTab) ? focusedTab.dataset.admTab : '';
@@ -1312,6 +1313,8 @@
       tabHtml = '<div data-adm-referral-host></div>';
     } else if (localUi.activeTab === 'today') {
       tabHtml = promotionMarkup();
+    } else if (localUi.activeTab === 'summary') {
+      tabHtml = '<section data-admin-summary aria-label="总体汇总结果"></section>';
     } else if (localUi.activeTab==='settings') {
       tabHtml=maintenanceMarkup();
     } else if (localUi.activeTab === 'inventory') {
@@ -1529,7 +1532,7 @@
         } else if (localUi.activeTab === 'today' && !localUi.workbench) {
           renderContent(rootEl,store.getState());
           void loadWorkbench(rootEl);
-        } else if (['accounts', 'today', 'inventory', 'referrals','settings'].includes(localUi.activeTab)) renderContent(rootEl,store.getState());
+        } else if (['accounts', 'today', 'summary', 'inventory', 'referrals','settings'].includes(localUi.activeTab)) renderContent(rootEl,store.getState());
         else loadDispatchBoard(rootEl);
       });
     });
@@ -1546,6 +1549,30 @@
       studentProfile()?.bind(rootEl, onProfileSaved);
     }
     if (localUi.activeTab === 'today') bindAdminOperations(rootEl);
+    if (localUi.activeTab === 'summary') {
+      const host = rootEl.querySelector('[data-admin-summary]');
+      const owner = adminOwner();
+      host.dataset.owner = owner || '';
+      const mount = async () => {
+        if (window.MingshiV2Api.getSessionAuth()?.trial) {
+          host.textContent = '请使用正式管理员账号查看总体汇总。';
+          return;
+        }
+        host.innerHTML = skeleton('正在读取总体汇总', 3);
+        try {
+          const { mountSummary } = await import('/frontend/components/admin-summary.js?v=sha256-6925eef9f6457352b6cc');
+          if (host.isConnected && isAdmin() && owner === adminOwner()) {
+            mountSummary(host,window.MingshiV2Api);
+            if (window.matchMedia('(max-width: 665px)').matches) host.scrollIntoView({block:'start'});
+          }
+        } catch {
+          if (!host.isConnected) return;
+          host.innerHTML = '<p role="alert">总体汇总加载失败。</p><button type="button" class="v2-btn">重试</button>';
+          host.querySelector('button').onclick = mount;
+        }
+      };
+      void mount();
+    }
     if(localUi.activeTab==='settings')bindMaintenance(rootEl);
     if (localUi.activeTab === 'codes') {
       void window.MingshiV2Modules.ModuleAdminAccounts.renderMembership(rootEl.querySelector('[data-adm-membership-host]'));
@@ -1770,7 +1797,7 @@
     }
     renderContent(rootEl, state);
     if (isAdmin() && !jingjiangRoute()) {
-      if (!localUi.workbench && !localUi.workbenchError) void loadWorkbench(rootEl);
+      if (localUi.activeTab !== 'summary' && !localUi.workbench && !localUi.workbenchError) void loadWorkbench(rootEl);
       if (localUi.activeTab === 'today') prefetchUsers(rootEl);
       if (localUi.activeTab === 'users' && !localUi.usersLoaded && !localUi.usersLoading) {
         loadUsers(rootEl);

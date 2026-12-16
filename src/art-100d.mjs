@@ -1,4 +1,4 @@
-import {workload,taskSlices,pieceId,piecesForAttempt,limitsFor} from './art-workload.mjs';
+import {orderedWorkload,taskSlices,pieceId,piecesForAttempt,limitsFor} from './art-workload.mjs';
 import { reviewedRecitation } from './reviewed-curriculum.mjs';
 import { attachDraft, attachStudyMarks, checkReplay, markStudyItem, saveDraft, submissionDigest, draftGuard, staleDraft } from './art-study-progress.mjs';
 import { accuracyLight } from './accuracy-light.mjs';
@@ -10,7 +10,7 @@ import {
   abandonQuiz, ART_QUIZ_MODES, commitQuiz, getActiveQuiz, getQuizAttempt, getSubmittedQuiz, openQuiz, publicQuiz,
   requireReviewDate, reviewTiming,
 } from './art-quiz-session.mjs';
-import { artTaskLights, ensureArtEnrollment } from './art-study-cycle.mjs';
+import { artTaskLights, artStudyDayAt, ensureArtEnrollment } from './art-study-cycle.mjs';
 import { getActiveRecitationQuiz, rejectOtherArtQuiz } from './art-study-locks.mjs';
 import { artCourseStudentAccess, artTrialImagePath, serveArtTrialItem } from './art-trial-content.mjs';
 import { membershipAllows } from './membership-api.mjs';
@@ -382,7 +382,7 @@ function activeQuizPacket(attempt, rows) {
   return { ...publicQuiz(attempt), items, total: items.length,...(attempt.itemIds[0]?.startsWith('part:')?{short:true}:{}) };
 }
 
-async function startQuiz(db, studentId, startDate, today, params, enrolledSubjects) {
+async function startQuiz(db, studentId, startDate, today, params, enrolledSubjects, coordinated=false) {
   const { dayIndex, subjectKey } = quizTarget(params);
   const mode = params.get('mode') ?? 'initial';
   if (!ART_QUIZ_MODES.has(mode)) invalid('invalid_quiz_mode', '请选择开始过关、仅重测错题或全量重测。');
@@ -408,15 +408,25 @@ async function startQuiz(db, studentId, startDate, today, params, enrolledSubjec
   checkQuizDate(startDate, today, dayIndex, mode);
   if (!rows.length) invalid('items_unavailable', '该科目内容暂不可用。', 503);
   if (short) {
-    if (dayIndex>100 || mode!=='initial' || !['starter','assigned','0','1','2'].includes(short)) invalid('invalid_short','请选择分段短练。');
-    const all=taskSlices(rows);
+    const carry=coordinated && short==='carry';
+    if (dayIndex>100 || mode!=='initial' || (!carry && !['starter','assigned','0','1','2'].includes(short))) invalid('invalid_short','请选择分段短练。');
+    const limit=(await limitsFor(db,studentId,dayIndex)).get(subjectKey);
+    const {units:ordered,load}=await orderedWorkload(db,studentId,subjectKey,dayIndex,rows,limit,startDate,today,coordinated && !carry);
+    const all=carry?taskSlices(rows):ordered;
     const units=/^[0-2]$/.test(short)?all.filter(u=>u.level===Number(short)):all;
     const index=Number(params.get('page')||0);
-    const limit=(await limitsFor(db,studentId,dayIndex)).get(subjectKey);
-    const batch=short==='assigned'?Math.min(limit||3,12):Math.min(limit||3,3);
-    if (!Number.isInteger(index) || index<0 || batch*index>=units.length || short==='assigned' && index!==0)
+    const batch=carry?1:load.queue && (short==='assigned' || short==='starter')?
+      Math.min(load.queue.currentCount,short==='starter'?3:12):short==='assigned'?Math.min(limit||3,12):Math.min(limit||3,3);
+    if (!batch || !Number.isInteger(index) || index<0 || batch*index>=units.length || (short==='assigned' || (load.queue && short==='starter')) && index!==0)
       invalid('invalid_short','请选择本次短练的有效分组。');
     const itemIds=units.slice(index*batch,index*batch+batch).map(pieceId);
+    if(carry) {
+      const day=artStudyDayAt(startDate,today);
+      if (!day || day>100 || day<=dayIndex) invalid('invalid_short','请重新读取今日补练任务。',409);
+      const [activeRows,limits]=await Promise.all([worksheetRows(db,studentId,day,subjectKey).all(),limitsFor(db,studentId,day)]);
+      const current=await orderedWorkload(db,studentId,subjectKey,day,activeRows.results,limits.get(subjectKey),startDate,today,true);
+      if(current.load.queue?.carry?.piece!==itemIds[0]) invalid('invalid_short','补练任务已变更，请重新读取今日安排。',409);
+    }
     const attempt=await openQuiz(db,{course,studentId,dayIndex,subjectKey,mode,itemIds,progressVersion:progress?.version||0});
     return attachDraft(db,studentId,course,activeQuizPacket(attempt,rows));
   }
@@ -478,7 +488,8 @@ async function submitQuiz(request, env, db, studentId, today, input, decodeImage
     const items=scoreQuiz(answers,selected);
     const wrongIds=items.filter(i=>!i.correct).map(i=>i.id);
     const correct=items.length-wrongIds.length;
-    const result=withBlankStats({short:true,reviewedOn:today,attemptId:attempt.attemptId,dayIndex,subjectKey,mode:attempt.mode,items,answerDigest,
+    const result=withBlankStats({short:true,...(env.ART_COORDINATION==='1' && !studentId.startsWith('guest_course_')?{coordinated:true}:{}),
+      reviewedOn:today,attemptId:attempt.attemptId,dayIndex,subjectKey,mode:attempt.mode,items,answerDigest,
       wrongIds,correct,wrong:wrongIds.length,total:items.length,canRetest:false});
     result.light=accuracyLight(result.blankStats.correct,result.blankStats.total);
     result.accuracy=result.blankStats.correct*100/result.blankStats.total;
@@ -586,7 +597,7 @@ async function calendar(db, studentId, startDate, today, subjects) {
     calendar: entries, subjects, lights: artTaskLights(total, progress) };
 }
 
-async function studyDay(db, studentId, startDate, today, dayIndex, stage, assigned) {
+async function studyDay(db, studentId, startDate, today, dayIndex, stage, assigned, coordinated=false) {
   const scheduledDate = scheduleDay(startDate, dayIndex);
   if (scheduledDate > today && (stage === 'recite' || isArtRecitationReview(dayIndex))) {
     invalid('day_not_open', '该过关日尚未开始。', 409);
@@ -604,8 +615,10 @@ async function studyDay(db, studentId, startDate, today, dayIndex, stage, assign
   const subjects = await Promise.all(available.map(async subject => {
     const rows = items.results.filter(row => row.subject_key === subject.key);
     const record = progress.results.find(row => row.subject_key === subject.key);
-    return { ...subject, workload:workload(rows,limits.get(subject.key)), progress: { ...progressResponse(record, rows.length), ...reviewTiming(record, today) },
-      items: rows.map(row => itemResponse(row, stage)), worksheetToken: await worksheetToken(worksheetIds(rows)),
+    const plan=await orderedWorkload(db,studentId,subject.key,dayIndex,rows,limits.get(subject.key),startDate,today,coordinated);
+    const visible=stage==='recite'?plan.rows:rows;
+    return { ...subject, workload:plan.load, progress: { ...progressResponse(record, rows.length), ...reviewTiming(record, today) },
+      items: visible.map(row => itemResponse(row, stage)), worksheetToken: await worksheetToken(worksheetIds(rows)),
       latestAttemptId: latest.get(dayIndex + ':' + subject.key) ?? null };
   }));
   return { dayIndex, scheduledDate, review: isArtRecitationReview(dayIndex), canGrade: scheduledDate <= today,
@@ -907,7 +920,7 @@ export async function handleArt100d(request, env, url, services, today = default
       return reply({ activeQuiz: await attachDraft(db, studentId, attempt.course, activeQuizPacket(attempt, results)) });
     }
     if (action === 'quiz') {
-      return reply(await startQuiz(db, studentId, startDate, today, url.searchParams, selected));
+      return reply(await startQuiz(db, studentId, startDate, today, url.searchParams, selected,env.ART_COORDINATION==='1' && !actor.courseSandbox));
     }
     if (action === 'result') {
       const { dayIndex, subjectKey } = quizTarget(url.searchParams);
@@ -936,7 +949,8 @@ export async function handleArt100d(request, env, url, services, today = default
       if (getIsoWeekday(today) === 1) invalid('rest_day', '周一只开放本周错题复测。', 409);
       const stage = validatedStage(url.searchParams);
       if (stage === 'recite') await rejectOtherArtQuiz(db, studentId);
-      const day = await studyDay(db, studentId, startDate, today, validatedDay(url.searchParams.get('day')), stage, subjects);
+      const day = await studyDay(db, studentId, startDate, today, validatedDay(url.searchParams.get('day')), stage, subjects,
+        env.ART_COORDINATION==='1' && !actor.courseSandbox);
       if (stage === 'recite') await rejectOtherArtQuiz(db, studentId);
       return reply(stage === 'recite' ? await attachStudyMarks(db, COURSE, studentId, day) : day);
     }

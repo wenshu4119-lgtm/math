@@ -9,6 +9,7 @@ import { readArt120dDetails } from './art-120d-explanations.mjs';
 import { artStudyDayAt, artStudyWeek, enrollArtProfileCohorts, ensureArtEnrollment, getArtCycle } from './art-study-cycle.mjs';
 import { artRecitationAssignments } from './art-recitation-cycle.mjs';
 import { gradeAnswerSmart } from '../public/shared/grade-answer-smart.mjs';
+import { getSubjectLevel, subjectLevels, levelWeekly, draftEffects, levelGradeEffects, pendingWeekly } from './art-subject-levels.mjs';
 
 export const ART_WEEKLY_API_PREFIX = '/api/v1/art-weekly/';
 export const ADMIN_ART_WEEKLY_API_PREFIX = '/api/v1/admin/art-weekly/';
@@ -122,7 +123,10 @@ function pickQuestion(candidates, week, practice) {
   return alternatives[(week - 1) % alternatives.length];
 }
 
-async function assembleQuestions(db, studentId, cycle, target, practice) {
+async function assembleQuestions(db, studentId, cycle, target, practice, configuredLevel=undefined) {
+  const level = practice || !cycle.coordination ? null : configuredLevel === undefined
+    ? await getSubjectLevel(db,studentId,target.subjectKey,cycle.today) : configuredLevel;
+  const candidates = [];
   const dates = Array.from({ length: 5 }, (_, index) => addDaysIso(target.startDate, index))
     .filter(date => !practice || date <= cycle.today);
   const teaching = dates.map(date => ({
@@ -150,6 +154,12 @@ async function assembleQuestions(db, studentId, cycle, target, practice) {
     const recite = cards.filter(row => !chosen.has(row.item_id)).map(row => recitationQuestion(row, day.recite, day.date, matchNode));
     const practiceItems = foundation.filter(row => row.day_index === day.foundation)
       .map(row => foundationQuestion(row, day.foundation, day.date, matchNode));
+    if (level?.configured) {
+      for (const q of recite) candidates.push({question:q});
+      for (const q of practiceItems) candidates.push({question:q,
+        source:parse(foundation.find(row=>row.question_id===q.id)?.source,{})});
+      continue;
+    }
     for (const candidates of [recite, practiceItems]) {
       const selected = pickQuestion(candidates, target.week, practice);
       if (!selected) continue;
@@ -157,7 +167,7 @@ async function assembleQuestions(db, studentId, cycle, target, practice) {
       questions.push(selected);
     }
   }
-  return questions;
+  return level?.configured ? levelWeekly(db,studentId,target,cycle,level,candidates) : questions;
 }
 
 function cycleTarget(cycle, input) {
@@ -201,6 +211,7 @@ function examPayload(exam, staff = false) {
   return {
     exam: { id: exam.exam_id, week: exam.week_index, subjectKey: exam.subject_key, opensOn: exam.opens_on,
       status: exam.status, practice: Boolean(exam.practice), mode: exam.mode, attemptCount: exam.attempt_count,
+      ...(questions[0]?.levelPolicy ? {levelPolicy:questions[0].levelPolicy} : {}),
       canSelfScore: Boolean(exam.practice) && exam.status === 'awaiting_review',
       title: `第 ${exam.week_index} 周 · ${SUBJECT_TITLES[exam.subject_key]}${exam.practice ? '练习' : '正式周测'}`,
       questions: questions.filter(question => selected.has(question.id)).map(question => publicQuestion(exam, question, staff)) },
@@ -254,8 +265,10 @@ async function createOfficial(db, studentId, cycle, target) {
   const prior = await officialExam(db, studentId, target.week, target.subjectKey);
   if (prior) return prior;
   const questions = await assembleQuestions(db, studentId, cycle, target, false);
-  if (!questions.length) fail('weekly_scope_empty', '本周前五个学习日无本科学习任务。', 409);
-  await createStatement(db, { id: crypto.randomUUID(), studentId, target, practice: false, questions }).run();
+  if (!questions.length) fail('weekly_scope_empty', '本周前五个学习日暂无可用的已学题目，请先完成本科学习。', 409);
+  const id=crypto.randomUUID();
+  await db.batch([createStatement(db,{id,studentId,target,practice:false,questions}),
+    ...draftEffects(db,studentId,target,id,questions)]);
   return officialExam(db, studentId, target.week, target.subjectKey);
 }
 
@@ -383,9 +396,13 @@ function responseSummary(exam, questions, marks) {
     nodeId, totalPoints: count, earned: score, accuracy: Number((100 * score / count).toFixed(2)),
     nextLight: classroomLightForRate(score, count)
   }));
-  return { accuracy, light: pendingCount ? 'pending' : classroomLightForRate(awarded, max),
+  const levelPolicy=questions[0]?.levelPolicy;
+  const blank=levelPolicy && exam.status!=='ready' && !items.some(item=>Array.isArray(item.submitted)?
+    item.submitted.some(Boolean):Boolean(item.submitted));
+  return { accuracy, light: pendingCount ? 'pending' : blank?'gray':classroomLightForRate(awarded, max),
+    ...(levelPolicy ? {levelPolicy,metTarget:pendingCount || exam.practice || blank ? null : awarded*100>=levelPolicy.threshold*max} : {}),
     correct, wrong: wrongIds.length, total: max, points: awarded, pendingCount,
-    attemptCount: exam.attempt_count, wrongIds, items, nodes };
+    attemptCount: exam.attempt_count, wrongIds, items, nodes:blank?[]:nodes };
 }
 
 function suppliedAnswers(input, questions) {
@@ -420,6 +437,13 @@ async function scoreOnline(request, env, exam, questions, input, services, prior
   const foundations = [];
   for (const question of questions) {
     const answer = Object.hasOwn(answers, question.id) ? answers[question.id] : null;
+    if (question.sourceType === 'qbank') {
+      const submitted=typeof answer==='string'?answer.trim() || null:null;
+      const correct=Boolean(submitted && gradeAnswerSmart(submitted,question.expected,{subject:exam.subject_key,
+        questionType:question.gradingMode==='choice'?'选择':'填空',choice:question.gradingMode==='choice',prompt:question.stem}).correct);
+      marks.set(question.id,{submitted,earned:Number(correct),graded:true});
+      continue;
+    }
     if (question.sourceType === '120d') {
       foundations.push(foundationRow(question, exam.subject_key));
       continue;
@@ -472,7 +496,7 @@ function gradeEffects(db, token, grader) {
       SELECT e.exam_id,e.student_id,e.week_index,e.subject_key,j.value->>'$.id',j.value->>'$.sourceType',j.value->>'$.sourceDay',
         j.value->>'$.nodeId',j.value->>'$.correct',j.value->>'$.points',j.value->>'$.earned',e.graded_at
       FROM art_weekly_exams e,json_each(e.result_json,'$.items') j
-      WHERE e.write_token=? AND e.status='graded' AND e.practice=0`).bind(token),
+      WHERE e.write_token=? AND e.status='graded' AND e.practice=0 AND j.value->>'$.sourceType' IN ('100d','120d')`).bind(token),
     db.prepare(`INSERT INTO teacher_classroom_assessments(assessment_id,teacher_account_id,student_id,lesson_id,stage,
         subject_key,client_submission_id,outcomes_json,recorded_at)
       SELECT 'weekly:'||exam_id,?,student_id,'art-weekly:'||week_index,'senior',subject_key,exam_id,
@@ -515,7 +539,7 @@ function gradeEffects(db, token, grader) {
   ];
 }
 
-function writeGrade(db, { exam, result, grader, mode = exam.mode, allowedStatus = exam.status, guard = { sql: '', params: [] } }) {
+function writeGrade(db, { exam, result, grader, allowPromotion=false, mode = exam.mode, allowedStatus = exam.status, guard = { sql: '', params: [] } }) {
   const token = crypto.randomUUID();
   const stamp = now();
   const status = result.pendingCount && !result.selfAssessed ? 'awaiting_review' : 'graded';
@@ -523,7 +547,8 @@ function writeGrade(db, { exam, result, grader, mode = exam.mode, allowedStatus 
     db.prepare(`UPDATE art_weekly_exams SET result_json=?,status=?,mode=?,submitted_at=COALESCE(submitted_at,?),graded_at=?,write_token=?
       WHERE exam_id=? AND student_id=? AND status=? ${guard.sql}`).bind(JSON.stringify(result), status, mode, stamp,
       status === 'graded' ? stamp : null, token, exam.exam_id, exam.student_id, allowedStatus, ...guard.params),
-    ...gradeEffects(db, token, grader)
+    ...gradeEffects(db, token, grader),
+    ...levelGradeEffects(db,exam,result,token,allowPromotion)
   ];
 }
 
@@ -549,7 +574,7 @@ async function submitExam(request, env, db, studentId, input, services, allowedS
   const result = responseSummary(exam, questions, marks);
   result.answerDigest = digest;
   const guard = draftGuard('weekly', studentId, exam.exam_id, input.revision);
-  const [write] = await db.batch(writeGrade(db, { exam, result, grader: 'art-weekly', guard }));
+  const [write] = await db.batch(writeGrade(db, { exam, result, grader: 'art-weekly', guard,allowPromotion:env.ART_COORDINATION==='1' }));
   const updated = await loadExam(db, exam.exam_id, studentId);
   if (!write.meta?.changes && updated.status === 'active') staleDraft();
   checkReplay(parse(updated.result_json, {}), digest);
@@ -571,6 +596,14 @@ async function retryExam(db, studentId, cycle, input, allowedSubjects) {
   await rejectDailyQuiz(db, studentId);
   const questions = parse(exam.question_snapshot_json, []);
   const wrong = new Set(parse(exam.result_json, {}).wrongIds);
+  if (!exam.practice && input.mode==='wrong_only' && questions[0]?.levelPolicy) {
+    const pending=await rows(db.prepare(`SELECT item_id FROM art_weekly_level_reviews
+      WHERE student_id=? AND exam_id=? AND cleared_at IS NULL`).bind(studentId,exam.exam_id));
+    if (pending.length) {
+      wrong.clear();
+      for (const {item_id} of pending) wrong.add(item_id);
+    }
+  }
   const selection = input.mode === 'full_retry' ? questions : questions.filter(question => wrong.has(question.id));
   if (!selection.length) fail('weekly_no_wrong_items', '本次没有错题。', 409);
   const id = crypto.randomUUID();
@@ -635,7 +668,9 @@ async function finishReview(db, studentId, input, allowedSubjects) {
 }
 
 async function weeklyCalendar(db, student, cycle) {
+  const pending = new Map((cycle.coordination?await pendingWeekly(db,student.studentId):[]).map(row=>[row.exam_id,row]));
   const attempts = await rows(db.prepare(`SELECT exam_id,week_index,subject_key,status,practice,
+      json_extract(question_snapshot_json,'$[0].levelPolicy') level_policy,result_json->>'$.metTarget' met_target,
       result_json->>'$.accuracy' AS accuracy,result_json->>'$.light' AS light
     FROM art_weekly_exams WHERE student_id=? AND status<>'abandoned' ORDER BY practice ASC,created_at DESC,exam_id DESC`)
     .bind(student.studentId));
@@ -653,6 +688,9 @@ async function weeklyCalendar(db, student, cycle) {
       available: target.weeklyDate <= cycle.today, practiceAvailable: target.startDate <= cycle.today, subjects: student.subjects.map(subjectKey => {
         const record = best.get(target.week + '/' + subjectKey);
         return { subjectKey, status: record?.status ?? 'not_started', attemptId: record?.exam_id ?? null,
+          ...(cycle.coordination && record?.level_policy ? {levelPolicy:parse(record.level_policy,null),
+            metTarget:record.met_target===null?null:Boolean(record.met_target),
+            pendingReview:pending.get(record.exam_id) || null} : {}),
           light: record?.light ?? null, accuracy: record?.accuracy ?? null, practice: Boolean(record?.practice) };
       })
     };
@@ -662,7 +700,7 @@ async function weeklyCalendar(db, student, cycle) {
   } : null };
 }
 
-async function gradeOffLine(db, actor, input, services, today) {
+async function gradeOffLine(db, actor, input, services, today,allowPromotion=false) {
   const entries = input?.entries;
   if (!Array.isArray(entries) || entries.length < 1 || entries.length > 100 ||
       entries.some(entry => !isRecord(entry)) || new Set(entries.map(entry => entry.attemptId)).size !== entries.length) {
@@ -696,7 +734,7 @@ async function gradeOffLine(db, actor, input, services, today) {
     result.items.forEach(item=>{item.gradeSource='教师复核';});
     checked.push({ exam, result, mode, grader: actor.accountId || actor.studentId || 'admin' });
   }
-  const statements = checked.filter(item => !item.repeat).flatMap(item => writeGrade(db, item));
+  const statements = checked.filter(item => !item.repeat).flatMap(item => writeGrade(db, {...item,allowPromotion}));
   if (statements.length) await db.batch(statements);
   const results = [];
   for (const item of checked) {
@@ -780,10 +818,11 @@ export async function handleArtWeekly(request, env, url, services, today = defau
         return await serveWeeklyImage(request, env, url, db, exam, true);
       }
       const input = await services.readJsonBody(request, 208 * 1024);
-      if (action === 'grade') return reply(await gradeOffLine(db, actor, input, services, today), 200, PRIVATE);
+      if (action === 'grade') return reply(await gradeOffLine(db, actor, input, services, today,env.ART_COORDINATION==='1'), 200, PRIVATE);
       const { subjectKey } = validateTarget(input?.week, input?.subjectKey);
       await checkStaffStudent(db, actor, input?.studentId, subjectKey, services);
       const cycle = await getArtCycle(db, input.studentId, today);
+      cycle.coordination=env.ART_COORDINATION==='1';
       const target = cycleTarget(cycle, input);
       validateOpen(target, today, false);
       const exam = await createOfficial(db, input.studentId, cycle, target);
@@ -807,6 +846,7 @@ export async function handleArtWeekly(request, env, url, services, today = defau
       return reply(await saveDraft(db, studentId, 'weekly', attempt, input), 200, PRIVATE);
     }
     const cycle = await getArtCycle(db, studentId, today, { enroll: true });
+    cycle.coordination=env.ART_COORDINATION==='1' && !student.courseSandbox;
     if (action === 'calendar') return reply(await weeklyCalendar(db, student, cycle), 200, PRIVATE);
     const input = await services.readJsonBody(request, 208 * 1024);
     if (action === 'abandon') {
@@ -833,7 +873,7 @@ export async function handleArtWeekly(request, env, url, services, today = defau
   }
 }
 
-export async function materializeArtWeekly(db, today = defaultTodayShanghaiIso()) {
+export async function materializeArtWeekly(db, today = defaultTodayShanghaiIso(), env={}) {
   if (getIsoWeekday(today) !== 7) return { generated: 0 };
   await enrollArtProfileCohorts(db);
   const roster = await rows(db.prepare(`WITH enrollment AS (
@@ -859,23 +899,29 @@ export async function materializeArtWeekly(db, today = defaultTodayShanghaiIso()
     .filter(subject => !parse(student.done, []).includes(subject)) })).filter(student => student.pending.length).slice(0, 10);
   for (const student of remaining) {
     const cycle = await getArtCycle(db, student.student_id, today);
-    const outstanding = [];
+    cycle.coordination=env.ART_COORDINATION==='1';
+    const levels=cycle.coordination ? await subjectLevels(db,student.student_id,today) : {};
+    const outstanding = [], examIndexes=[];
     for (const subjectKey of student.pending) {
       const target = cycleTarget(cycle, { week: cycle.week, subjectKey });
       if (target.weeklyDate !== today) continue;
       const memo = [cycle.start100d, cycle.start120d, target.week, subjectKey].join('/');
-      const personalize = artStudyDayAt(cycle.start100d, addDaysIso(target.startDate, 4)) > 100;
+      const personalize = Boolean(levels[subjectKey]) || artStudyDayAt(cycle.start100d, addDaysIso(target.startDate, 4)) > 100;
       let questions = !personalize ? templates.get(memo) : undefined;
       if (!questions) {
-        questions = await assembleQuestions(db, student.student_id, cycle, target, false);
+        questions = await assembleQuestions(db, student.student_id, cycle, target, false,levels[subjectKey] || null);
         if (!personalize) templates.set(memo, questions);
       }
-      if (questions.length) outstanding.push(createStatement(db, { id: crypto.randomUUID(), studentId: student.student_id,
-        target, practice: false, questions }));
+      if (questions.length) {
+        const id=crypto.randomUUID();
+        examIndexes.push(outstanding.length);
+        outstanding.push(createStatement(db,{id,studentId:student.student_id,target,practice:false,questions}),
+          ...draftEffects(db,student.student_id,target,id,questions));
+      }
     }
     if (outstanding.length) {
       const writes = await db.batch(outstanding);
-      generated += writes.reduce((sum, write) => sum + (write.meta?.changes || 0), 0);
+      generated += examIndexes.reduce((sum,index)=>sum+(writes[index].meta?.changes || 0),0);
     }
   }
   return { generated };

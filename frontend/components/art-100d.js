@@ -119,7 +119,7 @@
     const dialog = document.createElement('dialog');
     const ui = { view, dialog, pane: 'calendar', stage: action === 'recite' ? 'recite' : 'test',
       allowRecite: action === 'recite', mode: 'type', group: '', aids: 'highlight',
-      selection: 0, data: null, drafts: new Map(), requestId: 0, studyIndex: 0, studyBack: false };
+      selection: 0, data: null, drafts: new Map(), requestId: 0, study: null };
     const focusAction = opener?.dataset.art100dOpen;
     dialog.className = 'art100d-dialog art100d-knowledge-dialog no-print';
     dialog.setAttribute('aria-labelledby', 'art100d-dialog-title');
@@ -163,6 +163,7 @@
 
   async function loadPanel(ui, pane, stage = 'test', selection = ui.selection, keepGroup = false) {
     const previousGroup = keepGroup ? activeGroup(ui) : null;
+    ui.study = null;
     ui.pane = pane;
     ui.stage = stage;
     ui.selection = selection;
@@ -177,7 +178,7 @@
       const data = ui.data || await (shared ? shared.read(path + route) : request(route));
       if (!ui.dialog.open || id !== ui.requestId) return;
       ui.data = data;
-      if (stage === 'recite') ui.studyKey = '';
+      if (stage === 'recite' && ui.view.compact) ui.study = makeStudy(data.subjects);
       ui.pending = false;
       if (previousGroup) {
         const match = activeGroups(ui)?.findIndex(entry => (entry.subjectKey || entry.key) === (previousGroup.subjectKey || previousGroup.key) &&
@@ -326,18 +327,59 @@
     }).join('')}</ol>`;
   }
 
-  function studyFlags(ui, cards) {
-    const key = `art-100d:learned:${ui.view.owner}:${ui.data.scheduledDate}:${ui.selection}`;
-    if (ui.studyKey === key) return ui.studyLearned;
-    ui.studyKey = key;
-    const saved = new Set(ui.data.subjects.flatMap(group => group.learnedIds || []));
-    ui.studyLearned = new Set(cards.filter(({ item }) => saved.has(item.id)).map(({ item }) => item.id));
-    const firstUnlearned = cards.findIndex(({ item }) => !ui.studyLearned.has(item.id));
-    ui.studyIndex = Math.max(0, firstUnlearned);
-    return ui.studyLearned;
+  // The all-subject queue and each subject share card state but keep separate cursors.
+  function makeStudy(subjects) {
+    const bySubject = subjects.filter(group => group.items.length).map(group => {
+      const saved = new Set(group.learnedIds);
+      const cards = group.items.map((item, index) => ({ group, item, index, learned: saved.has(item.id) }));
+      return { key: group.key, label: group.label, cards };
+    });
+    const all = { key: 'all', label: '全部', cards: bySubject.flatMap(subject => subject.cards) };
+    all.position = firstUnlearned(all);
+    return { all, queues: [all, ...bySubject], active: all, back: false, navigation: 0 };
   }
 
-  const studyCards = ui => (ui.data?.subjects || []).flatMap(group => group.items.map(item => ({ group, item })));
+  const firstUnlearned = queue => Math.max(0, queue.cards.findIndex(card => !card.learned));
+  const learnedCount = queue => queue.cards.filter(card => card.learned).length;
+  const currentCard = ui => ui.study?.active.cards[ui.study.active.position];
+
+  function studyProgress(ui) {
+    const { all, active, queues } = ui.study;
+    const total = all.cards.length;
+    const done = learnedCount(all);
+    const { group, index } = currentCard(ui);
+    const count = group.items.length;
+    const learned = learnedCount(queues.find(queue => queue.key === group.key));
+    const tabs = queues.map(queue => {
+      const n = queue.cards.length;
+      const marked = learnedCount(queue);
+      return `<button type="button" data-study-subject="${escape(queue.key)}" aria-pressed="${active === queue}"
+        aria-label="${escape(queue.label)} ${n} 张，已学 ${marked} 张">
+        <b>${escape(queue.label)} ${n}</b><small>${marked === n ? icon('check', 14) + '已学完' : '已学 ' + marked}</small></button>`;
+    }).join('');
+    return `<div class="art100d-study-total"><span>今日已学 <strong>${done} / ${total}</strong> 张</span><span>还剩 ${total - done} 张</span></div>
+      <progress aria-label="今日卡片学习进度" value="${done}" max="${total}"></progress>
+      <div class="art100d-study-subjects" role="group" aria-label="今日科目">${tabs}</div>
+      <div class="art100d-study-meta" role="status">
+        <span><strong>${escape(group.label)}　${index + 1} / ${count}</strong>　该科已学 ${learned} 张</span>
+        <span>${active === all ? `全部 · 第 ${active.position + 1} / ${total} 张` :
+          learned === count ? '该科已学完' : `该科还剩 ${count - learned} 张`}</span>
+      </div>`;
+  }
+
+  function studyAction(ui) {
+    const { all, active, queues } = ui.study;
+    const remaining = active.cards.length - learnedCount(active);
+    if (!remaining) {
+      const next = queues.find(queue => queue !== all && queue.cards.some(card => !card.learned));
+      if (next) return button('继续学' + escape(next.label) + icon('chevron-right', 16), `data-study-next="${escape(next.key)}"`, true);
+      return ui.data.canGrade ? button('我已学完，开始闭卷过关', 'data-study-test', true) : button('全部已学完', 'disabled');
+    }
+    const card = currentCard(ui);
+    if (card.learned) return button('已学 · 继续未学卡', 'data-study-continue', true);
+    if (card.saving) return button('正在保存…', 'disabled data-study-mark', true);
+    return button(remaining === 1 ? '标记已学' : '已学，下一张', 'data-study-mark', true);
+  }
 
   function loadOptions(ui,group) {
     const load=group?.workload;
@@ -351,48 +393,167 @@
         <div class="art100d-actions">${buttons}</div></details>`:'';
     }).join('');
     const overview=window.ArtWorkload?.describe(ui.data.subjects.map(s=>s.key),ui.selection) || '';
+    const queue=load.queue;
+    const priority=queue ? `<div class="art100d-meta">
+      ${queue.selected.map(item=>`<div>${escape(item.reason)} · 第 ${escape(item.dayIndex)} 天 · ${escape(item.title)} 第 ${escape(item.segment)} 段</div>`).join('')}
+      ${queue.classicCount?`<div>古诗文已占用 ${escape(queue.classicCount)} 个必练名额</div>`:''}
+      ${queue.carriedDone?'<div>今日已补练一段，计入本科限量。</div>':''}
+      ${queue.unmatchedCount?'<div>部分已讲考点暂无对应卡，保留现有学习范围。</div>':''}
+      ${queue.carry?button('补练第 '+escape(queue.carry.dayIndex)+' 天的一段',`data-short="carry" data-carry-day="${escape(queue.carry.dayIndex)}" data-part="${escape(queue.carry.page)}"`):''}
+      </div>`:'';
+    const assigned=queue?queue.currentCount:load.required.count;
+    if (ui.study) {
+      const short = load.short.count === 3 ? '3 卡短练' : '短练 ' + load.short.count + ' 段';
+      return `<section class="art100d-study-practice" aria-label="背诵任务分级">
+        <div><strong>${escape(group.label)}练习</strong>
+          <small>${load.cards} 张原卡 · ${load.blanks} 空 · ${load.teacherLimit ? '老师已减量，' : ''}必练 ${load.required.count} 段，约 ${load.required.minutes} 分钟</small>
+        </div>
+        ${priority}<div class="art100d-actions">${load.short.count?button(short, 'data-short="starter"'):''}
+          ${button('分组练习' + icon('chevron-down', 16), 'data-study-groups aria-expanded="false" aria-controls="art100d-study-groups"')}
+          ${load.teacherLimit && assigned ? button('完成老师指定的 ' + assigned + ' 段', 'data-short="assigned"') : ''}</div>
+        <div id="art100d-study-groups" hidden>
+          <p>必练 ${load.required.count} 段，共 ${load.required.blanks} 空。每段最多 8 空，每组最多 3 段。</p>
+          ${levels}<p>${escape(overview)}</p>
+        </div>
+      </section>`;
+    }
     return `<section class="art-short-options" aria-label="背诵任务分级">
       <p>${escape(group.label)} · ${load.cards} 张原卡，${load.blanks} 空。${load.teacherLimit?'老师已减量，':''}必练 ${load.required.count} 段、${load.required.blanks} 空，约 ${load.required.minutes} 分钟。</p>
-      <div class="art100d-actions">${button(load.short.count===3?'3 卡短练':'短练 '+load.short.count+' 段','data-short="starter"',true)}
-        ${load.teacherLimit?button('完成老师指定的 '+load.required.count+' 段','data-short="assigned"'):''}</div>
+      ${priority}<div class="art100d-actions">${load.short.count?button(load.short.count===3?'3 卡短练':'短练 '+load.short.count+' 段','data-short="starter"',true):''}
+        ${load.teacherLimit && assigned?button('完成老师指定的 '+assigned+' 段','data-short="assigned"'):''}</div>
       <details><summary>按层次分组练习 · 每段最多 8 空</summary>${levels}<p>${escape(overview)}</p></details></section>`;
   }
 
+  const studyLandscape = `<svg class="art100d-study-landscape" aria-hidden="true" viewBox="0 0 720 142" preserveAspectRatio="none">
+    <circle cx="624" cy="76" r="24" fill="#d9ab65" opacity=".5"/>
+    <path d="M0 94Q66 61 94 65T154 84L198 91 Q234 89 290 107L385 99Q446 85 478 80L506 71 533 76 550 86Q572 103 611 73L639 56 673 50 710 32 720 38V142H0Z" fill="#acbfae" fill-opacity=".3"/>
+    <path d="M0 56 26 71 47 74 85 92 112 93 149 107 199 116 231 118 390 128 470 118 491 108 530 95 578 99 608 90 635 85 666 65 720 53V142H0Z" fill="#89aaa1" fill-opacity=".27"/>
+    <path d="M0 92 45 96 72 105 103 111 118 118 151 123 217 134 280 142H0ZM720 80 683 86 650 104 605 111 567 120 494 129 426 142H720Z" fill="#508275" fill-opacity=".25"/>
+    <path transform="translate(65 10)" d="M510 52q5-2 10 3 2-6 8-7m-43 14q4-1 7 2 1-3 5-5m40-24q5-1 8 3 1-4 6-6" fill="none" stroke="#5b7b72" stroke-width="1.35"/>
+    </svg>`;
+
   function studyMarkup(ui) {
-    const cards = studyCards(ui);
-    if (!cards.length) return coverage(ui.data.subjects);
-    const learned = studyFlags(ui, cards);
-    const { group, item } = cards[ui.studyIndex];
-    const studied = learned.has(item.id);
-    const last = ui.studyIndex === cards.length - 1;
+    const card = currentCard(ui);
+    if (!card) return '<p role="status">当天暂无可学习的卡片。</p>';
+    const { group, item, index, learned } = card;
+    const { active, back } = ui.study;
     const tags = [...new Set([item.chapter, item.volume].filter(Boolean))];
     const front = item.frontContent ? { ...item, content: item.frontContent, images: item.frontImages, highlights: [] } : null;
+    const content = back ? contentMarkup(item, 'recite') : front ? contentMarkup(front, 'test') : escape(item.chapter || group.label);
+    const verse = group.key === 'cn' && ((back ? item.content : item.frontContent) || '').length < 90 &&
+      !(back ? item.images : item.frontImages)?.length;
     return `<section class="art100d-study" aria-label="逐张学习">
-      <div class="art100d-study-meta"><strong role="status">${ui.studyIndex + 1} / ${cards.length} · ${escape(group.label)}</strong>
-        <span>已学 ${learned.size} / ${cards.length}</span></div>
-      <article class="art100d-study-face" data-card-face>
-        <h3 tabindex="-1">${ui.studyBack ? '背面 · 完整要点' : '正面 · 语境提示'}</h3>
-        <div class="art100d-content ${ui.studyBack ? 'is-highlighted' : ''}">${ui.studyBack ? contentMarkup(item, 'recite') :
-          front ? contentMarkup(front, 'test') : escape(item.chapter || group.label)}</div>
-        ${tags.length ? `<div class="art120d-knowledge-tags" aria-label="关联知识">${tags.map(tag => `<span class="art120d-knowledge-tag">${escape(tag)}</span>`).join('')}</div>` : ''}
+      <div data-study-progress>${studyProgress(ui)}</div>
+      <article class="art100d-study-face" data-card-face aria-label="${escape(group.label)}第 ${index + 1} 张">
+        ${verse ? studyLandscape : ''}
+        <div class="art100d-study-side">
+          <h3 tabindex="-1">${back ? '背面 · 完整要点' : '正面 · 语境提示'}</h3>
+          <span data-study-badge>${learned ? '已学' : ''}</span>
+          ${ui.data.canGrade ? review().markButton(ui, group, item) : ''}
+        </div>
+        <div class="art100d-study-copy">
+          ${tags.length && (front || back) ? `<div class="art120d-knowledge-tags" aria-label="关联知识">${tags.map(tag => `<span class="art120d-knowledge-tag">${escape(tag)}</span>`).join('')}</div>` : ''}
+          <div class="art100d-content ${back ? 'is-highlighted' : ''}">${content}</div>
+        </div>
       </article>
-      ${loadOptions(ui,group)}
-      <div class="art100d-study-nav" aria-label="卡片翻阅">
-        ${button(icon('chevron-left') + '上一张', `data-study-move="-1" ${ui.studyIndex ? '' : 'disabled'}`)}
-        ${button(ui.studyBack ? '翻回正面' : '翻到背面', 'data-study-flip')}
-        ${button('下一张' + icon('chevron-right'), `data-study-move="1" ${last ? 'disabled' : ''}`)}
+      <div class="art100d-study-controls">
+        <div class="art100d-study-nav" aria-label="卡片翻阅">
+          ${button(icon('chevron-left', 16) + '上一张', `data-study-move="-1" ${active.position ? '' : 'disabled'}`)}
+          ${button(back ? '翻回正面' : '翻到背面', 'data-study-flip')}
+          ${button('下一张' + icon('chevron-right', 16), `data-study-move="1" ${active.position === active.cards.length - 1 ? 'disabled' : ''}`)}
+        </div>
+        <div class="art100d-study-footer">${studyAction(ui)}</div>
       </div>
-      <div class="art100d-study-footer art100d-actions">
-        ${ui.data.canGrade ? review().markButton(ui, group, item) : ''}
-        ${learned.size === cards.length && ui.data.canGrade ? button('我已学完，开始闭卷过关', 'data-study-test', true) :
-          button(studied ? '已学' : last ? '标记已学' : '已学，下一张', `data-study-mark ${studied ? 'disabled' : ''}`, true)}
-      </div></section>`;
+      ${loadOptions(ui, group)}
+      <small class="art100d-study-hint">切科保留位置，翻页与短练不计入已学。</small>
+    </section>`;
+  }
+
+  function showStudyCard(ui, focus) {
+    ui.study.navigation++;
+    status(ui);
+    renderDialog(ui);
+    const target = ui.dialog.querySelector(focus) || ui.dialog.querySelector('[data-card-face] h3');
+    target?.focus({ preventScroll: true });
+    const face = ui.dialog.querySelector('[data-card-face]');
+    // Keep the start of a long card visible, including after paging from its bottom.
+    const header = ui.dialog.querySelector('.art100d-dialog-header');
+    if (face && face.getBoundingClientRect().top < header.getBoundingClientRect().bottom) ui.dialog.scrollTop = 0;
+  }
+
+  function chooseStudySubject(ui, key, restart) {
+    const queue = ui.study.queues.find(subject => subject.key === key);
+    if (!queue) return;
+    if (restart || queue.position == null) queue.position = firstUnlearned(queue);
+    ui.study.active = queue;
+    ui.study.back = false;
+    showStudyCard(ui, '[data-study-subject][aria-pressed="true"]');
+  }
+
+  function continueStudy(ui) {
+    const queue = ui.study.active;
+    const next = queue.cards.findIndex((card, i) => i > queue.position && !card.learned);
+    if (next >= 0) queue.position = next;
+    else if (queue.cards.some(card => !card.learned)) queue.position = firstUnlearned(queue);
+    else return showStudyCard(ui, '.art100d-study-footer button:enabled');
+    ui.study.back = false;
+    showStudyCard(ui, '.art100d-study-footer button:enabled');
+  }
+
+  // Update counts without replacing a newly selected card, quiz opener or expanded practice group.
+  function refreshStudyCounts(ui) {
+    const pill = document.activeElement?.dataset.studySubject;
+    const actionFocused = document.activeElement?.closest('.art100d-study-footer');
+    ui.dialog.querySelector('[data-study-progress]').innerHTML = studyProgress(ui);
+    ui.dialog.querySelector('[data-study-badge]').textContent = currentCard(ui).learned ? '已学' : '';
+    const footer = ui.dialog.querySelector('.art100d-study-footer');
+    footer.innerHTML = studyAction(ui);
+    if (pill) [...ui.dialog.querySelectorAll('[data-study-subject]')].find(el => el.dataset.studySubject === pill)?.focus({ preventScroll: true });
+    if (actionFocused) footer.querySelector('button:enabled')?.focus({ preventScroll: true });
+  }
+
+  async function saveStudyCard(ui, target) {
+    const card = currentCard(ui);
+    if (!card || card.learned || card.saving) return;
+    const { study } = ui;
+    const { navigation } = study;
+    const { group, item } = card;
+    card.saving = true;
+    target.disabled = true;
+    target.textContent = '正在保存…';
+    let failure = '';
+    try {
+      const saved = await request('/study-mark', { dayIndex: ui.selection, subjectKey: group.key, itemId: item.id, learned: true });
+      if (saved?.itemId !== item.id || saved.learned !== true) throw new Error('学习进度未确认，请重试。');
+    } catch (error) {
+      failure = error.message || '学习进度未保存，请重试。';
+    }
+    card.saving = false;
+    if (!ui.dialog.open || study !== ui.study || views.get(ui.view.host) !== ui.view) return;
+    if (!failure) card.learned = true;
+    if (failure || navigation !== study.navigation) {
+      refreshStudyCounts(ui);
+      if (failure) {
+        status(ui, `${group.label}第 ${card.index + 1} 张未保存。${failure}`, true);
+        if (navigation === study.navigation) ui.dialog.querySelector('[data-study-mark]')?.focus({ preventScroll: true });
+      }
+      return;
+    }
+    continueStudy(ui);
   }
 
   function addStudySwipe(ui) {
     let touch;
+    ui.dialog.addEventListener('keydown', event => {
+      if (!ui.study || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+          event.target.closest('input,textarea,select,details,[contenteditable]')) return;
+      if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+        event.preventDefault();
+        moveStudyCard(ui, event.key === 'ArrowRight' ? 1 : -1);
+      }
+    });
     ui.dialog.addEventListener('touchstart', event => {
-      touch = event.touches.length === 1 && event.target.closest('[data-card-face]') ? event.touches[0] : null;
+      touch = event.touches.length === 1 && event.target.closest('[data-card-face]') && !event.target.closest('button, .katex-display') ? event.touches[0] : null;
     }, { passive: true });
     ui.dialog.addEventListener('touchend', event => {
       if (!touch) return;
@@ -405,11 +566,13 @@
   }
 
   function moveStudyCard(ui, offset) {
-    const next = ui.studyIndex + offset;
-    if (ui.stage !== 'recite' || next < 0 || next >= studyCards(ui).length) return;
-    ui.studyIndex = next;
-    ui.studyBack = false;
-    renderDialog(ui, true);
+    if (!currentCard(ui)) return;
+    const queue = ui.study.active;
+    const next = queue.position + offset;
+    if (next < 0 || next >= queue.cards.length) return;
+    queue.position = next;
+    ui.study.back = false;
+    showStudyCard(ui, '[data-study-move="' + offset + '"]:enabled');
   }
 
   function renderDialog(ui, focus = false) {
@@ -482,7 +645,7 @@
 
   async function handleClick(ui, event) {
     const target = event.target.closest('button');
-    if (!target) return;
+    if (!target || target.disabled || !ui.dialog.contains(target)) return;
     if (target.hasAttribute('data-art100d-close')) return ui.close();
     if (target.hasAttribute('data-review-subject')) {
       ui.reviewSubject = target.dataset.reviewSubject;
@@ -492,40 +655,28 @@
       return;
     }
     if (target.hasAttribute('data-unmastered')) {
-      const group = ui.view.compact ? studyCards(ui)[ui.studyIndex]?.group : activeGroup(ui);
+      const group = ui.view.compact ? currentCard(ui)?.group : activeGroup(ui);
       return review().markUnmastered(ui, target, group, ui.selection, body => request('/study-mark', body), status);
     }
     if (target.hasAttribute('data-study-test')) {
       ui.dialog.querySelector('[data-art100d-body]').replaceChildren();
       return void loadPanel(ui, 'day', 'test');
     }
+    if (target.dataset.studySubject) return chooseStudySubject(ui, target.dataset.studySubject, false);
+    if (target.dataset.studyNext) return chooseStudySubject(ui, target.dataset.studyNext, true);
     if (target.dataset.studyMove) return moveStudyCard(ui, Number(target.dataset.studyMove));
     if (target.hasAttribute('data-study-flip')) {
-      ui.studyBack = !ui.studyBack;
-      return renderDialog(ui, true);
+      ui.study.back = !ui.study.back;
+      return showStudyCard(ui, '[data-study-flip]');
     }
-    if (target.hasAttribute('data-study-mark')) {
-      const cards = studyCards(ui);
-      const { item, group } = cards[ui.studyIndex];
-      const key = ui.studyKey;
-      target.disabled = true;
-      try {
-        await request('/study-mark', { dayIndex: ui.selection, subjectKey: group.key, itemId: item.id, learned: true });
-        if (!ui.dialog.open || key !== ui.studyKey || ui.stage !== 'recite') return;
-        ui.studyLearned.add(item.id);
-        status(ui, '学习进度已同步。');
-        if (cards[ui.studyIndex]?.item.id !== item.id) return renderDialog(ui);
-      } catch (error) {
-        target.disabled = false;
-        status(ui, error.message || '学习进度未保存，请重试。', true);
-        return;
-      }
-      const unfinished = cards.findIndex(({ item }, index) => index > ui.studyIndex && !ui.studyLearned.has(item.id));
-      const next = unfinished >= 0 ? unfinished : cards.findIndex(({ item }) => !ui.studyLearned.has(item.id));
-      if (next >= 0) return moveStudyCard(ui, next - ui.studyIndex);
-      renderDialog(ui);
-      return ui.dialog.querySelector('[data-study-test]')?.focus({ preventScroll: true });
+    if (target.hasAttribute('data-study-groups')) {
+      const groups = ui.dialog.querySelector('#art100d-study-groups');
+      groups.hidden = !groups.hidden;
+      target.setAttribute('aria-expanded', String(!groups.hidden));
+      return;
     }
+    if (target.hasAttribute('data-study-continue')) return continueStudy(ui);
+    if (target.hasAttribute('data-study-mark')) return saveStudyCard(ui, target);
     if (target.hasAttribute('data-open-calendar')) {
       ++ui.requestId;
       ui.pane = 'calendar';
@@ -541,12 +692,14 @@
     if (target.dataset.calendarDay) return void loadPanel(ui, 'day', ui.allowRecite ? 'recite' : 'test', Number(target.dataset.calendarDay));
     if (target.dataset.print === ui.stage) return void printSheet(ui, target.dataset.print);
     if (target.hasAttribute('data-short')) {
-      const current=ui.stage==='recite' && ui.view.compact?studyCards(ui)[ui.studyIndex]?.group:activeGroup(ui);
+      const current=ui.stage==='recite' && ui.view.compact?currentCard(ui)?.group:activeGroup(ui);
       if (!current) return;
-      return launchQuiz(ui.view,{dayIndex:ui.selection,subjectKey:current.key,subjectLabel:current.label,
+      if (ui.study) ui.study.navigation++;
+      return launchQuiz(ui.view,{dayIndex:Number(target.dataset.carryDay||ui.selection),subjectKey:current.key,subjectLabel:current.label,
         short:target.dataset.short,page:Number(target.dataset.part || 0)},{mode:'initial'},()=>{
           if (views.get(ui.view.host) !== ui.view) return;
           cache()?.invalidate(path + '/day?');
+          if (target.dataset.carryDay && ui.dialog.open) return void loadPanel(ui,'day',ui.stage,ui.selection,true);
           if (ui.dialog.open) status(ui, '可继续下一组短练。');
         },target,ui.mode==='pen'?'pen':'type');
     }

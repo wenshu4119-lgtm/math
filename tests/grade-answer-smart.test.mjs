@@ -4,6 +4,34 @@ import test from 'node:test';
 
 import { gradeAnswerSmart, gradeSmartFields, SMART_PASS_HINT } from '../public/shared/grade-answer-smart.mjs';
 
+test('知识背诵第 6、9 卡各空容许输入法差异，保留幂、乘法和集合关系的区别', () => {
+  const options = { subject: 'math', questionType: '填空' };
+  const subset = '$A\\subseteq B$';
+  const keys = ['${2}^{n}$', '${2}^{n}-1$'];
+  for (const input of ['A⊆B', '　Ａ ⊆ Ｂ ', 'A\\subseteq B']) {
+    assert.equal(gradeSmartFields(['子集', input], ['子集', subset], options).correct, true, input);
+  }
+  for (const input of ['A∈B', 'B⊆A', 'A⊊B', 'A⊂B', 'A\\subsetneq B', 'a⊆B']) {
+    const grade = gradeAnswerSmart(input, subset, options);
+    assert.equal(grade.correct, false, input);
+    assert.ok(!grade.pendingReview, input);
+  }
+  for (const pair of [['2^n', '2^n-1'], ['２　＾ ｎ', ' 2＾n—1 '], ['2ⁿ', '２ⁿ － １'], ['2 ^ { n }', '{ 2 } ^ { n } − 1']]) {
+    assert.equal(gradeSmartFields(pair, keys, options).correct, true, pair.join(','));
+  }
+  for (const [actual, key] of [['2n', keys[0]], ['２ｎ—１', keys[1]]]) {
+    const grade = gradeAnswerSmart(actual, key, options);
+    assert.equal(grade.correct, false);
+    assert.match(grade.feedback, /乘以.*次方.*2\^n/u);
+  }
+  for (const [actual, key] of [['2ⁿ', '2n'], ['2^n', '2n'], ['2^(n-1)', keys[1]], ['2^n+1', keys[1]], ['1 2', '12']]) {
+    assert.equal(gradeAnswerSmart(actual, key, options).correct, false, actual);
+  }
+  for (const [actual, key] of [['x ∈ A', '$x\\in A$'], ['x ≠ y', '$x\\ne y$'], ['√x', '$\\sqrt{x}$']]) {
+    assert.equal(gradeAnswerSmart(actual, key, options).correct, true, actual);
+  }
+});
+
 test('背诵与文科比较忽略中英文标点、漏写逗号和空格换行', () => {
   const expected = '先天下之忧而忧，后天下之乐而乐。';
   for (const answer of [

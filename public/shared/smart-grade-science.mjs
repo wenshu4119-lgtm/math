@@ -1,6 +1,6 @@
-const SUPERSCRIPT = '⁺⁻⁰¹²³⁴⁵⁶⁷⁸⁹';
+const SUPERSCRIPT = '⁺⁻⁰¹²³⁴⁵⁶⁷⁸⁹ⁿ';
 const SUBSCRIPT = '₀₁₂₃₄₅₆₇₈₉';
-const RELATION = /([=<>≤≥≠≈∈∉→])/u;
+const RELATION = /([=<>≤≥≠≈∈∉⊆⊊⊂→])/u;
 const DELIMITER = /[\n,，、。;；?？:：]/u;
 const CONCLUSION = /(?:因此|所以|综上(?:所述)?|最终(?:结果|答案)?|结论\s*[:：]|故(?:得|有)?(?=[\s$A-Za-z\d])|最后(?:求得|可得)?)/gu;
 const BRIDGES = /(?:参考答案|标准答案|答案|求得|解得|算得|得到|可得|代入(?:计算)?|由题意|则有|可知|答|解)[:：]?/gu;
@@ -33,14 +33,15 @@ function scienceSource(value, subject) {
   const formatIndices = (symbol, from, to) => [...symbol].map(char => to[from.indexOf(char)]).join('');
   const isChemistry = chemistry(subject);
   return String(value ?? '')
-    .replace(/[⁺⁻⁰¹²³⁴⁵⁶⁷⁸⁹]+/gu, index => '^{' + formatIndices(index, SUPERSCRIPT, '+-0123456789') + '}')
+    // Recover exponent notation before NFKC maps the superscript in 2ⁿ to an ordinary n.
+    .replace(/[⁺⁻⁰¹²³⁴⁵⁶⁷⁸⁹ⁿ]+/gu, index => '^{' + formatIndices(index, SUPERSCRIPT, '+-0123456789n') + '}')
     .replace(/[₀₁₂₃₄₅₆₇₈₉]+/gu, index => (isChemistry ? '' : '_') + formatIndices(index, SUBSCRIPT, '0123456789'))
     .normalize('NFKC')
     .replace(/\\(?:left|right)\b|\\[()[\]]/gu, '')
     .replace(/\\(?:d|t)?frac\s*\{([^{}]+)\}\s*\{([^{}]+)\}/gu, (_, numerator, denominator) =>
       (/[+*/-]/u.test(numerator) && !/^[+-]?\d+(?:\.\d+)?$/u.test(numerator) ? '(' + numerator + ')' : numerator)
       + '/' + (/[+*/-]/u.test(denominator) && !/^[+-]?\d+(?:\.\d+)?$/u.test(denominator) ? '(' + denominator + ')' : denominator))
-    .replace(/(?:\\sqrt\s*\{([^{}]+)\}|(?:sqrt|√)\s*\(([^()]+)\)|(?:根号|√)\s*(\d+(?:\.\d+)?))/giu,
+    .replace(/(?:\\sqrt\s*\{([^{}]+)\}|(?:sqrt|√)\s*\(([^()]+)\)|(?:根号|√)\s*(\d+(?:\.\d+)?|[a-z](?![\da-z_^])))/giu,
       (_, latex, grouped, bare) => '√(' + (latex ?? grouped ?? bare).trim() + ')')
     .replace(/\\(?:times)\b|[×✕]/gu, '*')
     .replace(/\\cdot\b|[·⋅∙]/gu, isChemistry ? '·' : '*')
@@ -48,6 +49,7 @@ function scienceSource(value, subject) {
     .replace(/\\leq?\b|<=/gu, '≤').replace(/\\geq?\b|>=/gu, '≥')
     .replace(/\\neq?\b|!=/gu, '≠').replace(/\\approx\b|~/gu, '≈')
     .replace(/\\notin\b/gu, '∉').replace(/\\in\b/gu, '∈')
+    .replace(/\\subseteq\b/gu, '⊆').replace(/\\subsetneq\b/gu, '⊊').replace(/\\subset\b/gu, '⊂')
     .replace(/\\(?:to|rightarrow)\b|->/gu, '→')
     .replace(/\\(pi|Delta|delta|rho|mu|theta|omega|Omega|alpha|beta|gamma)\b/gu,
       (_, name) => ({ pi: 'π', Delta: 'Δ', delta: 'δ', rho: 'ρ', mu: 'μ', theta: 'θ', omega: 'ω', Omega: 'Ω', alpha: 'α', beta: 'β', gamma: 'γ' })[name])
@@ -56,8 +58,8 @@ function scienceSource(value, subject) {
     .replace(/\\mathbb\s*\{([NZQR])\}/gu, '$1')
     .replace(/\\(cap|cup|mid)\b/gu, (_, name) => ({ cap: '∩', cup: '∪', mid: '|' })[name])
     .replace(/\\[,;!]|\\quad\b/gu, ' ').replace(/\\([{}])/gu, '$1')
-    .replace(/\{([\p{L}\d])\}(?=[_^])/gu, '$1')
-    .replace(/([_^])\{([+-]?[\p{L}\d]+|\d*[+-]|\*)\}/gu, '$1$2')
+    .replace(/\{\s*([\p{L}\d])\s*\}(?=\s*[_^])/gu, '$1')
+    .replace(/([_^])\s*\{\s*([+-]?[\p{L}\d]+|\d*[+-]|\*)\s*\}/gu, '$1$2')
     .replace(/_(?=\d)/gu, isChemistry ? '' : '_')
     .replace(/[−–—]/gu, '-').replace(/(?<=[A-Za-z\p{Script=Greek}])['’]/gu, '′')
     .replace(/[\u200b\u2060\ufeff]/gu, ' ')
@@ -156,7 +158,7 @@ function expressions(value, subject, knownAssignments = []) {
       // Whitespace may substitute for punctuation between assignments, but keep the
       // spaces within a single expression (such as x = 2 m/s).
       const subparts = part.split(/(?<=[\d\p{L})\]}%°])\s+(?=(?:[\p{Script=Greek}A-Za-z][\p{Script=Greek}A-Za-z0-9_′]*\s*[=<>≤≥≠≈]|\d|\.\d))/gu);
-      const normalized = subparts.map(entry => unwrapExpression(entry.trim().replace(/\s*([=<>≤≥≠≈∈∉→^*/+()-])\s*/gu, '$1')
+      const normalized = subparts.map(entry => unwrapExpression(entry.trim().replace(/\s*([=<>≤≥≠≈∈∉⊆⊊⊂→^*/+()-])\s*/gu, '$1')
         .replace(/(?<=\d)\s+(?=[\p{L}°])/gu, '')));
       for (const text of normalized.flatMap(entry => splitKnownAssignments(entry, knownAssignments))) {
         if (!SCIENCE_ATOM.test(text)) {

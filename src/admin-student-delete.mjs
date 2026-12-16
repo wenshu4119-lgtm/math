@@ -2,6 +2,9 @@
 import { cleanupReady, enqueueStudentCleanup, resumeStudentCleanups } from './student-cleanup.mjs';
 
 const studentTables = [
+  'art_material_submissions','art_material_deliveries','art_material_members','art_assignment_drafts','art_taught_points',
+  'art_classic_deferrals','art_classic_assignments','art_classic_settings',
+  'art_weekly_level_reviews','art_weekly_level_items','art_daily_variants','art_subject_levels',
   'art_100d_progress', 'art_100d_review_items', 'art_100d_review_progress', 'art_100d_review_attempts',
   'art_100d_enrollments', 'art_120d_progress', 'art_120d_enrollments', 'art_quiz_attempts',
   'art_parent_report_snapshots', 'art_weekly_exam_items', 'art_gaokao_weekly_wrongs',
