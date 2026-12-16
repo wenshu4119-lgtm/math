@@ -466,20 +466,7 @@ async function main() {
 
     assert.deepEqual(await artCards.nth(1).locator('.student-today-card-actions button').allTextContents()
       .then(labels => labels.map(label => label.trim())), ['先学详解', '直接检测']);
-    await artCards.nth(1).getByRole('button', { name: '全科周考', exact: true }).waitFor();
-    const entry = page.getByRole('button', { name: /每周所学检测/ });
-    await page.evaluate(() => {
-      weekFixture.available = false;
-      weekFixture.subjects = [{ subjectKey: 'math', status: 'not_started' }];
-    });
-    assert.equal(await page.evaluate(() => requests.filter(r => r.route.includes('/art-weekly/')).length), 0);
-    await entry.press('Enter');
-    const weeklyPicker = page.getByRole('dialog', { name: '每周所学检测' });
-    await weeklyPicker.getByRole('group', { name: '数学' }).getByRole('button', { name: '本周随练' }).waitFor();
-    assert.equal(await weeklyPicker.locator('[data-weekly-action="official"]').count(), 0);
-    assert.equal(await page.evaluate(() => requests.filter(r => r.route.endsWith('/art-weekly/start')).length), 0);
-    await page.keyboard.press('Escape');
-    await page.waitForFunction(() => document.activeElement.matches('[data-today-tool="art-weekly"]'));
+    await artCards.nth(1).getByRole('button', { name: '周考' }).waitFor();
     await page.getByRole('button', { name: '先学详解', exact: true }).click();
     const trainingDialog = page.locator('dialog.art120d-dialog');
     await trainingDialog.getByRole('heading', { name: '今日逐题详解' }).waitFor();
@@ -615,21 +602,6 @@ async function main() {
     await mainReview.click();
     await knowledge.waitFor();
     await knowledge.getByRole('button',{name:'关闭',exact:true}).click();
-    // The weekly picker uses its own calendar, including when training failed to load.
-    await page.evaluate(() => {
-      const original = MingshiV2Api.requestJson;
-      MingshiV2Api.requestJson = async (path, opts) => {
-        if (path.includes('/art-120d/calendar')) throw new Error('训练日历不可用');
-        return original(path, opts);
-      };
-      history.replaceState(null, '', '/student?task=art-weekly');
-      artAccount = { ...artAccount, accountId:'weekly-link', studentId:'weekly-link' };
-      mountCompact();
-    });
-    await weeklyPicker.getByRole('button', { name: '本周随练' }).waitFor();
-    await weeklyPicker.getByRole('button', { name: '关闭' }).click();
-    await entry.waitFor();
-    assert.equal(await page.locator('[data-today-tool="weekly"]').count(), 0);
     if (process.env.ENROLLMENT_AXE_PATH) {
       await page.addScriptTag({ path: process.env.ENROLLMENT_AXE_PATH });
       const violations = await page.evaluate(async () => (await axe.run('#compact-today', {

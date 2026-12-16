@@ -128,8 +128,8 @@
       return frame(await request('start', { week, subjectKey, practice }));
     };
     return quiz()?.open({
-      course: 'weekly', owner: api().getSessionAuth()?.studentId, title: '每周所学检测', unit: '题',
-      periodLabel: `第 ${week} 教学周 · ${practice ? '本周随练' : '正式周测'}`, subjectLabel: mock().subjectName(subjectKey),
+      course: 'weekly', owner: api().getSessionAuth()?.studentId, title: '本周所学周测', unit: '题',
+      periodLabel: `第 ${week} 教学周${practice ? ' · 本周随练' : ''}`, subjectLabel: mock().subjectName(subjectKey),
       dayIndex: week, subjectKey, opener, inputMode: 'online', request: read, startAttempt,
       selfScore: async (attemptId, wrongIds, rightIds = []) => normalizedResult(await request('self-score',
         { attemptId, wrongIds, rightIds })),
@@ -149,8 +149,7 @@
       ${button(`继续第 ${active.week} 周${mock().subjectName(active.subjectKey)}${active.practice ? '随练' : '正式周测'}`, 'data-weekly-resume', true)}</div>` : ''}
       <div class="art-mock-row"><label>教学周 <select class="v2-select" data-weekly-week>${calendar.weeks.map(entry =>
       `<option value="${Number(entry.week)}" ${entry.week === ui.week ? 'selected' : ''}>第 ${esc(entry.week)} 周</option>`).join('')}</select></label></div>
-      <p>${practiceOpen ? '随练只考已开放的内容，不计入全科周考成绩。' : '该教学周尚未开始。'}
-        <span>${available ? '正式周测已开放。' : `正式周测将于 ${esc(current.opensOn || '周日')} 开放。`}</span></p>
+      <p>${available ? '正式周测已开放。' : `正式周测开放日 ${esc(current.opensOn || '周日')}。`}${practiceOpen ? ' 随练只抽取当前已排期开放的内容。' : ''}</p>
       ${current.subjects?.length ? `<ul class="art-mock-list">${current.subjects.map((subject, index) => {
         const status = subject.status;
         const completed = subject.attemptId && ['graded', 'awaiting_review'].includes(status);
@@ -160,8 +159,8 @@
           subject.practice ? '查看随练结果' : '查看结果';
         const canStartFormal = !active && available && (!completed || subject.practice === true);
         const canStartPractice = !active && practiceOpen && status !== 'awaiting_review';
-        return `<li><div><strong id="weekly-subject-${index}">${esc(mock().subjectName(subject.subjectKey))}</strong>${report ? `<span>${esc(report)}</span>` : ''}</div>
-          <div class="art-mock-row" role="group" aria-labelledby="weekly-subject-${index}">${canStartFormal ? button('开始正式周测', `data-weekly-action="official" data-index="${index}"`, true) : ''}
+        return `<li><div><strong>${esc(mock().subjectName(subject.subjectKey))}</strong>${report ? `<span>${esc(report)}</span>` : ''}</div>
+          <div class="art-mock-row">${canStartFormal ? button('开始正式周测', `data-weekly-action="official" data-index="${index}"`, true) : ''}
           ${completed && !active ? button(resultLabel, `data-weekly-action="result" data-index="${index}"`, !canStartFormal) : ''}
           ${canStartPractice ? button('本周随练', `data-weekly-action="practice" data-index="${index}"`, !available && !completed) : ''}</div></li>`;
       }).join('')}</ul>` : '<p>本周暂无已分配的周测科目。</p>'}`;
@@ -189,20 +188,13 @@
       ui.status();
       render(ui);
     } catch (error) {
-      if (!ui.element.open) return;
-      ui.status(error.message || '周测排期暂无法读取。', true);
-      ui.body.innerHTML = button('重新读取', 'data-weekly-retry');
-      ui.body.querySelector('[data-weekly-retry]').onclick = event => {
-        event.currentTarget.disabled = true;
-        void load(ui, selected);
-      };
+      if (ui.element.open) ui.status(error.message || '周测排期暂无法读取。', true);
     }
   }
 
   function open(opener, week) {
-    const ui = mock().dialog('每周所学检测', opener);
+    const ui = mock().dialog('本周所学周测', opener);
     if (!ui) return;
-    ui.element.classList.add('art-weekly-picker');
     activeDialog = { ui, owner: api().getSessionAuth()?.studentId };
     ui.dispose = () => { if (activeDialog?.ui === ui) activeDialog = null; };
     void load(ui, week);

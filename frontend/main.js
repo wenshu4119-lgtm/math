@@ -153,7 +153,7 @@
       const diagId = params.get('diagId');
       const query = new URLSearchParams();
       if (current.pathname === '/student' && ['report','handouts','resources','review'].includes(params.get('view'))) query.set('view', params.get('view'));
-      if (['art-100d', 'art-120d', 'art-weekly', 'first-practice'].includes(task)) query.set('task', task);
+      if (['art-100d', 'art-120d', 'first-practice'].includes(task)) query.set('task', task);
       if (/^diag_[a-f0-9]{32}$/i.test(diagId || '')) query.set('diagId', diagId);
       const destination = '/student' + (query.size ? `?${query}` : '');
       if (current.pathname + current.search + current.hash !== destination) window.history.replaceState(null, '', destination);
@@ -472,7 +472,7 @@
   function studentIntent(params,library='') {
     const safe=new URLSearchParams();
     if (['report','handouts','resources','review'].includes(params.get('view'))) safe.set('view',params.get('view'));
-    if (['art-100d','art-120d','art-weekly','first-practice'].includes(params.get('task'))) safe.set('task',params.get('task'));
+    if (['art-100d','art-120d','first-practice'].includes(params.get('task'))) safe.set('task',params.get('task'));
     if (/^diag_[a-f0-9]{32}$/i.test(params.get('diagId')||'')) safe.set('diagId',params.get('diagId'));
     if (['knowledge','qbank','deeptutor'].includes(library)) {
       safe.set('library',library);

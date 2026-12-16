@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
-import { addDaysIso } from '../art-sprint-engine.mjs';
 import { ART_WEEKLY_API_PREFIX as student, ADMIN_ART_WEEKLY_API_PREFIX as staff,
   handleArtWeekly, materializeArtWeekly } from '../src/art-weekly-exams.mjs';
 import { artStudyWeek } from '../src/art-study-cycle.mjs';
@@ -114,25 +113,6 @@ function assertClosed(value) {
 function answersFor(questions) {
   return Object.fromEntries(questions.map(question => [question.id, question.blankCount ? ['甲'] : 'A']));
 }
-
-test('周二至次周一每天可随练，仅取已开放内容且不计入正式周测成绩', async t => {
-  const { ask, sql } = fixture(t);
-  const target = { week: 1, subjectKey: 'math', practice: true };
-  for (let offset = 0; offset < 7; offset++) {
-    const today = addDaysIso(tuesday, offset);
-    const { weeks } = await ask('a', student + 'calendar', undefined, today);
-    assert.equal(weeks[0].practiceAvailable, true, today);
-    assert.equal(weeks[1].practiceAvailable, false, today);
-    const { exam } = await ask('a', student + 'start', target, today);
-    assert.equal(exam.questions.length, 2 * Math.min(offset + 1, 5), today);
-    assert.ok(exam.questions.every(item => item.sourceDate <= today), today);
-    const grade = await ask('a', student + 'submit', { attemptId: exam.id, answers: answersFor(exam.questions) }, today);
-    assert.equal(grade.result.accuracy, 100, today);
-  }
-  assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM art_weekly_exams WHERE practice=0').get().n, 0);
-  assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM art_weekly_exam_items').get().n, 0);
-  assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM teacher_classroom_assessments WHERE lesson_id='art-weekly:1'").get().n, 0);
-});
 
 test('practice only uses released dates, Sunday official excludes day six, and a snapshot cannot be altered or read by siblings', async t => {
   const { ask, sql, pictures } = fixture(t);

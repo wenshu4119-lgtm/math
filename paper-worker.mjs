@@ -268,7 +268,6 @@ import {
   getKnowledgeViewer, listKnowledgeCards, writeKnowledgeState
 } from './knowledge-hub.mjs';
 import { loadAdminWorkbench } from './admin-workbench.mjs';
-import { SUMMARY_PATH, handleAdminSummary } from './src/admin-summary.mjs';
 import { loadWorkbenchNotices } from './workbench-notices.mjs';
 import { handleDeepTutorQa, isDeepTutorStaffRead } from './src/deeptutor-qa-api.mjs';
 import { handleContentFeedback, isContentFeedbackPath } from './src/content-feedback.mjs';
@@ -1744,17 +1743,6 @@ async function handleHandwritingImage(request, env, url) {
 
 async function handleApiV1(request, env, url, ctx) {
   const path = url.pathname;
-  // Summary queries must bypass the combat bootstrap and its schema/assignment writes.
-  if (path === SUMMARY_PATH) {
-    if (!sameOrigin(request,url)) return reply({ error:'origin_not_allowed' },403);
-    if (!env.DB) return reply({ error:'d1_not_configured' },503);
-    try {
-      const actor = await resolveAccessIdentity(request,env,url);
-      return await handleAdminSummary(request,env,actor);
-    } catch {
-      return reply({ error:'summary_unavailable',message:'总体汇总暂时无法读取，请稍后重试。' },503);
-    }
-  }
   let access;
   let memberIdentity;
 

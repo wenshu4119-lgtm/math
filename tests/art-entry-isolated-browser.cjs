@@ -57,8 +57,6 @@ async function verify(browser,width) {
     assert.equal(sql.prepare('SELECT count(*) n FROM guest_trial_sessions').get().n,0);
     await context.addCookies([{name:'mrxu_session',value:free.token,domain:'.mrxu.uk',path:'/',httpOnly:true,secure:true}]);
     await page.goto('https://mrxu.uk/student');
-    await page.locator('[data-today-step="read"]').first().waitFor();
-    assert.equal(await page.locator('[data-today-tool="art-weekly"]').count(),0);
     await page.locator('[data-today-step="read"]').first().click();
     await page.locator('#begin-trial').waitFor();
     assert.equal(sql.prepare('SELECT count(*) n FROM guest_trial_sessions').get().n,0);
@@ -74,12 +72,6 @@ async function verify(browser,width) {
     await quiz.getByText(/分段短练/).waitFor();
     await quiz.getByRole('button',{name:'返回今日任务'}).click();
     await page.locator('dialog.art100d-dialog[open]').getByRole('button',{name:'关闭',exact:true}).click();
-    await page.getByRole('button',{name:/每周所学检测/}).click();
-    const weekly=page.getByRole('dialog',{name:'每周所学检测'});
-    await weekly.getByRole('group',{name:'数学'}).getByRole('button',{name:'本周随练'}).waitFor();
-    assert.ok(reads.includes('/api/art/guest-trial/course/v1/art-weekly/calendar 200'));
-    assert.equal(sql.prepare('SELECT COUNT(*) n FROM art_weekly_exams').get().n,0);
-    await weekly.getByRole('button',{name:'关闭',exact:true}).click();
     await page.locator('[data-today-step=review]').click();
     await page.locator('dialog[open] h2').filter({hasText:'复盘'}).first().waitFor();
     await page.keyboard.press('Escape');
