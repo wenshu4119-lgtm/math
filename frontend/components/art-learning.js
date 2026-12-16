@@ -173,18 +173,25 @@
     return Boolean(String(val||'').trim());
   }
 
+  function paperScore(result) {
+    const total = result.gradedCount ?? result.total;
+    const score = total ? `得分 ${result.score} / ${total}（${result.accuracy}%）` : '已交卷';
+    return score + (result.pendingCount ? ` · ${result.pendingCount} 题待老师复核` : '');
+  }
+
   function renderPaperReport(ui,res,{onRetry,onDone}){
     let filter='all';
     const effectLabel={
       cleared:'1/2 → 2/2 已消灯',
       first_pass:'0/2 → 1/2 进入观察',
       same_day_repeat:'1/2 同日已巩固',
+      pending:'暂不计分',
       wrong_reset:'答错归零 0/2',
       already_cleared:'已消灯 2/2 巩固'
     };
     const draw=()=>{
-      const wrongIds=res.items.filter(x=>!x.correct).map(x=>x.mistakeId);
-      const visible=res.items.filter(x=>filter==='all'?true:filter==='wrong'?!x.correct:x.correct);
+      const wrongIds=res.items.filter(x=>x.correct===false).map(x=>x.mistakeId);
+      const visible=res.items.filter(x=>filter==='all'?true:filter==='wrong'?x.correct===false:filter==='pending'?x.graded===false:x.correct===true);
       const st=res.stats||{};
       const chips=[
         st.cleared?`<span class="learn-chip" data-tone="green">完成消灯 ${st.cleared} 题</span>`:'',
@@ -197,15 +204,16 @@
 
       ui.body.innerHTML=`<div class="learn-report">
         <div class="learn-report-head">
-          <div><strong>本卷得分 ${res.score} / ${res.total}（${res.accuracy}%）</strong>
-          <small>交卷即自动判分，无需等待人工审核；跨天连续答对 2 次完成消灯。</small></div>
+          <div><strong>本卷${esc(paperScore(res))}</strong>
+          <small>按标准答案判分，待复核题暂不计分。跨天连续答对 2 次完成消灯。</small></div>
           <div class="learn-report-chips">${chips}</div>
         </div>
         ${nodeBanner}
         <div class="learn-report-tabs" role="group" aria-label="筛选判分结果">
           <button type="button" class="v2-btn v2-btn-sm" data-report-filter="all" aria-pressed="${filter==='all'}">全部（${res.items.length}）</button>
           <button type="button" class="v2-btn v2-btn-sm" data-report-filter="wrong" aria-pressed="${filter==='wrong'}">只看错题（${wrongIds.length}）</button>
-          <button type="button" class="v2-btn v2-btn-sm" data-report-filter="correct" aria-pressed="${filter==='correct'}">只看答对（${res.items.length-wrongIds.length}）</button>
+          <button type="button" class="v2-btn v2-btn-sm" data-report-filter="correct" aria-pressed="${filter==='correct'}">只看答对（${res.items.filter(x=>x.correct===true).length}）</button>
+          ${res.pendingCount?`<button type="button" class="v2-btn v2-btn-sm" data-report-filter="pending" aria-pressed="${filter==='pending'}">待老师复核（${res.pendingCount}）</button>`:''}
         </div>
         <div class="learn-report-list">
           ${visible.map((it,idx)=>`<article class="learn-report-item" data-correct="${it.correct}">
@@ -213,7 +221,7 @@
               <div><span class="learn-meta-badge" data-kind="${esc(it.source)}">${esc(it.sourceLabel)}</span>
               <strong>${esc(name(it.subject))}${it.nodeTitle?' · '+esc(it.nodeTitle):''}</strong></div>
               <div class="learn-row">
-                <span class="learn-judge" data-ok="${it.correct}">${it.correct?'答对':'答错'}</span>
+                <span class="learn-judge" data-ok="${it.correct}">${it.graded===false?'待老师复核':it.correct?'答对 · 1/1':'答错 · 0/1'}</span>
                 <span class="learn-effect" data-effect="${esc(it.effect)}">${esc(effectLabel[it.effect]||'已记录')}</span>
               </div>
             </header>
@@ -418,7 +426,7 @@
         const rows=data.records||[];
         ui.body.innerHTML=`<ul class="art-mock-list">${rows.map(r=>`<li>
           <div><strong>${esc(r.submittedOn||r.createdOn)} · 错题重测卷（${r.total} 题）</strong>
-          <span>得分 ${r.score} / ${r.total}（${r.accuracy}%）${r.stats?.cleared?` · 消灯 ${r.stats.cleared} 题`:''}</span></div>
+          <span>${esc(paperScore(r))}${r.stats?.cleared?` · 消灯 ${r.stats.cleared} 题`:''}</span></div>
           <button type="button" class="v2-btn v2-btn-sm" data-history-id="${esc(r.paperId)}">查看判分详情</button>
         </li>`).join('')||'<li>暂无已提交的错题重测卷记录。</li>'}</ul>`;
         ui.body.querySelectorAll('[data-history-id]').forEach(b=>b.onclick=async()=>{

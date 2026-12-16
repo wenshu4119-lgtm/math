@@ -437,7 +437,7 @@
 
   function referenceContent(item) {
     const images = item.solutionImages?.length ? item.solutionImages : item.answer_image_url ? [item.answer_image_url] : [];
-    const expected = item.teacherContent ?? item.answer;
+    const expected = Object.hasOwn(item, 'teacherContent') ? item.teacherContent : item.answer;
     const answerText = Array.isArray(expected) ? expected.join('；') : expected;
     if (!item.analysis && !images.length && !answerText) return '';
     const source = sourceParts(images, { explanation: true, questionNumber: item.sequence });
@@ -454,7 +454,9 @@
   }
 
   function renderReference(item, result) {
-    const detail = detailPanel(item, result, refreshedDetails.get(result)?.get(item.id));
+    const current = refreshedDetails.get(result)?.get(item.id) || item;
+    const detail = current.detail_analysis_status === 'unavailable' && !current.detail_analysis_links && !current.detail_analysis_json
+      ? '' : detailPanel(item, result, current);
     const reference = referenceContent(item);
     if (!reference) return detail;
     return `<details open><summary>教师版答案解析</summary>${reference}</details>
@@ -891,7 +893,7 @@
     else if (waiting) note = (group.progress.pendingCount > 0 ? `已完成 ${group.progress.autoGradedCount} 题自动评改（${group.progress.pendingCount} 题待老师复核）。` : '') +
       (group.progress.nextReviewAt ? `正式复测于 ${group.progress.nextReviewAt} 开放。当堂订正不计分、不改变灯色。` : '可先查看错题，正式复测暂未开放。');
     else if (review && canStart) note = '闭卷复测答对后消除对应错题，整科过关需完成整科闭卷。';
-    else if (canStart && quizMode === 'initial') note = '建议先学详解，也可以直接检测。交卷后系统即时自动评改并生成对比明细。';
+    else if (canStart && quizMode === 'initial') note = '建议先学详解，也可以直接检测。交卷后按标准答案计分，手写或缺少标准答案的题目待老师复核。';
     else if (canStart) note = '正式复测计入成绩，按最新正确率更新灯色。';
     else if (!ui.data.canGrade && group.progress.light === 'pending') note = ui.view.calendar.current?.rest ?
       '周一安排错题复盘，训练日可提交新任务。' : '安排的训练日开始后可提交。';
@@ -1006,6 +1008,7 @@
     return window.MingshiV2Components.ArtQuiz?.open({
       course: '120d', owner: view.owner, title: '120 天高考基础题', unit: '题', ...course, opener, inputMode, onReturn,
       submitInk: true, request, renderMath, renderQuestion: questionContent, renderReference, onReviewChange: view.onReviewChange,
+      penGuide: '手写作答交卷后由老师复核，其他题按标准答案计分。',
       showAllResults: true, clearResultDuringStart: true,
       onResultRendered: (root, result) => refreshPendingDetails(root, result, course),
       readAnswer: element => element.querySelector('[data-typed]')?.value ??

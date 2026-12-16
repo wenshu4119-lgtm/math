@@ -179,7 +179,7 @@ async function main() {
           if (route.endsWith('/art-weekly/submit')) {
             if (body.attemptId === 'official') {
               return { exam: { ...attempt, id: 'official', practice: false, status: 'awaiting_review', canSelfScore: false },
-                result: { ...report, wrong: 0, light: 'pending', items: [report.items[0], { ...report.items[1], graded: false }] } };
+                result: { ...report, wrong: 0, light: 'green', accuracy: 100, items: [report.items[0], { ...report.items[1], graded: false, correct: null, parts: [{submitted:'B',expected:null,correct:null}] }] } };
             }
             return { exam: { ...attempt, status: 'graded' }, result: report };
           }
@@ -281,7 +281,12 @@ async function main() {
     await closed.getByText(/已自动评改 1 题/).waitFor();
     await closed.getByText('系统已评改').first().waitFor();
     await closed.getByText('待老师复核').first().waitFor();
-    await closed.getByText('得分 1/1').waitFor();
+    await closed.locator('.art-quiz-score').getByText('得分 1/1').waitFor();
+    for (const width of [1200,390]) {
+      await page.setViewportSize({width,height:850});
+      assert.equal(await closed.evaluate(d=>[d,...d.querySelectorAll('.art-quiz-summary,.art-quiz-answer-row,.art-quiz-item,.art-quiz-filters')]
+        .every(e=>e.scrollWidth<=e.clientWidth+1)),true);
+    }
     assert.equal(await closed.getByRole('button', { name: '提交自评，待复核' }).count(), 0);
     await closed.getByRole('button', { name: '待老师复核（1）' }).click();
     assert.equal(await closed.locator('.art-quiz-item').count(), 1);
@@ -367,7 +372,7 @@ async function main() {
     await closed.getByRole('textbox', { name: '第 1 题第 1 空' }).fill('6');
     await closed.getByRole('radio', { name: 'B. 3' }).check();
     await closed.getByRole('button', { name: '提交答卷并查看对错' }).click();
-    await closed.getByText(/已交卷，待教师确认主观题/).waitFor();
+    await closed.getByText(/待老师复核 1 题，暂不计分/).waitFor();
     assert.equal(await closed.getByRole('button', { name: '提交自评，待复核' }).count(), 0);
     await closed.getByRole('button', { name: '返回今日任务' }).click();
     await page.locator('dialog.art-mock-dialog').getByRole('button', { name: '关闭', exact: true }).click();

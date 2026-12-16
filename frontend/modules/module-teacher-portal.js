@@ -662,6 +662,7 @@
         <details><summary>${esc(subjects[row.subject] || row.subject)} · ${esc(row.label)} · ${row.items.length} 题</summary>
         <form data-review-index="${index}" class="teacher-stack">${row.items.map((q,k)=>`<section>
           <h3>${k+1}. ${esc(q.prompt || q.id)}</h3><p>原答　${esc(q.submitted)}</p>
+          ${/^data:image\/(?:png|jpeg);base64,/i.test(q.reviewInk || '') ? `<img src="${esc(q.reviewInk)}" alt="学生手写作答" loading="lazy" style="max-width:100%;height:auto">` : ''}
           <p>参考　${esc(q.reference || '请对照原卷核对')}</p>
           <label>核验得分（满分 ${q.max}）<input class="v2-input" type="number" min="0" max="${q.max}" step="${q.max===1 ? 1 : .5}" required name="${esc(q.id)}"></label>
         </section>`).join('')}<button class="v2-btn v2-btn-primary" type="submit">确认复核并同步成绩</button><p role="status"></p></form></details>`).join(''));

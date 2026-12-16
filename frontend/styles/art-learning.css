@@ -116,6 +116,7 @@
 .learn-report-item[data-correct="false"]{border-left:4px solid #dc2626}
 .learn-judge,.learn-effect{padding:3px 9px;border-radius:999px;font-size:13px;font-weight:700}
 .learn-judge[data-ok="true"]{background:#dcfce7;color:#166534}
+.learn-judge[data-ok="null"]{background:#fff0ba;color:#634600}
 .learn-judge[data-ok="false"]{background:#fee2e2;color:#991b1b}
 .learn-effect{background:#f3f4f6;color:var(--site-text);font-weight:600}
 .learn-compare{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;background:#f8fafc;padding:10px 12px;border-radius:8px}

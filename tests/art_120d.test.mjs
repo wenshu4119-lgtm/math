@@ -392,69 +392,22 @@ test('grades letter choices and math equivalents at closed submission and delays
   assert.equal((await request('review', { today: monday })).data.groups.length, 1);
 });
 
-test('the shared automatic grader still scores handwritten and open-response answers against stored references', async () => {
+test('没有可比对的答案时按题待复核，不能靠照抄占位符得分，空白也不判错', async () => {
   const { env, publish, request, services, sqlite } = fixture();
   publish();
-  isolateAnswerImage(env);
-  const calls = [];
-  const modelResponses = [
-    'A',
-    '{"results":[{"id":"en-1-1","passed":true,"referenceReadable":true}]}',
-    '{"passed":true,"referenceReadable":true,"recognizedText":"订正答案","feedback":"主要得分点正确"}',
-    '{"results":[{"id":"physics-1-1","passed":false,"referenceReadable":false}]}'
-  ];
-  Object.assign(env, {
-    PAPER_AI_ENABLED: 'true',
-    CF_AI_PLAN_TYPE: 'free',
-    CF_AI_DAILY_FREE_NEURONS: '10000',
-    PAPER_RATE_LIMITER: { limit: async () => ({ success: true }) },
-    AI: {
-      async run(_, payload) {
-        calls.push(payload);
-        return { response: modelResponses.shift() };
-      }
+  const row = sqlite.prepare("SELECT * FROM art_120d_questions WHERE question_id='cn-1-1'").get();
+  for (const answer of [undefined, null, '', '   ', '略', '答案略。', '无标准答案', '暂无标准答案', '答案不唯一，言之有理即可', '答案不唯一', '见解析', '见教师版原书答案', '{{image:1}}']) {
+    for (const grading_mode of ['choice','exact','rubric']) {
+      const [item] = await scoreQuizQuestions([{...row,answer,grading_mode}], {answers:{'cn-1-1':answer || ''}}, env, null, 'student', services);
+      assert.deepEqual([item.graded,item.correct,item.score,item.parts[0].pendingReview,item.gradeSource],
+        [false,null,null,true,'待老师复核'], String(answer));
     }
-  });
-  const open = async subject => (await request('quiz?day=1&subject=' + subject)).data.attemptId;
-  const score = (id, input) => scoreQuizQuestions(
-    [sqlite.prepare('SELECT * FROM art_120d_questions WHERE question_id=?').get(id)],
-    input, env, new Request('https://mrxu.uk'), 'student', services);
-  const inkData = 'data:image/png;base64,iVBORw0KGgo=';
-  const cnAttemptId = await open('cn');
-  const { data: objective } = await request('submit', {
-    body: { attemptId: cnAttemptId, handwritingImages: { 'cn-1-1': inkData } }
-  });
-  assert.equal(objective.light, 'green');
-  assert.equal(objective.items[0].parts[0].submitted, 'A');
-  const rubric = sqlite.prepare("UPDATE art_120d_questions SET grading_mode='rubric', answer='见教师版原书答案'," +
-    " analysis='{{image:1}}', solution_images=?, source=? WHERE question_id=?");
-  for (const id of ['en-1-1', 'hist-1-1', 'physics-1-1', 'politics-1-1']) {
-    rubric.run(JSON.stringify([{ key: 'art-120d/' + solutionImage }]),
-      JSON.stringify({ printed_number: 7, analysis_scope: 'module' }), id);
   }
-  const [result] = await score('en-1-1', { answers: { 'en-1-1': '说明结论及其依据' } });
-  assert.equal(result.correct, true);
-  const [stem, standard, response] = calls[1].messages.slice(1);
-  assert.match(stem.content[0].text, /原题.*[\s\S]*"printedNumber":7/);
-  assert.match(standard.content[0].text, /标准答案.*[\s\S]*"scope":"module"/);
-  assert.match(stem.content[1].image_url.url, /^data:image\/webp;base64,/);
-  assert.match(standard.content[1].image_url.url, /^data:image\/webp;base64,/);
-  assert.notEqual(stem.content[1].image_url.url, standard.content[1].image_url.url);
-  assert.match(response.content, /说明结论及其依据/);
-  sqlite.prepare('UPDATE art_120d_questions SET solution_images=? WHERE question_id=?')
-    .run(JSON.stringify(Array.from({ length: 18 }, () => ({ key: 'art-120d/' + solutionImage }))), 'hist-1-1');
-  const [handRubric] = await score('hist-1-1', { handwritingImages: { 'hist-1-1': inkData } });
-  assert.equal(handRubric.correct, true);
-  assert.equal(handRubric.parts[0].submitted, '订正答案');
-  assert.equal(calls[2].messages[1].content.filter(part => part.type === 'image_url').length, 1);
-  assert.equal(calls[2].messages[2].content.filter(part => part.type === 'image_url').length, 18);
-  assert.match(calls[2].messages.at(-1).content[1].image_url.url, /^data:image\/png;base64,/);
-  const missingSource = { status: 503, code: 'grading_source_unavailable' };
-  await assert.rejects(score('physics-1-1', { answers: { 'physics-1-1': '答题内容' } }), missingSource);
-  sqlite.prepare('UPDATE art_120d_questions SET solution_images=? WHERE question_id=?')
-    .run(JSON.stringify([{ key: 'art-120d/' + 'c'.repeat(64) + '.webp' }]), 'politics-1-1');
-  await assert.rejects(score('politics-1-1', { answers: { 'politics-1-1': '答题内容' } }), missingSource);
-  assert.equal(calls.length, 4);
+  sqlite.exec("UPDATE art_120d_questions SET answer='略' WHERE question_id='cn-1-1'");
+  const {attemptId} = (await request('quiz?day=1&subject=cn')).data;
+  const result = (await request('submit',{body:{attemptId,answers:{}}})).data;
+  assert.deepEqual([result.light,result.autoMaxScore,result.wrong,result.pendingCount], ['pending',0,0,1]);
+  assert.deepEqual((await request('review?queue=1&summary=1')).data,{count:0});
 });
 
 test('Day 3 subjective submission unlocks only its protected solutions and routes to teacher review without AI', async () => {
@@ -701,7 +654,7 @@ test('closed submission reports every item and retains earlier scores on wrong-o
   assert.equal(JSON.parse(progress.wrong_item_ids_json).length, 10);
 });
 
-test('closed handwriting is graded only by final submission and shares one rate reservation', async () => {
+test('手写交卷只保存原答，启用模型时也不识别或预扣额度，隔日错题复测保留笔迹', async () => {
   const { env, publish, request } = fixture();
   publish();
   let reservations = 0;
@@ -720,12 +673,19 @@ test('closed handwriting is graded only by final submission and shares one rate 
     answers: { 'math-1-3': '0.5' }
   } });
   assert.equal(graded.response.status, 200);
-  assert.equal(graded.data.correct, 2);
-  assert.equal(graded.data.items[0].parts[0].submitted, '0.5');
-  assert.equal(graded.data.items[1].parts[0].submitted, null);
-  assert.equal(graded.data.items[1].parts[0].correct, false);
-  assert.equal(modelCalls, 2);
-  assert.equal(reservations, 1);
+  assert.equal(graded.data.correct, 1);
+  assert.equal(graded.data.autoMaxScore, 8);
+  assert.equal(graded.data.items[0].parts[0].submitted, '手写作答');
+  assert.equal(graded.data.items[1].parts[0].correct, null);
+  assert.deepEqual(graded.data.items.map(i=>i.score),[null,null,1,0,0,0,0,0,0,0]);
+  assert.deepEqual((await request('review?queue=1&summary=1')).data,{count:7});
+  const retry = (await request('quiz?day=1&subject=math&mode=wrong_only',{today:tomorrow})).data;
+  const answers = Object.fromEntries(retry.items.map(q=>[q.id,'0.5']));
+  const updated = (await request('submit',{today:tomorrow,body:{attemptId:retry.attemptId,answers}})).data;
+  assert.deepEqual([updated.light, updated.correct, updated.pendingCount],['green',8,2]);
+  assert.equal(updated.items[1].reviewInk,raw);
+  assert.equal(modelCalls, 0);
+  assert.equal(reservations, 0);
 });
 
 test('an earlier paper backfill cannot write progress after a quiz opens before the write', async () => {
@@ -1087,77 +1047,33 @@ test('learning avoids reusing a previous example with a scan shared by a current
   assert.equal(wrapped(await request('learn?day=2', { today })).id, 'cn-1-1');
 });
 
-test('submission returns while a single leased generation runs and a later review reads its permanent result', async () => {
+test('交卷、重放、成绩与错题复盘只读已有解析，后台不排队也不调用模型', async () => {
   const { env, publish, request, sqlite } = fixture();
   publish();
-  sqlite.prepare(`INSERT INTO art_120d_explanations(question_id,linked_cards_json,linked_guides_json)
-    VALUES ('cn-1-1','[]','[]')`).run();
-  const enteredModel = Promise.withResolvers();
-  const finishModel = Promise.withResolvers();
+  sqlite.exec("INSERT INTO art_120d_explanations(question_id) VALUES ('cn-1-1')");
+  let calls = 0;
+  Object.assign(env, { PAPER_AI_ENABLED:'true', CF_AI_PLAN_TYPE:'free', CF_AI_DAILY_FREE_NEURONS:'10000',
+    AI:{ async run() { calls++; throw Error('禁止调用模型'); } } });
   const jobs = [];
-  let modelCalls = 0;
-  Object.assign(env, {
-    PAPER_AI_ENABLED: 'true', CF_AI_PLAN_TYPE: 'free', CF_AI_DAILY_FREE_NEURONS: '10000',
-    AI: { async run() {
-      modelCalls++;
-      enteredModel.resolve();
-      await finishModel.promise;
-      return { response: JSON.stringify(finalAction(testedDetail, '保留题设讨论的转折关系。结论：选 A。')) };
-    } }
-  });
-  const waitUntil = task => jobs.push(task);
-  const { data: quiz } = await request('quiz?day=1&subject=cn', { waitUntil });
-  assert.equal(jobs.length, 0);
-  const { data: submitted } = await request('submit', { waitUntil, body: { attemptId: quiz.attemptId, answers: {} } });
-  assert.equal(submitted.items[0].detail_analysis_status, 'pending');
-  assert.equal(submitted.items[0].answer, 'A');
-  await enteredModel.promise;
-  assert.equal(jobs.length, 1);
-  assert.equal((await request('result?day=1&subject=cn', { waitUntil })).data.items[0].detail_analysis_status, 'pending');
-  assert.equal(jobs.length, 1);
-  finishModel.resolve();
+  const waitUntil = job => jobs.push(job);
+  const { data:quiz } = await request('quiz?day=1&subject=cn',{waitUntil});
+  const body = {attemptId:quiz.attemptId,answers:{'cn-1-1':'B'}};
+  const {data:submitted} = await request('submit',{waitUntil,body});
+  assert.equal(submitted.items[0].detail_analysis_status,'unavailable');
+  assert.equal(submitted.items[0].analysis,'标准解析');
+  assert.deepEqual((await request('submit',{waitUntil,body})).data,submitted);
+  assert.deepEqual((await request('result?day=1&subject=cn',{waitUntil})).data,submitted);
+  const review = (await request('review?queue=1',{waitUntil})).data;
+  assert.equal(review.groups[0].items[0].answer,'A');
   await Promise.all(jobs);
-  const { data: ready } = await request('result?day=1&subject=cn', { waitUntil });
-  assert.equal(ready.items[0].detail_analysis_status, 'ready');
-  assert.equal(ready.items[0].detail_analysis_json.step_by_step[1].step_title, '归纳依据');
-  assert.equal(modelCalls, 1);
-  assert.equal(sqlite.prepare('SELECT length(source_hash) n FROM art_120d_explanations').get().n, 64);
-  assert.ok(!Object.hasOwn(JSON.parse(sqlite.prepare('SELECT result_json FROM art_quiz_attempts').get().result_json).items[0],
-    'detail_analysis_json'));
+  assert.deepEqual([jobs.length,calls],[0,0]);
+  sqlite.prepare('UPDATE art_120d_explanations SET detail_analysis_json=?').run(JSON.stringify(testedDetail));
+  const {data:ready} = await request('result?day=1&subject=cn',{waitUntil});
+  assert.equal(ready.items[0].detail_analysis_status,'ready');
+  assert.equal(ready.items[0].detail_analysis_json.step_by_step[1].step_title,'归纳依据');
+  assert.deepEqual([jobs.length,calls],[0,0]);
   assert.equal(validateArt120dDetail({ ...testedDetail, hook_line: '长'.repeat(36) }).ok, false);
   assert.equal(validateArt120dDetail({ ...testedDetail, step_by_step: testedDetail.step_by_step.slice(0, 1) }).ok, false);
-});
-
-test('a failed generation keeps original review available and suppresses immediate duplicate charges', async () => {
-  const { env, publish, request, sqlite } = fixture();
-  publish();
-  sqlite.prepare(`INSERT INTO art_120d_explanations(question_id,linked_cards_json,linked_guides_json)
-    VALUES ('cn-1-1','[]','[]')`).run();
-  let modelCalls = 0;
-  Object.assign(env, {
-    PAPER_AI_ENABLED: 'true', CF_AI_PLAN_TYPE: 'free', CF_AI_DAILY_FREE_NEURONS: '10000',
-    AI: { async run() {
-      modelCalls++;
-      return { response: JSON.stringify({ reference_unreadable: true }) };
-    } }
-  });
-  const jobs = [];
-  const waitUntil = task => jobs.push(task);
-  const { data: quiz } = await request('quiz?day=1&subject=cn', { waitUntil });
-  const submitted = await request('submit', { waitUntil, body: { attemptId: quiz.attemptId, answers: {} } });
-  assert.equal(submitted.response.status, 200);
-  await Promise.all(jobs);
-  const { data: review } = await request('result?day=1&subject=cn', { waitUntil });
-  assert.equal(review.items[0].detail_analysis_status, 'unavailable');
-  assert.equal(review.items[0].detail_analysis_json, null);
-  assert.equal(review.items[0].answer, 'A');
-  assert.equal(review.items[0].analysis, '标准解析');
-  assert.equal(modelCalls, 1);
-  assert.equal(jobs.length, 1);
-  const failure = sqlite.prepare('SELECT failure_count,lease_until,retry_after FROM art_120d_explanations').get();
-  assert.equal(failure.failure_count, 1);
-  assert.equal(failure.lease_until, null);
-  assert.ok(failure.retry_after > Date.now() / 1000);
 });
 
 test('bulk generation gets a quota rejection code without invoking the model', async () => {
@@ -1334,7 +1250,7 @@ test('基础错题队列：整科绿灯仍收九对一错的残题，隔日复�
   assert.deepEqual((await request(trainingQueue, { today: tomorrow })).data.groups, []);
 });
 
-test('基础错题队列：手写错题单独复测，学生自评正确需待老师核验后才消题', async t => {
+test('基础错题队列：手写错题单独复测，学生提交自评不能消题，需老师核验', async t => {
   const { env, publish, request, sqlite } = fixture();
   t.after(() => sqlite.close());
   publish();

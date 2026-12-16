@@ -136,7 +136,7 @@ test('四大来源整合同步、筛选与两种组卷模式优先级', async t 
     JSON.stringify({
       hook_line: '看对称轴与开口方向。',
       formula_or_model: '开口向上抛物线在对称轴右侧递增。',
-      step_by_step: [{ step_title: '找对称轴', action: '对称轴为 x=0', pitfall: '勿忘区间端点' }, { step_title: '判单调性', action: '结论：选 A。', pitfall: '' }],
+      step_by_step: [{ step_title: '找对称轴', action: '对称轴为 x=0', pitfall: '勿忘区间端点' }, { step_title: '判单调性', action: '结论：选 A。', pitfall: '区分递增与递减' }],
       prerequisite_basics: ['二次函数图像']
     }),
     '[]', '[]'
@@ -212,6 +212,27 @@ test('四大来源整合同步、筛选与两种组卷模式优先级', async t 
   assert.equal(filtPaper.status, 200);
   assert.equal(filtPaper.paper.total, 2);
   assert.equal(filtPaper.paper.items[0].kind, 'backfill');
+});
+
+test('错题卷按已判题计分，无标准答案保留观察进度并提交老师复核', async t => {
+  const {sql,call}=createFixture(t);
+  sql.exec(`INSERT INTO art_120d_questions(question_id,subject_key,day_index,sequence,module,stem,options,answer,analysis,grading_mode)
+    VALUES ('open','math',1,1,'开放题','写出思路','[]','略','','rubric'),
+      ('key','math',1,2,'填空','1+1=?','[]','2','','exact');
+    INSERT INTO art_mistake_events VALUES ('learner-a','120d','math','open','a','${day1}',1),
+      ('learner-a','120d','math','key','a','${day1}',1);
+    UPDATE art_mistakes SET streak=1 WHERE item='open'`);
+  const ids = sql.prepare('SELECT id FROM art_mistakes ORDER BY item DESC').all().map(r=>r.id);
+  const {paper} = await call('a','paper-create',day2,{mode:'selected',ids});
+  const result = await call('a','paper-submit',day2,{paperId:paper.paperId,answers:{[ids[0]]:'略',[ids[1]]:'２'}});
+  assert.deepEqual([result.score,result.gradedCount,result.pendingCount,result.accuracy],[1,1,1,100]);
+  assert.deepEqual(result.items.map(q=>q.score),[null,1]);
+  assert.equal(result.items[0].correct,null);
+  assert.equal(result.stats.wrongReset,0);
+  const row = sql.prepare("SELECT streak,pending_answer FROM art_mistakes WHERE item='open'").get();
+  assert.deepEqual([row.streak,row.pending_answer],[1,'略']);
+  const history = await call('a','paper-history',day2);
+  assert.equal(history.records[0].gradedCount,1);
 });
 
 test('整卷自动判分（含主观题免卡顿）、同日再练提示与跨天消灯回写考点灯态', async t => {

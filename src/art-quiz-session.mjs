@@ -143,47 +143,84 @@ export function decisionGuard(attempt) {
     : { sql:'', params:[] };
 }
 
+export function blankStats(items) {
+  let correct = 0, wrong = 0, unknown = 0;
+  for (const item of items) {
+    for (const part of item.parts) {
+      if (part.correct === true) correct++;
+      else if (part.correct === false) wrong++;
+      else unknown++;
+    }
+  }
+  return { correct, wrong, unknown, total: correct + wrong + unknown };
+}
+
+// Unreviewed work is neither right nor wrong. Keep total for worksheet identity.
+export function quizScoreSummary(items) {
+  const pendingIds = items.filter(item => item.graded === false).map(item => item.id);
+  const wrongIds = items.filter(item => item.graded !== false && item.correct === false).map(item => item.id);
+  const gradedCount = items.length - pendingIds.length;
+  const correct = gradedCount - wrongIds.length;
+  const automatic = items.filter(item => item.graded !== false && !item.reviewSource);
+  return { total: items.length, correct, wrong: wrongIds.length, wrongIds,
+    gradedCount, autoGradedCount: automatic.length, autoMaxScore: automatic.length,
+    autoScore: automatic.filter(item => item.correct).length,
+    pendingCount: pendingIds.length, ...(pendingIds.length ? { pendingIds } : {}),
+    canSelfScore: false, awaitingTeacher: pendingIds.length > 0,
+    light: gradedCount ? accuracyLight(correct, gradedCount) : 'pending' };
+}
+
+export function quizResultJson(result) {
+  const json = JSON.stringify(result);
+  if (new TextEncoder().encode(json).length > 1_800_000) {
+    throw failure('review_too_large', '答卷过大，请精简笔迹后重试。作答仍保留在当前页面。', 413);
+  }
+  return json;
+}
+
 export async function commitQuiz(db, { attempt, allItemIds, day, reviewOpenOn, items, answerDigest, revision, teacherReview, reviewCarry }) {
   const { attemptId, course, studentId, dayIndex, subjectKey, mode, progressVersion } = attempt;
-  const recheck = teacherReview && course === '120d' && attempt.state === 'submitted' && attempt.result?.awaitingTeacher;
+  const recheck = teacherReview && attempt.state === 'submitted' && attempt.result?.awaitingTeacher;
   if (attempt.state === 'submitted' && !recheck) return attempt.result;
   const decisions = decisionGuard(attempt);
   const stateGuard = recheck ? "state='submitted' AND json_extract(result_json,'$.awaitingTeacher')=1" : "state='active'" + decisions.sql;
   if (!recheck && attempt.state !== 'active') throw failure('quiz_closed', '这份答卷已经退出，请重新开始。');
   if (!allItemIds.length || items.length !== allItemIds.length || items.some((item, index) => {
     if (item.id !== allItemIds[index]) return true;
-    if (typeof item.correct === 'boolean') return false;
-    return !(course === '120d' && !teacherReview && item.graded === false && item.correct === null);
+    return item.graded === false ? teacherReview || item.correct !== null : typeof item.correct !== 'boolean';
   })) {
     throw failure('quiz_changed', '题目已更新，请退出并重新打开过关。');
   }
 
   const tables = courseTables(course);
-  const total = items.length;
-  const pendingIds = items.filter(item => item.graded === false).map(item => item.id);
-  const wrongIds = items.filter(item => item.graded !== false && !item.correct).map(item => item.id);
-  const autoGradedCount = total - pendingIds.length;
-  if (!autoGradedCount) throw failure('quiz_changed', '没有已完成自动评改的题目。');
-  const correct = autoGradedCount - wrongIds.length;
   const attemptCount = progressVersion + 1;
-  const light = accuracyLight(correct, autoGradedCount);
-  const pendingCount = pendingIds.length;
   const snapshot = {
     ...(answerDigest ? { answerDigest } : {}),
     ...(recheck ? { reviewSource:'teacher', reviewedAt:new Date().toISOString(), reviewedBy:teacherReview } : {}),
-    attemptId, dayIndex, subjectKey, mode, attemptCount, correct, wrong: wrongIds.length, total,
-    autoGradedCount, pendingCount, autoScore: correct, autoMaxScore: autoGradedCount,
-    canSelfScore: false, awaitingTeacher: pendingCount > 0,
-    ...(pendingCount ? { pendingIds } : {}),
-    light, wrongIds, items
+    attemptId, dayIndex, subjectKey, mode, attemptCount, items, ...quizScoreSummary(items)
   };
-  const resultJson = JSON.stringify(snapshot);
+  const { total, pendingCount, pendingIds, gradedCount, light, wrongIds } = snapshot;
+  const resultJson = quizResultJson(snapshot);
+  // 120d already froze the draft. A teacher only reviews a submitted sheet.
+  const guard = course === '120d' || recheck ? { sql: '', params: [] } : draftGuard(course, studentId, attemptId, revision);
+  if (!gradedCount) {
+    // Close the quiz without creating a zero score or overwriting a previous light.
+    const change = await db.prepare(`UPDATE ${tables.attempts} SET state='submitted', submitted_at=datetime('now'), result_json=?
+      WHERE attempt_id=? AND student_id=? AND course=? AND state='active' ${guard.sql}
+      AND COALESCE((SELECT version FROM ${tables.progress} WHERE student_id=? AND day_index=? AND subject_key=?),0)=?`)
+      .bind(resultJson, attemptId, studentId, course, ...guard.params, studentId, dayIndex, subjectKey, progressVersion).run();
+    if (change.meta.changes) return snapshot;
+    const saved = await getQuizAttempt(db, course, studentId, attemptId);
+    if (saved?.state === 'submitted') return checkReplay(saved.result, answerDigest);
+    if (saved?.state === 'active' && guard.sql) staleDraft();
+    throw failure('quiz_changed', '答卷状态已更新，请重新打开。');
+  }
   const lastSubmission = JSON.stringify({
     attemptId, mode,
-    ...(pendingCount ? { autoGradedCount, pendingCount, pendingIds, awaitingTeacher: true } : {}),
+    ...(pendingCount ? { autoGradedCount: gradedCount, pendingCount, pendingIds, awaitingTeacher: true } : {}),
     ...(reviewCarry?.length ? {reviewCarry} : {}),
-    items: items.map(({ id, correct, graded, parts }) => ({
-      id, correct, ...(graded === false ? { graded: false } : {}),
+    items: items.map(({ id, correct, graded, parts, reviewSource }) => ({
+      id, correct, ...(reviewSource && { reviewSource }), ...(graded === false ? { graded: false } : {}),
       parts: parts?.map(({ submitted, correct, pendingReview }) => ({
         submitted, correct, ...(pendingReview ? { pendingReview: true } : {})
       })) || []
@@ -204,8 +241,6 @@ export async function commitQuiz(db, { attempt, allItemIds, day, reviewOpenOn, i
     ? [studentId, dayIndex, subjectKey, progressVersion, studentId, dayIndex, subjectKey, attemptCount, attemptId]
     : [studentId, dayIndex, subjectKey, progressVersion];
 
-  // 120d freezes the submission under its own version guard before self-review.
-  const guard = course === '120d' ? { sql: '', params: [] } : draftGuard(course, studentId, attemptId, revision);
   const writeProgress = db.prepare(`INSERT INTO ${tables.progress}
     (student_id, day_index, subject_key, total, wrong_ids, light, version, graded_on, last_attempt_on,
      attempt_count, last_submission_json, wrong_item_ids_json${optionalColumns})

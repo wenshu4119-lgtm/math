@@ -198,6 +198,7 @@ export async function highFrequency(db, roster, subject, schedule) {
       FROM art_100d_progress p JOIN roster r USING(student_id)
       JOIN art_100d_items a ON a.subject_key=p.subject_key AND a.day_index=p.day_index
       WHERE p.subject_key=? AND p.day_index BETWEEN r.recite_first AND r.recite_last
+        AND NOT EXISTS(SELECT 1 FROM json_each(p.last_submission_json,'$.pendingIds') j WHERE j.value=a.item_id)
     ),
     legacy_training AS (
       SELECT p.student_id,'120d' AS course,a.question_id AS id,
@@ -205,6 +206,7 @@ export async function highFrequency(db, roster, subject, schedule) {
       FROM art_120d_progress p JOIN roster r USING(student_id)
       JOIN art_120d_questions a ON a.subject_key=p.subject_key AND a.day_index=p.day_index
       WHERE p.subject_key=? AND p.day_index BETWEEN r.practice_first AND r.practice_last
+        AND NOT EXISTS(SELECT 1 FROM json_each(p.last_submission_json,'$.pendingIds') j WHERE j.value=a.question_id)
     ),
     reviews AS (
       SELECT p.student_id,'100d' AS course,a.item_id AS id,
@@ -212,14 +214,15 @@ export async function highFrequency(db, roster, subject, schedule) {
       FROM art_100d_review_progress p JOIN roster r USING(student_id)
       JOIN art_100d_review_items a ON a.student_id=p.student_id AND a.subject_key=p.subject_key AND a.day_index=p.day_index
       WHERE p.subject_key=? AND p.day_index BETWEEN r.recite_first AND r.recite_last
+        AND NOT EXISTS(SELECT 1 FROM json_each(p.last_submission_json,'$.pendingIds') j WHERE j.value=a.item_id)
       UNION ALL SELECT p.student_id,'100d',j.value->>'$.id',COALESCE(j.value->>'$.correct',0)
       FROM art_100d_review_attempts p JOIN roster r USING(student_id),json_each(p.result_json,'$.items') j
-      WHERE p.state='submitted' AND p.subject_key=? AND p.day_index BETWEEN r.recite_first AND r.recite_last
+      WHERE p.state='submitted' AND j.value->>'$.graded' IS NOT 0 AND p.subject_key=? AND p.day_index BETWEEN r.recite_first AND r.recite_last
     ),
     quizzes AS (
       SELECT q.student_id,q.course,j.value->>'$.id' AS id,COALESCE(j.value->>'$.correct',0) AS right
       FROM art_quiz_attempts q JOIN roster r USING(student_id),json_each(q.result_json,'$.items') j
-      WHERE q.state='submitted' AND ((q.course='100d' AND q.subject_key=? AND q.day_index BETWEEN r.recite_first AND r.recite_last)
+      WHERE q.state='submitted' AND j.value->>'$.graded' IS NOT 0 AND ((q.course='100d' AND q.subject_key=? AND q.day_index BETWEEN r.recite_first AND r.recite_last)
         OR (q.course='120d' AND q.subject_key=? AND q.day_index BETWEEN r.practice_first AND r.practice_last))
     ),
     weekly_extra AS (
@@ -276,13 +279,14 @@ function imageLinks(course, value) {
 
 async function matrix(db, roster, schedule) {
   if (!roster.length) return [];
+  const gradedTotal = "(a.total-COALESCE(json_extract(a.last_submission_json,'$.pendingCount'),0))";
   const [stats, nodes] = await db.batch([
     db.prepare(`WITH roster AS (${WINDOW_ROSTER}), progress AS (
-      SELECT a.student_id,a.subject_key,a.total-json_array_length(a.wrong_ids) AS score,a.total
+      SELECT a.student_id,a.subject_key,${gradedTotal}-json_array_length(a.wrong_ids) AS score,${gradedTotal} AS total
       FROM art_100d_progress a JOIN roster r USING(student_id) WHERE a.day_index BETWEEN r.recite_first AND r.recite_last
-      UNION ALL SELECT a.student_id,a.subject_key,a.total-json_array_length(a.wrong_ids),a.total
+      UNION ALL SELECT a.student_id,a.subject_key,${gradedTotal}-json_array_length(a.wrong_ids),${gradedTotal}
       FROM art_120d_progress a JOIN roster r USING(student_id) WHERE a.day_index BETWEEN r.practice_first AND r.practice_last
-      UNION ALL SELECT a.student_id,a.subject_key,a.total-json_array_length(a.wrong_ids),a.total
+      UNION ALL SELECT a.student_id,a.subject_key,${gradedTotal}-json_array_length(a.wrong_ids),${gradedTotal}
       FROM art_100d_review_progress a JOIN roster r USING(student_id) WHERE a.day_index BETWEEN r.recite_first AND r.recite_last
       UNION ALL SELECT a.student_id,a.subject_key,a.earned,a.points
       FROM art_weekly_exam_items a JOIN roster USING(student_id) WHERE a.week_index=?

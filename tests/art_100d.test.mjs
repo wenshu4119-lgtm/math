@@ -517,19 +517,15 @@ test('closed 100d session hides all reference content until owned submission, an
   assert.equal((await request('quiz/active')).data.activeQuiz, null);
 });
 
-test('final handwritten submission transcribes ordered blanks without exposing source keys to AI', async () => {
+test('背诵手写整卡待老师复核，混合交卷即时判灯且不调用模型', async () => {
   const { env, request, sqlite } = fixture();
   await request('enroll', { body: {} });
   const payloads = [];
-  const outputs = [
-    '{"readable":false,"answers":[null,null]}',
-    '{"readable":true,"answers":["第一处保密答案","第二处保密答案"]}'
-  ];
   let charges = 0;
   Object.assign(env, {
     PAPER_AI_ENABLED: 'true', CF_AI_PLAN_TYPE: 'free', CF_AI_DAILY_FREE_NEURONS: '10000',
     PAPER_RATE_LIMITER: { limit: async () => { charges += 1; return { success: true }; } },
-    AI: { run: async (_, payload) => { payloads.push(payload); return { response: outputs.shift() }; } }
+    AI: { run: async (_, payload) => { payloads.push(payload); throw Error('unexpected recognition'); } }
   });
   sqlite.prepare('UPDATE art_100d_items SET student_test_content=?, answers=? WHERE item_id=?')
     .run('Fill {{blank}} then {{blank}}.', '["第一处保密答案","第二处保密答案"]', 'cn-1-1');
@@ -537,23 +533,28 @@ test('final handwritten submission transcribes ordered blanks without exposing s
   const handwritingImages = { 'cn-1-1': 'data:image/png;base64,AA==' };
   const answers = Object.fromEntries(active.items.slice(1).map(item => [item.id, ['标准答案']]));
   const body = { attemptId: active.attemptId, answers, handwritingImages };
-  const rejected = await request('submit', { body });
-  assert.equal(rejected.response.status, 422);
-  assert.equal(rejected.data.error, 'handwriting_unreadable');
-  assert.equal(sqlite.prepare('SELECT COUNT(*) AS count FROM art_100d_progress').get().count, 0);
-  assert.equal((await request('quiz/active')).data.activeQuiz.attemptId, body.attemptId);
-  const result = await request('submit', { body });
-  assert.equal(result.data.correct, 10);
-  assert.deepEqual(result.data.items[0].parts, [
-    { submitted: '第一处保密答案', expected: '第一处保密答案', correct: true },
-    { submitted: '第二处保密答案', expected: '第二处保密答案', correct: true }
-  ]);
-  assert.equal(charges, 2);
-  assert.equal(payloads.length, 2);
-  for (const payload of payloads) {
-    assert.match(JSON.stringify(payload.messages), /本卡有 2 空/);
-    assert.doesNotMatch(JSON.stringify(payload.messages), /第一处保密答案|第二处保密答案|标准答案/);
-  }
+  const {data:result} = await request('submit',{body});
+  assert.deepEqual([result.correct,result.autoMaxScore,result.light,result.pendingCount],[9,9,'green',1]);
+  assert.equal(result.items[0].reviewInk,handwritingImages['cn-1-1']);
+  assert.equal(result.items[0].score,null);
+  assert.deepEqual(result.wrongIds,[]);
+  assert.deepEqual([charges,payloads.length],[0,0]);
+  const { verifyDailyAttempt } = await import('../src/teacher-review.mjs');
+  const checked = await verifyDailyAttempt(env.DB,'first-student',body.attemptId,'teacher',{'cn-1-1':0},'2026-12-08');
+  assert.deepEqual(checked.wrongIds,['cn-1-1']);
+  assert.equal(checked.autoMaxScore,9);
+  assert.equal(checked.gradedCount,10);
+});
+
+test('没有标准答案时背诵卡仍能交卷，整卷待评不点灯',async()=>{
+  const { request, sqlite }=fixture();
+  await request('enroll',{body:{}});
+  sqlite.exec("UPDATE art_100d_items SET answers='[]' WHERE day_index=1 AND subject_key='cn'");
+  const {data:quiz}=await request('quiz?day=1&subject=cn');
+  const {data:result}=await request('submit',{body:{attemptId:quiz.attemptId,answers:{}}});
+  assert.deepEqual([result.pendingCount,result.wrong,result.light],[10,0,'pending']);
+  assert.equal(sqlite.prepare('SELECT count(*) n FROM art_100d_progress').get().n,0);
+  assert.equal((await request('quiz/active')).data.activeQuiz,null);
 });
 
 test('背诵学习标记与手写草稿支持换设备恢复，不含教师版内容', async () => {
@@ -619,7 +620,7 @@ test('多空草稿恢复当前空、笔画分组和文字，拒绝越界、错�
   assert.deepEqual((await request('quiz/active')).data.activeQuiz.draft.inkSlots, empty);
 });
 
-test('整卡手写转写中间漏空时不挪动后续答案，重交不重复识别或计分', async () => {
+test('整卡手写待复核不猜测各空，重放不重复计分', async () => {
   const { request, env, id, quiz } = await threeBlankQuiz();
   let calls = 0;
   Object.assign(env, {
@@ -632,12 +633,12 @@ test('整卡手写转写中间漏空时不挪动后续答案，重交不重复�
   const submit = async changes => (await request('submit', { body: { ...body, ...changes } })).data;
   assert.equal((await submit({ answers: { ...answers, [id]: ['', '夏天', ''] } })).error, 'invalid_handwriting_images');
   const result = await submit({});
-  assert.deepEqual(result.items[0].parts.map(p => [p.submitted, p.correct]), [['春天', true], [null, false], ['秋天', true]]);
-  assert.deepEqual(result.wrongIds, [id]);
-  assert.deepEqual(result.blankStats, { correct: 11, wrong: 1, unknown: 0, total: 12 });
+  assert.deepEqual(result.items[0].parts.map(p => p.correct),[null,null,null]);
+  assert.deepEqual(result.wrongIds, []);
+  assert.deepEqual(result.blankStats, { correct: 9, wrong: 0, unknown: 3, total: 12 });
   assert.equal((await submit({})).attemptCount, 1);
   assert.equal((await submit({ answers: {} })).error, 'submission_conflict');
-  assert.equal(calls, 1);
+  assert.equal(calls, 0);
 });
 
 test('79 空长卡分十段，三卡短练不改整科成绩，整卡无需 79 空一次全部正确',async()=>{

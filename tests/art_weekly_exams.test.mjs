@@ -286,7 +286,7 @@ test('geography weekly papers draw from both courses on days 1–5 and update th
 
 test('a formal scan-based question can await manual marking while the learner cannot assign their own official score', async t => {
   const { ask, sql } = fixture(t);
-  sql.exec("UPDATE art_120d_questions SET grading_mode='rubric' WHERE question_id='q-1'");
+  sql.exec("UPDATE art_120d_questions SET grading_mode='rubric',answer='见教师版原书答案' WHERE question_id='q-1'");
   const exam = (await ask('a', student + 'start', { week: 1, subjectKey: 'math' })).exam;
   const answers = answersFor(exam.questions);
   answers['q-1'] = '待阅卷的书面答案';
@@ -295,6 +295,10 @@ test('a formal scan-based question can await manual marking while the learner ca
   assert.equal(pending.exam.status, 'awaiting_review');
   assert.equal(pending.exam.canSelfScore, false);
   assert.equal(pending.result.pendingCount, 1);
+  assert.equal(pending.result.items.find(item=>item.id==='q-1').correct,null);
+  assert.equal(pending.result.gradedCount,9);
+  assert.equal(pending.result.light,'green');
+  assert.equal(pending.result.accuracy,100);
   assert.equal((await ask('a', student + 'self-score', { attemptId: exam.id, wrongIds: [] })).status, 403);
   const grade = await ask('teacher', staff + 'grade', {
     entries: [{ studentId: 'learner-a', attemptId: exam.id, wrongIds: ['q-1'] }]
@@ -302,6 +306,24 @@ test('a formal scan-based question can await manual marking while the learner ca
   assert.equal(grade.status, 200, JSON.stringify(grade));
   assert.equal(grade.results[0].result.accuracy, 90);
   assert.deepEqual(grade.results[0].result.wrongIds, ['q-1']);
+});
+
+test('随练有标准答案的题目先计分，其余只允许老师复核，仍与正式周测隔离', async t=>{
+  const {sql,db,ask}=fixture(t);
+  sql.exec("UPDATE art_120d_questions SET grading_mode='rubric',answer='暂无标准答案' WHERE question_id='q-1'");
+  const {exam}=await ask('a',student+'start',{week:1,subjectKey:'math',practice:true},thursday);
+  const body={attemptId:exam.id,answers:answersFor(exam.questions)};
+  const pending=await ask('a',student+'submit',body,thursday);
+  assert.equal(pending.result.pendingCount,1);
+  assert.equal(pending.result.light,'green');
+  assert.equal(pending.exam.canSelfScore,false);
+  assert.equal((await ask('a',student+'self-score',{attemptId:exam.id,rightIds:['q-1']},thursday)).status,403);
+  const {verifyWeeklyPractice}=await import('../src/art-weekly-exams.mjs');
+  const reviewed=await verifyWeeklyPractice(db,'learner-a',exam.id,teacherId,{'q-1':0});
+  assert.deepEqual(reviewed.wrongIds,['q-1']);
+  assert.equal(reviewed.pendingCount,0);
+  assert.equal((await ask('a',student+'submit',body,thursday)).status,200);
+  assert.equal(sql.prepare('SELECT count(*) n FROM art_weekly_exam_items').get().n,0);
 });
 
 test('旧周测文本草稿按当前考卷校验版本并支持恢复', async t => {

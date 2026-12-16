@@ -8,6 +8,7 @@ import { choiceSelection, processReviewsComplete, reviewedQuizPart, scoreQuizQue
 import { readArt120dDetails } from './art-120d-explanations.mjs';
 import { artStudyDayAt, artStudyWeek, enrollArtProfileCohorts, ensureArtEnrollment, getArtCycle } from './art-study-cycle.mjs';
 import { artRecitationAssignments } from './art-recitation-cycle.mjs';
+import { hasStandardAnswer } from './art-120d-core.mjs';
 import { gradeAnswerSmart } from '../public/shared/grade-answer-smart.mjs';
 import { getSubjectLevel, subjectLevels, levelWeekly, draftEffects, levelGradeEffects, pendingWeekly } from './art-subject-levels.mjs';
 
@@ -105,7 +106,8 @@ export function foundationQuestion(row, day, date, matchNode) {
   return {
     id: row.question_id, sourceType: '120d', sourceDay: day, sourceDate: date, stem: row.stem,
     module: courseTitle(row.module), images: parse(row.images, []), options, blankCount: 0, sequence: row.sequence,
-    source: { printed_number: source.printed_number, analysis_scope: source.analysis_scope },
+    source: { printed_number: source.printed_number, analysis_scope: source.analysis_scope,
+      ...(source.answer_provenance?.requires_rubric_review && {answer_provenance:{requires_rubric_review:true}}) },
     gradingMode: row.grading_mode, expected: row.answer, ...(row.repeatItem?{repeatItem:true}:{}),
     teacherContent: row.answer, analysis: row.analysis || '', solutionImages: parse(row.solution_images, []),
     nodeId: matchNode(row.module, source.manualNodeId || source.manual_node_id || source.nodeId)
@@ -212,7 +214,7 @@ function examPayload(exam, staff = false) {
     exam: { id: exam.exam_id, week: exam.week_index, subjectKey: exam.subject_key, opensOn: exam.opens_on,
       status: exam.status, practice: Boolean(exam.practice), mode: exam.mode, attemptCount: exam.attempt_count,
       ...(questions[0]?.levelPolicy ? {levelPolicy:questions[0].levelPolicy} : {}),
-      canSelfScore: Boolean(exam.practice) && exam.status === 'awaiting_review',
+      canSelfScore: false,
       title: `第 ${exam.week_index} 周 · ${SUBJECT_TITLES[exam.subject_key]}${exam.practice ? '练习' : '正式周测'}`,
       questions: questions.filter(question => selected.has(question.id)).map(question => publicQuestion(exam, question, staff)) },
     ...(result ? { result: { ...result, items: result.items.map(item => {
@@ -372,9 +374,9 @@ function responseSummary(exam, questions, marks) {
     const grade = earned === 1;
     return {
       id: question.id, sourceType: question.sourceType, sourceDay: question.sourceDay, nodeId: question.nodeId,
-      points: 1, earned, graded, correct: graded && grade, unanswered: submitted === null, submitted,
+      points: 1, earned, graded, score: earned, maxScore: 1, correct: graded ? grade : null, unanswered: submitted === null, submitted,
       ...(mark.parts ? { parts: mark.parts } : {
-        parts: [{ submitted, expected: question.expected, correct: graded && grade }]
+        parts: [{ submitted, expected: question.expected, correct: graded ? grade : null }]
       })
     };
   });
@@ -383,7 +385,8 @@ function responseSummary(exam, questions, marks) {
   const pendingCount = items.filter(item => !item.graded).length;
   const awarded = items.reduce((sum, item) => sum + (item.earned || 0), 0);
   const max = items.length;
-  const accuracy = Number((100 * awarded / max).toFixed(2));
+  const gradedCount = max - pendingCount;
+  const accuracy = gradedCount ? Number((100 * awarded / gradedCount).toFixed(2)) : null;
   const byNode = new Map();
   for (const item of items) {
     if (!item.nodeId || !item.graded) continue;
@@ -399,8 +402,8 @@ function responseSummary(exam, questions, marks) {
   const levelPolicy=questions[0]?.levelPolicy;
   const blank=levelPolicy && exam.status!=='ready' && !items.some(item=>Array.isArray(item.submitted)?
     item.submitted.some(Boolean):Boolean(item.submitted));
-  return { accuracy, light: pendingCount ? 'pending' : blank?'gray':classroomLightForRate(awarded, max),
-    ...(levelPolicy ? {levelPolicy,metTarget:pendingCount || exam.practice || blank ? null : awarded*100>=levelPolicy.threshold*max} : {}),
+  return { accuracy, gradedCount, light: !gradedCount ? 'pending' : blank?'gray':classroomLightForRate(awarded, gradedCount),
+    ...(levelPolicy ? {levelPolicy,metTarget:!gradedCount || exam.practice || blank ? null : awarded*100>=levelPolicy.threshold*gradedCount} : {}),
     correct, wrong: wrongIds.length, total: max, points: awarded, pendingCount,
     attemptCount: exam.attempt_count, wrongIds, items, nodes:blank?[]:nodes };
 }
@@ -439,9 +442,10 @@ async function scoreOnline(request, env, exam, questions, input, services, prior
     const answer = Object.hasOwn(answers, question.id) ? answers[question.id] : null;
     if (question.sourceType === 'qbank') {
       const submitted=typeof answer==='string'?answer.trim() || null:null;
-      const correct=Boolean(submitted && gradeAnswerSmart(submitted,question.expected,{subject:exam.subject_key,
-        questionType:question.gradingMode==='choice'?'选择':'填空',choice:question.gradingMode==='choice',prompt:question.stem}).correct);
-      marks.set(question.id,{submitted,earned:Number(correct),graded:true});
+      const grade = hasStandardAnswer(question.expected) && gradeAnswerSmart(submitted,question.expected,{subject:exam.subject_key,
+        questionType:question.gradingMode==='choice'?'选择':'填空',choice:question.gradingMode==='choice',prompt:question.stem});
+      const graded = Boolean(grade && !grade.pendingReview);
+      marks.set(question.id,{submitted,earned:graded ? Number(grade.correct) : null,graded});
       continue;
     }
     if (question.sourceType === '120d') {
@@ -454,36 +458,22 @@ async function scoreOnline(request, env, exam, questions, input, services, prior
         const grade = gradeAnswerSmart(submitted, expected, {
           subject: exam.subject_key, questionType: 'cloze', prompt: question.stem
         });
-        return { submitted, expected, ...grade };
+        return !hasStandardAnswer(expected) || grade.pendingReview ? { submitted, expected, correct:null, pendingReview:true } : { submitted, expected, ...grade };
       });
-      marks.set(question.id, { submitted: parts.map(part => part.submitted), parts, earned: Number(parts.every(part => part.correct)), graded: true });
+      const graded = !parts.some(part => part.pendingReview);
+      marks.set(question.id, { submitted: parts.map(part => part.submitted), parts, earned: graded ? Number(parts.every(part => part.correct)) : null, graded });
     } else {
       const submitted = typeof answer === 'string' ? answer.trim() || null : null;
-      marks.set(question.id, { submitted, earned: submitted ? null : 0, graded: !submitted });
+      marks.set(question.id, { submitted, earned: null, graded: false });
     }
   }
-  const outcomes = foundations.reduce((groups, question) => {
-    const needsProvider = question.grading_mode === 'rubric' && Boolean(answers[question.question_id]?.trim());
-    groups[needsProvider ? 1 : 0].push(question);
-    return groups;
-  }, [[], []]);
-  const details = await readArt120dDetails(env.DB, foundations.map(question => question.question_id));
-  for (const [index, batch] of outcomes.entries()) {
-    if (!batch.length) continue;
-    const inputForCourse = { answers: Object.fromEntries(batch.filter(question => Object.hasOwn(answers, question.question_id))
-      .map(question => [question.question_id, answers[question.question_id]])) };
-    try {
-      const grades = await scoreQuizQuestions(batch, inputForCourse, env, request, exam.student_id, services, { details });
-      for (const item of grades) {
-        const graded = item.graded !== false;
-        marks.set(item.id, { submitted: item.parts[0].submitted, parts: item.parts, earned: graded ? Number(item.correct) : null, graded });
-      }
-    } catch (error) {
-      if (index !== 1 || request.signal.aborted ||
-          !(error.status >= 429 || error.httpStatus >= 429 || error.code === 'grading_source_too_large')) throw error;
-      for (const question of batch) {
-        marks.set(question.question_id, { submitted: answers[question.question_id].trim(), earned: null, graded: false });
-      }
+  if (foundations.length) {
+    const details = await readArt120dDetails(env.DB, foundations.map(question => question.question_id));
+    const inputForCourse = { answers: Object.fromEntries(foundations.filter(q => Object.hasOwn(answers, q.question_id))
+      .map(q => [q.question_id, answers[q.question_id]])) };
+    const grades = await scoreQuizQuestions(foundations, inputForCourse, env, request, exam.student_id, services, { details });
+    for (const item of grades) {
+      marks.set(item.id, { submitted: item.parts[0].submitted, parts: item.parts, earned: item.score, graded: item.graded });
     }
   }
   return marks;
@@ -640,31 +630,22 @@ function reviewMarks(exam, input) {
   }));
 }
 
-async function finishReview(db, studentId, input, allowedSubjects) {
-  const exam = await loadExam(db, input?.attemptId, studentId);
-  checkSubject(allowedSubjects, exam.subject_key);
-  if (!exam.practice) fail('weekly_teacher_review_required', '正式周测的待核对题请老师阅卷。', 403);
-  if (exam.status === 'graded') return exam;
-  if (exam.status !== 'awaiting_review') fail('weekly_review_required', '请先交卷。', 409);
-  const before = parse(exam.result_json,{}).items;
-  const reviewed = reviewMarks(exam,input);
-  for (const item of before.filter(q=>!q.graded)) {
-    const mark = reviewed.get(item.id);
-    if (mark.earned===1) reviewed.set(item.id, {...item,graded:false,earned:null});
+export async function verifyWeeklyPractice(db, studentId, attemptId, reviewer, scores) {
+  const exam = await loadExam(db, attemptId, studentId);
+  if (!exam.practice || exam.status !== 'awaiting_review') fail('weekly_review_required','请刷新待复核列表。',409);
+  const before = parse(exam.result_json, {});
+  const input = { wrongIds: [], rightIds: [] };
+  for (const [id, score] of Object.entries(scores)) {
+    if (![0,1].includes(score)) fail('weekly_grade_invalid','请逐题核验。');
+    input[score ? 'rightIds' : 'wrongIds'].push(id);
   }
-  const result = responseSummary(exam, parse(exam.question_snapshot_json, []), reviewed);
-  for (const item of result.items) {
-    if (before.find(q=>q.id===item.id)?.graded===false) {
-      item.gradeSource='学生自评';
-      if (!item.graded) item.correct=null;
-    } else item.gradeSource='自动核验';
-  }
-  result.selfAssessed=true;
-  result.canSelfScore=false;
-  result.answerDigest = parse(exam.result_json, {}).answerDigest;
-  result.reviewSource = 'student';
-  await db.batch(writeGrade(db, { exam, result, grader: 'art-weekly-self-review' }));
-  return loadExam(db, exam.exam_id, studentId);
+  const result = responseSummary(exam, parse(exam.question_snapshot_json, []), reviewMarks(exam,input));
+  for (const item of result.items) if (Object.hasOwn(scores,item.id)) item.gradeSource='教师复核';
+  result.answerDigest = before.answerDigest;
+  result.reviewSource = 'teacher';
+  const [write] = await db.batch(writeGrade(db,{exam,result,grader:reviewer}));
+  if (!write.meta.changes) fail('weekly_grade_conflict','已完成核验，请刷新。',409);
+  return result;
 }
 
 async function weeklyCalendar(db, student, cycle) {
@@ -731,7 +712,11 @@ async function gradeOffLine(db, actor, input, services, today,allowPromotion=fal
       [...markedItems(entry, list)].map(([id, earned]) => [id, { earned, submitted: null, graded: true }]));
     const result = responseSummary(exam, list, marks);
     result.reviewSource='teacher';
-    result.items.forEach(item=>{item.gradeSource='教师复核';});
+    const prior = parse(exam.result_json,{});
+    if (prior?.answerDigest) result.answerDigest = prior.answerDigest;
+    for (const item of result.items) {
+      if (mode === 'offline' || prior?.items?.some(q=>q.id===item.id && !q.graded)) item.gradeSource='教师复核';
+    }
     checked.push({ exam, result, mode, grader: actor.accountId || actor.studentId || 'admin' });
   }
   const statements = checked.filter(item => !item.repeat).flatMap(item => writeGrade(db, {...item,allowPromotion}));
@@ -857,7 +842,7 @@ export async function handleArtWeekly(request, env, url, services, today = defau
     switch (action) {
       case 'start': exam = await openExam(db, studentId, cycle, input, subjects); break;
       case 'submit': exam = await submitExam(request, env, db, studentId, input, services, subjects); break;
-      case 'self-score': exam = await finishReview(db, studentId, input, subjects); break;
+      case 'self-score': fail('weekly_teacher_review_required', '待复核题目由老师核验。', 403); break;
       case 'retry': exam = await retryExam(db, studentId, cycle, input, subjects); break;
     }
     if (['graded','awaiting_review'].includes(exam.status)) await rejectOtherActive(db, exam);

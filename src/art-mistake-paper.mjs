@@ -1,4 +1,5 @@
 import { addDaysIso } from '../art-sprint-engine.mjs';
+import { hasStandardAnswer, isOpenEndedRubric } from './art-120d-core.mjs';
 import { gradeAnswerSmart } from '../public/shared/grade-answer-smart.mjs';
 import { readArt120dDetails } from './art-120d-explanations.mjs';
 import { autoGrade, needsSelfScore, wrongQuestionForReview } from './art-mock-data.mjs';
@@ -62,6 +63,7 @@ async function ensurePapersTable(db) {
 export async function syncFourthSourceMistakes(db, env, studentId, allowedSubjects, today) {
   const allowed = new Set((allowedSubjects || []).map(alias));
   const inserted = [];
+  const priorCounts = [];
 
   if (env?.SENIOR_MATH_HANDOUT_DB && allowed.has('math')) {
     try {
@@ -107,6 +109,7 @@ export async function syncFourthSourceMistakes(db, env, studentId, allowedSubjec
     for (const r of backfills) {
       const subject = alias(r.subject_key);
       if (!allowed.has(subject)) continue;
+      if (r.wrong_count > 1) priorCounts.push([subject,r.q_id,r.wrong_count]);
       inserted.push(['backfill', subject, r.q_id,
         `${r.source_task_id || r.wrong_id}:${r.wrong_count || 1}`,
         shanghaiDay(r.last_wrong_date, today), 0]);
@@ -121,6 +124,10 @@ export async function syncFourthSourceMistakes(db, env, studentId, allowedSubjec
         .bind(studentId, kind, subject, item, attempt, day, slot)
     ));
   }
+  // One imported record may already represent several errors. Refreshes must not add them again.
+  if (priorCounts.length) await db.batch(priorCounts.map(([subject,item,count]) =>
+    db.prepare(`UPDATE art_mistakes SET occurrences=? WHERE student_id=? AND kind='backfill'
+      AND subject=? AND item=? AND occurrences<?`).bind(count,studentId,subject,item,count)));
   await db.prepare(`UPDATE art_mistakes SET source='handout'
     WHERE student_id=? AND kind IN ('handout','mock','backfill') AND source<>'handout'`)
     .bind(studentId).run().catch(error => { if (!missingTable(error)) throw error; });
@@ -373,7 +380,7 @@ export async function loadMistakeQuestion(db, env, r, { staff = false } = {}) {
         stem: `【考点回填】${nodeTitle || r.item}${teacherNote ? '\n教师备注：' + teacherNote : ''}`,
         options: [],
         images: [],
-        expected: teacherNote || nodeTitle || r.item,
+        expected: '',
         analysis: teacherNote ? `教师备注：${teacherNote}` : '请结合考点要点写出关键思路或结论。',
         gradingMode: 'rubric'
       };
@@ -466,51 +473,27 @@ function choiceCode(value) {
   return String(value || '').normalize('NFKC').toUpperCase().replace(/[^A-Z]/g, '').split('').sort().join('');
 }
 
-function tolerantSubjectiveMatch(submitted, expected) {
-  const clean = s => String(s || '').normalize('NFKC').toLowerCase()
-    .replace(/(?:参考答案|答案|答)\s*[:：]/gu, '')
-    .replace(/[\s\p{P}\u200b]/gu, '');
-  const s = clean(submitted);
-  const e = clean(expected);
-  if (!s || !e) return false;
-  if (s === e) return true;
-  if (s.includes(e) && s.length <= e.length * 3) return true;
-  const clauses = String(expected || '').normalize('NFKC')
-    .split(/[\n\r;；。！？,，、]+/u)
-    .map(c => c.replace(/^(?:[①-⑳]|\d+[.)、]|\(\d+\))\s*/u, '').trim())
-    .map(clean)
-    .filter(c => c.length >= 2);
-  if (!clauses.length) return false;
-  let hits = 0;
-  for (const c of clauses) {
-    if (s.includes(c)) {
-      hits++;
-      continue;
-    }
-    const tokens = c.match(/[\u4e00-\u9fff]{2,}|[a-z0-9]{2,}/giu) || [];
-    if (tokens.length && tokens.every(t => s.includes(t))) hits++;
-  }
-  return hits / clauses.length >= 0.65;
-}
-
 export function gradeMistakePaperItem(q, rawAnswer, subject) {
   const inputType = q.inputType;
+  const pending = {
+    correct: null, pendingReview: true,
+    submittedDisplay: (Array.isArray(rawAnswer) ? rawAnswer.join(' / ') : String(rawAnswer ?? '')).trim() || '（未作答）',
+    feedback: '待老师复核'
+  };
+  if (isOpenEndedRubric({answer: q.expectedText, module: q.module, grading_mode:q.gradingMode, source:q.source}) ||
+      (Array.isArray(q.expected) && (!q.expected.length || !q.expected.every(hasStandardAnswer)))) return pending;
   if (inputType === 'cloze') {
     const values = Array.isArray(rawAnswer) ? rawAnswer.map(v => String(v ?? '').trim()) : [String(rawAnswer ?? '').trim()];
     const expectedList = Array.isArray(q.expected) ? q.expected : [q.expected];
+    if (!expectedList.every(hasStandardAnswer) || (q.blanks && q.blanks !== expectedList.length)) return pending;
     if (values.every(v => !v)) return { correct: false, submittedDisplay: '（未作答）', feedback: '未作答' };
     if (values.length !== expectedList.length || values.some(v => !v)) {
       return { correct: false, submittedDisplay: values.map(v => v || '空').join(' / '), feedback: '请补全全部填空' };
     }
-    const grades = expectedList.map((key, idx) => {
-      const g = gradeAnswerSmart(values[idx], key, {
-        subject, prompt: q.stem, questionType: 'cloze', strictField: true, requireSteps: false, detailAnalysis: q.detailAnalysis
-      });
-      if (g.pendingReview) {
-        return { ...g, correct: g.conclusionCorrect === true || values[idx].trim() === String(key).trim() };
-      }
-      return g;
-    });
+    const grades = expectedList.map((key, idx) => gradeAnswerSmart(values[idx], key, {
+      subject, prompt: q.stem, questionType: 'cloze', strictField: true, detailAnalysis: q.detailAnalysis
+    }));
+    if (grades.some(g => g.pendingReview)) return pending;
     const correct = grades.every(g => g.correct === true);
     const feedbacks = grades.flatMap((g, idx) => g.correct ? [] : [`第 ${idx + 1} 空：${g.feedback || '请核对答案'}`]);
     return {
@@ -524,7 +507,9 @@ export function gradeMistakePaperItem(q, rawAnswer, subject) {
   if (!submitted) return { correct: false, submittedDisplay: '（未作答）', feedback: '未作答' };
 
   if (inputType === 'single' || inputType === 'multiple') {
-    const normalizedChoice = choiceCode(submitted);
+    const expectedChoice = choiceCode(q.expectedText);
+    if (!expectedChoice) return pending;
+    const normalizedChoice = submitted.normalize('NFKC').trim().toUpperCase();
     if (q.original && (q.original.kind === 'single' || q.original.kind === 'multiple')) {
       const earned = autoGrade(q.original, normalizedChoice || submitted, subject);
       const correct = earned === q.original.points;
@@ -534,10 +519,7 @@ export function gradeMistakePaperItem(q, rawAnswer, subject) {
         feedback: correct ? '选项正确，已过关' : `正确答案：${q.expectedText}`
       };
     }
-    const expectedChoice = choiceCode(q.expectedText);
-    const grade = expectedChoice
-      ? gradeAnswerSmart(normalizedChoice || submitted, expectedChoice, { choice: true, maxChoice: 'Z', subject, prompt: q.stem })
-      : { correct: false, feedback: '缺少标准选项' };
+    const grade = gradeAnswerSmart(normalizedChoice, expectedChoice, { choice: true, maxChoice: 'Z', subject, prompt: q.stem });
     return {
       correct: grade.correct === true,
       submittedDisplay: normalizedChoice || submitted,
@@ -545,11 +527,7 @@ export function gradeMistakePaperItem(q, rawAnswer, subject) {
     };
   }
 
-  const expectedStr = String(q.expectedText || q.teacherContent || '').trim();
-  if (!expectedStr) {
-    return { correct: false, submittedDisplay: submitted, feedback: '本题暂无文本参考答案，请核对参考解析后重试' };
-  }
-
+  const expectedStr = q.expectedText.trim();
   if (inputType === 'fill' && q.original && q.original.kind === 'fill' && !needsSelfScore(q.original)) {
     const earned = autoGrade(q.original, submitted, subject);
     if (earned != null) {
@@ -566,27 +544,13 @@ export function gradeMistakePaperItem(q, rawAnswer, subject) {
     subject,
     prompt: q.stem,
     questionType: inputType === 'subjective' ? 'subjective' : 'fill',
-    requireSteps: false,
     detailAnalysis: q.detailAnalysis
   });
 
   if (smart.correct) {
     return { correct: true, submittedDisplay: submitted, feedback: smart.feedback || '关键内容正确，已过关' };
   }
-  if (smart.pendingReview) {
-    const noStepGrade = gradeAnswerSmart(submitted, expectedStr, {
-      subject,
-      prompt: '',
-      questionType: inputType === 'subjective' ? 'subjective' : 'fill',
-      requireSteps: false
-    });
-    if (noStepGrade.correct || smart.conclusionCorrect === true) {
-      return { correct: true, submittedDisplay: submitted, feedback: noStepGrade.feedback || '核心结论正确，已过关' };
-    }
-  }
-  if (inputType === 'subjective' && tolerantSubjectiveMatch(submitted, expectedStr)) {
-    return { correct: true, submittedDisplay: submitted, feedback: '关键要点命中，已自动判为过关' };
-  }
+  if (smart.pendingReview) return pending;
   return {
     correct: false,
     submittedDisplay: submitted,
@@ -804,7 +768,19 @@ export async function submitMistakePaper(db, env, scope, studentId, body, today,
     let effect = 'already_cleared';
     let ruleMessage = '';
 
-    if (!graded.correct) {
+    if (graded.pendingReview || row.pending_answer) {
+      graded.correct = null;
+      graded.feedback = '待老师复核';
+      effect = 'pending';
+      ruleMessage = '暂不计分，保留原有过关记录。';
+      if (!row.pending_answer) {
+        await db.prepare(`UPDATE art_mistakes SET pending_answer=?,version=version+1
+          WHERE id=? AND student_id=? AND version=? AND pending_answer IS NULL`)
+          .bind(graded.submittedDisplay,row.id,studentId,row.version).run();
+      } else {
+        ruleMessage = '已有作答待老师复核，本次练习不覆盖原答，也不改变过关记录。';
+      }
+    } else if (!graded.correct) {
       const chk = await db.prepare(`INSERT INTO art_mistake_checks(student_id,mistake_id,version,day,correct,grader)
         VALUES (?,?,?,?,0,'paper') ON CONFLICT DO NOTHING`)
         .bind(studentId, row.id, row.version, today).run();
@@ -873,8 +849,9 @@ export async function submitMistakePaper(db, env, scope, studentId, body, today,
       options: q.options,
       inputType: q.inputType,
       submitted: graded.submittedDisplay,
-      expected: q.expectedText || q.teacherContent || '',
-      correct: graded.correct,
+      expected: hasStandardAnswer(q.expectedText) ? q.expectedText : '暂无标准答案',
+      correct: graded.correct, graded: graded.correct !== null,
+      score: graded.correct === null ? null : Number(graded.correct), maxScore: 1,
       feedback: graded.feedback,
       prevStreak,
       newStreak: updatedRow?.streak ?? newStreak,
@@ -889,15 +866,15 @@ export async function submitMistakePaper(db, env, scope, studentId, body, today,
 
   const score = results.filter(x => x.correct).length;
   const total = results.length;
-  const accuracy = total ? Math.round((1000 * score) / total) / 10 : 0;
+  const gradedCount = results.filter(item => item.graded).length;
+  const accuracy = gradedCount ? Math.round((1000 * score) / gradedCount) / 10 : null;
   const nodeUpdates = await syncNodeLightsAfterPaper(db, studentId, results, today);
 
   const payload = {
     paperId,
     mode: paper.mode,
     submittedOn: today,
-    score,
-    total,
+    score, total, gradedCount, pendingCount: total - gradedCount,
     accuracy,
     stats,
     nodeUpdates,
@@ -933,7 +910,8 @@ export async function mistakePaperHistory(db, studentId, paperId) {
         submittedOn: r.submitted_on,
         score: r.score,
         total: r.total,
-        accuracy: res.accuracy ?? (r.total ? Math.round((1000 * r.score) / r.total) / 10 : 0),
+        gradedCount: res.gradedCount ?? r.total, pendingCount: res.pendingCount ?? 0,
+        accuracy: res.gradedCount === 0 ? null : res.accuracy ?? (r.total ? Math.round((1000 * r.score) / r.total) / 10 : 0),
         stats: res.stats || {}
       };
     })

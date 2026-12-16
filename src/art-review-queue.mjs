@@ -1,8 +1,7 @@
 // The queue is a projection of durable student records. There is no second
 // write after grading that a navigation, lost response or retry could skip.
 import {addDaysIso, getIsoWeekday} from '../art-sprint-engine.mjs';
-import {accuracyLight} from './accuracy-light.mjs';
-import {decisionGuard, getQuizAttempt} from './art-quiz-session.mjs';
+import {decisionGuard, getQuizAttempt, quizScoreSummary, quizResultJson} from './art-quiz-session.mjs';
 import {checkReplay, draftGuard, staleDraft} from './art-study-progress.mjs';
 
 const keyOf = row => row.day_index + ':' + row.subject_key;
@@ -182,33 +181,22 @@ export async function commitQueueOnly(db, {attempt, day, items, answerDigest, re
   const cards = course !== '120d';
   if (mode !== 'wrong_only' || attempt.progressVersion !== 0 || !items.length || items.length !== itemIds.length ||
       items.some((item,i) => item.id !== itemIds[i] ||
-        (typeof item.correct !== 'boolean' && !(course === '120d' && !teacherReview && item.graded === false && item.correct === null)))) {
+        (item.graded === false ? teacherReview || item.correct !== null : typeof item.correct !== 'boolean'))) {
     fail('quiz_changed','本次复测内容已变化，请重新打开。');
   }
-  const pendingIds = items.filter(item => item.graded === false).map(item => item.id);
-  const wrongIds = items.filter(item => item.graded !== false && !item.correct).map(item => item.id);
-  const autoGradedCount = items.length - pendingIds.length;
-  const correct = autoGradedCount - wrongIds.length;
-  const pendingCount = pendingIds.length;
   const missedIds = items.filter(item => item.graded === false || missed(item, cards)).map(item => item.id);
-  const light = autoGradedCount > 0 ? accuracyLight(correct, autoGradedCount) : 'pending';
   const snapshot = {attemptId,dayIndex,subjectKey,mode,items,answerDigest,queueOnly:true,reviewedOn:day,
-    correct,total:items.length,wrong:wrongIds.length,wrongIds,
-    autoGradedCount,pendingCount,autoScore:correct,autoMaxScore:autoGradedCount,
-    canSelfScore:false,awaitingTeacher:pendingCount > 0,
-    ...(pendingCount ? {pendingIds} : {}),
-    reviewWrongIds:missedIds,
-    light,canRetest:false,nextReviewAt:addDaysIso(day,1),
+    ...quizScoreSummary(items),reviewWrongIds:missedIds,canRetest:false,nextReviewAt:addDaysIso(day,1),
     ...(teacherReview ? {reviewSource:'teacher',reviewedBy:teacherReview,reviewedAt:new Date().toISOString()} : {})};
   const personal = course === '100d-review';
   const attempts = personal ? 'art_100d_review_attempts' : 'art_quiz_attempts';
   const progress = personal ? 'art_100d_review_progress' : cards ? 'art_100d_progress' : 'art_120d_progress';
-  const guard = cards ? draftGuard(course,studentId,attemptId,revision) : decisionGuard(attempt);
+  const guard = cards && !teacherReview ? draftGuard(course,studentId,attemptId,revision) : decisionGuard(attempt);
   const precondition = teacherReview ? "state='submitted' AND json_extract(result_json,'$.awaitingTeacher')=1" : "state='active'";
   const change = await db.prepare(`UPDATE ${attempts} SET result_json=?,state='submitted',submitted_at=datetime('now')
     WHERE student_id=? AND course=? AND attempt_id=? AND ${precondition} ${guard.sql}
       AND NOT EXISTS (SELECT 1 FROM ${progress} WHERE student_id=? AND day_index=? AND subject_key=?)`)
-    .bind(JSON.stringify(snapshot),studentId,course,attemptId,...guard.params,studentId,dayIndex,subjectKey).run();
+    .bind(quizResultJson(snapshot),studentId,course,attemptId,...guard.params,studentId,dayIndex,subjectKey).run();
   if (change.meta.changes) return snapshot;
   const saved = await getQuizAttempt(db,course,studentId,attemptId);
   if (!teacherReview && saved?.state === 'submitted') return checkReplay(saved.result,answerDigest);

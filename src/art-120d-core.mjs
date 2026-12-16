@@ -58,16 +58,22 @@ export function reviewedCoreQuestion(row) {
   return updated;
 }
 
-export function isOpenEndedRubric(row) {
-  const answer = String(row.answer ?? '').trim();
-  return !answer || answer.includes('{{image:') ||
-    /^见.*(?:原书|教师版).*答案/u.test(answer) ||
-    /^(?:立意)?示例\s*[:：]|见下列论证/u.test(answer) ||
-    /写作|作文|续写|应用文|开放题/u.test(row.module ?? '');
+export function hasStandardAnswer(value) {
+  const answer = String(value ?? '').trim();
+  if (!answer || answer.includes('见下列论证') || /\{\{(?:image:|blank)/u.test(answer)) return false;
+  const key = answer.replace(/^【?答案】?\s*[:：]?\s*/u, '').trim();
+  if (!key || /^(?:答案不唯一|答案不固定)/u.test(answer)) return false;
+  if (/^(?:略|省略|暂无(?:标准|参考)?(?:答案)?|无(?:参考|标准|固定|唯一)?答案|不唯一|不固定|开放性?答案|言之有理即可|合理即可|仅供参考|待补充|待定)(?:$|[，,。；;！!.\s])/u.test(key)) return false;
+  return !/^(?:详?见(?:下图|图|下方解析|答案|解析|详解|原文|附件|解答)|[—-]+)[。.!！]?$/u.test(key) &&
+    !/^(?:详?见.*(?:原书|教师版|答案图)|(?:立意|答案)?示例\s*[:：]|(?:本题为)?开放(?:性)?题[，。])/u.test(answer);
 }
 
-export function coreReviewRequired(row) {
-  return row.gradeVersion===version&&row.grading_mode==='rubric'&&isOpenEndedRubric(row);
+export function isOpenEndedRubric(row) {
+  if (!hasStandardAnswer(row.answer)) return true;
+  if (row.grading_mode !== 'rubric') return false;
+  const source = typeof row.source === 'string' ? JSON.parse(row.source || '{}') : row.source;
+  return /写作|作文|续写|应用文|开放(?:性)?题/u.test(row.module ?? '') ||
+    source?.answer_provenance?.requires_rubric_review === true;
 }
 
 // The slash separates accepted English forms, never arbitrary student guesses.

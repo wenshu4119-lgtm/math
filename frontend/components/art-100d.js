@@ -222,8 +222,8 @@
 
   function badge(progress = {}) {
     const light = Object.hasOwn(lightLabels, progress.light) ? progress.light : 'pending';
-    const score = light === 'pending' || !progress.total ? '' : ` ${progress.correct}/${progress.total} 正确`;
-    return `<span class="art100d-badge is-${light}">${lightLabels[light]}${escape(score)}</span>`;
+    const score = light === 'pending' || !progress.total ? '' : ` ${progress.correct}/${progress.gradedCount ?? progress.total} 正确`;
+    return `<span class="art100d-badge is-${light}">${light === 'pending' && progress.awaitingTeacher ? '待老师复核' : lightLabels[light]}${escape(score)}${progress.pendingCount ? ' · ' + escape(progress.pendingCount) + ' 卡待复核' : ''}</span>`;
   }
 
   function safeImage(value) {
@@ -617,9 +617,10 @@
       const controls = recite ? ['highlight', 'mask'].map((value, index) => button(index ? '遮罩自查' : '重点词高亮', `data-aids="${value}" aria-pressed="${ui.aids === value}"`)).join('') :
         Object.entries(modes).map(([value, name]) => button(name, `data-mode="${value}" aria-pressed="${ui.mode === value}"`)).join('');
       const paper = !recite && ui.mode === 'paper' && group;
-      const waiting = group?.progress?.canRetest === false || (!day && group?.canGrade === false);
+      const waiting = group?.progress?.awaitingTeacher || group?.progress?.canRetest === false || (!day && group?.canGrade === false);
       const guide = recite ? '按完整知识卡背诵，可遮住答案自查。' : !day && group?.holdReason ? escape(group.holdReason) : paper ?
         '可核对并打印纸卷，成绩由授课老师录入。' :
+        group?.progress?.awaitingTeacher ? '本次答卷待老师复核，可先查看过关结果。' :
         waiting ? (group.progress.nextReviewAt ? `正式复测于 ${escape(group.progress.nextReviewAt)} 开放。当堂订正不计分、不改变灯色。` : '可先查看错卡，正式复测暂未开放。') :
         !day ? '可先回忆，再核对原文。闭卷复测答对后消除对应错卡，整科过关需完成整科闭卷。' :
         day && group?.progress?.light === 'pending' ? '建议先学卡片，也可以直接检测。交卷后查看结果。' :
@@ -628,7 +629,7 @@
       const quizButtons = !recite && !paper && group ? `<div class="art100d-actions">
         ${!waiting && ui.data.canGrade && group.items.length ? button(day && quizMode === 'full_retry' ? '全科重新过关' :
           day ? '开始闭卷作答' : ui.view.compact ? '重测消灯' : '开始错题闭卷复测', `data-open-quiz="${quizMode}"`, true) : ''}
-        ${day && group.progress?.light !== 'pending' ? button('查看过关结果', 'data-open-quiz="result"') : ''}
+        ${day && (group.progress?.light !== 'pending' || group.latestAttemptId) ? button('查看过关结果', 'data-open-quiz="result"') : ''}
       </div>` : '';
       const groupMarkup = group ? `<section class="art100d-group"><h3>${day ? '' : `Day ${escape(group.dayIndex)} · `}${escape(group.label)}</h3>
         ${day?loadOptions(ui,group):''}<p class="art100d-meta">${guide}</p><div class="art100d-actions">${controls}</div>
@@ -729,7 +730,7 @@
   function launchQuiz(view, course, options, onReturn, opener, inputMode = 'type') {
     return window.MingshiV2Components.ArtQuiz?.open({
       course: '100d', owner: view.owner, title: '知识背诵闭卷过关', unit: '卡', submitInk: true,
-      penGuide: '点选题干空位后书写，交卷时自动标号。', ...course, opener, inputMode, onReturn,
+      showAllResults: true, penGuide: '点选题干空位后书写，交卷时自动标号，手写卡由老师复核。', ...course, opener, inputMode, onReturn,
       request: (route, body) => request('/' + route, body), renderMath, onReviewChange: view.onReviewChange,
       renderQuestion: (item, index, canType, handwrite) => `<div class="art100d-knowledge-card">
         <div class="art100d-content">${contentMarkup(item, canType ? 'typing' : handwrite ? 'quiz-pen' : 'test')}</div></div>`,

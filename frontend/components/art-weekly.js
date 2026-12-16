@@ -130,11 +130,9 @@
       return frame(await request('start', { week, subjectKey, practice }));
     };
     return quiz()?.open({
-      course: 'weekly', owner: api().getSessionAuth()?.studentId, title: '每周所学检测', unit: '题',
+      course: 'weekly', showAllResults: true, owner: api().getSessionAuth()?.studentId, title: '每周所学检测', unit: '题',
       periodLabel: `第 ${week} 教学周 · ${practice ? '本周随练' : '正式周测'}`, subjectLabel: mock().subjectName(subjectKey),
       dayIndex: week, subjectKey, opener, inputMode: 'online', request: read, startAttempt,
-      selfScore: async (attemptId, wrongIds, rightIds = []) => normalizedResult(await request('self-score',
-        { attemptId, wrongIds, rightIds })),
       renderQuestion, readAnswer, renderReference, renderMath: mock().math, loadImages: mock().authenticateImages,
       onReturn: () => ui.element.open && (onReturn ? onReturn() : load(ui, week))
     }, { result, attemptId: subject.attemptId });
@@ -156,10 +154,9 @@
       ${current.subjects?.length ? `<ul class="art-mock-list">${current.subjects.map((subject, index) => {
         const status = subject.status;
         const completed = subject.attemptId && ['graded', 'awaiting_review'].includes(status);
-        const report = completed ? status === 'awaiting_review' ? subject.practice ? '随练待核对主观题' : '待教师确认主观题' :
-          `${lights[subject.light] || '已出分'}${Number.isFinite(subject.accuracy) ? ` · ${subject.accuracy}%` : ''}` : '';
-        const resultLabel = status === 'awaiting_review' ? subject.practice ? '继续核对随练' : '查看交卷状态' :
-          subject.practice ? '查看随练结果' : '查看结果';
+        const rate = Number.isFinite(subject.accuracy) ? `${lights[subject.light] || '已出分'} · ${subject.accuracy}%` : '';
+        const report = completed ? [rate,status === 'awaiting_review' ? '待老师复核' : ''].filter(Boolean).join(' · ') : '';
+        const resultLabel = subject.practice ? '查看随练结果' : '查看结果';
         const canStartFormal = !active && available && (!completed || subject.practice === true);
         const canStartPractice = !active && practiceOpen && status !== 'awaiting_review';
         const p=subject.levelPolicy, pending=subject.pendingReview;
