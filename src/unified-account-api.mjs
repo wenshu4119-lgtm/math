@@ -20,6 +20,8 @@ import { getAdminStudentProfile, updateAdminStudentProfile } from './admin-stude
 import { deleteAdminStudent } from './admin-student-delete.mjs';
 import { activeArtReferralCode } from './art-referrals.mjs';
 
+import {workspacePreferences} from './workspace-preferences.mjs';
+
 const SESSION_COOKIE = 'mrxu_session';
 const PRIVATE = { 'Cache-Control': 'private, no-store' };
 const ADMIN_STUDENT = /^\/api\/admin\/students\/([^/]+)$/;
@@ -149,7 +151,7 @@ export async function guardWorkspace(request, env, url) {
     // Personal data still comes from the same authenticated API. This only changes
     // when the browser evaluates code that isn't needed by the sign-in dialog.
     const source = await asset.text();
-    const body = deferSignedOutModules(source);
+    const body = deferSignedOutModules(source, {noCookie:session===undefined && !request.headers.has('Authorization')});
     for (const key of ['content-length','content-encoding','etag','last-modified','content-md5','digest']) headers.delete(key);
     return new Response(body, {status:asset.status,headers});
   }
@@ -440,9 +442,12 @@ export async function handleUnifiedAccountApi(request, env, url, services) {
   const adminStudent = ADMIN_STUDENT.exec(path)?.[1];
   const student = path.startsWith('/api/student/');
   const quickTouch = path === QUICK_FUNNEL_PATH;
-  if (!method && !admin && !student && !quickTouch) return null;
+  const preferences = path === '/api/auth/preferences';
+  if (!method && !admin && !student && !quickTouch && !preferences) return null;
   if (!env.DB) return reply({ error: 'd1_not_configured' }, 503);
   try {
+    if (preferences) return await workspacePreferences(request,env,url,services,
+      await cookieSession(request,env.DB,{readOnly:true}));
     if (method) return await handleAuth(request, env, url, method, services);
     if (adminStudent && !STUDENT_COLLECTION_ACTIONS.has(adminStudent)) {
       return await handleAdminStudent(request, env, url, adminStudent, services);

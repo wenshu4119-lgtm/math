@@ -44,12 +44,13 @@ async function main(){
       const page=await browser.newPage({viewport:{width,height:880},isMobile:width<600,hasTouch:width<600,serviceWorkers:'block'});
       page.setDefaultTimeout(60000);
       const errors=[],files=[];
-      let failChunk=false;
+      let failChunk=false, identityProbes=0;
       page.on('pageerror',e=>errors.push(e.message));
       await page.route('**/*',async route=>{
         const req=route.request(),url=new URL(req.url());
         if (url.origin!==origin||req.method()!=='GET')return route.fulfill({status:204,body:''});
         const p=url.pathname;
+        if(p==='/api/auth/session')identityProbes++;
         if(/\.(?:css|m?js)$/.test(p))files.push(p);
         if(failChunk&&p==='/frontend/modules/module-knowledge.js')return route.abort('failed');
         try{
@@ -68,6 +69,7 @@ async function main(){
         controls:[...document.querySelectorAll('#accountLoginForm button, #accountLoginForm input')].map(el=>el.name||el.type)
       }));
       assert.equal(info.packed,packed);
+      assert.equal(identityProbes,packed?0:1,'Only an explicitly anonymous packed response may skip the redundant probe');
       assert.ok(info.role&&info.dialogs&&info.overflow<=1);
       assert.equal(info.handouts,!packed);
       const lazy=await page.locator('#workspace-after-auth').count();
@@ -90,8 +92,11 @@ async function main(){
         assert.ok(await page.evaluate(()=>!!window.MingshiV2Modules?.ModuleMember));
         assert.equal(files.filter(p=>p==='/frontend/components/student-handouts.js').length,1);
         assert.deepEqual(errors,[]);
+        await page.context().addCookies([{name:'mrxu_session',value:'malformed',url:origin,httpOnly:true,secure:true}]);
         await page.goto(origin+'/login',{waitUntil:'domcontentloaded'});
         await page.locator('#authModalBackdrop[open]').waitFor();
+        assert.equal(await page.locator('[data-no-session]').count(),0);
+        assert.equal(identityProbes,1,'Stale cookies still go through the normal session check');
         failChunk=true;
         await page.keyboard.press('Escape');
         await page.locator('[data-workspace-retry]').waitFor();

@@ -15,7 +15,10 @@
     }
   }
 
-  function savePreferences(view) {
+  function savePreferences(view, explicit = false) {
+    if (explicit && view.noticeHash) {
+      window.MrxuPreferences?.choose('notices',view.preferences.collapsed ? 'closed:'+view.noticeHash : 'open',view.root);
+    }
     try {
       window.localStorage.setItem(storagePrefix + view.scope, JSON.stringify(view.preferences));
     } catch (_) {}
@@ -37,7 +40,7 @@
       const toggle = root.querySelector('[data-notice-expand]');
       toggle.addEventListener('click', () => {
         preferences.collapsed = false;
-        savePreferences(view);
+        savePreferences(view,true);
         paint(view, true);
       });
       if (focusControl) toggle.focus();
@@ -69,7 +72,7 @@
     const toggle = root.querySelector('[data-notice-collapse]');
     toggle.addEventListener('click', () => {
       preferences.collapsed = true;
-      savePreferences(view);
+      savePreferences(view,true);
       paint(view, true);
     });
     if (focusControl) toggle.focus();
@@ -140,6 +143,16 @@
       }
       const visible = notices.filter(item => item?.id && item.message && item.target &&
         !(view.role === 'parent' && item.target.kind === 'membership'));
+      // Only the hash of important notice ids is shared. A new important
+      // announcement on another device must still expand the notice bar.
+      const ids=visible.filter(v=>v.important!==false).map(v=>v.id).sort();
+      let signature='';
+      if(window.MrxuPreferences&&window.crypto?.subtle){
+        const raw=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(ids)));
+        signature=Array.from(new Uint8Array(raw),n=>n.toString(16).padStart(2,'0')).join('');
+      }
+      if(active!==view)return;
+      view.noticeHash=signature;
       const newlyUnread = visible.find(item => item.important !== false && !view.preferences.known.includes(item.id));
       if (newlyUnread) {
         view.preferences.collapsed = false;
@@ -149,6 +162,15 @@
       savePreferences(view);
       const changed = JSON.stringify(view.notices) !== JSON.stringify(visible);
       view.notices = visible;
+      if (signature) window.MrxuPreferences.watch('notices',view.root,value=>{
+        if(active!==view||view.noticeHash!==signature)return;
+        const collapsed=value==='closed:'+signature && visible.length>0;
+        if(view.preferences.collapsed===collapsed)return;
+        if(view.root.contains(document.activeElement))return false;
+        view.preferences.collapsed=collapsed;
+        savePreferences(view);
+        paint(view);
+      });
       if (changed || !view.painted) {
         view.painted = true;
         paint(view);

@@ -1106,7 +1106,7 @@
     const entryMode = new URLSearchParams(window.location.search).get('mode') ||
       (entryPath === '/login' || entryPath === '/register' ? entryPath.slice(1) : '');
     try {
-      session = await api.restoreSessionAuth();
+      session = await api.restoreSessionAuth({anonymousEntry:deferredWorkspace?.hasAttribute('data-no-session')===true});
     } catch (error) {
       if (error.status !== 401) {
         const target = $('v2ModuleRoot');

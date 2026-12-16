@@ -51,6 +51,8 @@ test('访客首屏只延迟业务模块，脚本次序、指纹和覆盖范围�
  assert.ok(!template[1].includes('/frontend/components/site-icons.js?'));
  assert.equal(signedOut.replace(template[0]+'\n  ',template[1]),source.html);
  assert.equal(deferSignedOutModules(signedOut),signedOut);
+ assert.ok(!signedOut.includes('data-no-session'));
+ assert.ok(deferSignedOutModules(source.html,{noCookie:true}).includes('data-no-session'));
  assert.equal(deferSignedOutModules(original),original);
  const broken=source.html.replace('<script src="/frontend/main.js','<span>extra</span><script src="/frontend/main.js');
  assert.equal(deferSignedOutModules(broken),broken);
@@ -75,7 +77,7 @@ test('静态合并包与角色权限分离，只有文件名和请求指纹相�
    const response=await get('/login',mode);
    assert.equal(response.status,200);
    assert.match(response.headers.get('cache-control'),/no-store/);
-   assert.equal(await response.text(),mode==='ok'?deferSignedOutModules(source.html):original);
+   assert.equal(await response.text(),mode==='ok'?deferSignedOutModules(source.html,{noCookie:true}):original);
    assert.equal(response.headers.get('ETag'),null);
  }
  for(const [name,code] of source.packed) {

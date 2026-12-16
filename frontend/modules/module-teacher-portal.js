@@ -722,7 +722,9 @@
     }));
     const range=view.root.querySelector('[data-agenda]');
     if(range)range.onchange=()=>{
+      if (!isCurrent(view)) return;
       view.window=range.value;
+      window.MrxuPreferences?.choose('agenda',view.window,view.root);
       try{localStorage.setItem(scheduleKey(view.owner),view.window);}catch{}
       if(view.panel)rememberGradeDrafts(view);
       draw(view);view.root.querySelector('[data-agenda]')?.focus({preventScroll:true});
@@ -1049,6 +1051,16 @@
     const owner = api().getSessionAuth()?.accountId || api().getSessionAuth()?.studentId;
     if (current?.root === root && current.owner === owner && root.querySelector('.teacher-portal')) return;
     current = { root, owner, window:schedulePreference(owner),sequence:0, selected:'', loading:true, error:'' };
+    const view=current;
+    window.MrxuPreferences?.watch('agenda',root,range=>{
+      if(!isCurrent(view)||view.window===range)return;
+      // A background preference update must never redraw a form in progress.
+      if(view.panel||view.selected||root.contains(document.activeElement)||
+        document.querySelector('dialog[open]'))return false;
+      view.window=range;
+      try{localStorage.setItem(scheduleKey(view.owner),view.window);}catch{}
+      draw(view);
+    });
     void load(current);
   }
 

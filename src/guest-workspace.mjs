@@ -1,6 +1,6 @@
 // Only the regular versioned application is eligible. Local development,
 // incomplete builds and unexpected markup retain the ordinary entry point.
-export function deferSignedOutModules(html) {
+export function deferSignedOutModules(html, {noCookie=false}={}) {
   if (!html.includes('data-workspace-packs="1"') || html.includes('id="workspace-after-auth"')) return html;
   const start = html.indexOf('<script src="/public/js/wyj-home.js?v=sha256-');
   const end = html.indexOf('<script src="/frontend/main.js?v=sha256-');
@@ -12,5 +12,6 @@ export function deferSignedOutModules(html) {
   if (!body.includes('/frontend/modules/module-knowledge.js?') ||
       !body.includes('/frontend/components/student-handouts.js?') ||
       body.replace(script, '').replace(/<!--[\s\S]*?-->/g, '').trim()) return html;
-  return html.slice(0, start) + '<template id="workspace-after-auth">' + body + '</template>\n  ' + html.slice(end);
+  const entry = noCookie ? '<template id="workspace-after-auth" data-no-session>' : '<template id="workspace-after-auth">';
+  return html.slice(0, start) + entry + body + '</template>\n  ' + html.slice(end);
 }

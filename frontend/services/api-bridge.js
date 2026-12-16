@@ -91,6 +91,7 @@
     accountSession = {
       verified: true,
       role: account.role,
+      sessionAccount: account.sessionAccount === true,
       accessRole: account.role,
       redirectTo: roleRoutes[account.role],
       membershipStatus: account.membershipStatus || 'free',
@@ -218,8 +219,14 @@
     return getSessionAuth();
   }
 
-  async function restoreSessionAuth() {
+  async function restoreSessionAuth({anonymousEntry=false}={}) {
     const code = getAdminAccessCode();
+    // The private, uncached login document was served without a session cookie.
+    // A tab's admin code and all authenticated opens still need live validation.
+    if (anonymousEntry && !code && !accountSession) {
+      window.MingshiOfflineRecitation?.forget();
+      return null;
+    }
     if (code) {
       const result = await requestJson('/api/v1/auth/status', { credentials: 'omit', timeoutMs: 8000 });
       if (code !== getAdminAccessCode()) return getSessionAuth();

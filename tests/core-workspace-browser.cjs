@@ -31,7 +31,7 @@ async function fixture() {
     '20261227_art_gaokao_weekly','20261214_exam_photo_diagnoses','20261220_student_file_archives',
     '20261220_teacher_lesson_notice_reads','20261208_teacher_classroom','20261221_teacher_lesson_closure',
     '20261222_student_blind_practice','20261220_enrollment_operations','20261221_enrollment_quick_assessment',
-    '20261230_admin_student_settings','20261231_admin_student_access_expiry'].map(name => 'migrations/'+name+'.sql')]);
+    '20261230_admin_student_settings','20261231_admin_student_access_expiry','20261216_workspace_preferences'].map(name => 'migrations/'+name+'.sql')]);
   const source = read('paper-worker.mjs').toString();
   for (const table of ['art_node_light_table','art_wrong_book']) sql.exec(source.match(new RegExp('CREATE TABLE IF NOT EXISTS '+table+' .*?(?='+'\\x60)'))[0]);
   const env = { DB: {
@@ -262,7 +262,18 @@ async function run(browser,width) {
     const loginLink=await page.getByRole('link',{name:/登录家长账号/}).getAttribute('href');
     assert.equal(new URL(loginLink,origin).searchParams.get('code'),child.bindCode);
     await layout('compact');
-    await goto('/parent?redeem=1&code='+child.bindCode);
+    // The browser may follow a fulfilled redirect outside Playwright routing.
+    // Resolve only this real Worker redirect locally, then navigate from scratch.
+    const initial=new URL('/parent?redeem=1&code='+child.bindCode,origin);
+    const response=await worker.fetch(new Request(initial),env);
+    assert.equal(response.status,302);
+    const link=new URL(response.headers.get('location'),origin);
+    assert.equal(link.origin,origin);
+    assert.equal(link.pathname,'/login');
+    assert.equal(link.searchParams.get('role'),'parent');
+    assert.equal(link.searchParams.get('code'),child.bindCode);
+    assert.equal(link.searchParams.get('redeem'),'1');
+    await goto(link.pathname+link.search+link.hash);
     await login('parent');
     assert.equal(await loc('input[name=bindCode]').inputValue(),child.bindCode);
     assert.equal(sql.prepare('SELECT COUNT(*) n FROM parent_student_links').get().n,1);
@@ -374,7 +385,8 @@ module.exports = { fixture, origin, asset, password };
 if (require.main === module) (async()=>{
   const {buildWorkspace}=await import('../scripts/pack-workspace.mjs');
   buildWorkspace(base);
-  const browser=await chromium.launch({executablePath:process.env.ENROLLMENT_CHROMIUM_PATH});
+  const browser=await chromium.launch({executablePath:process.env.ENROLLMENT_CHROMIUM_PATH,
+    args:['--host-resolver-rules=MAP * ~NOTFOUND','--no-proxy-server']});
   try { for (const width of [1440,390]) await run(browser,width); }
   finally { await browser.close(); }
 })().catch(error=>{console.error(error); process.exitCode=1;});

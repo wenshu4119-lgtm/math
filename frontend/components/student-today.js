@@ -619,7 +619,9 @@
           aria-pressed="${minutes===n}" data-duration="${n}">${n} 分钟</button>`).join('')}</div>
         <button type="button" data-priority-start>${art && ui.art.freeArt?'进入免费体验':'开始这项任务'}</button></div>`;
       for (const choice of root.querySelectorAll('[data-duration]')) choice.onclick=()=>{
+        if (home!==ui || api().getSessionAuth()?.studentId!==student) return;
         minutes=Number(choice.dataset.duration);
+        window.MrxuPreferences?.choose('practiceMinutes',String(minutes),root);
         try{sessionStorage.setItem(key,String(minutes));}catch{}
         update();root.querySelector('[aria-pressed=true]')?.focus({preventScroll:true});
       };
@@ -641,6 +643,13 @@
     }
     ui.refreshPriority=update;
     update();
+    if(!ui.state.scenePreview)window.MrxuPreferences?.watch('practiceMinutes',root,value=>{
+      if (home!==ui || api().getSessionAuth()?.studentId!==student || minutes===Number(value)) return;
+      if (root.contains(document.activeElement)) return false;
+      minutes=Number(value);
+      try{sessionStorage.setItem(key,value);}catch{}
+      update();
+    });
   }
 
   async function resumeScreening(ui,claim=false) {
