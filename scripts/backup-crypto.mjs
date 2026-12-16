@@ -203,6 +203,14 @@ async function decryptInto(inputPath, password, consume) {
   });
 }
 
+// Authenticate before yielding any archive bytes to a child process. Re-authenticate
+// while streaming, so a concurrent change also prevents a successful completion.
+export async function pipeAuthenticatedArchive(inputPath, password, ...destinations) {
+  if (!destinations.length) throw new Error('No archive destination');
+  await verifyArchive(inputPath, password);
+  await decryptInto(inputPath, password, (source, decipher) => pipeline(source, decipher, ...destinations));
+}
+
 export async function decryptArchive(inputPath, outputPath, password) {
   return await decryptInto(inputPath, password, async (source, decipher) => {
     await withNewOutput(outputPath, async (temporary) => {

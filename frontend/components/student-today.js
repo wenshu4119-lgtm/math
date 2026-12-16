@@ -308,12 +308,55 @@
     if (home?.root?.isConnected && home.root.querySelector('[data-handout-breakdown]')) void refreshHandouts(home);
   });
 
+  function writeHandoutReport(ui, data) {
+    const host=ui.root.querySelector('[data-handout-report]');
+    if(!host || home!==ui)return;
+    const esc=api().escapeHtml;
+    if(data.error){
+      host.innerHTML='<h2>高中数学精品</h2><p>暂时未能读取精讲记录。请稍后重试。</p><button type="button" class="v2-btn" data-refresh-handout-report>重新读取</button>';
+      host.querySelector('button').onclick=()=>{if(home===ui)void refreshHandouts(ui);};
+      return;
+    }
+    const {documents,completed,correct,wrong,held,practiceId}=data;
+    if(!documents.length){host.hidden=true;return;}
+    host.hidden=false;
+    const latest=documents.filter(d=>d.lastAttemptAt).sort((a,b)=>b.lastAttemptAt.localeCompare(a.lastAttemptAt))[0];
+    const observed=completed+held;
+    const pending=documents.reduce((n,d)=>n+Number(d.awaitingCount??d.pendingCount??0),0);
+    const recentLesson=latest?.title?.replace(/（学生版）(?:\s*-.*)?$/u,'');
+    const stamp=latest && new Date(latest.lastAttemptAt).toLocaleString('zh-CN',
+      {timeZone:'Asia/Shanghai',hour12:false,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'});
+    host.innerHTML=`<h2>高中数学精品</h2>
+      ${observed ? `<p class="study-memo">已作答 ${observed} 题，最近答对 ${correct} 题，精讲错题 ${wrong} 题。</p>
+        ${pending?`<p>待教师复核 ${pending} 题。自评不计正确，尚在核对的重做题沿用上次核验结果。</p>`:''}
+        ${latest?`<p>最近作答　${esc(stamp)}（北京时间）<br>${esc(recentLesson||latest.title)}</p>`:''}
+        <p>按每题最近一次核验统计。此处只计精讲自测，与基础训练、隔日复测分别记录。</p>` :
+        '<p>选一讲进入自测，提交第一题后，这里会列出已作答、答对和待复核的题数。</p>'}
+      <div class="handout-report-actions">
+        ${wrong?`<button type="button" class="v2-btn v2-btn-primary" data-report-handouts="wrong">复习 ${wrong} 道精讲错题</button>`:''}
+        <button type="button" class="v2-btn" data-report-handouts="browse">${practiceId?'继续本轮自测':observed?'回到精讲':'选学一讲'}</button>
+      </div>`;
+  }
+
   async function refreshHandouts(ui) {
+    ui.handoutRequest?.abort();
     const request = ui.handoutRequest = new AbortController();
     try {
-      const { documents, practiceId } = await api().requestJson('/api/student/senior-math-jingjiang/documents', {
-        signal: request.signal, upgradeOnLocked: false
-      });
+      const fetchSummary=async()=>{
+        const data=await api().requestJson('/api/student/senior-math-jingjiang/documents',{
+          signal:request.signal,upgradeOnLocked:false,cache:'no-store'
+        });
+        if(!Array.isArray(data?.documents))throw new Error('精讲记录返回不完整');
+        return data;
+      };
+      let summary;
+      try {summary=await fetchSummary();}
+      catch(error){
+        if(request.signal.aborted || ui!==home || ui.handoutRequest!==request ||
+           (error.status && ![502,503,504].includes(error.status)))throw error;
+        summary=await fetchSummary();
+      }
+      const {documents,practiceId}=summary;
       if (home !== ui || ui.handoutRequest !== request) return;
       const readAction = ui.root.querySelector('#student-handouts-action');
       const quizAction = ui.root.querySelector('#student-handouts-action1');
@@ -334,6 +377,7 @@
         correct += doc.correctCount || 0;
         total += doc.questionCount;
       }
+      writeHandoutReport(ui,{documents,completed,correct,wrong,held,practiceId});
       const link = ui.root.querySelector('[data-today-tool="handouts-wrong"]');
       if (link) {
         const label = link.querySelector('[data-wrong-count]') || document.createElement('span');
@@ -353,6 +397,11 @@
       setMetric(ui.root, 'handouts', total ? `${completed+held}/${total}` : '暂无内容');
     } catch (error) {
       if (home !== ui || ui.handoutRequest !== request || request.signal.aborted) return;
+      const report=ui.root.querySelector('[data-handout-report]');
+      if(report){
+        if([402,403].includes(error.status))report.hidden=true;
+        else writeHandoutReport(ui,{error:true});
+      }
       if ([402,403].includes(error.status)) setMetric(ui.root, 'handouts', '未开通');
       else metricRetry(ui, 'handouts');
     }
@@ -368,6 +417,7 @@
         window.MingshiV2App.renderApp();
       }
       if(home===ui)void refreshHandouts(ui);
+      else if(ui.source==='report')home?.root?.querySelector('[data-handout-report]')?.focus({preventScroll:true});
       else if(ui.source)home?.root?.querySelector(ui.source==='resources'?'[data-resource=handouts]':'[data-from-handouts]')?.focus({preventScroll:true});
     } });
     // The native modal makes everything outside it inert. Keep the existing navigation
@@ -552,13 +602,14 @@
       const subject=weak?.subjectKey || account.enrolledSubjects?.[0] || account.subscriptions?.find(s=>s.allowedSubject)?.allowedSubject ||
         (ui.state.selectedSubject!=='all' && ui.state.selectedSubject) || 'math';
       const art=!!ui.art;
-      const handout=secondary && !art && account.membershipStatus==='free' && minutes!==5;
+      const repeat=!art && account.membershipStatus==='free' && ui.signedPractice && minutes!==30;
+      const handout=secondary && !art && account.membershipStatus==='free' && minutes!==5 && !repeat;
       const sample=!secondary && !art && account.membershipStatus==='free' && minutes===30;
       const free=account.membershipStatus==='free';
-      const title=art ? (minutes===5?'先学三张卡':minutes===15?'读例题，再练同类题':'完成一组闭卷训练') :
+      const title=repeat ? (minutes===5?'重做首练 · '+ui.signedPractice.topic:'回看摸底原卷') : art ? (minutes===5?'先学三张卡':minutes===15?'读例题，再练同类题':'完成一组闭卷训练') :
         handout?'高中数学精品自测':sample?'读样卷，独立重做一题':free?(minutes===15?'五题摸底后再做针对练习':'做五题摸底，找到第一处失分'):
           weak?'先补最早未订正的考点':'完成一组基础练习';
-      const condition=art ? (minutes===5?'翻卡后做 3 卡短练，按空核对。':minutes===15?'学完一个考点，独立练一题。':'完成当科训练，正确率达到 90% 亮绿灯。') :
+      const condition=repeat ? (minutes===5?'独立重做一题，核对第一步。重练不改成绩和复测时间。':'重答已做过的摸底题，核对每题错因。不占用新额度。') : art ? (minutes===5?'翻卡后做 3 卡短练，按空核对。':minutes===15?'学完一个考点，独立练一题。':'完成当科训练，正确率达到 90% 亮绿灯。') :
         handout?`先做 ${shortCount} 题，核验后订正错项。` : sample?'读一份样卷讲义，遮住答案写出关键步骤，再核对错因。':
           free ? (minutes===15?'提交 5 题，再练报告推荐的薄弱项，写出错因。':'答完 5 题并找出最需要补的考点。') :
         `最多 ${shortCount} 题，独立作答后核对过程，正确率达到 90% 亮绿灯。`;
@@ -575,6 +626,8 @@
       const begin=root.querySelector('[data-priority-start]');
       begin.onclick=()=>{
         if (home!==ui || api().getSessionAuth()?.studentId!==student) return;
+        if (repeat) return location.assign('/exam-photo-diagnosis?'+new URLSearchParams({
+          track:ui.signedPractice.track,resumePractice:'1',repeat:minutes===5?'first':'screen'}));
         if (art) return ui.art.open(minutes===5?'read':minutes===15?'study':'practice',begin);
         if (handout) {
           ui.handoutEntry={entry:'practice',opener:begin,shortCount};
@@ -586,6 +639,7 @@
           ...(sample?{sample:subject}:{quick:'1',minutes}),track:secondary?'senior':'junior',subject}));
       };
     }
+    ui.refreshPriority=update;
     update();
   }
 
@@ -601,7 +655,11 @@
       const recommended=ui.root.querySelector('[data-priority]');
       const due = nextOn && nextOn<=new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Shanghai'});
       const text=completed?'已完成三轮练习':due?'今天可做，约 3 分钟':nextOn+' 开放';
-      if (recommended && (due || !saved)) recommended.hidden=true;
+      if(recommended){
+        ui.signedPractice=saved && steps>0 ? data.practice : null;
+        recommended.hidden=Boolean(due || !saved);
+        if(!recommended.hidden && ui.signedPractice)ui.refreshPriority?.();
+      }
       const safe=api().escapeHtml;
       box.innerHTML=`<div class="student-practice-progress"><div><strong>${safe(label)} · ${safe(topic)}</strong>
         <p>${safe(text)}　进度 ${steps}/3</p></div>
@@ -699,6 +757,7 @@
         ${enrolled ? '<section hidden data-first-practice aria-label="摸底后的首练与复测"></section>' : ''}
         ${art?.freeArt && !report ? '<div class="scene-actions"><span>进入体验后主动开始，计时 72 小时。</span><a href="/student?redeem=1">开通正式课程</a></div>' : ''}
         ${enrolled ? '<div data-training-pending></div>' : ''}
+        ${report && state.stage!=='junior' ? '<section class="workbench-card handout-report" data-handout-report aria-label="精品作答记录" tabindex="-1" aria-live="polite"><h2>高中数学精品</h2><p>正在读取精讲记录…</p></section>':''}
         ${report ? '<section data-student-reports></section><section data-student-daily></section>' : ''}
         ${!report && account.membershipStatus === 'free' && !art ? `<nav class="scene-actions" aria-label="免费体验">
           <a class="v2-btn" href="/qbank">题库</a><a class="v2-btn" href="/knowledge">知识库</a>
@@ -714,10 +773,10 @@
         </div><section id="studentRecords" class="workbench-page" aria-label="我的学习档案与通知" hidden></section>` : ''}
         ${!account.anonymousCourse && !document.getElementById('v2WorkspaceLegalFooter') && window.MrxuLegal?.footerMarkup
           ? `<footer class="site-legal-footer no-print" aria-label="合规与公开致谢">${window.MrxuLegal.footerMarkup()}</footer>` : ''}</section>`;
-      home = { root, key, state, art,source,handoutEntry:transfer };
+      home = { root, key, state, art,source,handoutEntry:transfer,owner:cacheOwner,hub:report?'report':null };
       if (enrolled && !report) bindPriority(home,account);
       if (enrolled && !account.trial) void resumeScreening(home);
-      if (enrolled && !report) void refreshHandouts(home);
+      if (enrolled && (!report || state.stage!=='junior')) void refreshHandouts(home);
       root.querySelector('[data-student-today]').onclick = event => {
         const control = event.target.closest('button');
         if (!control) return;
@@ -746,6 +805,10 @@
           return;
         }
         if (control.hasAttribute('data-today-signout')) return window.MingshiV2App.signOut();
+        if (report && control.dataset.reportHandouts) {
+          home.handoutEntry={entry:control.dataset.reportHandouts,opener:control};
+          return window.MingshiV2App.navigateStudentView('handouts');
+        }
         const task = control.dataset.todayStep || control.dataset.todayTool;
         if (!task) return;
         if (enrolled && Object.hasOwn(handoutEntries, task)) {
@@ -790,7 +853,7 @@
       const panel = root.querySelector('[data-student-reports]');
       const reports = (state.examReports || []).filter(row => !row.isArtDemoReport);
       if (reports.length) window.MingshiV2Modules.Module4Exam.renderDiagnosticReport(panel, state);
-      else panel.innerHTML = '<div class="workbench-card">还没有考评报告。完成基础训练后，可在这里查看成绩和错题分析。</div>';
+      else panel.innerHTML = '<div class="workbench-card"><h2>基础训练</h2><p>提交首组基础训练后，这里会显示本组成绩和错题分析。</p><a class="v2-btn" href="/student">查看今日任务</a></div>';
       const daily = (state.dailyTasks || []).filter(task => task.attemptId && task.revision && task.status === 'completed' && task.result);
       const esc = api().escapeHtml;
       root.querySelector('[data-student-daily]').innerHTML = daily.length ? `<div class="workbench-card">

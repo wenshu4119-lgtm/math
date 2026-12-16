@@ -1,3 +1,4 @@
+import { freshBankPrompts, requireAvailable, reservedQuestions } from './assessment-exclusions.mjs';
 import { countQuestion, reviewedBankQuestion, contentReview } from './reviewed-curriculum.mjs';
 import { accuracyLight } from './accuracy-light.mjs';
 import { ENGLISH_WRITTEN_QUESTION_SQL } from './english-written-scope.mjs';
@@ -142,7 +143,8 @@ async function start(env, url, body, services) {
     ', ROW_NUMBER() OVER (PARTITION BY ' + RANK + ',q.manual_node_id ORDER BY length(q.stem_text)>750, json_array_length(CASE WHEN json_valid(q.options_json) THEN q.options_json ELSE \'[]\' END)<2, random()) AS sample_rank' +
     SOURCE + ') SELECT * FROM ranked WHERE sample_rank <= 5 ORDER BY sample_rank, length(stem_text)>750, random() LIMIT 220')
     .bind(scope.stage, subjectKey, scope.subdomain).all();
-  const selected = chooseQuestions(results.filter(row => row.q_id !== countQuestion).map(row => eligibleQuestion(row, scope, services.sanitizeSvg)).filter(Boolean));
+  const reserved=await reservedQuestions(env.DB,getStudent(services),results.map(q=>q.q_id));
+  const selected = chooseQuestions(results.filter(row => row.q_id !== countQuestion && !reserved.has(row.q_id)).map(row => eligibleQuestion(row, scope, services.sanitizeSvg)).filter(Boolean));
   if (selected.length !== QUESTION_COUNT) failure(503, 'quick_questions_unavailable', '本学科暂未凑齐 5 道可在线判分的题，请使用完整拍卷诊断。');
   const questions = selected.map(({ row, kind, imageUrl }) => ({
     id: row.q_id, stem: row.stem_text, difficulty: row.difficulty_rank === 0 ? '基础' : '中档',
@@ -206,6 +208,8 @@ async function submit(env, url, body, services, request) {
   const key = await services.key(env);
   const attempt = await unseal(value(body.proof), key, 'questions', url.hostname);
   const answers = parseAnswers(body.answers, attempt.ids);
+  await requireAvailable(env.DB,getStudent(services),attempt.ids);
+  if (attempt.ids.includes(countQuestion)) failure(409,'quick_item_paused','题目已暂停，请重新开始摸底。');
   const answerHash = hex(await crypto.subtle.digest('SHA-256', encoder.encode(JSON.stringify(answers))));
   const find = () => env.DB.prepare('SELECT answer_hash, report_json, submitted_at FROM enrollment_quick_assessments WHERE assessment_id=?')
     .bind(attempt.id).first();
@@ -304,24 +308,55 @@ async function progress(env,url,body,services,request) {
   return {ok:true,practice:row ? practiceState(row) : null};
 }
 
+// Review uses only a signed-in learner's own submitted items. It is independent
+// of the diagnostic allowance, D+1/D+7 clocks, and mastery evidence.
+async function repeatPractice(env,url,services,row,kind) {
+  if (!row.student_id || row.student_id!==getStudent(services))failure(403,'practice_owner','请先将首练保存到当前学生账号。');
+  const state=practiceState(row);
+  const history=json(row.answers_json,[]);
+  if(!history.length)failure(409,'practice_required','请先做完第一道针对练习。');
+  const screen=kind==='screen';
+  const quiz=screen && await env.DB.prepare('SELECT report_json FROM enrollment_quick_assessments WHERE assessment_id=?')
+    .bind(row.assessment_id).first();
+  const source=screen?json(quiz?.report_json,{}).questionIds:history[0].items?.map(q=>q.id);
+  const ids=[...new Set((source||[]).filter(id=>id&&id!==countQuestion))].slice(0,screen?5:1);
+  const scope=scopeFor(services,row.track,row.subject_key);
+  const [reserved,{results}]=await Promise.all([reservedQuestions(env.DB,row.student_id,ids),
+    env.DB.prepare('SELECT '+COLUMNS+SOURCE+' AND q.q_id IN (SELECT value FROM json_each(?4))')
+      .bind(scope.stage,row.subject_key,row.track,JSON.stringify(ids)).all()]);
+  const picks=ids.filter(id=>!reserved.has(id)).map(id=>{
+    const q=results.find(q=>q.q_id===id);
+    return q&&eligibleQuestion(q,scope,services.sanitizeSvg);
+  }).filter(Boolean);
+  if(!picks.length)return {ok:true,practice:state,repeat:true,waitingForTeacher:true};
+  return issuePractice(env,url,services,row,picks,{...state,label:screen?'回看摸底原卷':'重做首练'},true);
+}
+
 async function firstPractice(env,url,body,services,request) {
   const row=await savedPractice(env,url,body,services,request,{create:!!body.bookingProof});
   if (!row) failure(404,'quick_missing','尚未开始首练，请先做五题摸底。');
   const state=practiceState(row);
+  if(['first','screen'].includes(body.repeat))return repeatPractice(env,url,services,row,body.repeat);
   if (state.completed || state.nextOn>teachingDay(Date.now())) return {ok:true,practice:state};
   const quiz=await env.DB.prepare('SELECT report_json FROM enrollment_quick_assessments WHERE assessment_id=?').bind(row.assessment_id).first();
   const report=json(quiz?.report_json,{});
   const answers=json(row.answers_json,[]);
   const scope=scopeFor(services,row.track,row.subject_key);
   const avoid=[...(report.questionIds || []),...answers.flatMap(a=>a.items.map(i=>i.id)),countQuestion];
+  const topics=state.steps===2 ? (report.topics||[row.node_id]) : [row.node_id];
   const pool=await env.DB.prepare('SELECT '+COLUMNS+SOURCE+` AND q.manual_node_id IN (SELECT value FROM json_each(?4))
     AND q.q_id NOT IN (SELECT value FROM json_each(?5))
     ORDER BY CASE WHEN q.manual_node_id=?6 THEN 0 ELSE 1 END, q.is_variant DESC, q.q_id LIMIT 120`)
-    .bind(scope.stage,row.subject_key,row.track,JSON.stringify(state.steps===2 ? (report.topics||[row.node_id]) : [row.node_id]),
+    .bind(scope.stage,row.subject_key,row.track,JSON.stringify(topics),
       JSON.stringify(avoid),row.node_id).all();
   const select = rows=>rows.map(r=>eligibleQuestion(r,scope,services.sanitizeSvg)).filter(Boolean);
-  let options=select(pool.results);
-  if (!options.length && !state.steps) {
+  const [reserved,fresh]=await Promise.all([
+    reservedQuestions(env.DB,row.student_id,[...pool.results.map(q=>q.q_id),report.recommended?.questionId]),
+    freshBankPrompts(env.DB,row,topics,avoid)
+  ]);
+  let options=select(pool.results).filter(({row:q})=>!reserved.has(q.q_id)&&fresh(q));
+  if (!options.length && !state.steps && report.recommended?.questionId && report.recommended.questionId!==countQuestion &&
+      !reserved.has(report.recommended.questionId)) {
     // A sparse chapter can still offer a correction exercise. Never reuse one as delayed mastery evidence.
     const retry=await env.DB.prepare('SELECT '+COLUMNS+SOURCE+' AND q.q_id=?4')
       .bind(scope.stage,row.subject_key,row.track,report.recommended.questionId).all();
@@ -337,11 +372,22 @@ async function firstPractice(env,url,body,services,request) {
     const other=options.find(item=>item.row.manual_node_id!==picks[0].row.manual_node_id);
     if (other) picks.push(other);
   }
+  return issuePractice(env,url,services,row,picks,state,false,avoid.includes(picks[0].row.q_id));
+}
+
+async function issuePractice(env,url,services,row,picks,state,repeat=false,correction=false) {
   const questions=picks.map(({row:q,kind,imageUrl})=>({id:q.q_id,stem:q.stem_text,options:kind.options,mode:kind.mode,
     difficulty:q.difficulty_rank===0?'基础':'中档',...(imageUrl?{imageUrl}:{})}));
+  const revisionHash=await promptRevision(picks);
   const proof=await seal(await services.key(env),'practice',{host:url.hostname,assessment:row.assessment_id,ids:questions.map(q=>q.id),
-    revision:row.revision,expires:nowSeconds()+EXPIRES_AFTER});
-  return {ok:true,practice:state,questions,proof,correction:avoid.includes(questions[0].id)};
+    repeat,revisionHash,revision:row.revision,expires:nowSeconds()+EXPIRES_AFTER});
+  return {ok:true,practice:state,questions,proof,correction,...(repeat?{repeat:true}:{})};
+}
+
+async function promptRevision(picks){
+  // Sign the presentation, excluding all answers and grading data.
+  const prompts=picks.map(({row:q,kind,imageUrl})=>[q.q_id,q.manual_node_id,q.stem_text,kind.mode,kind.options,imageUrl||'']);
+  return hex(await crypto.subtle.digest('SHA-256',encoder.encode(JSON.stringify(prompts))));
 }
 
 async function verifyPractice(env,url,body,services,request) {
@@ -349,6 +395,8 @@ async function verifyPractice(env,url,body,services,request) {
   const token=await unseal(value(body.proof),key,'practice',url.hostname);
   const row=await savedPractice(env,url,body,services,request);
   if (!row || token.assessment!==row.assessment_id) failure(403,'practice_missing','请在原账号或原设备打开。');
+  await requireAvailable(env.DB,row.student_id,token.ids);
+  if(token.ids.includes(countQuestion))failure(409,'quick_changed','该题已暂停，请重新打开。');
   const history=json(row.answers_json,[]);
   if (!Array.isArray(body.answers) || body.answers.length!==token.ids.length || body.answers.some((a,i)=>
     a.id!==token.ids[i] || !value(a.answer) || value(a.answer).length>300)) failure(422,'invalid_practice','请逐题完成首练。');
@@ -357,18 +405,31 @@ async function verifyPractice(env,url,body,services,request) {
   const scope=scopeFor(services,row.track,row.subject_key);
   const {results}=await env.DB.prepare('SELECT '+COLUMNS+', q.analysis_text'+SOURCE+' AND q.q_id IN (SELECT value FROM json_each(?4))')
     .bind(scope.stage,row.subject_key,row.track,JSON.stringify(token.ids)).all();
-  const entries=body.answers.map(input=>{
-    const data=results.find(q=>q.q_id===input.id);
-    const selected=data&&eligibleQuestion(data,scope,services.sanitizeSvg);
-    if (!selected) failure(409,'quick_changed','练习题已更新，请重新打开。');
+  const ordered=token.ids.map(id=>{
+    const q=results.find(q=>q.q_id===id);
+    return q&&eligibleQuestion(q,scope,services.sanitizeSvg);
+  });
+  if(ordered.some(item=>!item)||token.revisionHash!==await promptRevision(ordered))failure(409,'quick_changed','练习题已更新，请重新打开。');
+  const entries=body.answers.map((input,index)=>{
+    const selected=ordered[index],data=selected.row;
     const grade=gradeQbankAnswer({...data,options:selected.kind.options,answer_text:selected.kind.expectedChoice??data.answer_text},input.answer);
     return {id:input.id,nodeId:data.manual_node_id,given:input.answer,unsure:input.unsure===true,
       correct:grade.pendingReview ? null : grade.correct,feedback:grade.feedback,analysis:data.analysis_text,answer:data.answer_text};
   });
+  if (token.repeat===true) {
+    if(!row.student_id||row.student_id!==getStudent(services))failure(403,'practice_owner','请使用原学生账号核对本次重练。');
+    return {ok:true,repeat:true,practice:state,entries,gradeSource:'自动核验'};
+  }
   const digest=hex(await crypto.subtle.digest('SHA-256',encoder.encode(JSON.stringify(body.answers))));
   const replyFor = saved => ({ok:true,practice:practiceState(saved),entries,gradeSource:'自动核验'});
   if (token.revision<row.revision && history[token.revision]?.digest===digest) return replyFor(row);
   if (token.revision!==row.revision || state.completed || state.nextOn>today) failure(409,'practice_changed','进度已更新，请刷新查看。');
+  if (state.steps) {
+    const screen=await env.DB.prepare('SELECT report_json FROM enrollment_quick_assessments WHERE assessment_id=?').bind(row.assessment_id).first();
+    const avoid=[...(json(screen?.report_json,{}).questionIds||[]),...history.flatMap(a=>a.items.map(i=>i.id))];
+    const fresh=await freshBankPrompts(env.DB,row,[...new Set(entries.map(i=>i.nodeId))],avoid);
+    if (!ordered.every(({row:q})=>fresh(q)))failure(409,'quick_repeat','这些题已有作答记录，请重新打开练习获取新题。');
+  }
   history.push({id:entries[0].id,date:today,at:new Date().toISOString(),digest,correct:entries.every(item=>item.correct&&!item.unsure),
     items:entries.map(({id,nodeId,given,correct,unsure})=>({id,nodeId,given,correct,unsure}))});
   const saved=await env.DB.prepare(`UPDATE student_first_practice SET answers_json=?,revision=revision+1,updated_at=?

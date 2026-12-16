@@ -1,5 +1,5 @@
-import { coreReviewRequired, englishForms, correctedArchiveReview } from './art-120d-core.mjs';
-import { reviewedTraining } from './reviewed-curriculum.mjs';
+import { coreReviewRequired, englishForms } from './art-120d-core.mjs';
+import { reviewedTraining, reviewedTrainingHistory, courseTitle } from './reviewed-curriculum.mjs';
 import { attachDraft, attachStudyMarks, checkReplay, draftGuard, markStudyItem, saveDraft, staleDraft, submissionDigest } from './art-study-progress.mjs';
 import { accuracyLight } from './accuracy-light.mjs';
 import { addDaysIso, defaultTodayShanghaiIso, diffDaysIso, getIsoWeekday } from '../art-sprint-engine.mjs';
@@ -161,7 +161,7 @@ function questionResponse(row, showSolution = false) {
     : [option?.key, option?.text].filter(Boolean).join('. '));
   const images = pictureUrls(row.images);
   const question = {
-    id: row.question_id, sequence: row.sequence, module: row.module, stem: row.stem,
+    id: row.question_id, sequence: row.sequence, module: courseTitle(row.module), stem: row.stem,
     options, images, question_image_url: images.find(Boolean) ?? null, gradingMode: row.grading_mode
   };
   if (row.gradeVersion) question.gradeVersion=row.gradeVersion;
@@ -941,7 +941,7 @@ async function requireReviewScope(db, studentId, attemptId) {
 }
 
 async function reviewedResult(db, env, studentId, result, today, waitUntil, requestDatabase) {
-  const items = (await augmentArt120dReview(db, env, result.items.map(correctedArchiveReview), waitUntil)).map(item => ({
+  const items = (await augmentArt120dReview(db, env, result.items.map(reviewedTrainingHistory), waitUntil)).map(item => ({
     ...item, gradeSource: item.reviewSource === 'student' ? '学生自评' : item.reviewSource === 'teacher' ? '教师复核' :
       item.graded === false ? '待核对' : '自动核验'
   }));
@@ -999,7 +999,7 @@ async function learningTopic(db, { row, links }, includeExample = false) {
   const studyCards = studyGuide ? [] : (await Promise.all(cardLinks.map(card =>
     loadArt120dKnowledgePreview(db, subjectKey, 'card', card.id, card.title)))).filter(Boolean);
   const example = includeExample ? guide?.example ?? art120dAuthoredStudyExample(subjectKey, module) : null;
-  const name = module.split(/[·•｜|]/u).at(-1).trim().replace(/^考点\s*\d+\s*/u, '');
+  const name = courseTitle(module).split(/[·•｜|]/u).at(-1).trim().replace(/^考点\s*\d+\s*/u, '');
   return { subjectKey, id, sequence, module, topic: (name.length >= 2 ? name : studyGuide?.title || studyCards[0]?.title || module)
     || SUBJECT_LABELS.get(subjectKey), studyGuide, studyCards, example,
     detail_analysis_links: links ?? { linked_cards: [], linked_guides: [] } };
@@ -1056,7 +1056,7 @@ async function learningDay(db, env, actor, startDate, today, dayIndex, subjects,
   // Day 1–15 are bulk-prepared. Prefetch later questions without exposing their analysis in learning.
   if (dayIndex > 15) await augmentArt120dReview(db, env, rows.map(row => ({ id: row.question_id })), waitUntil, details);
   return { dayIndex, subjects: subjects.flatMap(subject => {
-    const items = learned.filter(item => item.subjectKey === subject.key);
+    const items = learned.filter(item => item.subjectKey === subject.key).map(item=>({...item,module:courseTitle(item.module)}));
     return items.length ? [{ ...subject, items }] : [];
   }) };
 }
@@ -1089,7 +1089,7 @@ async function studyGuideDay(db, env, actor, startDate, today, dayIndex, subject
     const guide = await learningTopic(db, topic);
     const detail = byId.get(guide.id).detail_analysis_json ??
       art120dAuthoredStudyExample(guide.subjectKey, guide.module)?.workedExampleAnalysis;
-    return { ...guide, points: detail ? [detail.formula_or_model, ...detail.prerequisite_basics] : [] };
+    return { ...guide, module:courseTitle(guide.module), points: detail ? [detail.formula_or_model, ...detail.prerequisite_basics] : [] };
   }));
   await rejectOtherArtQuiz(requestDatabase(), actor.studentId);
   return attachStudyMarks(db, QUIZ_COURSE, actor.studentId, { ...day, subjects: groups.map(({ rows, ...group }) => ({
@@ -1255,7 +1255,7 @@ const artTrial = {
 };
 
 function trialGuideTitle(row) {
-  return [row.module, `第 ${row.sequence} 项`].filter(Boolean).join(' · ');
+  return [courseTitle(row.module), `第 ${row.sequence} 项`].filter(Boolean).join(' · ');
 }
 
 export async function handleArt120d(request, env, url, services, today = defaultTodayShanghaiIso()) {

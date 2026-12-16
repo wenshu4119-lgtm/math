@@ -6,6 +6,7 @@ import { DocxDocument, formatMathToDocxText } from '../docx-builder.mjs';
 import { JUNIOR_MATH_TEXTBOOK } from '../junior-math-textbook.mjs';
 import { findManualNodeById, getPublicCatalogPayload, SUBJECT_ORDER } from '../manual-catalog.mjs';
 import { QBANK_MOTHER_SQL, QBANK_USABLE_SQL } from '../qbank-library.mjs';
+import { reservedQuestions } from './assessment-exclusions.mjs';
 import { handleQuickEnrollment, QUICK_ENROLLMENT_ACTIONS } from './enrollment-quick-assessment.mjs';
 import { deleteExamPhotos, readVisionFormData, recognizeExamPhotos, validateVisionImages } from './vision-ocr-api.mjs';
 import { archiveIndexStatement, canArchiveForStudent, prepareStudentFileArchive } from './student-file-archive.mjs';
@@ -511,6 +512,20 @@ async function buildTrialHandout(db, scope, redNodes, cards, items) {
   }) };
 }
 
+// Keep the stored diagnosis intact. Exclude classroom and unfinished test
+// material on every read as a later assignment can change release eligibility.
+async function visibleTrial(db,studentId,handout) {
+  const topics=handout?.topics||[];
+  const blocked=await reservedQuestions(db,studentId,topics.flatMap(topic=>(topic.questions||[]).map(q=>q.questionId)));
+  if (!blocked.size) return handout;
+  return {...handout,topics:topics.map(topic=>{
+    const questions=(topic.questions||[]).filter(q=>!blocked.has(q.questionId));
+    return {...topic,questions,missingQuestionCount:Math.max(0,(topic.requestedQuestionCount||2)-questions.length),
+      coverage:{fourPlusTwoCount:questions.filter(q=>q.explanation?.format==='four_plus_two').length,
+        svgQuestionCount:questions.filter(q=>q.diagramSvg||q.solutionDiagramSvg).length}};
+  })};
+}
+
 async function generateTrialHandout(db, scope, summary, items) {
   const redNodes = summary.red || [];
   const cards = await loadCards(db, scope.subjectKey, [...new Set(redNodes.map(node => node.nodeId).filter(Boolean))]);
@@ -751,7 +766,8 @@ async function diagnose(request, env, url, { ownerStudentId, ownerRole, ownerAcc
           sql: 'EXISTS (SELECT 1 FROM exam_photo_diagnoses WHERE diag_id=? AND claimed_user_id=?)',
           args: [diagId, ownerStudentId]
         } };
-      const trialHandout = await generateTrialHandout(env.DB, diagnosis, diagnosis.fourColorSummary, recognizedItems);
+      const trialHandout = await visibleTrial(env.DB,ownerStudentId,
+        await generateTrialHandout(env.DB, diagnosis, diagnosis.fourColorSummary, recognizedItems));
       const reportForWord = { ...diagnosis, trialHandout };
       for (const [part, category, labelSuffix] of [
         ['summary', 'photo_diagnosis', '四色灯盘诊断摘要'],
@@ -797,7 +813,7 @@ async function diagnose(request, env, url, { ownerStudentId, ownerRole, ownerAcc
 const ARCHIVE_FIELDS = 'diag_id, subdomain, subject_key, grade_level, created_at, claimed_at';
 const REPORT_FIELDS = `${ARCHIVE_FIELDS}, recognized_items_json, four_color_summary_json, trial_handout_json`;
 
-async function sampleDiagnosis(db, url, contentTrial) {
+async function sampleDiagnosis(db, url, studentId) {
   const scope = resolveScope(url, url.searchParams.get('subdomain'), url.searchParams.get('subjectKey') || 'math', true);
   const { results = [] } = await db.prepare(`WITH ranked AS (
     SELECT q.q_id, q.manual_node_id, n.title, q.stem_text, q.options_json,
@@ -823,7 +839,7 @@ async function sampleDiagnosis(db, url, contentTrial) {
       scoreSource: gradingStatus === 'unclear' ? 'unknown' : 'teacher', needsReview: gradingStatus === 'unclear' };
   });
   const report = await buildReport(db, scope, items);
-  const trialHandout = await generateTrialHandout(db, scope, report.fourColorSummary, items);
+  const trialHandout = await visibleTrial(db,studentId,await generateTrialHandout(db, scope, report.fourColorSummary, items));
   return { ok: true, ...report, trialHandout, sample: true, stage: scope.stage, subdomain: scope.subdomain, subjectKey: scope.subjectKey,
     items, registrationUrl: registrationUrl(scope.subdomain),
     docxUrl: `${HANDOUT}?sample=1&subdomain=${scope.subdomain}&subjectKey=${scope.subjectKey}` };
@@ -840,7 +856,7 @@ function buildDiagnosisDocx(report, part = 'combined') {
   if (part !== 'practice') {
     document.addHeading(1, part === 'summary' ? '四色灯盘诊断摘要' : '四色考点过关表与薄弱点靶向提高讲义');
     if (report.sample) document.addParagraph('样卷示例。分数仅用于展示诊断流程。');
-    const labels = { red: '红灯', yellow: '黄灯', green: '绿灯', gray: '灰灯' };
+    const labels = { gray: '灰灯', red: '红灯', yellow: '黄灯', green: '绿灯' };
     document.addParagraph(Object.entries(labels).map(([light, label]) => `${label} ${summary.counts?.[light] || 0} 个`).join('  ·  '));
     for (const topic of summary.topics || []) {
       document.addHeading(2, `${labels[topic.light]} · ${topic.title}`);
@@ -894,20 +910,20 @@ function writeReportDocx(report) {
   } });
 }
 
-async function publicHandout(request, db, url, contentTrial) {
-  if (url.searchParams.get('sample') === '1') return writeReportDocx(await sampleDiagnosis(db, url, contentTrial));
+async function publicHandout(request, db, url, contentTrial, studentId) {
+  if (url.searchParams.get('sample') === '1') return writeReportDocx(await sampleDiagnosis(db, url, studentId));
   const row = await findBrowserDiagnosis(request, db, url, url.searchParams.get('diagId'));
   await authorizeDiagnosis(contentTrial, archiveView(row));
-  return writeReportDocx(await reportView(row, db));
+  return writeReportDocx(await reportView(row, db, studentId));
 }
 
-async function startTrialHandout(request, db, url, contentTrial) {
+async function startTrialHandout(request, db, url, contentTrial, studentId) {
   const body = await readBody(request, 4096);
   const diagId = field(body.diagId);
   if (!DIAG_ID.test(diagId)) fail(400, 'invalid_diagnosis_id', '诊断编号不正确。');
   const row = await findBrowserDiagnosis(request, db, url, diagId);
   await authorizeDiagnosis(contentTrial, archiveView(row));
-  const { trialHandout } = await reportView(row, db);
+  const { trialHandout } = await reportView(row, db, studentId);
   return reply({ ok: true, diagId, trialHandout, docxUrl: `${HANDOUT}?diagId=${diagId}` });
 }
 
@@ -944,7 +960,7 @@ function reportSummary(row) {
   return { ...archiveView(row), recognizedItems, fourColorSummary, recommendations: fourColorSummary.recommendations || [] };
 }
 
-async function reportView(row, db) {
+async function reportView(row, db, studentId) {
   const report = reportSummary(row);
   let trialHandout;
   if (row.trial_handout_json === '{}') {
@@ -959,7 +975,7 @@ async function reportView(row, db) {
   } else {
     trialHandout = await unzipHandout(row.trial_handout_json);
   }
-  return { ...report, items: report.recognizedItems, trialHandout };
+  return { ...report, items: report.recognizedItems, trialHandout:await visibleTrial(db,studentId,trialHandout) };
 }
 
 function claimCutoff() { return new Date(Date.now() - COOKIE_AGE * 1000).toISOString(); }
@@ -997,7 +1013,7 @@ async function claimDiagnosis(request, db, owners, contentTrial) {
   }
   if (!owned) fail(404, 'diagnosis_not_found', '未找到可以认领的诊断。');
   await authorizeDiagnosis(contentTrial, archiveView(owned));
-  return { ok: true, diagnosis: await reportView(owned, db) };
+  return { ok: true, diagnosis: await reportView(owned, db, owners[0]) };
 }
 
 async function readArchive(db, url, owners, contentTrial) {
@@ -1008,7 +1024,7 @@ async function readArchive(db, url, owners, contentTrial) {
       WHERE diag_id = ? AND claimed_user_id IN (?, ?)`).bind(id, ...owners).first();
     if (!row) fail(404, 'diagnosis_not_found', '未找到此账号的诊断。');
     await authorizeDiagnosis(contentTrial, archiveView(row));
-    return { ok: true, diagnosis: await reportView(row, db) };
+    return { ok: true, diagnosis: await reportView(row, db, owners[0]) };
   }
   const offset = Number(url.searchParams.get('offset') || 0);
   if (!Number.isInteger(offset) || offset < 0 || offset > 1_000_000) fail(400, 'invalid_offset', '档案分页参数不正确。');
@@ -1105,16 +1121,17 @@ export async function handleEnrollmentRequest(request, env, { identity = null, p
       return response;
     }
     if (path === CATALOG) return await serveCatalog(env.DB, url);
-    if (path === SAMPLE) return wrap(reply(await sampleDiagnosis(env.DB, url, contentTrial), 200,
-      contentTrial ? {} : { 'Cache-Control': 'public, max-age=60' }));
+    const learner = ownerStudentId || (identity?.role==='student' && identity.studentId) || null;
+    if (path === SAMPLE) return wrap(reply(await sampleDiagnosis(env.DB, url, learner), 200,
+      { 'Cache-Control': 'private, no-store' }));
     if (path === DIAGNOSE) {
       const ownedStudent = identity?.sessionAccount && canArchiveForStudent(identity) ? identity.studentId : undefined;
       return wrap(await diagnose(request, env, url, { ownerStudentId: ownerStudentId || ownedStudent, contentTrial,
         ownerRole: ownerStudentId ? 'parent' : ownedStudent ? 'student' : undefined,
         ownerAccountId: ownerStudentId || ownedStudent ? identity?.accountId : undefined }));
     }
-    if (path === HANDOUT) return wrap(await publicHandout(request, env.DB, url, contentTrial));
-    if (path === TRIAL_HANDOUT) return wrap(await startTrialHandout(request, env.DB, url, contentTrial));
+    if (path === HANDOUT) return wrap(await publicHandout(request, env.DB, url, contentTrial, learner));
+    if (path === TRIAL_HANDOUT) return wrap(await startTrialHandout(request, env.DB, url, contentTrial, learner));
     if (path === SHARE) return reply(request.method === 'POST' ? await createReportShare(request, env, url, identity) : await readSharedReport(env, url));
     const owners = ownerStudentId ? [ownerStudentId, legacyOwnerId || ownerStudentId] : archiveOwnerIds(identity);
     if (path === CLAIM) return wrap(reply(await claimDiagnosis(request, env.DB, owners, contentTrial)));

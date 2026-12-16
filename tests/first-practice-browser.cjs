@@ -165,12 +165,33 @@ async function run(browser,width){
     await card.getByText(/进度 1\/3/).waitFor();
     assert.ok((await card.innerText()).includes(topic));
     assert.equal(await card.locator('a').count(),0);
+    const original=cycle().answers_json;
+    const stamps=sql.prepare('SELECT COUNT(*) n FROM enrollment_quick_assessments');
+    for(const [minutes,count] of [[5,1],[15,5]]){
+      const priority=b.locator('[data-priority]');
+      await priority.locator('[data-duration="'+minutes+'"]').click();
+      await priority.getByText(minutes===5?/重做首练/:/回看摸底原卷/).first().waitFor();
+      await priority.locator('[data-priority-start]').click();
+      await quiz(b).getByText(/本次是重练/).waitFor();
+      assert.equal(packets.at(-1).repeat,true);
+      assert.equal(packets.at(-1).questions.length,count);
+      const previous=minutes===5?packets[2]:packets[0];
+      assert.deepEqual(packets.at(-1).questions.map(q=>q.id),previous.questions.map(q=>q.id));
+      assert.ok(packets.at(-1).questions.every(q=>!Object.hasOwn(q,'answer')));
+      for(let i=0;i<count;i++)await answer(b,i===0?1:0);
+      await quiz(b).getByText(/重练仅供核对/).waitFor();
+      assert.equal(cycle().answers_json,original);
+      assert.equal(stamps.get().n,1);
+      await quiz(b).getByRole('link',{name:'返回今日学习'}).click();
+      await card.getByText(/进度 1\/3/).waitFor();
+    }
     for (const [days,step] of [[1,2],[7,3]]) {
       tomorrow(days);
       await b.reload();
       await card.getByRole('link',{name:'继续练习'}).click();
       const quizPage=quiz(b);
-      await quizPage.getByText(days===1?/隔日陌生变式 · 第 1/:/第七天混合复测 · 第 1/).waitFor();
+      await quizPage.locator('[data-quick-progress]').filter({hasText:'第 1 / 2 题'}).waitFor();
+      assert.doesNotMatch(await quizPage.locator('[data-quick-progress]').innerText(),/混合复测|陌生变式/);
       assert.equal(await quizPage.locator('h2').innerText(),days===1?'隔日陌生变式':'第七天混合复测');
       assert.equal(await b.locator('.diagnosis-return a').getAttribute('href'),'/student');
       assert.equal(await quizPage.locator('header').evaluate(e=>e.offsetHeight),56);

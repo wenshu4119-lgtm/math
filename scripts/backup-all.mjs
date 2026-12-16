@@ -32,6 +32,7 @@ const operationalPaths = [
   'scripts/backup-all.mjs', 'scripts/backup-all.ps1', 'scripts/backup_all.ps1',
   'scripts/backup-crypto.mjs', 'scripts/backup-r2.mjs', 'scripts/backup-drive.mjs',
   'scripts/backup-d1.py', 'scripts/backup_git.mjs', 'scripts/backup_hostodo_password.py',
+  'scripts/backup-restic.mjs', 'scripts/backup-restic-sftp.py',
   'scripts/install_backup_task.ps1', 'scripts/backup_task.vbs', 'scripts/lib/wrangler-bin.mjs',
   'scripts/lib/backup-public-policy.mjs', 'scripts/lib/backup-stage.mjs',
 ];
@@ -305,6 +306,13 @@ async function main() {
     plainDirectory(directory);
     const month = batchId.slice(0, 4) + '-' + batchId.slice(4, 6);
     const report = resume ? previous : { batchId, day, trigger, month, complete: false, targets: {} };
+    // Keep the selected repository format across retries. On unprovisioned
+    // systems the existing two-file encrypted upload continues to work.
+    const config = readJson(path.join(runtime, 'restic-active.json'));
+    if (!report.vpsFormat && report.targets.VPS?.status !== 'verified') {
+      report.vpsFormat = config?.format === 'restic-v2' && config?.fullRead === true &&
+        /^[a-f0-9]{64}$/.test(config.snapshot || '') ? 'restic-v2' : 'encrypted-v1';
+    }
     log((resume ? 'Resuming ' : 'Starting ') + batchId);
     save(report);
 
@@ -349,13 +357,20 @@ async function main() {
       target('R2', async () => {
         const { ensureR2Bucket, publishR2 } = await import('./backup-r2.mjs');
         const settings = await ensureR2Bucket(wrangler);
-        return { ...settings, ...await publishR2({ batchId, month, files, directory, wrangler }) };
+        return { ...settings, ...await publishR2({ batchId, month, files, directory:scratch || directory, wrangler }) };
       }),
       target('Drive', async () => {
         const { publishDrive } = await import('./backup-drive.mjs');
         return publishDrive({ batchId, month, files, directory });
       }),
       target('VPS', async () => {
+        if (report.vpsFormat === 'restic-v2') {
+          const { transferProof } = await import('./backup-restic.mjs');
+          await node([path.join(scriptDir, 'backup-restic.mjs'), 'publish', batchId],
+            { label:'Private repository upload and verification', timeout:10_800_000 });
+          const proof = readJson(path.join(directory, 'restic-verified.json'));
+          return transferProof(proof, files[0]);
+        }
         const receipt = path.join(directory, 'vps-receipt.json');
         await python([path.join(scriptDir, 'backup_hostodo_password.py'), '--encrypted', '--project-root', project,
           '--run-id', batchId, '--receipt', receipt, ...files.map(item => item.path)], { label: 'Hostodo private SFTP upload and remote verification' });

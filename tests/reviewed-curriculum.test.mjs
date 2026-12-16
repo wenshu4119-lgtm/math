@@ -91,3 +91,29 @@ test('已暂停摸底题在旧任务和讲解路径统一显示 48；纯题面�
   assert.equal(question.mathStudy.variant,'20+32-6-4=42');
   assert.equal(db.prepare('SELECT answer_text FROM question_bank').get().answer_text,'$42$');
 });
+
+test('专题与考点标题展示校订可重复应用，历史订正标签不改原分，未公开答案的预览仍为纯题面',async()=>{
+  const {courseTitle,reviewedTrainingHistory}=await import('../src/reviewed-curriculum.mjs');
+  for(const [source,title] of [
+    ['专题三数函 · 考点2函数的基本性质','专题三函数 · 考点2函数的基本性质'],
+    ['专题七平而向量 · 考点3平面向量的数量积','专题七平面向量 · 考点3平面向量的数量积'],
+    ['专题十三统 · 考点1随机抽样','专题十三统计 · 考点1随机抽样'],
+    ['专题十四概 · 考点5概率与统计的综合问题','专题十四概率 · 考点5概率与统计的综合问题'],
+    ['专题四词动 · 考点1动词短语','专题四动词 · 考点1动词短语'],
+    ['专题十二场磁 · 考点1磁场磁感应强度安培力','专题十二磁场 · 考点1磁场、磁感应强度与安培力'],
+    ['专题十二场磁 · 考点2洛伦兹力带电粒子在磁场中的运动','专题十二磁场 · 考点2洛伦兹力与带电粒子在磁场中的运动'],
+    ['阶段检测鬈(四)','阶段检测卷(四)'],['法治社厶','法治社会'],['微专题教列的递推关系','微专题数列的递推关系'],
+    ['专题十三人体的内环境与稳态','专题十三人体的内环境与稳态']
+  ]){
+    assert.equal(courseTitle(source),title);
+    assert.equal(courseTitle(title),title);
+  }
+  const prompt={id:'art120d-math-c48ddbb89566e8efc6',stem:'旧题面'};
+  assert.deepEqual(reviewedTrainingHistory(prompt),prompt);
+  const old={...prompt,teacherContent:'原书',correct:false,gradeSource:'教师复核',parts:[{submitted:'(0,2)',expected:'原书'}]};
+  const current=reviewedTrainingHistory(old);
+  assert.equal(current.correct,false);assert.equal(current.needsRecheck,true);
+  assert.equal(current.gradeSource,'教师复核');assert.equal(current.answer,'(1,3)');
+  assert.deepEqual(current.parts,[{submitted:'(0,2)',expected:'(1,3)'}]);
+  assert.equal(old.parts[0].expected,'原书');assert.deepEqual(reviewedTrainingHistory(current),current);
+});

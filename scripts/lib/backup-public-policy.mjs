@@ -28,6 +28,7 @@ export function canPublish(file, previouslyPublic) {
   if (file.split('/').some(item => /^(?:~\$|\.~lock\.)|(?:~|\.(?:tmp|temp|bak|sw[op]|part|crdownload))$/i.test(item))) return false;
   if (file === backupEnvironmentTemplate) return true;
   const name = file.toLowerCase();
+  if (/^scripts\/backup-restic(?:-sftp\.py|\.mjs)$/.test(name)) return false;
   const parts = name.split('/');
   const ext = path.posix.extname(name);
   if (privatePathPart.test(file) || privateDataDirectory.test(file) || privateDataFilename.test(parts.at(-1))

@@ -23,9 +23,11 @@ export function classifyEvidence(record) {
   const title=findManualNodeById(record.nodeId)?.title || record.topic || record.nodeId;
   const stamp=record.recordedAt?.includes(' ') ? record.recordedAt.replace(' ','T')+'Z' : record.recordedAt;
   const independent=record.kind==='independent' && record.retestStatus==='delayed' && record.source!=='学生自评';
-  const certain=items.length && items.every(i=>i.correct!=null && !i.unsure && !i.carriedForward && i.novel===true);
+  const certain=items.length===record.sampleSize && items.length>0 &&
+    items.every(i=>i.id && typeof i.correct==='boolean' && !i.unsure && !i.carriedForward && i.novel===true);
   const stable=Boolean(independent && certain && light==='green' && record.sampleSize>=2 &&
-    new Set(items.map(item=>item.id)).size>=2);
+    d===items.length && n===items.filter(item=>item.correct).length &&
+    new Set(items.map(item=>item.id)).size===items.length);
   const status=record.kind==='self' ? '待复核' : stable ? '已通过隔日复测' :
     items.some(i=>i.unsure) ? '含不确定作答' : independent && light!=='green' ? '复测未通过' :
     independent && record.sampleSize<2 ? '样本不足，需再测' : record.retestStatus==='due' ? '已安排复测' : '待独立复测';

@@ -536,3 +536,11 @@ body:has(#v2AppShell[data-student-today]) :is(.art100d-badge.is-red, .art-quiz-l
 .student-today-dialog.phase-study .family-checkpoint {line-height:1.65;overflow-wrap:anywhere;}
 .student-today-dialog.phase-study [data-family-mock-close] {margin:10px 0;}
 .student-today-dialog.phase-study [data-phase-receipt] {padding:12px;background:var(--site-canvas);border-radius:8px;}
+
+.student-today .handout-report { margin-bottom:16px; max-width:100%; overflow-wrap:anywhere; border-inline-start:4px solid var(--site-accent,#1b5b47); }
+.handout-report h2, [data-student-reports] .workbench-card h2 { font-size:1.12rem; line-height:1.45; margin:0; }
+.handout-report p, [data-student-reports] .workbench-card p { font-size: .94rem; line-height:1.65; margin:.55rem 0; }
+.handout-report p:not(.study-memo) { color:#47576b; }
+.handout-report .study-memo { font-weight:650; }
+.handout-report-actions { display:flex; gap:.625rem; flex-wrap:wrap; margin-block-start:.75rem; }
+.handout-report-actions .v2-btn { min-height:44px; white-space:normal; margin:0; }

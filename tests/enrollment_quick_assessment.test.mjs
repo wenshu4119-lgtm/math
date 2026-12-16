@@ -175,3 +175,58 @@ test('首练绑定最弱考点，学生跨设备续学，隔日更换题目，�
   assert.equal(mastery.events.find(e=>e.stable).sampleSize,2);
   assert.equal((await readEvidence(env.DB,'fit-2')).events.length,0);
 });
+
+test('同题异号不认作新题，派发前出卷或答题中途封存都不能提前给出答案',async t=>{
+  const {handleEnrollmentRequest}=await import('../src/enrollment-api.mjs');
+  const {readEvidence}=await import('../src/mastery-evidence.mjs');
+  const {materialSchema}=await import('../src/lesson-materials.mjs');
+  for(const probe of ['reused','sealed','changed','fresh']){
+    const env=createEnv(t);
+    const start=await post(env,'start',{track:'junior',subjectKey:'en'},JUNIOR);
+    const first=start.data.questions[0];
+    const answers=start.data.questions.map((q,i)=>({id:q.id,answer:i?'A':'B',unsure:false}));
+    const graded=await post(env,'submit',{proof:start.data.proof,answers},JUNIOR);
+    const node='node_'+first.id;
+    const target='own-er';
+    const ask=async (action,body={})=>{
+       const req=new Request(MAIN+API+action,{method:'POST',headers:{Origin:MAIN,'Content-Type':'application/json'},body:JSON.stringify(body)});
+       const r=await handleEnrollmentRequest(req,env,{identity:{role:'student',studentId:target,sessionAccount:true}});
+       return {status:r.status,...await r.json()};
+    };
+    const save=async i=>{
+      const text=probe!=='reused'?'Fresh item number '+i:i===1?first.stem:i===2?'Fresh  variant.':'Fresh variant.';
+      await env.DB.prepare(`INSERT INTO question_bank(q_id,stage,subject_key,manual_node_id,difficulty,question_type,stem_text,options_json,
+        answer_text,analysis_text,text_hash,semantic_sig,review_status,is_variant)
+        VALUES (?,'junior','en',?,'基础','选择',?,'["Monday","Tuesday","Wednesday","Friday"]','B','讲评',?,?,'approved',1)`)
+        .bind('new-'+i,node,text,'id-'+i,'id-'+i).run();
+    };
+    for(let i=0;i<6;i++)await save(i);
+    const submit=q=>ask('verify',{proof:q.proof,answers:q.questions.map(({id})=>({id,answer:'B',unsure:false}))});
+    const initial=await post(env,'practice',{bookingProof:graded.data.bookingProof},JUNIOR);
+    const verified=await post(env,'verify',{proof:initial.data.proof,answers:initial.data.questions.map(({id})=>({id,answer:'B',unsure:false}))},JUNIOR,JUNIOR,initial.cookie);
+    const claim=await handleEnrollmentRequest(new Request(MAIN+API+'progress',{method:'POST',headers:{Origin:MAIN,Cookie:initial.cookie,'Content-Type':'application/json'},body:JSON.stringify({claim:true})}),env,{identity:{role:'student',studentId:target,sessionAccount:true}});
+    if(verified.status!==200||!claim.ok)throw Error('Start failed '+verified.status+' '+claim.status);
+    await env.DB.prepare("UPDATE student_first_practice SET answers_json=json_set(answers_json,'$[0].date',date('now','+8 hours','-1 day'))").run();
+    const lock=async()=>{
+      await env.DB.prepare(materialSchema).run();
+      await env.DB.prepare(`INSERT INTO lesson_material_deliveries(delivery_id,student_id,teacher_id,lesson_id,subject,question_ids,worksheet_id,sent_at)
+        VALUES ('exercise',?,'role','delivery','en','["new-1"]','sheet',datetime('now'))`).bind(target).run();
+    };
+    if(probe==='sealed')await lock();
+    const delayed=await ask('practice');
+    if(probe==='changed')await lock();
+    const gradedNext=delayed.questions?await submit(delayed):null;
+    const normalized=q=>q.stem.normalize('NFKC').toLowerCase().replace(/\s+/g,'');
+    const prior=new Set([...initial.data.questions,...start.data.questions].map(normalized));
+    const withheld=(gradedNext?.entries||[]).some(x=>x.id==='new-1'&&x.answer);
+    const result={
+      selected:delayed.questions?.length||0,opening:delayed.status,reviewing:gradedNext?.status||null,
+      repeats:(delayed.questions||[]).filter(q=>prior.has(normalized(q))).length,
+      stable:(await readEvidence(env.DB,target)).stableCount,
+      reservedReferenceReturned:['changed','sealed'].includes(probe)&&withheld
+    };
+    result.pass=probe==='reused'?result.stable===0&&result.repeats===0:probe==='fresh'?result.stable===1:
+       probe==='changed'?!result.reservedReferenceReturned&&result.reviewing===409:!result.reservedReferenceReturned&&result.selected===2;
+    assert.equal(result.pass,true,probe+' '+JSON.stringify(result));
+  }
+});

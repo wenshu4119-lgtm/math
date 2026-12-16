@@ -1,4 +1,4 @@
-import { reviewedCoreQuestion, reviewedCoreDetail } from './art-120d-core.mjs';
+import { reviewedCoreQuestion, reviewedCoreDetail, correctedArchiveReview } from './art-120d-core.mjs';
 // Versioned reading corrections. The course source and students' historical submissions stay intact.
 export const contentReview = Object.freeze({version:'2026.12.12-r1',reviewer:'Codex · 原题复算'});
 export const countQuestion = 'qb_math9d_fp_f62602d4a342b810_c2_i6';
@@ -142,6 +142,55 @@ const dayFive = new Map([
     '由基本不等式 a＋b≥2√(ab)。因 √(ab)＞0，故 2√(ab)＞√(ab)，所以选 C。',
     'A 在 a＝b 时取等号。B 取 a＝1/2、b＝1/3 即得反例。D 的不等号方向相反。']]
 ]);
+
+// OCR corrections are display-only. Original module strings still identify
+// matching textbook examples in the database.
+const courseTitleFixes=[
+  ['物质输人与输出','物质输入与输出'],['人休的内环境','人体的内环境'],
+  ['专题二词介','专题二介词'],['专题四词动','专题四动词'],['考点3/形容词','考点3形容词'],
+  ['专题三数函','专题三函数'],['平而向量','平面向量'],['平而解析几何','平面解析几何'],
+  ['专题八复 ·','专题八复数 ·'],['专题十三统 ·','专题十三统计 ·'],['专题十四概 ·','专题十四概率 ·'],
+  ['初等函教','初等函数'],['同銷三角函数','同角三角函数'],['微专题教列','微专题数列'],
+  ['数列求和一一一','数列求和——'],['作微写','微写作'],
+  ['字宙航行','宇宙航行'],['专题十二场磁','专题十二磁场'],['考点2器变压','考点2变压器'],
+  ['磁场磁感应强度安培力','磁场、磁感应强度与安培力'],['重力弹力摩擦力','重力、弹力与摩擦力'],
+  ['受力分析共点力平衡','受力分析与共点力平衡'],['相互作用力力的合成和分解','相互作用力、力的合成与分解'],
+  ['曲线运动运动的合成与分解','曲线运动、运动的合成与分解'],['分子动理论固体与液体','分子动理论、固体与液体'],
+  ['气体热力学定律','气体与热力学定律'],['电容器电场能的性质','电容器与电场能的性质'],
+  ['库仑定律电场强度','库仑定律、电场强度'],['行星的运动万有引力定律','行星的运动与万有引力定律'],
+  ['带电粒子咻)在电场中的运动','带电粒子在电场中的运动'],['考点3核原子','考点3原子核'],
+  ['电场线电荷静电现象','电场线与静电现象'],['电磁感应现象楞次定律','电磁感应现象与楞次定律'],
+  ['洛伦兹力带电粒子','洛伦兹力与带电粒子'],['动量冲量动量定理','动量、冲量与动量定理'],
+  ['简谐运动单摆受迫振动与共振','简谐运动、单摆、受迫振动与共振'],
+  ['变轨问题星及三星模型','变轨问题、双星及三星模型'],['光的折射全反射','光的折射与全反射'],
+  ['原子结构氢原子能级','原子结构与氢原子能级'],['光电效应波粒二象性','光电效应与波粒二象性'],
+  ['化学平衡化学反应的方向','化学平衡与化学反应的方向'],['元素周期律物质结构与性质','元素周期律、物质结构与性质'],
+  ['化学键分子结构与性质','化学键、分子结构与性质'],['元素周期律元素周期表','元素周期律与元素周期表'],
+  ['原子结构核外电子排布','原子结构与核外电子排布'],['金属矿物的开发与利用金属材料','金属矿物的开发与利用、金属材料'],
+  ['奠定与而临','奠定与面临'],['多元而貌','多元面貌'],['阶段检测鬈','阶段检测卷'],
+  ['中匡特色','中国特色'],['个人收人分配','个人收入分配'],['法治社厶','法治社会']
+];
+export function courseTitle(raw) {
+  if (!raw || typeof raw!=='string') return raw;
+  let title=raw.replace(/考点1集$/u,'考点1集合')
+    .replace(/^专题五信息类文本阅读(?= · 文体\d+(?:戏剧|散文|小说))/u,'文学类文本阅读')
+    .replace(/^专题十七 · (?=考点[12](?:冷战|资本主义国家))/u,'专题十七 第二次世界大战后的世界 · ');
+  for (const [before,after] of courseTitleFixes) if (title.includes(before)) title=title.replaceAll(before,after);
+  return title;
+}
+
+export function reviewedTrainingHistory(item) {
+  let display=correctedArchiveReview(item);
+  if(dayFive.has(item.id) && item.gradeVersion!==contentReview.version && (item.answer!==undefined || item.teacherContent!==undefined)){
+    const row=reviewedTraining({question_id:item.id,answer:'',analysis:'',solution_images:JSON.stringify(item.solutionImages||[])});
+    const changed=(item.answer??item.teacherContent)!==row.answer;
+    display={...item,answer:row.answer,teacherContent:row.answer,analysis:row.analysis,stem:row.stem,content:row.stem,
+      solutionImages:JSON.parse(row.solution_images),answer_image_url:JSON.parse(row.solution_images)[0]||null,
+      gradeVersion:row.gradeVersion,...(item.parts?{parts:item.parts.map(p=>({...p,expected:row.answer}))}:{}),
+      ...(changed?{needsRecheck:true,correctionNote:'参考答案已校订，历史得分保留。请按当前题目重新核对。'}:{})};
+  }
+  return display.module ? {...display,module:courseTitle(display.module)} : display;
+}
 
 export function reviewedTraining(row) {
   const value=dayFive.get(row.question_id);

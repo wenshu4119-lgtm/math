@@ -143,7 +143,7 @@
     const question = questions[index];
     const saved = answers[index];
     const step = index + 1;
-    progress.textContent = (localState.practice ? localState.practice.label + ' · ' : '') + '第 ' + step + ' / ' + questions.length + ' 题 · ' + question.difficulty;
+    progress.textContent = '第 ' + step + ' / ' + questions.length + ' 题 · ' + question.difficulty;
     progress.focus();
     const stem = element('p', question.stem, 'quick-assessment-stem');
     const fieldset = element('fieldset', '', 'quick-assessment-field');
@@ -254,9 +254,10 @@
       output.append(element('p', '自动核验 · '+label+(row.unsure?' · 你标记了不确定':'')+'　参考答案 '+row.answer),
         element('p',row.analysis || row.feedback));
     }
-    output.append(element('p',data.waitingForTeacher?'该考点暂缺新变式，请老师补充题目。':state.completed?
+    if(data.repeat)output.append(element('p','重练仅供核对，不改正式成绩和复测进度。','section-status'));
+    output.append(element('p',data.waitingForTeacher?(data.repeat?'原题暂不可用，请返回今日学习查看其他任务。':'该考点暂缺新变式，请老师补充题目。'):state.completed?
       '已完成本轮复测，前往学习报告查看记录。':state.nextOn+' 可做「'+state.label+'」。','section-status'));
-    const action=element('a',state.saved?'返回今日学习':'登录并保存进度','button primary');
+    const action=element('a',state.saved?'返回今日学习':'登录并保存进度','button button-primary');
     action.href=state.saved?'https://mrxu.uk/student':'https://mrxu.uk/login?role=student&task=first-practice';
     output.append(action);
     if (!state.saved) {
@@ -271,7 +272,8 @@
   }
 
   async function beginPractice(bookingProof) {
-    const data=await post('practice',bookingProof ? {bookingProof} : {});
+    const repeat=bookingProof?null:url.searchParams.get('repeat');
+    const data=await post('practice',bookingProof ? {bookingProof} : {repeat});
     if (!data.questions?.length) return showPracticeResult(data);
     title(data.practice.label);
     Object.assign(localState,{practice:data.practice,proof:data.proof,questions:data.questions,index:0,
@@ -279,6 +281,7 @@
     switchView(run);
     renderQuestion();
     if (data.correction) responseStatus.textContent='本次先订正原题，后续复测另用新题。';
+    if (data.repeat) responseStatus.textContent='本次是重练，不改正式成绩、复测进度和免费额度。';
   }
 
   function renderReport(trial) {
@@ -303,7 +306,7 @@
     }
     output.replaceChildren(title, summary, groups, element('p', '课次估算基于本次摸底覆盖的考点，未评估考点可通过完整试卷诊断补充。', 'section-status'));
     if (report.recommended) {
-      const practice=element('button', '针对薄弱点开始首练', 'button primary');
+      const practice=element('button', '针对薄弱点开始首练', 'button button-primary');
       practice.type='button';
       practice.dataset.quickPractice='';
       if (new URLSearchParams(location.search).get('minutes')==='15') {

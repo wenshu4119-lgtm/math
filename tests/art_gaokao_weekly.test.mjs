@@ -505,3 +505,19 @@ test('verified Chinese supplements fill each whole section with source-specific 
   assert.equal(submitted.attempt.scores[sentence.id],2);
   assert.equal(submitted.paper.questions.find(q=>q.id===sentence.id).answer,'BDF');
 });
+
+test('高考周卷组题与 Day 5 共用校订，封闭题表不出现答案说明', async t=>{
+  const { db,sqlite }=fixture(t);
+  const id='art120d-math-87f79b465cadf669c0';
+  sqlite.prepare(`UPDATE art_120d_questions SET question_id=?,stem='旧题面',grading_mode='exact',
+    options='[]',images='[]',solution_images='[]',answer='待查原书',analysis='不相关的旧解' WHERE question_id='geo-style'`).run(id);
+  const pool=await loadWeeklyPool(db,'learner-a',{today:tuesday,start100d:tuesday,start120d:tuesday},
+    {subjectKey:'math',startDate:tuesday,reviewDate:monday});
+  const revised=pool.current.find(q=>q.id==='120d:'+id);
+  assert.ok(revised);
+  assert.equal(revised.answer,'(-1,3)');
+  assert.match(revised.stem,/x²−2x−3/);
+  assert.doesNotMatch(revised.stem,/\(-1,3\)|原书|旧题面/);
+  assert.match(revised.explanation,/开口向上/);
+  assert.equal(sqlite.prepare('SELECT answer FROM art_120d_questions WHERE question_id=?').get(id).answer,'待查原书');
+});

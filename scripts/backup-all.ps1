@@ -47,6 +47,21 @@ function Set-ProjectBackupPrivateAccess([string] $target) {
 
 foreach ($target in @($runtime, $envFile)) { Set-ProjectBackupPrivateAccess $target }
 
+# The encrypted archive stays beside its receipt. On a low-space project
+# volume, use the local Windows temp volume for the short-lived protected stage.
+function Get-ProjectBackupScratchParent([string] $runtimePath) {
+    $source = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($runtimePath))
+    if ($source.AvailableFreeSpace -ge 3500MB) { return }
+    $location = [IO.Path]::GetTempPath()
+    if (![IO.Directory]::Exists($location)) { return }
+    $volume = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($location))
+    if ($volume.Name -eq $source.Name -or $volume.DriveType -ne [IO.DriveType]::Fixed -or
+        $volume.AvailableFreeSpace -lt 2200MB) { return }
+    $folder = Get-Item -LiteralPath $location -Force
+    if ($folder.Attributes -band [IO.FileAttributes]::ReparsePoint) { return }
+    return $folder.FullName
+}
+
 $scratch = $null
 $legacyLock = $null
 $oldGuard = $env:MATH_BACKUP_RUNNING
@@ -61,6 +76,7 @@ try {
     $arguments = @((Join-Path $PSScriptRoot 'backup-all.mjs'), $Trigger)
     if ($RefreshD1) { $arguments += 'Fresh' }
     if ($Resume) { $arguments += 'Resume' }
+    if (!$ScratchParent) { $ScratchParent = Get-ProjectBackupScratchParent $runtime }
     if ($ScratchParent) {
         $parent = Get-Item -LiteralPath $ScratchParent -Force -ErrorAction Stop
         if (!$parent.PSIsContainer -or $parent.PSProvider.Name -ne 'FileSystem' -or

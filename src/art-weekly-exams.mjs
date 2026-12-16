@@ -1,4 +1,4 @@
-import { reviewedTraining, reviewedRecitation } from './reviewed-curriculum.mjs';
+import { reviewedTraining, reviewedRecitation, courseTitle } from './reviewed-curriculum.mjs';
 import { attachDraft, checkReplay, draftGuard, saveDraft, staleDraft, submissionDigest } from './art-study-progress.mjs';
 import { rejectOtherArtQuiz } from './art-study-locks.mjs';
 import { addDaysIso, defaultTodayShanghaiIso, getIsoWeekday } from '../art-sprint-engine.mjs';
@@ -103,7 +103,7 @@ function foundationQuestion(row, day, date, matchNode) {
     ? option : [option?.key, option?.text].filter(Boolean).join('. '));
   return {
     id: row.question_id, sourceType: '120d', sourceDay: day, sourceDate: date, stem: row.stem,
-    module: row.module, images: parse(row.images, []), options, blankCount: 0, sequence: row.sequence,
+    module: courseTitle(row.module), images: parse(row.images, []), options, blankCount: 0, sequence: row.sequence,
     source: { printed_number: source.printed_number, analysis_scope: source.analysis_scope },
     gradingMode: row.grading_mode, expected: row.answer, ...(row.repeatItem?{repeatItem:true}:{}),
     teacherContent: row.answer, analysis: row.analysis || '', solutionImages: parse(row.solution_images, []),

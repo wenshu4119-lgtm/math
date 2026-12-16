@@ -247,6 +247,33 @@ async function verifyReader(page, handouts) {
   await close();
   await page.locator('[data-today-metric=handouts]').filter({ hasText: '4/6' }).waitFor();
   assert.match(await page.locator('[data-handout-breakdown]').textContent(), /已作答 4 题，最近答对 3 题，精讲错题 1 题/);
+  // An unreadable success and a transient HTTP failure must not erase previously marked work.
+  let failure=0;
+  const failDoc=async route=>{
+    if(!route.request().frame().url().includes('view=report'))return route.fallback();
+    failure++;
+    if(failure===1)return route.fulfill({status:200,json:{}});
+    if(failure===2)return route.fulfill({status:503,json:{error:'unavailable'}});
+    return route.fallback();
+  };
+  await page.route('**/api/student/senior-math-jingjiang/documents',failDoc);
+  await page.goto(origin+'/student?view=report');
+  const report=page.locator('[data-handout-report]');
+  await report.getByRole('button',{name:'重新读取'}).waitFor();
+  assert.equal(failure,2);
+  assert.doesNotMatch(await report.innerText(),/0 题|暂无内容|已作答/);
+  await page.unroute('**/api/student/senior-math-jingjiang/documents',failDoc);
+  await report.getByRole('button',{name:'重新读取'}).click();
+  await report.getByText(/已作答 4 题，最近答对 3 题，精讲错题 1 题/).waitFor();
+  assert.match(await report.innerText(),/最近作答.*北京时间/);
+  assert.doesNotMatch(await page.locator('body').innerText(),/还没有考评报告/);
+  await report.locator('[data-report-handouts=wrong]').click();
+  await question(2).locator('[data-answer]').waitFor();
+  assert.equal(await dialog.locator('article[data-question-id]').count(),1);
+  await close();
+  await report.locator('[data-report-handouts=wrong]').waitFor();
+  assert.match(page.url(),/view=report/);
+  await page.goto(origin+'/student');
 
   await page.locator('[data-today-tool=handouts-wrong]').click();
   await question(2).locator('[data-answer]').waitFor();
@@ -304,6 +331,10 @@ async function verifyReader(page, handouts) {
   await close();
   await page.locator('[data-today-metric=handouts]').filter({ hasText: '5/6' }).waitFor();
   assert.match(await page.locator('[data-handout-breakdown]').textContent(),/1 题待教师复核/);
+  await page.goto(origin+'/student?view=report');
+  await report.getByText(/待教师复核 1 题/).waitFor();
+  await page.goto(origin+'/student');
+  await page.locator('[data-today-metric=handouts]').filter({ hasText: '5/6' }).waitFor();
   assert.equal(handouts.prepare('SELECT count(*) AS n FROM senior_math_handout_progress').get().n, 0);
 }
 

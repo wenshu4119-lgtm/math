@@ -500,3 +500,38 @@ test('无手工批改的高可信错题可生成 AI 初判红灯，存储故障�
   assert.equal(report.fourColorSummary.red[0].aiGradedItemCount, 1);
   assert.equal(report.remainingToday, 4);
 });
+
+test('课堂派发后，试读样卷、已有诊断缓存和两种 Word 均移除封存答案，开放后可读',async t=>{
+  const {sqlite,env}=fixture(t);
+  const {materialSchema}=await import('../src/lesson-materials.mjs');
+  const marker='课堂限定解析识别标记';
+  sqlite.prepare("UPDATE question_bank SET answer_text=? WHERE q_id IN ('practice_a','practice_b')").run(marker);
+  const valid=await diagnosis(env);
+  const report=await valid.json(),cookie=valid.headers.get('Set-Cookie').split(';')[0];
+  const old=()=>handleEnrollmentRequest(post(JUNIOR+API+'/trial-handout',{diagId:report.diagId},cookie),env).then(r=>r.json());
+  const sample=()=>handleEnrollmentRequest(new Request(JUNIOR+API+'/sample?subjectKey=math'),env);
+  const word=async query=>{
+    const response=await handleEnrollmentRequest(new Request(JUNIOR+API+'/handout?'+query,{headers:{cookie}}),env);
+    assert.equal(response.status,200);
+    return Buffer.from(await response.arrayBuffer()).toString();
+  };
+  assert.ok(JSON.stringify(await old()).includes(marker));
+  assert.ok(JSON.stringify(await (await sample()).json()).includes(marker));
+  const cached=()=>sqlite.prepare('SELECT trial_handout_json stored FROM exam_photo_diagnoses').get().stored;
+  const saved=cached();
+  sqlite.exec(materialSchema);
+  sqlite.prepare(`INSERT INTO lesson_material_deliveries(delivery_id,student_id,teacher_id,lesson_id,subject,question_ids,worksheet_id,sent_at)
+    VALUES ('sent','pupil','teacher','class','math','["practice_a","practice_b"]','w',datetime('now'))`).run();
+  const active=await sample();
+  assert.equal(active.headers.get('cache-control'),'private, no-store');
+  assert.ok(!JSON.stringify(await active.json()).includes(marker));
+  const withheld=await old();
+  assert.equal(withheld.trialHandout.topics[0].questions.length,0);
+  assert.equal(withheld.trialHandout.topics[0].missingQuestionCount,2);
+  assert.ok(!(await word('sample=1&subjectKey=math')).includes(marker));
+  assert.ok(!(await word('diagId='+report.diagId)).includes(marker));
+  assert.equal(saved,cached());
+  sqlite.exec("UPDATE lesson_material_deliveries SET answer_id='unlock',release_at=datetime('now','-1 minute')");
+  assert.ok(JSON.stringify(await old()).includes(marker));
+  assert.ok((await word('diagId='+report.diagId)).includes(marker));
+});

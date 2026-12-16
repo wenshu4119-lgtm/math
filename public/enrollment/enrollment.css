@@ -734,3 +734,8 @@ details > summary { cursor: pointer; }
 @media(max-width:359px){
   .site-header-inner .brand .brand-mark {width:22px;height:22px;flex-basis:22px;gap:3px;grid-template:repeat(2,4px)/repeat(2,4px);}
 }
+
+.quick-assessment-dialog [data-quick-practice] { min-height:44px; margin:.35rem 0 1rem; }
+.quick-assessment-dialog [data-quick-report] > a.button { margin:.5rem .5rem .5rem 0; }
+.quick-assessment-dialog .quick-assessment-option { min-height:44px; }
+.quick-assessment-dialog [data-quick-close] { min-height:44px; }

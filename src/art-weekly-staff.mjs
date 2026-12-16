@@ -1,3 +1,4 @@
+import { courseTitle } from './reviewed-curriculum.mjs';
 import { measuredArtLight } from './art-measured-lights.mjs';
 import { addDaysIso, defaultTodayShanghaiIso } from '../art-sprint-engine.mjs';
 import { DocxDocument, sanitizeDocxFileName } from '../docx-builder.mjs';
@@ -142,7 +143,7 @@ export function constructTeachingDirectory(cards, courseTopics, guides) {
   }
   for (const row of courseTopics) {
     const group = groups.get(row.day_index) || { day: row.day_index, cards: [], foundationTopics: [] };
-    if (row.module) group.foundationTopics.push(row.module);
+    if (row.module) group.foundationTopics.push(courseTitle(row.module));
     groups.set(row.day_index, group);
   }
   return [...groups.values()].sort((left, right) => left.day - right.day);
