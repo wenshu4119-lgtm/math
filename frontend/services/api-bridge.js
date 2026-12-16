@@ -22,7 +22,7 @@
     }
   }
 
-  const roleRoutes = Object.freeze({ admin: '/admin', teacher: '/teacher', student: '/student', parent: '/parent' });
+  const roleRoutes = Object.freeze({ market:'/content-library', admin: '/admin', teacher: '/teacher', student: '/student', parent: '/parent' });
   const artSubjectOrder = ['cn', 'math', 'en', 'hist', 'geo', 'politics', 'phys', 'chem', 'bio'];
   const subjectAliases = Object.freeze({ physics: 'phys', chemistry: 'chem', biology: 'bio' });
   let accountSession = null;
@@ -151,6 +151,34 @@
     return promise;
   }
 
+  // Re-submit only the blocked action's identity. The server records an application
+  // or purchase intent instead of executing the export, then checks the original route again.
+  window.MrxuExportPermission = function (data,url,opts={}) {
+    if(data?.error!=='library_download_required'||new URL(url,location.href).origin!==location.origin)return false;
+    const dialog=document.createElement('dialog');
+    dialog.style.cssText='max-width:min(92vw,440px);border:1px solid #d6e6e1;border-radius:16px;padding:24px;color:#20443b';
+    const message=document.createElement('p');
+    const eligible=['locked','revoked','cancelled','declined'].includes(data.state);
+    message.textContent=eligible?'下载本项教学资料需单独申请权限或购买使用。':'本项已提交，请到「我的下载」查看处理状态。';
+    const status=document.createElement('p');status.setAttribute('role','status');
+    const add=(label,action)=>{const btn=document.createElement('button');btn.className='v2-btn';btn.textContent=label;btn.type='button';btn.style.margin='8px 6px 0 0';btn.onclick=action;dialog.append(btn)};
+    dialog.append(message,status);
+    if(eligible)for(const [label,intent] of [['单独申请权限','apply'],['购买使用','buy']])add(label,async()=>{
+      const body=opts.body;
+      const controls=Array.from(dialog.querySelectorAll('button'));
+      controls.forEach(b=>b.disabled=true);
+      try{
+        const r=await fetch(url,{method:'POST',headers:buildHeaders({'Content-Type':'application/json','X-Library-Intent':intent,'X-Library-Original':opts.method||'GET'}),
+          body:body?(typeof body==='string'?body:JSON.stringify(body)):'{}'});
+        const result=await r.json();if(!r.ok||!result.ok)throw Error(result.message||'操作未完成');
+        status.textContent='已提交。请在总览中查看进度，开通后回到原入口下载。';
+        controls.slice(0,2).forEach(b=>b.hidden=true);
+      }catch(e){status.textContent=e.message}finally{controls.forEach(b=>b.disabled=false)}
+    });
+    add('查看我的下载',()=>window.open('/content-library#downloads','_blank','noopener'));
+    add('关闭',()=>dialog.close());dialog.onclose=()=>dialog.remove();document.body.append(dialog);dialog.showModal();
+    return true;
+  };
   async function requestJson(url, opts = {}) {
     const owner = accountSession;
     const timeoutMs = Number(opts.timeoutMs || 15000);
@@ -174,6 +202,7 @@
         return {};
       });
       if (!res.ok) {
+        if(data?.error==='library_download_required')window.MrxuExportPermission(data,url,opts);
         if (/^\/api\/(?:v1\/knowledge|qbank|v1\/questions)(?:\/|\?|$)/.test(url) &&
             (res.status>=500 || /D1_ERROR|SQLITE_|no such table|database is locked|constraint failed|SELECT .+ FROM/i.test([data.message,data.error].join(' ')))) {
           throw Object.assign(new Error('学习资料暂时无法读取，筛选条件已保留。请重试。'),{status:res.status,code:'library_unavailable'});
@@ -607,7 +636,8 @@
     });
     if (!res.ok) {
       const errData = await res.json().catch(() => ({}));
-      if (res.status === 403) openMembershipForError(errData, { includeFree: true, feature });
+      if (errData?.error==='library_download_required')window.MrxuExportPermission(errData,url,{method,body});
+      else if (res.status === 403) openMembershipForError(errData, { includeFree: true, feature });
       throw new Error(errData.message || errData.error || `导出失败 (${res.status})`);
     }
     if (window.MingshiDownloads?.showWechatDownloadGuide?.()) {

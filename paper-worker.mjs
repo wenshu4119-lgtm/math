@@ -235,6 +235,8 @@ import {scopeForFamily} from './src/family-week.mjs';
 import {teacherPhase} from './src/stage-growth.mjs';
 import { buildFamilyReportDocx, loadFamilyPhaseMocks, loadFamilyReport, loadParentReport, recordFamilyPhaseGrade, signParentReport } from './family-report.mjs';
 import { buildZipStore } from './docx-builder.mjs';
+import { isLibraryPath,handleLibrary } from './src/content-library.mjs';
+import { guardTeachingExport, teachingFile, attachExportGrant } from './src/content-library-exports.mjs';
 import {
   archiveExpiredMemberships, createActivationCodes as createFamilyCodes, isRbacAccessCode, legacyStudentHasNamedAccount, listRbacAccounts, resolveRbacAccount, writeRbacAccount,
   listRoleStudents as listParentStudents, requireRoleStudent as requireParentStudent
@@ -262,6 +264,7 @@ import { isArtMaterialsPath,handleArtMaterials } from './src/art-teacher-materia
 import { getTeacherRoundProgress } from './src/art-round-progress.mjs';
 import { teacherSubjectLevel } from './src/art-subject-levels.mjs';
 import { ART_STUDY_CYCLE_API, handleArtStudyCycle } from './src/art-study-cycle.mjs';
+import { handleArtLearning } from './src/art-learning.mjs';
 import { ART_WEEKLY_API_PREFIX, ADMIN_ART_WEEKLY_API_PREFIX, handleArtWeekly } from './src/art-weekly-exams.mjs';
 import { GAOKAO_WEEKLY_API_PREFIX, ADMIN_GAOKAO_WEEKLY_API_PREFIX, handleArtGaokaoWeekly } from './src/art-gaokao-weekly.mjs';
 import { ART_TEACHING_API_PREFIX, handleArtTeaching } from './src/art-weekly-staff.mjs';
@@ -1064,6 +1067,7 @@ async function getSessionAccount(env, identity) {
       membershipStatus: identity.membershipStatus, membershipExpiresAt: identity.membershipExpiresAt,
       gradeBand: identity.gradeBand, redirectTo: '/' + role, sessionAccount: true
     } : {}) };
+  if (role === 'market') return {...session, redirectTo:'/content-library'};
   if (role === 'teacher' || role === 'parent') return { ...session, studentId };
   if (env.DB && !identity.sessionAccount) await ensureD1Tables(env.DB);
   const account = await loadSceneAccount(env.DB, studentId);
@@ -4074,7 +4078,9 @@ async function handleApiV1(request, env, url, ctx) {
       return optRole === 'student' && !identity.shared && row?.student_id !== identity.studentId ? null : row;
     };
 
-    const formatDownloadRow = (r, uid) => ({
+    const formatDownloadRow = (r, uid) => env.CONTENT_LIBRARY_EXPORT_POLICY==='per-item' && optRole!=='admin' && teachingFile(r.file_type) ? {
+      fileId:r.file_id, fileType:r.file_type, fileName:r.file_name,fileSize:Number(r.file_size||0),createdAt:r.created_at, requiresGrant:true
+    } : ({
       fileId: r.file_id,
       userId: r.user_id,
       profileName: r.profile_name || '',
@@ -10610,6 +10616,14 @@ const worker = {
   },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    if (isLibraryPath(url.pathname)) return handleLibrary(request,env,url,{readJsonBody,resolveAccessIdentity});
+    if (url.pathname.startsWith('/api/') && !['/api/auth/logout','/api/auth/login','/api/auth/session'].includes(url.pathname) && request.headers.get('Cookie')?.includes('mrxu_session=')) {
+      try {
+        if ((await cookieSession(request,env.DB))?.role==='market') return accountRoleDenied(reply);
+      } catch {return reply({error:'account_access_unavailable'},503)}
+    }
+    const protectedExport=env.CONTENT_LIBRARY_EXPORT_POLICY==='per-item'&&await guardTeachingExport(request,env,url,{resolveAccessIdentity,reply,readJsonBody});
+    if(protectedExport)return protectedExport;
     if (isSeniorMathHandoutPath(url.pathname)) {
       return handleSeniorMathHandouts(request, env, url, { verifyStudentAdminCode, readJsonBody, sameOrigin });
     }
@@ -10714,6 +10728,9 @@ const worker = {
         console.error('Art study cycle unavailable', error?.name || 'Error');
         return reply({ error: 'art_cycle_unavailable', message: '教学周历暂不可用。' }, 503, { 'Cache-Control': 'private, no-store' });
       }
+    }
+    if (url.pathname.startsWith('/api/v1/art-learning/')) {
+      return handleArtLearning(request,env,url,{resolveAccessIdentity,loadSceneAccount,readJsonBody,reply,sameOrigin});
     }
     if (url.pathname.startsWith(ART_WEEKLY_API_PREFIX) || url.pathname.startsWith(ADMIN_ART_WEEKLY_API_PREFIX)) {
       return handleArtWeekly(request, env, url, { resolveAccessIdentity, loadSceneAccount, sameOrigin, reply, replyDocx,
@@ -10956,7 +10973,7 @@ export default {
     }
 
     const navigation = isHtmlNavigation(request);
-    const response = await worker.fetch(navigation ? withoutHtmlCacheValidators(request) : request, env, ctx);
+    const response = await attachExportGrant(request,env,await worker.fetch(navigation ? withoutHtmlCacheValidators(request) : request, env, ctx));
     const html = /^text\/html(?:;|$)/i.test(response.headers.get('Content-Type') || '');
     if (!html && !(navigation && response.status >= 300 && response.status < 400)) {
       return staticAssetCache(request, response, url);

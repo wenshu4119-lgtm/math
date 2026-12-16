@@ -66,6 +66,8 @@
   font-weight: 550;
 }
 #v2TopNavRoot .shell-student-links { flex: 1; }
+#v2TopNavRoot .shell-student-links a.shell-library-link { color:var(--site-accent);font-weight:700;white-space:nowrap }
+@media(max-width:1099px){#v2TopNavRoot .shell-student-links a.shell-library-link{display:none}}
 #v2TopNavRoot .shell-student-links a {
   position: relative;
   background: transparent;

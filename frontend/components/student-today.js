@@ -416,7 +416,7 @@
         history.replaceState(history.state, '', ui.source?'/student?view='+ui.source:'/student');
         window.MingshiV2App.renderApp();
       }
-      if(home===ui)void refreshHandouts(ui);
+      if(home===ui && !ui.root.querySelector("[data-art-grid]"))void refreshHandouts(ui);
       else if(ui.source==='report')home?.root?.querySelector('[data-handout-report]')?.focus({preventScroll:true});
       else if(ui.source)home?.root?.querySelector(ui.source==='resources'?'[data-resource=handouts]':'[data-from-handouts]')?.focus({preventScroll:true});
     } });
@@ -470,14 +470,17 @@
     const account=api().getSessionAuth();
     const paid=api().hasPremiumAccess?.();
     const wrong=ui.root.querySelector('[data-wrong-count]')?.textContent||'';
+    const grouped=ui.art && !ui.art.freeArt && components.ArtLearning;
     host.innerHTML=`<section class="review-hub" data-review-hub>
+      ${grouped?'<div data-art-reviews></div><h2>其他复盘与专项训练</h2>':''}
       <div class="scene-actions" role="group" aria-label="切换错题来源">
-        ${ui.art?'<button class="v2-btn" type="button" data-from-art="recitation-review">背诵错卡</button><button class="v2-btn" type="button" data-from-art="practice-review">基础错题</button>':''}
+        ${ui.art&&!grouped?'<button class="v2-btn" type="button" data-from-art="recitation-review">背诵错卡</button><button class="v2-btn" type="button" data-from-art="practice-review">基础错题</button>':''}
         <button class="v2-btn" type="button" data-from-ordinary>普通复盘</button>
         <button class="v2-btn" type="button" data-from-handouts>精品错题${api().escapeHtml(wrong)}</button>
       </div>
       ${paid?'<div data-variant-queue></div>':'<p>免费摸底的隔日与第七天复测，可在今日学习的首练记录中继续。</p>'}
       <div data-ordinary-errors></div></section>`;
+    if(grouped) grouped.review(host.querySelector('[data-art-reviews]'),ui.art);
     const ordinary=host.querySelector('[data-ordinary-errors]');
     const openOrdinaryReview=()=>{
       if(!paid){
@@ -500,7 +503,7 @@
       ui.handoutEntry={entry:'wrong',opener};
       window.MingshiV2App.navigateStudentView('handouts');
     });
-    if(paid&&account?.studentId) void window.StudentBlindPractice.mountCycles(host.querySelector('[data-variant-queue]'));
+    if(paid&&account?.studentId) void window.StudentBlindPractice?.mountCycles(host.querySelector('[data-variant-queue]'));
   }
 
   async function prepareOffline(ui, fresh, localOnly = false) {
@@ -755,7 +758,9 @@
     const source=home?.owner===cacheOwner&&state.studentView==='handouts'?home.hub:null;
     const transfer=source?home.handoutEntry:null;
     const report = enrolled && state.studentView === 'report';
-    const key = `${cacheOwner}/${state.stage}/${Boolean(art)}/${enrolled}/${report}/${account.membershipStatus}`;
+    const artGrid = enrolled && art && !art.freeArt && !report && components.ArtLearning;
+    const showWeekly = !artGrid && Boolean(art && !art.freeArt && !report);
+    const key = `${cacheOwner}/${state.stage}/${Boolean(art)}/${enrolled}/${report}/${account.membershipStatus}/${showWeekly}`;
     if (home?.key !== key || home.root !== root || !root.querySelector('[data-student-today]')) {
       close();
       root.innerHTML = `<section class="student-today" data-student-today data-study-stage="${art ? 'art' : api().escapeHtml(state.stage || '')}" aria-labelledby="v2WorkspaceTitle">
@@ -772,7 +777,14 @@
           <a class="v2-btn" href="/qbank">题库</a><a class="v2-btn" href="/knowledge">知识库</a>
           <a class="v2-btn" href="/exam-photo-diagnosis?track=${state.stage === 'art_culture' ? 'art' : state.stage === 'junior' ? 'junior' : 'senior'}">靶向检测与拍卷诊断</a>
         </nav>` : ''}
-        <div class="student-today-grid" ${report ? 'hidden' : ''} ${enrolled ? 'data-modules' : ''}>${(enrolled ? [...cards, handouts] : cards)
+        ${showWeekly ? `<button type="button" class="student-weekly-entry" data-today-tool="art-weekly" aria-haspopup="dialog"
+          aria-labelledby="student-weekly-title student-weekly-start" aria-describedby="student-weekly-scope">
+          <span class="student-weekly-icon">${icon('clipboard-list', 24)}</span>
+          <span><strong id="student-weekly-title">每周所学检测</strong>
+            <small id="student-weekly-scope">随时练习本周的背诵卡和基础题</small></span>
+          <span id="student-weekly-start">选择科目 ${icon('chevron-right', 18)}</span>
+        </button>` : ''}
+        <div class="student-today-grid" ${artGrid?'data-art-grid':''} ${report ? 'hidden' : ''} ${enrolled ? 'data-modules' : ''}>${artGrid ? cards.slice(0,2).map(entry=>card(entry,true,true)).join('')+artGrid.cards() : (enrolled ? [...cards, handouts] : cards)
           .map(entry => card(entry, Boolean(art), enrolled)).join('')}</div>
         ${enrolled ? `<div class="student-personal-actions">
           <button type="button" class="student-today-tool" data-student-bind-code aria-haspopup="dialog">
@@ -783,9 +795,10 @@
         ${!account.anonymousCourse && !document.getElementById('v2WorkspaceLegalFooter') && window.MrxuLegal?.footerMarkup
           ? `<footer class="site-legal-footer no-print" aria-label="合规与公开致谢">${window.MrxuLegal.footerMarkup()}</footer>` : ''}</section>`;
       home = { root, key, state, art,source,handoutEntry:transfer,owner:cacheOwner,hub:report?'report':null };
+      if (artGrid) artGrid.mount(root.querySelector('[data-art-grid]'),art);
       if (enrolled && !report) bindPriority(home,account);
       if (enrolled && !account.trial) void resumeScreening(home);
-      if (enrolled && (!report || state.stage!=='junior')) void refreshHandouts(home);
+      if (enrolled && !artGrid && (!report || state.stage!=='junior')) void refreshHandouts(home);
       root.querySelector('[data-student-today]').onclick = event => {
         const control = event.target.closest('button');
         if (!control) return;
@@ -834,7 +847,7 @@
     if (enrolled && state.studentView === 'handouts' && !home.dialog?.open) {
       const { entry = 'browse', opener,shortCount } = home.handoutEntry || {};
       home.handoutEntry = null;
-      openHandouts(home,entry,opener || root.querySelector('[data-today-step="handouts"]'),shortCount);
+      openHandouts(home,entry,opener || root.querySelector('[data-today-step="handouts"]') || root.querySelector('h1'),shortCount);
     } else if (state.studentView !== 'handouts' && home.dialog?.matches('[data-handouts][open]')) {
       home.restoreNav?.();
       home.dialog.close();

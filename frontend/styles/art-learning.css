@@ -1,0 +1,107 @@
+@media (min-width:1100px) {
+  #v2TopNavRoot .shell-student-links:has(.shell-library-link) {display:flex;align-items:center;justify-content:center}
+}
+@media (min-width:1100px) and (max-width:1250px) {
+  #v2TopNavRoot .shell-student-links:has(.shell-library-link) a {padding-inline:6px}
+}
+/* The formal art dashboard uses four equal tiles. Guest and ordinary modules keep their layouts. */
+.student-today .student-today-grid[data-art-grid] {
+  grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:auto;gap:14px;
+}
+.student-today [data-art-grid] .student-today-card {gap:10px;padding:18px 20px 8px}
+.student-today [data-art-grid] .student-today-card-main{
+  grid-template-columns:44px minmax(0,1fr) auto;
+  grid-template-areas:'icon title metric' 'action action action';
+  grid-template-rows:auto 1fr; align-items:center;gap:12px;
+}
+.student-today [data-art-grid] .student-today-card-main h2 {margin:0}
+.student-today [data-art-grid] .student-today-card-main .student-today-metric{align-self:center}
+.student-today [data-art-grid] .student-today-card-actions{margin:0;align-self:end}
+.student-today [data-art-grid] .student-today-card-actions:has(> :only-child){grid-template-columns:1fr}
+.student-today [data-art-grid] .student-today-action[data-today-tool="art-weekly"]{color:white;background:var(--tone);border-color:var(--tone)}
+.student-today [data-art-grid] .student-today-action[data-today-tool="art-weekly"]:hover{background:#17395f}
+.student-today [data-art-grid] .student-today-card-tools{display:flex;justify-content:flex-start;gap:4px 14px;flex-wrap:wrap}
+.student-today [data-art-grid] .student-today-card-tools[hidden]{display:none}
+.student-today [data-art-grid] .student-today-tool{min-height:40px;font-size:14px}
+.learn-counter{grid-area:metric;min-width:0;text-align:right;line-height:1.55;color:var(--tone);font-size:15px}
+.learn-counter small,.learn-review small,.learn-staff small{display:block;color:var(--site-muted);font-size:14px;line-height:1.6}
+.learn-counts{display:flex;flex-wrap:wrap;gap:0 12px}
+.learn-counts button{padding:0;background:transparent;border:0;cursor:pointer;color:var(--site-muted);font:inherit;font-size:14px;min-height:32px}
+.learn-counts b {color:var(--tone)}
+.learn-counts button:hover{text-decoration:underline}
+.learn-review,.learn-form,.learn-staff{display:grid;gap:14px;min-width:0;overflow-wrap:anywhere}
+.learn-review{margin-block:4px 18px}
+.learn-overview,.learn-item,.learn-row,.learn-filters button{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.learn-row{gap:10px 16px}
+.learn-overview,.learn-item,.learn-filters button{justify-content:space-between}
+.learn-overview{background:var(--site-tint);padding:18px 20px;border-radius:10px;color:var(--site-accent)}
+.learn-overview strong{font-size:21px}
+.learn-overview small{margin-top:5px}
+.learn-filters,.learn-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.learn-filters button,.learn-item,.learn-stats>div,.learn-staff{border:1px solid var(--site-border);border-radius:9px;background:white;color:var(--site-text);padding:14px 16px;text-align:left}
+.learn-filters button{min-height:48px;font:inherit;font-weight:600;cursor:pointer}
+.learn-filters button b{font-variant-numeric:tabular-nums;font-size:19px}
+.learn-filters button[aria-pressed=true]{color:white;background:var(--site-accent);border-color:var(--site-accent)}
+.learn-filters button:hover{border-color:var(--site-accent)}
+.learn-row label{display:flex;white-space:nowrap;align-items:center;gap:8px;font-size:14px}
+.learn-row :is(select,button),.learn-item button{min-height:44px}
+.learn-review [role=status]{color:var(--site-muted);font-size:14px}
+.learn-item{margin-bottom:10px;gap:14px}
+.learn-item>div{min-width:0}
+.learn-item strong{display:block;margin:6px 0;font-size:17px}
+.learn-meta,.learn-state{font-size:14px;color:var(--site-muted)}
+.learn-meta span{display:inline-block;font-weight:600;padding:3px 8px;border-radius:5px;margin-right:10px;background:#deeee5;color:#245a43}
+.learn-meta [data-kind=practice]{background:#f9eddb;color:#804711}
+.learn-meta [data-kind=weekly]{background:#e4ebf8;color:#294d83}
+.learn-prompt,.learn-feedback{white-space:pre-wrap;line-height:1.8;overflow-wrap:anywhere}
+.learn-prompt img{display:block;max-width:100%;height:auto}
+.learn-form textarea{width:100%;min-height:46px;display:block;padding:10px}
+.learn-staff{margin-block:12px;container-type:inline-size}
+.learn-staff[hidden]{display:none}
+.learn-stats{grid-template-columns:repeat(3,minmax(0,1fr))}
+.learn-stats b{display:block;margin:8px 0;color:var(--site-accent);font-size:18px}
+@container (max-width:630px){.learn-stats{grid-template-columns:1fr}}
+@media(max-width:1050px){
+  .student-today [data-art-grid] .student-today-card-main{
+    grid-template-columns:44px 1fr;grid-template-areas:'icon title' 'metric metric' 'action action';grid-template-rows:auto 1fr auto;gap:10px;
+  }
+  .learn-counter{text-align:left}
+}
+@media(max-width:720px){
+  .student-today .student-today-grid[data-art-grid]{grid-template-columns:minmax(0,1fr);gap:12px}
+  .student-today [data-art-grid] .student-today-card{padding:14px 14px 6px}
+  .student-today [data-art-grid] .student-today-card-main{grid-template-areas:'icon title' 'icon metric' 'action action';gap:4px 12px}
+  .student-today [data-art-grid] .student-today-card-actions{margin-top:8px}
+  .student-today [data-art-grid] .student-today-card-icon{align-self:start}
+  .learn-counts{gap:0 9px}
+  .learn-counts button,.learn-counter small{font-size:13px}
+  .learn-filters{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .learn-filters button{font-size:14px;padding:10px;gap:4px}
+  .learn-overview{padding:14px}
+  .learn-row label{min-width:0;gap:5px;flex:1}
+  .learn-row select{width:0;min-width:0;flex:1;padding-inline:6px}
+  .learn-item .learn-row{justify-content:space-between;width:100%}
+}
+@media(min-width:360px) and (max-width:720px){
+  .student-today .student-today-grid[data-art-grid]{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .student-today [data-art-grid] .student-today-card{padding:12px 10px 6px;min-width:0;gap:8px}
+  .student-today [data-art-grid] .student-today-card-main{
+    grid-template-columns:30px minmax(0,1fr);grid-template-areas:'icon title' 'metric metric' 'action action';gap:8px;
+  }
+  .student-today [data-art-grid] .student-today-card-main h2{font-size:16px}
+  .student-today [data-art-grid] .student-today-card-icon{height:30px;width:30px}
+  .student-today [data-art-grid] .student-today-card-icon svg{height:18px;width:18px}
+  .student-today [data-art-grid] .student-today-card-actions{grid-auto-flow:row;grid-template-columns:1fr;gap:6px;margin:0}
+  .student-today [data-art-grid] .student-today-card-actions button{padding-inline:2px;font-size:14px;min-height:44px}
+  .student-today [data-art-grid] .student-today-card-tools{align-content:start;gap:0;min-height:48px}
+  .student-today [data-art-grid] [data-today-tools=review]{min-height:92px}
+  .student-today [data-art-grid] .student-today-tool{padding:0;min-height:42px;letter-spacing:0;font-size:13px}
+  .student-today [data-art-grid] .learn-counts{display:grid;gap:0}
+  .student-today [data-art-grid] .learn-counts button{display:flex;width:100%;gap:10px;justify-content:space-between;align-items:center;min-height:29px}
+  .learn-counter{align-self:start;font-size:14px}
+  .learn-counter small{margin-block:4px;text-wrap:balance}
+  .student-today [data-art-grid] .student-today-card-actions button {white-space:normal}
+  .student-today [data-art-grid] .student-today-card-main .student-today-metric{justify-self:start}
+  .learn-counter [data-scope-line]{display:block}
+}
+

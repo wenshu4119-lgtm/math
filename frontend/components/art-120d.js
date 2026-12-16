@@ -844,10 +844,12 @@
           return `<li class="art100d-item"><p>${esc(q.stem)}</p>${q.options.map(o=>`<p>${esc(o)}</p>`).join('')}
             ${result?`<p>${result.correct?'答对了':'需要巩固'} · 你的答案 ${esc(result.submitted)} · 参考答案 ${esc(result.expected)}</p>
               <p>${esc(result.analysis)}</p>` :
-              `<label>第 ${index+1} 题作答 <input class="v2-input" data-variant-answer="${esc(q.id)}" maxlength="512"
+              `${window.MingshiV2Components.ArtLearning?.flagButton('variant')||''}<label>第 ${index+1} 题作答 <input class="v2-input" data-variant-answer="${esc(q.id)}" maxlength="512"
                 placeholder="${q.gradingMode==='choice'?'填写选项字母':'填写答案'}"></label>`}</li>`;
         }).join('')}</ol>
         ${data.result?'':button('提交本组加练',`data-variant-submit="${esc(data.attemptId)}"`,true)}`;
+      if(data.result)window.MingshiV2Components.ArtLearning?.refresh();
+      content.querySelectorAll('[data-mistake-flag]').forEach((el,i)=>el.onclick=()=>window.MingshiV2Components.ArtLearning.mark(el,{course:'variant'},data,i));
       box.querySelector('[data-variant-open]').hidden=true;
       renderMath(content);
       content.querySelector('input')?.focus();

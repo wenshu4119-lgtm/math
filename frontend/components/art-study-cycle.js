@@ -195,15 +195,19 @@
       tools.hidden = !markup;
     };
     updateTools('recitation', toolButton('recitation-calendar', '过关日历', 'calendar-check') +
-      (view.coordination&&!view.recitationLocked?toolButton('classics','古诗文过关','book-open'):'')+
-      (view.coordination?toolButton('materials','讲义与作业','clipboard-check'):''));
-    const weekly = view.practiceCalendar?.current?.week && !view.practiceCalendar.current.finished;
+      (view.coordination&&!view.recitationLocked?toolButton('classics','古诗文过关','book-open'):''));
+    const grid=root.querySelector("[data-art-grid]");
+    const weekly = !grid && view.practiceCalendar?.current?.week && !view.practiceCalendar.current.finished;
     updateTools('practice', toolButton('practice-calendar', '训练日历', 'calendar-days') +
-      (weekly ? toolButton('weekly', view.coordination?'全科周考':'周考', 'trophy') : '')+
-      (view.coordination && weekly?toolButton('art-weekly','每周所学检测','clipboard-check'):''));
+      (view.coordination?toolButton('materials','讲义与作业','book-open'):'')+
+      (weekly ? toolButton('weekly', '全科周考', 'trophy') : ''));
     const phase = view.cycle?.phase;
     const secondRound = phase === 'round2' || phase === 'complete';
     const trialProgress = view.hasTrialProgress ? '<a class="student-today-tool" href="/art">3 天体验记录</a>' : '';
+    if(grid){
+      updateTools('review', (phase ? toolButton('exam',secondRound?'阶段模考':'全脱产摸底卷','shield-check'):'')+trialProgress);
+      return;
+    }
     updateTools('review', (view.recitationCalendar ? toolButton('recitation-review',
       Number.isFinite(reviews[0]) ? '背诵错卡 ' + reviews[0] : '背诵错卡', 'book-open') : '') +
       (view.practiceCalendar ? toolButton('practice-review',
@@ -331,7 +335,7 @@
         return openCourse(view, 'practice', 'review', opener);
       }
       case 'practice-review': return openCourse(view, 'practice', 'review', opener);
-      case 'art-weekly': return components.ArtWeekly?.open(opener);
+      case 'art-weekly': return components.ArtWeekly.open(opener);
       case 'weekly': {
         const week = view.practiceCalendar?.current?.week;
         if (components.ArtGaokaoWeekly && week) return components.ArtGaokaoWeekly.open(opener, week, undefined, { prefetched: true });
@@ -384,6 +388,13 @@
         view.root = root;
         drawToday(view);
         const task = new URLSearchParams(location.search).get('task');
+        if (task === 'art-weekly' && !view.openedFromLink && !view.resumePending.size) {
+          const opener = root.querySelector('[data-today-tool="art-weekly"]');
+          if (!opener) return;
+          view.openedFromLink = true;
+          if (!document.querySelector('dialog[open]')) openToday(view, task, opener);
+          return;
+        }
         const target = task === 'art-100d' ? 'recitation' : task === 'art-120d' ? 'practice' : '';
         if (target && !view.openedFromLink && !view.resumePending.size && view[target + 'Calendar']) {
           view.openedFromLink = true;
@@ -413,7 +424,10 @@
     for (const [key, component, target] of [['recitation', components.Art100d, recitation], ['practice', components.Art120d, training]]) {
       component?.mount(target, state, account, {
         compact: true,
-        onReviewChange: () => void refreshReview(view, key, true),
+        onReviewChange: () => {
+          components.ArtLearning?.refresh();
+          void refreshReview(view,key,true);
+        },
         getOpener: () => view.root?.querySelector(`[data-today-step="${key}"]`),
         onResumeChecked() {
           if (todayViews.get(host) !== view) return;

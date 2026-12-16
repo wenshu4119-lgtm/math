@@ -344,6 +344,7 @@
       <section class="art-mock-card" data-mock-question>
         <header><h3 tabindex="-1" data-mock-question-title>第 ${esc(questionNo(q))} 题</h3>
           <span>${esc([q.section, kinds[q.kind], `${fmt(q.points)} 分`].filter(Boolean).join(' · '))}</span></header>
+        ${ui.weekly&&!expired?window.MingshiV2Components.ArtLearning?.flagButton('gaokao')||'':''}
         ${sharedMaterial(paper, q)}${questionContent(q, { showOptions: !choice(q) })}
         <fieldset data-mock-answers ${expired ? 'disabled' : ''}><legend>作答</legend>
           ${choice(q) ? (activeOptions.length ? activeOptions : ['A', 'B', 'C', 'D'].map(letter => [letter, ''])).map(([key, value]) =>
@@ -363,6 +364,9 @@
     ui.body.onclick = async event => {
       const target = event.target.closest('button');
       if (!target || target.disabled || ui.submitting) return;
+      if(ui.weekly&&target.hasAttribute('data-mistake-flag')){
+        return window.MingshiV2Components.ArtLearning.mark(target,{course:'gaokao'},{attemptId:ui.attempt.id,items:ui.questions},index);
+      }
       if (target.hasAttribute('data-mock-jump')) {
         try { commitInk(ui); }
         catch (error) { ui.status(error.message, true); return; }
@@ -531,6 +535,7 @@
   }
 
   function renderResult(ui) {
+    if(ui.weekly)window.MingshiV2Components.ArtLearning?.refresh();
     const { attempt, paper } = ui;
     const awaiting = attempt.status === 'submitted' && !attempt.selfAssessed;
     const written = ui.questions.filter(q => q.needsSelfScore === true || !autoScore(q));

@@ -59,7 +59,7 @@
     const code=api().getAccessCode?.();
     const reply=await fetch(path+'?'+new URLSearchParams({...params,download:'1'}),
       {cache:'no-store',headers:code?{'X-Paper-Access-Code':code}:{}});
-    if(!reply.ok)throw Error((await reply.json().catch(()=>({}))).message||'下载失败。');
+    if(!reply.ok){const err=await reply.json().catch(()=>({}));if(err.error==='library_download_required')window.MrxuExportPermission?.(err,path+'?'+new URLSearchParams({...params,download:'1'}));throw Error(err.message||'下载失败。')}
     const data=await reply.blob();
     if(!current())return;
     const href=URL.createObjectURL(data),anchor=Object.assign(document.createElement('a'),{download:name,href});

@@ -60,6 +60,7 @@ function questions(a){
  return `<form class="av-quiz"><h3>${esc(label(a))}</h3><p>${esc(a.prompt)}</p>
  ${Array.from({length:a.blanks},(_,i)=>`<label>第 ${i+1} 空<input class="v2-input" required autocomplete="off" maxlength="300" name="answer"></label>`).join('')}
  ${a.advanced?`<fieldset><legend>${esc(a.advanced[0])}</legend>${a.advanced[1].map((opt,i)=>`<label><input name="answer" type="radio" value="${i}" required>${esc(opt)}</label>`).join('')}</fieldset>`:''}
+ ${window.MingshiV2Components.ArtLearning?.flagButton('classic')||''}
  <small>过关练习按原文字形核对，忽略标点和空格。提交后保留原答。</small>
  <div class="av-tools"><button type="submit" class="v2-btn v2-btn-primary">提交过关</button>${button('继续学习','read',a.assignmentId)}</div></form>`;
 }
@@ -84,6 +85,7 @@ async function open(opener){
        html=questions(await call(base+'quiz?assignmentId='+encodeURIComponent(key)));
      }else if(action==='submit'){
        const v=await call(base+'submit',{assignmentId:key,answers});
+       window.MingshiV2Components.ArtLearning?.refresh();
        html=`<h3>${v.correct===v.total?'本单元过关':'保留错题，稍后复测'}　${v.correct} / ${v.total}</h3>
         ${v.answers.map((t,i)=>`<p>${v.matches[i]?'正确':'待订正'}　${esc(t)}${v.matches[i]?'':'<br>你的原答　'+esc(answers[i])}</p>`).join('')}
         ${v.explanation?`<p>${esc(v.explanation)}</p>`:''}${v.due?`<p>最早复测日期为 ${esc(v.due)}，遇休整日顺延。</p>`:''}
@@ -94,7 +96,10 @@ async function open(opener){
    }catch(e){if(current()){ui.status(e.message||'请稍后再试。',true);if(!root.childElementCount)root.innerHTML=button('重新读取','home')}}
    finally{busy=false;root.removeAttribute('aria-busy')}
  };
- root.onclick=e=>{const t=e.target.closest('[data-verse]');if(t)void load(t.dataset.verse,t.dataset.id)};
+ root.onclick=e=>{
+   const flag=e.target.closest('[data-mistake-flag]');
+   if(flag&&study)return window.MingshiV2Components.ArtLearning.mark(flag,{course:'classic'},{attemptId:study.assignmentId,items:[{id:study.unitId}]},0);
+   const t=e.target.closest('[data-verse]');if(t)void load(t.dataset.verse,t.dataset.id)};
  root.onchange=e=>{if(e.target.dataset.av)root.querySelector('.av-text')?.classList.toggle('no-'+e.target.dataset.av,!e.target.checked)};
  root.onsubmit=e=>{e.preventDefault();void load('submit',study.assignmentId,new FormData(e.target).getAll('answer'))};
  await load('home');

@@ -706,7 +706,7 @@
       + agenda(view) + todayBoard(view) + '<div data-teach-next>'+teachNextMarkup(view)+'</div>' + reviewTodos(view) + '<div class="teacher-grid">' + card('我的名下学员', rosterMarkup(view) + (!panel && detail ? closureMarkup(detail.closeLights) : ''))
       + '<div class="teacher-stack" data-teacher-acceptance tabindex="-1">'
       + (selectedStudent && detail.artCoordination && !panel ? '<div data-teacher-round></div><div data-classic-settings></div><div data-class-materials></div>':'')
-      + content + (selectedStudent ? loadControl(detail)+'<div data-teacher-review></div><div data-workbench-archive></div><div data-teacher-pitfall-export></div><div data-teacher-deeptutor-hotspots></div>' : '') + '</div></div></div>';
+      + content + (selectedStudent ? loadControl(detail)+'<div data-teacher-mistakes></div><div data-teacher-review></div><div data-workbench-archive></div><div data-teacher-pitfall-export></div><div data-teacher-deeptutor-hotspots></div>' : '') + '</div></div></div>';
     if (restoreRefresh) view.root.querySelector('[data-teacher-action="refresh"]')?.focus({ preventScroll: true });
     if (restorePicker) view.root.querySelector('[data-teacher-student]')?.focus({ preventScroll: true });
     if (selectedStudent) {
@@ -717,6 +717,7 @@
         if(subjectKeys.includes('cn'))window.ArtClassics?.settings(view.root.querySelector('[data-classic-settings]'),selectedStudent);
         window.ArtTeacherMaterials?.mount(view.root.querySelector('[data-class-materials]'),selectedStudent,subjectKeys);
       }
+      window.MingshiV2Components?.ArtLearning?.staff(view.root.querySelector('[data-teacher-mistakes]'),selectedStudent);
       const phases=view.root.querySelector('[data-teacher-stage]');
       if(phases)phases.onclick=()=>window.TeacherPhaseReview?.open({
         student:detail.student,opener:phases,request,esc,active:()=>isCurrent(view)&&view.selected===selectedStudent

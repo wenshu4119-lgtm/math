@@ -132,7 +132,8 @@
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      const membershipLocked = res.status === 403 && opts.upgradeOnLocked &&
+      if(data.error==='library_download_required')window.MrxuExportPermission?.(data,url,opts);
+      const membershipLocked = data.error!=='library_download_required' && res.status === 403 && opts.upgradeOnLocked &&
         window.MingshiV2Api?.openMembershipForError(data, { includeFree: true, feature: '下载 Word 讲义' });
       throw Object.assign(new Error(data.message || data.error || `请求失败 (${res.status})`), { membershipLocked });
     }
@@ -204,7 +205,8 @@
       const response = await fetch(url.href, { headers: getAuthHeaders() });
       if (!response.ok) {
         const failure = await response.json().catch(() => ({}));
-        const membershipLocked = response.status === 403 &&
+        if(failure.error==='library_download_required')window.MrxuExportPermission?.(failure,url.href);
+        const membershipLocked = failure.error!=='library_download_required' && response.status === 403 &&
           window.MingshiV2Api?.openMembershipForError(failure, { includeFree: true, feature: '下载 Word 讲义' });
         throw Object.assign(new Error(failure.message || `下载失败 (${response.status})`), { membershipLocked });
       }
@@ -293,7 +295,7 @@
             </div>
           </div>
           <div class="dl-center-actions">
-            <a href="${escHtml(safeUrl)}" download="${escHtml(f.fileName)}" data-dl-download class="btn btn-primary btn-sm" style="text-decoration:none;">重新下载</a>
+            ${f.requiresGrant?`<button type="button" data-dl-request="${escHtml(f.fileId)}" class="btn btn-primary btn-sm">核对下载权限</button>`:`<a href="${escHtml(safeUrl)}" download="${escHtml(f.fileName)}" data-dl-download class="btn btn-primary btn-sm" style="text-decoration:none;">重新下载</a>`}
             ${canDelete ? `<button type="button" class="btn btn-outline btn-sm" style="color:var(--red); border-color:#FCA5A5;" data-dl-delete="${escHtml(f.fileId)}">删除</button>` : ''}
           </div>
         </div>
@@ -506,6 +508,12 @@
       const delBtn = ev.target.closest('[data-dl-delete]');
       if (delBtn) {
         deleteFile(delBtn.dataset.dlDelete, delBtn);
+      }
+      const locked=ev.target.closest('[data-dl-request]');
+      if(locked){
+        const f=dlState.files.find(f=>f.fileId===locked.dataset.dlRequest);
+        if(f)triggerBrowserDownload('/api/v1/downloads/file/'+encodeURIComponent(f.fileId),f.fileName).catch(err=>window.MingshiV2App?.toast?.(err.message,'warn'));
+        return;
       }
       const link = ev.target.closest('[data-dl-download]');
       if (link) {

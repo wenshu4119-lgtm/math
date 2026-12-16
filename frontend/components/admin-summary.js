@@ -39,7 +39,9 @@ export function mountSummary(root,api) {
   panel.onclose=()=>{panel.replaceChildren();previous=null;if(opener?.isConnected)opener.focus({preventScroll:true})};
   const view=document.createElement('div');
   root.className='admin-summary';
-  root.replaceChildren(view,panel);
+  const mistakes=document.createElement('section');
+  mistakes.className='box';
+  root.replaceChildren(view,mistakes,panel);
   const index=p=>memberIndex.get(p.id);
   const person=(p,kind='period')=>link(esc(p.name),'person/'+index(p)+'/'+kind);
   const label=()=>periods[filters.range];
@@ -63,6 +65,7 @@ export function mountSummary(root,api) {
       <span class="tiernums">${counts.map(n=>`<span>${n}</span>`).join('')}</span>${ic('arrow-right',14)}`,'tier/'+key,'tierrow');
   }
   function render(){
+    window.MingshiV2Components?.ArtLearning?.staff(mistakes);
     const {people,current:m,totals,subjects,weekly,stock,plan,actual,today}=state;
     memberIndex=new Map(people.map((p,i)=>[p.id,i]));
     const eligible=people.filter(p=>p.period.n);

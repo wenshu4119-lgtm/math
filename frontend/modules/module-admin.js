@@ -1560,7 +1560,7 @@
         }
         host.innerHTML = skeleton('正在读取总体汇总', 3);
         try {
-          const { mountSummary } = await import('/frontend/components/admin-summary.js?v=sha256-6925eef9f6457352b6cc');
+          const { mountSummary } = await import('/frontend/components/admin-summary.js?v=sha256-b97892c27e47b597b597');
           if (host.isConnected && isAdmin() && owner === adminOwner()) {
             mountSummary(host,window.MingshiV2Api);
             if (window.matchMedia('(max-width: 665px)').matches) host.scrollIntoView({block:'start'});

@@ -108,7 +108,7 @@
       ${esc(analysis || '')}${solutionImages}</div></details>`;
   }
 
-  function launch(ui, week, subject, action, opener) {
+  function launch(ui, week, subject, action, opener, onReturn) {
     const subjectKey = subject.subjectKey;
     const practice = action === 'practice' || action==='review' || (['resume', 'result'].includes(action) && subject.practice);
     const result = action === 'result';
@@ -130,13 +130,13 @@
       return frame(await request('start', { week, subjectKey, practice }));
     };
     return quiz()?.open({
-      course: 'weekly', owner: api().getSessionAuth()?.studentId, title: '本周所学周测', unit: '题',
-      periodLabel: `第 ${week} 教学周${practice ? ' · 本周随练' : ''}`, subjectLabel: mock().subjectName(subjectKey),
+      course: 'weekly', owner: api().getSessionAuth()?.studentId, title: '每周所学检测', unit: '题',
+      periodLabel: `第 ${week} 教学周 · ${practice ? '本周随练' : '正式周测'}`, subjectLabel: mock().subjectName(subjectKey),
       dayIndex: week, subjectKey, opener, inputMode: 'online', request: read, startAttempt,
       selfScore: async (attemptId, wrongIds, rightIds = []) => normalizedResult(await request('self-score',
         { attemptId, wrongIds, rightIds })),
       renderQuestion, readAnswer, renderReference, renderMath: mock().math, loadImages: mock().authenticateImages,
-      onReturn: () => ui.element.open && load(ui, week)
+      onReturn: () => ui.element.open && (onReturn ? onReturn() : load(ui, week))
     }, { result, attemptId: subject.attemptId });
   }
 
@@ -151,7 +151,8 @@
       ${button(`继续第 ${active.week} 周${mock().subjectName(active.subjectKey)}${active.practice ? '随练' : '正式周测'}`, 'data-weekly-resume', true)}</div>` : ''}
       <div class="art-mock-row"><label>教学周 <select class="v2-select" data-weekly-week>${calendar.weeks.map(entry =>
       `<option value="${Number(entry.week)}" ${entry.week === ui.week ? 'selected' : ''}>第 ${esc(entry.week)} 周</option>`).join('')}</select></label></div>
-      <p>${available ? '正式周测已开放。' : `正式周测开放日 ${esc(current.opensOn || '周日')}。`}${practiceOpen ? ' 随练只抽取当前已排期开放的内容。' : ''}</p>
+      <p>${practiceOpen ? '随练只考已开放的内容，不计入全科周考成绩。' : '该教学周尚未开始。'}
+        <span>${available ? '正式周测已开放。' : `正式周测将于 ${esc(current.opensOn || '周日')} 开放。`}</span></p>
       ${current.subjects?.length ? `<ul class="art-mock-list">${current.subjects.map((subject, index) => {
         const status = subject.status;
         const completed = subject.attemptId && ['graded', 'awaiting_review'].includes(status);
@@ -173,6 +174,13 @@
           ${pending && pending.due<=calendar.today && !active ? button('错题反刍',`data-weekly-action="review" data-index="${index}"`,true):''}
           ${canStartPractice ? button('本周随练', `data-weekly-action="practice" data-index="${index}"`, !available && !completed) : ''}</div></li>`;
       }).join('')}</ul>` : '<p>本周暂无已分配的周测科目。</p>'}`;
+    if(!api().getSessionAuth()?.anonymousCourse && current.week<=calendar.currentWeek && window.MingshiV2Components.ArtGaokaoWeekly){
+      ui.body.insertAdjacentHTML('beforeend',button('全科周考 · 家长周报成绩','data-open-full-week'));
+      ui.body.querySelector('[data-open-full-week]').onclick=()=>{
+        ui.element.close();
+        window.MingshiV2Components.ArtGaokaoWeekly.open(ui.opener,current.week,()=>window.MingshiV2Components.ArtLearning?.refresh());
+      };
+    }
     const resume = ui.body.querySelector('[data-weekly-resume]');
     if (resume) resume.onclick = () => launch(ui, active.week, active, 'resume', resume);
     ui.body.querySelector('[data-weekly-week]').onchange = event => {
@@ -197,19 +205,27 @@
       ui.status();
       render(ui);
     } catch (error) {
-      if (ui.element.open) ui.status(error.message || '周测排期暂无法读取。', true);
+      if (!ui.element.open) return;
+      ui.status(error.message || '周测排期暂无法读取。', true);
+      ui.body.innerHTML = button('重新读取', 'data-weekly-retry');
+      ui.body.querySelector('[data-weekly-retry]').onclick = event => {
+        event.currentTarget.disabled = true;
+        void load(ui, selected);
+      };
     }
   }
 
   function open(opener, week) {
-    const ui = mock().dialog('本周所学周测', opener);
+    const ui = mock().dialog('每周所学检测', opener);
     if (!ui) return;
+    ui.opener=opener;
+    ui.element.classList.add('art-weekly-picker');
     activeDialog = { ui, owner: api().getSessionAuth()?.studentId };
     ui.dispose = () => { if (activeDialog?.ui === ui) activeDialog = null; };
     void load(ui, week);
   }
 
-  window.MingshiV2Components.ArtWeekly = { open, syncOwner(owner) {
+  window.MingshiV2Components.ArtWeekly = { open, launch, syncOwner(owner) {
     if (activeDialog && activeDialog.owner !== owner) activeDialog.ui.element.close();
   } };
 })();

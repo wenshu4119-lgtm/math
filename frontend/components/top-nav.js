@@ -14,6 +14,7 @@
   const workspaceNames = { student: '学生学习台', teacher: '教师教学台', admin: '教务控制台', parent: '家长监督端' };
   const mainPortal = ['mrxu.uk', 'www.mrxu.uk'].includes(window.location?.hostname);
   const sidebarIcons = {
+    contents: '<path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/>',
     home: '<path d="m3 10 9-7 9 7v10H3z"/><path d="M9 20v-6h6v6"/>',
     direct: '<path d="m13 2-8 12h6l-1 8 9-12h-6l1-8z"/>',
     qbank: '<path d="M5 3h14v18H5zM8 8h8m-8 4h8m-8 4h5"/>',
@@ -171,6 +172,7 @@
       <button type="button" data-student-menu aria-controls="studentSections" aria-expanded="false" aria-label="学习导航">导航</button>
       <nav id="studentSections" aria-label="学生学习台导航">${links.map(([key, href, label]) =>
         `<a href="${href}" data-student-view="${key}"${key === current ? ' aria-current="page"' : ''}>${label}</a>`).join('')}</nav>
+      <a href="/content-library" class="shell-library-link" target="_blank" rel="noopener">现有内容总览</a>
     </div>`;
   }
 
@@ -188,6 +190,7 @@
       </summary>
       <div class="shell-account-options">
         ${workspace ? `<div class="shell-account-full">${fullName}</div>` : ''}
+        ${studentHeader ? '<a href="/content-library" target="_blank" rel="noopener">现有内容总览</a>' : ''}
         ${workspace && account.role !== 'parent' ? '<button type="button" data-compact-downloads>我的下载</button>' : ''}
         ${isAdmin ? '<button type="button" id="v2OpenAdminBtn">教务派单与后台总控</button><button type="button" data-account-password>修改管理员密码</button>' : ''}
         ${account.role === 'student' && !window.MingshiV2Api.getArtLearningScope?.(account)?.internal ? '<button type="button" data-v2-nav="member">会员权益</button>' : ''}
@@ -210,6 +213,7 @@
     return `<nav id="${sidebar ? 'v2RoleNavigation' : 'v2ProductNavigation'}" class="shell-product-nav" aria-label="${sidebar ? '工作台导航' : '产品导航'}"${sidebar ? ' data-wyj-pill' : ''}>
       ${role === 'admin' ? link('direct', '/admin#direct-grant', '极速建档授权') : ''}
       ${link('home', homeHref, homeLabel, portal ? role : role === 'student' ? 'dashboard' : role === 'admin' ? 'admin' : 'home')}
+      ${account && ['admin','teacher','student'].includes(account.role)&&!account.trial ? '<a href="/content-library" '+(account.sessionAccount?'target="_blank" rel="noopener"':'')+' title="现有内容总览">'+(sidebar?sidebarIcon('contents'):'')+'<span>现有内容总览</span></a>' : ''}
       ${role === 'teacher' ? '' : link('qbank', '/qbank', '题库')}
       ${link('knowledge', '/knowledge', '知识库')}
       ${!role || account?.role === 'student' ? link('deeptutor', '/deeptutor', extraTitles.deeptutor) : ''}

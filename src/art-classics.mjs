@@ -122,7 +122,7 @@ async function byId(db,id,assignmentId){
 async function card(db,id,action,input,today){
   const a=await byId(db,id,input.assignmentId);
   const u=JSON.parse(a.payload_json), advanced=a.level==='advanced';
-  const info={ok:true,assignmentId:a.assignment_id,part:a.part,parts:a.parts,level:a.level,kind:a.kind,title:a.title,author:a.author,
+  const info={ok:true,assignmentId:a.assignment_id,unitId:a.unit_id,part:a.part,parts:a.parts,level:a.level,kind:a.kind,title:a.title,author:a.author,
     textbook:a.textbook,tier:a.tier,status:a.status,work:a.work_key};
   if(action==='study'){
     const {answers,advanced:challenge,...content}=u;

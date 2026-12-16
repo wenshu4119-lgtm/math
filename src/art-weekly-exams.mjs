@@ -82,7 +82,7 @@ async function catalogFor(db, subjectKey) {
   };
 }
 
-function recitationQuestion(row, day, date, matchNode) {
+export function recitationQuestion(row, day, date, matchNode) {
   row=reviewedRecitation(row);
   const expected = parse(row.answers, []);
   const blankCount = (row.student_test_content.match(/\{\{blank\}\}/g) || []).length;
@@ -97,7 +97,7 @@ function recitationQuestion(row, day, date, matchNode) {
   };
 }
 
-function foundationQuestion(row, day, date, matchNode) {
+export function foundationQuestion(row, day, date, matchNode) {
   row=reviewedTraining(row);
   const source = parse(row.source, {});
   const options = parse(row.options, []).map(option => typeof option === 'string'
@@ -194,7 +194,7 @@ function questionImages(examId, question, solution = false, staff = false) {
   }) : '');
 }
 
-function publicQuestion(exam, question, staff) {
+export function publicQuestion(exam, question, staff) {
   const { id, sourceType, sourceDay, sourceDate, stem, options, blankCount, gradingMode, module } = question;
   return {
     id, sourceType, sourceDay, sourceDate, stem, content: stem, options, blankCount, gradingMode, module,
@@ -336,7 +336,7 @@ function checkSubject(allowed, subject) {
   if (!allowed.includes(subject)) fail('weekly_subject_not_enrolled', '该科目不在学员选科范围内。', 403);
 }
 
-async function studentIdentity(request, env, url, services) {
+export async function studentIdentity(request, env, url, services) {
   const actor = await services.resolveAccessIdentity(request, env, url);
   if (!actor) fail('login_required', '请登录艺考学员账号。', 401);
   if (actor.role !== 'student' || !actor.studentId || actor.shared || actor.trial || actor.studentId === 'stu_v2_local') {

@@ -619,6 +619,7 @@
             '第 ' + esc(item.sequence ?? index + 1) + ' ' + config.unit}
             ${config.course === '100d' && item.sequence != null && item.sequence !== index + 1 ? '<small>原卡 ' + esc(item.sequence) + '</small>' : ''}
             <small>${esc(item.chapter || item.module || '')}</small></h3>
+          ${window.MingshiV2Components.ArtLearning?.flagButton(config.course)||''}
           ${config.renderQuestion(item, index, true, false)}${config.submitInk ? channelPicker(item,item.sequence ?? index + 1,config.unit) :
             usePen ? padMarkup(item, item.sequence ?? index + 1, config.unit) : ''}</li>`).join('')}</ol>
       </fieldset><footer class="art-quiz-actions art-quiz-footer">
@@ -676,6 +677,7 @@
       }
       if (!data?.attemptId || !Array.isArray(data.items) || !data.items.length) throw new Error('当前没有可作答的题目。');
       state.attempt = data;
+      if(state.config.course==='weekly')window.MingshiV2Components.ArtLearning?.refresh();
       state.result = null;
       rememberMode(state);
       status(state);
@@ -822,6 +824,7 @@
       await state.config.request('quiz/abandon', { attemptId: state.attempt.attemptId });
       clearRememberedMode(state, state.attempt);
       state.attempt = null;
+      if(state.config.course==='weekly')window.MingshiV2Components.ArtLearning?.refresh();
       if (state.dialog.open) returnToTask(state);
     } catch (error) {
       if (state.dialog.open) status(state, error.message || '退出失败，请重试。', true);
@@ -832,6 +835,7 @@
   }
 
   function showResult(state, result) {
+    window.MingshiV2Components.ArtLearning?.refresh();
     if (!result || !Array.isArray(result.items)) throw new Error('答卷结果暂不可用，请重试。');
     clearRememberedMode(state, state.attempt);
     state.attempt = null;
@@ -1056,6 +1060,9 @@
     if (!control || state.busy || state.confirming) return;
     const action = control.dataset.quizAction;
     const row = control.closest('[data-quiz-question]');
+    if(control.hasAttribute('data-mistake-flag')&&state.attempt){
+      return window.MingshiV2Components.ArtLearning.mark(control,state.config,state.attempt,Number(row.dataset.quizQuestion));
+    }
     const index = control.dataset.inkPlaceholder ?? control.dataset.quizSlot;
     if (index !== undefined && state.attempt) return chooseBlank(state, row, Number(index));
     if(control.dataset.channel && state.attempt){

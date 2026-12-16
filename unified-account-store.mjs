@@ -134,7 +134,8 @@ function withSubscriptionExpiry(row, expiries) {
 export function unifiedIdentity(row) {
   const membershipStatus = currentMembership(row);
   return { sessionAccount: true, accountId: row.id, studentId: row.role === 'admin' ? 'admin' : row.student_id,
-    role: row.role, loginName: row.username, username: row.username, displayName: row.display_name,
+    role: row.role === 'teacher' && row.student_id?.startsWith('mkt_') ? 'market' : row.role,
+    loginName: row.username, username: row.username, displayName: row.display_name,
     gradeBand: row.grade_band, membershipStatus, membershipExpiresAt: row.membership_expires_at,
     memberLevel: membershipStatus === 'active' ? 'member' : 'guest' };
 }
@@ -851,6 +852,23 @@ export async function rotateAccountPassword(db, actor, input, sessionToken, self
   const [update] = await db.batch(statements);
   if (!changes(update)) fail(409, 'account_changed', '账号或会话已变更，请重新登录后核对。');
   return fresh?.token;
+}
+
+// Dedicated promotion principals reuse password hashing and session expiry. The
+// sentinel is never a teaching subject, including in assignment and schedule SQL.
+export async function createLibraryMarket(db, actorId, input) {
+  const actor = {sessionAccount:true, role:'admin',accountId:actorId};
+  requireActor(actor,['admin']);
+  if(!await db.prepare("SELECT 1 FROM users WHERE id=? AND role='admin' AND status='active'").bind(actorId).first())fail(403,'staff_required','需要有效的管理员账号。');
+  const accountId=newId('acct_'), time=now();
+  const account={...normalizeAccount(input),id:accountId,studentId:newId('mkt_'),role:'teacher',
+    passwordHash:await newPassword(input.password),subjectKeys:['__market__'],createdBy:actorId};
+  try{
+    await db.batch([createAccountStatement(db,account,time),
+      db.prepare("INSERT INTO content_library_access(account_id,role,updated_at,updated_by) VALUES(?,'market',?,?)").bind(accountId,time,actorId),
+      audit(db,actorId,'library_market_created',accountId,time)]);
+  }catch(error){if(uniqueViolation(error))fail(409,'account_already_exists','该账号已存在。');throw error}
+  return {ok:true};
 }
 
 export async function writeUnifiedAccount(db, actor, input = {}) {
