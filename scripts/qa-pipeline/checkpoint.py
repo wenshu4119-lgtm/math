@@ -125,7 +125,16 @@ def invoke(n,intermediate=False):
         # pwsh may have put the incompatible Core module at the head of the path.
         env={k:v for k,v in os.environ.items() if k.upper()!='PSMODULEPATH'}
         existing={d.name for d in recent()}
-        result=subprocess.run(['powershell.exe','-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File','scripts/backup-all.ps1',option],cwd=ROOT,env=env,stdout=subprocess.PIPE,stderr=subprocess.PIPE,creationflags=subprocess.CREATE_NO_WINDOW)
+        args=['powershell.exe','-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File','scripts/backup-all.ps1',option]
+        # Leave room for the actual encrypted artifact. The backup wrapper
+        # protects a fresh random scratch subdirectory with a private ACL.
+        scratch=os.environ.get('QA_BACKUP_SCRATCH_PARENT')
+        if option=='-RefreshD1' and scratch:
+            path=Path(scratch)
+            require(path.is_absolute() and path.is_dir() and not path.is_symlink() and not path.is_junction(),'Invalid QA scratch directory')
+            require(not path.resolve().is_relative_to(ROOT.resolve()),'Use a staging parent outside the served workspace')
+            args+=['-ScratchParent',str(path.resolve())]
+        result=subprocess.run(args,cwd=ROOT,env=env,stdout=subprocess.PIPE,stderr=subprocess.PIPE,creationflags=subprocess.CREATE_NO_WINDOW)
         if option=='-RefreshD1' and intermediate:
             m=re.search(rb'\] Starting (\d{8}T\d{9}Z)\s',result.stdout)
             if m and m[1].decode('ascii') not in existing:started_here.add(m[1].decode('ascii'))
