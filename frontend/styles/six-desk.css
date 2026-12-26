@@ -221,3 +221,36 @@ body:has(.sx.score-desk){background:#f5f4f0!important}
 .sx .v-filters select{margin-left:6px;padding:5px 8px;background:#fff;border:1px solid #bed0de;border-radius:7px;color:#153854}
 .fd-desk .sx .v-filters button{display:block;background:white;text-align:left;white-space:normal;font-size:14px;width:100%;border:0;border-top:1px solid #d7e3eb;padding:10px 0;color:#194d77;cursor:pointer}
 .fd-desk .sx .v-filters [hidden]{display:none}
+/* Supplemental practice is local to one mounted subject. */
+.sx .su-caption{font-size:13px;color:#116961;font-weight:650;margin:8px 0}
+.sx .su-flow{margin:12px 0;padding:12px 16px;border:1px solid #cbe2df;border-radius:13px;background:linear-gradient(110deg,#f0f9f5,#edf5fc);display:flex;align-items:center;flex-wrap:wrap;gap:8px 24px}
+.sx .su-flow figcaption{font-size:14px;font-weight:600;color:#135855}
+.sx .su-flow svg{display:block;width:100%;max-width:510px;min-width:0;font-family:inherit}
+.sx .su-shelf,.sx .su-tabs,.sx .su-tabs>div,.sx .su-picker>div{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.sx .su-shelf,.sx .su-tabs{margin-top:12px;border-radius:12px;padding:12px;background:#f2f6fa}
+.sx .su-shelf>div,.sx .su-tabs>b{margin-right:auto;font-size:15px}
+.sx :is(.su-shelf,.su-picker,.su-retry) small{display:block;font-size:13px;color:#52697b;font-weight:400;line-height:1.6}
+.fd-desk .sx :is(.su-tabs,.su-shelf,.su-picker) button{font-size:14px;line-height:1.4;padding:7px 12px;border-radius:9px;border:1px solid #bfd1d9;background:#fff;color:#194d77;min-height:36px;cursor:pointer}
+.fd-desk .sx :is(.su-tabs,.su-shelf,.su-picker) button[aria-pressed=true]{background:#116962;border-color:#116962;color:#fff}
+.sx .su-picker{border-top:1px solid #d9e5e6;padding:12px 0;margin-top:14px}
+.sx .su-picker>div{margin-top:9px}
+.fd-desk .sx .su-retry{padding:14px 18px;background:white;border:1px solid var(--line);border-radius:14px;margin:0 0 14px}
+.fd-desk .sx .su-retry button{display:flex;align-items:center;gap:10px;justify-content:space-between;border:none;border-radius:0;background:transparent;border-top:1px solid #d9e5e6;padding:10px 0;width:100%;text-align:left;color:#174969;cursor:pointer;white-space:normal;font-size:14px;overflow-wrap:anywhere}
+.sx .su-retry button b{flex:none;color:#116962}
+.sx .su-retry button:first-of-type{margin-top:10px}
+.fd-desk .sx .su-math{background:transparent;border:none;padding:0;margin:8px 0 14px;font-size:15px;line-height:1.65}
+.sx .su-math h4{margin:6px 0;font-size:16px}
+.sx .su-math ol{padding-left:22px;margin:8px 0}
+.sx .su-math li{font-size:15px;margin-bottom:5px}
+.sx .su-source{padding:10px 12px;color:#144f53;background:#e2f2ed;border-left:3px solid #26766d;font-size:14px}
+@media(max-width:660px){
+ .sx .su-shelf>div,.sx .su-tabs>b{flex:1 0 100%}
+ .sx .su-shelf,.sx .su-tabs{gap:6px;padding:10px}
+ .fd-desk .sx .su-shelf button{flex:1;padding:6px 3px;font-size:12px}
+ .sx .su-flow{padding:10px 6px;gap:4px}
+ .sx .su-flow figcaption{font-size:13px;padding-left:4px}
+ .sx .su-flow svg{max-width:100%}
+ .sx .su-tabs>div{width:100%;gap:8px}
+ .fd-desk .sx .su-tabs button{flex:1}
+}
+

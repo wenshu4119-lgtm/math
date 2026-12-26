@@ -1,3 +1,4 @@
+import {diagramFor,slices,sliceLabels,sourceLabel} from './supplement-humanities.js';
 
 // Original, ungraded drills. No exam keys, private materials, or submitted answers.
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -57,6 +58,11 @@ function group(title,arr,key,val){
  return `<div class="vp-filter"><b>${title}</b>${[-1,...arr.keys()].map(i=>control(key+':'+i,i<0?'全部':esc(arr[i]),'aria-pressed="'+(val===i)+'"')).join('')}</div>`;
 }
 
+const currentKey=v=>v.slice>0?v.active+'@'+v.slice:v.active;
+function ensureAttempt(v){
+ const key=currentKey(v);
+ if(!v.attempts.has(key))v.attempts.set(key,{choice:null,fields:[],shown:false});
+}
 function recommendations(k,row,minutes,s,queue){
  const plan=row?.value_plan;
  if(plan?.version!=='value-v1'||!['politics','cn'].includes(k))return '';
@@ -82,16 +88,22 @@ function recommendations(k,row,minutes,s,queue){
  <div class="vp-cards">${board}</div>
  <div class="vp-foot">${micro?'碎片自练不占正式排程。':''}自练不改灯、不计正式分。最值只用于排序。
  <details><summary>排序依据</summary><p>${k==='cn'?'先字音字形和默写，再客观阅读与语用，最后审题列纲。':'先核对选择题主体、干扰词与传导链，再练大题关键词和原理。'}已绿项后置。同档按参考权重 × 补漏系数 ÷ 分钟 × 10 排序，缺记录时用起步权重。</p>${queue.map((x,i)=>`<p>${i+1}　${esc(x.trace)} ≈ ${x.value_score}</p>`).join('')}</details></div>
+ ${k==='cn'?`<div class="su-shelf"><div><strong>语文短练 · 首批 12 题</strong><small>自练不改灯 · ${row.score_c==null?'真卷成绩待核定':'短练不计入卷面'}</small></div>
+ ${Object.entries(sliceLabels).map(([id,title])=>control('open:'+id,title+' · 4','aria-pressed="'+(id===v.active)+'"')).join('')}</div>`:''}
  ${choice?practice(choice,v):''}${browse}
  ${!micro&&plan.scheduled?.length&&plan.scheduled.reduce((n,t)=>n+t.minutes,0)===minutes?
    '<details class="vp-today"><summary>今日已排任务 · 逐项查看最值（'+plan.scheduled.length+' 项）</summary>'+
    plan.scheduled.map(t=>'<p>'+esc(t.label)+' · '+t.minutes+' 分钟 · '+signals[t.signal]+' · 最值 '+(t.value_score*10).toFixed(4)+'</p>').join('')+'</details>':''}</section>`;
 }
 function practice(t,v){
- const q=exercises.get(t.id),a=v.attempts.get(t.id)||{fields:[],choice:null};
+ const batch=slices[t.id],part=v.slice||0;
+ const q=part?batch?.[part-1]:exercises.get(t.id),a=v.attempts.get(currentKey(v))||{fields:[],choice:null};
  if(!q)return '';
  const hint=a.shown?`<p role="status" class="vp-hint">${q.options?(a.choice===q.correct?'自查相符。':'再辨一遍。'):q.answer?(a.fields[0]?.replace(/[\s，。]/g,'')===q.answer?'字形相符。':'请逐字核对。'):'对照提纲。'}${esc(q.tip)}</p>`:'';
- return `<article class="vp-drill" tabindex="-1"><div class="vp-head"><h3>${esc(t.title)} · ${t.minutes} 分钟</h3>${control('close','收起自练')}</div>
+ return `<article class="vp-drill" tabindex="-1"><div class="vp-head"><h3>${esc(part?sliceLabels[t.id]:t.title)} · ${t.minutes} 分钟</h3>${control('close','收起自练')}</div>
+ <div class="su-caption">${esc(t.area)} × ${esc(t.axis)}　·　自练不改灯</div>
+ ${diagramFor(t.id,a.shown)}
+ ${batch?`<div class="su-tabs"><b>${esc(q.source||sourceLabel[t.id])}</b><div>${[0,1,2,3].map(n=>control('slice:'+n,String(n+1),'aria-label="第 '+(n+1)+' 题" aria-pressed="'+(part===n)+'"')).join('')}</div></div>`:''}
  <p>${esc(q.context)}</p><p><b>${esc(q.ask)}</b></p>
  ${q.options?`<div class="vp-pick">${[...q.options,'不确定'].map((x,i)=>control('pick:'+i,esc(x),'aria-pressed="'+(a.choice===i)+'"')).join('')}</div>`:
  q.fields.map((x,i)=>`<label>${esc(x)}<textarea data-vp-field="${i}" rows="${q.answer?1:2}" maxlength="1000">${esc(a.fields[i])}</textarea></label>`).join('')+
@@ -106,14 +118,15 @@ function valueClick(s,token){
  if(action==='area'||action==='axis'){v[action]=Number(id);v.active=null}
  if(action==='close')v.active=null;
  if(action==='open'&&exercises.has(id)){
-   v.active=id;if(!v.attempts.has(id))v.attempts.set(id,{choice:null,fields:[],shown:false});
+   v.active=id;v.slice=0;ensureAttempt(v);
  }
- const a=v.attempts.get(v.active);
+ if(action==='slice'&&slices[v.active]&&/^[0123]$/.test(id)){v.slice=+id;ensureAttempt(v)}
+ const a=v.attempts.get(currentKey(v));
  if(a&&action==='pick'){a.choice=Number(id);a.shown=true}
  if(a&&action==='check')a.shown=true;
 }
 function valueInput(s,el){
- const a=s.value?.attempts.get(s.value.active);
+ const a=s.value?.attempts.get(currentKey(s.value));
  if(!a)return;
  a.fields[+el.dataset.vpField]=el.value;a.shown=false;
  const block=el.closest('.vp-drill');

@@ -1,3 +1,5 @@
+import {tagPicker,recordTag,retryList} from './supplement-review.js';
+import {microLinks} from './value-queue.js';
 import {recommendations,valueClick,valueInput} from './value-pol-chn.js';
 import {buildQueue,renderNext,topCards} from './value-queue.js';
 import {goalNote,availability} from './value-core.js';
@@ -114,11 +116,12 @@ function valueSection(k,ve,s,hasSchedule){
    </div>
    ${microOpen?`<div class="sx-micro-tabs">
     ${ve.micro_cards.map(mc=>`<button type="button" data-micro="${esc(mc.card_id)}" aria-pressed="${s.microId===mc.card_id}">${esc(mc.tag)} · ${esc(mc.title)}</button>`).join('')}
-   </div>${activeCard?`<div class="sx-micro-drawer" role="region" aria-label="${esc(activeCard.title)}">
+   </div>${activeCard?`<div class="sx-micro-drawer" tabindex="-1" role="region" aria-label="${esc(activeCard.title)}">
     <p class="sx-question">${esc(activeCard.prompt)}</p>
     ${activeCard.diagram==='geo_contour'?diagram:activeCard.diagram==='hist_timeline'?timelineSvg:''}
     <div class="sx-options">${activeCard.options.map((opt,i)=>`<button type="button" data-micro-choice="${i}" aria-pressed="${s.microPick===i}"><b>${'ABC'[i]}</b>${esc(opt)}</button>`).join('')}</div>
     ${s.microPick!==null?`<p class="sx-tip" role="status">${s.microPick===activeCard.answer?'判断正确。':'再核对一次。'}${esc(activeCard.explain)}</p>`:''}
+    ${s.microPick!==null?tagPicker(k,activeCard.card_id,s,esc):''}
     <footer>单图/易混卡随手练习不计分、不改灯、不写正式记录。</footer>
    </div>`:''}`:''}
   </div>
@@ -145,6 +148,26 @@ const quickBySkill={
  hist_t3:['某项制度调整后，粮食产量上升。只凭先后顺序能否认定制度调整是唯一原因？',['可以','不能'],1,'时间先后不能单独证明因果，还要排查天气、技术等因素。'],
  geo_t5:['根据下图，怎样概括等高线的空间分布？',['西密东疏','西疏东密','疏密一致'],1,'先定方向，再比较等高线间距。西侧较疏，东侧较密。']
 };
+function mistakeCard(k,id,s,row,pool){
+ if(k==='en'){
+   const x=pool.find(t=>t.id===id);
+   return x?{id,kind:'english',title:x.title,axes:x.axis+' × '+x.focus,prompt:x.prompt}:null;
+ }
+ const ve=row.value_engine;
+ const mc=ve?.micro_cards.find(t=>t.card_id===id);
+ const axes=t=>t.axis1_labels.join('/')+' × '+t.axis2_label;
+ if(mc){
+   const t=ve.targets.find(t=>t.target_id===microLinks[id]);
+   return t?{id,kind:'micro',title:mc.tag,axes:axes(t)}:null;
+ }
+ const t=ve?.targets.find(t=>t.target_id===id);
+ if(t&&s.step===0)return {id,kind:'quick',title:t.name,axes:axes(t),skill:t.skill_index,q:s.q};
+ return null;
+}
+function quickId(k,s){
+ if(quickBySkill[s.valueId])return s.valueId;
+ return k==='geo'?(s.q===0?'geo_t1':'geo_t6'):(s.q===0?'hist_t1':'hist_t2');
+}
 function panel(k,c,s,row,d,day){
  const {lines,blocks}=rowsFor(k,d);
  const ve=row.value_engine;
@@ -157,6 +180,7 @@ function panel(k,c,s,row,d,day){
    ${activeTarget&&s.valueId===activeTarget.target_id?`<p class="sx-tip">${esc(activeTarget.name)} · ${esc(activeTarget.clearing_action)}</p>`:''}<p class="sx-question">${q[0]}</p>${k==='geo'&&!s.q?diagram:''}
    <div class="sx-options">${[...q[1],'不确定'].map((opt,i)=>`<button type="button" data-choice="${i}" aria-pressed="${s.pick===i}"><b>${i===q[1].length?'?':'ABC'[i]}</b>${opt}</button>`).join('')}</div>
    ${done?'<p class="sx-tip" role="status">'+(s.pick===q[2]?'判断正确。':'再核对一次。')+q[3]+'</p>':''}
+   ${done&&ve?tagPicker(k,quickId(k,s),s,esc):''}
    <div class="sx-actions"><button type="button" data-next class="sx-primary">下一题 →</button>${art(k,'read','背诵卡片')}</div>
    <footer>随手练习不计分、不改灯。已学卡片 ${row.cards} 张。</footer>`;
  }
@@ -209,7 +233,7 @@ export function studentDesk(host){
    const k=current,c=content[k],s=get(k),row=catalog.rows.find(r=>r.subject===k);
    tabs.innerHTML=nav(allowed,k);
    area.hidden=k==='home'||!!row?.value_plan;
-   area.innerHTML=area.hidden?'':topCards(queue.bySubject[k],availability(data,k),s.valueId,queue.pools[k]);
+   area.innerHTML=area.hidden?'':topCards(queue.bySubject[k],availability(data,k),s.valueId,queue.pools[k],s)+retryList(k,s,esc);
 
    host.dataset.subject=k;
    old.hidden=!!c;body.hidden=!c;
@@ -284,6 +308,38 @@ export function studentDesk(host){
    if(!live()||!catalog)return;
    const b=e.target.closest('button');
    if(!b||b.disabled)return;
+   if('loss' in b.dataset||'revisit' in b.dataset){
+     e.stopPropagation();
+     const k=current,s=get(k),row=catalog.rows.find(r=>r.subject===k);
+     const pool=queue.pools[k];
+     if(!row||!['hist','geo','en'].includes(k))return;
+     if('loss' in b.dataset){
+       const card=mistakeCard(k,b.dataset.noteFor,s,row,pool);
+       recordTag(k,s,card,+b.dataset.loss);
+       paint();
+       const focus=host.querySelector('[data-note-for="'+CSS.escape(b.dataset.noteFor)+'"][data-loss="'+CSS.escape(b.dataset.loss)+'"]');
+       focus?.focus({preventScroll:true});
+       // Keep the edited card visible when the first retry link changes layout.
+       focus?.scrollIntoView({block:'nearest'});
+       return;
+     }
+     const item=s.errors?.get(b.dataset.revisit);
+     if(!item)return;
+     if(item.kind==='english'){
+       const x=pool.find(t=>t.id===item.id&&t.prompt===item.prompt);
+       if(x)pick(k,x);
+       return;
+     }
+     if(item.kind==='micro'){
+       s.microOpen=true;s.microId=item.id;s.microPick=null;
+     }else{
+       s.step=0;s.q=item.q;s.skill=item.skill;s.valueId=item.id;s.pick=null;
+     }
+     paint();
+     const dest=body.querySelector(item.kind==='micro'?'.sx-micro-drawer':'.sx-panel');
+     dest?.scrollIntoView({block:'center'});dest?.focus({preventScroll:true});
+     return;
+   }
    if('valueGo' in b.dataset){
      e.stopPropagation();
      const k=b.dataset.valueGo;
@@ -425,6 +481,8 @@ export function studentDesk(host){
      const changed=catalog&&catalog.rows.map(r=>r.subject+r.report).join()!==next.rows.map(r=>r.subject+r.report).join();
      catalog=next;
      queue=buildQueue(next.rows,data,wordCounts());
+     const tagged=state.get('en')?.errors;
+     if(tagged)for(const [id,t] of tagged)if(!queue.pools.en?.some(x=>x.id===id&&x.prompt===t.prompt))tagged.delete(id);
      if(first){
        const k=new URL(location.href).searchParams.get('subject');
        current=allowed(k)?k:'home';

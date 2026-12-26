@@ -1,8 +1,13 @@
+import {tagPicker} from './supplement-review.js';
+import {mathGuide} from './supplement-math.js';
 import {availability,coreChoices} from './value-core.js';
 import {labels} from './six-content.js';
 const esc=x=>String(x??'').replace(/[&<>"']/g,v=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[v]));
 const score=x=>Number(x.value_score.toFixed(4));
 const signal={red:'红灯',yellow:'黄灯',green:'绿灯',review:'待复习',unknown:'暂无个人依据'};
+  // Short cards are linked by skill, never by position in the sorted targets.
+export const microLinks={hist_mc_timeline:'hist_t1',hist_mc_qualifier:'hist_t2',hist_mc_essay:'hist_t7',
+    geo_mc_contour:'geo_t1',geo_mc_chain:'geo_t6',geo_mc_attr:'geo_t7'};
 function choices(row,d,meta){
   const k=row.subject, {optional}=availability(d,k);
   if(k==='math'||k==='en')return coreChoices(k,d,meta);
@@ -16,12 +21,9 @@ function choices(row,d,meta){
   }
   const engine=row.value_engine;
   if(!engine)return [];
-  // Short cards are linked by skill, never by position in the sorted targets.
-  const links={hist_mc_timeline:'hist_t1',hist_mc_qualifier:'hist_t2',hist_mc_essay:'hist_t7',
-    geo_mc_contour:'geo_t1',geo_mc_chain:'geo_t6',geo_mc_attr:'geo_t7'};
-  const targets=optional?engine.targets.filter(t=>engine.micro_cards.some(m=>links[m.card_id]===t.target_id)):engine.targets;
+  const targets=optional?engine.targets.filter(t=>engine.micro_cards.some(m=>microLinks[m.card_id]===t.target_id)):engine.targets;
   return targets.slice(0,3).map(t=>{
-    const micro=optional?engine.micro_cards.find(m=>links[m.card_id]===t.target_id):null;
+    const micro=optional?engine.micro_cards.find(m=>microLinks[m.card_id]===t.target_id):null;
     return {subject:k,id:micro?.card_id||t.target_id,optional,skill:t.skill_index,step:t.recommended_step,
       title:micro?.tag||t.name,axis:t.axis1_labels.join('/')+' × '+t.axis2_label,minutes:micro?.est_minutes||t.est_minutes,
       reason:micro?.title||t.clearing_action,phase:t.stage_rank,value_score:t.value_score,
@@ -53,11 +55,12 @@ export function renderNext({sorted,rest}){
     ${sorted.map((t,i)=>`<button type="button" class="v-line" data-value-go="${t.subject}" data-head="${esc(t.id)}"><b>${i+1}　${labels[t.subject]}</b><span>${esc(t.title)} · ${t.optional?'碎片':'已排科目'} · ${t.minutes} 分钟<small>${esc(t.trace)}</small></span><b>${score(t)} ›</b></button>`).join('')}
     </details></section>`;
 }
-export function topCards(list,budget,selected,pool){
+export function topCards(list,budget,selected,pool,s={}){
   if(!list?.length)return '';
   const k=list[0].subject;
   const core=k==='math'||k==='en';
   const active=pool.find(x=>x.id===selected);
+  const guide=k==='math'&&active?mathGuide(active.id,esc):'';
   const rule=k==='math'?'逾期作业、红灯母题、其余任务、基础回忆依次优先。':k==='en'?'先练高频词块、语法子灯与听力预读。重复词按本机收录次数选取。':'';
   const filters=core?`<details class="v-filters"><summary>按${k==='math'?'五站':'学习环节'}与靶点选练</summary>
     <div>${['axis','focus'].map(field=>`<label>${field==='axis'?(k==='math'?'五站':'学习环节'):'训练靶点'}<select data-axis="${field}"><option value="">全部</option>${[...new Set(pool.map(t=>t[field]))].map(label=>`<option>${esc(label)}</option>`).join('')}</select></label>`).join('')}</div>
@@ -71,7 +74,8 @@ export function topCards(list,budget,selected,pool){
     <details><summary>排序依据与用时</summary><p>${rule}最值仅供选练，不是实测成绩。碎片卡沿用对应靶点的排序，不增加今日任务。</p>
       ${list.map((x,i)=>`<p>${i+1}　${esc(x.trace)} ≈ ${score(x)}</p>`).join('')}</details>
     ${filters}
-    ${core&&active?`<div class="v-recall" tabindex="-1"><strong>自练 · 不计分、不改灯</strong><p>${esc(active.prompt)}</p><details><summary>核对思路</summary>${esc(active.answer)}</details>
+    ${core&&active?`<div class="v-recall" tabindex="-1"><strong>自练 · 不计分、不改灯</strong>${guide||`<p>${esc(active.prompt)}</p><details><summary>核对思路</summary>${esc(active.answer)}</details>`}
+      ${k==='en'?tagPicker(k,active.id,s,esc):''}
       <button type="button" class="hub-btn" data-value-work>打开${esc(active.axis)} →</button></div>`:''}
   </section>`;
 }
