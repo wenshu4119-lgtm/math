@@ -1,3 +1,4 @@
+import {attachCourseFeed,initialOrder} from './personal-course.mjs';
 import {fiveDesk} from './cockpit-live/five-rollout.mjs';
 import { TRAINING, TRAINING_DAYS as DAYS, CALENDAR_DAYS as CYCLE_DAYS } from './art-training-calendar.mjs';
 import { englishForms, hasStandardAnswer, isOpenEndedRubric } from './art-120d-core.mjs';
@@ -603,7 +604,7 @@ async function quizResponse(db, attempt, allRows, today) {
     mode: attempt.mode, total: items.length, items };
 }
 
-async function startQuiz(db, studentId, startDate, today, url, checkSubject) {
+async function startQuiz(db, studentId, startDate, today, url, checkSubject, coordinated) {
   const target = quizTarget(url);
   const mode = url.searchParams.get('mode') ?? 'initial';
   if (!ART_QUIZ_MODES.has(mode)) invalid('invalid_quiz_mode', '请选择闭卷闯关方式。');
@@ -636,7 +637,9 @@ async function startQuiz(db, studentId, startDate, today, url, checkSubject) {
   if (!itemIds.length) invalid('no_wrong_items', '本套题没有可重做的错题。', 409);
   selectQuizRows(allRows, itemIds);
   const attempt = await openQuiz(db, {
-    course: QUIZ_COURSE, studentId, ...target, mode, itemIds, progressVersion: progress?.version ?? 0
+    course: QUIZ_COURSE, studentId, ...target, mode,
+    itemIds:mode==='initial'&&coordinated?await initialOrder(db,studentId,QUIZ_COURSE,target.subjectKey,target.dayIndex,today,itemIds):itemIds,
+    progressVersion: progress?.version ?? 0
   });
   return attachDraft(db, studentId, QUIZ_COURSE, await quizResponse(db, attempt, allRows, today));
 }
@@ -719,6 +722,12 @@ async function submitQuiz(request, env, db, studentId, today, input, services) {
     await retestIds(db, studentId, today, attempt, prior);
   }
   const selected = selectQuizRows(allRows, attempt.itemIds);
+  // The frozen display order may differ from the published paper. Answers are keyed
+  // by ID. Keep the original ordered-catalog guard intact for scoring and review.
+  if(attempt.mode==='initial'){
+    const order=new Map(allRows.map((row,i)=>[row.question_id,i]));
+    selected.sort((a,b)=>order.get(a.question_id)-order.get(b.question_id));
+  }
   const details = await readArt120dDetails(db, selected.filter(row => row.grading_mode !== 'choice').map(row => row.question_id));
   const graded = await scoreQuizQuestions(selected, input, env, request, studentId, services, { details });
   let items = graded;
@@ -1287,7 +1296,7 @@ export async function handleArt120d(request, env, url, services, today = default
       return reply(await dailyVariants(db,actor.studentId,{...input,dayIndex},today,requestDatabase,scheduledDate(startDate,dayIndex)),200,PRIVATE_HEADERS);
     }
     if (action === 'quiz') {
-      return reply(await startQuiz(db, actor.studentId, startDate, today, url, checkSubject), 200, PRIVATE_HEADERS);
+      return reply(await startQuiz(db, actor.studentId, startDate, today, url, checkSubject,env.ART_COORDINATION==='1'&&!actor.courseSandbox), 200, PRIVATE_HEADERS);
     }
     if (action === 'quiz/active') return reply(await activeQuizResponse(db, actor.studentId, today), 200, PRIVATE_HEADERS);
     if (action === 'result') {
@@ -1319,8 +1328,8 @@ export async function handleArt120d(request, env, url, services, today = default
       const dayIndex = requestedStudyDay(url, startDate, today);
       const subject = url.searchParams.get('subject');
       if (subject !== null) checkSubject(subject);
-      return reply(await studyGuideDay(db, env, actor, startDate, today, dayIndex, subjects, subject, waitUntil, requestDatabase),
-        200, PRIVATE_HEADERS);
+      const day=await studyGuideDay(db, env, actor, startDate, today, dayIndex, subjects, subject, waitUntil, requestDatabase);
+      return reply(await attachCourseFeed(db,actor,QUIZ_COURSE,day,today),200,PRIVATE_HEADERS);
     }
     if (action === 'knowledge-preview') {
       return reply(await knowledgePreview(db, actor, today, url, { startDate, checkSubject, requestDatabase }),
@@ -1332,6 +1341,7 @@ export async function handleArt120d(request, env, url, services, today = default
       if (actor.role === 'student' && showSolution) await rejectOtherArtQuiz(db, actor.studentId);
       const result = await studyDay(db, actor, startDate, today, dayIndex, showSolution, subjects,env.ART_COORDINATION==='1');
       if (actor.role === 'student' && showSolution) await rejectOtherArtQuiz(requestDatabase(), actor.studentId);
+      if (!showSolution) await attachCourseFeed(db,actor,QUIZ_COURSE,result,today);
       return reply(result, 200, PRIVATE_HEADERS);
     }
     if (action === 'submit') {

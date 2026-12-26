@@ -180,14 +180,19 @@
       ui.data = data;
       if (stage === 'recite' && ui.view.compact) {
         ui.study = makeStudy(data.subjects);
+        if(ui.focusSubject&&!ui.focusRef){
+          const lane=ui.study.queues.find(q=>q.key===ui.focusSubject);
+          if(lane){ui.study.active=lane;lane.position=firstUnlearned(lane);}
+          ui.focusSubject=null;
+        }
         if(ui.focusRef){
           const i=ui.study.all.cards.findIndex(c=>c.item.id===ui.focusRef);
-          if(i>=0)ui.study.all.position=i;
+          if(i>=0){ui.study.active=ui.study.all;ui.study.all.position=i;}
           ui.focusRef=null;
         }
       }
       ui.pending = false;
-      if(stage==='test'&&ui.focusSubject){
+      if((stage==='test'||!ui.view.compact)&&ui.focusSubject){
         const i=data.subjects?.findIndex(s=>s.key===ui.focusSubject);
         if(i>=0)ui.group=String(i);
         ui.focusSubject=null;
@@ -382,16 +387,36 @@
     const bySubject = subjects.filter(group => group.items.length).map(group => {
       const saved = new Set(group.learnedIds);
       const cards = group.items.map((item, index) => ({ group, item, index, learned: saved.has(item.id) }));
+      if(group.personal?.custom){
+        const rank=new Map(group.personal.assignedIds.map((id,i)=>[id,i]));
+        cards.sort((a,b)=>(rank.get(a.item.id)??Infinity)-(rank.get(b.item.id)??Infinity));
+      }
       return { key: group.key, label: group.label, cards };
     });
     const all = { key: 'all', label: '全部', cards: bySubject.flatMap(subject => subject.cards) };
+    const personal = all.cards.filter(({group,item})=>group.personal?.custom&&group.personal.assignedIds.includes(item.id));
     all.position = firstUnlearned(all);
-    return { all, queues: [all, ...bySubject], active: all, back: false, navigation: 0 };
+    const focus = {key:'personal',label:'个人优先',cards:personal,position:0};
+    focus.position=firstUnlearned(focus);
+    return { all, queues: [all, ...(personal.length?[focus]:[]), ...bySubject],
+      active:personal.some(c=>!c.learned)?focus:all, back:false,navigation:0 };
   }
 
   const firstUnlearned = queue => Math.max(0, queue.cards.findIndex(card => !card.learned));
   const learnedCount = queue => queue.cards.filter(card => card.learned).length;
   const currentCard = ui => ui.study?.active.cards[ui.study.active.position];
+
+  function feedNote(group,cards){
+    const f=group?.personal;
+    if(!f)return '';
+    if(!f.custom)return '<div class="art100d-meta" data-feed="uniform">暂沿用统一题包，待补齐个人靶点数据</div>';
+    const done=new Set(f.submittedIds);
+    for(const card of cards||[])if(card.learned)done.add(card.item.id);
+    const n=cards?f.assignedIds.filter(id=>done.has(id)).length:f.completed;
+    return '<div class="art100d-meta" data-feed="custom">目标 '+f.goal+' 分 · 个人优先 '+n+'/'+f.assignedIds.length+
+      ' 张 · 闭卷保留整组'+
+      (f.review?button('复测 Day '+f.review.day+' 第 '+f.review.seq+' 张','data-feed-review'):'')+(f.prior?button('Day '+f.prior.day+' · '+f.prior.reason+' 第 '+f.prior.seq+' 张','data-feed-prior'):'')+'</div>';
+  }
 
   function studyProgress(ui) {
     const { all, active, queues } = ui.study;
@@ -407,7 +432,7 @@
         aria-label="${escape(queue.label)} ${n} 张，已学 ${marked} 张">
         <b>${escape(queue.label)} ${n}</b><small>${marked === n ? icon('check', 14) + '已学完' : '已学 ' + marked}</small></button>`;
     }).join('');
-    return `<div class="art100d-study-total"><span>今日已学 <strong>${done} / ${total}</strong> 张</span><span>还剩 ${total - done} 张</span></div>
+    return feedNote(group,queues.find(q=>q.key===group.key).cards)+`<div class="art100d-study-total"><span>今日已学 <strong>${done} / ${total}</strong> 张</span><span>还剩 ${total - done} 张</span></div>
       <progress aria-label="今日卡片学习进度" value="${done}" max="${total}"></progress>
       <div class="art100d-study-subjects" role="group" aria-label="今日科目">${tabs}</div>
       <div class="art100d-study-meta" role="status">
@@ -587,7 +612,10 @@
     }
     card.saving = false;
     if (!ui.dialog.open || study !== ui.study || views.get(ui.view.host) !== ui.view) return;
-    if (!failure) card.learned = true;
+    if (!failure) {
+      card.learned = true;
+      if(ui.view.compact)cache()?.invalidate(path+'/day?');
+    }
     if (failure || navigation !== study.navigation) {
       refreshStudyCounts(ui);
       if (failure) {
@@ -689,7 +717,7 @@
         ${day && (group.progress?.light !== 'pending' || group.latestAttemptId) ? button('查看过关结果', 'data-open-quiz="result"') : ''}
       </div>` : '';
       const groupMarkup = group ? `<section class="art100d-group"><h3>${day ? '' : `Day ${escape(group.dayIndex)} · `}${escape(group.label)}</h3>
-        ${day?loadOptions(ui,group):''}<p class="art100d-meta">${guide}</p><div class="art100d-actions">${controls}</div>
+        ${day?feedNote(group)+loadOptions(ui,group):''}<p class="art100d-meta">${guide}</p><div class="art100d-actions">${controls}</div>
         ${!day ? quizButtons + reviewCards(group, paper) : recite || paper ? `<ol class="art100d-item-list">${group.items.map(item => itemMarkup(ui, item)).join('')}</ol>` : quizButtons}
         ${!recite && day && (group.progress?.wrongIds?.length || ['red', 'yellow'].includes(group.progress?.light)) ? `<div class="art100d-actions">${button('进入错题复盘', 'data-open-review data-current-subject', true)}</div>` : ''}
         ${!recite && day && !ui.data.canGrade ? '<p class="art100d-meta">当天及之后的过关日可提交，周一安排错题复盘。</p>' : ''}</section>` : '';
@@ -710,6 +738,16 @@
     }
     const target = event.target.closest('button');
     if (!target || target.disabled || !ui.dialog.contains(target)) return;
+    if(target.hasAttribute('data-feed-review')){
+      ui.reviewSubject=(ui.study?currentCard(ui)?.group:activeGroup(ui))?.key;
+      return void loadPanel(ui,'review');
+    }
+    if(target.hasAttribute('data-feed-prior')){
+      const group=ui.study?currentCard(ui)?.group:activeGroup(ui);
+      const task=group?.personal?.prior;
+      if(task){ui.focusRef=task.id;ui.focusSubject=group.key;return void loadPanel(ui,'day','recite',task.day);}
+      return;
+    }
     if (target.hasAttribute('data-art100d-close')) return ui.close();
     if (target.hasAttribute('data-review-subject')) {
       ui.reviewSubject = target.dataset.reviewSubject;

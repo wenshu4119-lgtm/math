@@ -1,3 +1,4 @@
+import {attachCourseFeed,initialOrder} from './personal-course.mjs';
 import {fiveDesk} from './cockpit-live/five-rollout.mjs';
 import { orderedWorkload,taskSlices,pieceId,piecesForAttempt,limitsFor } from './art-workload.mjs';
 import { reviewedRecitation } from './reviewed-curriculum.mjs';
@@ -539,7 +540,12 @@ function spoilerFreeMissedHint(meta) {
 }
 
 function activeQuizPacket(attempt, rows, mistakesByItem = null) {
-  const items = quizScopeRows(attempt, rows).map(row => {
+  const ordered=quizScopeRows(attempt, rows);
+  if(attempt.mode==='initial'&&!attempt.itemIds[0]?.startsWith('part:')){
+    const order=new Map(attempt.itemIds.map((id,i)=>[id,i]));
+    ordered.sort((a,b)=>order.get(a.item_id)-order.get(b.item_id));
+  }
+  const items = ordered.map(row => {
     const base = { ...quizItem(row), answerMode: 'auto' };
     const hint = attempt.mode === 'wrong_only' && mistakesByItem ? spoilerFreeMissedHint(mistakesByItem[row.item_id]) : null;
     return hint ? { ...base, missedPointHints: hint } : base;
@@ -616,7 +622,9 @@ async function startQuiz(db, studentId, startDate, today, params, enrolledSubjec
   if (mode === 'wrong_only' && selected.length !== allWrong.size) staleWorksheet();
   const attempt = await openQuiz(db, {
     course, studentId, dayIndex, subjectKey, mode,
-    itemIds: selected.map(row => row.item_id), progressVersion: progress?.version ?? 0
+    itemIds:mode==='initial'&&course===COURSE&&coordinated
+      ? await initialOrder(db,studentId,course,subjectKey,dayIndex,today,selected.map(row=>row.item_id))
+      : selected.map(row => row.item_id), progressVersion: progress?.version ?? 0
   });
   return attachDraft(db, studentId, course, activeQuizPacket(attempt, rows, queueEntry?.mistakes));
 }
@@ -1189,7 +1197,8 @@ export async function handleArt100d(request, env, url, services, today = default
         env.ART_COORDINATION==='1' && !actor.courseSandbox,preview);
       if(preview)day.canGrade=false;
       if (stage === 'recite') await rejectOtherArtQuiz(db, studentId);
-      return reply(stage === 'recite' ? await attachStudyMarks(db, COURSE, studentId, day) : day);
+      if (stage === 'recite') await attachStudyMarks(db, COURSE, studentId, day);
+      return reply(await attachCourseFeed(db,actor,COURSE,day,today));
     }
     if (action === 'review' && request.method === 'GET') {
       const stage = validatedStage(url.searchParams);

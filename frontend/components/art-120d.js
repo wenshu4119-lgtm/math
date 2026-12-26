@@ -729,6 +729,11 @@
       const complete = ui.studyMarks.ids.size === group.items.length;
       start.innerHTML = icon('play', 18) + (complete ? ' 我已学懂，开始闭卷过关' : ' 直接检测（还有未学题目）');
     }
+    const note=ui.dialog.querySelector('[data-feed-count]');
+    if(note&&group?.personal?.custom){
+      const done=new Set([...ui.studyMarks.ids,...group.personal.submittedIds]);
+      note.textContent=group.personal.assignedIds.filter(id=>done.has(id)).length;
+    }
     progress.textContent = progress.hidden ? '' : `已学懂 ${ui.studyMarks.ids.size}/${group.items.length} 题`;
   }
 
@@ -741,7 +746,7 @@
     const reference = referenceContent(item);
     const extra=!!document.querySelector?.('meta[name="five-desk"]')&&ui.data.scheduledDate>ui.view.calendar.today;
     return `<li data-study-ref="${esc(item.id)}" class="art120d-study-question art120d-question">
-      <h3>第 ${esc(item.sequence ?? index + 1)} 题</h3>${questionContent(item, index)}
+      <h3>第 ${esc(item.sequence ?? index + 1)} 题${group.personal?.custom&&group.personal.assignedIds.includes(item.id)?' · 个人优先':''}</h3>${questionContent(item, index)}
       ${extra?'<label>预习试做（不计分）<textarea rows="2" placeholder="先写下思路，再核对答案"></textarea></label><details><summary>核对答案与详解</summary>':''}
       ${reference ? `<section class="art120d-study-reference"><h4>标准答案</h4>${reference}</section>` : ''}
       ${detailPanel(item, { dayIndex: ui.day, subjectKey: group.key, learn: true })}
@@ -751,6 +756,15 @@
         ${ui.data.canGrade ? reviewTools().markButton(ui, group, item) : ''}</div></li>`;
   }
 
+  function feedNote(group){
+    const f=group?.personal;
+    if(!f)return '';
+    if(!f.custom)return '<p class="art100d-meta" data-feed="uniform">暂沿用统一题包，待补齐个人靶点数据</p>';
+    return '<div class="art100d-meta" data-feed="custom">目标 '+f.goal+' 分 · 个人优先 <span data-feed-count>'+f.completed+'</span>/'+f.assignedIds.length+
+      ' 题 · 闭卷保留整组'+
+      (f.review?button('复测 Day '+f.review.day+' 第 '+f.review.seq+' 题','data-feed-review'):'')+(f.prior?button('Day '+f.prior.day+' · '+f.prior.reason+' 第 '+f.prior.seq+' 题','data-feed-prior'):'')+'</div>';
+  }
+
   function studyPanel(ui, body) {
     const group = activeGroup(ui);
     const subjects = (ui.studyGroups || []).map(entry =>
@@ -758,8 +772,10 @@
     const focusedSubject = body.contains(document.activeElement) && document.activeElement.dataset.group;
     const skeleton = '<div class="student-task-skeleton" role="status" aria-label="读取逐题详解"><span></span><span></span></div>';
     const marks = group ? readStudyMarks(ui, group) : null;
-    const panel = group?.items.length ? `<div data-study-micro-guide>${microGuideMarkup(group)}</div><ol class="art120d-study-questions">
-      ${group.items.map((item, i) => studyQuestion(ui, group, item, i, marks.has(item.id))).join('')}</ol>
+    const order=new Map((group?.personal?.custom?group.personal.assignedIds:[]).map((id,i)=>[id,i]));
+    const studyRows=[...(group?.items||[])].sort((a,b)=>(order.get(a.id)??Infinity)-(order.get(b.id)??Infinity));
+    const panel = group?.items.length ? `${feedNote(group)}<div data-study-micro-guide>${microGuideMarkup(group)}</div><ol class="art120d-study-questions">
+      ${studyRows.map((item, i) => studyQuestion(ui, group, item, i, marks.has(item.id))).join('')}</ol>
       ${variantLink(group)}<div data-study-retry-details hidden>${button('重新读取未完成的详解', 'data-retry')}</div>` : ui.pending ? skeleton :
       ui.studyGroups?.length || !ui.studyGroups ? button('重新读取', 'data-retry') : '<p>今日暂无基础题。</p>';
     body.innerHTML = `${subjects ? `<div class="art100d-subjects" role="group" aria-label="逐题详解科目">${subjects}</div>` : ''}${panel}`;
@@ -771,8 +787,8 @@
     updateStudyProgress(ui, group);
     updateStudyRetry(ui);
     renderMath(body);
-    if(ui.opener?.dataset?.fiveRef&&!ui.scrolledToRef){
-      const row=[...body.querySelectorAll('[data-study-ref]')].find(x=>x.dataset.studyRef===ui.opener.dataset.fiveRef);
+    if((ui.feedRef||ui.opener?.dataset?.fiveRef)&&!ui.scrolledToRef){
+      const row=[...body.querySelectorAll('[data-study-ref]')].find(x=>x.dataset.studyRef===(ui.feedRef||ui.opener.dataset.fiveRef));
       if(row){ui.scrolledToRef=true;row.scrollIntoView({block:'center'});}
     }
     if (focusedSubject) [...body.querySelectorAll('[data-group]')].find(control => control.dataset.group === focusedSubject)?.focus({ preventScroll: true });
@@ -919,7 +935,7 @@
       '周一安排错题复盘，训练日可提交新任务。' : '安排的训练日开始后可提交。';
     return `<section class="art100d-group"><h3>${review ? `Day ${esc(group.dayIndex)} · ` : ''}${esc(group.label)}
       ${review && group.thisWeek ? '<span class="art100d-badge">本周复盘</span>' : ''}</h3>
-      ${note ? `<p class="art100d-meta">${esc(note)}</p>` : ''}${controls}
+      ${review?'':feedNote(group)}${note ? `<p class="art100d-meta">${esc(note)}</p>` : ''}${controls}
       ${list}${wrongDetails}${review?'':variantLink(group)}
       <div class="art100d-actions">
         ${review && group.attemptId ? button('查看错题解析', 'data-open-quiz="wrong-result"') : ''}
@@ -932,6 +948,18 @@
   async function handleClick(ui, event) {
     const control = event.target.closest('button');
     if (!control) return;
+    if(control.hasAttribute('data-feed-review')){
+      ui.reviewSubject=activeGroup(ui)?.key;
+      return loadPane(ui,'review');
+    }
+    if(control.hasAttribute('data-feed-prior')){
+      const group=activeGroup(ui),task=group?.personal?.prior;
+      if(task){
+        discardLearning(ui);ui.groupKey=group.key;ui.feedRef=task.id;ui.scrolledToRef=false;
+        return loadPane(ui,'learn',task.day,{keepGroup:true});
+      }
+      return;
+    }
     if (control.hasAttribute('data-close')) { ui.dialog.close(); return; }
     if (control.matches('[data-variant-open],[data-variant-submit]')) return variants(ui,control);
     if (control.hasAttribute('data-review-subject')) {
@@ -958,8 +986,10 @@
       const understood = !ids.has(questionId);
       control.disabled = true;
       try {
-        await request('study-mark', { dayIndex: ui.day, subjectKey: group.key, itemId: questionId, learned: understood });
+        const receipt=await request('study-mark', { dayIndex: ui.day, subjectKey: group.key, itemId: questionId, learned: understood });
+        if(receipt?.itemId!==questionId||receipt.learned!==understood)throw Error('学习进度未确认，请重试。');
         if (!ui.dialog.open || ui.studyMarks?.key !== key) return;
+        if(ui.view.compact)cache()?.invalidate(path+'day?');
         if (understood) ids.add(questionId);
         else ids.delete(questionId);
         status(ui, '学习进度已同步。');

@@ -41,6 +41,11 @@ export function todayTasks(row,d){
    if(t.submitted&&!t.correction)continue;
    push(t.late||t.correction?0:3,t.title,t.minutes,homework(t,t.correction?'去订正':t.late?'立即补交':'去作答'));
  }
+ for(const c of ['100d','120d']){
+   const prior=row.course?.[c]?.prior;
+   if(prior)push(prior.reason==='逾期补学'?0:1,'Day '+prior.day+' · '+prior.reason+' 第 '+prior.seq+(c==='100d'?' 张':' 题'),null,
+     courseAction(row,c,'继续做',prior));
+ }
  const items=math?(d.items||[]).filter(t=>!t.done&&t.kind!=='homework'):[];
  for(const t of items){
    const review=t.kind==='review'||t.phase==='retest'||t.phase==='timed';
@@ -54,7 +59,7 @@ export function todayTasks(row,d){
    if(l.step===0||l.step===5)continue;
    const title=['','背诵卡','基础题','考点过关','周考验收'][l.step];
    const op=['','read','study','lights','art-weekly'][l.step];
-   if(op)push(l.step<=2?2:3,(l.step<=2?foundation[k]+' · ':'')+title+' '+l.completed+'/'+l.count,l.minutes-l.credited,go(k,op,'继续做'));
+   if(op)push(l.step<=2?2:3,(l.step<=2?foundation[k]+' · ':'')+title+' '+l.completed+'/'+l.count,l.minutes-l.credited,l.step<=2?courseAction(row,l.step===1?'100d':'120d','继续做'):go(k,op,'继续做'));
  }
  const plan=d.loop?.alignedSubjects?.find(p=>p.subject===k);
  const budget=math?d.budget:row.dailyMinutes;
@@ -77,6 +82,23 @@ export function homePriority(rows,d){
    <div class="hub-next-title">${labels[first.subject]} · ${esc(first.title)}${first.mins?'　'+first.mins+' 分钟':''}</div></div>
    <button type="button" class="hub-btn hub-btn-primary" data-six="${first.subject}">进入主线 →</button></section>`;
 }
+function courseAction(row,c,label,task){
+ const f=row.course?.[c];
+ const day=task?.day||f?.day,id=task?.id||f?.next;
+ const attrs=(day?' data-five-day="'+Number(day)+'"':'')+(id?' data-five-ref="'+esc(id)+'"':'');
+ return '<button type="button" data-five="'+(c==='100d'?'read':'study')+'" data-five-subject="'+row.subject+'"'+attrs+'>'+label+'</button>';
+}
+
+function ledgerRows(row){
+ return ['100d','120d'].map(c=>{
+   const f=row.course?.[c],cards=c==='100d',unit=cards?'张':'题',action=cards?'背诵':'做题 / 基础训练';
+   const status=f?'已学 '+f.learned+'/'+f.total+' '+unit+' · 已交 '+f.submittedIds.length+(f.pending?' · 待核 '+f.pending:''):'';
+   const text=f?.custom?'个人优先 '+f.completed+'/'+f.assignedIds.length+' '+unit+' · 薄弱项已练 '+f.weakDone+'/'+f.weakTotal:
+     '暂沿用统一题包，待补齐个人靶点数据';
+   return '<div class="sd-course" data-ledger="'+c+'"><div><b>0 号 · '+(cards?'背诵':'基础训练')+'</b> '+status+'<br><small>'+text+'</small></div>'+courseAction(row,c,action)+'</div>';
+ }).join('');
+}
+
 function mainline(row,d){
  const tasks=todayTasks(row,d);
  const line=t=>`<div class="sd-line" data-rank="${t.rank}"><span>${stages[t.rank]}</span><b>${esc(t.title)}</b><small>${t.mins==null?'未排时':t.mins+' 分钟'}</small>${t.action}</div>`;
@@ -132,6 +154,7 @@ export function subjectDay(row,d){
    <div><small>今日已排 / 预算</small><b>${mins} / ${budget??'待定'} 分钟</b>${mins>budget&&budget!=null?'<small>超出 '+(mins-budget)+' 分钟</small>':''}</div></header>
    ${mainline(row,d)}
    <section class="sd-panel"><h3>靶点得分推进表</h3>
+   <div class="sd-courses">${ledgerRows(row)}</div>
    <p>目标按卷面占比建议，天数按单项用时和每日预算估算。灰灯表示暂无判灯依据。</p>
    <table><thead><tr><th>靶点</th><th>卷面分</th><th>当前得分</th><th>目标分</th><th>具体任务</th><th>预计用时 / 天数</th><th>灯色</th><th>操作</th></tr></thead>
    <tbody>${table}</tbody></table></section>`;

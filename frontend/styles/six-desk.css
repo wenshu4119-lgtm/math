@@ -329,3 +329,8 @@ body:has(.sx.score-desk){background:#f5f4f0!important}
 }
 .fd-desk .sx.score-desk .sd-strip small{color:#d9e9f2!important}
 .fd-desk .sx .sd-extra:not([open])>:not(summary){display:none!important}
+
+.sx .sd-courses{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0}
+.sx .sd-course{display:flex;justify-content:space-between;gap:6px;align-items:center;background:#f3f7f8;padding:9px 12px;border-radius:9px;font-size:13px}
+.fd-desk .sx .sd-course small{color:#455f70;font-size:12px}
+@media(max-width:960px){.sx .sd-courses{grid-template-columns:1fr}.sx .sd-course{padding:8px}.fd-desk .sx .sd-course button{font-size:13px;padding:6px;white-space:normal;min-width:76px;flex:none}}
