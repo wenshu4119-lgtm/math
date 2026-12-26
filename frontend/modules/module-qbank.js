@@ -104,6 +104,7 @@
       views.set(key, {
         key, owner: account.key, member: account.member, allowed: account.allowed, lockedStage: account.lockedStage, scopedMembership: account.scopedMembership,
         publicPreview, stage,
+        refillSubject: params.get('refill') === '1' ? requestedSubject : '',
         subjectKey: requestedSubject || (account.allowed?.length ? account.allowed[0] : state.selectedSubject || 'math'),
         volumeId: '', chapterId: '', nodeId: requestedStage && requestedStage !== stage ? '' : linked?.node || '',
         filter: params.get('filter') === 'mother' ? 'mother' : 'all', limit: pageSize, offset: 0, rows: [],
@@ -498,6 +499,13 @@
       }
       syncScope(view);
       view.paper = readPaper(view);
+      // Only open the existing form after the catalog confirms membership for this subject.
+      if (view.refillSubject && view.refillSubject === view.subjectKey && canPractice(view)
+          && !view.publicPreview && view.root?.isConnected && location.pathname === '/qbank') {
+        view.refillSubject = '';
+        if (view.paper?.subjectKey === view.subjectKey) openOffline(view, view.paper);
+        else openPaperLookup(view);
+      }
       if (view.scopedMembership) void loadStats(view);
       await loadQuestions(view);
     } catch (error) {

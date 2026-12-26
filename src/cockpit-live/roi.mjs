@@ -212,19 +212,41 @@ const forStudent=({raw,keys,held,observed,...x})=>x;
 const clock=(n)=>new Date(n*1000+28800000).toISOString().slice(0,16).replace('T',' ');
 async function totals(db,sid,day,owners,now){
  const flags=await rollout(db,sid);
+ // Counts are by subject, not credited to whoever is currently assigned.
  const subjects=await all(db,`SELECT s.subject,
-   (SELECT count(*) FROM cp_learning_event e WHERE e.student_id=s.student_id AND e.subject=s.subject AND e.kind='target_taught') explained,
-   (SELECT count(*) FROM cockpit_report r WHERE r.student_id=s.student_id AND r.subject=s.subject) reports,
+   (SELECT count(*) FROM cp_learning_event e WHERE e.student_id=s.student_id AND e.subject=s.subject AND e.kind='target_taught' AND e.day=?2) explainedToday,
+   (SELECT count(*) FROM cp_learning_event e WHERE e.student_id=s.student_id AND e.subject=s.subject AND e.kind='target_taught' AND e.day<=?2) explained,
+   (SELECT count(*) FROM cockpit_report r WHERE r.student_id=s.student_id AND r.subject=s.subject AND r.lesson_date=?2) reportsToday,
+   (SELECT count(*) FROM cockpit_report r WHERE r.student_id=s.student_id AND r.subject=s.subject AND r.lesson_date<=?2) reports,
    (SELECT count(*) FROM cockpit_v_daily v WHERE v.student_id=s.student_id AND v.subject=s.subject AND v.track='teacher' AND v.latest_at IS NOT NULL AND v.latest_grade IS NULL) pending,
-   (SELECT count(*) FROM cockpit_v_daily v WHERE v.student_id=s.student_id AND v.subject=s.subject AND v.track='teacher' AND v.latest_grade IS NOT NULL) graded,
    (SELECT count(*) FROM art_mistakes m WHERE m.student_id=s.student_id AND m.subject=s.subject AND m.streak<2) errors
-   FROM cp_subject s WHERE s.student_id=?`,sid);
- const result=[];
+   FROM cp_subject s WHERE s.student_id=?1`,sid,day);
+ // Count actual grading rounds, including corrections, on the Shanghai grading date.
+ const grades=await all(db,`SELECT t.subject,count(*) graded,
+   sum(date(g.graded_at,'unixepoch','+8 hours')=?2) gradedToday
+   FROM cockpit_task t JOIN cockpit_grade g USING(task_id)
+   WHERE t.student_id=?1 AND t.track='teacher' AND t.state='released'
+     AND date(g.graded_at,'unixepoch','+8 hours')<=?2 GROUP BY t.subject`,sid,day);
+ const result=[],lessons={};
  for(const s of subjects){
    const assigned=owners.filter(a=>a.subject===s.subject);
    const a=assigned.length===1?assigned[0]:null;
    const next=a&&flags.brief?(await teachingRows(db,{role:'teacher',accountId:a.id},now,sid,s.subject)).find(t=>t.next&&t.brief):null;
-   result.push({...s,name:a?.name||null,brief:next?.label||null});
+   const grade=grades.find(g=>g.subject===s.subject);
+   if(next)lessons[s.subject]=next.id;
+   result.push({subject:s.subject,name:a?.name||null,
+     current:{pending:s.pending,errors:s.errors},lesson:next?{brief:next.label,explained:0}:null,
+     today:{explained:s.explainedToday,reports:s.reportsToday,graded:grade?.gradedToday??0},
+     history:{explained:s.explained,reports:s.reports,graded:grade?.graded??0}});
+ }
+ // Only a matching lesson id can establish a class-specific explanation.
+ if(Object.keys(lessons).length){
+   const counts=await all(db,`SELECT e.subject,count(*) n FROM cp_learning_event e
+     JOIN json_each(?3) l ON l.key=e.subject
+     WHERE e.student_id=?1 AND e.day<=?2 AND e.kind='target_taught'
+       AND json_extract(CASE WHEN json_valid(e.source_key) THEN e.source_key END,'$[1]')=l.value
+     GROUP BY e.subject`,sid,day,JSON.stringify(lessons));
+   for(const r of result)if(r.lesson)r.lesson.explained=counts.find(c=>c.subject===r.subject)?.n??0;
  }
  return result;
 }
@@ -343,16 +365,25 @@ async function boardFor(db,actor,sid,now,posting=false){
  const adjust=await one(db,"SELECT version,updated_at FROM cockpit_subject_sprint WHERE student_id=? AND subject='math'",sid);
  const extraDay=Math.max(0,Math.ceil((planMath.needed-planMath.available)/Math.max(planMath.studyDays,1)));
  const changes=prior&&current?current.items.map(t=>({slot:t.slotId,change:t.earned-(prior.items.find(x=>x.slotId===t.slotId)?.earned||0)})).filter(x=>x.change):[];
- const latestActions=events.filter(e=>['lower','hold','resume','push','taught'].includes(e.kind));
+ const adjustments=events.filter(e=>['lower','hold'].includes(e.kind));
+ const policies=events.filter(e=>e.kind==='policy');
+ const dayCount=list=>list.filter(e=>e.day===day).length;
+ // ROI taught actions have no lesson key. A prior mark describes the item,
+ // not completion of this lesson. Keep the agenda separate from action counts.
+ const agenda=[...teach.values()];
  Object.assign(answer,{policy,queues:plan.queues,lesson:lesson?.label||null,brief:!!lesson?.brief,owner:owner?.name,
-   teach:[...teach.values()],teams:lessonRows,held:jobs.filter(t=>t.held).map(forStudent),
+   teach:agenda,teams:lessonRows,held:jobs.filter(t=>t.held).map(forStudent),
    weeks:weeks.slice(-8),delta:compareWeek(current,prior),placement,online:await examSources(db,sid),
-   tally:{slotChanges:changes,taught:taught.length,changes:events.filter(e=>['lower','hold'].includes(e.kind)).length,
+   tally:{slotChanges:changes,
+     lesson:{items:agenda.length,unmarked:agenda.filter(x=>!x.taught).length,stalled:agenda.filter(x=>x.stalled).length},
+     today:{taught:dayCount(taught),changes:dayCount(adjustments),policies:dayCount(policies)},
+     history:{taught:taught.length,changes:adjustments.length,config:(adjust?.version||0)+policies.length,
+       last:Math.max(adjust?.updated_at||0,...policies.map(x=>x.ts))},
      converted:new Set(taught.filter(t=>rows.some(s=>s.key===t.focus&&['green','yellow'].includes(s.state.color)&&
        events.some(e=>e.focus===t.focus&&e.ts>=t.ts&&e.ok))).map(t=>t.focus)).size,
-     config:(adjust?.version||0)+events.filter(x=>x.kind==='policy').length,last:Math.max(adjust?.updated_at||0,...events.filter(x=>x.kind==='policy'||latestActions.includes(x)&&x.actor===actor.accountId).map(x=>x.ts)),
      gap:Math.round((planMath.needed-planMath.available)/6)/10,suggest:budget+extraDay,
-     measured:data.real?.score??placement?.earned??null}});
+     measured:data.real?.score??placement?.earned??null,
+     measuredSource:data.real?.score!=null?data.real.source:placement?'摸底（周起始 '+placement.week+'）':null}});
  return out;
 }
 

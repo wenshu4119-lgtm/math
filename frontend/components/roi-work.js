@@ -28,7 +28,7 @@ async function typeset(host){
 const box=(heads,rows)=>'<div style="overflow-x:auto;max-width:100%"><table border="1" style="border-collapse:collapse;width:100%;min-width:540px"><thead><tr>'+heads.map(x=>'<th>'+esc(x)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(cell=>'<td style="white-space:normal;overflow-wrap:anywhere;padding:6px">'+cell+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
 const button=(action,text,key='',focus='')=>`<button type="button" data-roi="${action}" data-item="${esc(key)}" data-focus="${esc(focus)}">${esc(text)}</button>`;
 const itemLabel=t=>esc(t.slot?(t.other?'仅同模块 · ':'')+t.slot+' '+(t.topic||'')+' · '+t.points+' 分'+(t.other?'（不计卷面）':''):'原课程复测 · 未核准题位，不计卷面');
-const progress=d=>`<p>本周 · 稳拿 ${d.metrics.stable} 分 / 目标 ${d.metrics.goal} 分　已完成 ${d.completed}/${d.items.length} 项 · 新增绿灯 ${d.metrics.newGreen} 个</p><progress max="${Math.max(1,d.items.length)}" value="${d.completed}" aria-label="完成项数"></progress>
+const progress=d=>`<p>本周 · 稳拿 ${d.metrics.stable} 分 / 目标 ${d.metrics.goal} 分 · 新增绿灯 ${d.metrics.newGreen} 个　今日已完成 ${d.completed}/${d.items.length} 项</p><progress max="${Math.max(1,d.items.length)}" value="${d.completed}" aria-label="完成项数"></progress>
  <details><summary>四步过关灯 · 查看各题位进度</summary>
  <p>题位练习读取真实作答。过关需要原题跨日独立做对两次、至少两道独立变式通过及限时达标。考点灯盘和正式卷面成绩仍按各自的核验规则记录。</p>
  ${box(['题位','四步灯','当前关卡','原卷面灯'],d.metrics.lights.map(s=>[esc(s.slot),color[s.color],s.stage,({gray:'灰',red:'红',yellow:'黄',green:'绿'})[s.official]||'灰']))}</details>`;
@@ -82,14 +82,20 @@ function queues(d,admin){
  ${box(['题位','概率（%）','预计分钟'],rows.filter(s=>!s.blocked).map(s=>[esc(s.key+' '+s.topic),`<input type="number" min="0" max="100" data-chance="${s.key}" placeholder="${Math.round(s.chance*100)}" value="${d.policy.slots[s.key]?Math.round(s.chance*100):''}">`,`<input type="number" min="1" max="480" data-cost="${s.key}" placeholder="${s.cost}" value="${d.policy.slots[s.key]?s.cost:''}">`]))}
  ${button('policy','保存排序和熔断规则')}</details>`:''}`;
 }
+function periods(d){
+ const curr=d.weeks.at(-1),prev=d.weeks.at(-2);
+ const v=curr&&prev?d.delta:null;
+ const label=v?'周测（周起始 '+esc(prev.week)+' → '+esc(curr.week)+'）':'';
+ return {curr,prev,v,label};
+}
 function weekView(d){
- const curr=d.weeks.at(-1),prev=d.weeks.at(-2),v=d.delta;
+ const {curr,prev,v,label}=periods(d);
  const rows=Object.values(d.queues).flat().sort((a,b)=>a.number-b.number||a.part-b.part);
  const entry=curr?.week===d.metrics.week?curr:null;
  return `<h3>周测三栏账本</h3><p>已稳拿分＝绿灯实得；已会未稳＝单点已会但整卷未稳的分值；其余计待开发。实得总分单列，不把可追回分当成已得分。</p>
  ${curr?box(['周起始','总分','稳拿','已会未稳','待开发'],d.weeks.map(w=>[esc(w.week),w.earned,w.green,w.yellow,w.red])):'<p>未确认周测，等待录入或同步。</p>'}
- ${v?`<p>上周 ${prev.earned} → 本周 ${curr.earned}（${delta(v.earned)} 分） · 三栏变化 ${[v.green,v.yellow,v.red].map(delta).join(' / ')} · 新增绿灯 ${v.newGreen} · 清红 ${v.cleared} · 回生 ${v.relapse}</p>`:''}
- ${curr?`<p>下周已重排 · ${causes.map(c=>esc(c)+' '+(curr.items.filter(t=>t.reason===c).map(x=>x.slotId).join('、')||'无')).join(' ｜ ')}</p>`:''}
+ ${v?`<p>${label} · ${prev.earned} → ${curr.earned}（${delta(v.earned)} 分） · 三栏变化 ${[v.green,v.yellow,v.red].map(delta).join(' / ')} · 新增绿灯 ${v.newGreen} · 清红 ${v.cleared} · 回生 ${v.relapse}</p>`:''}
+ ${curr?`<p>周起始 ${esc(curr.week)} · 失分归因 · ${causes.map(c=>esc(c)+' '+(curr.items.filter(t=>t.reason===c).map(x=>x.slotId).join('、')||'无')).join(' ｜ ')}</p>`:''}
  <details data-paper><summary>录入摸底分 / 周测 · 在线同步和人工归因</summary>
  <label>记录类型 <select name="kind"><option value="weekly">本周周测</option><option value="placement">本周摸底</option></select></label>
  <label>来源 <select name="exam"><option value="">纸质卷</option>${d.online.map((w,i)=>`<option value="${i}">线上第 ${w.week} 周 · ${esc(w.stamp)} · ${w.earned??'待核'}/${w.total??'—'}</option>`).join('')}</select></label>
@@ -101,21 +107,39 @@ function weekView(d){
  }))}<p data-sum></p>${button('confirm','确认成绩并重排下周')}</details>`;
 }
 function monitor(d){
- const t=d.tally,w=d.weeks.at(-1),v=d.delta;
- const lines=[['学生',d.items.length+' 项 / '+d.minutes+' 分钟（数学）',d.completed+' 项 / '+d.credited+' 分钟 · 提交 '+d.metrics.submissions+' 次',
-   '绿灯新增 '+d.metrics.newGreen+' · '+['red','yellow','green'].map(k=>color[k][0]+' '+Object.values(d.queues).flat().filter(r=>r.state.color===k).length).join('、')+
-   (w?' · 三栏 '+[w.green,w.yellow,w.red].join('/')+' · 环比 '+(v?delta(v.earned):'待上周'):' · 未测')]];
+ const t=d.tally,{curr,v,label}=periods(d);
+ const weekly=Number.isFinite(curr?.earned);
+ const score=weekly?curr.earned:t.measured;
+ const source=weekly?'周测（周起始 '+esc(curr.week)+'）':esc(t.measuredSource||'摸底');
+ const distance=Number.isFinite(score)?source+' '+score+' 分 · 距目标 '+Math.max(0,d.metrics.goal-score)+' 分':'待测评';
+ const comparison=v?label+' · 净变化 '+delta(v.earned)+' 分':'暂无相邻两期周测';
+ const status=['red','yellow','green'].map(k=>color[k][0]+' '+Object.values(d.queues).flat().filter(r=>r.state.color===k).length).join('、');
+ const lines=[
+  ['学生 · 数学','当日',d.items.length+' 项 / '+d.minutes+' 分钟',
+    '已完成 '+d.completed+' 项 / '+d.credited+' 分钟 · 提交 '+d.metrics.submissions+' 次'],
+  ['学生 · 数学','当前灯况',status,'讲后当前为黄灯或绿灯 '+t.converted+' 项'],
+  ['学生 · 数学','本周（周起始 '+esc(d.metrics.week)+'）','新增绿灯 '+d.metrics.newGreen+' 个','—'],
+  ['学生 · 数学','周测',curr?'周起始 '+esc(curr.week)+' · 稳拿 / 已会未稳 / 待开发 '+[curr.green,curr.yellow,curr.red].join('/')+' 分':'待测评',comparison]];
  for(const r of d.teams){
-  const math=r.subject==='math';
-  lines.push([esc((names[r.subject]||r.subject)+' · '+(r.name||'缺师待分配')),
-   (math?'本节必讲 '+d.teach.filter(x=>!x.taught).length+' · 待熔断 '+d.teach.filter(x=>x.stalled).length+' · '+(d.brief?'讲义已关联':'无正课讲义'):'必讲错题 '+r.errors+' · '+(r.brief?'讲义已关联 '+esc(r.brief):'暂无正课讲义'))+' · 待批 '+r.pending,
-   (math?'已讲 '+t.taught+' · 降档或挂起 '+t.changes+' · ':'已讲 '+r.explained+' · ')+'已批 '+r.graded+' · 汇报 '+r.reports,
-   math?'讲后转黄/绿 '+t.converted+' 项 · '+(v?'周测净变化 '+delta(v.earned)+' · 题位 '+esc(t.slotChanges.map(s=>s.slot+' '+delta(s.change)).join('、')||'持平'):'等待下次周测'):'待复盘 '+r.errors]);
+  const math=r.subject==='math',who=esc((names[r.subject]||r.subject)+' · '+(r.name||'缺师待分配'));
+  const activity=(a,b)=>'课堂讲解标记 '+a.explained+' 次'+(math?' · 数学清单标记已讲 '+b.taught+' 次 · 降档或挂起 '+b.changes+' 次':'');
+  const reviewed=a=>'批改 '+a.graded+' 次 · 课次汇报 '+a.reports+' 份';
+  const agenda=math?'备课清单 '+t.lesson.items+' 项 · 无已讲记录 '+t.lesson.unmarked+' 项 · 连续受阻 '+t.lesson.stalled+' 项':'';
+  const brief=r.lesson?esc(r.lesson.brief)+' · 讲义已关联':'';
+  lines.push([who,r.lesson||math&&d.lesson?'本节':'备课',brief||(math&&d.lesson?esc(d.lesson)+' · 未关联讲义':'暂无已关联讲义'),
+    [agenda,r.lesson?'本节讲解标记 '+r.lesson.explained+' 次':''].filter(Boolean).join(' · ')||'—'],
+   [who,'当日',activity(r.today,t.today),reviewed(r.today)],
+   [who,'历史累计（含当日）',activity(r.history,t.history),reviewed(r.history)],
+   [who,'当前待办','待批 '+r.current.pending+' 项','待复盘 '+r.current.errors+' 项']);
+  if(math&&v)lines.push([who,'周测',comparison,'题位变化（分） '+esc(t.slotChanges.map(s=>s.slot+' '+delta(s.change)).join('、')||'持平')]);
  }
- lines.push(['管理员 / 规划师',(t.measured==null?'待录摸底':'已有摸底')+' · '+(t.gap>0?d.budget+' → '+t.suggest+' 分钟':'时间可覆盖')+' · 缺师 '+esc(d.teams.filter(r=>!r.name).map(r=>names[r.subject]).join('、')||'无')+' · 待补 '+esc(d.forward.join('、')||'无'),
-  '配置变更 '+t.config+' 次 · '+(t.last?new Date(t.last*1000+28800000).toISOString().slice(0,16).replace('T',' '):'无调整'),
-  '缺 '+Math.max(0,t.gap)+' 小时 · 距目标 '+Math.max(0,d.metrics.goal-(w?.earned??t.measured??0))+' 分'+(v?' · 本周 '+delta(v.earned):' · 暂无环比')]);
- return box(['三方执行督导台账','应做','已做','结果'],lines);
+ const planner='管理员 / 规划师';
+ lines.push([planner,'当日','策略调整 '+t.today.policies+' 次','—'],
+  [planner,'当前待办','缺师 '+esc(d.teams.filter(r=>!r.name).map(r=>names[r.subject]).join('、')||'无'),'待补 '+esc(d.forward.join('、')||'无')],
+  [planner,'历史累计（含当日）','配置变更 '+t.history.config+' 次',t.history.last?'最近调整 '+new Date(t.history.last*1000+28800000).toISOString().slice(0,16).replace('T',' '):'无调整'],
+  [planner,'数学目标与预算',Number.isFinite(score)?(t.gap>0?d.budget+' → '+t.suggest+' 分钟 · 缺 '+t.gap+' 小时':'时间可覆盖'):'待测评后估算时间缺口',distance]);
+ return box(['三方执行督导台账','统计范围','安排与记录','进展与结果'],lines)+
+  '<p>各科按学生统计，姓名为当前负责人。批改按批改日和轮次，汇报按上课日。数学清单的已讲记录未绑定课次，单独统计。</p>';
 }
 async function read(sid,body){
  const r=await fetch('/api/v1/cockpit/roi'+(sid?'?sid='+encodeURIComponent(sid):''),{cache:'no-store',credentials:'same-origin',

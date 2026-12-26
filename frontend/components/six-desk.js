@@ -1,7 +1,8 @@
+import {subjectDay,submitLinks,homePriority} from './subject-day.js';
 import {tagPicker,recordTag,retryList} from './supplement-review.js';
 import {microLinks} from './value-queue.js';
 import {recommendations,valueClick,valueInput} from './value-pol-chn.js';
-import {buildQueue,renderNext,topCards} from './value-queue.js';
+import {buildQueue,topCards} from './value-queue.js';
 import {goalNote,availability} from './value-core.js';
 import {studentDesk as originalDesk} from './student-score.js';
 import {content,labels,icons} from './six-content.js';
@@ -25,13 +26,6 @@ const timelineSvg=`<svg class="sx-timeline-svg" viewBox="0 0 320 78" role="img" 
   <text x="164" y="24" font-weight="700">1911</text><text x="164" y="64">辛亥革命</text>
   <text x="264" y="24" font-weight="700">1949</text><text x="264" y="64">新中国成立</text>
  </g></svg>`;
-function texture(k){
- const paths={
- geo:'M-20 114Q55 135 99 69T215 44T345 0',hist:'M-10 120L65 64L122 82L231 19L299 23L365 -20',
- cn:'M0 130Q180 -10 227 44T350 -58',politics:'M-20 114H140L244 9H350'};
- return '<svg class="sx-lines" viewBox="0 0 320 136" aria-hidden="true">'+
- Array.from({length:10},(_,i)=>'<path d="'+paths[k]+'" transform="translate('+(i*3)+' '+(i*7-21)+')"/>').join('')+'</svg>';
-}
 function rowsFor(k,d){
  const lines=(d.loop?.breakdown?.lines||[]).filter(v=>v.subject===k);
  const blocks=(d.loop?.alignedBlocks||[]).filter(v=>v.subject===k);
@@ -41,23 +35,13 @@ function rowsFor(k,d){
 function nav(allowed,key){
  return Object.keys(labels).map(k=>`<button type="button" data-six="${k}" aria-pressed="${key===k}" ${!allowed(k)?'disabled title="未开通本学科"':''}>${icon(k)}${labels[k]}</button>`).join('');
 }
-function ribbon(k,row,d){
- const {pack}=rowsFor(k,d),c=content[k];
- return `<header class="sx-band">${texture(k)}
-  <div class="sx-title"><span>${icon(k)}</span><div><h2>${labels[k]}专舱</h2><small>${c.sub}</small></div></div>
-  <div><small>卷面原始分</small><strong>${row.score_c===null?'待核定':fmt(row.score_c)} <i>/ ${fmt(row.max_score_c)}</i></strong>
-   <small>${row.score_basis==='unknown'?'赋分单列 · 暂无核定记录':'仅计入已核定成绩'}</small></div>
-  <div><small>计划目标</small><strong>${fmt(row.target_c)} <i>分</i></strong><small>${row.target_c===null?'待设置':row.score_basis==='unknown'?'计分口径待确认':k==='cn'?'目标 '+fmt(row.target_c)+' 分 · 卷面满分 '+fmt(row.max_score_c)+' 分':'原始分目标'}</small></div>
-  <div><small>今日安排</small><strong>${pack?.minutes??0} <i>分钟</i></strong><small>${pack?('完成 '+pack.completed+' / '+pack.count+' 项'):'暂无排定任务'}</small></div>
- </header>`;
-}
 const grp=(c,i)=>c.split.filter(x=>i>=x).length;
 function board(c,s,ve){
  const sums=c.groups.map((_,i)=>c.limit.reduce((total,n,j)=>total+(grp(c,j)===i?n:0),0));
  const options=c.facets||c.groups;
  const hasVe=Boolean(ve?.targets?.length);
  const axis2Opts=hasVe?ve.axes.target.values:[];
- const sortMode=hasVe?(s.sort||'value'):'paper';
+ const sortMode=hasVe?(s.sort||'paper'):'paper';
  const targetByIdx=hasVe?Object.fromEntries(ve.targets.map(t=>[t.skill_index,t])):null;
  const ordered=hasVe&&sortMode==='value'
    ? ve.targets.map(t=>t.skill_index)
@@ -195,9 +179,10 @@ function panel(k,c,s,row,d,day){
    <div class="sx-options">${c.causes.map((x,i)=>'<button type="button" data-cause="'+i+'" aria-pressed="'+s.causes.has(i)+'">'+(s.causes.has(i)?'✓ ':'＋ ')+x+'</button>').join('')}</div>
    <h4>近期错题记录</h4>${row.mistakes.map(x=>'<p class="sx-task"><b>'+esc(x.day)+'</b>'+({recitation:'背诵卡片',practice:'基础练习',weekly:'周考'}[x.source]||'专项练习')+'</p>').join('')||'<p>近期没有本科错题记录。</p>'}
    <div class="sx-actions">${art(k,'review','打开复盘')}</div>`;
- return `<h3>套卷与复核</h3><p>${c.pacing}</p>
+ return `<h3>套卷与复核</h3>${submitLinks(row)}<p>${c.pacing}</p>
   <div class="sx-actions">${art(k,'history','历次周考')}</div>
   <h4>登记卷面原始分</h4>
+  ${!s.receipt&&row.pendingTitle?'<p class="sx-tip">最近待核 · '+esc(row.pendingTitle)+'（不计分）</p>':''}
   ${!row.report?'<p>请联系老师确认冲刺档案与登记权限。</p>':s.receipt?'<p class="sx-tip" role="status">已登记待核，不改变正式成绩、预测分或灯色。</p><button type="button" data-new>登记另一张试卷</button>':
    `<form data-report><label>考试名称<input required name="title" maxlength="64" value="${esc(s.form.title)}"></label>
     <label>考试日期<input required type="date" name="exam_day" value="${esc(s.form.exam_day||day)}" max="${esc(day)}"></label>
@@ -212,7 +197,7 @@ export function studentDesk(host){
  let current='home', native, data, catalog, disposed=false, seq=0, lastDrawn;
  const state=new Map();
  let queue;
- const advice={get note(){return goalNote(data?.loop?.goals)},home:()=>renderNext(queue)};
+ const advice={get note(){return goalNote(data?.loop?.goals)},home:()=>homePriority(catalog?.rows||[],data)};
  function wordCounts(){
    if(!allowed('en'))return {};
    try{return JSON.parse(localStorage.getItem('en-cockpit/v1/'+encodeURIComponent(sid)+'/wbMeta'))||{}}catch{return {}}
@@ -222,17 +207,21 @@ export function studentDesk(host){
  const allowed=k=>k==='home'||catalog?.rows.some(r=>r.subject===k);
  host.classList.add('score-desk','sx');
  host.setAttribute('aria-label','全科学习驾驶舱');
- host.innerHTML='<nav class="sx-nav" aria-label="六科切换"></nav><div class="v-area"></div><div class="sx-native"></div><div class="sx-body" role="region" aria-label="学科工作台">正在读取学科权限…</div>';
- const [tabs,area,old,body]=host.children;
+ host.innerHTML='<nav class="sx-nav" aria-label="六科切换"></nav><div class="sd-day"></div><details class="sd-extra"><summary>选练与错因记录</summary><div class="v-area"></div></details><div class="sx-native"></div><div class="sx-body" role="region" aria-label="学科工作台">正在读取学科权限…</div>';
+ const [tabs,dayView,extra,old,body]=host.children;
+ const area=extra.querySelector('.v-area');
  const get=k=>{
-   if(!state.has(k))state.set(k,{step:0,filter:-1,axis2:'all',sort:'value',bars:false,skill:0,q:0,pick:null,notes:[],order:[],causes:new Set(),form:{},microOpen:false,microId:null,microPick:null});
+   if(!state.has(k))state.set(k,{step:0,filter:-1,axis2:'all',sort:'paper',bars:false,skill:0,q:0,pick:null,notes:[],order:[],causes:new Set(),form:{},microOpen:false,microId:null,microPick:null});
    return state.get(k);
  };
  function paint(){
    if(!live()||!catalog)return;
    const k=current,c=content[k],s=get(k),row=catalog.rows.find(r=>r.subject===k);
    tabs.innerHTML=nav(allowed,k);
-   area.hidden=k==='home'||!!row?.value_plan;
+   dayView.hidden=!row;
+   dayView.innerHTML=row?subjectDay(row,data):'';
+   extra.hidden=area.hidden=k==='home'||!!row?.value_plan;
+   if(host.dataset.subject!==k)extra.open=false;
    area.innerHTML=area.hidden?'':topCards(queue.bySubject[k],availability(data,k),s.valueId,queue.pools[k],s)+retryList(k,s,esc);
 
    host.dataset.subject=k;
@@ -262,14 +251,14 @@ export function studentDesk(host){
    const hasSchedule=!availability(data,k).optional;
    const stepsHtml='<nav class="sx-steps" aria-label="学科五步">'+c.steps.map((name,i)=>'<button type="button" data-step="'+i+'" aria-pressed="'+(s.step===i)+'"><i>'+num(i+1)+'</i>'+name+'</button>').join('')+'</nav>';
    if(ve){
-     body.innerHTML=ribbon(k,row,data)+
+     body.innerHTML=
        '<section class="sx-board sx-board-top">'+board(c,s,ve)+'</section>'+
        valueSection(k,ve,s,hasSchedule)+
        stepsHtml+
        '<section class="sx-panel sx-panel-wide" tabindex="-1">'+panel(k,c,s,row,data,catalog.day)+'</section>';
      return;
    }
-   body.innerHTML=ribbon(k,row,data)+recommendations(k,row,hasSchedule?availability(data,k).minutes:0,s,queue.bySubject[k])+stepsHtml+
+   body.innerHTML='<details class="sd-extra" '+(s.value?.active||s.value?.more?'open':'')+'><summary>专项选练</summary>'+recommendations(k,row,hasSchedule?availability(data,k).minutes:0,s,queue.bySubject[k])+'</details>'+stepsHtml+
      '<div class="sx-grid"><section class="sx-board">'+board(c,s,null)+'</section><section class="sx-panel" tabindex="-1">'+panel(k,c,s,row,data,catalog.day)+'</section></div>';
  }
  function select(key,push=true){
@@ -301,6 +290,7 @@ export function studentDesk(host){
      valueClick(s,'open:'+x.id);target='.vp-drill';
    }
    if(k!==current)select(k);else paint();
+   if(k==='math'||k==='en')extra.open=true;
    const dest=host.querySelector(target);
    dest?.scrollIntoView({block:'center'});dest?.focus({preventScroll:true});
  }
@@ -308,6 +298,25 @@ export function studentDesk(host){
    if(!live()||!catalog)return;
    const b=e.target.closest('button');
    if(!b||b.disabled)return;
+   if('dayReview' in b.dataset){
+     window.MingshiV2Components.ArtLearning.reviewDue(current);return;
+   }
+   if('daySkill' in b.dataset){
+     const s=get(current);
+     s.filter=-1;s.axis2='all';s.step=2;s.skill=Number(b.dataset.daySkill);s.valueId=null;
+     if(s.value)s.value.active=null;
+     paint();
+     body.querySelector('.sx-panel')?.scrollIntoView({block:'start'});return;
+   }
+   if('dayEn' in b.dataset){
+     if(!old.querySelector('.en-tabs')){
+       b.textContent=old.querySelector('[data-en-retry]')?'下方重试':'加载中，再点';return;
+     }
+     const slot=b.dataset.dayEn;
+     old.querySelector('[data-en-step="'+(slot==='listening'?'listening':'practice')+'"]')?.click();
+     old.querySelector('[data-en-slot="'+slot+'"]')?.click();
+     (old.querySelector('.en-tabs')||old).scrollIntoView({block:'start'});return;
+   }
    if('loss' in b.dataset||'revisit' in b.dataset){
      e.stopPropagation();
      const k=current,s=get(k),row=catalog.rows.find(r=>r.subject===k);
@@ -465,7 +474,8 @@ export function studentDesk(host){
        body:JSON.stringify({subject:key,title:fields.title,exam_day:fields.exam_day,score_basis:'raw',max_score_c:pts(fields.maximum),total_score_c:pts(fields.points)})});
      const result=await r.json();
      if(r.status===401||r.status===403){void reload();return}
-     if(r.status===202&&result.pendingReview)s.receipt=result.receipt;else s.message=result.message||'请核对登记信息。';
+     if(r.status===202&&result.ok===true&&result.pendingReview===true&&typeof result.receipt==='string'&&result.receipt.trim()&&
+       typeof result.duplicate==='boolean'&&typeof result.message==='string'&&result.message.trim())s.receipt=result.receipt;else s.message=result.message||'请核对登记信息。';
    }catch{s.message='暂未确认保存，请保留原输入。'}
    finally{s.busy=false;if(live()&&key===current)paint()}
  }
@@ -495,7 +505,7 @@ export function studentDesk(host){
      if(first||changed||revoked||!body.contains(document.activeElement))paint();
    }catch{
      if(!live()||seq!==id)return;
-     native?.dispose();native=null;lastDrawn=null;catalog=null;old.replaceChildren();tabs.replaceChildren();area.replaceChildren();queue=null;body.hidden=false;
+     native?.dispose();native=null;lastDrawn=null;catalog=null;old.replaceChildren();tabs.replaceChildren();area.replaceChildren();dayView.replaceChildren();extra.hidden=true;queue=null;body.hidden=false;
      body.innerHTML='<p role="alert">暂时无法读取学科权限和记录。<button type="button" data-retry>重新读取</button></p>';
      body.querySelector('button').onclick=reload;
    }

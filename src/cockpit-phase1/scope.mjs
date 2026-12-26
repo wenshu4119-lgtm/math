@@ -141,8 +141,8 @@ export async function profile(db,actor,sid,date,subject,config,paperOnly=false,p
   const known=scores.filter(s=>s.expected!==null);
   const covered=known.length?round(known.reduce((n,s)=>n+s.expected,0)):null;
   const complete=known.length>0 && known.length===student.courses.length;
-  const target=student.goal ?? (student.courses.length>0 && student.courses.every(c=>c.target!==null)
-    ? student.courses.reduce((n,c)=>n+c.target,0) : null);
+  // Subject targets are planning references only, even when all are filled in.
+  const target=Number.isFinite(student.goal)&&student.goal>0 ? student.goal : null;
   const lessonMinutes=minutes(all,config.windows);
   return {sid,countdown:calendar(config.today,student.firstEnd,config.examDate),name:student.name,label:student.label,
     total:teacher ? null : {target,expected:covered,coveredSubjects:known.length,comparison:compareTotal(scores),

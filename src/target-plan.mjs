@@ -624,7 +624,7 @@ function column(plan,index){
   return `<div class="student" id="plan-${index}"><header>
     <div class="row"><h2>${esc(user.name)}</h2><b>${plan.regular?'常规补位':'针对薄弱项'}</b></div>
     <div class="totals">共 ${tasks.length} 项：看卡 ${counts[0]} / 做题 ${counts[1]} / 复盘 ${counts[2]}</div>
-    <p>计划 ${plan.metrics.items} 项 / ${plan.metrics.minutes} 分 · 已完成 ${plan.metrics.finished} 项 / ${plan.metrics.actual} 分 · 缺 ${plan.metrics.debt} 分</p>
+    <p>计划 ${plan.metrics.items} 项 / ${plan.metrics.minutes} 分钟 · 已完成 ${plan.metrics.finished} 项 / ${plan.metrics.actual} 分钟 · 缺 ${plan.metrics.debt} 分钟</p>
     <p>${plan.day?'Day '+plan.day+'　·　':''}目标 ${plan.metrics.budget} 分钟${busy.length?'　·　已避开 '+busy.map(r=>hh(r.a)+'–'+hh(r.b)).join('、'):''}</p></header>
     ${plan.incomplete?'<p class="notice">部分原题暂时无法核对，待补题。</p>':''}${rows}</div>`;
 }
@@ -725,7 +725,7 @@ function render(roster,plans,day,nonce,tests){
         if(!r.ok)throw Error();
         const {data:x}=await r.json();
         const issues=[...new Set(x.issues.map(i=>i.title))];
-        const info=[...issues,x.arrears?'近七日欠 '+x.arrears+' 分，建议每天补 '+x.catchUp+' 分':'',x.gaps.length?'待补题 '+x.gaps.length+' 处':'',x.missing.length?x.missing.join('、')+' 缺师':''].filter(Boolean);
+        const info=[...issues,x.arrears?'近七日欠 '+x.arrears+' 分钟，建议每天补 '+x.catchUp+' 分钟':'',x.gaps.length?'待补题 '+x.gaps.length+' 处':'',x.missing.length?x.missing.join('、')+' 缺师':''].filter(Boolean);
         row.result=x;
         for(const item of x.unassigned||[]){
           const link=document.createElement('a');link.href='/admin/cockpit?match='+encodeURIComponent(row.dataset.student);
@@ -733,7 +733,7 @@ function render(roster,plans,day,nonce,tests){
           const line=document.createElement('p');line.append(link);document.querySelector('#waiting div').append(line);
         }
         row.lastElementChild.remove();
-        for(const text of [x.items+' 项 / '+x.minutes+' 分',x.finished+' 项 / '+x.actual+' 分',x.debt+' 分',x.pace,info.join(' · ')||'—']){
+        for(const text of [x.items+' 项 / '+x.minutes+' 分钟',x.finished+' 项 / '+x.actual+' 分钟',x.debt+' 分钟',x.pace,info.join(' · ')||'—']){
           const td=document.createElement('td');td.textContent=text;row.append(td);
         }
       }catch{row.failed=true;row.lastElementChild.textContent='未读到进度';}

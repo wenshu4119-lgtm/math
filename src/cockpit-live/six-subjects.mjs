@@ -1,3 +1,4 @@
+import {subjectDay} from './subject-day.mjs';
 import {buildHisGeoValueEngine} from './his-geo-value-engine.mjs';
 import {loadValuePlans} from './value-pol-chn.mjs';
 import {cookieSession} from '../unified-account-api.mjs';
@@ -98,15 +99,20 @@ export async function handleSix(req,env,url,{readJsonBody,handleApiV1,ctx}){
           subjectScores:{[b.subject]:{score:b.total_score_c/100,maxScore:b.max_score_c/100}}
         })});
       const result=await handleApiV1(forward,env,target,ctx);
-      if(result.status!==202)return response(result.status>=400?result.status:503,'pending_not_confirmed','登记未确认，请核对权限、日期和重复记录。');
-      const data=await result.json();
-      if(data.pendingReview!==true)return deny();
-      return Response.json({pendingReview:true,duplicate:data.duplicate===true,receipt:data.receipt},{status:202,headers});
+      const unconfirmed=()=>response(result.status>=400?result.status:503,'pending_not_confirmed','登记未确认，请核对权限、日期和重复记录。');
+      if(result.status!==202)return unconfirmed();
+      const data=await result.json().catch(()=>null);
+      if(!data||data.ok!==true||data.pendingReview!==true||
+        typeof data.receipt!=='string'||!data.receipt.trim()||typeof data.duplicate!=='boolean'||
+        typeof data.message!=='string'||!data.message.trim())return unconfirmed();
+      const {ok,pendingReview,duplicate,receipt,message}=data;
+      return Response.json({ok,pendingReview,duplicate,receipt,message},{status:202,headers});
     }
     if(req.method!=='GET')return response(405,'method_not_allowed','仅支持读取和登记。');
     const keys=one?[one]:allowed;
-    const [plans,profile,study,wrong,advice]=await Promise.all([
-      env.DB.prepare(`SELECT subject,target_score FROM user_subject_plans WHERE user_id=? AND subject IN (SELECT value FROM json_each(?))
+    const [plans,profile,study,wrong,advice,readDay]=await Promise.all([
+      env.DB.prepare(`SELECT subject,target_score,exam_date,daily_minutes,
+        CASE WHEN json_valid(plan_json) THEN json_extract(plan_json,'$.nextExamTarget') END next_score FROM user_subject_plans WHERE user_id=? AND subject IN (SELECT value FROM json_each(?))
         ORDER BY updated_at DESC,revision DESC,plan_id DESC`).bind(sid,JSON.stringify(keys)).all(),
       profiles(),
       env.DB.prepare(`SELECT subject_key subject,course,count(DISTINCT item_id) n FROM art_study_marks
@@ -116,17 +122,18 @@ export async function handleSix(req,env,url,{readJsonBody,handleApiV1,ctx}){
           SELECT subject,source,kind,last_on,row_number() OVER(PARTITION BY subject ORDER BY last_on DESC,id DESC) AS pos
           FROM art_mistakes WHERE student_id=? AND subject IN (SELECT value FROM json_each(?))
         ) WHERE pos<=8 ORDER BY subject,pos`).bind(sid,JSON.stringify(keys)).all(),
-      loadValuePlans(env.DB,sid,keys,today)
+      loadValuePlans(env.DB,sid,keys,today),subjectDay(env.DB,sid,keys,today)
     ]);
     const rows=keys.map(subject=>{
       const max=maximum[subject];
       const count=course=>study.results.find(m=>m.subject===subject&&m.course===course)?.n??0;
-      const target_c=fromPoints(plans.results.find(p=>p.subject===subject)?.target_score,max);
+      const plan=plans.results.find(p=>p.subject===subject);
+      const target_c=fromPoints(plan?.target_score,max);
       const cards=count('100d');
       const practice=count('120d');
       const mistakes=wrong.results.filter(w=>w.subject===subject).slice(0,8).map(w=>({source:w.source,kind:w.kind,day:w.last_on}));
       const base={subject,max_score_c:max,score_basis:['geo','politics'].includes(subject)?'unknown':'raw',
-        target_c,score_c:null,assigned_score_c:null,report:profile.length===1&&canReport(subject),
+        target_c,nextExamTarget:fromPoints(plan?.next_score,max)===null?null:plan.next_score,...readDay(subject,max,plan),assigned_score_c:null,report:profile.length===1&&canReport(subject),
         cards,practice,mistakes};
       if(subject==='hist'||subject==='geo'){
         base.value_engine=buildHisGeoValueEngine(subject,{target_c,cards,practice,mistakes});

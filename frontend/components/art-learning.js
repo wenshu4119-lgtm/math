@@ -482,8 +482,15 @@
     void loadList();
   }
 
+  let requestedReview;
+  function reviewDue(subject){
+    requestedReview={id:owner(),subject};
+    window.MingshiV2App.navigateStudentView('review');
+  }
   function review(root,art){
-    const id=owner(),f={state:'pending',source:initialSource,subject:'',page:1};
+    const id=owner(),due=requestedReview?.id===id&&requestedReview?.subject;
+    requestedReview=null;
+    const f={state:due?'due':'pending',source:due?'':initialSource,subject:due||'',page:1};
     initialSource='';
     let generation=0,items=[],selectedIds=new Set(),assembledLimit=10;
     root.className='learn-review';
@@ -522,6 +529,7 @@
 
     const $=s=>root.querySelector(s), msg=$('[data-review-msg]'), panel=$('[data-review-items]'), select=$('[data-subject]');
 
+    $('[data-state]').value=f.state;
     function syncSelectionUi(){
       const count=selectedIds.size;
       $('[data-selected-count]').textContent=`已选 ${count} 道`;
@@ -700,5 +708,5 @@
     if(!grid?.isConnected||document.hidden||pending.size||grid.querySelector('[data-learn=refresh]'))return;
     refresh();
   });
-  c.ArtLearning={cards,mount,refresh,review,staff,flagButton,mark};
+  c.ArtLearning={cards,mount,refresh,review,reviewDue,staff,flagButton,mark};
 })();
