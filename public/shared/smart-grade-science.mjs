@@ -51,8 +51,10 @@ function scienceSource(value, subject) {
     .replace(/\\notin\b/gu, '∉').replace(/\\in\b/gu, '∈')
     .replace(/\\subseteq\b/gu, '⊆').replace(/\\subsetneq\b/gu, '⊊').replace(/\\subset\b/gu, '⊂')
     .replace(/\\(?:to|rightarrow)\b|->/gu, '→')
-    .replace(/\\(pi|Delta|delta|rho|mu|theta|omega|Omega|alpha|beta|gamma)\b/gu,
-      (_, name) => ({ pi: 'π', Delta: 'Δ', delta: 'δ', rho: 'ρ', mu: 'μ', theta: 'θ', omega: 'ω', Omega: 'Ω', alpha: 'α', beta: 'β', gamma: 'γ' })[name])
+    .replace(/\\(pi|Delta|delta|rho|mu|theta|omega|Omega|alpha|beta|gamma|varphi|phi|lambda|sigma|varepsilon)\b/gu,
+      (_, name) => ({ pi: 'π', Delta: 'Δ', delta: 'δ', rho: 'ρ', mu: 'μ', theta: 'θ', omega: 'ω', Omega: 'Ω', alpha: 'α', beta: 'β', gamma: 'γ', varphi: 'φ', phi: 'φ', lambda: 'λ', sigma: 'σ', varepsilon: 'ε' })[name])
+    .replace(/\\(sin|cos|tan|cot|sec|csc|arcsin|arccos|arctan|log|ln|lg|exp|lim)\b/gu, '$1')
+    .replace(/\\pm\b/gu, '±').replace(/\\mp\b/gu, '∓').replace(/\\infty\b/gu, '∞')
     .replace(/\\circ\b|\^°/gu, '°').replace(/\\%/gu, '%')
     .replace(/\\(?:mathrm|text|operatorname)\s*\{([^{}]*)\}/gu, '$1')
     .replace(/\\mathbb\s*\{([NZQR])\}/gu, '$1')
@@ -72,11 +74,52 @@ export function normalizeScienceAnswer(value, { subject } = {}) {
     .replace(/(?:\.(?=$|\s)|[“”"‘《》〈〉「」『』【】])/gu, '')
     .replace(/(?<=\p{Script=Han})[-*\s]+(?=\p{Script=Han})/gu, '')
     .replace(/(?<=[\p{Script=Han}])[,.!?;:、。；：！？]+|[,.?;:、。；：？]+(?=[\p{Script=Han}])|[,.?;:、。；：？]+$/gu, '')
+    // Collapse optional space between trig/log function name and its Greek/single-letter argument (e.g. "sin α" -> "sinα").
+    .replace(/\b(arcsin|arccos|arctan|sin|cos|tan|cot|sec|csc|log|ln|lg)\s+(?=[αβγθφπa-z(])/giu, '$1')
     // A space inside a number or between adjacent variables is significant.
     .replace(/(?<=\d)\s+(?=\.?\d)|(?<=[A-Za-z])\s+(?=[A-Za-z])/gu, '\u001f')
     .replace(/(?<=[\d)\]}%°])\s+(?=[\p{Script=Greek}A-Za-z][\p{Script=Greek}A-Za-z0-9_′]*\s*[=<>≤≥≠≈])/gu, '\u001f')
     .replace(/\s/gu, '');
   return unwrapExpression(normalized);
+}
+
+const TRIG_COMPACT_EQ = /^(?:[+-]?(?:arcsin|arccos|arctan|sin|cos|tan|cot|sec|csc|log|ln|lg)\([^()]+\)|[+-]?(?:arcsin|arccos|arctan|sin|cos|tan|cot|sec|csc)[αβγθφa-z]|±?[01])$/iu;
+
+export function canonicalizeMathKeyboard(value, reference) {
+  const ref = String(reference ?? '');
+  let out = String(value ?? '');
+  // Only alias lowercase Latin keyboard fallbacks when the reference uses the
+  // corresponding Greek letter and does NOT independently use that Latin letter.
+  const refWithoutFuncs = ref.replace(/\b(?:arcsin|arccos|arctan|sin|cos|tan|cot|sec|csc|log|ln|lg|exp|lim)\b/giu, '');
+  if (refWithoutFuncs.includes('α') && !/(?<![A-Za-z])a(?![A-Za-z])/u.test(refWithoutFuncs)) {
+    out = out.replace(/(?<=(?:arcsin|arccos|arctan|sin|cos|tan|cot|sec|csc|log|ln|lg))a(?![A-Za-z])/giu, 'α');
+    out = out.replace(/(?<![A-Za-z])a(?![A-Za-z])/gu, 'α');
+  }
+  if (refWithoutFuncs.includes('β') && !/(?<![A-Za-z])b(?![A-Za-z])/u.test(refWithoutFuncs)) {
+    out = out.replace(/(?<=(?:arcsin|arccos|arctan|sin|cos|tan|cot|sec|csc|log|ln|lg))b(?![A-Za-z])/giu, 'β');
+    out = out.replace(/(?<![A-Za-z])b(?![A-Za-z])/gu, 'β');
+  }
+  if (refWithoutFuncs.includes('π') && !/(?<![A-Za-z])pi(?![A-Za-z])/iu.test(refWithoutFuncs)) {
+    out = out.replace(/(?<![A-Za-z])pi(?![A-Za-z])/giu, 'π');
+  }
+  if (refWithoutFuncs.includes('θ') && !/(?<![A-Za-z])theta(?![A-Za-z])/iu.test(refWithoutFuncs)) {
+    out = out.replace(/(?<![A-Za-z])theta(?![A-Za-z])/giu, 'θ');
+  }
+  return out;
+}
+
+export function extractEquationPromptLhs(blankPrompt) {
+  const raw = String(blankPrompt ?? '').replace(/\$/gu, ' ').trim();
+  const match = /(?:^|[\n；;，,（(）)\d.、：:])\s*([A-Za-z\p{Script=Greek}\\][^=；;，,\n]{0,40})=\s*$/u.exec(raw);
+  if (!match) return '';
+  const lhs = normalizeScienceAnswer(match[1], { subject: 'math' });
+  return /[A-Za-z\p{Script=Greek}]/u.test(lhs) ? lhs : '';
+}
+
+export function isTrigOrFunctionFormula(value) {
+  const text = String(value ?? '');
+  return /\b(?:arcsin|arccos|arctan|sin|cos|tan|cot|sec|csc|log|ln|lg)\b/iu.test(text)
+    && TRIG_COMPACT_EQ.test(text.replace(/^[+-]?/, ''));
 }
 
 function formulaChunks(source) {

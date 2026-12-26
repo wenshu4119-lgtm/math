@@ -1,5 +1,6 @@
 import {issueBatch} from './src/activation-batches.mjs';
 import {assignmentImpact,validateLead,intakeWrites,scheduleHints} from './src/staff-intake.mjs';
+import {handoverEnabled} from './src/cockpit-live/handover.mjs';
 import { linkTrialStatements } from './src/trial-ownership.mjs';
 import { validPassword, passwordHint } from './public/shared/password-policy.mjs';
 import { configureLearnerCategory, LEARNER_CATEGORIES, sceneAccount, sceneCategory } from './scene-routing.mjs';
@@ -253,6 +254,9 @@ export async function loginAccount(db, input = {}) {
         throw error;
       });
     if (matching) managedHash = hash;
+  }
+  if (passwordValid && account?.status === 'disabled') {
+    fail(403, 'account_disabled', '该账号已停用，请联系管理员。');
   }
   if ((!passwordValid && !managedHash) || account?.status !== 'active' || !ROLES.includes(account.role)) {
     fail(401, 'invalid_credentials', '账号或密码不正确。');
@@ -966,6 +970,10 @@ export async function writeTeacherAssignment(db, actor, input = {}) {
     if((replace||affected.length)&&(input.confirmed!==true||input.version!==impact.version)){
       fail(409,'assignment_guard','请先核对换师或结束派单影响的课次，再确认操作。');
     }
+  }
+  if (replace && impact.assignments.length && await handoverEnabled(db,actor,impact,teacherId,subjectKey)) {
+    const list=await listTeacherAssignments(db,actor,{teacherId,studentId:impact.studentId});
+    return {ok:true,assignment:list.assignments.find(item=>item.subjectKey===subjectKey)};
   }
   const assignment = db.prepare(`INSERT INTO teacher_student_assignments(id,teacher_id,student_id,subject_key,status,assigned_by,created_at)
     SELECT ?1,t.id,s.id,?4,?5,?6,?7 FROM users t JOIN users s ON (s.id=?3 OR s.student_id=?3) AND s.role='student'

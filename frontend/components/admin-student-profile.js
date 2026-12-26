@@ -188,6 +188,88 @@
     }
 
     const form = content.querySelector('form');
+    if (!remove && window.ArtClassics?.settings && (student.is_art || (student.subject_keys || []).includes('cn'))) {
+      const classicsBox = document.createElement('fieldset');
+      classicsBox.className = 'admin-enrolled-subjects';
+      classicsBox.innerHTML = '<legend>语文古诗文与二类选背</legend><div data-classic-settings></div>';
+      content.append(classicsBox);
+      window.ArtClassics.settings(classicsBox.querySelector('[data-classic-settings]'), student.student_id, '/api/admin/art-classic-plan');
+    }
+    if (!remove) {
+      const quotaBox = document.createElement('fieldset');
+      quotaBox.className = 'admin-enrolled-subjects';
+      quotaBox.dataset.studentAiQuota = student.student_id;
+      quotaBox.innerHTML = '<legend>AI 限额与本月用量</legend><div data-student-ai-quota-body role="status">正在读取 AI 用量与限额…</div>';
+      content.append(quotaBox);
+      const qHost = quotaBox.querySelector('[data-student-ai-quota-body]');
+      const renderStudentQuota = q => {
+        if (!quotaBox.isConnected || !isCurrent()) return;
+        const softPct = Math.round(Number(q.limits?.softWarnRatio || 0.7) * 100);
+        qHost.innerHTML = `
+          <p class="admin-student-profile-meta">本月（${esc(q.yearMonth)} · ${esc(q.tierLabel)}${q.hasOverride ? ' · 已单生覆盖' : ''}）：
+            讲题 <strong>${Number(q.usage?.askCount || 0)}</strong>/${Number(q.limits?.monthlyAskLimit || 0)} 次 ·
+            识图 <strong>${Number(q.usage?.visionCount || 0)}</strong>/${Number(q.limits?.monthlyVisionLimit || 0)} 次 ·
+            估算花费 <strong>¥${Number(q.usage?.estimatedCostCny || 0).toFixed(2)}</strong>/¥${Number(q.limits?.monthlyCostLimitCny || 0).toFixed(2)} ·
+            缓存命中 <strong>${Number(q.usage?.cacheHitCount || 0)}</strong> 次</p>
+          <div class="role-account-fields">
+            <label>月讲题上限(次)<input type="number" class="v2-input" min="0" max="100000" step="1" data-sq-ask value="${Number(q.limits?.monthlyAskLimit || 0)}"></label>
+            <label>月识图上限(次)<input type="number" class="v2-input" min="0" max="100000" step="1" data-sq-vision value="${Number(q.limits?.monthlyVisionLimit || 0)}"></label>
+            <label>月费用上限(元)<input type="number" class="v2-input" min="0" max="10000" step="0.5" data-sq-cost value="${Number(q.limits?.monthlyCostLimitCny || 0)}"></label>
+            <label>软警戒(%)<input type="number" class="v2-input" min="10" max="100" step="5" data-sq-warn value="${softPct}"></label>
+            <label>备注(如加油包)<input type="text" class="v2-input" maxlength="200" data-sq-note value="${esc(q.overrideNote || '')}" placeholder="选填"></label>
+          </div>
+          <div class="scene-actions">
+            <button type="button" class="v2-btn v2-btn-sm v2-btn-primary" data-sq-save>保存限额</button>
+            <button type="button" class="v2-btn v2-btn-sm" data-sq-reset${q.hasOverride ? '' : ' disabled'}>恢复默认</button>
+          </div>
+          <p role="status" data-sq-status></p>`;
+        const sqStatus = qHost.querySelector('[data-sq-status]');
+        qHost.querySelector('[data-sq-save]')?.addEventListener('click', async btnEv => {
+          const saveBtn = btnEv.currentTarget;
+          saveBtn.disabled = true;
+          sqStatus.textContent = '正在保存该生限额…';
+          try {
+            const body = {
+              studentId: student.student_id,
+              monthlyAskLimit: Math.trunc(Number(qHost.querySelector('[data-sq-ask]').value)),
+              monthlyVisionLimit: Math.trunc(Number(qHost.querySelector('[data-sq-vision]').value)),
+              monthlyCostLimitCny: Number(qHost.querySelector('[data-sq-cost]').value),
+              softWarnRatio: Math.max(0.05, Math.min(1, Number(qHost.querySelector('[data-sq-warn]').value) / 100)),
+              note: qHost.querySelector('[data-sq-note]').value.trim()
+            };
+            const res = await api().requestJson('/api/v1/admin/ai/student-quota', { method: 'POST', body });
+            renderStudentQuota(res.quota);
+            const st = qHost.querySelector('[data-sq-status]');
+            if (st) st.textContent = '已保存单生限额覆盖，立即生效。';
+          } catch (err) {
+            if (sqStatus.isConnected) sqStatus.textContent = err.message || '保存失败。';
+          } finally {
+            if (saveBtn.isConnected) saveBtn.disabled = false;
+          }
+        });
+        qHost.querySelector('[data-sq-reset]')?.addEventListener('click', async () => {
+          const ok = await window.MrxuDialogs.ask({
+            title: '恢复该生默认 AI 限额？',
+            detail: `${student.name}（${student.student_id}）的单独覆盖限额将被清除，改回按套餐档位（${q.tierLabel}）执行。`,
+            accept: '恢复默认',
+            destructive: true
+          });
+          if (!ok || !quotaBox.isConnected || !isCurrent()) return;
+          sqStatus.textContent = '正在恢复默认…';
+          try {
+            const res = await api().requestJson('/api/v1/admin/ai/student-quota', { method: 'POST', body: { studentId: student.student_id, reset: true } });
+            renderStudentQuota(res.quota);
+            const st = qHost.querySelector('[data-sq-status]');
+            if (st) st.textContent = '已恢复为套餐默认限额。';
+          } catch (err) {
+            if (sqStatus.isConnected) sqStatus.textContent = err.message || '恢复失败。';
+          }
+        });
+      };
+      void api().requestJson('/api/v1/admin/ai/student-quota?' + new URLSearchParams({ studentId: student.student_id }), { cache: 'no-store' })
+        .then(res => renderStudentQuota(res.quota))
+        .catch(err => { if (qHost.isConnected) qHost.textContent = err.message || '暂无法读取 AI 限额。'; });
+    }
     const submit = form.querySelector('[type=submit]');
     const errorMessage = form.querySelector('[role=alert]');
     const initial = new FormData(form);

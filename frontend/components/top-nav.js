@@ -14,7 +14,9 @@
   const workspaceNames = { student: '学生学习台', teacher: '教师教学台', admin: '教务控制台', parent: '家长监督端' };
   const mainPortal = ['mrxu.uk', 'www.mrxu.uk'].includes(window.location?.hostname);
   const sidebarIcons = {
+    cockpit: '<path d="M3 18a10 10 0 1 1 18 0H3ZM12 14l5-6M6 12h1m5-6v1m5 5h1"/>',
     contents: '<path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/>',
+    library: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16.5H6.5A2.5 2.5 0 0 0 4 22V5.5Z"/><path d="M8 7h8M8 11h8"/>',
     home: '<path d="m3 10 9-7 9 7v10H3z"/><path d="M9 20v-6h6v6"/>',
     direct: '<path d="m13 2-8 12h6l-1 8 9-12h-6l1-8z"/>',
     qbank: '<path d="M5 3h14v18H5zM8 8h8m-8 4h8m-8 4h5"/>',
@@ -137,7 +139,7 @@
       </nav>
       <div class="wyj-public-actions">
         <span data-command-palette></span>
-        ${mainPortal ? '<a href="/parent" class="wyj-home-button">家长入口</a>' : `<a href="/#contact" class="wyj-home-button" data-offline-enrollment aria-label="联系线下报名">${icon('map-pin')}<span class="nav-expanded">联系线下报名</span></a>`}
+        ${mainPortal ? '<a href="/teacher" class="wyj-home-button">教师入口</a><a href="/parent" class="wyj-home-button">家长入口</a>' : `<a href="/#contact" class="wyj-home-button" data-offline-enrollment aria-label="联系线下报名">${icon('map-pin')}<span class="nav-expanded">联系线下报名</span></a>`}
         ${route ? `<a class="wyj-home-button primary" href="${route}">进入工作台</a>`
           : `<button type="button" class="wyj-home-button primary" id="openAuthModalBtn">${mainPortal ? '登录' : '注册 / 登录'}</button>`}
       </div>
@@ -161,7 +163,7 @@
 
   function studentLinks(state) {
     const page=state.activeModule==='dashboard'?state.studentView||'today':state.activeModule;
-    const current=['handouts','qbank','knowledge','deeptutor'].includes(page)?'resources':page;
+    const current=page==='lights'?'today':['handouts','qbank','knowledge','deeptutor'].includes(page)?'resources':page;
     const links = [
       ['today','/student','今日学习'],
       ['resources','/student?view=resources','学习资料'],
@@ -172,7 +174,7 @@
       <button type="button" data-student-menu aria-controls="studentSections" aria-expanded="false" aria-label="学习导航">导航</button>
       <nav id="studentSections" aria-label="学生学习台导航">${links.map(([key, href, label]) =>
         `<a href="${href}" data-student-view="${key}"${key === current ? ' aria-current="page"' : ''}>${label}</a>`).join('')}</nav>
-      <a href="/content-library" class="shell-library-link" target="_blank" rel="noopener">现有内容总览</a>
+      <a href="/content-library" class="shell-library-link">资料目录</a>
     </div>`;
   }
 
@@ -190,7 +192,7 @@
       </summary>
       <div class="shell-account-options">
         ${workspace ? `<div class="shell-account-full">${fullName}</div>` : ''}
-        ${studentHeader ? '<a href="/content-library" target="_blank" rel="noopener">现有内容总览</a>' : ''}
+        ${studentHeader ? '<a href="/content-library">资料目录（全部资料 / 72篇古诗文）</a>' : ''}
         ${workspace && account.role !== 'parent' ? '<button type="button" data-compact-downloads>我的下载</button>' : ''}
         ${isAdmin ? '<button type="button" id="v2OpenAdminBtn">教务派单与后台总控</button><button type="button" data-account-password>修改管理员密码</button>' : ''}
         ${account.role === 'student' && !window.MingshiV2Api.getArtLearningScope?.(account)?.internal ? '<button type="button" data-v2-nav="member">会员权益</button>' : ''}
@@ -210,10 +212,14 @@
     const current = key => (key === 'direct' ? direct : state.activeModule === key && !(key === 'admin' && direct)) ? ' aria-current="page"' : '';
     const shortTitle = { qbank: '题库', knowledge: '知识库', deeptutor: '答疑' };
     const link = (key, url, title, activeKey = key) => `<a href="${url}" data-v2-product="${key}"${current(activeKey)}${sidebar ? ` title="${title}"` : ''}>${sidebar ? sidebarIcon(key) : ''}<span>${title}</span>${!sidebar ? `<span class="nav-short">${shortTitle[key] || title}</span>` : ''}</a>`;
-    return `<nav id="${sidebar ? 'v2RoleNavigation' : 'v2ProductNavigation'}" class="shell-product-nav" aria-label="${sidebar ? '工作台导航' : '产品导航'}"${sidebar ? ' data-wyj-pill' : ''}>
+    const contentLibraryLinks = account && ['admin', 'teacher', 'student'].includes(account.role) && !account.trial
+      ? `<a href="/content-library" title="现有内容总览">${sidebar ? sidebarIcon('contents') : ''}<span>现有内容总览</span></a><a href="/content-library" title="资料目录">${sidebar ? sidebarIcon('library') : ''}<span>资料目录</span></a>`
+      : '';
+    return `<nav id="${sidebar ? 'v2RoleNavigation' : 'v2ProductNavigation'}" class="shell-product-nav" aria-label="${sidebar ? '工作台导航' : '产品导航'}">
       ${role === 'admin' ? link('direct', '/admin#direct-grant', '极速建档授权') : ''}
       ${link('home', homeHref, homeLabel, portal ? role : role === 'student' ? 'dashboard' : role === 'admin' ? 'admin' : 'home')}
-      ${account && ['admin','teacher','student'].includes(account.role)&&!account.trial ? '<a href="/content-library" '+(account.sessionAccount?'target="_blank" rel="noopener"':'')+' title="现有内容总览">'+(sidebar?sidebarIcon('contents'):'')+'<span>现有内容总览</span></a>' : ''}
+      ${sidebar && role==='teacher' && !demo && !account.trial && document.querySelector('meta[name="teacher-cockpit"][data-cockpit-entry]') ? link('cockpit','/teacher/cockpit','督导指挥舱') : ''}
+      ${contentLibraryLinks}
       ${role === 'teacher' ? '' : link('qbank', '/qbank', '题库')}
       ${link('knowledge', '/knowledge', '知识库')}
       ${!role || account?.role === 'student' ? link('deeptutor', '/deeptutor', extraTitles.deeptutor) : ''}

@@ -244,12 +244,13 @@
 .art100d-knowledge-card .art100d-blank { min-inline-size: clamp(3.5rem, 15vw, 7rem); }
 .art100d-knowledge-card .art100d-content .art100d-blank-input {
   display: inline-block;
-  inline-size: clamp(4.2rem, 18vw, 9rem);
+  inline-size: auto;
+  min-inline-size: 5.5rem;
   max-inline-size: 100%;
-  min-block-size: 1.8rem;
+  min-block-size: 2rem;
   box-sizing: border-box;
-  margin: .12rem .15rem;
-  padding: .08rem .3rem;
+  margin: .15rem .15rem;
+  padding: .1rem .4rem;
   border: 0;
   border-bottom: 2px solid #547294;
   border-radius: .2rem .2rem 0 0;
@@ -499,4 +500,41 @@
   .art100d-study-landscape ~ .art100d-study-copy .art100d-blank { min-width: 3.3em; }
   .art100d-study-side [data-unmastered] { padding-inline: 4px; }
   .art100d-study-subjects button { font-size: .8125rem; }
+}
+
+.art100d-knowledge-card .art100d-long-input {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  margin: .35rem 0;
+  padding: .5rem .65rem;
+  border: 1px solid #8ea4be;
+  border-radius: .45rem;
+  background: var(--site-canvas-alt, #f8fbff);
+  color: inherit;
+  font-family: inherit;
+  font-size: 1rem;
+  line-height: 1.55;
+  resize: vertical;
+  min-height: 5.5rem;
+}
+.art100d-mistake-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .3rem .45rem;
+  align-items: center;
+  margin: .3rem 0 .45rem;
+  padding: .4rem .55rem;
+  border-radius: .4rem;
+  background: #fff9eb;
+  border-left: 3px solid #c98a00;
+}
+.art100d-mistake-detail {
+  flex: 1 0 100%;
+  margin: 0;
+  font-size: .84rem;
+  line-height: 1.45;
+  color: var(--site-text, #1f2e42);
+  overflow-wrap: anywhere;
 }

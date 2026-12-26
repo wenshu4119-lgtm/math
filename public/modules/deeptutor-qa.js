@@ -412,6 +412,7 @@ function workbenchTurn(turn, { copy, redLight, simplify, grade }) {
     outline.append(fields);
     answer.append(outline);
   }
+  if (turn.cached) answer.append(node('p', 'dtqa-attachment-notice', '已命中高频考点标准讲解缓存（本次不消耗 AI 额度）。'));
   if (turn.attachmentNotice) answer.append(node('p', 'dtqa-attachment-notice', turn.attachmentNotice));
   for (const section of turn.sections || []) {
     const block = node('section', 'dtqa-chat-section');
@@ -512,6 +513,7 @@ export function mountDeepTutorQA(root, { context, onProgress, onLogin, onUpgrade
   const narrow = matchMedia('(max-width: 720px)');
   let sidebarOpen = !narrow.matches;
   let trial = !auth || auth.trial || auth.membershipStatus !== 'active';
+  let currentAccess = {};
   let topics = [];
   let selectedContext = {};
   let session = null;
@@ -696,6 +698,14 @@ export function mountDeepTutorQA(root, { context, onProgress, onLogin, onUpgrade
   }
 
   function renderError(error, fallback) {
+    if (error?.code === 'ai_monthly_quota_exceeded') {
+      if (error.data?.quota) renderEntitlements({ ...currentAccess, quota: error.data.quota });
+      notice.replaceChildren(node('strong', '', error.message),
+        node('p', '', '已自动为您拦截本月超额 AI 消耗，您仍可正常在「今日学习 / 考点过关 / 错题复盘」刷题、看解析或联系老师调高额度。'));
+      notice.hidden = false;
+      status(feedback);
+      return;
+    }
     if (['deeptutor_scope_upgrade', 'deeptutor_trial_quota'].includes(error?.code)) {
       const { insight, upgrade } = error.data || {};
       const details = [insight?.chapter, insight?.model].filter(Boolean).join(' · ');
@@ -840,15 +850,26 @@ export function mountDeepTutorQA(root, { context, onProgress, onLogin, onUpgrade
   }
 
   function renderEntitlements(access = {}) {
+    currentAccess = access;
     const labels = Array.from(new Set([access.label, ...(!trial ? topics.map(topic => topic.label) : [])].filter(Boolean)));
     entitlements.replaceChildren(node('h2', '', '学科权益'));
+    const chips = node('div', 'dtqa-entitlement-list');
     if (labels.length) {
-      const chips = node('div', 'dtqa-entitlement-list');
       chips.replaceChildren(...labels.map(label => node('span', '', label)));
-      entitlements.append(chips);
     } else if (trial) {
       entitlements.append(node('p', '', '基础试用'));
     }
+    const q = access.quota;
+    if (q && !q.exempt) {
+      const remAsk = Number(q.remaining?.ask ?? 0);
+      const remVision = Number(q.remaining?.vision ?? 0);
+      const quotaChip = node('span', '', `本月剩余讲题 ${remAsk}/${Number(q.limits?.monthlyAskLimit ?? 0)} · 识图 ${remVision}/${Number(q.limits?.monthlyVisionLimit ?? 0)}`);
+      chips.append(quotaChip);
+      if (q.softWarning) {
+        chips.append(node('span', '', '已达警戒线（自动精简输出）'));
+      }
+    }
+    if (chips.childElementCount) entitlements.append(chips);
     if (trial) {
       const action = button(auth ? '查看会员权益' : '登录保存对话', 'plain');
       action.addEventListener('click', () => auth ? onUpgrade?.({}) : onLogin?.());
@@ -875,7 +896,7 @@ export function mountDeepTutorQA(root, { context, onProgress, onLogin, onUpgrade
       updateControls();
     } catch {
       if (lifetime.signal.aborted) return;
-      renderEntitlements();
+      renderEntitlements(access);
     }
     if (!trial) void refreshHistory();
   }
@@ -1158,6 +1179,7 @@ export function mountDeepTutorQA(root, { context, onProgress, onLogin, onUpgrade
           const prior = new Set(session.messages.map(turn => turn.turnId));
           result.messages = [...session.messages, ...result.messages.filter(turn => !prior.has(turn.turnId))];
         }
+        if (data.quota) renderEntitlements({ ...currentAccess, quota: data.quota });
         showSession(result, { scrollToTurn: true });
         void refreshHistory();
       }

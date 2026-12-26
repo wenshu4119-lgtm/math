@@ -324,7 +324,7 @@ summary { color: var(--site-accent); cursor: pointer; }
 @media (max-width: 365px) {
   .wrap { width: calc(100% - 24px); }
   .accounts { gap: 5px; }
-  .accounts .button, .home-role { font-size: .8125rem; padding-inline: 5px; }
+  .accounts .button, .accounts a, .home-role { font-size: .8125rem; padding-inline: 5px; }
   .brand { font-size: 14px; gap: 4px; }
   .brand-mark { width: 22px; height: 22px; gap: 3px; }
   .paths a { padding-inline: 6px; gap: 4px; }

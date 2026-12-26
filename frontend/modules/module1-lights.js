@@ -330,7 +330,7 @@
               </button>
             ` : ''}
             ${window.MingshiV2Modules?.ModuleDeepTutor?.isStudent() ? '<button type="button" class="v2-btn" data-m1-detail-deeptutor>问 DeepTutor 深度解答</button>' : ''}
-            <button type="button" class="v2-btn" id="v2NodeAddTaskBtn">加入今日任务</button>
+    <button type="button" class="v2-btn" id="v2NodeAddTaskBtn">加入今日任务</button>
             <button type="button" class="v2-btn v2-btn-primary" id="v2NodePracticeNowBtn">立即去练习（直达模块三）</button>
           </div>`}
     `;
@@ -356,19 +356,29 @@
     window.WYJMotion.openDrawer(dialog, opener);
   }
 
-  function subjectOptions(subjects, selected) {
+  function subjectOptions(subjects, selected, store, stage) {
     const sorted = CORE_SUBJECTS.map(key => subjects.find(subject => subject.key === key)).filter(Boolean);
     const extra = subjects.filter(subject => !CORE_SUBJECTS.includes(subject.key));
-    const subjectButton = (subject, short) => `
+    const countFor = subject => {
+      const stats = store?.getStageOverviewStats?.(stage, subject.key) || { green: 0, total: 0 };
+      return { green: Number(stats.green) || 0, total: Number(stats.total) || 0 };
+    };
+    const subjectButton = (subject, short) => {
+      const { green, total } = countFor(subject);
+      const label = short || subject.short || subject.label;
+      return `
       <button type="button" class="lights-control"
-          data-m1-subj="${esc(subject.key)}" aria-pressed="${subject.key === selected}" aria-label="${esc(subject.short || subject.label)}">
-        ${esc(short || subject.short || subject.label)}
+          data-m1-subj="${esc(subject.key)}" aria-pressed="${subject.key === selected}" aria-label="${esc(`${subject.short || subject.label}（已绿 ${green} / 共 ${total}）`)}">
+        <span>${esc(label)}</span><span class="lights-subj-count" data-m1-subj-count="${esc(subject.key)}">${green}/${total}</span>
       </button>`;
+    };
     const activeScience = extra.find(subject => subject.key === selected);
+    const activeStats = activeScience ? countFor(activeScience) : null;
     return sorted.map(subject => subjectButton(subject, CORE_LABELS[subject.key])).join('') + (extra.length ? `
       <details class="lights-subject-menu">
         <summary class="lights-control"${activeScience ? ' data-active="true"' : ''}>
-          ${activeScience ? esc(activeScience.short || activeScience.label) : '更多理化生'}
+          <span>${activeScience ? esc(activeScience.short || activeScience.label) : '更多理化生'}</span>
+          ${activeStats ? `<span class="lights-subj-count" data-m1-subj-count="${esc(activeScience.key)}">${activeStats.green}/${activeStats.total}</span>` : ''}
           <span aria-hidden="true">▾</span>
         </summary>
         <div class="lights-subject-options" role="group" aria-label="更多理化生">
@@ -377,7 +387,371 @@
       </details>` : '');
   }
 
-  function renderNode({ node, info }, state, guestCatalog) {
+  function computeFilterCounts(chapters, state, kw, store) {
+    const counts = { all: 0, gray: 0, red: 0, yellow: 0, green: 0, need_teacher: 0 };
+    for (const chapter of chapters || []) {
+      for (const item of chapter.items || []) {
+        const node = {
+          ...item,
+          subjectKey: state.selectedSubject,
+          subjectLabel: store.getSubjectShortLabel(state.stage, state.selectedSubject),
+          chapterTitle: chapter.title
+        };
+        const info = store.getNodeLightInfo(node.nodeId, node);
+        if (info.lockedGray) continue;
+        if (kw && !`${chapter.title} ${node.title}`.toLowerCase().includes(kw)) continue;
+        counts.all += 1;
+        if (Object.hasOwn(counts, info.light)) counts[info.light] += 1;
+        if (info.needTeacher) counts.need_teacher += 1;
+      }
+    }
+    return counts;
+  }
+
+  function passFigureMarkup(question) {
+    if (question.diagramSvg) {
+      return `<img class="lights-pass-figure" src="data:image/svg+xml,${esc(encodeURIComponent(question.diagramSvg))}" alt="题目配图">`;
+    }
+    if (question.imageUrl) {
+      try {
+        const image = new URL(question.imageUrl, window.location.href);
+        if (['https:', 'http:'].includes(image.protocol)) {
+          return `<img class="lights-pass-figure" src="${esc(image.href)}" alt="题目配图">`;
+        }
+      } catch (_) {}
+    }
+    return '';
+  }
+
+  function passOptionParts(opt, idx) {
+    if (opt && typeof opt === 'object') {
+      const code = String(opt.key || opt.label || String.fromCharCode(65 + idx)).trim().toUpperCase().replace(/[^A-Z]/g, '') || String.fromCharCode(65 + idx);
+      const text = opt.text ?? opt.label ?? '';
+      return { code, label: `${code}. ${text}` };
+    }
+    const raw = String(opt ?? '');
+    const match = /^\s*([A-Z])[.．、:：\s]+([\s\S]*)$/u.exec(raw);
+    const code = match ? match[1] : String.fromCharCode(65 + idx);
+    return { code, label: raw };
+  }
+
+  function openNodePassDialog(node, info, state, opener) {
+    if (!allowsNodeAction(node, state.stage)) return;
+    const api = window.MingshiV2Api;
+    const store = window.MingshiV2Store;
+    const app = window.MingshiV2App;
+    const dialog = document.createElement('dialog');
+    dialog.className = 'student-today-dialog lights-pass-dialog';
+    dialog.setAttribute('aria-labelledby', 'lightsPassTitle');
+    dialog.innerHTML = `<header>
+      <div class="lights-pass-head-copy">
+        <div class="lights-pass-badges">
+          <span class="v2-badge ${esc(info.light)}" data-pass-header-light>${esc(LIGHT_TEXT[info.light] || info.label)}</span>
+          <span class="v2-badge blue">${esc(node.subjectLabel || '')}</span>
+          ${node.chapterTitle ? `<small>${esc(node.chapterTitle)}</small>` : ''}
+        </div>
+        <h2 id="lightsPassTitle">${esc(node.title)}</h2>
+      </div>
+      <button type="button" data-task-close>返回灯盘</button>
+    </header>
+    <div class="lights-pass-body" data-task-content><p class="lights-pass-status" role="status">正在加载本考点训练题…</p></div>`;
+
+    const body = dialog.querySelector('[data-task-content]');
+    const headerLight = dialog.querySelector('[data-pass-header-light]');
+    const closeBtn = dialog.querySelector('[data-task-close]');
+    const cleanups = [];
+    const clearPads = () => cleanups.splice(0).forEach(fn => fn());
+
+    closeBtn.onclick = () => dialog.close();
+    dialog.addEventListener('close', () => {
+      clearPads();
+      dialog.remove();
+      if (opener?.isConnected) opener.focus({ preventScroll: true });
+    }, { once: true });
+
+    document.body.append(dialog);
+    dialog.showModal();
+
+    let allItems = [];
+    let kbDocs = [];
+    let roundOffset = 0;
+    const pageSize = 5;
+
+    function renderRound(offset) {
+      clearPads();
+      roundOffset = offset;
+      const roundItems = allItems.slice(offset, offset + pageSize);
+      if (!roundItems.length) {
+        body.innerHTML = `<div class="lights-pass-empty">
+          <p>该考点暂缺可用训练题（待补题），请先练习其他考点。</p>
+          <button type="button" class="v2-btn v2-btn-primary" data-pass-exit>返回考点灯盘</button>
+        </div>`;
+        body.querySelector('[data-pass-exit]')?.addEventListener('click', () => dialog.close());
+        return;
+      }
+
+      const kbMarkup = kbDocs.length ? `<details class="lights-pass-kb">
+        <summary>考前速览：本考点知识要点（${kbDocs.length}）</summary>
+        <div class="lights-pass-kb-list">${kbDocs.map(doc => `<article>
+          <h4>${esc(doc.title)}</h4>
+          <pre class="lights-pass-pre">${esc(String(doc.contentMarkdown || '').slice(0, 1200))}</pre>
+        </article>`).join('')}</div>
+      </details>` : '';
+
+      const rangeText = allItems.length > pageSize
+        ? `第 ${offset + 1}–${offset + roundItems.length} 题（本考点共 ${allItems.length} 题）`
+        : `本组共 ${roundItems.length} 题`;
+
+      body.innerHTML = `${kbMarkup}
+        <p class="lights-pass-meta">${esc(rangeText)} · 正确率 ≥ 90% 亮绿灯，80%–89% 黄灯，&lt; 80% 红灯</p>
+        <form class="lights-pass-form" data-pass-form>
+          ${roundItems.map((q, idx) => {
+            const opts = Array.isArray(q.options) ? q.options : [];
+            const isChoice = opts.length > 0;
+            const isMulti = Boolean(q.multipleChoice);
+            const isObjective = Boolean(q.isObjective || isChoice);
+            return `<fieldset class="lights-pass-q" data-pass-q="${idx}">
+              <legend>第 ${idx + 1} 题 · ${esc(q.questionType || '练习')}${q.difficulty ? ` · ${esc(q.difficulty)}` : ''}</legend>
+              <div class="lights-pass-stem">${esc(q.stem || '')}</div>
+              ${passFigureMarkup(q)}
+              ${isChoice ? `<div class="lights-pass-choices">
+                ${opts.map((opt, optIdx) => {
+                  const part = passOptionParts(opt, optIdx);
+                  return `<label class="lights-pass-choice">
+                    <input type="${isMulti ? 'checkbox' : 'radio'}" name="pq-${idx}" value="${esc(part.code)}">
+                    <span>${esc(part.label)}</span>
+                  </label>`;
+                }).join('')}
+              </div>` : isObjective ? `<label class="lights-pass-field">填写答案
+                <input type="text" class="v2-input" name="pq-${idx}" maxlength="2000" autocomplete="off" placeholder="请输入你的答案">
+              </label>` : `<label class="lights-pass-field">写出解答关键步骤或答案
+                <textarea class="v2-input" name="pq-${idx}" rows="3" maxlength="3000" placeholder="输入答案将自动比对要点；也可使用下方手写或自评"></textarea>
+              </label>
+              <div class="lights-pass-self" role="group" aria-label="主观题自评（未填答案时可选）">
+                <span>自评（可选）：</span>
+                <label><input type="radio" name="pself-${idx}" value="right"> 做对</label>
+                <label><input type="radio" name="pself-${idx}" value="wrong"> 做错</label>
+              </div>`}
+              ${!isChoice && window.MingshiHandwritingPad ? `<details class="lights-pass-hw">
+                <summary>手写作答核验（可选）</summary>
+                <div class="v2-hw-canvas-wrap" data-hw-wrap data-hw-empty="1">
+                  <canvas class="v2-hw-canvas" data-hw-canvas aria-label="第 ${idx + 1} 题手写区"></canvas>
+                  <div class="v2-hw-placeholder">请用触控笔或鼠标书写答案</div>
+                </div>
+                <div class="lights-pass-hw-actions">
+                  <button type="button" class="v2-btn v2-btn-sm" data-hw-undo>撤销</button>
+                  <button type="button" class="v2-btn v2-btn-sm" data-hw-clear>清空</button>
+                  <button type="button" class="v2-btn v2-btn-sm v2-btn-primary" data-hw-verify>核验手写</button>
+                </div>
+                <p class="lights-pass-hw-status" role="status" data-hw-status></p>
+              </details>` : ''}
+            </fieldset>`;
+          }).join('')}
+          <p class="lights-pass-status" role="status" data-pass-status></p>
+          <div class="lights-pass-actions">
+            <button type="submit" class="v2-btn v2-btn-primary" data-pass-submit>提交本组并判灯</button>
+            <button type="button" class="v2-btn" data-pass-exit>返回灯盘</button>
+          </div>
+        </form>`;
+
+      app?.renderMath?.(body);
+      body.querySelector('[data-pass-exit]')?.addEventListener('click', () => dialog.close());
+
+      const proofs = new Map();
+      body.querySelectorAll('.lights-pass-hw').forEach((hw, idx) => {
+        const question = roundItems[idx];
+        const canvas = hw.querySelector('canvas');
+        const hwStatus = hw.querySelector('[data-hw-status]');
+        let pad;
+        let rev = 0;
+        const getPad = () => pad ||= window.MingshiHandwritingPad?.mount(canvas, { lineWidth: 3 });
+        cleanups.push(() => pad?.destroy?.());
+        hw.addEventListener('toggle', () => { if (hw.open) getPad()?.resize?.(); });
+        const resetPad = fn => {
+          getPad()?.[fn]?.();
+          rev++;
+          proofs.delete(question.qId);
+          hwStatus.textContent = '';
+        };
+        hw.querySelector('[data-hw-undo]')?.addEventListener('click', () => resetPad('undo'));
+        hw.querySelector('[data-hw-clear]')?.addEventListener('click', () => resetPad('clear'));
+        canvas?.addEventListener('pointerdown', () => { rev++; proofs.delete(question.qId); hwStatus.textContent = ''; });
+        hw.querySelector('[data-hw-verify]')?.addEventListener('click', async event => {
+          const btn = event.currentTarget;
+          const ctrl = getPad();
+          if (!ctrl || ctrl.isEmpty()) {
+            hwStatus.textContent = '请先书写答案。';
+            return;
+          }
+          btn.disabled = true;
+          const submitRev = rev;
+          hwStatus.textContent = '正在核验手写答案…';
+          try {
+            const res = await api.verifyHandwriting({
+              taskType: 'practice_general', itemId: question.qId, stem: question.stem,
+              imageBase64: ctrl.toDataURL({ mimeType: 'image/png', maxWidth: 1000 }),
+              context: 'qbank', verifyFor: 'qbank', gradingMode: question.isObjective ? 'objective' : 'subjective'
+            });
+            const proof = res.handwritingProof || res.proof;
+            if (res.pendingReview) throw new Error(res.feedback || '结论正确、过程待评，请补充过程。');
+            if (res.fallbackRequired || !proof) throw new Error(res.reason || '未能核验手写，请重试或改用键盘作答。');
+            if (submitRev !== rev) {
+              hwStatus.textContent = '手写内容已更改，请重新核验。';
+              return;
+            }
+            proofs.set(question.qId, proof);
+            hwStatus.textContent = res.feedback || (res.passed ? '手写核验通过。' : '手写核验完成，答案有误。');
+          } catch (error) {
+            hwStatus.textContent = error.message || '手写核验失败。';
+          } finally {
+            btn.disabled = false;
+          }
+        });
+      });
+
+      const form = body.querySelector('[data-pass-form]');
+      const statusEl = body.querySelector('[data-pass-status]');
+      const submitBtn = body.querySelector('[data-pass-submit]');
+      let submissionId = crypto.randomUUID();
+      let busy = false;
+
+      form?.addEventListener('submit', async event => {
+        event.preventDefault();
+        if (busy) return;
+        const fd = new FormData(form);
+        const answers = roundItems.map((q, idx) => {
+          const picked = fd.getAll(`pq-${idx}`).map(v => String(v || '').trim()).filter(Boolean);
+          const answer = Array.isArray(q.options) && q.options.length ? picked.join('') : (picked[0] || '');
+          const selfCheck = String(fd.get(`pself-${idx}`) || '');
+          const handwritingProof = proofs.get(q.qId);
+          return {
+            questionId: q.qId,
+            answer,
+            ...(handwritingProof ? { handwritingProof } : {}),
+            ...(!q.isObjective && selfCheck && !answer && !handwritingProof ? { selfCheck } : {})
+          };
+        });
+        const missingIdx = answers.findIndex(a => !a.answer && !a.handwritingProof && !a.selfCheck);
+        if (missingIdx >= 0) {
+          statusEl.textContent = `请先完成第 ${missingIdx + 1} 题后再提交。`;
+          return;
+        }
+        busy = true;
+        submitBtn.disabled = true;
+        statusEl.textContent = '正在判分并更新考点灯态…';
+        try {
+          const prevLight = store.getNodeLightInfo(node.nodeId, node).light;
+          const payload = await api.requestJson('/api/qbank/submit', {
+            method: 'POST',
+            timeoutMs: 30000,
+            body: { submissionId, mode: 'online', stage: state.stage, subjectKey: node.subjectKey, answers }
+          });
+          if (!dialog.open) return;
+          store.syncQbankProgress?.(payload);
+          if (payload.planProgress) {
+            store.syncDynamicPlans?.(payload.planProgress);
+            window.MingshiV2Modules?.ModuleDynamicPlan?.invalidateProgress?.(store.getState());
+          }
+          window.MingshiV2Components?.ArtLearning?.refresh?.();
+
+          const updatedNode = payload.nodeStats?.[node.nodeId] || store.getNodeLightInfo(node.nodeId, node);
+          const nextLight = updatedNode?.light || prevLight;
+          if (headerLight) {
+            headerLight.className = `v2-badge ${esc(nextLight)}`;
+            headerLight.textContent = LIGHT_TEXT[nextLight] || nextLight;
+          }
+
+          const results = payload.questionResults || [];
+          const byId = new Map(results.map(r => [r.questionId || r.qId, r]));
+          const correctCount = results.filter(r => r.isCorrect === true).length;
+          const wrongCount = results.filter(r => r.isCorrect === false).length;
+          const pendingCount = results.filter(r => r.pendingReview || r.isCorrect == null).length;
+          const scoredCount = results.length - pendingCount;
+          const nextOffset = offset + pageSize < allItems.length ? offset + pageSize : 0;
+          const nextLabel = nextOffset > 0
+            ? `继续刷下一组（第 ${nextOffset + 1}–${Math.min(allItems.length, nextOffset + pageSize)} 题）`
+            : '再刷本考点';
+
+          clearPads();
+          body.innerHTML = `<div class="lights-pass-result">
+            <div class="lights-pass-banner" data-tone="${esc(nextLight)}">
+              <div>
+                <strong>${esc(LIGHT_TEXT[prevLight] || prevLight)} → ${esc(LIGHT_TEXT[nextLight] || nextLight)}</strong>
+                <p>本组答对 ${correctCount} / ${scoredCount} 题${pendingCount ? `（另有 ${pendingCount} 题待核对，暂不计分）` : ''}${updatedNode?.masteryAccuracy != null ? ` · 本考点累计正确率 ${Math.round(Number(updatedNode.masteryAccuracy))}%` : ''}</p>
+                ${wrongCount ? `<p class="lights-pass-wrong-tip">本次答错 ${wrongCount} 题，已自动加入「错题复盘」队列。</p>` : ''}
+              </div>
+            </div>
+            <div class="lights-pass-results-list">
+              ${roundItems.map((q, idx) => {
+                const res = byId.get(q.qId) || {};
+                const badgeClass = res.pendingReview ? 'pending' : res.isCorrect ? 'correct' : 'wrong';
+                const badgeText = res.pendingReview ? '待核对' : res.isCorrect ? '答对' : '答错';
+                return `<article class="lights-pass-result-item" data-result-state="${badgeClass}">
+                  <header>
+                    <strong>第 ${idx + 1} 题</strong>
+                    <span class="lights-pass-judge" data-judge="${badgeClass}">${badgeText}</span>
+                    <small>${esc(res.gradeSource || '自动核验')}</small>
+                  </header>
+                  <div class="lights-pass-stem">${esc(q.stem || '')}</div>
+                  ${res.feedback ? `<p class="lights-pass-feedback">${esc(res.feedback)}</p>` : ''}
+                  <details class="lights-pass-solution"${res.isCorrect ? '' : ' open'}>
+                    <summary>参考答案与解析</summary>
+                    <p><strong>参考答案：</strong>${esc(res.answer || '略')}</p>
+                    <div data-pass-analysis="${idx}"></div>
+                  </details>
+                </article>`;
+              }).join('')}
+            </div>
+            <div class="lights-pass-actions">
+              <button type="button" class="v2-btn v2-btn-primary" data-pass-next>${esc(nextLabel)}</button>
+              <button type="button" class="v2-btn" data-pass-exit>返回考点灯盘</button>
+            </div>
+          </div>`;
+
+          const qbankMod = window.MingshiV2Modules?.ModuleQbank;
+          roundItems.forEach((q, idx) => {
+            const res = byId.get(q.qId);
+            const host = body.querySelector(`[data-pass-analysis="${idx}"]`);
+            if (!host || !res) return;
+            if (qbankMod?.renderSharedAnalysis) {
+              qbankMod.renderSharedAnalysis(host, { ...q, answer: res.answer, analysis: res.analysis, deepStudy: res.deepStudy });
+            } else {
+              host.innerHTML = res.analysis ? `<p>${esc(res.analysis)}</p>` : '';
+            }
+          });
+          app?.renderMath?.(body);
+          body.querySelector('[data-pass-next]')?.addEventListener('click', () => renderRound(nextOffset));
+          body.querySelector('[data-pass-exit]')?.addEventListener('click', () => dialog.close());
+        } catch (error) {
+          busy = false;
+          submitBtn.disabled = false;
+          statusEl.textContent = error.message || '交卷失败，请重试。';
+        }
+      });
+    }
+
+    (async () => {
+      try {
+        const data = await api.requestJson(
+          `/api/v1/manual/node-questions?nodeId=${encodeURIComponent(node.nodeId)}&trainingOnly=1&hideAnswer=1&page=1&pageSize=20`,
+          { timeoutMs: 12000, upgradeOnLocked: true }
+        );
+        if (!dialog.open) return;
+        allItems = Array.isArray(data?.items) ? data.items : [];
+        kbDocs = Array.isArray(data?.kbDocs) ? data.kbDocs : [];
+        renderRound(0);
+      } catch (error) {
+        if (!dialog.open) return;
+        body.innerHTML = `<div class="lights-pass-empty">
+          <p role="alert">${esc(error.message || '题目暂时无法读取，请重试。')}</p>
+          <button type="button" class="v2-btn v2-btn-primary" data-pass-exit>返回考点灯盘</button>
+        </div>`;
+        body.querySelector('[data-pass-exit]')?.addEventListener('click', () => dialog.close());
+      }
+    })();
+  }
+
+  function renderNode({ node, info, isEmptyNode = false }, state, guestCatalog, studentPassMode = false) {
     const nodeId = esc(node.nodeId);
     const knowledge = window.MingshiV2Components?.ArtFoundation;
     const tag = node.difficultyTag || '基础';
@@ -385,31 +759,44 @@
     const title = node.title.endsWith(suffix) ? node.title.slice(0, -suffix.length).trim() : node.title;
     const actions = ['details'];
     if (!guestCatalog && !info.lockedGray) {
-      actions.push('practice', 'add');
+      if (!isEmptyNode) actions.push('practice', 'add');
       if (window.MingshiV2Modules.ModuleScenePlanning?.openHandout && state.activeScene !== 'guest_landing') actions.push('view-handout');
       actions.push('handout');
       if (allowsTeacherCall(state, info, guestCatalog)) actions.push(info.needTeacher ? 'update-teacher' : 'teacher');
     }
+    const badgeHtml = isEmptyNode
+      ? '<span class="lights-empty-badge">待补题</span>'
+      : `<span class="lights-difficulty">${esc(tag)}</span>`;
     return `
-      <div class="lights-node" data-m1-card="${nodeId}">
-        <button type="button" class="lights-node-trigger" data-m1-node="${nodeId}" aria-expanded="false"
-            aria-label="${esc(`${title} · ${tag} · ${LIGHT_TEXT[info.light] || info.label} · 考点操作`)}">
+      <div class="lights-node" data-m1-card="${nodeId}" data-empty-node="${isEmptyNode ? 'true' : 'false'}">
+        <button type="button" class="lights-node-trigger" data-m1-node="${nodeId}" ${studentPassMode ? '' : 'aria-expanded="false"'}
+            aria-label="${esc(`${title} · ${isEmptyNode ? '待补题' : tag} · ${LIGHT_TEXT[info.light] || info.label}${studentPassMode ? ' · 点击刷题过关' : ' · 考点操作'}`)}">
           <span class="lights-node-name">${esc(title)}</span>
-          <span class="lights-difficulty">${esc(tag)}</span>
+          ${badgeHtml}
           <span class="lights-dot" data-light="${esc(info.light)}" aria-hidden="true"></span>
         </button>
         ${!guestCatalog && knowledge?.canRead(state, node) ?
           `<button type="button" class="art-knowledge-link" data-m1-knowledge>${knowledge.knowledgeLabel}</button>` : ''}
         ${!guestCatalog && !info.lockedGray && window.MingshiV2Modules?.ModuleDeepTutor?.isStudent() ?
           '<button type="button" class="art-knowledge-link" data-m1-deeptutor>问 DeepTutor 深度解答</button>' : ''}
-        ${nodeActions()?.markup(actions) || ''}
+        ${studentPassMode ? '' : (nodeActions()?.markup(actions) || '')}
       </div>`;
   }
 
-  function bindNodePopup(container, item, state, guestCatalog) {
+  function bindNodePopup(container, item, state, guestCatalog, studentPassMode = false) {
     const trigger = container.querySelector('[data-m1-node]');
-    nodeActions()?.bind(trigger, container.querySelector('[data-node-menu]'), action =>
-      runNodeAction(action, { ...item, state, guestCatalog, opener: trigger }));
+    if (studentPassMode) {
+      trigger?.addEventListener('click', () => {
+        if (item.isEmptyNode) {
+          window.MingshiV2App?.toast?.('该考点题目整理中（待补题），请先练习其他考点。', 'info');
+          return;
+        }
+        openNodePassDialog(item.node, item.info, state, trigger);
+      });
+    } else {
+      nodeActions()?.bind(trigger, container.querySelector('[data-node-menu]'), action =>
+        runNodeAction(action, { ...item, state, guestCatalog, opener: trigger }));
+    }
     const knowledge = container.querySelector('[data-m1-knowledge]');
     knowledge?.addEventListener('click', event => {
       nodeActions()?.closeWithin(container);
@@ -425,36 +812,41 @@
     });
   }
 
-  function renderChapterList(listEl, state, chapters, panel, guestCatalog, onReset, { textbook = false, focusNode = '' } = {}) {
+  function renderChapterList(listEl, state, chapters, panel, guestCatalog, onReset, { textbook = false, focusNode = '', studentPassMode = false } = {}) {
     nodeActions()?.closeWithin(listEl);
     const store = window.MingshiV2Store;
     const kw = panel.search.trim().toLowerCase();
     const targeted = state.lightFilter === 'locked_gray';
     const showLocked = targeted || state.lightFilter === 'all';
+    const catalogReady = state.catalogSource === 'd1_bootstrap';
     const cardItems = new Map();
     const visibleChapters = chapters.map(chapter => {
       const regular = [];
       const locked = [];
       let total = 0;
       let green = 0;
+      let questionTotal = 0;
       for (const item of chapter.items || []) {
         const node = { ...item, subjectKey: state.selectedSubject,
           subjectLabel: store.getSubjectShortLabel(state.stage, state.selectedSubject), chapterTitle: chapter.title };
         const info = store.getNodeLightInfo(node.nodeId, node);
+        const qCount = store.getNodeTrainableCount ? store.getNodeTrainableCount(node.nodeId) : (store.getNodeQuestionCount?.(node.nodeId) || 0);
+        const isEmptyNode = !guestCatalog && catalogReady && qCount === 0;
         if (!info.lockedGray) {
           total += 1;
           if (info.light === 'green') green += 1;
+          questionTotal += Math.max(0, Number(qCount) || 0);
         }
         if (kw && !`${chapter.title} ${node.title}`.toLowerCase().includes(kw)) continue;
         if (info.lockedGray) {
-          if (showLocked) locked.push({ node, info });
+          if (showLocked) locked.push({ node, info, isEmptyNode });
           continue;
         }
         if (targeted || (state.lightFilter === 'need_teacher' ? !info.needTeacher
           : state.lightFilter !== 'all' && info.light !== state.lightFilter)) continue;
-        regular.push({ node, info });
+        regular.push({ node, info, isEmptyNode });
       }
-      return { chapter, regular, locked, total, green };
+      return { chapter, regular, locked, total, green, questionTotal };
     }).filter(({ regular, locked }) => regular.length || locked.length);
     const pendingTaskIds = new Set((state.dailyTasks || []).filter(task => task.status !== 'completed').map(task => task.nodeId));
     const focused = focusNode && visibleChapters.find(group => [...group.regular, ...group.locked].some(({ node }) => node.nodeId === focusNode));
@@ -467,23 +859,31 @@
       panel.chapterViewKey = key;
     }
     let previousVolume;
-    listEl.innerHTML = visibleChapters.map(({ chapter, regular, locked, total, green }) => {
+    listEl.innerHTML = visibleChapters.map(({ chapter, regular, locked, total, green, questionTotal }) => {
       for (const item of [...regular, ...locked]) cardItems.set(item.node.nodeId, item);
       const volume = textbook ? volumeOf(chapter) : null;
       const volumeHeading = volume?.label && volume.key !== previousVolume
         ? `<h3 class="lights-volume-heading">${esc(volume.label)}</h3>`
         : '';
       if (volume?.key) previousVolume = volume.key;
+      const pct = total > 0 ? Math.round((green * 100) / total) : 0;
+      const qLabel = questionTotal > 0 ? `共 ${questionTotal} 题` : '0 题';
+      const metaHtml = !guestCatalog && catalogReady
+        ? `<small class="lights-chapter-meta" data-m1-chapter-meta>${total} 个题型 · ${qLabel}</small>`
+        : `<small class="lights-chapter-meta" data-m1-chapter-meta>${total} 个题型</small>`;
       return volumeHeading + `
         <details class="lights-chapter" data-m1-chapter="${esc(chapter.chapterId)}" ${panel.expandedChapters.has(chapter.chapterId) ? 'open' : ''}>
           <summary class="lights-chapter-head">
-            <span class="lights-chapter-title">${esc(chapter.title)}${textbook && pageOf(chapter) ? ` <small class="lights-book-page">第 ${pageOf(chapter)} 页</small>` : ''}</span>
-            <span class="lights-chapter-counts"><span class="lights-chapter-count">已绿 ${green} / 总数 ${total}</span><span class="lights-chapter-chevron" aria-hidden="true">›</span></span>
+            <span class="lights-chapter-title">
+              <span class="lights-chapter-name">${esc(chapter.title)}${textbook && pageOf(chapter) ? ` <small class="lights-book-page">第 ${pageOf(chapter)} 页</small>` : ''}</span>
+              ${metaHtml}
+            </span>
+            <span class="lights-chapter-counts"><span class="lights-chapter-count" data-m1-chapter-progress>已绿 ${green} / 总数 ${total} · <strong class="lights-chapter-pct">${pct}%</strong></span><span class="lights-chapter-chevron" aria-hidden="true">›</span></span>
           </summary>
-          ${regular.length ? `<div class="lights-node-grid">${regular.map(item => renderNode(item, state, guestCatalog)).join('')}</div>` : ''}
+          ${regular.length ? `<div class="lights-node-grid">${regular.map(item => renderNode(item, state, guestCatalog, studentPassMode)).join('')}</div>` : ''}
           ${locked.length ? `<details class="lights-locked" data-m1-locked="${esc(chapter.chapterId)}" ${targeted || panel.expandedLocked.has(chapter.chapterId) ? 'open' : ''}>
             <summary>已屏蔽超纲考点（点击查看）<span class="lights-locked-count">${locked.length}</span></summary>
-            <div class="lights-node-grid">${locked.map(item => renderNode(item, state, guestCatalog)).join('')}</div>
+            <div class="lights-node-grid">${locked.map(item => renderNode(item, state, guestCatalog, studentPassMode)).join('')}</div>
           </details>` : ''}
         </details>`;
     }).join('') || '<div class="lights-empty"><p>当前筛选条件下暂无匹配考点。</p><button class="v2-btn v2-btn-sm" type="button" id="m1ClearFiltersBtn">重置筛选</button></div>';
@@ -491,7 +891,7 @@
       if (await window.MrxuDialogs.confirmReset(event.currentTarget, 'lights')) onReset();
     });
     listEl.querySelectorAll('[data-m1-card]').forEach(container => {
-      bindNodePopup(container, cardItems.get(container.dataset.m1Card), state, guestCatalog);
+      bindNodePopup(container, cardItems.get(container.dataset.m1Card), state, guestCatalog, studentPassMode);
     });
     listEl.querySelectorAll('[data-m1-chapter], [data-m1-locked]').forEach(chapter => {
       chapter.addEventListener('toggle', () => {
@@ -519,10 +919,10 @@
     }
   }
 
-  function render(rootEl, state, { guestCatalog = false } = {}) {
+  function render(rootEl, state, { guestCatalog = false, studentPassMode = false } = {}) {
     const store = window.MingshiV2Store;
     const supplement = Boolean(store.getJuniorMathBridge?.());
-    const legacy = !state.activeScene || state.activeScene === 'guest_landing';
+    const legacy = !studentPassMode && (!state.activeScene || state.activeScene === 'guest_landing');
     const camp = state.activeScene === 'full_time' && !guestCatalog && !supplement;
     if (guestCatalog && !guestPanels.has(rootEl)) {
       guestPanels.set(rootEl, { search: '', expandedChapters: new Set(), expandedLocked: new Set(), initializedChaptersKey: '' });
@@ -574,7 +974,7 @@
               <button type="button" class="lights-control" id="m1CollapseAllBtn">收起章节</button>
             </div>
           </div>
-          <div class="lights-subject-row" role="group" aria-label="学科筛选">${subjectOptions(subjects, selectedSubject)}</div>
+          <div class="lights-subject-row" role="group" aria-label="学科筛选">${subjectOptions(subjects, selectedSubject, store, state.stage)}</div>
           ${textbook ? `<div class="lights-book-toolbar">
             <strong>初中数学 · ${esc(publisher)}</strong>
             <label>教材分册 <select class="v2-select" data-m1-volume>
@@ -586,7 +986,8 @@
             ${filters.map(([key, label]) => `
               <button type="button" class="lights-control" data-m1-light="${key}" aria-pressed="${key === lightFilter}">
                 ${['red', 'yellow', 'green', 'gray'].includes(key) ? `<span class="lights-dot" data-light="${key}" aria-hidden="true"></span>` : ''}
-                ${label}
+                <span>${label}</span>
+                <span class="lights-filter-count" data-m1-light-count="${key}">0</span>
               </button>`).join('')}
           </div>
         </section>
@@ -600,16 +1001,25 @@
       const mount = rootEl.isConnected ? rootEl : document.getElementById('v2ModuleRoot');
       if (focusTarget) mount?.querySelector(focusTarget)?.focus({ preventScroll: true });
     };
+    const updateFilterCounts = scopedChapters => {
+      const counts = computeFilterCounts(scopedChapters, current, panel.search.trim().toLowerCase(), store);
+      rootEl.querySelectorAll('[data-m1-light-count]').forEach(el => {
+        const nextText = String(counts[el.dataset.m1LightCount] ?? 0);
+        if (el.textContent !== nextText) el.textContent = nextText;
+      });
+    };
     const updateList = () => {
       if (juniorMath && !textbook) {
+        updateFilterCounts([]);
         listEl.innerHTML = '<div class="lights-empty"><p>教材目录正在读取。如长时间未出现，请刷新页面。</p></div>';
         return;
       }
       const scoped = panel.volumeKey ? chapters.filter(chapter => volumeOf(chapter).key === panel.volumeKey) : chapters;
+      updateFilterCounts(scoped);
       renderChapterList(listEl, current, scoped, panel, guestCatalog, () => {
         panel.search = '';
         change({ lightFilter: 'all' }, () => store.setLightFilter('all'), '#m1SearchInput');
-      }, { textbook, focusNode: guestCatalog ? '' : store.getCatalogFocus() });
+      }, { textbook, focusNode: guestCatalog ? '' : store.getCatalogFocus(), studentPassMode });
     };
     renderBridge(rootEl.querySelector('[data-m1-bridge-host]'), state);
     rootEl.querySelector('[data-m1-volume]')?.addEventListener('change', event => {

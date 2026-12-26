@@ -1,6 +1,8 @@
 const SITE = 'mrxu.uk';
 const ART_ASSETS = new Set(['/public/shared/figure-reader.js','/public/shared/art-workload.js','/frontend/styles/figure-reader.css',
   '/public/shared/assets/wechat-contact-qr.png', '/favicon.svg',
+  '/public/styles/content-library.css', '/public/js/content-library.js',
+  '/public/vendor/katex-0.19.1/katex.min.js', '/public/vendor/katex-0.19.1/katex.min.css',
   '/public/styles/art-referral.css', '/public/js/art-referral.js', '/frontend/components/site-icons.js',
   '/public/shared/compact-header.js', '/public/shared/request-deadline.js', '/public/shared/password-policy.mjs',
   '/public/styles/site-contact.css', '/public/js/site-contact.js', '/public/shared/trial-access.js',
@@ -11,7 +13,7 @@ const ART_ASSETS = new Set(['/public/shared/figure-reader.js','/public/shared/ar
   '/frontend/styles/art-100d.css', '/frontend/styles/art-120d.css', '/frontend/styles/art-mock.css',
   '/frontend/styles/art-study-cycle.css', '/frontend/styles/art-gaokao-weekly.css', '/frontend/styles/student-today.css',
   '/frontend/components/site-math.js', '/handwriting-pad.js', '/frontend/services/api-bridge.js',
-  '/frontend/components/art-quiz.js', '/frontend/components/art-100d.js', '/frontend/components/art-120d.js',
+  '/frontend/components/voice-input.js', '/frontend/components/art-quiz.js', '/frontend/components/art-100d.js', '/frontend/components/art-120d.js',
   '/frontend/components/art-mock.js', '/frontend/components/art-mock-student.js', '/frontend/components/art-weekly.js',
   '/frontend/components/art-gaokao-weekly.js', '/frontend/components/art-study-cycle.js', '/frontend/components/student-today.js']);
 const ART_TRIAL_ROUTES = new Set(['/api/v1/art-100d/trial', '/api/v1/art-120d/trial-guide',
@@ -47,7 +49,8 @@ function attribute(value) {
 export async function serveArtEnrollment(request, env, url = new URL(request.url)) {
   if (url.hostname !== `art.${SITE}`) return null;
   const read = request.method === 'GET' || request.method === 'HEAD';
-  if (read && ART_ASSETS.has(url.pathname)) return env.ASSETS.fetch(request);
+  const libraryFont = /^\/public\/vendor\/katex-0\.19\.1\/fonts\/KaTeX_[a-zA-Z0-9_-]+\.woff2$/.test(url.pathname);
+  if (read && (ART_ASSETS.has(url.pathname) || libraryFont)) return env.ASSETS.fetch(request);
   if (request.method === 'POST' && url.pathname === '/api/auth/login') return null;
   if (read && (ART_TRIAL_ROUTES.has(url.pathname) ||
       /^\/api\/v1\/art-(?:100d\/trial|120d\/trial-guide)\/images\/[a-f0-9]{64}\.webp$/.test(url.pathname))) return null;

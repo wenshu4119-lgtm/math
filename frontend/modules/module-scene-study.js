@@ -309,6 +309,7 @@
     return `<article class="v2-question-card" data-study-question="${index}">
       <p class="scene-preline">${index + 1}. ${esc(stem)}</p>
       ${(question.options || []).map(choice => `<p>${esc(choice?.text ?? choice?.label ?? choice)}</p>`).join('')}
+      <label>原作答（选项或文字）<input class="v2-input" name="raw-${index}" maxlength="4000" autocomplete="off"></label>
       ${manualMarks(`q-${index}`)}
       <details><summary>核对参考答案</summary><p class="scene-preline">${esc(question.answer)}</p>${window.MingshiV2NineDimensions?.render(question) || ''}</details>
       ${writingHtml()}<p role="status" data-study-feedback></p>
@@ -383,7 +384,7 @@
     root.innerHTML = `<section class="v2-card"><h2>第 ${Number(task.dayIndex)} 日练习</h2>
       ${group('练习作答方式', [['online', '线上手写'], ['print', '打印回填']], print ? 'print' : 'online', 'data-study-mode')}
       <form data-study-grade>
-        ${print ? `<p>请勾选错题，逐题核对后确认。未勾选题目会记为正确。</p>
+        ${print ? `<p>请勾选错题，逐题核对后确认。回填仅作自报，未勾选题目不自动记对。</p>
           <div class="scene-actions">${btn('打印练习单', 'data-study-print')}</div>
           <fieldset class="scene-study-refill"><legend>错题题号</legend>
             ${questions.map((q, i) => `<label><input type="checkbox" name="wrong" value="${i}"> ${i + 1}</label>`).join('')}
@@ -430,7 +431,7 @@
       if (submit.disabled || record.task.gradedAt) return;
       if (state.scenePreview) return writeStatus(feedback, '切换到正式学员账号后可保存。');
       const data = new FormData(form);
-      if (!print && questions.some((_, i) => !data.has(`q-${i}`))) return writeStatus(feedback, '请先核验或确认每题结果。');
+      if (!print && questions.some((_, i) => !data.has(`q-${i}`) && !String(data.get(`raw-${i}`) || '').trim())) return writeStatus(feedback, '请逐题键入答案或提交自评待核。');
       const wrongIndexes = print ? data.getAll('wrong').map(Number)
         : questions.flatMap((_, i) => data.get(`q-${i}`) === 'wrong' ? [i] : []);
       const wrongQIds = wrongIndexes.map(i => questions[i].qId);
@@ -438,8 +439,16 @@
       submit.disabled = true;
       try {
         const result = await post(`${art}/tasks/grade`, {
-          taskId: task.taskId, questionIds: questions.map(question => question.qId), wrongQIds, syncWrongBook: true
+          taskId:task.taskId, profileId:profile.profileId, questionIds:questions.map(q=>q.qId), wrongQIds,
+          mode:print?'print':'online', ...(print?{}:{answers:questions.map((q,i)=>({
+            qId:q.qId,answer:data.get('raw-'+i)||'',selfMark:data.get('q-'+i)
+          }))})
         });
+        if (result.pendingReview) {
+          form.dataset.pending='1';
+          for (const field of form.querySelectorAll('input')) field.disabled=true;
+          return writeStatus(feedback,result.message);
+        }
         writeStatus(feedback, wrongQIds.length ? `已保存 · ${wrongQIds.length} 道错题进入错题本。` : '已保存 · 本次练习全部正确。');
         feedback.classList.toggle('is-passed', !wrongQIds.length);
         if (result.task) record.task = result.task;
@@ -447,7 +456,7 @@
         invalidatePlan(state);
         mountTaskHelp(helpPanel, state, profile.profileId, questions, wrongQIds);
       } catch (error) { writeStatus(feedback, error.message || '练习结果保存失败。'); }
-      finally { submit.disabled = Boolean(record.task.gradedAt); }
+      finally { submit.disabled = Boolean(record.task.gradedAt || form.dataset.pending); }
     });
     renderMath(root);
   }
@@ -506,12 +515,17 @@
           item.answers?.length === 1 && item.answers[0].qId === question.qId);
         const reviewId = isD1 ? '' : pending()?.attemptId || crypto.randomUUID();
         let saving = false;
-        const save = async (value, recorded = false) => {
+        const save = async value => {
           if (isD1) {
-            if (!recorded) await post(`${art}/yesterday-hub/verify-question`, {
+            const result = await post(`${art}/yesterday-hub/verify-question`, {
               profileId, sourceTaskId: sourceTask.taskId, qId: question.qId, status: value,
-              todayTaskId: activeTask?.taskId || hub.activeTask?.taskId || ''
+              todayTaskId: activeTask?.taskId || hub.activeTask?.taskId || '',
+              answer:card.querySelector('[name^="raw-"]')?.value || ''
             });
+            if (result.pendingReview) {
+              card.dataset.reviewSaved='1';
+              card.querySelector('[name^="raw-"]').disabled=true;
+            }
             invalidatePlan(state);
           } else {
             const report = await store().submitExamDiagnosis({ attemptId:reviewId, type: 'daily_review', title: '昨日原题核验',
@@ -565,7 +579,7 @@
           else writeStatus(status, '可修改选择，确认后计入本次复盘。');
         });
         bindPracticeQuestion(card, profileId, sourceTask?.taskId, question,
-          isD1 ? (value, persistedMath) => save(value, persistedMath) : null, isD1);
+          isD1 ? commit : null, isD1);
       });
       renderMath(panel);
     }).catch(error => {

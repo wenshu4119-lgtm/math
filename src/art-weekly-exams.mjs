@@ -1,3 +1,4 @@
+import { TRAINING } from './art-training-calendar.mjs';
 import { reviewedTraining, reviewedRecitation, courseTitle } from './reviewed-curriculum.mjs';
 import { attachDraft, checkReplay, draftGuard, saveDraft, staleDraft, submissionDigest } from './art-study-progress.mjs';
 import { rejectOtherArtQuiz } from './art-study-locks.mjs';
@@ -141,8 +142,8 @@ async function assembleQuestions(db, studentId, cycle, target, practice, configu
   const [recitation, foundation, matchNode] = await Promise.all([
     reciteDays.length ? rows(db.prepare(`SELECT * FROM art_100d_items WHERE subject_key=?
       AND day_index IN (SELECT value FROM json_each(?)) ORDER BY sequence`).bind(target.subjectKey, JSON.stringify(reciteDays))) : [],
-    baseDays.length ? rows(db.prepare(`SELECT * FROM art_120d_questions WHERE subject_key=?
-      AND day_index IN (SELECT value FROM json_each(?)) ORDER BY sequence`).bind(courseSubject, JSON.stringify(baseDays))) : [],
+    baseDays.length ? rows(db.prepare(`SELECT * FROM ${TRAINING} WHERE subject_key=?
+      AND training_day IN (SELECT value FROM json_each(?)) ORDER BY sequence`).bind(courseSubject, JSON.stringify(baseDays))) : [],
     catalogFor(db, target.subjectKey)
   ]);
   const questions = [];
@@ -154,7 +155,7 @@ async function assembleQuestions(db, studentId, cycle, target, practice, configu
       cards = (await artRecitationAssignments(db, studentId, day.recite)).filter(row => row.subject_key === target.subjectKey);
     }
     const recite = cards.filter(row => !chosen.has(row.item_id)).map(row => recitationQuestion(row, day.recite, day.date, matchNode));
-    const practiceItems = foundation.filter(row => row.day_index === day.foundation)
+    const practiceItems = foundation.filter(row => row.training_day === day.foundation)
       .map(row => foundationQuestion(row, day.foundation, day.date, matchNode));
     if (level?.configured) {
       for (const q of recite) candidates.push({question:q});

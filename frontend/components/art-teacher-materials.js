@@ -10,6 +10,32 @@
   const button=(action,text,value='',kind='')=>`<button type="button" class="v2-btn v2-btn-sm ${kind}" data-am="${action}" data-id="${esc(value)}">${esc(text)}</button>`;
   const option=(value,text,selected=false)=>`<option value="${esc(value)}" ${selected?'selected':''}>${esc(text)}</option>`;
   const fields=(items,selected)=>items.map(k=>option(k,labels[k],selected===k)).join('');
+  // Only the fixed wrappers below are HTML. Text and TeX remain escaped until
+  // the shared classroom reader typesets the current fragment (trust: false).
+  function learningText(value,images=[]){
+    let index=0;
+    const raw=String(value??''),many=(raw.match(/\{\{blank\}\}/g)||[]).length>1;
+    const blank=()=>many?'第'+(++index)+'空':'填空';
+    const parts=raw.split(/(\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\\\([^\n]+?\\\)|(?<!\\)\$[^$\n]+?(?<!\\)\$|\{\{blank\}\}|\{\{image:\d+\}\})/u);
+    return parts.map((p,i)=>{
+      if(!(i%2))return esc(p);
+      if(p==='{{blank}}')return `<span class="am-blank">${blank()}　____</span>`;
+      if(p.startsWith('{{image:')){
+        const n=Number(p.slice(8,-2)),url=images?.[n-1];
+        return /^\/api\/v1\/art-(?:100d|120d)\/images\/[a-f0-9]{64}\.webp$/.test(url)?
+          `<img class="am-picture" loading="lazy" src="${esc(url)}" alt="题图 ${n}">`:`<span class="am-note">〔题图 ${n} · 请查看原练习〕</span>`;
+      }
+      const size=p.startsWith('$$')||p.startsWith('\\[')?'block':'inline';
+      const n=p.startsWith('$')&&!p.startsWith('$$')?1:2;
+      const tex=p.slice(n,-n).replace(/\{\{blank\}\}/g,()=>`\\text{${blank()}}\\underline{\\quad\\quad}`)
+        .replace(/\{\{image:(\d+)\}\}/g,'\\text{题图 $1}');
+      return `<span data-math="${size}">${esc(tex)}</span>`;
+    }).join('');
+  }
+  function typeset(node){
+    if(window.ClassroomKit?.typeset)void window.ClassroomKit.typeset(node).catch(()=>window.MingshiV2App?.renderMath?.(node));
+    else window.MingshiV2App?.renderMath?.(node);
+  }
   const sessions=new WeakMap();
   function start(root,title){
     const actor=api().getSessionAuth?.();
@@ -34,6 +60,10 @@
       .am-desk .am-flow{display:grid;gap:9px;margin:8px 0;min-width:0}
       .am-desk small,.am-desk .am-note{font-size:13px;color:#486863;line-height:1.6}
       .am-desk .am-alert{color:#9f4b0d;font-weight:600}
+      .am-desk :is(input,select,button,details){scroll-margin-top:84px}
+      .am-desk .am-blank{white-space:nowrap;color:#126853;font-weight:600}
+      .am-desk .am-picture{display:block;max-width:100%;height:auto;margin:8px 0}
+      .am-desk .katex-display,.am-desk .katex{max-width:100%;overflow-x:auto;overflow-y:hidden}
       .am-desk .am-mark{color:#125646;background:#eef8f4;padding:8px;border-radius:8px}
       .am-desk [role=status]:empty,.am-desk [hidden]{display:none!important}
       .am-desk [role=status]{padding:9px;border-left:3px solid #178474;background:#eef8f4;color:#14483f}
@@ -145,17 +175,21 @@
     }
     function candidates(){
       find('[data-candidates]').innerHTML=`<small>勾选的作业项只发给对应学员。周测候选需先设置本科档位。出卷时只取已学题或同考点适用题，未匹配的保留在候选清单。</small>
-        ${library.drafts.map(d=>`<label>${d.target==='homework'?`<input name="draft" type="checkbox" value="${esc(d.id)}"> 作业`:'周测'} · ${esc(name(d.student_id))}　${esc(d.prompt)}</label>`).join('')||'<p>暂无候选。</p>'}`;
+        ${library.drafts.map(d=>`<label>${d.target==='homework'?`<input name="draft" type="checkbox" value="${esc(d.id)}"> 作业`:'周测'} · ${esc(name(d.student_id))}　${learningText(d.prompt,d.images)}</label>`).join('')||'<p>暂无候选。</p>'}`;
+      typeset(find('[data-candidates]'));
     }
-    async function timeline(offset=0){
+    async function timeline(offset=0,focus=false){
       const data=await request('/api/teacher/learning-detail',{...scope(),date,offset});
       if(!current())return;
       detail=data;
       find('[data-events]').innerHTML=`<div class="am-note">共 ${data.total} 条 ${data.unavailable.length?' · 部分历史来源未启用或超过单次显示上限':''}</div>${data.events.map((e,i)=>`<article>
         <div><b>${esc(name(e.studentId))} · ${esc(e.label)}</b>　<span class="${e.weak?'am-alert':''}">${esc(e.result)}</span></div>
-        <p>${esc(e.prompt)}</p><p class="am-note">原答　${esc(e.answer)}</p>
+        <p>${learningText(e.prompt,e.images)}</p><p class="am-note">原答　${learningText(e.answer)}</p>
         ${e.weak&&(e.questionId||e.pointId)?button('homework','加下次作业',i)+button('weekly','加下次周测',i):''}</article>`).join('')||'<small>此日暂无明细。</small>'}
         ${paging('timeline',data.offset,data.total>data.offset+60,60)}`;
+      const area=find('[data-events]');
+      typeset(area);
+      if(focus)area.closest('details').scrollIntoView({block:'start'});
     }
 
     controls.onchange=event=>{
@@ -166,7 +200,7 @@
         drafts.set(key(),{...content(),file,requestId:null});
         find('[data-file]').textContent=file?.name||'';
       }
-      if(field==='date'&&event.target.value)return run(async()=>{date=get('date');await timeline()});
+      if(field==='date'&&event.target.value)return run(async()=>{date=get('date');await timeline(0,true)});
       if(['subject','group','lessonDate'].includes(field))run(async()=>{
         remember();
         const before={subjectKey,classId,lessonDate},old=controls.innerHTML;
@@ -197,7 +231,7 @@
       run(async()=>{
         if(action==='load')return refresh();
         remember();
-        if(action==='timeline')return timeline(Number(id));
+        if(action==='timeline')return timeline(Number(id),true);
         if(action==='history')return refresh(Number(id));
         if(action==='class'){
           const result=await request(base,null,{...scope(),action,name:get('className'),members:select('member')});
@@ -215,7 +249,7 @@
           if(!current())return;
           if(!library.drafts.some(d=>d.id===saved.id)){
             const checked=select('draft');
-            library.drafts.unshift({id:saved.id,target:action,student_id:e.studentId,prompt:e.prompt});
+            library.drafts.unshift({id:saved.id,target:action,student_id:e.studentId,prompt:e.prompt,images:e.images});
             candidates();
             for(const box of root.querySelectorAll('[name="draft"]'))box.checked=checked.includes(box.value);
           }

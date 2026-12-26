@@ -255,9 +255,11 @@
             nodeId: question.manualNodeId, nodeTitle: question.manualNodeTitle || '阶段考点' })),
           saveGrading: async results => {
             const graded = await api().requestJson('/api/v1/art-sprint/mocks/grade', { method: 'POST',
-              body: { mockId: mock.mockId, updateLightTable: true,
-                grading: results.map(question => ({ qId: question.qId, correct: question.isCorrect })) }
+              body: { mockId:mock.mockId, questionIds:mock.questions.map(q=>q.qId),
+                grading:results.map(q=>({qId:q.qId,answer:q.picked || '',selfMark:
+                  typeof q.isCorrect==='boolean' ? (q.isCorrect?'right':'wrong') : null})) }
             });
+            if (graded.pendingReview) return graded;
             ui.mocks = [graded.mockExam, ...ui.mocks.filter(row => row.mockId !== mock.mockId)];
             ui.mockPaper = null;
           }
@@ -282,11 +284,11 @@
             method: 'POST', body: { profileId: ui.profile.profileId, examTitle: title, examDate: date,
               subjectScores: { [subject]: { score, maxScore: max } } }
           });
+          if (saved.pendingReview) { ui.scoreMessage=saved.message; return; }
           ui.mocks.unshift(saved.mockExam);
         } else {
-          store().recordExternalMockScore({ examTitle: title, scheduledDate: date, totalScore: score, maxTotalScore: max, subjectKey: subject });
-          const saved = await api().syncToCloudD1(store().getState());
-          if (saved?.error) throw new Error('成绩已保存在本机，云端同步失败。');
+          ui.scoreMessage='尚未绑定冲刺档案，未上传、未计分。';
+          return;
         }
         ui.scoreMessage = '成绩已保存。';
       } catch (error) {

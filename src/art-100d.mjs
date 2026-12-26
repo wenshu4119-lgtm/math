@@ -1,5 +1,14 @@
-import {orderedWorkload,taskSlices,pieceId,piecesForAttempt,limitsFor} from './art-workload.mjs';
+import {fiveDesk} from './cockpit-live/five-rollout.mjs';
+import { orderedWorkload,taskSlices,pieceId,piecesForAttempt,limitsFor } from './art-workload.mjs';
 import { reviewedRecitation } from './reviewed-curriculum.mjs';
+import { sanitizeRecitationMedia, buildRecitationAnalysis, isComplexFormulaCard } from './art-100d-guards.mjs';
+import {
+  isGiveUpAnswer,
+  isHumanitiesRecitationSubject,
+  isLongSubjectiveRecitationCard,
+  extractRecitationKeyPoints,
+  gradeRecitationKeyPoints
+} from '../public/shared/recitation-key-points.mjs';
 import { attachDraft, attachStudyMarks, checkReplay, markStudyItem, saveDraft, submissionDigest, draftGuard, staleDraft } from './art-study-progress.mjs';
 import { accuracyLight } from './accuracy-light.mjs';
 import { reviewQueue, commitQueueOnly, paperReviewSnapshot } from './art-review-queue.mjs';
@@ -16,6 +25,8 @@ import { artCourseStudentAccess, artTrialImagePath, serveArtTrialItem } from './
 import { membershipAllows } from './membership-api.mjs';
 import { ensureArtRecitationReview, isArtRecitationReview, RECITATION_NEW_DAYS, RECITATION_REVIEW_COURSE,
   recitationProgressTable, recitationSource } from './art-recitation-cycle.mjs';
+import { savePointCheck } from './art-self-check.mjs';
+import { withQuizEvaluation } from './art-quiz-evaluation.mjs';
 
 export const ART_100D_API_PREFIX = '/api/v1/art-100d/';
 export function compareArtRecitationAnswer(subject, given, expected) {
@@ -40,7 +51,9 @@ const SUBJECTS = [
 ];
 const METHODS = new Map([
   ['enroll', 'POST'], ['calendar', 'GET'], ['day', 'GET'], ['grade', 'POST'], ['review', 'GET, POST'],
-  ['study-mark', 'POST'], ['quiz/draft', 'POST'], ['quiz', 'GET'], ['quiz/active', 'GET'], ['submit', 'POST'], ['result', 'GET'], ['quiz/abandon', 'POST']
+  ['study-mark', 'POST'], ['quiz/draft', 'POST'], ['quiz', 'GET'], ['quiz/active', 'GET'], ['submit', 'POST'],
+  ['self-check', 'POST'], ['answer-feedback', 'POST'],
+  ['result', 'GET'], ['quiz/abandon', 'POST']
 ]);
 
 function invalid(code, message, status = 400) {
@@ -69,14 +82,50 @@ function isSealed(progressRows, subjects) {
   return subjects.length > 0 && subjects.every(({ key }) => cleared.has(key));
 }
 
+function computeCardStats(row, wrongIds, pendingCount) {
+  let saved;
+  try { saved = JSON.parse(row.last_submission_json || '{}'); } catch { saved = {}; }
+  if (row.card_stats && !saved?.cardStats) saved = { cardStats: JSON.parse(row.card_stats) };
+  if (saved?.cardStats && Number.isFinite(saved.cardStats.passed)) {
+    return {
+      passed: Number(saved.cardStats.passed || 0),
+      partial: Number(saved.cardStats.partial || 0),
+      failed: Number(saved.cardStats.failed || 0),
+      pending: Number(saved.cardStats.pending || 0),
+      total: Number(saved.cardStats.total ?? row.total ?? 0)
+    };
+  }
+  const items = Array.isArray(saved?.items) ? saved.items : [];
+  let partial = 0;
+  let failed = 0;
+  const wrongSet = new Set(wrongIds);
+  for (const item of items) {
+    if (!wrongSet.has(item.id) || item.graded === false) continue;
+    if (item.cardStatus === 'partial') partial++;
+    else failed++;
+  }
+  if (partial + failed < wrongIds.length) {
+    failed += wrongIds.length - (partial + failed);
+  }
+  const gradedCount = Math.max(0, Number(row.total || 0) - pendingCount);
+  const passed = Math.max(0, gradedCount - wrongIds.length);
+  return { passed, partial, failed, pending: pendingCount, total: Number(row.total || 0) };
+}
+
 function progressResponse(row, itemCount = 0) {
-  if (!row) return { light: 'pending', correct: 0, total: itemCount, wrongIds: [], pendingIds: [], version: 0 };
+  if (!row) {
+    return {
+      light: 'pending', correct: 0, total: itemCount, wrongIds: [], pendingIds: [], version: 0,
+      cardStats: { passed: 0, partial: 0, failed: 0, pending: 0, total: itemCount }
+    };
+  }
   const wrongIds = JSON.parse(row.wrong_ids);
   const pendingCount = Number(row.pending_count ?? JSON.parse(row.last_submission_json || '{}')?.pendingCount ?? 0);
   const gradedCount = row.total - pendingCount;
   return {
     light: row.light, correct: gradedCount - wrongIds.length, gradedCount, pendingCount, total: row.total, version: row.version, wrongIds,
-    pendingIds: row.light === 'green' ? [] : wrongIds
+    pendingIds: row.light === 'green' ? [] : wrongIds,
+    cardStats: computeCardStats(row, wrongIds, pendingCount)
   };
 }
 
@@ -122,20 +171,30 @@ function workbookColumns(stage) {
 function itemResponse(row, stage) {
   row = reviewedRecitation(row);
   const recite = stage === 'recite';
-  const { content } = row;
   const imageUrls = value => JSON.parse(value ?? '[]').map(link => {
     const legacy = /^https:\/\/art\.mrxu\.uk(\/api\/v1\/art-100d\/images\/[a-f0-9]{64}\.webp)$/.exec(link);
     return legacy ? `https://mrxu.uk${legacy[1]}` : link;
   });
+  const sanitized = sanitizeRecitationMedia(row.content, imageUrls(row.images), { stage });
+  const content = sanitized.content;
+  const frontSanitized = recite ? sanitizeRecitationMedia(row.front_content, imageUrls(row.front_images), { stage: 'test' }) : null;
   const highlights = recite ? [...new Set(JSON.parse(row.answers).filter(answer =>
     typeof answer === 'string' && answer.trim() && answer.length <= 80 && !/\{\{image:|\n/.test(answer) && content.includes(answer)
   ))] : [];
   return {
     id: row.item_id, sequence: row.sequence, volume: row.volume, chapter: row.chapter,
     content,
-    images: imageUrls(row.images),
+    images: sanitized.images,
     answerMode: row.answer_mode, blankCount: row.blank_count,
-    ...(recite ? { highlights, frontContent: row.front_content, frontImages: imageUrls(row.front_images) } : {})
+    recommendHandwriting: isComplexFormulaCard({ ...row, content }),
+    humanitiesSubjective: isHumanitiesRecitationSubject(row.subject_key),
+    longSubjective: isLongSubjectiveRecitationCard(row),
+    ...(recite ? {
+      highlights,
+      frontContent: frontSanitized.content,
+      frontImages: frontSanitized.images,
+      ...(row.analysis ? { analysis: row.analysis } : {})
+    } : {})
   };
 }
 
@@ -183,7 +242,23 @@ function paperWrongIds(input, rows) {
   return markIds(input.wrongIds, rows.map(row => row.item_id));
 }
 
+function blankPromptsForContent(content) {
+  const prompts = [];
+  const text = String(content ?? '');
+  const marker = '{{blank}}';
+  let cursor = 0;
+  while (true) {
+    const idx = text.indexOf(marker, cursor);
+    if (idx === -1) break;
+    const lineStart = text.lastIndexOf('\n', idx - 1) + 1;
+    prompts.push(text.slice(lineStart, idx));
+    cursor = idx + marker.length;
+  }
+  return prompts;
+}
+
 function quizKeys(row) {
+  row = reviewedRecitation(row);
   const keys = JSON.parse(row.answers);
   const blanks = row.student_test_content.match(/\{\{blank\}\}/g)?.length ?? 0;
   // Never shift subsequent references into the wrong blanks.
@@ -192,6 +267,7 @@ function quizKeys(row) {
 }
 
 function quizItem(row, recite = false) {
+  row = reviewedRecitation(row);
   return itemResponse({
     ...row, content: recite ? row.teacher_recite_content : row.student_test_content,
     images: recite ? row.teacher_images : row.student_images, blank_count: quizKeys(row).length,
@@ -226,8 +302,13 @@ function validatedQuizAnswers(input, rows, decodeImage) {
   if (!images || typeof images !== 'object' || Array.isArray(images)) {
     invalid('invalid_handwriting_images', '请按题卡提交手写作答图片。');
   }
+  const gaveUpIds = input.gaveUpIds ?? [];
+  if (!Array.isArray(gaveUpIds) || new Set(gaveUpIds).size !== gaveUpIds.length ||
+      gaveUpIds.some(id => typeof id !== 'string' || !keys.has(id))) {
+    invalid('invalid_answers', '标记「不会」的题卡与本次答卷不符。');
+  }
   const entries = Object.entries(images);
-  if (!entries.length) return { answers, keys, images };
+  if (!entries.length) return { answers, keys, images, gaveUpIds };
   if (entries.length > MAX_QUIZ_IMAGES || entries.some(([id]) => !keys.has(id) || Object.hasOwn(answers, id))) {
     invalid('invalid_handwriting_images', '手写题卡与本次答卷不符。每张题卡请选择一种作答方式。');
   }
@@ -239,22 +320,130 @@ function validatedQuizAnswers(input, rows, decodeImage) {
       invalid('invalid_image', '请使用 2 MB 以内的 PNG 或 JPEG 手写图片。');
     }
   }
-  return { answers, keys, images };
+  return { answers, keys, images, gaveUpIds };
 }
 
-function scoreQuiz({ answers, keys, images }, rows) {
-  return rows.map(row => {
+function scoreQuiz({ answers, keys, images, gaveUpIds = [] }, rows) {
+  const gaveUpSet = new Set(gaveUpIds);
+  return rows.map(rawRow => {
+    const row = reviewedRecitation(rawRow);
     const item = quizItem(row);
     const teacher = quizItem(row, true);
     const submitted = Object.hasOwn(answers, row.item_id) ? answers[row.item_id] : [];
     const ink = Object.hasOwn(images, row.item_id) && images[row.item_id];
-    const references = keys.get(row.item_id);
-    const manual = ink || references.includes(null);
+    let references = keys.get(row.item_id);
+    const blankPrompts = blankPromptsForContent(row.student_test_content);
+    const isHumanities = isHumanitiesRecitationSubject(row.subject_key);
+    const hasAllRefs = !references.includes(null);
+
+    if (isHumanities) {
+      // Malformed blank keys must never shift the student's answers. Use the
+      // complete teacher card for comparison when no aligned key is available.
+      const gaveUp = gaveUpSet.has(row.item_id);
+      const typed = submitted.some(value => !isGiveUpAnswer(value));
+      if (!hasAllRefs) references = [teacher.content?.replace(/\{\{image:\d+\}\}/gu,'').trim() || '请对照原书标答图核对'];
+      if ((ink || !hasAllRefs) && !gaveUp) {
+        const rawPoints = extractRecitationKeyPoints(references, { subject: row.subject_key });
+        const canCheck = Boolean(ink || typed) && rawPoints.length > 0 &&
+          (hasAllRefs || hasStandardAnswer(teacher.content) || teacher.images?.length > 0);
+        const keyPoints = rawPoints.map(pt => ({
+          id: pt.id, index: pt.index, blankIndex: pt.blankIndex, text: pt.text, hit: false
+        }));
+        const missedPoints = keyPoints.map(pt => pt.text);
+        const missedPointIndexes = keyPoints.map(pt => pt.index + 1);
+        const parts = references.map((expected, index) => ({
+          submitted: ink ? '手写作答' : submitted.join('；') || null,
+          expected,
+          correct: false,
+          missing: keyPoints.filter(pt => pt.blankIndex === index).map(pt => pt.text),
+          feedback: canCheck ? '请对照标准答案逐点自查' : '无法确认命中，请核对原卡或反馈标答问题'
+        }));
+        const analysis = buildRecitationAnalysis(row, teacher.content, parts);
+        return {
+          ...item,
+          correct: false,
+          graded: true,
+          score: 0,
+          maxScore: 1,
+          cardStatus: 'failed',
+          cardLight: 'red',
+          statusSource: canCheck ? 'self' : 'rule',
+          gradeSource: canCheck ? '待逐点自查' : '规则采分点',
+          canSelfCheck: canCheck,
+          needsSelfCheck: canCheck,
+          selfChecked: false,
+          keyPoints,
+          hitCount: 0,
+          totalCount: keyPoints.length,
+          missedPoints,
+          missedPointIndexes,
+          studentAnswer: ink ? { type: 'handwriting' } : submitted,
+          ...(ink && { reviewInk: ink }),
+          parts,
+          teacherContent: teacher.content,
+          analysis,
+          solutionImages: teacher.images
+        };
+      }
+
+      const rule = gradeRecitationKeyPoints({
+        subjectKey: row.subject_key,
+        submittedParts: submitted,
+        expectedParts: references,
+        gaveUp,
+        blankPrompts,
+        prompt: row.student_test_content
+      });
+      const parts = rule.partResults.map(part => ({
+        submitted: part.submitted,
+        expected: part.expected,
+        correct: part.correct,
+        ...((gaveUp || (part.submitted && (!part.correct || part.feedback?.includes(SMART_PASS_HINT))))
+          ? { feedback: part.feedback, ...(part.missing?.length ? { missing: part.missing } : {}) }
+          : {})
+      }));
+      const { cardStatus, cardLight } = rule;
+      const needsSelfCheck = !gaveUp && typed && cardStatus !== 'passed' && references.length === 1 &&
+        isLongSubjectiveRecitationCard(row) && rule.totalCount > 0 &&
+        (submitted[0].trim().length >= 14 || row.answer_mode === 'manual');
+      const correct = cardStatus === 'passed';
+      const analysis = buildRecitationAnalysis(row, teacher.content, parts);
+      const studentAnswer = references.length === 1
+        ? (typeof submitted[0] === 'string' ? submitted[0].trim() : '')
+        : references.map((_, idx) => (typeof submitted[idx] === 'string' ? submitted[idx].trim() : ''));
+      return {
+        ...item,
+        correct,
+        graded: true,
+        score: Number(correct),
+        maxScore: 1,
+        cardStatus,
+        cardLight,
+        statusSource: 'rule',
+        gradeSource: needsSelfCheck ? '规则初判 · 待逐点自查' : '规则采分点',
+        canSelfCheck: needsSelfCheck,
+        needsSelfCheck,
+        selfChecked: false,
+        keyPoints: rule.keyPoints,
+        hitCount: rule.hitCount,
+        totalCount: rule.totalCount,
+        missedPoints: rule.missedPoints,
+        missedPointIndexes: rule.missedPointIndexes,
+        studentAnswer,
+        parts,
+        teacherContent: teacher.content,
+        analysis,
+        solutionImages: teacher.images
+      };
+    }
+
+    const manual = ink || !hasAllRefs;
     const parts = references.map((expected, index) => {
       const actual = submitted[index]?.trim() || null;
       if (manual) return { submitted: ink ? '手写作答' : actual, expected, correct: null, pendingReview: true };
       const grade = gradeAnswerSmart(actual, expected, {
-        subject: row.subject_key, questionType: '填空', prompt: row.student_test_content
+        subject: row.subject_key, questionType: '填空', prompt: row.student_test_content,
+        blankPrompt: blankPrompts[index] || ''
       });
       if (grade.pendingReview) return { submitted: actual, expected, correct: null, pendingReview: true, feedback: grade.feedback };
       return { submitted: actual, expected, correct: grade.correct,
@@ -264,9 +453,10 @@ function scoreQuiz({ answers, keys, images }, rows) {
     const pending = parts.some(part => part.pendingReview);
     const earned = parts.filter(part => part.correct).length;
     const correct = pending ? null : accuracyLight(earned, parts.length) === 'green';
+    const analysis = buildRecitationAnalysis(row, teacher.content, parts);
     return { ...item, correct, graded: !pending, score: pending ? null : Number(correct), maxScore: 1,
       gradeSource: pending ? '待老师复核' : '系统已评改', ...(ink && { reviewInk: ink }),
-      parts, teacherContent: teacher.content, analysis: '', solutionImages: teacher.images };
+      parts, teacherContent: teacher.content, analysis, solutionImages: teacher.images };
   });
 }
 
@@ -332,8 +522,28 @@ function quizScopeRows(attempt, rows) {
   return selected;
 }
 
-function activeQuizPacket(attempt, rows) {
-  const items = quizScopeRows(attempt, rows).map(row => ({ ...quizItem(row), answerMode: 'auto' }));
+function spoilerFreeMissedHint(meta) {
+  if (!meta) return null;
+  const positions = Array.isArray(meta.missedPointIndexes) ? meta.missedPointIndexes : [];
+  const blankIndexes = Array.isArray(meta.blankIndexes) ? meta.blankIndexes : [];
+  const count = positions.length || (Array.isArray(meta.missedPoints) ? meta.missedPoints.length : 0);
+  if (!count && !blankIndexes.length) return null;
+  return {
+    count,
+    totalCount: Number.isFinite(meta.totalKeyPoints) ? meta.totalKeyPoints : count,
+    positions,
+    blankIndexes,
+    cardStatus: meta.cardStatus || 'failed',
+    statusSource: meta.statusSource || 'rule'
+  };
+}
+
+function activeQuizPacket(attempt, rows, mistakesByItem = null) {
+  const items = quizScopeRows(attempt, rows).map(row => {
+    const base = { ...quizItem(row), answerMode: 'auto' };
+    const hint = attempt.mode === 'wrong_only' && mistakesByItem ? spoilerFreeMissedHint(mistakesByItem[row.item_id]) : null;
+    return hint ? { ...base, missedPointHints: hint } : base;
+  });
   return { ...publicQuiz(attempt), items, total: items.length,...(attempt.itemIds[0]?.startsWith('part:')?{short:true}:{}) };
 }
 
@@ -347,7 +557,10 @@ async function startQuiz(db, studentId, startDate, today, params, enrolledSubjec
   if (active) {
     if (active.dayIndex !== dayIndex || active.subjectKey !== subjectKey || active.mode !== mode) quizInProgress(active);
     const { results } = await worksheetRows(db, studentId, dayIndex, subjectKey).all();
-    return attachDraft(db, studentId, course, activeQuizPacket(active, results));
+    const entry = active.mode === 'wrong_only'
+      ? (await reviewQueue(db, COURSE, studentId, today)).find(group => group.dayIndex === dayIndex && group.subjectKey === subjectKey)
+      : null;
+    return attachDraft(db, studentId, course, activeQuizPacket(active, results, entry?.mistakes));
   }
 
   if (enrolledSubjects && !enrolledSubjects.includes(subjectKey)) invalid('art_subject_not_enrolled', '该科目不在当前选科范围内。', 403);
@@ -386,7 +599,7 @@ async function startQuiz(db, studentId, startDate, today, params, enrolledSubjec
     return attachDraft(db,studentId,course,activeQuizPacket(attempt,rows));
   }
   const previous = await getSubmittedQuiz(db, course, studentId, {dayIndex,subjectKey});
-  if (previous?.result?.awaitingTeacher && !previous.result.gradedCount) {
+  if (!isHumanitiesRecitationSubject(subjectKey) && previous?.result?.awaitingTeacher && !previous.result.gradedCount) {
     invalid('awaiting_teacher', '本次答卷已提交，待老师复核。', 409);
   }
   if (mode === 'initial' && progress) invalid('quiz_already_submitted', '该科已有成绩，请选择仅重测错题或全量重测。', 409);
@@ -394,6 +607,9 @@ async function startQuiz(db, studentId, startDate, today, params, enrolledSubjec
   if (params.has('attemptId')) {
     if (previous?.attemptId !== params.get('attemptId')) invalid('stale_progress', '成绩已更新，请从最新结果打开重测。', 409);
   }
+  const queueEntry = mode === 'wrong_only'
+    ? (await reviewQueue(db, COURSE, studentId, today)).find(group => group.dayIndex === dayIndex && group.subjectKey === subjectKey)
+    : null;
   const allWrong = new Set(mode === 'wrong_only' ? await queuedCards(db,studentId,today,dayIndex,subjectKey,progress) : []);
   const selected = mode === 'wrong_only' ? rows.filter(row => allWrong.has(row.item_id)) : rows;
   if (mode !== 'initial') requireReviewDate(progress, today);
@@ -402,24 +618,27 @@ async function startQuiz(db, studentId, startDate, today, params, enrolledSubjec
     course, studentId, dayIndex, subjectKey, mode,
     itemIds: selected.map(row => row.item_id), progressVersion: progress?.version ?? 0
   });
-  return attachDraft(db, studentId, course, activeQuizPacket(attempt, rows));
+  return attachDraft(db, studentId, course, activeQuizPacket(attempt, rows, queueEntry?.mistakes));
 }
 
-function previouslyCorrect(row, prior) {
+function previouslyCorrect(rawRow, prior) {
+  const row = reviewedRecitation(rawRow);
   if (prior?.graded === false) return { ...prior, carriedForward: true };
   const item = quizItem(row);
   const teacher = quizItem(row, true);
   const keys = quizKeys(row);
   const parts = prior?.correct === true && prior.parts?.length === keys.length ? prior.parts : [];
+  const nextParts = keys.map((expected, index) => ({
+    submitted: parts[index]?.submitted ?? null, expected, correct: parts[index]?.correct ?? null
+  }));
   return {
-    ...item, correct: true, score: 1, maxScore: 1, ...(prior?.reviewSource && { reviewSource: prior.reviewSource }), parts: keys.map((expected, index) => ({
-      submitted: parts[index]?.submitted ?? null, expected, correct: parts[index]?.correct ?? null
-    })),
-    teacherContent: teacher.content, analysis: '', solutionImages: teacher.images
+    ...item, carriedForward:true, ...(prior?.cardStatus && { cardStatus:prior.cardStatus, statusSource:prior.statusSource }),
+    correct: true, score: 1, maxScore: 1, ...(prior?.reviewSource && { reviewSource: prior.reviewSource }), parts: nextParts,
+    teacherContent: teacher.content, analysis: buildRecitationAnalysis(row, teacher.content, nextParts), solutionImages: teacher.images
   };
 }
 
-async function submitQuiz(request, env, db, studentId, today, input, decodeImage) {
+async function submitQuiz(request, env, db, studentId, today, input, decodeImage, nowMs = () => Date.now()) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) invalid('invalid_grade', '请提交本次闭卷过关。');
   const attempt = await recitationAttempt(db, studentId, input.attemptId);
   if (!attempt) invalid('quiz_not_found', '未找到本次闭卷过关。', 404);
@@ -441,10 +660,11 @@ async function submitQuiz(request, env, db, studentId, today, input, decodeImage
   }
   if (attempt.mode !== 'initial') requireReviewDate(progress, today);
   const selected = quizScopeRows(attempt, rows);
+  const submittedAtMs = nowMs();
   if (attempt.itemIds[0]?.startsWith('part:')) {
     const answers=validatedQuizAnswers(input,selected,decodeImage);
     const items=scoreQuiz(answers,selected);
-    const result=withBlankStats({short:true,...(env.ART_COORDINATION==='1' && !studentId.startsWith('guest_course_')?{coordinated:true}:{}),
+    const result=withBlankStats({short:true,submittedAtMs,...(env.ART_COORDINATION==='1' && !studentId.startsWith('guest_course_')?{coordinated:true}:{}),
       reviewedOn:today,attemptId:attempt.attemptId,dayIndex,subjectKey,mode:attempt.mode,items,answerDigest,
       ...quizScoreSummary(items),canRetest:false});
     const count = result.blankStats.correct + result.blankStats.wrong;
@@ -474,14 +694,42 @@ async function submitQuiz(request, env, db, studentId, today, input, decodeImage
   const answers = validatedQuizAnswers(input, selected, decodeImage);
   const graded = new Map(scoreQuiz(answers, selected).map(item => [item.id, item]));
   if (attempt.mode === 'wrong_only' && !progress) {
-    return withBlankStats(await commitQueueOnly(db, {attempt,day:today,items:[...graded.values()],answerDigest,revision:input.revision}));
+    return withBlankStats(await commitQueueOnly(db, {attempt,day:today,items:[...graded.values()],answerDigest,revision:input.revision,extraResult:{submittedAtMs}}));
   }
   const snapshot = progress?.last_submission_json ? JSON.parse(progress.last_submission_json) : null;
   const prior = attempt.mode === 'wrong_only' && snapshot?.pendingCount
     ? await getQuizAttempt(db, attempt.course, studentId, snapshot.attemptId) : null;
   const previous = new Map((prior?.result?.items ?? snapshot?.items ?? []).map(item => [item.id, item]));
   const items = rows.map(row => graded.get(row.item_id) ?? previouslyCorrect(row, previous.get(row.item_id)));
-  return withBlankStats(await commitQuiz(db, { attempt, allItemIds: itemIds, day: today, items, answerDigest, revision: input.revision, reviewCarry }));
+  return withBlankStats(await commitQuiz(db, { attempt, allItemIds: itemIds, day: today, items, answerDigest, revision: input.revision, reviewCarry, extraResult:{submittedAtMs} }));
+}
+
+async function selfCheckQuiz(db, studentId, today, input, nowMs, selected) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) invalid('invalid_self_check', '请提交逐点自查结果。');
+  const attempt = await recitationAttempt(db, studentId, input.attemptId);
+  if (!attempt || attempt.state !== 'submitted' || !attempt.result?.items) {
+    invalid('quiz_result_not_found', '请先提交答卷，再进行逐点自查。', 404);
+  }
+  if (selected && !selected.includes(attempt.subjectKey)) invalid('art_subject_not_enrolled','该科目不在当前选科范围内。',403);
+  const result = await savePointCheck(db, attempt, input, nowMs(), buildRecitationAnalysis);
+  const progress = await subjectProgress(db, studentId, attempt.dayIndex, attempt.subjectKey).first();
+  return withQuizEvaluation({ ...withBlankStats(result), ...reviewTiming(progress, today) }, { unit:'卡',course:'100d' });
+}
+
+async function recordAnswerFeedback(db, studentId, today, input) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) invalid('invalid_feedback', '请填写标答问题说明。');
+  const { dayIndex, subjectKey } = validateGradeBody(input);
+  const itemId = typeof input.itemId === 'string' ? input.itemId.trim() : '';
+  const reason = typeof input.reason === 'string' ? input.reason.trim() : '';
+  if (!itemId) invalid('invalid_feedback', '缺少题卡编号。');
+  if (!reason || reason.length > 500) invalid('invalid_feedback', '请简述标答疑问（500 字以内）。');
+  const exists = await db.prepare('SELECT 1 AS ok FROM art_100d_items WHERE item_id = ? AND subject_key = ?').bind(itemId, subjectKey).first();
+  if (!exists) invalid('invalid_item', '未找到对应的背诵题卡。', 404);
+  await db.prepare(`INSERT INTO art_study_marks(student_id,course,day_index,subject_key,item_id,learned_at)
+    VALUES (?,?,?,?,?,?) ON CONFLICT(student_id,course,day_index,subject_key,item_id)
+    DO UPDATE SET learned_at=excluded.learned_at`)
+    .bind(studentId, '100d:answer_feedback', dayIndex, subjectKey, itemId, `${today}|${reason}`).run();
+  return { ok: true, itemId, recorded: true };
 }
 
 function latestAttempts(db, studentId, dayIndex = null) {
@@ -513,8 +761,8 @@ function progressStatement(db, studentId, dayIndex) {
 
 async function calendar(db, studentId, startDate, today, subjects) {
   const [{ results }, source, reviews] = await db.batch([
-    db.prepare(`SELECT day_index,subject_key,light FROM art_100d_progress WHERE student_id=?
-      UNION ALL SELECT day_index,subject_key,light FROM art_100d_review_progress WHERE student_id=?`)
+    db.prepare(`SELECT day_index,subject_key,light,total,wrong_ids,last_submission_json FROM art_100d_progress WHERE student_id=?
+      UNION ALL SELECT day_index,subject_key,light,total,wrong_ids,last_submission_json FROM art_100d_review_progress WHERE student_id=?`)
       .bind(studentId, studentId),
     db.prepare('SELECT DISTINCT day_index,subject_key FROM art_100d_items'),
     db.prepare('SELECT DISTINCT day_index,subject_key FROM art_100d_review_items WHERE student_id=?').bind(studentId)
@@ -552,13 +800,21 @@ async function calendar(db, studentId, startDate, today, subjects) {
   };
   const progress = results.filter(row => assigned.get(row.day_index)?.has(row.subject_key));
   const total = [...assigned.values()].reduce((sum, keys) => sum + keys.size, 0);
+  const cardStats = { passed: 0, partial: 0, failed: 0, pending: 0 };
+  for (const row of progress) {
+    const info = progressResponse(row, row.total);
+    cardStats.passed += info.cardStats.passed;
+    cardStats.partial += info.cardStats.partial;
+    cardStats.failed += info.cardStats.failed;
+    cardStats.pending += info.cardStats.pending;
+  }
   return { active: true, startDate, today, current: { ...current, finished: offset >= CYCLE_DAYS },
-    calendar: entries, subjects, lights: artTaskLights(total, progress) };
+    calendar: entries, subjects, lights: artTaskLights(total, progress), cardStats };
 }
 
-async function studyDay(db, studentId, startDate, today, dayIndex, stage, assigned, coordinated=false) {
+async function studyDay(db, studentId, startDate, today, dayIndex, stage, assigned, coordinated=false, preview=false) {
   const scheduledDate = scheduleDay(startDate, dayIndex);
-  if (scheduledDate > today && (stage === 'recite' || isArtRecitationReview(dayIndex))) {
+  if (scheduledDate > today && (stage === 'recite' && !preview || isArtRecitationReview(dayIndex))) {
     invalid('day_not_open', '该过关日尚未开始。', 409);
   }
   await ensureArtRecitationReview(db, studentId, dayIndex);
@@ -639,9 +895,16 @@ async function cardQueue(db, studentId, today, stage, summary, subjects) {
   const {results} = await db.prepare(`SELECT DISTINCT ${workbookColumns(stage)} FROM json_each(?) g
     JOIN json_each(g.value) ref JOIN art_100d_items i ON i.item_id=ref.value`).bind(JSON.stringify(wanted)).all();
   const byId = new Map(results.map(row => [row.item_id, itemResponse(row,stage)]));
-  const groups = entries.map(({dayIndex,subjectKey,ids,canGrade,holdReason,nextReviewAt,attemptId,progress}) => ({
+  const groups = entries.map(({dayIndex,subjectKey,ids,canGrade,holdReason,nextReviewAt,attemptId,progress,mistakes}) => ({
     dayIndex,subjectKey,label:SUBJECTS.find(subject => subject.key === subjectKey).label,
-    latestAttemptId:attemptId,canGrade,holdReason,items:ids.map(id => byId.get(id)).filter(Boolean),
+    latestAttemptId:attemptId,canGrade,holdReason,
+    items:ids.map(id => {
+      const card = byId.get(id);
+      if (!card) return null;
+      const lastMistake = mistakes?.[id] || null;
+      if (stage !== 'recite' && lastMistake) return { ...card, missedPointHints:spoilerFreeMissedHint(lastMistake) };
+      return lastMistake ? { ...card, lastMistake } : card;
+    }).filter(Boolean),
     progress:{...progressResponse(progress,ids.length),wrongIds:ids,pendingIds:ids,canRetest:canGrade,nextReviewAt}
   })).filter(group => group.items.length);
   return {today,rest:getIsoWeekday(today) === 1,canGrade:groups.some(group => group.canGrade),groups,
@@ -700,6 +963,8 @@ async function recordReview(db, studentId, today, input, subjects) {
   const row = progress.results[0];
   const retry = row?.version === input.version + 1 && row.last_attempt_on === today;
   if (!retry) requireReviewDate(row, today);
+  if (row && JSON.parse(row.last_submission_json || '{}')?.items?.some(it => it.cardStatus && !it.correct))
+    invalid('closed_retry_required','请通过闭卷复测核对本次漏点。',409);
   if (row && progressResponse(row).pendingCount) invalid('awaiting_teacher', '请先复核待评题目，再回填纸卷。', 409);
   if (!row || row.last_attempt_on < reviewSince(today) ||
       (row.light === 'green' && !retry)) {
@@ -878,7 +1143,10 @@ export async function handleArt100d(request, env, url, services, today = default
       const attempt = await getActiveRecitationQuiz(db, studentId);
       if (!attempt) return reply({ activeQuiz: null });
       const { results } = await worksheetRows(db, studentId, attempt.dayIndex, attempt.subjectKey).all();
-      return reply({ activeQuiz: await attachDraft(db, studentId, attempt.course, activeQuizPacket(attempt, results)) });
+      const entry = attempt.mode === 'wrong_only'
+        ? (await reviewQueue(db, COURSE, studentId, today)).find(group => group.dayIndex === attempt.dayIndex && group.subjectKey === attempt.subjectKey)
+        : null;
+      return reply({ activeQuiz: await attachDraft(db, studentId, attempt.course, activeQuizPacket(attempt, results, entry?.mistakes)) });
     }
     if (action === 'quiz') {
       return reply(await startQuiz(db, studentId, startDate, today, url.searchParams, selected,env.ART_COORDINATION==='1' && !actor.courseSandbox));
@@ -891,27 +1159,35 @@ export async function handleArt100d(request, env, url, services, today = default
       if (!attempt) invalid('quiz_result_not_found', '交卷后才能查看闭卷结果。', 404);
       await rejectOtherArtQuiz(db, studentId);
       const progress = await subjectProgress(db, studentId, dayIndex, subjectKey).first();
-      return reply({ ...withBlankStats(attempt.result), ...reviewTiming(progress, today) });
+      return reply(withQuizEvaluation({ ...withBlankStats(attempt.result), ...reviewTiming(progress, today) }, { unit: '卡', course: '100d' }));
     }
     if (action === 'quiz/draft') {
       const input = await readJsonBody(request, 1_500_000);
       const attempt = await recitationAttempt(db, studentId, input?.attemptId);
       return reply(await saveDraft(db, studentId, attempt?.course, attempt, input));
     }
+    const mayRead=async d=>!actor.courseSandbox&&d<=100&&(getIsoWeekday(today)===1||scheduleDay(startDate,d)>today)&&await fiveDesk(db,studentId);
     if (action === 'study-mark') {
-      if (getIsoWeekday(today) === 1) invalid('rest_day', '周一只开放本周错题复测。', 409);
+      if (getIsoWeekday(today) === 1 && (actor.courseSandbox||!await fiveDesk(db,studentId))) invalid('rest_day', '周一只开放本周错题复测。', 409);
       const input = await readJsonBody(request, 4096);
       const dayIndex = validatedDay(input?.dayIndex);
       await rejectOtherArtQuiz(db, studentId);
-      const day = await studyDay(db, studentId, startDate, today, dayIndex, 'recite', subjects);
+      const day = await studyDay(db, studentId, startDate, today, dayIndex, 'recite', subjects,false,await mayRead(dayIndex));
       return reply(await markStudyItem(db, COURSE, studentId, dayIndex, day.subjects.find(s => s.key === input.subjectKey), input, today));
     }
     if (action === 'day') {
-      if (getIsoWeekday(today) === 1) invalid('rest_day', '周一只开放本周错题复测。', 409);
+      const rest=getIsoWeekday(today)===1;
+      // Preserve the original rest-day response before validating any parameters.
+      if(rest&&(actor.courseSandbox||url.searchParams.get('stage')!=='recite'||!await fiveDesk(db,studentId)))
+        invalid('rest_day', '周一只开放本周错题复测。', 409);
       const stage = validatedStage(url.searchParams);
       if (stage === 'recite') await rejectOtherArtQuiz(db, studentId);
-      const day = await studyDay(db, studentId, startDate, today, validatedDay(url.searchParams.get('day')), stage, subjects,
-        env.ART_COORDINATION==='1' && !actor.courseSandbox);
+      const dayIndex=validatedDay(url.searchParams.get('day'));
+      if(rest&&dayIndex>100)invalid('rest_day', '周一只开放本周错题复测。', 409);
+      const preview=stage==='recite'&&(rest||await mayRead(dayIndex));
+      const day = await studyDay(db, studentId, startDate, today, dayIndex, stage, subjects,
+        env.ART_COORDINATION==='1' && !actor.courseSandbox,preview);
+      if(preview)day.canGrade=false;
       if (stage === 'recite') await rejectOtherArtQuiz(db, studentId);
       return reply(stage === 'recite' ? await attachStudyMarks(db, COURSE, studentId, day) : day);
     }
@@ -935,9 +1211,17 @@ export async function handleArt100d(request, env, url, services, today = default
       return reply(await abandonQuiz(db, attempt.course, studentId, input.attemptId));
     }
     if (action === 'submit') {
-      const result = await submitQuiz(request, env, db, studentId, today, input, decodeImage);
+      const nowMs = () => typeof services?.nowMs === 'function' ? services.nowMs() : Date.now();
+      const result = await submitQuiz(request, env, db, studentId, today, input, decodeImage, nowMs);
       const row = await subjectProgress(db, studentId, result.dayIndex, result.subjectKey).first();
-      return reply({ ...result, ...reviewTiming(row, today) });
+      return reply(withQuizEvaluation({ ...result, ...reviewTiming(row, today) }, { unit: '卡', course: '100d' }));
+    }
+    if (action === 'self-check') {
+      const nowMs = () => typeof services?.nowMs === 'function' ? services.nowMs() : Date.now();
+      return reply(await selfCheckQuiz(db, studentId, today, input, nowMs, selected));
+    }
+    if (action === 'answer-feedback') {
+      return reply(await recordAnswerFeedback(db, studentId, today, input));
     }
     if (!Object.hasOwn(input ?? {}, 'wrongIds')) invalid('quiz_required', '请进入闭卷过关再提交线上作答。', 409);
     if (action === 'grade' && selected && !selected.includes(validateGradeBody(input).subjectKey)) {

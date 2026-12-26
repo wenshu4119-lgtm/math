@@ -70,8 +70,10 @@
   height: auto;
   margin: .15rem auto;
 }
-.art120d-scan [data-scan-frame].is-expanded img { max-width: min(1400px, 210vw); margin-inline: 0; }
-.art120d-scan [data-scan-zoom] { margin-top: .25rem; }
+.art-compound-fields { display: grid; grid-template-columns: minmax(0,1fr); gap: .55rem; }
+.art-compound-fields label { min-width: 0; font-weight: 600; }
+.art-compound-fields textarea { display: block; box-sizing: border-box; margin-top: .2rem; font-weight: 400; }
+.art-quiz-item [data-quiz-typed-label][hidden] { display: none; }
 
 .art120d-detail {
   display: grid;
@@ -240,3 +242,13 @@ body:has(#v2AppShell[data-student-today]) .art120d-dialog .art120d-study-footer 
 @media (max-width: 490px) {
   .art120d-study-footer > button { width: 100%; }
 }
+
+.art-voice-field {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: .15rem .65rem;
+  align-items: center;
+  min-width: 0;
+}
+.art-voice-field .art-voice-bar { justify-content: flex-end; }
+.art-voice-field textarea { grid-column: 1 / -1; box-sizing: border-box; min-width: 0; }

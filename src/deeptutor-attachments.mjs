@@ -2,6 +2,8 @@ import { unzipSync } from './vendor/fflate.mjs';
 
 export const DEEPTUTOR_MAX_ATTACHMENTS = 5;
 export const DEEPTUTOR_MAX_FILE_BYTES = 8 * 1024 * 1024;
+export const DEEPTUTOR_MAX_IMAGE_BYTES = 4 * 1024 * 1024;
+export const DEEPTUTOR_MAX_HARD_PAGES = 80;
 export const DEEPTUTOR_LISTENING_NOTICE = '已按规范自动跳过听力部分，为您讲解笔试题目';
 
 const MAX_DOCUMENT_PAGES = 60;
@@ -172,6 +174,9 @@ function pptxDocument(entries) {
   const slides = [...entries.keys()].map((name) => name.match(/^ppt\/slides\/slide(\d+)\.xml$/))
     .filter(Boolean).sort((first, second) => Number(first[1]) - Number(second[1]));
   if (!slides.length) throw invalidDocument('pptx');
+  if (slides.length > DEEPTUTOR_MAX_HARD_PAGES) {
+    throw new DeepTutorAttachmentError(413, 'attachment_pages_too_many', `单个 PPTX 文档最多 ${DEEPTUTOR_MAX_HARD_PAGES} 页，请拆分后上传。`);
+  }
   const text = slides.slice(0, MAX_DOCUMENT_PAGES).map(([name, number], index) => {
     const content = officeText(entries.get(name));
     const notes = notesForSlide(entries, number);
@@ -230,6 +235,9 @@ async function pdfDocument(bytes) {
   });
   try {
     const pdf = await reading.promise;
+    if (pdf.numPages > DEEPTUTOR_MAX_HARD_PAGES) {
+      throw new DeepTutorAttachmentError(413, 'attachment_pages_too_many', `单个 PDF 文档最多 ${DEEPTUTOR_MAX_HARD_PAGES} 页，请拆分后上传。`);
+    }
     const pages = [];
     let characters = 0;
     let emptyPages = 0;
@@ -305,6 +313,7 @@ export async function parseDeepTutorAttachment(file, { english = false } = {}) {
   if (file.size > DEEPTUTOR_MAX_FILE_BYTES) throw new DeepTutorAttachmentError(413, 'attachment_too_large', '单个文件最多 8 MB。请压缩或拆分后上传。');
   const meta = { kind, name: name.slice(0, 180), mimeType, size: file.size, pageCount: null, text: '', warning: '', listeningSkipped: false };
   if (imageMime) {
+    if (file.size > DEEPTUTOR_MAX_IMAGE_BYTES) throw new DeepTutorAttachmentError(413, 'attachment_too_large', '单张图片最多 4 MB。请压缩后上传。');
     const header = new Uint8Array(await file.slice(0, 12).arrayBuffer());
     if (!validImage(header, mimeType)) throw new DeepTutorAttachmentError(422, 'invalid_image', '图片内容与文件格式不符。请重新导出为 JPG、PNG 或 WebP 后上传。');
     return meta;

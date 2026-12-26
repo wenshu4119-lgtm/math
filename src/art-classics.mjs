@@ -5,31 +5,56 @@ import {getArtCycle,artStudyDayAt} from './art-study-cycle.mjs';
 import {getSubjectLevel} from './art-subject-levels.mjs';
 import {artCourseStudentAccess} from './art-trial-content.mjs';
 import {membershipAllows} from './membership-api.mjs';
-import {getStudentArtSubjectOverride} from './admin-student-profile.mjs';
+import {ADMIN_STUDENT_ID,getStudentArtSubjectOverride} from './admin-student-profile.mjs';
 import {rejectOtherArtQuiz} from './art-study-locks.mjs';
 import {limitsFor} from './art-workload.mjs';
 import {accuracyLight} from './accuracy-light.mjs';
 import {planSubject,recentTeaching} from './art-priority-queue.mjs';
 export const CLASSICS_PREFIX='/api/v1/art-classics/';
-export {teacherClassicPlan,handleClassics};
+export {teacherClassicPlan,adminClassicPlan,handleClassics};
 const fail=(status,message)=>{throw Object.assign(new Error(message),{status,code:'art_classic_invalid'})};
 const all=async(db,q,...a)=>(await db.prepare(q).bind(...a).all()).results;
 const config=async(db,id)=>await db.prepare(`SELECT version,daily_cap AS cap,daily_minutes AS minutes,extension FROM art_classic_settings
  WHERE student_id=? ORDER BY version DESC LIMIT 1`).bind(id).first()||{version:0,cap:0,minutes:0,extension:0};
+function validateClassicPlanInput(current,input,conflictMessage='老师设置已经变化，请重新读取。'){
+  const {cap,minutes,version,extension}=input;
+  if(![0,1,2].includes(cap)||!Number.isInteger(minutes)||minutes<(cap?5:0)||minutes>30||typeof extension!=='boolean')fail(422,'请核对语文过关单元与可用时长。');
+  if(current.version!==version)fail(409,conflictMessage);
+  return {cap,minutes,version,extension};
+}
 async function teacherClassicPlan(db,actor,input,save=false){
   if(!actor?.sessionAccount||actor.role!=='teacher'||actor.shared||actor.trial)fail(403,'请使用已分配语文任课关系的老师账号。');
   const id=input.studentId;
   await requireRoleStudent(db,actor,id,'teacher','cn');
   const current=await config(db,id);
   if(!save)return {ok:true,...current};
-  const {cap,minutes,version,extension}=input;
-  if(![0,1,2].includes(cap)||!Number.isInteger(minutes)||minutes<(cap?5:0)||minutes>30||typeof extension!=='boolean')fail(422,'请核对语文过关单元与可用时长。');
-  if(current.version!==version)fail(409,'老师设置已经变化，请重新读取。');
+  const {cap,minutes,version,extension}=validateClassicPlanInput(current,input);
   const r=await db.prepare(`INSERT INTO art_classic_settings(student_id,version,teacher_id,daily_cap,daily_minutes,extension,recorded_at)
     SELECT ?,?,?,?,?,?,? WHERE ?=coalesce((SELECT max(version) FROM art_classic_settings WHERE student_id=?),0)
     AND ${teacherAssignmentExistsSql('?','?')} ON CONFLICT DO NOTHING`).bind(id,version+1,actor.accountId,cap,cap?minutes:0,Number(extension),new Date().toISOString(),version,id,actor.accountId,id,'cn').run();
   if(!r.meta.changes)fail(409,'任务安排已更新，请刷新。');
   return {ok:true,...await config(db,id)};
+}
+async function adminClassicPlan(db,actor,input,save=false){
+  if(actor?.role!=='admin'||actor.shared||actor.trial)fail(403,'请使用教务管理员账号操作。');
+  if(typeof input?.studentId!=='string'||!ADMIN_STUDENT_ID.test(input.studentId))fail(400,'学员编号无效。');
+  const row=await db.prepare(`SELECT p.student_id FROM student_profiles p
+    LEFT JOIN users u ON u.student_id = p.student_id
+    WHERE (p.student_id = ?1 OR u.id = ?1)
+      AND p.access_role = 'student'
+      AND (u.role IS NULL OR u.role = 'student')
+    LIMIT 1`).bind(input.studentId).first();
+  if(!row?.student_id)fail(404,'未找到该学员。');
+  const sid=row.student_id;
+  const current=await config(db,sid);
+  if(!save)return {ok:true,...current};
+  const {cap,minutes,version,extension}=validateClassicPlanInput(current,input,'古诗文设置已经变化，请重新读取。');
+  const r=await db.prepare(`INSERT INTO art_classic_settings(student_id,version,teacher_id,daily_cap,daily_minutes,extension,recorded_at)
+    SELECT ?,?,?,?,?,?,? WHERE ?=coalesce((SELECT max(version) FROM art_classic_settings WHERE student_id=?),0)
+    AND EXISTS(SELECT 1 FROM student_profiles WHERE student_id=? AND access_role='student') ON CONFLICT DO NOTHING`)
+    .bind(sid,version+1,actor.accountId||'admin',cap,cap?minutes:0,Number(extension),new Date().toISOString(),version,sid,sid).run();
+  if(!r.meta.changes)fail(409,'任务安排已更新，请刷新。');
+  return {ok:true,...await config(db,sid)};
 }
 async function calendar(db,id,today){
   const [settings,cycle,level]=await Promise.all([config(db,id),getArtCycle(db,id,today),getSubjectLevel(db,id,'cn',today)]);

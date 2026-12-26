@@ -179,7 +179,19 @@
     add('关闭',()=>dialog.close());dialog.onclose=()=>dialog.remove();document.body.append(dialog);dialog.showModal();
     return true;
   };
+  // The frozen pilot form expects a formal mockExam. Present its pending receipt separately
+  // until that client understands HTTP 202. Never synthesize a formal mock ID.
+  if (typeof document !== 'undefined') document.addEventListener?.('toggle', event => {
+    if (!event.target.matches?.('dialog[open]')) return;
+    const form=event.target.querySelector('form.wb-score');
+    if (!form) return;
+    const hint=form.querySelector('p:first-child');
+    if (hint) hint.textContent='只登记本人自报成绩，待人工复核。不会改变预测分和灯色。';
+  },true);
+
   async function requestJson(url, opts = {}) {
+    const scoreForm=url==='/api/v1/art-sprint/mocks/external-record' && opts.method==='POST' &&
+      typeof document!=='undefined' && document.querySelector?.('dialog[open] form.wb-score');
     const owner = accountSession;
     const timeoutMs = Number(opts.timeoutMs || 15000);
     const controller = typeof AbortController === 'function' ? new AbortController() : null;
@@ -207,6 +219,11 @@
             (res.status>=500 || /D1_ERROR|SQLITE_|no such table|database is locked|constraint failed|SELECT .+ FROM/i.test([data.message,data.error].join(' ')))) {
           throw Object.assign(new Error('学习资料暂时无法读取，筛选条件已保留。请重试。'),{status:res.status,code:'library_unavailable'});
         }
+        if (res.status===503 && ['account_access_unavailable','database_temporarily_unavailable','service_temporarily_unavailable'].includes(data.error)) {
+          throw Object.assign(new Error('服务暂时繁忙，请稍后重试，无需重复登录。'),{
+            code:data.error==='database_temporarily_unavailable'?data.error:'service_temporarily_unavailable',
+            status:503,data,retryAfter:Number(res.headers.get('Retry-After'))||5});
+        }
         const err = new Error(data.message || (data.code === 'TRIAL_EXHAUSTED'
           ? window.MrxuTrialAccess?.notice(data.subject, data.module) : data.error) || `请求失败 (${res.status})`);
         err.status = res.status;
@@ -216,10 +233,21 @@
             !/^\/api\/(?:v1\/)?auth\//.test(url) && url !== '/api/admin/password') {
           void recheckSession(owner);
         }
-        if (res.status === 403 && err.code !== 'TRIAL_EXHAUSTED' && opts.upgradeOnLocked !== false) {
+        if (res.status === 403 && !['TRIAL_EXHAUSTED','role_not_allowed','account_disabled','SCOPE_DENIED'].includes(err.code) && opts.upgradeOnLocked !== false) {
           openMembershipForError(data, { includeFree: opts.upgradeOnLocked === true });
         }
         throw err;
+      }
+      if (scoreForm?.isConnected && owner===accountSession && res.status===202 && data.pendingReview &&
+          scoreForm.closest('dialog[open]') && scoreForm.querySelector('button[type=submit]:disabled')) {
+        const receipt=document.createElement('p');
+        receipt.setAttribute('role','status');
+        receipt.textContent=data.message;
+        const close=document.createElement('button');
+        close.type='button';
+        close.textContent='关闭';
+        close.onclick=()=>scoreForm.closest('dialog')?.close();
+        scoreForm.replaceChildren(receipt,close);
       }
       if (res.headers?.get('X-Mrxu-Trial') === '1') data.trial = true;
       return data;
@@ -382,7 +410,8 @@
     return [];
   }
 
-  async function verifyHandwriting({ taskType = 'practice_general', itemId, stem = '', expectedAnswer = '', imageBase64, gradingMode = 'subjective', profileId, sourceTaskId, context }) {
+  async function verifyHandwriting({ taskType = 'practice_general', itemId, imageBase64, profileId, sourceTaskId, context }) {
+    if (getRole() !== 'admin') return {fallbackRequired:true, reason:'未启用手写初评。请保留笔迹，改用键入或提交自评待核。'};
     if (!isLoggedIn()) {
       return {
         fallbackRequired: true,
@@ -396,17 +425,13 @@
         body: {
           taskType,
           itemId: String(itemId || 'q_hw'),
-          stem: String(stem || ''),
-          expectedAnswer: String(expectedAnswer || '参考标准解析'),
           imageBase64,
-          gradingMode,
           ...(profileId ? { profileId } : {}),
           ...(sourceTaskId ? { sourceTaskId } : {}),
           ...(context ? { context } : {})
         }
       });
-      if (res.pendingReview) return { ...res, fallbackRequired: true, reason: res.feedback || '结论正确、过程待评' };
-      return { fallbackRequired: false, ...res };
+      return { ...res, passed:null, fallbackRequired:true, reason:res.feedback || '手写结果待人工核对。' };
     } catch (err) {
       return {
         fallbackRequired: true,
@@ -425,6 +450,7 @@
       err.code = 'guest_ai_blocked';
       throw err;
     }
+    if (getRole() !== 'admin') throw new Error('未启用试卷识别，请手动录题或使用离线结构导入。');
     return await requestJson('/api/paper/analyze', {
       method: 'POST',
       timeoutMs: 90000,

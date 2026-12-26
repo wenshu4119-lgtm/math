@@ -27,8 +27,40 @@
   }
 
   function artTrialStage() {
+    const session = app().getSession?.();
     return filters.stage === 'senior' && (window.CommandPalette?.readState().band === 'art' || location.hostname === 'art.mrxu.uk' ||
-      new URLSearchParams(location.search).get('trialStage') === 'art') ? 'art' : '';
+      new URLSearchParams(location.search).get('trialStage') === 'art' ||
+      session?.gradeBand === 'art' || session?.stage === 'art_culture' || Boolean(api().getArtLearningScope?.(session))) ? 'art' : '';
+  }
+
+  function lockedAccessMessage(reason, kind) {
+    if (!app().getSession?.() && (!reason || reason === 'login_required')) return `登录后可查看完整${kind}。`;
+    switch (reason) {
+      case 'role_catalog_only':
+        return `当前账号角色仅支持浏览教材目录（完整${kind}面向学员、授课老师与教务账号开放）。`;
+      case 'membership_scope_required':
+      case 'subject_not_bound':
+        return `当前账号权益未包含本学段学科，可切换已开通学科或升级权限后查看完整${kind}。`;
+      case 'stage_locked':
+        return `当前账号已锁定所属学段，请切换回对应学段查看完整${kind}。`;
+      case 'membership_archived':
+        return `当前账号会员已归档，续期后可继续查看完整${kind}。`;
+      case 'membership_required':
+        return `开通对应学科学习权益后可查看本节完整${kind}。`;
+      case 'login_required':
+        return `登录后可查看完整${kind}。`;
+      default:
+        return kind === '知识卡' ? '完整知识卡暂时无法读取。' : '本节完整讲解暂时无法读取。';
+    }
+  }
+
+  function lockedActionControls(reason) {
+    const session = app().getSession?.();
+    if (!session) return button('登录查看本节讲解', 'lesson-login', { primary: true });
+    if (session.role === 'student' && ['membership_scope_required', 'membership_required', 'membership_archived'].includes(reason)) {
+      return '<a class="kb-button kb-primary" href="/student?redeem=1">查看或开通权益</a>';
+    }
+    return '';
   }
 
   function active(view) {
@@ -372,7 +404,7 @@
         .some(item => Array.isArray(item.textbookBooks));
       return hasShelf ? { subjects, stages } : null;
     }
-    if (!Array.isArray(subject.textbookBooks) || (book && !subject.textbookBooks.includes(book))) return null;
+    if (!Array.isArray(subject.textbookBooks) || (book && (!subject.textbookBooks.includes(book) || (!book.lessonGuideCount && book.cardCount > 0 && !chapter && !section)))) return null;
     return { subject, books: subject.textbookBooks, book, chapter, section };
   }
 
@@ -403,7 +435,10 @@
         : '<p class="kb-empty">该分册的章节目录待核验。</p>';
     } else if (subject) {
       markup = books.length ? `<ul>${books.map(row => textbookRow(textbookTitle(row), 'tree-book', row.id,
-        pendingSpringBook(row) ? pendingPublication : row.chapterVerification === 'unverified' ? '章目待核验'
+        pendingSpringBook(row) ? pendingPublication
+          : row.lessonGuideCount ? `${row.lessonGuideCount} 节讲义`
+          : row.cardCount > 0 ? `${count(row.cardCount)} 张知识卡`
+          : row.chapterVerification === 'unverified' ? '章目待核验'
           : row.chapterVerification === 'partial' ? '部分章目已核验' : '')).join('')}</ul>`
         : '<p class="kb-empty">该学科的教材分册待核验。</p>';
     } else {
@@ -507,7 +542,7 @@
   async function loadCatalog(view) {
     const next = ++view.catalogSequence;
     try {
-      const data = await request('catalog');
+      const data = await request('catalog', {}, { timeoutMs: 30000 });
       if (!active(view) || next !== view.catalogSequence) return;
       view.catalog = data;
       view.canSaveState = data.canSaveState;
@@ -522,7 +557,11 @@
       if (textbookOverview(view) && !filters.sectionId) renderResults(view);
     } catch (err) {
       if (active(view) && next === view.catalogSequence && !view.catalog) {
-        view.tree.innerHTML = `<p class="kb-muted" role="alert">${[401,402,403].includes(err.status)?'当前账号无权查看此目录。':'知识库目录暂时无法读取。'}</p>${button('重新加载目录', 'reload-catalog')}`;
+        const msg = [401, 402, 403].includes(err.status) ? '当前账号无权查看此目录。' : '知识库目录暂时无法读取。';
+        view.tree.innerHTML = `<p class="kb-muted" role="alert">${msg}</p>${button('重新加载目录', 'reload-catalog')}`;
+        if (!filters.sectionId && !filters.nodeId && !view.cards.length) {
+          view.results.innerHTML = `<div class="kb-empty" role="alert"><p>${msg}</p>${button('重新加载目录', 'reload-catalog')}</div>`;
+        }
       }
     }
   }
@@ -925,8 +964,8 @@
                 <h4 class="kb-lesson-topic-title">${escape(topic.title)}</h4>${parts[index][key]}</div>`).join('')}</section>`).join('')}
         </div>
         ${extraQuestions.length ? `<section class="kb-lesson-practice" aria-label="本节关联题目">${practiceList(extraQuestions)}</section>` : ''}
-        ${models ? '' : actions}` : `<p class="kb-muted">本节完整讲解暂时无法读取。</p>
-        ${app().getSession() ? '' : button('登录查看本节讲解', 'lesson-login', { primary: true })}`}</article>`;
+        ${models ? '' : actions}` : `<p class="kb-muted">${escape(lockedAccessMessage(deepAccess ? '' : data.accessReason, '讲解'))}</p>
+        ${lockedActionControls(deepAccess ? '' : data.accessReason)}`}</article>`;
     if (!topics.length) return;
     if(!data.trial&&window.ClassroomKit) {
       const kit=window.ClassroomKit;
@@ -1032,8 +1071,10 @@
           ${chapterPractice && !independentCard ? '<p>本考点暂无母题，已定位到同章的关联母题。</p>' : ''}<ol class="kb-practice-list">${questions.slice(0, 4).map(row => `<li>${escape(row.stemPreview)}</li>`).join('')}</ol></section>` : ''}
         ${canSaveState ? `<section><form class="kb-note"><label for="kbPersonalNote">我的笔记</label><textarea id="kbPersonalNote" name="note" maxlength="3000" rows="3" placeholder="记下解题思路或易错提醒">${escape(card.state?.note || '')}</textarea>
           <button type="submit" class="kb-button">保存笔记</button><span role="status" data-kb-note-status></span></form></section>` : ''}`
-      : `<section class="kb-lock"><p>完整知识卡暂时无法读取。</p>
-        ${app().getSession() ? '' : button('登录查看完整知识卡', 'login', { primary: true })}</section>`}
+      : `<section class="kb-lock"><p>${escape(lockedAccessMessage(data.accessReason, '知识卡'))}</p>
+        ${app().getSession() ? (app().getSession().role === 'student' && ['membership_scope_required', 'membership_required', 'membership_archived'].includes(data.accessReason)
+          ? '<a class="kb-button kb-primary" href="/student?redeem=1">查看或开通权益</a>' : '')
+          : button('登录查看完整知识卡', 'login', { primary: true })}</section>`}
       ${data.trial && card.plainDefinition ? `<details class="kb-self-test"><summary>自测 · 试着说出「${escape(card.title)}」的要点</summary>
         <p class="kb-body-text">${escape(card.plainDefinition)}</p>${card.formulaOrTemplate ? `<p class="kb-body-text">${escape(card.formulaOrTemplate)}</p>` : ''}</details>` : ''}`;
     if(showGuide&&!data.trial&&window.ClassroomKit){
@@ -1284,6 +1325,16 @@
       <header class="kb-hero"><div><h1 id="kbHubTitle" tabindex="-1">全科知识库中心</h1>
         <p>沿教材目录查看概念、方法和完整例题。</p></div><label class="kb-query"><span>全文检索</span>
         <input type="search" maxlength="80" placeholder="试搜 导数、缘木求鱼、原因类" aria-label="检索知识卡" spellcheck="false"></label></header>
+      <div class="kb-library-banner" role="region" aria-label="全部资料与必背古诗文快捷入口">
+        <div class="kb-library-banner-copy">
+          <strong>资料目录（含《必背古诗文（72篇）》）</strong>
+          <span>集中查阅全部整套资料、72篇必背古诗文原文与默写、精品讲义与试卷。</span>
+        </div>
+        <div class="kb-library-banner-actions">
+          <a class="kb-button kb-primary" href="/content-library">查看全部整体资料（1,653份）</a>
+          <a class="kb-button" href="/content-library?q=72%E7%AF%87%E5%BF%85%E8%83%8C%E5%8F%A4%E8%AF%97%E6%96%87">必背古诗文（72篇）</a>
+        </div>
+      </div>
       <dl class="kb-metrics" aria-label="知识库统计"></dl>
       <div class="kb-library">
         <details class="kb-directory"><summary><span>教材目录</span><span class="kb-toggle-hint" aria-hidden="true"></span></summary>

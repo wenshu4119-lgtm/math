@@ -1,3 +1,4 @@
+import { TRAINING } from './art-training-calendar.mjs';
 import { requireRoleStudent } from '../rbac-account-store.mjs';
 import { teacherAssignmentExistsSql } from '../unified-account-store.mjs';
 import { defaultTodayShanghaiIso } from '../art-sprint-engine.mjs';
@@ -315,11 +316,11 @@ export async function dailyVariants(db,studentId,input,today,verifyDatabase=()=>
     const level=await getSubjectLevel(db,studentId,subjectKey,today);
     if(!level.configured) fail(409,'level_not_set','当前科目沿用原计划。');
     const {decorate,taught}=await catalog(db,studentId,subjectKey,lessonDate,lessonDate);
-    const source=await read(db.prepare(`SELECT q.question_id,q.module,q.source FROM art_120d_questions q
-      WHERE q.subject_key=?2 AND q.day_index=?3 AND
-       (EXISTS (SELECT 1 FROM art_120d_progress p WHERE p.student_id=?1 AND p.day_index=q.day_index AND p.subject_key=q.subject_key)
+    const source=await read(db.prepare(`SELECT q.question_id,q.module,q.source FROM ${TRAINING} q
+      WHERE q.subject_key=?2 AND q.training_day=?3 AND
+       (EXISTS (SELECT 1 FROM art_120d_progress p WHERE p.student_id=?1 AND p.day_index=q.training_day AND p.subject_key=q.subject_key)
         OR EXISTS (SELECT 1 FROM art_study_marks m WHERE m.student_id=?1 AND m.course='120d' AND m.subject_key=q.subject_key
-          AND m.day_index=q.day_index AND m.item_id=q.question_id)) ORDER BY q.sequence`).bind(studentId,subjectKey,dayIndex));
+          AND m.day_index=q.training_day AND m.item_id=q.question_id)) ORDER BY q.sequence`).bind(studentId,subjectKey,dayIndex));
     const nodes=new Map();
     for(const row of source) {
       const q=decorate({id:row.question_id,module:row.module,sourceType:'120d'},parse(row.source,{}));

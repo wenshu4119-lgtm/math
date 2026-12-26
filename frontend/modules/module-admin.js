@@ -820,6 +820,11 @@
       <p role="status" data-system-health-summary></p>
       <ul data-system-health-results></ul>
     </section>
+    <section class="workbench-card" data-admin-ai-quotas aria-labelledby="adminAiQuotasTitle">
+      <div class="staff-section-head"><h2 id="adminAiQuotasTitle">AI 限额与默认档位</h2></div>
+      <p>调整各会员档位每月每生的讲题、识图上限、估算费用硬上限（1 USD = 7.2 CNY）与软警戒比例。</p>
+      <div data-admin-ai-quotas-body role="status">正在读取默认配额…</div>
+    </section>
     <div data-admin-r2-backups></div></div>
     </section>`;
   }
@@ -1043,8 +1048,56 @@
     void loadEnrollmentFunnel(root);
   }
 
+  function bindAdminAiQuotas(root) {
+    const body = root.querySelector('[data-admin-ai-quotas-body]');
+    if (!body) return;
+    const draw = tiers => {
+      body.innerHTML = `<div class="workbench-table-wrap"><table class="v2-table">
+        <thead><tr><th>套餐档位</th><th>月讲题上限(次)</th><th>月识图上限(次)</th><th>月费用硬上限(元)</th><th>软警戒(%)</th><th>操作</th></tr></thead>
+        <tbody>${(tiers || []).map(t => `<tr data-ai-tier-row="${esc(t.tierKey)}">
+          <td><strong>${esc(t.tierLabel)}</strong><br><small>${esc(t.tierKey)}</small></td>
+          <td><input type="number" class="v2-input" min="0" max="100000" step="1" name="monthlyAskLimit" value="${Number(t.monthlyAskLimit || 0)}" aria-label="${esc(t.tierLabel)}月讲题上限"></td>
+          <td><input type="number" class="v2-input" min="0" max="100000" step="1" name="monthlyVisionLimit" value="${Number(t.monthlyVisionLimit || 0)}" aria-label="${esc(t.tierLabel)}月识图上限"></td>
+          <td><input type="number" class="v2-input" min="0" max="10000" step="0.5" name="monthlyCostLimitCny" value="${Number(t.monthlyCostLimitCny || 0)}" aria-label="${esc(t.tierLabel)}月费用上限"></td>
+          <td><input type="number" class="v2-input" min="10" max="100" step="5" name="softWarnPct" value="${Math.round(Number(t.softWarnRatio || 0.7) * 100)}" aria-label="${esc(t.tierLabel)}软警戒比例"></td>
+          <td><button type="button" class="v2-btn v2-btn-sm v2-btn-primary" data-save-ai-tier="${esc(t.tierKey)}">保存</button></td>
+        </tr>`).join('')}</tbody>
+      </table></div><p role="status" data-admin-ai-quotas-status></p>`;
+      const statusEl = body.querySelector('[data-admin-ai-quotas-status]');
+      body.querySelectorAll('[data-save-ai-tier]').forEach(btn => btn.addEventListener('click', async () => {
+        const tierKey = btn.dataset.saveAiTier;
+        const row = btn.closest('tr');
+        btn.disabled = true;
+        statusEl.textContent = '正在保存档位限额…';
+        try {
+          const readNum = name => Number(row.querySelector(`[name="${name}"]`)?.value);
+          const payload = {
+            tierKey,
+            monthlyAskLimit: Math.trunc(readNum('monthlyAskLimit')),
+            monthlyVisionLimit: Math.trunc(readNum('monthlyVisionLimit')),
+            monthlyCostLimitCny: readNum('monthlyCostLimitCny'),
+            softWarnRatio: Math.max(0.05, Math.min(1, readNum('softWarnPct') / 100))
+          };
+          const res = await window.MingshiV2Api.requestJson('/api/v1/admin/ai/quotas', { method: 'POST', body: payload });
+          if (!body.isConnected) return;
+          draw(res.tiers);
+          const msg = body.querySelector('[data-admin-ai-quotas-status]');
+          if (msg) msg.textContent = `已更新「${tierKey}」默认限额，立即对未单独覆盖的学员生效。`;
+        } catch (err) {
+          if (statusEl.isConnected) statusEl.textContent = err.message || '保存失败，请检查输入值。';
+        } finally {
+          if (btn.isConnected) btn.disabled = false;
+        }
+      }));
+    };
+    void window.MingshiV2Api.requestJson('/api/v1/admin/ai/quotas', { cache: 'no-store' })
+      .then(res => { if (body.isConnected) draw(res.tiers); })
+      .catch(err => { if (body.isConnected) body.textContent = err.message || '默认 AI 配额暂无法读取。'; });
+  }
+
   function bindMaintenance(root){
     bindSystemHealth(root);
+    bindAdminAiQuotas(root);
     const backupHost = root.querySelector('[data-admin-r2-backups]');
     void import('/frontend/components/admin-r2-backups.js').then(({ createR2BackupCard }) => {
       if (backupHost.isConnected) backupHost.append(createR2BackupCard());

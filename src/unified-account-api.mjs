@@ -87,7 +87,16 @@ export async function guardWorkspace(request, env, url) {
     }
     if (source.get('redeem') === '1' && ['student', 'parent'].includes(destination)) target.searchParams.set('redeem', '1');
     if (destination === 'student' && (role === 'student' || authPage)) {
-      if (['report','handouts','resources','review'].includes(source.get('view'))) target.searchParams.set('view',source.get('view'));
+      if (['report','handouts','resources','review','lights'].includes(source.get('view'))) target.searchParams.set('view',source.get('view'));
+      // An intent only, never an authorization. Preserve the complete tuple or none.
+      const keys=['cpExam','cpRef','cpSubject'];
+      if (keys.every(k=>source.getAll(k).length===1) &&
+          /^[A-Za-z0-9_.:-]{1,120}$/.test(source.get('cpExam')) &&
+          /^[a-f0-9]{64}$/.test(source.get('cpRef')) &&
+          /^(cn|math|en|hist|geo|politics|phys|chem|bio)$/.test(source.get('cpSubject'))) {
+        target.searchParams.set('view','resources');
+        for(const k of keys)target.searchParams.set(k,source.get(k));
+      }
       if (/^diag_[a-f0-9]{32}$/i.test(source.get('diagId') || '')) target.searchParams.set('diagId',source.get('diagId'));
       if (['knowledge','qbank','deeptutor'].includes(source.get('library'))) {
         target.searchParams.set('library',source.get('library'));
@@ -115,7 +124,7 @@ export async function guardWorkspace(request, env, url) {
   const adminSignInShell = role === 'admin' && url.pathname === '/admin' && url.origin === mainHost && session === undefined;
   if (role && !identity && !adminSignInShell) {
     const target = new URL('/login', mainHost);
-    if (role === 'admin') target.searchParams.set('role', 'admin');
+    if (role === 'admin' || role === 'teacher') target.searchParams.set('role', role);
     if (taskEntry) target.searchParams.set('task', artTask);
     preserveIntent(target, role);
     return redirect(target.href);
@@ -180,12 +189,28 @@ export function accountRoleDenied(reply) {
   return reply({ error: 'role_not_allowed', message: '当前角色无权访问该接口。' }, 403);
 }
 
+// A failed identity lookup says nothing about the user's credentials.
+// Never include the original D1 exception, SQL, cookie or request URL.
+export function accountServiceFailure(reply, error) {
+  if(error?.status===401)return reply({error:'login_required',message:'请重新登录。'},401,PRIVATE);
+  if(error?.status===403)return accountRoleDenied(reply);
+  const db=/D1_ERROR|D1_EXEC_ERROR|SQLITE_|database (?:is locked|overloaded)|too many (?:concurrent )?queries/i
+    .test(String(error?.message)+' '+String(error?.cause?.message));
+  return reply({error:db?'database_temporarily_unavailable':'service_temporarily_unavailable',
+    message:'服务暂时繁忙，请稍后重试，无需重复登录。'},503,{...PRIVATE,'Retry-After':'5'});
+}
+
 export function unifiedMembershipRequired(reply, identity) {
   return reply({ error: 'membership_required', membershipStatus: identity.membershipStatus,
     message: identity.membershipStatus === 'archived' ? '会员已归档，续期后可继续学习。' : '激活会员后可使用此学习功能。' }, 403);
 }
 
 export function guardUnifiedApi(identity, path, method, reply) {
+  if (path.startsWith('/api/v1/cockpit/')) {
+    return identity?.sessionAccount && !identity.shared && !identity.trial &&
+      ['admin','teacher','student'].includes(identity.role) && ['GET','POST','PUT','PATCH'].includes(method)
+      ? null : accountRoleDenied(reply);
+  }
   if (path === '/api/v1/exams/training-result') {
     if (method !== 'POST' || identity.role !== 'student' || identity.trial || identity.shared || !identity.studentId) return accountRoleDenied(reply);
     return identity.membershipStatus === 'active' ? null : unifiedMembershipRequired(reply, identity);
@@ -456,9 +481,8 @@ export async function handleUnifiedAccountApi(request, env, url, services) {
     if (quickTouch) return await recordQuickFunnelTouch(request, env, url, services);
     return await handleStudent(request, env, url, services);
   } catch (error) {
-    if (error.status) return reply({ error: error.code || 'account_request_failed', message: error.message }, error.status, PRIVATE);
-    console.error('Unified account request failed', error?.name);
-    return reply({ error: 'account_access_unavailable', message: '账号暂时无法处理，请稍后重试。' }, 503, PRIVATE);
+    if (error.status && error.status<500) return reply({ error: error.code || 'account_request_failed', message: error.message }, error.status, PRIVATE);
+    return accountServiceFailure(reply,error);
   }
 }
 

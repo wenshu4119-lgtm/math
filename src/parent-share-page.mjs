@@ -194,12 +194,12 @@ const clientScript = String.raw`
           heading: '一、向开源项目 thewyj.uk 致谢',
           paragraphs: [
             '本平台在轻量级边缘部署模式、无构建极简前端组织及部分学习工作流设计理念上，受开源项目 thewyj.uk 及其开源生态探索的启发，并在此基础上独立演进开发。',
-            '特此在学生端与家长端页面公开致谢，欢迎前往以下两个官方入口了解原项目：'
+            '原项目 Aeris（仅设计参考） · Copyright (c) 2025–2026 WYJ0904 · 原作者有权授权的原创程序代码采用 AGPL-3.0-only。'
           ]
         }
       ],
       links: [
-        { title: '访问 thewyj.uk 官网', url: 'https://thewyj.uk', desc: 'https://thewyj.uk' },
+        { title: '原作者 WYJ0904 的项目主页', url: 'https://www.thewyj.uk', desc: 'https://www.thewyj.uk' },
         { title: '访问 thewyj.uk GitHub 仓库', url: 'https://github.com/WYJ0904/thewyj.uk', desc: 'WYJ0904/thewyj.uk' }
       ]
     }

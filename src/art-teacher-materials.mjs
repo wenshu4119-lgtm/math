@@ -1,3 +1,4 @@
+import {sanitizeRecitationMedia} from './art-100d-guards.mjs';
 import { listRoleStudents, teacherAssignmentExistsSql } from '../rbac-account-store.mjs';
 import { getMembershipAccess, membershipAllows } from './membership-api.mjs';
 import { getStudentArtSubjectOverride } from './admin-student-profile.mjs';
@@ -330,6 +331,31 @@ async function publish(ctx,input){
   assert(result.sent_at,'收件人或草稿已发生变化，请重新核对。',409);
   return {id:row.id,sent:true};
 }
+// Attach only student-facing question artwork for already authorized rows.
+// Never follow a URL from a stored answer, teacher draft or uploaded markup.
+async function attachQuestionImages(db,subject,list){
+  const ids=[...new Set(list.filter(r=>r.prompt?.includes('{{image:')).map(r=>r.questionId||r.question_id).filter(Boolean))];
+  if(!ids.length)return;
+  const media=await rows(db,`SELECT item_id id,student_images images,'100d' course FROM art_100d_items
+      WHERE subject_key=?1 AND item_id IN (SELECT value FROM json_each(?2))
+    UNION ALL SELECT question_id,images,'120d' FROM art_120d_questions
+      WHERE subject_key=?1 AND question_id IN (SELECT value FROM json_each(?2))`,subject,encode(ids));
+  const byId=new Map();
+  for(const row of media){
+    const raw=parse(row.images);
+    if(!Array.isArray(raw))continue;
+    const images=raw.map(entry=>{
+      const value=typeof entry==='string'?entry:entry?.key||entry?.url;
+      const name=String(value||'').replace(/^https:\/\/(?:art\.)?mrxu\.uk\//,'/').replace(/^\/?(?:api\/v1\/)?art-(?:100d|120d)\/(?:images\/)?/,'');
+      return /^[a-f0-9]{64}\.webp$/.test(name)?'/api/v1/art-'+row.course+'/images/'+name:'';
+    });
+    byId.set(row.id,row.course==='100d'?sanitizeRecitationMedia('',images).images:images);
+  }
+  for(const item of list){
+    const images=byId.get(item.questionId||item.question_id);
+    if(images?.length)item.images=images;
+  }
+}
 async function library(ctx,input){
   const {db,teacher,subject,idsJson,roster,groups,permitted,ids}=ctx;
   const day=date(input.lessonDate||today());
@@ -348,6 +374,7 @@ async function library(ctx,input){
       AND student_id IN (SELECT value FROM json_each(?)) AND lesson_date=?`,teacher,subject,idsJson,day),
     lessons(ctx,day),classicList(ctx)
   ]);
+  await attachQuestionImages(db,subject,drafts);
   const accessible=history.slice(0,20).filter(row=>parse(row.recipients).every(id=>permitted.has(id)));
   return {roster,groups,points,drafts,taught,lessons:plans,ids,classics,
     history:accessible.map(row=>({...row,recipients:parse(row.recipients),ownedSelection:sameRecipients(ctx,row)})),
@@ -528,7 +555,9 @@ async function learning(ctx,input){
   // Never return teacher reference solutions or unpublished test snapshots.
   events.sort((a,b)=>String(b.time).localeCompare(String(a.time)));
   const offset=Math.max(0,Number.parseInt(input.offset,10)||0);
-  return {date:day,events:events.slice(offset,offset+60),offset,total:events.length,unavailable};
+  const page=events.slice(offset,offset+60);
+  await attachQuestionImages(db,subject,page);
+  return {date:day,events:page,offset,total:events.length,unavailable};
 }
 async function addDraft(ctx,input){
   const {db,subject,teacher}=ctx;

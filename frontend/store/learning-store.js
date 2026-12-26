@@ -16,7 +16,7 @@
   const listeners = new Set();
   const sendingAttempts = new Map();
   let accountId = '';
-  let sceneContext = { activeScene: 'guest_landing', sceneCategory: '', scenePreset: null, lockedStage: '', sceneSubjects: [], scenePreview: false };
+  let sceneContext = { activeScene: 'guest_landing', sceneCategory: '', scenePreset: null, lockedStage: '', sceneSubjects: [], enforceSubjectScope: false, scenePreview: false };
   let artDefaultSubject = '';
   let juniorMathBridge = null;
   let catalogFocus = '';
@@ -153,7 +153,8 @@
 
   function isAssignedSceneSubject(subjectKey) {
     const artScope = artDefaultSubject && sceneContext.sceneSubjects.length > 0;
-    return !(artScope || sceneContext.activeScene === 'weekend_burst') || sceneContext.sceneSubjects.includes(subjectKey);
+    const scoped = sceneContext.enforceSubjectScope && sceneContext.sceneSubjects.length > 0;
+    return !(artScope || scoped || sceneContext.activeScene === 'weekend_burst') || sceneContext.sceneSubjects.includes(subjectKey);
   }
 
   function isAllowedSceneStage(stage) {
@@ -517,7 +518,7 @@
     notify('cloud_loaded');
   }
 
-  function applySceneContext({ activeScene, sceneCategory = '', scenePreset = null, lockedStage, studentId, stage, studentAlias, sceneSubjects = [], preferredSubject, scenePreview }) {
+  function applySceneContext({ activeScene, sceneCategory = '', scenePreset = null, lockedStage, studentId, stage, studentAlias, sceneSubjects = [], enforceSubjectScope = false, preferredSubject, scenePreview }) {
     const nextId = String(studentId || '');
     const identityChanged = nextId !== accountId;
     const nextDemoMode = Boolean(scenePreview || !nextId);
@@ -533,6 +534,7 @@
     }
     sceneContext = { activeScene, sceneCategory, scenePreset, lockedStage: nextLockedStage,
       sceneSubjects: nextDemoMode && activeScene === 'weekend_burst' && !sceneSubjects.length ? ['math'] : sceneSubjects,
+      enforceSubjectScope: Boolean(enforceSubjectScope),
       scenePreview: Boolean(scenePreview) };
     if (rebuild) {
       accountId = nextId;
@@ -1528,6 +1530,12 @@
     return nodeQuestionCounts[nodeId]?.totalCount || 0;
   }
 
+  function getNodeTrainableCount(nodeId) {
+    const entry = nodeQuestionCounts[nodeId];
+    if (!entry) return 0;
+    return entry.trainableCount ?? entry.totalCount ?? 0;
+  }
+
   function generateSmartPlan({ stage = state.stage, subjectFilter = 'all', period = 'today', limit = 6, silent = false } = {}) {
     const nodes = getAllNodesForStage(stage, subjectFilter)
       .filter(node => !node.nodeId.startsWith('junior_math_pep_') || getNodeQuestionCount(node.nodeId) > 0);
@@ -2104,6 +2112,7 @@
     findNodeById,
     getSubjectShortLabel,
     getNodeQuestionCount,
+    getNodeTrainableCount,
     isNodeLockedGray,
     getNodeLightInfo,
     getWrongCountForNode,

@@ -1,0 +1,26 @@
+/* Only loaded on cockpit pages. The original student workspace keeps its own navigation. */
+body[data-role]>header:has(.mast){position:sticky;top:0;z-index:12}
+body[data-role] .mast{flex-wrap:nowrap}
+.planner-nav [data-switch-account],.mast [data-switch-account]{
+  flex:none;display:inline-flex;align-items:center;justify-content:center;
+  width:auto;min-height:36px;padding:7px 14px;border:1px solid #a4dbcd;border-radius:9px;
+  background:#e0f8ef;color:#064f46;font:600 14px/1.4 system-ui;white-space:nowrap;cursor:pointer
+}
+.planner-nav [data-switch-account]{margin-left:auto}
+.planner-nav [data-switch-account]:hover,.mast [data-switch-account]:hover{background:white;color:#064f46}
+#v2TopNavRoot [data-workspace-nav] #v2SignOutBtn[data-switch-account]{font-weight:650;color:#075e51;background:#e4f6f0;border-color:#b4d9cf}
+@media(max-width:720px){
+ .planner-nav>div:has([data-switch-account]){display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;padding:0 8px;column-gap:4px}
+ .planner-nav [data-switch-account],.mast [data-switch-account]{padding:6px 9px;font-size:13px}
+ .planner-nav>div:has([data-switch-account]) a{padding-inline:3px;text-align:center;white-space:normal;font-size:13px}
+ body[data-role] .mast{gap:8px}
+ body[data-role] .mast .subbrand{display:none}
+ body[data-role] .mast .back{font-size:13px}
+}
+@media(max-width:370px){
+ .planner-nav>div:has([data-switch-account]){grid-template-columns:1fr 1fr auto}
+ .planner-nav>div:has([data-switch-account]) a:nth-child(3){grid-row:2;grid-column:1/-1;padding:4px}
+ body[data-role] .mast .brand{font-size:14px;letter-spacing:0}
+ body[data-role] .mast .back{font-size:12px}
+}
+@media print{[data-switch-account]{display:none!important}}

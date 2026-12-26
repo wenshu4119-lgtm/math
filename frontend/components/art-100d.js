@@ -119,7 +119,7 @@
     const dialog = document.createElement('dialog');
     const ui = { view, dialog, pane: 'calendar', stage: action === 'recite' ? 'recite' : 'test',
       allowRecite: action === 'recite', mode: 'type', group: '', aids: 'highlight',
-      selection: 0, data: null, drafts: new Map(), requestId: 0, study: null };
+      focusRef:opener?.dataset?.fiveRef,focusSubject:opener?.dataset?.fiveSubject, selection: 0, data: null, drafts: new Map(), requestId: 0, study: null };
     const focusAction = opener?.dataset.art100dOpen;
     dialog.className = 'art100d-dialog art100d-knowledge-dialog no-print';
     dialog.setAttribute('aria-labelledby', 'art100d-dialog-title');
@@ -152,7 +152,7 @@
     dialog.showModal();
     if (action === 'calendar') renderDialog(ui);
     else if (action === 'review') void loadPanel(ui, 'review');
-    else void loadPanel(ui, 'day', action, view.calendar.current.dayIndex);
+    else void loadPanel(ui, 'day', action, Number(opener?.dataset?.fiveDay)||view.calendar.current.dayIndex);
   }
 
   function status(ui, message = '', error = false) {
@@ -178,8 +178,20 @@
       const data = ui.data || await (shared ? shared.read(path + route) : request(route));
       if (!ui.dialog.open || id !== ui.requestId) return;
       ui.data = data;
-      if (stage === 'recite' && ui.view.compact) ui.study = makeStudy(data.subjects);
+      if (stage === 'recite' && ui.view.compact) {
+        ui.study = makeStudy(data.subjects);
+        if(ui.focusRef){
+          const i=ui.study.all.cards.findIndex(c=>c.item.id===ui.focusRef);
+          if(i>=0)ui.study.all.position=i;
+          ui.focusRef=null;
+        }
+      }
       ui.pending = false;
+      if(stage==='test'&&ui.focusSubject){
+        const i=data.subjects?.findIndex(s=>s.key===ui.focusSubject);
+        if(i>=0)ui.group=String(i);
+        ui.focusSubject=null;
+      }
       if (previousGroup) {
         const match = activeGroups(ui)?.findIndex(entry => (entry.subjectKey || entry.key) === (previousGroup.subjectKey || previousGroup.key) &&
           entry.dayIndex === previousGroup.dayIndex);
@@ -215,14 +227,21 @@
         const current = isToday ? 'aria-current="date"' : '';
         if (slot.rest && !isToday) return `<span class="art100d-rest-label">周一休息<small>${date}</small></span>`;
         if (slot.rest) return `<button type="button" data-open-review ${current}>周一复盘<small>${date}</small></button>`;
-        return `<button type="button" data-calendar-day="${slot.dayIndex}" data-sealed="${Boolean(slot.sealed)}" ${current} ${calendar.current?.rest ? 'disabled' : ''}
+        return `<button type="button" data-calendar-day="${slot.dayIndex}" data-sealed="${Boolean(slot.sealed)}" ${current} ${calendar.current?.rest&&!document.querySelector('meta[name="five-desk"]') ? 'disabled' : ''}
           aria-label="${escape(`${slot.date}，Day ${slot.dayIndex}${slot.sealed ? '，已点亮通关印章' : ''}`)}">Day ${slot.dayIndex}<small>${date}${slot.sealed ? ' ✓' : ''}</small></button>`;
       }).join('')}</section>`).join('')}</div>`;
   }
 
+  const humanitiesSubjects = new Set(['cn', 'hist', 'geo', 'politics']);
   function badge(progress = {}) {
     const light = Object.hasOwn(lightLabels, progress.light) ? progress.light : 'pending';
-    const score = light === 'pending' || !progress.total ? '' : ` ${progress.correct}/${progress.gradedCount ?? progress.total} 正确`;
+    const cs = progress.cardStats;
+    const hasBreakdown = cs && !progress.pendingCount;
+    const score = light === 'pending' || !progress.total
+      ? ''
+      : hasBreakdown
+        ? ` 绿灯已过关 ${cs.passed} · 黄灯待补漏 ${cs.partial} · 红灯未掌握 ${cs.failed}`
+        : ` ${progress.correct}/${progress.gradedCount ?? progress.total} 正确`;
     return `<span class="art100d-badge is-${light}">${light === 'pending' && progress.awaitingTeacher ? '待老师复核' : lightLabels[light]}${escape(score)}${progress.pendingCount ? ' · ' + escape(progress.pendingCount) + ' 卡待复核' : ''}</span>`;
   }
 
@@ -254,18 +273,29 @@
     const blank = () => {
       const index = blanks++;
       const label = `第 ${item.sequence} 卡第 ${index + 1} 空`;
+      if (format === 'typing' && item.longSubjective && (item.blankCount || 0) === 1) {
+        return `<textarea class="v2-input art100d-blank-input art100d-long-input" data-voice-answer data-blank="${index}" data-blank-index="${index + 1}" rows="3" placeholder="可输入或点键盘麦克风口述背诵…" aria-label="${escape(label)}" maxlength="4096" autocomplete="off" spellcheck="false">${escape(draft.answers?.[index] || '')}</textarea>`;
+      }
       return format === 'typing'
-        ? `<input type="text" class="v2-input art100d-blank-input" data-blank="${index}" aria-label="${escape(label)}"
+        ? `<input type="text" class="v2-input art100d-blank-input" data-blank="${index}" data-blank-index="${index + 1}" placeholder="第${index + 1}空" aria-label="${escape(label)}"
             value="${escape(draft.answers?.[index])}" maxlength="4096" autocomplete="off" spellcheck="false">`
         : `<span class="art100d-blank${fullLineBlanks.has(index) ? ' art100d-blank-line' : ''}" aria-label="${escape(label)}">${
           format === 'quiz-pen' ? `<small class="art100d-quiz-blank-number">${index + 1}</small>` : '&nbsp;'
         }</span>`;
     };
-    const highlight = new Set((item.highlights || []).filter(word => typeof word === 'string' && word && !word.includes('$')));
+    const keyPoints = Array.isArray(item.keyPoints) ? item.keyPoints.filter(p => p?.text && !p.text.includes('$')) : [];
+    const kpState = new Map(keyPoints.map(p => [p.text, p.hit ? 'is-hit' : 'is-missed']));
+    const highlight = new Set(keyPoints.length
+      ? keyPoints.map(p => p.text)
+      : (item.highlights || []).filter(word => typeof word === 'string' && word && !word.includes('$')));
     const markPlain = segment => {
       if (!highlight.size) return escape(segment);
       const pattern = [...highlight].sort((a, b) => b.length - a.length).map(word => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
-      return segment.split(new RegExp(`(${pattern})`, 'gu')).map(part => highlight.has(part) ? `<mark>${escape(part)}</mark>` : escape(part)).join('');
+      return segment.split(new RegExp(`(${pattern})`, 'gu')).map(part => {
+        if (!highlight.has(part)) return escape(part);
+        const cls = kpState.get(part);
+        return cls ? `<mark class="art-kp-mark ${cls}">${escape(part)}</mark>` : `<mark>${escape(part)}</mark>`;
+      }).join('');
     };
     const renderSource = (text, inMark = false) => text
       .split(/(\$\$[^]*?\$\$|\$[^$\n]+\$|\{\{blank\}\}|\{\{image:\d+\}\}|\*\*[^*\n]+\*\*)/g)
@@ -314,6 +344,25 @@
       ${recite && ui.data.canGrade ? review().markButton(ui, activeGroup(ui), item) : ''}</li>`;
   }
 
+  function formatLastMistake(meta) {
+    if (!meta) return '';
+    const statusLabel = meta.cardStatus === 'partial' ? '黄灯待补漏' : '红灯未掌握';
+    const statusCls = meta.cardStatus === 'partial' ? 'is-yellow' : 'is-red';
+    const sourceLabel = meta.statusSource === 'self' ? '逐点自查' : '规则判分';
+    const missed = Array.isArray(meta.missedPoints) && meta.missedPoints.length
+      ? `<p class="art100d-mistake-detail"><strong>上次漏背要点：</strong>${meta.missedPoints.map(pt => escape(pt)).join('；')}</p>`
+      : '';
+    const rawAns = meta.studentAnswer;
+    const ansText = rawAns && typeof rawAns === 'object' && rawAns.type === 'handwriting'
+      ? '手写 / 拍照作答'
+      : Array.isArray(rawAns) ? rawAns.filter(Boolean).join(' / ') : String(rawAns || '').trim();
+    const ansHtml = ansText ? `<p class="art100d-mistake-detail"><strong>上次作答：</strong>${escape(ansText.length > 100 ? ansText.slice(0, 99) + '…' : ansText)}</p>` : '';
+    return `<div class="art100d-mistake-meta">
+      <span class="art100d-badge ${statusCls}">${statusLabel}</span>
+      <span class="art100d-badge">${sourceLabel}</span>
+      ${missed}${ansHtml}</div>`;
+  }
+
   function reviewCards(group, paper) {
     return `<ol class="art100d-item-list">${group.items.map(item => {
       const front = item.frontContent
@@ -321,6 +370,7 @@
         : escape(sourceLabel(item));
       return `<li class="art100d-item art100d-knowledge-card" data-item="${escape(item.id)}">
         <div class="art100d-item-index">第 ${escape(item.sequence)} 卡</div>
+        ${formatLastMistake(item.lastMistake)}
         <div class="art100d-content">${front}</div>
         ${paper ? '' : `<details><summary>核对原文与要点</summary>
           <div class="art100d-content is-highlighted">${contentMarkup(item, 'recite')}</div></details>`}</li>`;
@@ -394,8 +444,13 @@
     }).join('');
     const overview=window.ArtWorkload?.describe(ui.data.subjects.map(s=>s.key),ui.selection) || '';
     const queue=load.queue;
+    const pieceTitle=item=>{
+      if(ui.study?.back)return item.title;
+      const seq=group.items?.find(card=>card.id===item.itemId)?.sequence;
+      return seq?'第 '+seq+' 张卡':'知识卡';
+    };
     const priority=queue ? `<div class="art100d-meta">
-      ${queue.selected.map(item=>`<div>${escape(item.reason)} · 第 ${escape(item.dayIndex)} 天 · ${escape(item.title)} 第 ${escape(item.segment)} 段</div>`).join('')}
+      ${queue.selected.map(item=>`<div>${escape(item.reason)} · 第 ${escape(item.dayIndex)} 天 · ${escape(pieceTitle(item))} 第 ${escape(item.segment)} 段</div>`).join('')}
       ${queue.classicCount?`<div>古诗文已占用 ${escape(queue.classicCount)} 个必练名额</div>`:''}
       ${queue.carriedDone?'<div>今日已补练一段，计入本科限量。</div>':''}
       ${queue.unmatchedCount?'<div>部分已讲考点暂无对应卡，保留现有学习范围。</div>':''}
@@ -437,9 +492,11 @@
     if (!card) return '<p role="status">当天暂无可学习的卡片。</p>';
     const { group, item, index, learned } = card;
     const { active, back } = ui.study;
-    const tags = [...new Set([item.chapter, item.volume].filter(Boolean))];
+    // Imported chapter names sometimes include the full definition.
+    const heading = item.frontContent?.trim().match(/^【([^】]{1,54})】/)?.[1];
+    const tags = [...new Set([back ? item.chapter : heading, item.volume].filter(Boolean))];
     const front = item.frontContent ? { ...item, content: item.frontContent, images: item.frontImages, highlights: [] } : null;
-    const content = back ? contentMarkup(item, 'recite') : front ? contentMarkup(front, 'test') : escape(item.chapter || group.label);
+    const content = back ? contentMarkup(item, 'recite') : front ? contentMarkup(front, 'test') : escape(group.label);
     const verse = group.key === 'cn' && ((back ? item.content : item.frontContent) || '').length < 90 &&
       !(back ? item.images : item.frontImages)?.length;
     return `<section class="art100d-study" aria-label="逐张学习">
@@ -448,7 +505,7 @@
         ${verse ? studyLandscape : ''}
         <div class="art100d-study-side">
           <h3 tabindex="-1">${back ? '背面 · 完整要点' : '正面 · 语境提示'}</h3>
-          <span data-study-badge>${learned ? '已学' : ''}</span>
+          ${ui.focusRef===null&&item.sequence?'<span>第 '+escape(item.sequence)+' 张</span>':''}<span data-study-badge>${learned ? '已学' : ''}</span>
           ${ui.data.canGrade ? review().markButton(ui, group, item) : ''}
         </div>
         <div class="art100d-study-copy">
@@ -645,6 +702,12 @@
   }
 
   async function handleClick(ui, event) {
+    const clickedImg = event.target.closest('img');
+    if (clickedImg && !event.target.closest('button, a') && ui.dialog.contains(clickedImg) && window.MrxuFigures?.open) {
+      event.preventDefault();
+      event.stopPropagation();
+      return window.MrxuFigures.open(clickedImg, clickedImg);
+    }
     const target = event.target.closest('button');
     if (!target || target.disabled || !ui.dialog.contains(target)) return;
     if (target.hasAttribute('data-art100d-close')) return ui.close();
@@ -690,7 +753,7 @@
       return void loadPanel(ui, 'review');
     }
     if (target.hasAttribute('data-retry-panel')) return void loadPanel(ui, ui.pane, ui.stage);
-    if (target.dataset.calendarDay) return void loadPanel(ui, 'day', ui.allowRecite ? 'recite' : 'test', Number(target.dataset.calendarDay));
+    if (target.dataset.calendarDay) return void loadPanel(ui, 'day', ui.allowRecite || (document.querySelector('meta[name="five-desk"]')&&Number(target.dataset.calendarDay)<=100) ? 'recite' : 'test', Number(target.dataset.calendarDay));
     if (target.dataset.print === ui.stage) return void printSheet(ui, target.dataset.print);
     if (target.hasAttribute('data-short')) {
       const current=ui.stage==='recite' && ui.view.compact?currentCard(ui)?.group:activeGroup(ui);
@@ -728,15 +791,24 @@
   }
 
   function launchQuiz(view, course, options, onReturn, opener, inputMode = 'type') {
+    const isHumanities = humanitiesSubjects.has(course?.subjectKey);
     return window.MingshiV2Components.ArtQuiz?.open({
       course: '100d', owner: view.owner, title: '知识背诵闭卷过关', unit: '卡', submitInk: true,
-      showAllResults: true, penGuide: '点选题干空位后书写，交卷时自动标号，手写卡由老师复核。', ...course, opener, inputMode, onReturn,
-      request: (route, body) => request('/' + route, body), renderMath, onReviewChange: view.onReviewChange,
+      showAllResults: true,
+      humanitiesSelfCheck: isHumanities,
+      penGuide: isHumanities
+        ? '点选题干空位后手写或拍照上传，提交后立刻对照标答逐点自查。'
+        : '点选题干空位后书写，交卷时自动标号，手写卡由老师复核。',
+      ...course, opener, inputMode, onReturn,
+      request: (route, body) => request('/' + route, body),
+      selfCheck: body => request('/self-check', body),
+      reportAnswerError: body => request('/answer-feedback', body),
+      renderMath, onReviewChange: view.onReviewChange,
       renderQuestion: (item, index, canType, handwrite) => `<div class="art100d-knowledge-card">
         <div class="art100d-content">${contentMarkup(item, canType ? 'typing' : handwrite ? 'quiz-pen' : 'test')}</div></div>`,
       readAnswer: (element, item) => Array.from({ length: item.blankCount }, (_, index) =>
         element.querySelector(`[data-blank="${index}"]`)?.value ?? ''),
-      renderReference: item => item.teacherContent ? `<details><summary>老师版原文与要点</summary>
+      renderReference: item => item.teacherContent ? `<details open class="art-quiz-reference-panel"><summary>原书标准答案与公式图</summary>
         <div class="art100d-content art-quiz-reference">${contentMarkup({
           ...item, content: item.teacherContent, images: item.solutionImages
         }, 'recite')}</div></details>` : ''
@@ -876,7 +948,7 @@
   }, open(host, action, opener) {
     const view = views.get(host);
     if (!view?.calendar) return false;
-    openDialog(view, !view.calendar.current?.dayIndex && ['recite', 'test'].includes(action) ? 'review' : action, opener);
+    openDialog(view, !opener?.dataset?.fiveDay && !view.calendar.current?.dayIndex && ['recite', 'test'].includes(action) ? 'review' : action, opener);
     return true;
   }, openReview(host, opener) {
     const view = views.get(host);

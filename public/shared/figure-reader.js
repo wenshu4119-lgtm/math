@@ -94,8 +94,13 @@
     const targets=root.matches?.(media)?[root]:[...root.querySelectorAll(media)];
     for (const el of targets) {
       if (!el.isConnected || attached.has(el) || el.closest('button,a,.katex,svg svg,[data-figure-reader],.site-icon,[aria-hidden=true]')) continue;
-      if (el.localName==='img' && (el.classList.contains('inline') || el.width>0 && el.width<48 && el.height<48)) continue;
+      const inRecitation = Boolean(el.closest('.art100d-content, .art-quiz-reference'));
+      if (el.localName==='img' && !inRecitation && (el.classList.contains('inline') || el.width>0 && el.width<48 && el.height<48)) continue;
       attached.add(el);
+      if (el.localName==='img') {
+        el.style.cursor='zoom-in';
+        el.addEventListener('click',e=>{e.stopPropagation();open(el,el);});
+      }
       const button=document.createElement('button');
       button.type='button';button.className='figure-expand no-print';
       button.textContent='全屏看图';button.setAttribute('aria-haspopup','dialog');

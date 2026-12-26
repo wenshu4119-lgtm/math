@@ -1,3 +1,4 @@
+import { TRAINING } from './art-training-calendar.mjs';
 import { courseTitle } from './reviewed-curriculum.mjs';
 import { measuredArtLight } from './art-measured-lights.mjs';
 import { addDaysIso, defaultTodayShanghaiIso } from '../art-sprint-engine.mjs';
@@ -177,7 +178,7 @@ async function directory(db, subject, schedule, roster, today) {
       GROUP BY s.day,a.item_id ORDER BY s.day,COUNT(*) DESC,a.sequence`)
       .bind(slots('recite',true),subject),
     db.prepare(`WITH assigned AS (SELECT DISTINCT value->>0 AS day,value->>1 AS source_day FROM json_each(?))
-      SELECT DISTINCT s.day AS day_index,a.module FROM art_120d_questions a JOIN assigned s ON s.source_day=a.day_index
+      SELECT DISTINCT s.day AS day_index,a.module FROM ${TRAINING} a JOIN assigned s ON s.source_day=a.training_day
       WHERE a.subject_key=? ORDER BY s.day,a.module`).bind(slots('practice'),COURSE_SUBJECT[subject] || subject),
     db.prepare(`SELECT g.section_id,g.textbook_ref,b.title AS book_title,c.title AS chapter_title,s.title AS section_title,
       (SELECT json_group_array(value->>'$.title') FROM json_each(g.lesson_json,'$.topics')) AS topic_titles
@@ -204,7 +205,7 @@ export async function highFrequency(db, roster, subject, schedule) {
       SELECT p.student_id,'120d' AS course,a.question_id AS id,
         NOT EXISTS(SELECT 1 FROM json_each(p.wrong_ids) j WHERE j.value=a.question_id) AS right
       FROM art_120d_progress p JOIN roster r USING(student_id)
-      JOIN art_120d_questions a ON a.subject_key=p.subject_key AND a.day_index=p.day_index
+      JOIN ${TRAINING} a ON a.subject_key=p.subject_key AND a.training_day=p.day_index
       WHERE p.subject_key=? AND p.day_index BETWEEN r.practice_first AND r.practice_last
         AND NOT EXISTS(SELECT 1 FROM json_each(p.last_submission_json,'$.pendingIds') j WHERE j.value=a.question_id)
     ),
@@ -376,8 +377,8 @@ async function dailyRows(db, course, subject, dayIndex, studentId) {
     return read(db.prepare(`SELECT item_id AS id,student_test_content AS stem,student_images AS images,'[]' AS options
       FROM art_100d_items WHERE day_index=? AND subject_key=? ORDER BY sequence`).bind(dayIndex, subject));
   }
-  return read(db.prepare(`SELECT question_id AS id,stem,images,options FROM art_120d_questions
-    WHERE day_index=? AND subject_key=? ORDER BY sequence`).bind(dayIndex, COURSE_SUBJECT[subject] || subject));
+  return read(db.prepare(`SELECT question_id AS id,stem,images,options FROM ${TRAINING}
+    WHERE training_day=? AND subject_key=? ORDER BY sequence`).bind(dayIndex, COURSE_SUBJECT[subject] || subject));
 }
 
 async function dailyPapers(db, actor, today, input) {

@@ -328,7 +328,13 @@ export async function loadPublishedKnowledgeLessons(db, {stage,subjectKey,bookId
 export async function loadPublishedKnowledgeLessonSummaries(db) {
   const rows = await read(db,`SELECT g.section_id,b.book_id,b.stage,b.subject_key,b.title AS book_title,
       c.chapter_id,c.title AS chapter_title,s.title AS section_title,
-      (SELECT json_group_array(json_extract(value,'$.id')) FROM json_each(g.lesson_json,'$.topics')) AS topic_ids_json
+      CASE
+        WHEN EXISTS (SELECT 1 FROM knowledge_lesson_node_links l WHERE l.section_id=g.section_id)
+          THEN (SELECT json_group_array(json_extract(value,'$.id')) FROM json_each(g.lesson_json,'$.topics'))
+        WHEN COALESCE(json_array_length(g.lesson_json,'$.topics'),0) > 0
+          THEN '["__has_topics__"]'
+        ELSE '[]'
+      END AS topic_ids_json
     FROM knowledge_textbook_lesson_guides g JOIN knowledge_textbook_sections s ON s.section_id=g.section_id
     JOIN knowledge_textbook_chapters c ON c.chapter_id=s.chapter_id JOIN knowledge_textbook_books b ON b.book_id=c.book_id
     WHERE g.review_status='approved'
@@ -357,21 +363,48 @@ async function loadKnowledgeSectionMetadata(db,{stage,subjectKey,bookId,chapterI
   return sectionView(row);
 }
 
-function lessonAccess(viewer, section) {
-  if (!viewer.deepAccess) return false;
+function lessonContentStage(viewer, section) {
+  if (section.stage !== 'senior') return section.stage;
+  if (viewer.contentStage === 'art' || viewer.gradeBand === 'art' ||
+      viewer.account?.stage === 'art_culture' || viewer.account?.learnerCategory === 'art_full') {
+    return 'art';
+  }
+  return section.stage;
+}
+
+function lessonMembershipAllows(viewer, membership, section) {
+  if (membershipAllows(membership, lessonContentStage(viewer, section), section.subjectKey)) return true;
+  if (section.stage === 'senior') {
+    return membershipAllows(membership, 'senior', section.subjectKey) ||
+      membershipAllows(membership, 'art', section.subjectKey);
+  }
+  return false;
+}
+
+function lessonAccessStatus(viewer, section) {
+  if (!viewer.deepAccess) {
+    if (['parent', 'market'].includes(viewer.role)) return { accessible: false, accessReason: 'role_catalog_only' };
+    if (viewer.membershipStatus === 'archived') return { accessible: false, accessReason: 'membership_archived' };
+    if (!viewer.role && !viewer.actorRole) return { accessible: false, accessReason: 'login_required' };
+    return { accessible: false, accessReason: 'membership_required' };
+  }
   const membership = viewer.role === 'student' ? viewer.membershipAccess : null;
-  if (membership && (!membership.premium || !membershipAllows(membership,lessonContentStage(viewer,section),section.subjectKey))) return false;
+  if (membership && (!membership.premium || !lessonMembershipAllows(viewer, membership, section))) {
+    return { accessible: false, accessReason: membership.premium ? 'membership_scope_required' : 'membership_required' };
+  }
   try {
-    enforceSceneScope(viewer.account,section.stage,section.subjectKey);
-    return true;
+    enforceSceneScope(viewer.account, section.stage, section.subjectKey);
+    return { accessible: true, accessReason: '' };
   } catch (error) {
-    if (error.status === 403) return false;
+    if (error.status === 403) {
+      return { accessible: false, accessReason: error.code === 'stage_not_allowed' ? 'stage_locked' : 'subject_not_bound' };
+    }
     throw error;
   }
 }
 
-function lessonContentStage(viewer, section) {
-  return section.stage === 'senior' && viewer.contentStage === 'art' ? 'art' : section.stage;
+function lessonAccess(viewer, section) {
+  return lessonAccessStatus(viewer, section).accessible;
 }
 
 async function nodeLinks(db,{stage,subjectKey,sectionId,nodeId}) {
@@ -468,7 +501,7 @@ export async function getKnowledgeSection(db,viewer,filters,{offset = 0,loadFall
   const [published] = await loadPublishedKnowledgeLessons(db, filters);
   const section = published || await loadKnowledgeSectionMetadata(db,filters);
   if (!section) fail(404,'knowledge_section_not_found','未找到当前教材课节。');
-  const accessible = lessonAccess(viewer,section);
+  const { accessible, accessReason } = lessonAccessStatus(viewer,section);
   const trial = !accessible && Boolean(published && viewer.checkTrial) && (await viewer.checkTrial({
     stage:lessonContentStage(viewer,section),subjectKey:section.subjectKey,module:'study_guide',itemId:section.id
   })) !== false;
@@ -478,7 +511,9 @@ export async function getKnowledgeSection(db,viewer,filters,{offset = 0,loadFall
     const fallback = accessible && loadFallback ? await loadFallback(section,{offset,practiceAllowed}) : null;
     const {nodeIds,count,questions} = fallback?.practice || emptyPractice;
     return {
-      ok:true,section:{...section,lessonGuideAvailable:false},deepAccess:accessible,practiceAllowed,
+      ok:true,section:{...section,lessonGuideAvailable:false},deepAccess:accessible,
+      ...(accessible || !accessReason ? {} : {accessReason}),
+      practiceAllowed,
       fallback:{cards:fallback?.cards || [],chapter:{id:section.chapterId,title:section.chapterTitle},guideStatus:'pending_review'},
       relatedQuestions:questions,relatedQuestionCount:count,relatedQuestionOffset:offset,
       practice:{match:count ? (fallback?.practice.match || 'curated') : 'none',stage:practiceAllowed ? section.stage : '',nodeIds}
@@ -509,7 +544,9 @@ export async function getKnowledgeSection(db,viewer,filters,{offset = 0,loadFall
     ok:true, section:{
       ...metadata, lessonGuideAvailable:true, ...(trial ? {sourceUrl:''} : {}),
       ...(accessible || trial ? {lessonGuide:display} : {})
-    }, deepAccess:accessible || trial, ...(trial ? {trial:true} : {}), practiceAllowed,
+    }, deepAccess:accessible || trial, ...(trial ? {trial:true} : {}),
+    ...(accessible || trial || !accessReason ? {} : {accessReason}),
+    practiceAllowed,
     relatedQuestions:questions,relatedQuestionCount:count,relatedQuestionOffset:offset,
     practice:{match:count ? 'curated' : 'none',stage:practiceAllowed ? section.stage : '',nodeIds}
   };

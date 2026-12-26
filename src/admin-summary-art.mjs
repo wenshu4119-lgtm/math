@@ -1,3 +1,4 @@
+import { TRAINING } from './art-training-calendar.mjs';
 import { artStudyAnchorDate, artStudyDate, ART_ROUND_ONE_DAYS } from './art-study-cycle.mjs';
 import { weeklySubject } from './art-gaokao-weekly-blueprints.mjs';
 import { accuracyLight } from './accuracy-light.mjs';
@@ -9,8 +10,8 @@ const KINDS = ['背诵过关', '基础训练'];
 const EMPTY = Object.freeze([]);
 const CATALOG = `SELECT 0 kind,day_index day,subject_key subject,COUNT(*) n
   FROM art_100d_items WHERE day_index<=? GROUP BY day_index,subject_key
-  UNION ALL SELECT 1,day_index,subject_key,COUNT(*) FROM art_120d_questions
-  WHERE day_index<=? GROUP BY day_index,subject_key`;
+  UNION ALL SELECT 1,training_day,subject_key,COUNT(*) FROM ${TRAINING}
+  WHERE training_day<=? GROUP BY training_day,subject_key`;
 
 // The progress primary keys already collapse paper, online and retests to one
 // current result. Short drills, queue-only retests and papers awaiting teacher

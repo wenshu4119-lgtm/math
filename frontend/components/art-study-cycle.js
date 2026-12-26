@@ -171,7 +171,7 @@
     }
     drawLightBoard(root, view.anonymousCourse);
     const retry = key => components.StudentToday.metricRetry(view, key, () => {
-      if (todayViews.get(view.host) === view) view.public.refresh();
+      if (todayViews.get(view.host) === view) return retryFailed(view,key);
     });
     for (const key of ['recitation', 'practice']) {
       if (view[key + 'Locked']) setMetric(root, key, '未开通');
@@ -197,7 +197,7 @@
     updateTools('recitation', toolButton('recitation-calendar', '过关日历', 'calendar-check') +
       (view.coordination&&!view.recitationLocked?toolButton('classics','古诗文过关','book-open'):''));
     const grid=root.querySelector("[data-art-grid]");
-    const weekly = !grid && view.practiceCalendar?.current?.week && !view.practiceCalendar.current.finished;
+    const weekly = !grid && view.practiceCalendar?.current?.week && !(view.practiceCalendar.current.weeklyFinished ?? view.practiceCalendar.current.finished);
     updateTools('practice', toolButton('practice-calendar', '训练日历', 'calendar-days') +
       (view.coordination?toolButton('materials','讲义与作业','book-open'):'')+
       (weekly ? toolButton('weekly', '全科周考', 'trophy') : ''));
@@ -217,6 +217,28 @@
 
   // A single self-assessment or study mark only changes this course's queue.
   // Refresh it independently of the calendar and any in-flight lesson request.
+  async function retryFailed(view,metric){
+    const keys=metric==='review'?['recitation','practice']:[metric];
+    for(const key of keys){
+      if(todayViews.get(view.host)!==view||view.retrying.has(key))continue;
+      view.retrying.add(key);
+      try{
+        if(view[key+'Error'] && (metric!=='review'||!view[key+'Calendar'])){
+          view[key+'Error']='';
+          const module=key==='recitation'?components.Art100d:components.Art120d;
+          await module.ready(key==='recitation'?view.recitation:view.training,{fresh:true});
+        }else if(metric==='review'&&view[key+'ReviewError']){
+          view[key+'ReviewError']=false;
+          await refreshReview(view,key,true);
+        }else if(metric!=='review'&&view[key+'DayError']){
+          view[key+'DayError']=false;
+          await readDay(view,key,view.warmGeneration[key],true);
+        }
+      }finally{view.retrying.delete(key);}
+    }
+    drawToday(view);
+  }
+
   async function refreshReview(view, key, fresh = false) {
     if (todayViews.get(view.host) !== view) return;
     const { prefix, review } = calendarRoutes[key];
@@ -225,7 +247,7 @@
     const current = () => todayViews.get(view.host) === view && revision === view.reviewGeneration[key];
     if (fresh) cache.invalidate(prefix + 'review');
     try {
-      const packet = await cache.read(prefix + review);
+      const packet = await cache.read(prefix + review,{fresh});
       if (!current()) return;
       view[key + 'Review'] = packet;
       view[key + 'ReviewError'] = false;
@@ -236,39 +258,45 @@
     drawToday(view);
   }
 
+  async function readDay(view,key,generation,fresh=false){
+    const current=()=>todayViews.get(view.host)===view&&view.warmGeneration[key]===generation;
+    const day=view[key+'Calendar']?.current?.dayIndex;
+    if(!day||!current())return;
+    const routes=calendarRoutes[key],cache=components.StudentTaskCache;
+    try{
+      const packet=await cache.read(routes.prefix+routes.day(day),{fresh});
+      if(!current())return;
+      view[key+'Day']=packet;
+      view[key+'DayError']=false;
+      const groups=packet.subjects||packet.groups||[];
+      const group=key==='recitation'?groups[0]:groups.find(g=>g.items?.length&&g.progress?.light==='pending')||groups.find(g=>g.items?.length);
+      cache.warmImages(...(group?.items?.slice(0,3)||[]));
+    }catch(error){
+      if(!current())return;
+      view[key+'DayError']=true;
+      if([402,403].includes(error.status))view[key+'Locked']=true;
+    }
+    drawToday(view);
+  }
+
   function warmCourse(view, key, calendar) {
     if (!calendar) return;
     const cache = components.StudentTaskCache;
-    const routes = calendarRoutes[key];
-    const day = calendar.current?.dayIndex;
     view[key + 'Day'] = view[key + 'Review'] = undefined;
     view[key + 'DayError'] = view[key + 'ReviewError'] = false;
     const generation = ++view.warmGeneration[key];
     const reviewGeneration = ++view.reviewGeneration[key];
     const current = () => todayViews.get(view.host) === view && view.warmGeneration[key] === generation;
-    const warm = (route, kind, activeGroup) => {
-      if (!route) return;
-      void cache.read(routes.prefix + route).then(packet => {
-        if (!current()) return;
-        view[key + kind] = packet;
-        view[key + kind + 'Error'] = false;
-        const group = activeGroup(packet.subjects || packet.groups || []);
-        cache.warmImages(...(group?.items?.slice(0, 3) || []));
-        drawToday(view);
-      }).catch(error => {
-        if (!current()) return;
-        view[key + kind + 'Error'] = true;
-        if (kind === 'Day' && [402,403].includes(error.status)) view[key + 'Locked'] = true;
-        drawToday(view);
+    cache.idle(()=>{
+      if(!current())return;
+      const enqueue=cache.background||((run)=>run());
+      void enqueue(()=>readDay(view,key,generation));
+      // The consolidated review card already loads /art-learning/summary.
+      if(!view.root?.querySelector('[data-art-grid]'))void enqueue(()=>{
+        if(current()&&reviewGeneration===view.reviewGeneration[key])return refreshReview(view,key);
       });
-    };
-    cache.idle(() => {
-      if (!current()) return;
-      warm(day && routes.day(day), 'Day', groups => key === 'recitation' ? groups[0] :
-        groups.find(group => group.items.length && group.progress?.light === 'pending') || groups.find(group => group.items.length));
-      if (reviewGeneration === view.reviewGeneration[key]) void refreshReview(view, key);
-      if (key === 'practice' && calendar.current?.week && !calendar.current.finished) {
-        void components.ArtGaokaoWeekly?.readStatus(calendar.current.week).catch(() => {});
+      if(key==='practice'&&calendar.current?.week&&!(calendar.current.weeklyFinished??calendar.current.finished)){
+        void enqueue(()=>current()?components.ArtGaokaoWeekly?.readStatus(calendar.current.week).catch(()=>{}):undefined);
       }
     });
   }
@@ -380,7 +408,7 @@
         refresh(){}
       };
     }
-    const view = { host, owner, date, recitation, training, anonymousCourse: account.anonymousCourse,
+    const view = { host, owner, date, recitation, training, retrying:new Set(), anonymousCourse: account.anonymousCourse,
       resumePending:new Set(['recitation', 'practice']), warmGeneration: { recitation: 0, practice: 0 },
       reviewGeneration: { recitation: 0, practice: 0 } };
     view.public = {
@@ -425,8 +453,8 @@
       component?.mount(target, state, account, {
         compact: true,
         onReviewChange: () => {
-          components.ArtLearning?.refresh();
-          void refreshReview(view,key,true);
+          components.ArtLearning?.refresh('review');
+          if(!view.root?.querySelector('[data-art-grid]'))void refreshReview(view,key,true);
         },
         getOpener: () => view.root?.querySelector(`[data-today-step="${key}"]`),
         onResumeChecked() {

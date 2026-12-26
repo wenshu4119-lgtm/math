@@ -342,13 +342,13 @@ SOFTWARE.
       html: `
         <h3>一、向开源项目 thewyj.uk 致谢</h3>
         <p>本平台在轻量级边缘部署模式、无构建极简前端组织及部分学习工作流设计理念上，受开源项目 <strong><code>thewyj.uk</code></strong> 及其开源生态探索的启发，并在此基础上结合实际教学与备考场景独立演进开发。</p>
-        <p>特此在学生端与家长端页面公开致谢，欢迎前往以下两个官方入口了解与支持原项目：</p>
+        <p>原项目 Aeris（仅设计参考） · Copyright (c) 2025–2026 WYJ0904 · 原作者有权授权的原创程序代码采用 AGPL-3.0-only。</p>
         <div class="site-legal-card-grid">
-          <a class="site-legal-link-card" href="https://thewyj.uk" target="_blank" rel="noopener noreferrer">
+          <a class="site-legal-link-card" href="https://www.thewyj.uk" target="_blank" rel="noopener noreferrer">
             <span class="site-legal-link-card-icon" aria-hidden="true">${icon('globe', 18)}</span>
             <span class="site-legal-link-card-copy">
-              <strong>访问 thewyj.uk 官网</strong>
-              <small>https://thewyj.uk</small>
+              <strong>原作者 WYJ0904 的项目主页</strong>
+              <small>https://www.thewyj.uk</small>
             </span>
             <span class="site-legal-link-card-arrow" aria-hidden="true">${icon('external-link', 16)}</span>
           </a>

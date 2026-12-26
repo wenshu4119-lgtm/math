@@ -44,6 +44,9 @@ export function hasSiteSession(request) {
   return /(?:^|;\s*)mrxu_session=/.test(request.headers.get('Cookie') || '');
 }
 
+// Leave the individual student desk choice to /student and its existing gate.
+export const workspaceHome=Object.freeze({admin:'/target-plan',teacher:'/teacher/cockpit',student:'/student',parent:'/parent'});
+
 const HOME_ROLES = Object.freeze({ student: '学生端', teacher: '教师端', admin: '教务工作台', parent: '家长端' });
 
 export async function publicHome(request, env, url, role) {
@@ -62,9 +65,9 @@ export async function publicHome(request, env, url, role) {
     const start = role === 'student' ? '继续今日学习' : '进入工作台';
     const html = (await asset.text())
       .replace(/(<nav class="nav accounts"[^>]*>)[\s\S]*?<\/nav>/,
-        `$1<span class="home-role">${HOME_ROLES[role]}</span><a class="button primary" href="/${role}">进入我的工作台</a></nav>`)
+        `$1<span class="home-role">${HOME_ROLES[role]}</span><a class="button primary" href="${workspaceHome[role]}">进入我的工作台</a></nav>`)
       .replace(/<a [^>]*\bdata-home-start\b[^>]*>[^<]*<\/a>/,
-        `<a class="button primary" data-home-start href="/${role}">${start}</a>`)
+        `<a class="button primary" data-home-start href="${workspaceHome[role]}">${start}</a>`)
       .replace(/<a [^>]*\bdata-home-trial\b[^>]*>[^<]*<\/a>/,
         '<a class="button secondary" data-home-trial href="/exam-photo-diagnosis">试卷诊断</a>');
     return new Response(html, { status: asset.status, headers });

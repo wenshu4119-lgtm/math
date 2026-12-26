@@ -201,6 +201,9 @@ function catalogNodes(stage, subjectKey, liveRows, questionRows, cardRows) {
 
 async function readCatalog(db, { subdomain, stage, subjects }) {
   const subjectKeys = JSON.stringify(subjects.map(subject => subject.key));
+  // Only English needs the recursive listening exclusion. The general
+  // eligibility predicate still applies to every subject.
+  const written = subjects.some(s=>s.key==='en') ? ENGLISH_WRITTEN_QUESTION_SQL : '1';
   const [nodeRows, questionRows, cardRows] = await Promise.all([
     db.prepare(`SELECT node_id, parent_id, subject_key, title, sort_order FROM manual_nodes
       WHERE stage = ? AND subject_key IN (SELECT value FROM json_each(?)) ORDER BY sort_order, node_id`).bind(stage, subjectKeys).all(),
@@ -212,7 +215,7 @@ async function readCatalog(db, { subdomain, stage, subjects }) {
             AND q.paper_region NOT LIKE '%模拟%' AND q.paper_region NOT LIKE '%原创%'
             THEN q.paper_year || '|' || trim(q.paper_region) END AS exam_key
         FROM question_bank q WHERE q.stage = ? AND q.subject_key IN (SELECT value FROM json_each(?))
-          AND q.manual_node_id IS NOT NULL AND ${QBANK_USABLE_SQL} AND ${ENGLISH_WRITTEN_QUESTION_SQL}
+          AND q.manual_node_id IS NOT NULL AND ${QBANK_USABLE_SQL} AND ${written}
       ), counts AS (
         SELECT subject_key, manual_node_id, SUM(is_mother) AS mother_count,
           json_group_array(DISTINCT exam_key) FILTER (WHERE exam_key IS NOT NULL) AS exam_keys,
@@ -233,7 +236,11 @@ async function readCatalog(db, { subdomain, stage, subjects }) {
   }) };
 }
 
-async function serveCatalog(db, url) {
+// Only the anonymous catalog may be shared. Never retain a Response stream,
+// request, session or failed promise. The finite keys are validated by resolveScope.
+const catalogReads = new WeakMap();
+const catalogHeaders = {'Access-Control-Allow-Origin':'*','Cache-Control':'public, max-age=60, s-maxage=300'};
+async function serveCatalog(db, url, waitUntil) {
   const requested = url.searchParams.get('subdomain') || url.searchParams.get('track') || url.searchParams.get('stage');
   const scope = resolveScope(url, requested, field(url.searchParams.get('subjectKey')), true);
   const cache = globalThis.caches?.default;
@@ -242,14 +249,37 @@ async function serveCatalog(db, url) {
   if (scope.subjectKey) cacheUrl.searchParams.set('subjectKey', scope.subjectKey);
   cacheUrl.searchParams.set('format', '1');
   const key = new Request(cacheUrl);
-  const cached = await cache?.match(key).catch(() => undefined);
-  if (cached) return cached;
-
-  const response = reply(await readCatalog(db, scope), 200, {
-    'Access-Control-Allow-Origin': '*', 'Cache-Control': 'public, max-age=60, s-maxage=300'
-  });
-  await cache?.put(key, response.clone()).catch(() => {});
-  return response;
+  // Cache API misses appear as 504 subrequests; they are not client errors.
+  let store=catalogReads.get(db);
+  if(!store)catalogReads.set(db,store=new Map());
+  const existing=store.get(key.url);
+  if(existing && (existing.pending || Date.now()<existing.expires)){
+    return reply(await existing.data,200,catalogHeaders);
+  }
+  const entry={pending:true,expires:0};
+  entry.data=(async()=>{
+    try{
+      const cached=await cache?.match(key);
+      if(cached?.ok){
+        const data=await cached.json();
+        if(data?.ok && data.subdomain===scope.subdomain && data.stage===scope.stage &&
+           data.subjects?.map(s=>s.subjectKey).join(',')===scope.subjects.map(s=>s.key).join(','))return data;
+      }
+    }catch{/* A cache failure must not block the real query. */}
+    const data=await readCatalog(db,scope);
+    if(cache){
+      const put=Promise.resolve().then(()=>cache.put(key,reply(data,200,catalogHeaders))).catch(()=>{});
+      if(waitUntil)waitUntil(put);else await put;
+      entry.expires=Date.now()+60000;
+    }
+    return data;
+  })();
+  store.set(key.url,entry);
+  try{return reply(await entry.data,200,catalogHeaders);}
+  finally{
+    entry.pending=false;
+    if(!entry.expires)store.delete(key.url);
+  }
 }
 
 function hex(buffer) {
@@ -1096,7 +1126,7 @@ async function readSharedReport(env, url) {
   return { ok: true, shared: true, subjectKey: row.subject_key, fourColorSummary: { ...groups, counts } };
 }
 
-export async function handleEnrollmentRequest(request, env, { identity = null, path, ownerStudentId, legacyOwnerId, contentTrial } = {}) {
+export async function handleEnrollmentRequest(request, env, { identity = null, path, ownerStudentId, legacyOwnerId, contentTrial, waitUntil } = {}) {
   const url = new URL(request.url);
   path ||= url.pathname;
   const method = METHODS.get(path);
@@ -1120,7 +1150,7 @@ export async function handleEnrollmentRequest(request, env, { identity = null, p
       if (practiceCookie) response.headers.append('Set-Cookie',practiceCookie);
       return response;
     }
-    if (path === CATALOG) return await serveCatalog(env.DB, url);
+    if (path === CATALOG) return await serveCatalog(env.DB, url, waitUntil);
     const learner = ownerStudentId || (identity?.role==='student' && identity.studentId) || null;
     if (path === SAMPLE) return wrap(reply(await sampleDiagnosis(env.DB, url, learner), 200,
       { 'Cache-Control': 'private, no-store' }));

@@ -32,11 +32,18 @@
   }
 
   let grid,identity,serial=0,timer,initialSource='';
+  const scheduled=new Set();
+  const pending=new Map();
   function mount(el){
+    if(el===grid&&identity===owner())return;
+    serial++;pending.clear();scheduled.clear();clearTimeout(timer);
     grid=el;identity=owner();initialSource='';
     grid.addEventListener('click',e=>{
       const action=e.target.closest('[data-learn]')?.dataset.learn;
-      if(action==='refresh')return refresh();
+      if(action==='refresh'){
+        const key=e.target.closest('[data-card-count]')?.dataset.cardCount;
+        if(key==='review'||key==='weekly')return loadCard(key);
+      }
       if(['history','scope'].includes(action))return weeklyInfo(e.target.closest('button'),action);
       const review=e.target.closest('[data-review-list]');
       if(review){
@@ -47,16 +54,34 @@
     refresh();
   }
 
-  function refresh(){
+  function refresh(only){
     if(!grid?.isConnected||identity!==owner())return;
+    for(const key of ['review','weekly'])if(only!=='review'&&only!=='weekly'||key===only)scheduled.add(key);
     clearTimeout(timer);
-    const rev=++serial;
-    const root=grid,current=()=>rev===serial&&root.isConnected&&identity===owner();
+    const rev=serial;
     timer=setTimeout(()=>{
-      if(!current())return;
-      for(const [path,key] of [['summary','review'],['week','weekly']]){
-        const box=root.querySelector('[data-card-count="'+key+'"]');
-        read(path).then(data=>{
+      if(rev!==serial)return;
+      for(const key of scheduled){
+        const live=pending.get(key);
+        if(live)live.again=true;
+        else void loadCard(key);
+      }
+      scheduled.clear();
+    },35);
+  }
+
+  function loadCard(key){
+    if(!grid?.isConnected||identity!==owner()||pending.has(key))return;
+    const root=grid,entry={},rev=serial;
+    const current=()=>root.isConnected&&root===grid&&rev===serial&&identity===owner();
+    const box=root.querySelector('[data-card-count="'+key+'"]');
+    if(!box)return;
+    pending.set(key,entry);
+    if(box.querySelector('[data-learn=refresh]'))box.textContent='正在重新读取…';
+    const path=key==='weekly'?'week?summary=1':'summary';
+    const enqueue=c.StudentTaskCache?.background||((run)=>run());
+    return Promise.resolve(enqueue(()=>current()?read(path):null)).then(data=>{
+          if(!data)return;
           if(!current())return;
           if(key==='review'){
             const dueHint=data.due?`<small>今日可跨天复测 ${data.due} 道</small>`:'';
@@ -67,14 +92,20 @@
             const state=active?('第 '+active.week+' 周'+name(active.subject)+(active.practice?'随练':'')+'进行中'):
               data.pending?'已交卷 · 待核分':f.count?f.points+'/'+f.total+' 分 · '+f.passed+'/'+f.count+' 科达标':
               phase==='upcoming'?'未开课':phase!=='round1'?'一轮已结束':'未开考';
-            const detail=phase==='round1'?'课程考点 '+data.scope.length+' 个 <span data-scope-line>关联讲义 '+(data.guides?.length??'—')+' 份</span>':'可查看已开放周次';
+            const detail=phase==='round1'?'点「本周考点范围」查看考点和关联讲义':'可查看已开放周次';
             box.innerHTML=`<strong>${active?'':'第 '+week+' 周 · '}${esc(state)}</strong><small>${detail}</small>`+
               (!active&&p.count&&!f.count?`<small>随练 ${p.points}/${p.total} 分</small>`:'');
             root.querySelector('[data-today-tool="art-weekly"]').textContent=active?'继续作答':f.count?'查看周考结果':'进入本周周测';
           }
-        }).catch(()=>{if(current())box.innerHTML=btn('重新读取','refresh')});
-      }
-    },35);
+    }).catch(error=>{
+      if(!current())return;
+      box.innerHTML=[402,403].includes(error.status)?'<small>暂无此项权限</small>':
+        '<small>暂未读到数据</small>'+btn('重新读取','refresh');
+    }).finally(()=>{
+      if(pending.get(key)!==entry)return;
+      pending.delete(key);
+      if(entry.again&&current())void loadCard(key);
+    });
   }
 
   const score=r=>r.total?r.points+'/'+r.total+' 分'+(r.passed==null?'':r.passed?' · 达标':' · 待巩固'):'待核分';
@@ -112,7 +143,7 @@
     void load(1);
   }
 
-  const notify=()=>refresh();
+  const notify=()=>refresh('review');
   function flagButton(kind){
     const account=api().getSessionAuth();
     return ['weekly','100d','120d','gaokao','variant','classic'].includes(kind)&&account?.role==='student'&&!account.anonymousCourse&&!account.trial?
@@ -394,6 +425,12 @@
           ui.status();
           onSubmitted?.(res);
           notify();
+          if(res?.nodeUpdates?.length && window.MingshiV2Store?.syncQbankProgress){
+            const st=window.MingshiV2Store.getState?.();
+            const stage=st?.lockedStage||st?.stage||'art_culture';
+            api().requestJson('/api/qbank/stats?'+new URLSearchParams({stage,subjectKey:'all'}),{upgradeOnLocked:false,cache:'no-store'})
+              .then(stats=>window.MingshiV2Store?.syncQbankProgress?.(stats)).catch(()=>{});
+          }
           renderPaperReport(ui,res,{
             onRetry:wrongIds=>{ui.element.close();onRetry?.(wrongIds,opener);},
             onDone:()=>ui.element.close()
@@ -451,7 +488,7 @@
     let generation=0,items=[],selectedIds=new Set(),assembledLimit=10;
     root.className='learn-review';
     root.innerHTML=`<div class="learn-overview"><div><strong data-pending-total>正在读取…</strong>
-      <small>同一道题需在不同日期连续答对两次。首次答对进入观察，跨日再次答对完成消灯，答错重新累计。</small></div>
+      <small>${document.querySelector?.('meta[name="five-desk"]')?'本页消灯仅代表原题跨日连续答对两次。同类题还需至少两道独立变式全部通过且无待核验，才算掌握。':'同一道题需在不同日期连续答对两次。首次答对进入观察，跨日再次答对完成消灯，答错重新累计。'}</small></div>
       <div class="learn-row">${btn('近期错题卷','paper-history')}${btn('刷新','reload')}</div></div>
       <div class="learn-filters" role="group" aria-label="按来源筛选"></div>
       <div class="learn-row">
@@ -540,7 +577,7 @@
             item.streak===1?'再练一题':'做题过关';
           const primary=item.streak===0||(item.crossDayDue&&item.streak===1);
           const slotText=item.kind==='gaokao'?'全科周考':item.kind==='mock'?'真题/手写模考':item.kind==='handout'?'数学精品讲义':
-            item.kind==='backfill'?'回填/靶向错题':item.kind==='weekly'?'第 '+item.slot+' 周':'第 '+item.slot+' 天';
+            item.kind==='backfill'?'回填/靶向错题':item.kind==='qbank'?'考点过关':item.kind==='weekly'?'第 '+item.slot+' 周':'第 '+item.slot+' 天';
           return `<article class="learn-item" data-mistake-id="${item.id}">
             <label class="learn-check-wrap" aria-label="勾选 ${esc(item.title)}">
               <input type="checkbox" class="learn-check" data-select-id="${item.id}" ${checked?'checked':''}>
@@ -659,6 +696,9 @@
       }
     }
   }
-  window.addEventListener('focus',refresh);
+  window.addEventListener('focus',()=>{
+    if(!grid?.isConnected||document.hidden||pending.size||grid.querySelector('[data-learn=refresh]'))return;
+    refresh();
+  });
   c.ArtLearning={cards,mount,refresh,review,staff,flagButton,mark};
 })();

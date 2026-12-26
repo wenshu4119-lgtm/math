@@ -26,7 +26,7 @@
 .learn-counter{grid-area:metric;min-width:0;text-align:right;line-height:1.55;color:var(--tone);font-size:15px}
 .learn-counter small,.learn-review small,.learn-staff small{display:block;color:var(--site-muted);font-size:14px;line-height:1.6}
 .learn-counts{display:flex;flex-wrap:wrap;gap:0 12px;justify-content:flex-end}
-.learn-counts button{padding:0;background:transparent;border:0;cursor:pointer;color:var(--site-muted);font:inherit;font-size:14px;min-height:32px}
+.learn-counts button{position:relative;z-index:1;padding:0;background:transparent;border:0;cursor:pointer;color:var(--site-muted);font:inherit;font-size:14px;min-height:32px}
 .learn-counts b {color:var(--tone)}
 .learn-counts button:hover{text-decoration:underline}
 .learn-review,.learn-form,.learn-staff,.learn-paper,.learn-report{display:grid;gap:14px;min-width:0;overflow-wrap:anywhere}
@@ -179,4 +179,37 @@
   .student-today [data-art-grid] .student-today-card-actions button {white-space:normal}
   .student-today [data-art-grid] .student-today-card-main .student-today-metric{justify-self:start}
   .learn-counter [data-scope-line]{display:block}
+}
+.student-today-grid[data-art-grid] .student-today-card[data-lights-card]{
+  grid-column:1 / -1;
+  padding:18px 20px;
+}
+.student-today [data-art-grid] [data-lights-card] .student-today-card-main{
+  grid-template-columns:44px minmax(0,1fr) auto auto;
+  grid-template-areas:'icon title stats action';
+  grid-template-rows:auto;
+  align-items:center;
+  gap:12px 18px;
+}
+.student-today [data-art-grid] [data-lights-card] .student-today-card-actions{
+  margin:0;
+  align-self:center;
+}
+@media(max-width:1050px){
+  .student-today [data-art-grid] [data-lights-card] .student-today-card-main{
+    grid-template-columns:44px minmax(0,1fr) auto;
+    grid-template-areas:'icon title action' 'stats stats stats';
+    grid-template-rows:auto auto;
+  }
+}
+@media(max-width:720px){
+  .student-today [data-art-grid] [data-lights-card] .student-today-card-main{
+    grid-template-columns:36px minmax(0,1fr);
+    grid-template-areas:'icon title' 'stats stats' 'action action';
+    grid-template-rows:auto auto auto;
+    gap:10px 12px;
+  }
+  .student-today [data-art-grid] [data-lights-card] .student-today-card-actions{
+    width:100%;
+  }
 }

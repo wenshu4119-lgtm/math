@@ -104,15 +104,14 @@ async function open(opener){
  root.onsubmit=e=>{e.preventDefault();void load('submit',study.assignmentId,new FormData(e.target).getAll('answer'))};
  await load('home');
 }
-function settings(root,studentId){
- const path='/api/teacher/art-classic-plan';
+function settings(root,studentId,path='/api/teacher/art-classic-plan'){
  async function show(input){
    const data=await call(input?path:path+'?'+new URLSearchParams({studentId}),input);
    if(!root.isConnected)return;
    root.innerHTML=`<form class="av-tools"><b>语文古诗文</b><label>每日单元 <select name="cap" class="v2-select">
     ${[0,1,2].map(v=>`<option value="${v}"${v===data.cap?' selected':''}>${v||'暂不开启'}</option>`).join('')}</select></label>
     <label>预留分钟 <input name="minutes" class="v2-input" type="number" min="5" max="30" value="${data.minutes||20}" required></label>
-    <label><input type="checkbox" name="extension" ${data.extension?'checked':''}>核心完成后启用拓展</label>
+    <label><input type="checkbox" name="extension" ${data.extension?'checked':''}>核心完成后启用拓展（二类选背）</label>
     <button class="v2-btn v2-btn-sm">保存安排</button></form><small role="status">${input?'已保存，已开始的任务维持原安排。':'建议每天 2 个单元、20 分钟。若每天 1 个，核心 135 个单元需延续到二轮。低于 16 分钟时部分长单元需另行调高额度。'}</small>`;
    root.querySelector('form').onsubmit=async e=>{
      e.preventDefault();const form=e.currentTarget;const v=new FormData(form);form.querySelector('button').disabled=true;
@@ -120,8 +119,8 @@ function settings(root,studentId){
      catch(err){form.querySelector('button').disabled=false;root.querySelector('small').textContent=err.message}
    };
  }
- root.innerHTML=button('设置语文古诗文计划','settings');
- root.querySelector('button').onclick=()=>show().catch(e=>{root.insertAdjacentText('beforeend',e.message)});
+ root.innerHTML=button('设置语文古诗文计划','settings')+'<small role="status"></small>';
+ root.querySelector('button').onclick=()=>show().catch(e=>{root.querySelector('[role=status]').textContent=e.message});
 }
 window.ArtClassics={open,settings};
 })();

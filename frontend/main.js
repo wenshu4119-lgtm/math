@@ -101,7 +101,7 @@
     if (path === '/knowledge') return { module: 'knowledge' };
     if (path === '/qbank') return { module: 'qbank' };
     if (path === '/deeptutor') return { module: 'deeptutor' };
-    if (path === '/student' && !first && session?.role === 'student') return { module: 'dashboard' };
+    if ((path === '/student'||path==='/student/cockpit'&&document.querySelector?.('meta[name="five-desk"]')) && !first && session?.role === 'student') return { module: 'dashboard' };
     if (first === 'demo') return { demo: second, scene: canonicalScene(third), module: fourth };
     if (path === '/admin' && (!first || first === 'direct-grant')) return { module: 'admin' };
     const canonical = canonicalScene(first);
@@ -152,9 +152,11 @@
       const task = params.get('task');
       const diagId = params.get('diagId');
       const query = new URLSearchParams();
-      if (current.pathname === '/student' && ['report','handouts','resources','review'].includes(params.get('view'))) query.set('view', params.get('view'));
+      if (current.pathname === '/student' && ['report','handouts','resources','review','lights'].includes(params.get('view'))) query.set('view', params.get('view'));
+      if(current.pathname==='/student')copyExamIntent(params,query);
       if (['art-100d', 'art-120d', 'art-weekly', 'first-practice'].includes(task)) query.set('task', task);
       if (/^diag_[a-f0-9]{32}$/i.test(diagId || '')) query.set('diagId', diagId);
+      if(current.pathname.startsWith('/student/cockpit')&&document.querySelector?.('meta[name="five-desk"]'))return;
       const destination = '/student' + (query.size ? `?${query}` : '');
       if (current.pathname + current.search + current.hash !== destination) window.history.replaceState(null, '', destination);
       return;
@@ -213,17 +215,59 @@
       const ownScene = session && !canSwitchScenes();
       const burstSubjects = scenePreset.stage === 'junior' ? (ownScene ? ['math'] : ['cn','math','en','phys','chem'])
         : (window.MingshiV2Data?.SUBJECT_ORDER?.senior || []).map(subject => subject.key);
+      let effectiveLockedStage = scenePreset.stage;
+      let effectiveSceneSubjects = activeScene === 'weekend_burst' ? burstSubjects : [];
+      let enforceSubjectScope = activeScene === 'weekend_burst';
+      if (ownScene) {
+        const normalizeBandStage = b => b === 'art' ? 'art_culture' : ['junior', 'senior', 'art_culture'].includes(b) ? b : '';
+        const nowIso = new Date().toISOString();
+        const activeGrants = (Array.isArray(session.subscriptions) ? session.subscriptions : [])
+          .filter(g => g && g.active !== false && (!g.expiresAt || g.expiresAt > nowIso));
+        if (art) {
+          effectiveLockedStage = 'art_culture';
+        } else if (!effectiveLockedStage) {
+          const grantBands = [...new Set(activeGrants.map(g => normalizeBandStage(g.allowedBand)).filter(Boolean))];
+          effectiveLockedStage = grantBands.length === 1 ? grantBands[0] : normalizeBandStage(session.stage || session.gradeBand);
+        }
+        const enrolled = Array.isArray(session.enrolledSubjects) && session.enrolledSubjects.length
+          ? session.enrolledSubjects
+          : Array.isArray(session.allowedSubjectKeys) && session.allowedSubjectKeys.length
+            ? session.allowedSubjectKeys : [];
+        if (art) {
+          effectiveSceneSubjects = art.subjectKeys;
+          enforceSubjectScope = art.subjectKeys.length > 0;
+        } else if (session.scopedMembership) {
+          const band = effectiveLockedStage === 'art_culture' ? 'art' : effectiveLockedStage;
+          const matching = activeGrants.filter(g => g.allowedBand === 'all' || (band && g.allowedBand === band));
+          const hasStageWide = matching.some(g => ['all_subjects', 'full_sprint'].includes(g.scopeType) && g.allowedSubject == null);
+          if (hasStageWide) {
+            effectiveSceneSubjects = enrolled;
+            enforceSubjectScope = enrolled.length > 0;
+          } else {
+            const granted = [...new Set(matching.map(g => g.allowedSubject).filter(Boolean))];
+            const narrowed = enrolled.length ? enrolled.filter(s => granted.includes(s)) : granted;
+            effectiveSceneSubjects = narrowed.length ? narrowed : granted;
+            enforceSubjectScope = effectiveSceneSubjects.length > 0;
+          }
+        } else if (activeScene === 'weekend_burst') {
+          effectiveSceneSubjects = enrolled.length ? enrolled : burstSubjects;
+          enforceSubjectScope = true;
+        } else if (enrolled.length) {
+          effectiveSceneSubjects = enrolled;
+          enforceSubjectScope = true;
+        }
+      }
       store.applySceneContext?.({
         activeScene,
         sceneCategory,
         scenePreset,
-        lockedStage: scenePreset.stage,
+        lockedStage: effectiveLockedStage,
         studentId: session?.studentId,
         studentAlias: session?.studentAlias,
-        stage: scenePreset.stage || session?.stage,
-        sceneSubjects: art ? art.subjectKeys : activeScene === 'weekend_burst' ? (ownScene && (session.enrolledSubjects?.length || session.allowedSubjectKeys?.length)
-          ? session.enrolledSubjects || session.allowedSubjectKeys : burstSubjects) : [],
-        preferredSubject: art ? (art.subjectKeys[0] || 'cn') : activeScene === 'weekend_burst' ? (ownScene && session.subjectKeys?.[0] || 'math') : '',
+        stage: effectiveLockedStage || session?.stage,
+        sceneSubjects: art ? art.subjectKeys : effectiveSceneSubjects,
+        enforceSubjectScope,
+        preferredSubject: art ? (art.subjectKeys[0] || 'cn') : effectiveSceneSubjects[0] || (activeScene === 'weekend_burst' ? (ownScene && session.subjectKeys?.[0] || 'math') : ''),
         scenePreview
       });
       if (activeModule !== store.getState().activeModule) store.setActiveModule(activeModule, { skipHashSync: true });
@@ -286,7 +330,12 @@
 
   function openQbankLights(options) {
     if (!session) return openLogin();
-    if (session.role === 'student') return goHome();
+    if (session.role === 'student') {
+      const store = window.MingshiV2Store;
+      if (options?.subjectKey) store.setSelectedSubject(options.subjectKey);
+      if (options?.lightFilter) store.setLightFilter(options.lightFilter);
+      return navigateStudentView('lights');
+    }
     window.MingshiV2Store.openQbankLights(options);
     window.scrollTo(0, 0);
     $('v2WorkspaceTitle')?.focus({ preventScroll: true });
@@ -394,6 +443,7 @@
   const studentPaths = Object.freeze({
     today: '/student', handouts: '/student?view=handouts',
     resources:'/student?view=resources', review:'/student?view=review',
+    lights:'/student?view=lights',
     knowledge: '/knowledge', qbank: '/qbank', report: '/student?view=report'
   });
 
@@ -401,7 +451,7 @@
     if (session?.role !== 'student' || !Object.hasOwn(studentPaths, view)) return;
     if (studentLibrary.has(view) && !canUseStudentLibrary(view)) return;
     const { pathname, search, hash } = window.location;
-    const path = studentPaths[view];
+    const path = view==='today'&&document.querySelector?.('meta[name="five-desk"]')?'/student/cockpit':studentPaths[view];
     if (pathname + search + hash !== path) window.history.pushState(null, '', path);
     applyRoute(parseRoute());
     window.scrollTo(0, 0);
@@ -469,9 +519,20 @@
   }
 
   // Rebuild a local destination from recognized learning identifiers only.
+  function copyExamIntent(params,safe) {
+    const keys=['cpExam','cpRef','cpSubject'];
+    if (!keys.every(k=>params.getAll(k).length===1) ||
+        !/^[A-Za-z0-9_.:-]{1,120}$/.test(params.get('cpExam')) ||
+        !/^[a-f0-9]{64}$/.test(params.get('cpRef')) ||
+        !/^(cn|math|en|hist|geo|politics|phys|chem|bio)$/.test(params.get('cpSubject')))return;
+    safe.set('view','resources');
+    for(const k of keys)safe.set(k,params.get(k));
+  }
   function studentIntent(params,library='') {
     const safe=new URLSearchParams();
-    if (['report','handouts','resources','review'].includes(params.get('view'))) safe.set('view',params.get('view'));
+    copyExamIntent(params,safe);
+    if(safe.has('cpExam'))return safe;
+    if (['report','handouts','resources','review','lights'].includes(params.get('view'))) safe.set('view',params.get('view'));
     if (['art-100d','art-120d','art-weekly','first-practice'].includes(params.get('task'))) safe.set('task',params.get('task'));
     if (/^diag_[a-f0-9]{32}$/i.test(params.get('diagId')||'')) safe.set('diagId',params.get('diagId'));
     if (['knowledge','qbank','deeptutor'].includes(library)) {
@@ -769,6 +830,13 @@
         window.MrxuLegal?.hydrate?.(legalFooter);
       }
       components.StudentToday.render(moduleRoot, state, session, art);
+      const five=document.querySelector?.('meta[name="five-desk"]')&&location.pathname.startsWith('/student/cockpit');
+      if(five&&art&&!art.freeArt){
+        const url=location.href;
+        import('/frontend/components/five-desk.js').then(({mountFive})=>{
+          if(location.href===url&&session?.role==='student')mountFive(moduleRoot,art,session,store);
+        }).catch(()=>moduleRoot.removeAttribute('data-five-active'));
+      }else moduleRoot.removeAttribute?.('data-five-active');
       return;
     }
     if (shell.hasAttribute('data-student-today')) {
@@ -881,9 +949,10 @@
     if (requestedSession?.studentId && requestedSession.role !== 'admin') {
       const art = artLearningScope(requestedSession);
       const state = window.MingshiV2Store.getState();
-      const subject = art && state.selectedSubject && (!art.subjectKeys.length || art.subjectKeys.includes(state.selectedSubject))
-        ? state.selectedSubject : art?.subjectKeys[0] || 'cn';
-      const statsPath = art ? '/api/qbank/stats?' + new URLSearchParams({ stage: 'art_culture', subjectKey: subject }) : '/api/qbank/stats';
+      const stageParam = state.lockedStage || state.stage;
+      const statsPath = art
+        ? '/api/qbank/stats?' + new URLSearchParams({ stage: 'art_culture', subjectKey: 'all' })
+        : '/api/qbank/stats?' + new URLSearchParams({ ...(stageParam ? { stage: stageParam } : {}), subjectKey: 'all' });
       const planPath = art ? '/api/plan/progress?stage=art_culture' : '/api/plan/progress';
       window.MingshiV2Api.requestJson(statsPath, { timeoutMs: 8000, upgradeOnLocked: false }).then(result => {
         if (session === requestedSession) window.MingshiV2Store.syncQbankProgress(result);
@@ -914,6 +983,21 @@
       (location.pathname === '/login' && new URLSearchParams(location.search).get('role') === 'admin');
     const adminDetails = adminEntry ? $('admin-access-login').content.firstElementChild.cloneNode(true) : null;
     if (adminDetails) loginForm.after(adminDetails);
+    const teacherEntry = /^\/teacher\/?$/.test(location.pathname) ||
+      (location.pathname === '/login' && entryQuery.get('role') === 'teacher');
+    if (teacherEntry) {
+      const title = $('authModalTitle');
+      if (title) title.textContent = '授课老师登录';
+      const registerBtn = login.querySelector('[data-account-register]');
+      if (registerBtn) registerBtn.hidden = true;
+      if (!login.querySelector('[data-teacher-login-hint]')) {
+        const hint = document.createElement('p');
+        hint.className = 'account-feedback';
+        hint.dataset.teacherLoginHint = '';
+        hint.textContent = '请使用教务管理员分配的授课老师账号和密码登录。';
+        loginForm.before(hint);
+      }
+    }
     const loginButtons = [...login.querySelectorAll('form button[type=submit]')];
 
     function message(dialog, text) {

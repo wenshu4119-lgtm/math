@@ -114,6 +114,33 @@ export function reviewedHandout(row) {
 }
 
 export function reviewedRecitation(row) {
+  if (row.item_id === 'art100dv2-4af3df73b9deb142c67d2cffde52a3') {
+    const teacherText = '§5.3 诱导公式\n3. 诱导公式三（$-\\alpha$）：\n（1）$\\sin(-\\alpha) = -\\sin\\alpha$\n（2）$\\cos(-\\alpha) = \\cos\\alpha$\n（3）$\\tan(-\\alpha) = -\\tan\\alpha$\n{{image:1}}';
+    const studentText = '§5.3 诱导公式\n3. 诱导公式三（$-\\alpha$）：\n（1）$\\sin(-\\alpha) =$ {{blank}}\n（2）$\\cos(-\\alpha) =$ {{blank}}\n（3）$\\tan(-\\alpha) =$ {{blank}}';
+    const teacherImages = JSON.stringify(['https://mrxu.uk/api/v1/art-100d/images/9c25d46eba3c8b899f1ea58ea77d6bba8311be8dd02b9562a753cde9eaf79ef0.webp']);
+    const answers = JSON.stringify(['$-\\sin\\alpha$', '$\\cos\\alpha$', '$-\\tan\\alpha$']);
+    const analysis = '【记忆口诀】奇变偶不变，符号看象限。\n【推导步骤】① 把 $\\alpha$ 看作锐角，则 $-\\alpha$ 在第四象限；② 第四象限中只有余弦为正，正弦和正切为负；③ 函数名不变，因此 $\\sin(-\\alpha)=-\\sin\\alpha$、$\\cos(-\\alpha)=\\cos\\alpha$、$\\tan(-\\alpha)=-\\tan\\alpha$。\n【易错提醒】切勿把 $\\cos(-\\alpha)$ 误写为 $-\\cos\\alpha$（余弦是偶函数，正弦、正切是奇函数）。';
+    const result = {
+      ...row,
+      chapter: '诱导公式三',
+      answer_mode: 'auto',
+      answers,
+      teacher_recite_content: teacherText,
+      student_test_content: studentText,
+      teacher_images: teacherImages,
+      student_images: '[]',
+      blank_count: 3,
+      analysis
+    };
+    if (Object.hasOwn(row, 'front_content')) result.front_content = studentText;
+    if (Object.hasOwn(row, 'front_images')) result.front_images = '[]';
+    if (Object.hasOwn(row, 'content')) {
+      const isRecite = Object.hasOwn(row, 'front_content');
+      result.content = isRecite ? teacherText : studentText;
+      result.images = isRecite ? teacherImages : '[]';
+    }
+    return result;
+  }
   const candle = row.item_id === 'art100dv2-8355b2e400491949caafdd4655d75d' || row.item_id === 'art100dv2-2d16a43369e0e581e4b8325904fc4d';
   const skylark = row.item_id === 'art100dv2-3c6fd4a988229492d495028956f129';
   if (!candle && !skylark) return row;
@@ -124,6 +151,31 @@ export function reviewedRecitation(row) {
   }
   return result;
 }
+
+// Checked against the student scan on p.24 and the three solution crops on pp.7–8.
+const dayElevenChinese = 'art120d-cn-46c5fe54e1beafeffe';
+const dayFourChinese = new Map([
+  ['art120d-cn-777250732964e2f58a', {
+    answer: '(1)C\n(2)“章”改为“彰”；“誓”改为“矢”；“影”改为“映”；“忍”改为“韧”。\n(3)持之以恒/矢志不渝；脚踏实地/稳扎稳打；百折不挠/不屈不挠/坚韧不拔/锲而不舍\n(4)①确保过程的顺利和返回的高精度；②在挫折中重整旗鼓/从困境中寻找出路\n(5)示例一：担当是一种先忧后乐的情怀，担当是一种迎难而上的责任，担当是一种有勇有谋的素质。示例二：敢担当者必有勇，勇于前进；能担当者必有谋，谋划发展；善担当者必有为，为在务实。',
+    analysis: '【第(1)问】C。分析词语结构：“拦路虎”“钉子户”均用比喻修辞命名，只有 C 项属于同类构词。\n【第(2)问】辨析错别字：“章”→“彰”（彰显），“誓”→“矢”（矢志），“影”→“映”（映照），“忍”→“韧”（韧劲）。\n【第(3)问】成语填空：第一空填强调长期坚持的成语（如持之以恒/矢志不渝）；第二空填强调踏实做事的成语（如脚踏实地/稳扎稳打）；第三空填强调不怕挫折的成语（如百折不挠/不屈不挠/坚韧不拔/锲而不舍）。\n【第(4)问】补写语句：①处紧扣“模拟上千条飞行路线”的目的（确保过程的顺利和返回的高精度）；②处照应“从失败中积累经验”句式（在挫折中重整旗鼓/从困境中寻找出路）。\n【第(5)问】仿写语句：保持整句结构（如“担当是一种……的……”或“……担当者必有……”），围绕“担当”内核组织语言。',
+    hook: '本题为 5 小问综合语用题（含选择、改字、成语、补写、仿写），请逐问对照原书完整答案核对，勿漏答后 4 问。',
+    steps: [
+      { step_title: '第(1)问 · 构词辨析', action: '答案 C。“拦路虎”“钉子户”运用比喻命名，逐项比对选项命名方式。', pitfall: 'A、B、D 均按功能/特征/性别直叙，不含比喻。' },
+      { step_title: '第(2)问 · 错别字订正', action: '“章”改为“彰”；“誓”改为“矢”；“影”改为“映”；“忍”改为“韧”。', pitfall: '注意“矢志不渝”的“矢”指箭，不能写成发誓的“誓”。' },
+      { step_title: '第(3)-(5)问 · 成语、补写与仿写', action: '对照参考答案核对 3 个语境成语、2 处补写衔接句与“担当”主题整句仿写。', pitfall: '开放性仿写请逐问核对句式与主题。' }
+    ]
+  }],
+  ['art120d-cn-ba48cc69590c26c1ca', {
+    answer: '(1)A\n(2)A 雪上加霜（变本加厉/愈演愈烈/积重难返）；B 习以为常（视而不见/熟视无睹）\n(3)①修改为：正是有了土壤这层“皮肤”的缘故（或：正是因为有了土壤这层“皮肤”）；④修改为：从而为地球上的各种生命\n(4)【甲】植物就无法健康生长；【乙】还有很多生态功能\n(5)①土壤与生命的紧密联系；②土壤的形成与发育；③土壤的多种功能。',
+    analysis: '【第(1)问】A。由“土壤的发育过程——地球的过去”可知，“反演”指逆向推导地球过去的情况。\n【第(2)问】成语填空：A 处填使问题加剧的成语（雪上加霜/变本加厉/愈演愈烈/积重难返）；B 处填觉得理所当然的成语（习以为常/视而不见/熟视无睹）。\n【第(3)问】修改病句：①句式杂糅，删去“因为”或“的缘故”；④成分残缺，在“地球上”前加介词“为”。\n【第(4)问】补写语句：【甲】植物就无法健康生长；【乙】还有很多生态功能。\n【第(5)问】概括要点：①土壤与生命的紧密联系；②土壤的形成与发育；③土壤的多种功能。',
+    hook: '本题为 5 小问综合语用题（含词语理解、成语、病句、补写、概括），请逐问核对完整答案。',
+    steps: [
+      { step_title: '第(1)-(2)问 · 词义与成语', action: '第(1)问选 A；第(2)问 A 填雪上加霜（等），B 填习以为常（等）。', pitfall: '原数据只截断保留“(I)A”，容易误扣分；本题已恢复全部 5 问。' },
+      { step_title: '第(3)问 · 病句修改', action: '①删去“因为”或“的缘故”（句式杂糅）；④在“地球上”前加“为”（成分残缺）。', pitfall: '修改病句须针对病因精准删补，不能改变原意。' },
+      { step_title: '第(4)-(5)问 · 补写与概括', action: '【甲】植物就无法健康生长；【乙】还有很多生态功能；三段要点依次概括为联系、形成与发育、多种功能。', pitfall: '对照完整答案逐问自查，漏答的小问标为漏点。' }
+    ]
+  }]
+]);
 
 const dayFive = new Map([
   ['art120d-math-38bb6698a0280a9e3d',['ACD','choice','求不等式 a(x−1)(x−a)＜0 的解集可能是哪几项？',
@@ -180,6 +232,19 @@ export function courseTitle(raw) {
 }
 
 export function reviewedTrainingHistory(item) {
+  if (dayFourChinese.has(item.id) && item.gradeVersion !== contentReview.version && (item.answer !== undefined || item.teacherContent !== undefined)) {
+    const fixed = dayFourChinese.get(item.id);
+    return {
+      ...item,
+      answer: fixed.answer,
+      teacherContent: fixed.answer,
+      analysis: fixed.analysis,
+      gradeVersion: contentReview.version,
+      ...(item.parts ? { parts: item.parts.map(p => ({ ...p, expected: fixed.answer })) } : {}),
+      needsRecheck: true,
+      correctionNote: '已恢复原书第(1)-(5)问完整标准答案并改为综合复核，避免原数据“(I)”截断误判。'
+    };
+  }
   let display=correctedArchiveReview(item);
   if(dayFive.has(item.id) && item.gradeVersion!==contentReview.version && (item.answer!==undefined || item.teacherContent!==undefined)){
     const row=reviewedTraining({question_id:item.id,answer:'',analysis:'',solution_images:JSON.stringify(item.solutionImages||[])});
@@ -193,6 +258,37 @@ export function reviewedTrainingHistory(item) {
 }
 
 export function reviewedTraining(row) {
+  if (row.question_id === dayElevenChinese) {
+    const fixed = { ...row, grading_mode: 'rubric', gradeVersion: contentReview.version,
+      stem: row.stem?.replace('完成(1)、(5)题', '完成(1)～(5)题') };
+    if (Object.hasOwn(row, 'answer')) fixed.answer = [
+      '(1)④改为“我们已从营养不足到营养过剩”。⑥改为“导致很多人‘谈糖色变’”。',
+      '(2)A 接踵而至，B 至关重要。',
+      '(3)【甲】摄入糖分的量发生了巨大变化。【乙】还是要依靠合理调节进食习惯。【丙】也与肠道细菌有关。',
+      '(4)两种观点均可，理由须成立。保留，“可见”提示推论，删去会削弱语段连贯性。删去，后文仍能与上文衔接，不影响表意。',
+      '(5)控制摄入糖分的量，合理调节饮食习惯，进食后适当活动，维持肠道菌群的健康和多样性。'
+    ].join('\n');
+    if (Object.hasOwn(row, 'analysis')) fixed.analysis = '先核对病句序号和修改后的主语、重复成分，再检查词义与上下文衔接。第 (4) 问要同时写观点和理由，第 (5) 问按原文逐条核对建议。';
+    return fixed;
+  }
+  const cnFix = dayFourChinese.get(row.question_id);
+  if (cnFix) {
+    let parsedSource = {};
+    try { parsedSource = typeof row.source === 'string' ? JSON.parse(row.source || '{}') : (row.source || {}); } catch {}
+    const nextSource = {
+      ...parsedSource,
+      answer_provenance: { ...(parsedSource.answer_provenance || {}), requires_rubric_review: true, restored_subquestions: 5 }
+    };
+    const result = {
+      ...row,
+      gradeVersion: contentReview.version,
+      grading_mode: 'rubric',
+      source: JSON.stringify(nextSource)
+    };
+    if (Object.hasOwn(row, 'answer')) result.answer = cnFix.answer;
+    if (Object.hasOwn(row, 'analysis')) result.analysis = cnFix.analysis;
+    return result;
+  }
   const value=dayFive.get(row.question_id);
   if (!value) return reviewedCoreQuestion(row);
   const [answer,grading_mode,stem,analysis,pitfall]=value;
@@ -205,6 +301,15 @@ export function reviewedTraining(row) {
   return result;
 }
 export function trainingDetail(id) {
+  const cnFix = dayFourChinese.get(id);
+  if (cnFix) {
+    return {
+      hook_line: cnFix.hook,
+      formula_or_model: '五问综合语用题：先做客观选择与字词辨析，再按语境补写、修改病句并完成仿写/概括。',
+      step_by_step: cnFix.steps,
+      prerequisite_basics: ['词语构词与修辞', '成语语境辨析', '病句六大类型', '句式补写与概括']
+    };
+  }
   const value=dayFive.get(id);
   if (!value) return reviewedCoreDetail(id);
   const [answer,kind,stem,analysis,pitfall]=value;

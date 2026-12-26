@@ -1,4 +1,4 @@
-import { compareMathNotation, pendingFormulaGrade, gradeScienceAnswer, normalizeScienceAnswer, pendingProcessGrade } from './smart-grade-science.mjs';
+import { compareMathNotation, pendingFormulaGrade, gradeScienceAnswer, normalizeScienceAnswer, pendingProcessGrade, canonicalizeMathKeyboard, extractEquationPromptLhs } from './smart-grade-science.mjs';
 import { matchesJuniorMathAnswer } from '../../frontend/services/junior-math-answer.js';
 
 export const SMART_PASS_HINT = '关键步骤与核心内容正确，已判定过关';
@@ -36,9 +36,48 @@ function result(correct, method, missing = [], message = '') {
 }
 
 function choiceLabels(value, maxChoice) {
-  const labels = width(value).toUpperCase().trim().replace(/[\s\p{P}或及和]+/gu, '');
+  const cleaned = width(value).trim()
+    .replace(/^(?:答案|参考答案|选择|选)\s*[:：]?\s*/u, '')
+    .replace(/\s*(?:选项|项)[。.!]?$/u, '');
+  const labels = cleaned.toUpperCase().trim().replace(/[\s\p{P}或及和]+/gu, '');
   if (!/^[A-Z]+$/.test(labels) || [...labels].some(label => label > maxChoice)) return '';
   return new Set(labels).size === labels.length ? [...labels].sort().join('') : '';
+}
+
+function cleanReferenceAnswer(raw, options) {
+  if (isPunctuationAnswer(options, raw)) return raw;
+  let value = stripLabel(text(raw)).trim();
+  // Strip accidental embedded image tokens or raw URLs in answer fields.
+  value = value.replace(/\{\{image:\d+\}\}/gu, '').replace(/https?:\/\/\S+/gu, '').trim();
+  // Strip a single leading OCR/numbering residue like (I), (l), (1), ①, 1. only when
+  // the answer is NOT itself a multi-item numbered list.
+  const isMultiNumbered = /[（(]\s*2\s*[）)]|②|\n\s*2[.．、]/u.test(value);
+  if (!isMultiNumbered) {
+    value = value.replace(/^\s*(?:[（(]\s*(?:[Il|]|1)\s*[）)]|①|1[.．、](?!\d))\s*/u, '').trim();
+  }
+  // Trim trailing colon when it came from a heading label (e.g. "基本原则：").
+  value = value.replace(/[:：]\s*$/u, '').trim();
+  return value || stripLabel(text(raw)).trim();
+}
+
+function splitAlternativeAnswers(reference, scienceSubject) {
+  if (!reference || reference.length < 3) return [];
+  // Never split math fractions (e.g. 1/2), intervals/unions, or equations containing operators.
+  if (scienceSubject) {
+    if (/[=<>≤≥≠∈⊆∪∩\d]/u.test(reference) && /\//.test(reference) && !/或/u.test(reference)) return [];
+    if (/[=<>≤≥≠∈⊆∪∩]/u.test(reference)) return [];
+  }
+  if (/^\s*[\d.]+\s*\/\s*[\d.]+\s*$/u.test(reference)) return [];
+  if (!/[/／]/u.test(reference) && !/或/u.test(reference)) return [];
+  // Split only when the slash/或 actually separates substantive alternatives (not short formula units like m/s).
+  if (/^(?:[\p{L}]+\/[\p{L}]+)$/iu.test(reference) && /^(?:m\/s|km\/h|mol\/L|g\/mol|g\/cm|J\/kg|N\/m)$/i.test(reference)) return [];
+  const parts = reference.split(/\s*(?:[/／]|(?<=[\u4e00-\u9fffA-Za-z0-9)）])或(?=[\u4e00-\u9fffA-Za-z0-9(（]))\s*/u)
+    .map(part => part.trim())
+    .filter(Boolean);
+  if (parts.length < 2 || parts.length > 8) return [];
+  // Require every alternative to have meaningful length when splitting on 或.
+  if (/或/u.test(reference) && !/[/／]/u.test(reference) && parts.some(part => part.length < 2)) return [];
+  return parts;
 }
 
 function englishWords(value, ignoreCase) {
@@ -139,33 +178,51 @@ export function gradeAnswerSmart(student, expected, options = {}) {
 
 function compareAnswer(student, expected, options, requireSteps) {
   const original = stripLabel(text(student)).trim();
-  const reference = stripLabel(text(expected)).trim();
+  const rawReference = stripLabel(text(expected)).trim();
+  const reference = cleanReferenceAnswer(expected, options);
   if (!reference || !original) return result(false, 'empty', [], original ? '暂无可自动核验的参考答案' : '请先填写答案');
 
-  if (options.choice) {
+  const type = text(options.questionType);
+  const subject = text(options.subject).trim();
+  const looksLikeChoiceKey = /^[A-H]{1,4}$/.test(width(reference).trim());
+  const isRubricChoice = !options.strictField && looksLikeChoiceKey &&
+    (subjectiveType.test(type) || /^rubric$/i.test(type.trim()));
+  if (options.choice || isRubricChoice) {
     const choice = choiceLabels(reference, options.maxChoice || 'Z');
     if (choice) return choiceLabels(original, options.maxChoice || 'Z') === choice
       ? result(true, 'choice') : result(false, 'choice', [choice]);
   }
 
-  if (isPunctuationAnswer(options, reference)) {
+  if (isPunctuationAnswer(options, rawReference)) {
     const keepPunctuation = value => value.normalize('NFC').replace(/\s+/gu, '');
-    return keepPunctuation(original) === keepPunctuation(reference)
-      ? result(true, 'exact') : result(false, 'punctuation', [reference], '请核对标点符号：' + reference);
+    return keepPunctuation(original) === keepPunctuation(rawReference)
+      ? result(true, 'exact') : result(false, 'punctuation', [rawReference], '请核对标点符号：' + rawReference);
   }
 
-  if (original === reference && !requireSteps) return result(true, 'exact');
+  if ((original === rawReference || original === reference) && !requireSteps) return result(true, 'exact');
   const key = width(reference);
   const given = width(original);
-  const subject = text(options.subject).trim();
   // Delimited scalar fields in STEM papers need the same ordered comparison
   // as an array of blanks. Do not treat them as an unordered set of equations.
-  if (literalType.test(text(options.questionType)) && scienceSubjects.test(subject)
+  if (literalType.test(type) && scienceSubjects.test(subject)
       && !options.strictField && key.includes(';') && !requireSteps) {
     return gradeSmartFields(original.split(/[;；]/u), reference.split(/[;；]/u), options);
   }
   const looksNumeric = /^[-+]?\d+(?:\.\d+)?(?:\s*[%°])?[。.!]?$/u.test(key);
   const scienceSubject = scienceSubjects.test(subject) ? subject : looksNumeric && !englishSubjects.test(subject) ? 'math' : '';
+
+  // Support "/" / "／" / "或" alternative answers (e.g. "变本加厉/愈演愈烈", "take off/leave")
+  // without splitting numeric fractions, units, or math intervals.
+  if (!options._altCheck && !requireSteps) {
+    const alternatives = splitAlternativeAnswers(reference, Boolean(scienceSubject));
+    if (alternatives.length > 1) {
+      for (const alt of alternatives) {
+        const altGrade = compareAnswer(original, alt, { ...options, _altCheck: true }, requireSteps);
+        if (altGrade.correct) return { ...altGrade, method: altGrade.method === 'exact' ? 'normalized' : altGrade.method };
+      }
+    }
+  }
+
   if (scienceSubject) {
     if (/^(?:math(?:ematics)?|数学)$/iu.test(scienceSubject)) {
       const range = compareMathNotation(original,reference,options.prompt);
@@ -175,8 +232,23 @@ function compareAnswer(student, expected, options, requireSteps) {
     }
     const scienceKey = normalizeScienceAnswer(reference, { subject: scienceSubject });
     const scienceGiven = normalizeScienceAnswer(original, { subject: scienceSubject });
-    if (!requireSteps && scienceKey && scienceKey === scienceGiven) {
+    const mathKeyboardMatch = /^(?:math(?:ematics)?|数学)$/iu.test(scienceSubject)
+      && scienceKey && canonicalizeMathKeyboard(scienceGiven, scienceKey) === scienceKey;
+    if (!requireSteps && scienceKey && (scienceKey === scienceGiven || mathKeyboardMatch)) {
       return result(true, 'normalized');
+    }
+    // Equation-prompt equivalence: when the prompt immediately before the blank ends with "LHS =",
+    // accept either the RHS alone or the full equation "LHS = RHS" (still validating LHS matches!).
+    if (!requireSteps && /^(?:math(?:ematics)?|数学)$/iu.test(scienceSubject) && options.blankPrompt && scienceKey && !scienceKey.includes('=')) {
+      const promptLhs = extractEquationPromptLhs(options.blankPrompt);
+      const eqIndex = scienceGiven.indexOf('=');
+      if (promptLhs && eqIndex > 0 && scienceGiven.indexOf('=', eqIndex + 1) === -1) {
+        const givenLhs = canonicalizeMathKeyboard(scienceGiven.slice(0, eqIndex), promptLhs);
+        const givenRhs = canonicalizeMathKeyboard(scienceGiven.slice(eqIndex + 1), scienceKey);
+        if (givenLhs === promptLhs && givenRhs === scienceKey) {
+          return result(true, 'normalized');
+        }
+      }
     }
     if (/^(?:math(?:ematics)?|数学)$/iu.test(scienceSubject)) {
       const power = /^(\d+)\^([a-z])(?:[+-]\d+)?$/iu.exec(scienceKey);
@@ -185,7 +257,7 @@ function compareAnswer(student, expected, options, requireSteps) {
         return result(false, 'science', [scienceKey],
           base + exponent + ' 表示 ' + base + ' 乘以 ' + exponent + '。次方要用 ^，请输入 ' + scienceKey + '。');
       }
-      if (original !== reference && /\\(?!frac|[dt]frac|sqrt|le|ge|ne|cdot|times|div|left|right|in|subset(?:eq|neq)?\b|alpha|beta|theta|gamma|Delta|delta|rho|vec|mathbb|mathrm|pi|sin|cos|tan|log|ln|[(){}])([a-z]{3,})/i.test(original+reference)) {
+      if (original !== reference && /\\(?!frac|[dt]frac|sqrt|le|ge|ne|cdot|times|div|left|right|in|subset(?:eq|neq)?\b|alpha|beta|theta|gamma|Delta|delta|rho|vec|mathbb|mathrm|pi|sin|cos|tan|cot|sec|csc|arcsin|arccos|arctan|log|ln|lg|pm|mp|infty|varphi|phi|lambda|sigma|varepsilon|[(){}])([a-z]{3,})/i.test(original+reference)) {
         return pendingFormulaGrade();
       }
     }
@@ -206,8 +278,10 @@ function compareAnswer(student, expected, options, requireSteps) {
     if (/[\p{Script=Greek}A-Za-z!！]/u.test(key + given)) return result(false, 'science', [reference]);
   }
 
-  const english = englishSubjects.test(subject) || (/[A-Za-z]/u.test(key) && !/\p{Script=Han}/u.test(key)
-    && !/[\d=<>+×÷√*/^±]/u.test(key));
+  // Only route to the English word-by-word branch when subject is English,
+  // OR when subject is unspecified and the key is genuinely Latin prose (not a bare choice label).
+  const english = englishSubjects.test(subject) || (!subject && /[A-Za-z]/u.test(key) && !/\p{Script=Han}/u.test(key)
+    && !/[\d=<>+×÷√*/^±]/u.test(key) && !/^[A-H]{1,4}$/.test(key.trim()));
   if (english) {
     const correctWords = englishWords(key, options.ignoreCase === true);
     const submittedWords = englishWords(given, options.ignoreCase === true);
@@ -225,7 +299,6 @@ function compareAnswer(student, expected, options, requireSteps) {
   const normalizedGiven = compact(given);
   if (normalizedKey && normalizedGiven === normalizedKey) return result(true, 'normalized');
 
-  const type = text(options.questionType);
   const literal = options.strictField === true || literalType.test(type) || /逐字|按(?:照)?原文|一字不差/u.test(text(options.prompt));
   if (literal) {
     // Localization of the omission is feedback only. A subset or reordered

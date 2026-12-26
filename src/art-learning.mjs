@@ -106,6 +106,7 @@ async function list(db,env,scope,query,today,subjects){
     WHEN '120d' THEN (SELECT module FROM art_120d_questions q WHERE q.question_id=m.item)
     WHEN 'classic' THEN '古诗文过关' WHEN 'variant' THEN '同考点加练'
     WHEN 'handout' THEN '数学精品讲义' WHEN 'mock' THEN '真题/手写模考' WHEN 'backfill' THEN '回填/靶向错题'
+    WHEN 'qbank' THEN COALESCE((SELECT mn.title FROM question_bank qb LEFT JOIN manual_nodes mn ON mn.node_id=qb.manual_node_id WHERE qb.q_id=m.item), '考点过关错题')
     WHEN 'weekly' THEN (SELECT j.value->>'$.module' FROM art_weekly_exams w,json_each(w.question_snapshot_json) j
       WHERE w.student_id=m.student_id AND w.exam_id=m.attempt AND j.value->>'$.id'=m.item)
     ELSE (SELECT question_json->>'$.section' FROM art_gaokao_weekly_wrongs g WHERE g.student_id=m.student_id
@@ -118,7 +119,7 @@ async function list(db,env,scope,query,today,subjects){
   return {items:rows.slice(0,15).map(r=>publicRow(r,today)),page,more:rows.length>15,subjects,today,summary:await summary(db,scope,today)};
 }
 async function original(db,env,r,staff=false){
-  if(['mock','handout','backfill'].includes(r.kind))return loadMistakeQuestion(db,env,r,{staff});
+  if(['mock','handout','backfill','qbank'].includes(r.kind))return loadMistakeQuestion(db,env,r,{staff});
   let q;
   if(r.kind==='classic'){
     const row=await db.prepare(`SELECT a.level,u.payload_json FROM art_classic_assignments a
@@ -279,7 +280,7 @@ export async function handleArtLearning(request,env,url,services,today=defaultTo
     student.subjects=student.subjects.filter(allowed);
     if(action==='week'||action==='history'){
       if(!student.subjects.length)fail('请先开通相应课程。',403);
-      return send(await weeklyOverview(db,student,today,action==='history'?numberPage(query.get('page')):0));
+      return send(await weeklyOverview(db,student,today,action==='history'?numberPage(query.get('page')):0,{summary:action==='week'&&query.get('summary')==='1'}));
     }
     // Daily training has nine subjects. The weekly exam's six-subject fallback
     // must never suppress authorized daily items, or grant access to another exam.

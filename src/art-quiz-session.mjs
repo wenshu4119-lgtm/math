@@ -1,10 +1,11 @@
-import { checkReplay, draftGuard, staleDraft } from './art-study-progress.mjs';
+import { TRAINING } from './art-training-calendar.mjs';
+import { archiveRecitationDraft, checkReplay, draftGuard, staleDraft } from './art-study-progress.mjs';
 import { accuracyLight } from './accuracy-light.mjs';
 import { addDaysIso } from '../art-sprint-engine.mjs';
 
 const COURSES = Object.freeze({
   '100d': { attempts: 'art_quiz_attempts', progress: 'art_100d_progress', catalog: 'art_100d_items', itemId: 'item_id' },
-  '120d': { attempts: 'art_quiz_attempts', progress: 'art_120d_progress', catalog: 'art_120d_questions', itemId: 'question_id' },
+  '120d': { attempts: 'art_quiz_attempts', progress: 'art_120d_progress', catalog: TRAINING, itemId: 'question_id' },
   '100d-review': { attempts: 'art_100d_review_attempts', progress: 'art_100d_review_progress',
     catalog: 'art_100d_review_items', itemId: 'item_id', personal: true }
 });
@@ -123,8 +124,11 @@ export async function abandonQuiz(db, course, studentId, attemptId) {
   const attempt = await getQuizAttempt(db, course, studentId, attemptId);
   if (!attempt) throw failure('quiz_not_found', '找不到这份答卷。', 404);
   if (attempt.state === 'submitted') throw failure('quiz_already_submitted', '本次答卷已经提交。');
-  const result = await db.prepare(`UPDATE ${courseTables(course).attempts} SET state = 'abandoned' WHERE attempt_id = ? AND state = 'active'`)
-    .bind(attemptId).run();
+  const close = db.prepare(`UPDATE ${courseTables(course).attempts} SET state = 'abandoned'
+    WHERE attempt_id = ? AND student_id = ? AND course = ? AND state = 'active'`).bind(attemptId, studentId, course);
+  const result = course === '100d' || course === '100d-review'
+    ? (await db.batch([archiveRecitationDraft(db, studentId, course, attemptId), close]))[1]
+    : await close.run();
   if (!result.meta.changes && (await getQuizAttempt(db, course, studentId, attemptId))?.state === 'submitted') {
     throw failure('quiz_already_submitted', '本次答卷已经提交。');
   }
@@ -157,17 +161,30 @@ export function blankStats(items) {
 
 // Unreviewed work is neither right nor wrong. Keep total for worksheet identity.
 export function quizScoreSummary(items) {
+  const graded = items.filter(item => item.graded !== false);
   const pendingIds = items.filter(item => item.graded === false).map(item => item.id);
-  const wrongIds = items.filter(item => item.graded !== false && item.correct === false).map(item => item.id);
-  const gradedCount = items.length - pendingIds.length;
+  const passed = item => item.cardStatus ? item.cardStatus === 'passed' && item.correct === true : item.correct === true;
+  const missed = graded.filter(item => !passed(item));
+  const partialIds = missed.filter(item => item.cardStatus === 'partial').map(item => item.id);
+  const failedIds = missed.filter(item => item.cardStatus !== 'partial').map(item => item.id);
+  const wrongIds = missed.map(item => item.id);
+  const gradedCount = graded.length;
   const correct = gradedCount - wrongIds.length;
-  const automatic = items.filter(item => item.graded !== false && !item.reviewSource);
+  const automatic = graded.filter(item => !item.reviewSource && item.statusSource !== 'self');
+  const cardStats = { passed: correct, partial: partialIds.length, failed: failedIds.length, pending: pendingIds.length, total: items.length };
+  let light = 'pending';
+  if (gradedCount) {
+    const baseLight = accuracyLight(correct, gradedCount);
+    light = baseLight === 'red' && failedIds.length === 0 && partialIds.length > 0 ? 'yellow' : baseLight;
+  }
   return { total: items.length, correct, wrong: wrongIds.length, wrongIds,
+    ...(partialIds.length ? { partialIds } : {}), ...(failedIds.length ? { failedIds } : {}),
+    cardStats,
     gradedCount, autoGradedCount: automatic.length, autoMaxScore: automatic.length,
-    autoScore: automatic.filter(item => item.correct).length,
+    autoScore: automatic.filter(passed).length,
     pendingCount: pendingIds.length, ...(pendingIds.length ? { pendingIds } : {}),
     canSelfScore: false, awaitingTeacher: pendingIds.length > 0,
-    light: gradedCount ? accuracyLight(correct, gradedCount) : 'pending' };
+    light };
 }
 
 export function quizResultJson(result) {
@@ -178,7 +195,43 @@ export function quizResultJson(result) {
   return json;
 }
 
-export async function commitQuiz(db, { attempt, allItemIds, day, reviewOpenOn, items, answerDigest, revision, teacherReview, reviewCarry }) {
+function compactStudentAnswer(item, attemptId) {
+  const raw = item.studentAnswer;
+  if (raw && typeof raw === 'object' && raw.type === 'handwriting') {
+    return { type: 'handwriting', attemptId:raw.attemptId || attemptId, itemId:raw.itemId || item.id };
+  }
+  if (item.reviewInk) return { type: 'handwriting', attemptId, itemId: item.id };
+  if (Array.isArray(raw) || typeof raw === 'string') return raw;
+  return undefined;
+}
+
+export function buildLastSubmissionJson({ attemptId, mode, items, gradedCount, pendingCount, pendingIds, reviewCarry, cardStats }) {
+  return JSON.stringify({
+    attemptId, mode,
+    ...(cardStats ? { cardStats } : {}),
+    ...(pendingCount ? { autoGradedCount: gradedCount, pendingCount, pendingIds, awaitingTeacher: true } : {}),
+    ...(reviewCarry?.length ? { reviewCarry } : {}),
+    items: items.map(item => {
+      const { id, correct, graded, parts, reviewSource, cardStatus, statusSource, missedPoints, missedPointIndexes, totalCount } = item;
+      const studentAnswer = compactStudentAnswer(item, attemptId);
+      const hasMeta = cardStatus || statusSource || missedPoints?.length || missedPointIndexes?.length;
+      return {
+        id, correct, ...(reviewSource && { reviewSource }), ...(graded === false ? { graded: false } : {}),
+        ...(cardStatus ? { cardStatus } : {}),
+        ...(statusSource ? { statusSource } : {}),
+        ...(Array.isArray(missedPoints) && missedPoints.length ? { missedPoints: missedPoints } : {}),
+        ...(Array.isArray(missedPointIndexes) && missedPointIndexes.length ? { missedPointIndexes: missedPointIndexes } : {}),
+        ...(hasMeta && Number.isFinite(totalCount) ? { totalKeyPoints: totalCount } : {}),
+        ...(studentAnswer !== undefined ? { studentAnswer } : {}),
+        parts: parts?.map(({ submitted, correct: partCorrect, pendingReview }) => ({
+          submitted, correct: partCorrect, ...(pendingReview ? { pendingReview: true } : {})
+        })) || []
+      };
+    })
+  });
+}
+
+export async function commitQuiz(db, { attempt, allItemIds, day, reviewOpenOn, items, answerDigest, revision, teacherReview, reviewCarry, extraResult }) {
   const { attemptId, course, studentId, dayIndex, subjectKey, mode, progressVersion } = attempt;
   const recheck = teacherReview && attempt.state === 'submitted' && attempt.result?.awaitingTeacher;
   if (attempt.state === 'submitted' && !recheck) return attempt.result;
@@ -195,11 +248,12 @@ export async function commitQuiz(db, { attempt, allItemIds, day, reviewOpenOn, i
   const tables = courseTables(course);
   const attemptCount = progressVersion + 1;
   const snapshot = {
+    ...(extraResult || {}),
     ...(answerDigest ? { answerDigest } : {}),
     ...(recheck ? { reviewSource:'teacher', reviewedAt:new Date().toISOString(), reviewedBy:teacherReview } : {}),
     attemptId, dayIndex, subjectKey, mode, attemptCount, items, ...quizScoreSummary(items)
   };
-  const { total, pendingCount, pendingIds, gradedCount, light, wrongIds } = snapshot;
+  const { total, pendingCount, pendingIds, gradedCount, light, wrongIds, cardStats } = snapshot;
   const resultJson = quizResultJson(snapshot);
   // 120d already froze the draft. A teacher only reviews a submitted sheet.
   const guard = course === '120d' || recheck ? { sql: '', params: [] } : draftGuard(course, studentId, attemptId, revision);
@@ -215,16 +269,8 @@ export async function commitQuiz(db, { attempt, allItemIds, day, reviewOpenOn, i
     if (saved?.state === 'active' && guard.sql) staleDraft();
     throw failure('quiz_changed', '答卷状态已更新，请重新打开。');
   }
-  const lastSubmission = JSON.stringify({
-    attemptId, mode,
-    ...(pendingCount ? { autoGradedCount: gradedCount, pendingCount, pendingIds, awaitingTeacher: true } : {}),
-    ...(reviewCarry?.length ? {reviewCarry} : {}),
-    items: items.map(({ id, correct, graded, parts, reviewSource }) => ({
-      id, correct, ...(reviewSource && { reviewSource }), ...(graded === false ? { graded: false } : {}),
-      parts: parts?.map(({ submitted, correct, pendingReview }) => ({
-        submitted, correct, ...(pendingReview ? { pendingReview: true } : {})
-      })) || []
-    }))
+  const lastSubmission = buildLastSubmissionJson({
+    attemptId, mode, items, gradedCount, pendingCount, pendingIds, reviewCarry, cardStats
   });
   const wrongJson = JSON.stringify(wrongIds);
   const optionalColumns = course === '120d' ? ', review_open_on, submission_hash' : '';
@@ -249,7 +295,7 @@ export async function commitQuiz(db, { attempt, allItemIds, day, reviewOpenOn, i
       AND ${progressGuardSql}
       AND (SELECT json_group_array(card_id) FROM (
         SELECT ${tables.itemId} AS card_id FROM ${tables.catalog}
-        WHERE day_index = ? AND subject_key = ? ${catalogOwner} ORDER BY sequence
+        WHERE ${course === '120d' ? 'training_day' : 'day_index'} = ? AND subject_key = ? ${catalogOwner} ORDER BY sequence
       )) = ? ${guard.sql}
     ON CONFLICT(student_id, day_index, subject_key) DO UPDATE SET
       total = excluded.total, wrong_ids = excluded.wrong_ids, light = excluded.light, version = excluded.version,

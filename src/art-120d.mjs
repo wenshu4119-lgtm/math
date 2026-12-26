@@ -1,3 +1,5 @@
+import {fiveDesk} from './cockpit-live/five-rollout.mjs';
+import { TRAINING, TRAINING_DAYS as DAYS, CALENDAR_DAYS as CYCLE_DAYS } from './art-training-calendar.mjs';
 import { englishForms, hasStandardAnswer, isOpenEndedRubric } from './art-120d-core.mjs';
 import { reviewedTraining, reviewedTrainingHistory, courseTitle } from './reviewed-curriculum.mjs';
 import { attachDraft, attachStudyMarks, checkReplay, draftGuard, markStudyItem, saveDraft, staleDraft, submissionDigest } from './art-study-progress.mjs';
@@ -16,15 +18,16 @@ import { augmentArt120dReview, loadArt120dKnowledgePreview, readArt120dDetails }
 import { art120dAuthoredStudyExample } from './art-120d-study-examples.mjs';
 import { dailyVariants, subjectLevels } from './art-subject-levels.mjs';
 import { reviewQueue, commitQueueOnly, saveReviewDecision, paperReviewSnapshot } from './art-review-queue.mjs';
+import { compoundCount, scoreCompound } from './art-compound.mjs';
+import { savePointCheck } from './art-self-check.mjs';
+import { withQuizEvaluation } from './art-quiz-evaluation.mjs';
 
 export const ART_120D_API_PREFIX = '/api/v1/art-120d/';
 export { scoreQuizQuestions };
 
-const DAYS = 120;
 const STUDY_DAYS = 6;
 const WEEK_DAYS = 7;
-const WEEKS = DAYS / STUDY_DAYS;
-const CYCLE_DAYS = WEEKS * WEEK_DAYS;
+const WEEKLY_EXAM_WEEKS = 20; // the shared weekly course continues after new foundation questions end
 import { getStudentArtSubjectOverride } from './admin-student-profile.mjs';
 
 const SUBJECTS = [
@@ -37,7 +40,7 @@ const SELECTION_KEYS = { physics: 'phys', chemistry: 'chem', biology: 'bio' };
 const METHODS = new Map([
   ['calendar', ['GET']], ['day', ['GET']], ['solutions', ['GET']], ['grade', ['POST']],
   ['review', ['GET', 'POST']], ['handwriting', ['POST']], ['quiz', ['GET']],
-  ['study-mark', ['POST']], ['quiz/draft', ['POST']], ['quiz/active', ['GET']], ['quiz/abandon', ['POST']], ['submit', ['POST']], ['self-score', ['POST']], ['result', ['GET']],
+  ['study-mark', ['POST']], ['quiz/draft', ['POST']], ['quiz/active', ['GET']], ['quiz/abandon', ['POST']], ['submit', ['POST']], ['self-score', ['POST']], ['self-check', ['POST']], ['answer-feedback', ['POST']], ['result', ['GET']],
   ['learn', ['GET']], ['study-guide', ['GET']], ['knowledge-preview', ['GET']], ['variants', ['POST']]
 ]);
 const QUIZ_COURSE = '120d';
@@ -79,7 +82,7 @@ function calendarEntry(startDate, offset) {
 function validatedDay(value) {
   if ((typeof value !== 'string' && typeof value !== 'number') || !/^\d{1,3}$/.test(String(value))
       || Number(value) < 1 || Number(value) > DAYS) {
-    invalid('invalid_day', '请选择 Day 1 到 Day 120。');
+    invalid('invalid_day', `请选择训练日 1 到 ${DAYS}。`);
   }
   return Number(value);
 }
@@ -146,6 +149,8 @@ function progressResponse(row, count = 0, submitted = null) {
   }
   return {
     light: row.light, correct, total: row.total, autoGradedCount, pendingCount, awaitingTeacher,
+    cardStats: last?.cardStats ?? (row.card_stats ? JSON.parse(row.card_stats) :
+      { passed:correct, partial:0, failed:wrongIds.length, pending:pendingCount, total:row.total }),
     hasSubmittedResult: true, pendingReviewIds, version: row.version, wrongIds,
     pendingIds: row.light === 'green' ? [] : wrongIds, reviewOpenOn: row.light === 'green' ? null : row.review_open_on
   };
@@ -181,6 +186,8 @@ function questionResponse(row, showSolution = false) {
     id: row.question_id, sequence: row.sequence, module: courseTitle(row.module), stem: row.stem,
     options, images, question_image_url: images.find(Boolean) ?? null, gradingMode: row.grading_mode
   };
+  const count = compoundCount(row);
+  if (count) question.subquestionCount = count;
   if (row.gradeVersion) question.gradeVersion=row.gradeVersion;
   if (row.repeatItem) question.repeatItem=true;
   if (row.grading_mode === 'choice') Object.assign(question, choiceSelection(row.stem, row.answer));
@@ -213,7 +220,7 @@ function dayQuestions(db, dayIndex, showSolution) {
   // Only expose the selection mode in the student projection. The answer
   // stays on the server until the existing solution gate permits it.
   const columns = showSolution ? QUESTION_REFERENCE_COLUMNS : QUESTION_PROMPT_COLUMNS + ', answer';
-  return db.prepare(`SELECT ${columns} FROM art_120d_questions WHERE day_index = ? ORDER BY subject_key, sequence`).bind(dayIndex);
+  return db.prepare(`SELECT ${columns}, training_day FROM ${TRAINING} WHERE training_day = ? ORDER BY subject_key, sequence`).bind(dayIndex);
 }
 
 function dayProgress(db, studentId, dayIndex) {
@@ -227,8 +234,10 @@ function assignedSealed(assignedSubjects, progressRows) {
 
 async function calendar(db, studentId, startDate, today, subjects) {
   const [assignments, progress] = await db.batch([
-    db.prepare('SELECT DISTINCT day_index, subject_key FROM art_120d_questions ORDER BY day_index'),
-    db.prepare('SELECT day_index, subject_key, light FROM art_120d_progress WHERE student_id = ?').bind(studentId)
+    db.prepare(`SELECT DISTINCT training_day AS day_index, subject_key FROM ${TRAINING} ORDER BY training_day`),
+    db.prepare(`SELECT day_index, subject_key, light,total,wrong_ids,
+      json_extract(last_submission_json,'$.pendingCount') AS pending_count,
+      json_extract(last_submission_json,'$.cardStats') AS card_stats FROM art_120d_progress WHERE student_id = ?`).bind(studentId)
   ]);
   const assignedByDay = new Map();
   const assigned = assignments.results.filter(row => subjects.some(({ key }) => key === row.subject_key));
@@ -248,13 +257,18 @@ async function calendar(db, studentId, startDate, today, subjects) {
   });
   const offset = diffDaysIso(startDate, today);
   const current = entries[offset] ?? {
-    date: today, cycleDay: null, week: offset < 0 ? 1 : WEEKS, weekDay: null, dayIndex: null,
+    date: today, cycleDay: null, week: offset < 0 ? 1 : Math.min(WEEKLY_EXAM_WEEKS, Math.floor(offset / WEEK_DAYS) + 1), weekDay: null, dayIndex: null,
     rest: getIsoWeekday(today) === 1, restDate: null, sealed: false
   };
   const hasGeography = assigned.some(row => row.subject_key === 'geo');
   const scopedProgress = progress.results.filter(row => assignedByDay.get(row.day_index)?.has(row.subject_key));
-  return { active: true, startDate, today, current: { ...current, finished: offset >= CYCLE_DAYS },
-    calendar: entries, subjects: subjects.filter(subject => subject.key !== 'geo' || hasGeography),
+  return { active: true, startDate, today, current: { ...current, finished: offset >= CYCLE_DAYS, weeklyFinished: offset >= WEEKLY_EXAM_WEEKS * WEEK_DAYS },
+    calendar: entries, trainingDays: DAYS, subjects: subjects.filter(subject => subject.key !== 'geo' || hasGeography),
+    cardStats: scopedProgress.reduce((totals,row) => {
+      const stats = progressResponse(row).cardStats;
+      for (const key of Object.keys(totals)) totals[key] += stats[key] || 0;
+      return totals;
+    }, { passed:0, partial:0, failed:0, pending:0 }),
     lights: artTaskLights(assigned.length, scopedProgress) };
 }
 
@@ -320,7 +334,7 @@ async function requireVerified(db, studentId, { dayIndex, subjectKey }, version)
 
 async function gradedResponse(db, studentId, { dayIndex, subjectKey }) {
   const [assigned, progress] = await db.batch([
-    db.prepare('SELECT DISTINCT subject_key FROM art_120d_questions WHERE day_index=?').bind(dayIndex),
+    db.prepare(`SELECT DISTINCT subject_key FROM ${TRAINING} WHERE training_day=?`).bind(dayIndex),
     dayProgress(db, studentId, dayIndex)
   ]);
   const row = progress.results.find(row => row.subject_key === subjectKey);
@@ -344,7 +358,7 @@ function verifyAttemptWindow(row, target, startDate, today) {
 }
 
 async function attemptQuestions(db, { dayIndex, subjectKey, version }, row) {
-  const statement = `SELECT ${QUESTION_REFERENCE_COLUMNS} FROM art_120d_questions WHERE day_index=? AND subject_key=?`;
+  const statement = `SELECT ${QUESTION_REFERENCE_COLUMNS} FROM ${TRAINING} WHERE training_day=? AND subject_key=?`;
   const { results } = version
     ? await db.prepare(statement + ' AND question_id IN (SELECT value FROM json_each(?)) ORDER BY sequence')
       .bind(dayIndex, subjectKey, row.wrong_ids).all()
@@ -359,11 +373,11 @@ async function attemptQuestions(db, { dayIndex, subjectKey, version }, row) {
 async function reviewGroups(db, studentId, startDate, today) {
   const weekStart = addDaysIso(today, -(getIsoWeekday(today) + 5) % WEEK_DAYS);
   const { results } = await db.prepare(
-    'SELECT p.*, q.question_id, q.sequence, q.module, q.stem, q.options, q.images, q.grading_mode, ' +
+    'SELECT p.*, q.day_index AS source_day, q.question_id, q.sequence, q.module, q.stem, q.options, q.images, q.grading_mode, ' +
     'q.answer, q.analysis, q.solution_images ' +
-    'FROM art_120d_progress p, json_each(p.wrong_ids) wrong JOIN art_120d_questions q ON q.question_id=wrong.value ' +
+    `FROM art_120d_progress p, json_each(p.wrong_ids) wrong JOIN ${TRAINING} q ON q.question_id=wrong.value ` +
     "WHERE p.student_id=? AND p.light IN ('yellow','red') AND p.review_open_on<=? AND p.last_attempt_on<? " +
-    'AND q.day_index=p.day_index AND q.subject_key=p.subject_key ' +
+    'AND q.training_day=p.day_index AND q.subject_key=p.subject_key ' +
     'ORDER BY (p.last_attempt_on>=?) DESC, p.day_index, p.subject_key, q.sequence'
   ).bind(studentId, today, today, weekStart).all();
   const groups = new Map();
@@ -382,9 +396,9 @@ async function reviewGroups(db, studentId, startDate, today) {
 
 async function reviewSummary(db, studentId, today) {
   return db.prepare(`SELECT COUNT(*) AS count
-    FROM art_120d_progress p, json_each(p.wrong_ids) wrong JOIN art_120d_questions q ON q.question_id=wrong.value
+    FROM art_120d_progress p, json_each(p.wrong_ids) wrong JOIN ${TRAINING} q ON q.question_id=wrong.value
     WHERE p.student_id=? AND p.light IN ('yellow','red') AND p.review_open_on<=? AND p.last_attempt_on<?
-      AND q.day_index=p.day_index AND q.subject_key=p.subject_key`).bind(studentId, today, today).first();
+      AND q.training_day=p.day_index AND q.subject_key=p.subject_key`).bind(studentId, today, today).first();
 }
 
 async function queueGroups(db, studentId, startDate, today, subjects) {
@@ -392,12 +406,13 @@ async function queueGroups(db, studentId, startDate, today, subjects) {
   const weekStart = addDaysIso(today, -(getIsoWeekday(today) + 5) % WEEK_DAYS);
   const catalog = entries.map(({ dayIndex, subjectKey, ids }) => [dayIndex, subjectKey, ids]);
   const { results } = await db.prepare(`SELECT ${QUESTION_REFERENCE_COLUMNS}
-    FROM json_each(?) g JOIN json_each(g.value,'$[2]') i JOIN art_120d_questions q
-      ON q.question_id=i.value AND q.day_index=json_extract(g.value,'$[0]') AND q.subject_key=json_extract(g.value,'$[1]')
+    FROM json_each(?) g JOIN json_each(g.value,'$[2]') i JOIN ${TRAINING} q
+      ON q.question_id=i.value AND q.training_day=json_extract(g.value,'$[0]') AND q.subject_key=json_extract(g.value,'$[1]')
     ORDER BY g.key, q.sequence`).bind(JSON.stringify(catalog)).all();
   const byId = new Map(results.map(row => [row.question_id, questionResponse(row, true)]));
-  const groups = entries.map(({ dayIndex, subjectKey, ids, canGrade, holdReason, nextReviewAt, progress, attemptId }) => {
-    const items = ids.map(id => byId.get(id)).filter(Boolean);
+  const groups = entries.map(({ dayIndex, subjectKey, ids, canGrade, holdReason, nextReviewAt, progress, attemptId, mistakes }) => {
+    const items = ids.map(id => byId.get(id)).filter(Boolean).map(item =>
+      mistakes?.[item.id] ? { ...item, lastMistake:mistakes[item.id] } : item);
     const wrongIds = items.map(item => item.id);
     return { dayIndex, subjectKey, label: SUBJECT_LABELS.get(subjectKey), scheduledDate: scheduledDate(startDate, dayIndex),
       week: weekFor(dayIndex), thisWeek: (progress?.last_attempt_on ?? nextReviewAt) >= weekStart,
@@ -427,12 +442,16 @@ async function retestIds(db, studentId, today, target, progress) {
 
 function gradeTextAnswer(row, answer, detailAnalysis) {
   const options = JSON.parse(row.options);
+  const cleanedChoiceKey = String(row.answer ?? '').normalize('NFKC').trim()
+    .replace(/^(?:[（(]\s*(?:[Il|]|1)\s*[）)]|①|1[.．、](?!\d))\s*/u, '');
+  const isChoice = row.grading_mode === 'choice' ||
+    (row.grading_mode === 'rubric' && /^[A-H]{1,4}$/.test(cleanedChoiceKey));
   const compare = value => gradeAnswerSmart(answer, value, {
     subject: row.subject_key,
     questionType: row.grading_mode === 'fill' ? '填空' : row.grading_mode,
     prompt: row.stem,
     detailAnalysis: detailAnalysis ?? row.detail_analysis_json,
-    choice: row.grading_mode === 'choice',
+    choice: isChoice,
     maxChoice: options.length > 1 && options.length <= 26 ? String.fromCharCode(64 + options.length) : 'Z'
   });
   const forms=englishForms(row);
@@ -468,6 +487,8 @@ async function savePaperAttempt(db, studentId, startDate, today, body, review) {
   verifyAttemptWindow(previous, target, startDate, today);
   await requireVerified(db, studentId, target, target.version);
   if (previous && progressResponse(previous).pendingCount) invalid('awaiting_teacher', '请先复核待评题目，再回填纸卷。', 409);
+  if (previous && JSON.parse(previous.last_submission_json || '{}')?.items?.some(it => it.cardStatus && !it.correct))
+    invalid('closed_retry_required','请通过闭卷复测核对本次漏点。',409);
   const rows = await attemptQuestions(db, target, previous);
   const wrongIds = paperWrongIds(rows, input);
   const total = previous?.total ?? rows.length;
@@ -506,10 +527,15 @@ async function scoreQuizQuestions(rows, input, _env, _request, _studentId, servi
   rows=rows.map(reviewedTraining);
   const answerById = input.answers ?? {};
   const inkById = input.handwritingImages ?? {};
-  const allowedIds = new Set(rows.map(row => row.question_id));
+  const allowedIds = new Map(rows.map(row => [row.question_id, compoundCount(row)]));
+  const gaveUp = input.gaveUpIds ?? [];
+  const text = v => typeof v === 'string' && v.length <= 4096;
+  const valid = (id,value) => allowedIds.has(id) && (text(value) ||
+    Array.isArray(value) && allowedIds.get(id) > 0 && value.length === allowedIds.get(id) && value.every(text));
   if (Object.hasOwn(input, 'wrongIds') || Object.hasOwn(input, 'handwritingProofs') ||
       !isRecord(answerById) || !isRecord(inkById) ||
-      Object.entries(answerById).some(([id, value]) => !allowedIds.has(id) || typeof value !== 'string' || value.length > 4096) ||
+      !Array.isArray(gaveUp) || gaveUp.some(id => !allowedIds.get(id)) ||
+      Object.entries(answerById).some(([id, value]) => !valid(id,value)) ||
       Object.entries(inkById).some(([id, value]) => !allowedIds.has(id) || Object.hasOwn(answerById, id) ||
         typeof value !== 'string' || !value.length || value.length > QUIZ_INK_STRING_LENGTH)) {
     invalid('invalid_answers', '请提交本次闯关的文字作答或手写图片，同一道题使用一种方式。');
@@ -518,6 +544,8 @@ async function scoreQuizQuestions(rows, input, _env, _request, _studentId, servi
     const id = row.question_id;
     const ink = Object.hasOwn(inkById, id);
     if (ink) decodeHandwritingImage(inkById[id], services);
+    if (allowedIds.get(id)) return scoreCompound(row, questionResponse(row,true),
+      answerById[id], ink && inkById[id], gaveUp.includes(id));
     const submitted = ink ? '手写作答' : Object.hasOwn(answerById, id) ? answerById[id].trim() || null : null;
     const manual = ink || isOpenEndedRubric(row);
     const grade = !manual && submitted ? gradeTextAnswer(row, submitted, details?.get(id)?.detail) : null;
@@ -551,7 +579,7 @@ function checkedAttemptId(value) {
 }
 
 function quizQuestions(db, { dayIndex, subjectKey }) {
-  return db.prepare(`SELECT ${QUESTION_REFERENCE_COLUMNS} FROM art_120d_questions WHERE day_index=? AND subject_key=? ORDER BY sequence`)
+  return db.prepare(`SELECT ${QUESTION_REFERENCE_COLUMNS} FROM ${TRAINING} WHERE training_day=? AND subject_key=? ORDER BY sequence`)
     .bind(dayIndex, subjectKey).all();
 }
 
@@ -562,11 +590,14 @@ function selectQuizRows(allRows, itemIds) {
   return selected;
 }
 
-function quizResponse(attempt, allRows) {
+async function quizResponse(db, attempt, allRows, today) {
+  const mistakes = attempt.mode === 'wrong_only' ? (await queuedGroup(db,attempt.studentId,today,attempt))?.mistakes : null;
   if (attempt.result) return { ...publicQuiz(attempt), submitted: true };
   const items = selectQuizRows(allRows, attempt.itemIds).map(row => {
     const question = questionResponse(row);
-    return { ...question, content: question.stem };
+    const positions = mistakes?.[question.id]?.missedPointIndexes;
+    return { ...question, content: question.stem,
+      ...(positions?.length && { missedPointHints:{ positions, totalCount:question.subquestionCount } }) };
   });
   return { attemptId: attempt.attemptId, dayIndex: attempt.dayIndex, subjectKey: attempt.subjectKey,
     mode: attempt.mode, total: items.length, items };
@@ -589,7 +620,7 @@ async function startQuiz(db, studentId, startDate, today, url, checkSubject) {
   ]);
   if (active) {
     if (!active.result && mode === 'wrong_only') await retestIds(db, studentId, today, active, progress);
-    return attachDraft(db, studentId, QUIZ_COURSE, quizResponse(active, allRows));
+    return attachDraft(db, studentId, QUIZ_COURSE, await quizResponse(db, active, allRows, today));
   }
   checkSubject(target.subjectKey);
   if (!allRows.length) invalid('no_items', '该科当天没有可提交的练习。', 409);
@@ -607,14 +638,14 @@ async function startQuiz(db, studentId, startDate, today, url, checkSubject) {
   const attempt = await openQuiz(db, {
     course: QUIZ_COURSE, studentId, ...target, mode, itemIds, progressVersion: progress?.version ?? 0
   });
-  return attachDraft(db, studentId, QUIZ_COURSE, quizResponse(attempt, allRows));
+  return attachDraft(db, studentId, QUIZ_COURSE, await quizResponse(db, attempt, allRows, today));
 }
 
-async function activeQuizResponse(db, studentId) {
+async function activeQuizResponse(db, studentId, today) {
   const attempt = await getActiveQuiz(db, QUIZ_COURSE, studentId);
   if (!attempt) return { activeQuiz: null };
   const { results } = await quizQuestions(db, attempt);
-  return { activeQuiz: await attachDraft(db, studentId, QUIZ_COURSE, quizResponse(attempt, results)) };
+  return { activeQuiz: await attachDraft(db, studentId, QUIZ_COURSE, await quizResponse(db, attempt, results, today)) };
 }
 
 function carriedQuizResult(row, previousItem, priorWrongIds) {
@@ -628,6 +659,16 @@ function carriedQuizResult(row, previousItem, priorWrongIds) {
       parts: previousItem.parts?.length ? previousItem.parts : [{ submitted: null, expected: row.answer, correct: null, pendingReview: true }] };
   }
   const correct = !priorWrongIds.has(row.question_id);
+  if (previousItem?.cardStatus && question.subquestionCount) {
+    const restored = scoreCompound(row,question,previousItem.parts.map(p => p.submitted),null,false);
+    return { ...restored, ...previousItem, carriedForward:true, needsSelfCheck:false, canSelfCheck:false,
+      score:Number(correct), gradeSource:previousItem.statusSource === 'self' ? '逐问自查' : '规则采分点',
+      parts:restored.parts.map((p,i) => ({ ...p, ...previousItem.parts[i], feedback:'' })),
+      hitCount:correct ? question.subquestionCount : 0, correct,
+      keyPoints:restored.keyPoints.map((pt,i) => ({ ...pt, hit:previousItem.parts[i]?.correct === true })),
+      missedPoints:previousItem.missedPoints || [],
+      missedPointIndexes:previousItem.missedPointIndexes || [] };
+  }
   const prior = previousItem?.correct === correct ? previousItem.parts?.[0] : null;
   return { ...question, content: question.stem, teacherContent: row.answer, correct,
     score: correct ? 1 : 0, maxScore: 1, gradeSource: previousItem?.reviewSource === 'teacher' ? '教师复核' : '系统已评改',
@@ -642,12 +683,13 @@ function pendingQuizResult(attempt, items) {
 }
 
 async function commitScores(db, attempt, today, items) {
+  const extraResult = { submittedAtMs:attempt.result?.submittedAtMs };
   if (attempt.mode === 'wrong_only' && attempt.progressVersion === 0) {
-    return commitQueueOnly(db, { attempt, day: today, items, answerDigest: attempt.result?.answerDigest });
+    return commitQueueOnly(db, { attempt, day: today, items, extraResult, answerDigest: attempt.result?.answerDigest });
   }
   return commitQuiz(db, {
     attempt, allItemIds: items.map(row => row.id), day: today, items,
-    answerDigest: attempt.result?.answerDigest, reviewOpenOn: addDaysIso(today, 1)
+    extraResult, answerDigest: attempt.result?.answerDigest, reviewOpenOn: addDaysIso(today, 1)
   });
 }
 
@@ -693,7 +735,7 @@ async function submitQuiz(request, env, db, studentId, today, input, services) {
   }
   // Freeze the answer sheet before returning any reference answers. This row
   // stays active until scoring finishes, so a reload cannot reopen it for editing.
-  const result = { ...pendingQuizResult(attempt, items), answerDigest };
+  const result = { ...pendingQuizResult(attempt, items), answerDigest, submittedAtMs:services.nowMs?.() ?? Date.now() };
   // Retain only the pupil's own pending handwriting until the sheet is reviewed.
   for (const item of items) {
     if (item.graded === false && input.handwritingImages?.[item.id]) item.reviewInk = input.handwritingImages[item.id];
@@ -831,7 +873,7 @@ async function reviewedResult(db, env, studentId, result, today, requestDatabase
       ...item,
       score: graded ? (item.correct ? 1 : 0) : null,
       maxScore: 1,
-      gradeSource: item.reviewSource === 'student' ? '学生自评'
+      gradeSource: item.cardStatus ? item.gradeSource : item.reviewSource === 'student' ? '学生自评'
         : item.reviewSource === 'teacher' ? '教师复核'
         : !graded ? (result.canSelfScore ? '待核对' : '待老师复核')
         : '系统已评改'
@@ -841,7 +883,7 @@ async function reviewedResult(db, env, studentId, result, today, requestDatabase
   const progress = await progressGroup(db, studentId, result).first();
   await requireReviewScope(requestDatabase(), studentId, result.attemptId);
   const timing = result.canSelfScore || !progress || !summary.gradedCount ? { canRetest: false } : reviewTiming(progress, today);
-  return { ...summary, ...result, items, ...timing };
+  return withQuizEvaluation({ ...summary, ...result, items, ...timing }, { unit: '题', course: '120d' });
 }
 
 async function reviewedWrongGroups(db, env, studentId, startDate, today, requestDatabase, subjects) {
@@ -855,6 +897,10 @@ async function reviewedWrongGroups(db, env, studentId, startDate, today, request
   })) };
 }
 
+async function allowStudy(db,actor,startDate,today,d){
+  if(startDate&&scheduledDate(startDate,d)>today&&!actor.courseSandbox&&await fiveDesk(db,actor.studentId))return;
+  enforceLearningDate(startDate,today,d);
+}
 function enforceLearningDate(startDate, today, dayIndex) {
   if (!startDate || scheduledDate(startDate, dayIndex) > today) {
     invalid('day_not_open', '该学习日尚未开始。', 409);
@@ -904,14 +950,14 @@ async function pastLearningExamples(db, studentId, dayIndex, topics) {
   if (!topics.length || dayIndex === 1) return new Map();
   const topicsJson = JSON.stringify(topics.map(({ row }) => [row.subject_key, row.module]));
   const { results } = await db.prepare(`WITH matches AS (
-    SELECT q.*, ROW_NUMBER() OVER (PARTITION BY q.subject_key,q.module ORDER BY q.day_index DESC,q.sequence) AS recent
-    FROM art_120d_questions q
+    SELECT q.*, ROW_NUMBER() OVER (PARTITION BY q.subject_key,q.module ORDER BY q.training_day DESC,q.sequence) AS recent
+    FROM ${TRAINING} q
     JOIN art_120d_explanations e USING(question_id)
-    JOIN art_120d_progress p ON p.student_id=? AND p.subject_key=q.subject_key AND p.day_index=q.day_index
-    WHERE q.day_index<? AND e.detail_analysis_json IS NOT NULL AND q.module<>''
+    JOIN art_120d_progress p ON p.student_id=? AND p.subject_key=q.subject_key AND p.day_index=q.training_day
+    WHERE q.training_day<? AND e.detail_analysis_json IS NOT NULL AND q.module<>''
       AND EXISTS (SELECT 1 FROM json_each(?) AS topic
         WHERE q.subject_key=json_extract(topic.value,'$[0]') AND q.module=json_extract(topic.value,'$[1]'))
-      AND NOT EXISTS (SELECT 1 FROM art_120d_questions current WHERE current.day_index=? AND current.subject_key=q.subject_key
+      AND NOT EXISTS (SELECT 1 FROM ${TRAINING} current WHERE current.training_day=? AND current.subject_key=q.subject_key
         AND ((current.stem=q.stem AND current.options=q.options) OR EXISTS (
           SELECT 1 FROM json_each(q.images) AS picture
           WHERE instr(current.images,substr(CASE picture.type WHEN 'object'
@@ -936,7 +982,7 @@ async function pastLearningExamples(db, studentId, dayIndex, topics) {
 }
 
 async function learningDay(db, env, actor, startDate, today, dayIndex, subjects, waitUntil, requestDatabase) {
-  enforceLearningDate(startDate, today, dayIndex);
+  await allowStudy(db,actor,startDate,today,dayIndex);
   await rejectOtherArtQuiz(db, actor.studentId);
   const { results } = await dayQuestions(db, dayIndex, false).all();
   const rows = results.filter(row => subjects.some(subject => subject.key === row.subject_key)).map(reviewedTraining);
@@ -949,7 +995,7 @@ async function learningDay(db, env, actor, startDate, today, dayIndex, subjects,
   }
   await rejectOtherArtQuiz(requestDatabase(), actor.studentId);
   // Day 1–15 are bulk-prepared. Prefetch later questions without exposing their analysis in learning.
-  if (dayIndex > 15) await augmentArt120dReview(db, env, rows.map(row => ({ id: row.question_id })), waitUntil, details);
+  if (dayIndex > 15 && !rows.some(compoundCount)) await augmentArt120dReview(db, env, rows.map(row => ({ id: row.question_id })), waitUntil, details);
   return { dayIndex, subjects: subjects.flatMap(subject => {
     const items = learned.filter(item => item.subjectKey === subject.key).map(item=>({...item,module:courseTitle(item.module)}));
     return items.length ? [{ ...subject, items }] : [];
@@ -958,13 +1004,13 @@ async function learningDay(db, env, actor, startDate, today, dayIndex, subjects,
 
 function studyQuestionResponse(row) {
   const question = questionResponse(row, true);
-  const query = new URLSearchParams({ stage: 'study-guide', day: row.day_index, subject: row.subject_key });
+  const query = new URLSearchParams({ stage: 'study-guide', day: row.training_day, subject: row.subject_key });
   const solutionImages = question.solutionImages.map(url => url ? `${url}?${query}` : '');
   return { ...question, solutionImages, answer_image_url: solutionImages.find(Boolean) ?? null };
 }
 
 async function studyGuideDay(db, env, actor, startDate, today, dayIndex, subjects, requestedSubject, waitUntil, requestDatabase) {
-  enforceLearningDate(startDate, today, dayIndex);
+  await allowStudy(db,actor,startDate,today,dayIndex);
   await rejectOtherArtQuiz(db, actor.studentId);
   const [questions, progress] = await db.batch([
     dayQuestions(db, dayIndex, true), dayProgress(db, actor.studentId, dayIndex)
@@ -972,7 +1018,11 @@ async function studyGuideDay(db, env, actor, startDate, today, dayIndex, subject
   const day = dayOverview(startDate, today, dayIndex, subjects, questions.results, progress.results);
   const groups = day.subjects.filter(group => group.rows.length && (!requestedSubject || requestedSubject === group.key));
   const rows = groups.flatMap(group => group.rows);
-  const items = await augmentArt120dReview(db, env, rows.map(studyQuestionResponse), waitUntil, undefined, { waitForMissing: true });
+  const questionsForStudy = rows.map(studyQuestionResponse);
+  // A study sheet containing compound questions is also strictly cache-only.
+  const items = questionsForStudy.some(item => item.subquestionCount)
+    ? await augmentArt120dReview(db,env,questionsForStudy)
+    : await augmentArt120dReview(db,env,questionsForStudy,waitUntil,undefined,{ waitForMissing:true });
   const byId = new Map(items.map(item => [item.id, item]));
   const topics = questionTopics(rows.map(reviewedTraining), new Map(items.map(item => {
     const detail = item.detail_analysis_json;
@@ -996,7 +1046,8 @@ async function studyGuideDay(db, env, actor, startDate, today, dayIndex, subject
   })) });
 }
 
-async function knowledgePreview(db, studentId, today, url, { startDate, checkSubject, requestDatabase }) {
+async function knowledgePreview(db, actor, today, url, { startDate, checkSubject, requestDatabase }) {
+  const {studentId}=actor;
   const requestedAttempt = url.searchParams.get('attemptId');
   const attemptId = requestedAttempt === null ? null : checkedAttemptId(requestedAttempt);
   const questionId = url.searchParams.get('questionId');
@@ -1012,10 +1063,10 @@ async function knowledgePreview(db, studentId, today, url, { startDate, checkSub
   let itemContext;
   if (learning) {
     const target = quizTarget(url);
-    enforceLearningDate(startDate, today, target.dayIndex);
+    await allowStudy(db,actor,startDate,today,target.dayIndex);
     checkSubject(target.subjectKey);
     subjectKey = target.subjectKey;
-    itemContext = await db.prepare('SELECT module, stem FROM art_120d_questions WHERE question_id=? AND subject_key=? AND day_index=?')
+    itemContext = await db.prepare(`SELECT module, stem FROM ${TRAINING} WHERE question_id=? AND subject_key=? AND training_day=?`)
       .bind(questionId, subjectKey, target.dayIndex).first();
     if (!itemContext) invalid('knowledge_preview_not_found', '没有找到本次学习的关联知识点。', 404);
   } else {
@@ -1025,7 +1076,7 @@ async function knowledgePreview(db, studentId, today, url, { startDate, checkSub
     subjectKey = target.subjectKey;
     itemContext = target.result?.items.find(item => item.id === questionId);
     if (!itemContext && (await queuedGroup(db, studentId, today, target))?.ids.includes(questionId)) {
-      itemContext = await db.prepare('SELECT module, stem FROM art_120d_questions WHERE question_id=? AND subject_key=? AND day_index=?')
+      itemContext = await db.prepare(`SELECT module, stem FROM ${TRAINING} WHERE question_id=? AND subject_key=? AND training_day=?`)
         .bind(questionId, subjectKey, target.dayIndex).first();
     }
     if (!itemContext) invalid('knowledge_preview_not_found', '没有找到本次复测的题目。', 404);
@@ -1045,8 +1096,8 @@ async function authorizePicture(db, actor, filename, studyScope, today) {
   const student = actor.role === 'student';
   if (studyScope) {
     await rejectOtherArtQuiz(db, actor.studentId);
-    const answer = await db.prepare(`SELECT 1 FROM art_120d_questions
-      WHERE day_index=? AND subject_key=? AND instr(solution_images,?)>0 LIMIT 1`)
+    const answer = await db.prepare(`SELECT 1 FROM ${TRAINING}
+      WHERE training_day=? AND subject_key=? AND instr(solution_images,?)>0 LIMIT 1`)
       .bind(studyScope.dayIndex, studyScope.subjectKey, filename).first();
     if (!answer) invalid('image_not_found', '没有找到本次学习的答案配图。', 404);
     return 'answer';
@@ -1065,13 +1116,13 @@ async function authorizePicture(db, actor, filename, studyScope, today) {
   if (answer) {
     if (!student) return 'answer';
     if (!active) {
-      const graded = await db.prepare(`SELECT 1 FROM art_120d_questions q JOIN art_120d_progress p
-        ON p.day_index=q.day_index AND p.subject_key=q.subject_key WHERE p.student_id=? AND instr(q.solution_images,?)>0 LIMIT 1`)
+      const graded = await db.prepare(`SELECT 1 FROM ${TRAINING} q JOIN art_120d_progress p
+        ON p.day_index=q.training_day AND p.subject_key=q.subject_key WHERE p.student_id=? AND instr(q.solution_images,?)>0 LIMIT 1`)
         .bind(actor.studentId, filename).first();
       if (graded) return 'answer';
       // A queue-only result does not create an entire subject's progress row.
       const submitted = await db.prepare(`SELECT 1 FROM art_quiz_attempts a JOIN json_each(a.item_ids_json) item
-        JOIN art_120d_questions q ON q.question_id=item.value AND q.subject_key=a.subject_key AND q.day_index=a.day_index
+        JOIN ${TRAINING} q ON q.question_id=item.value AND q.subject_key=a.subject_key AND q.training_day=a.day_index
         WHERE a.student_id=? AND a.course='120d' AND a.state='submitted' AND a.progress_version=0
           AND (a.mode='wrong_only' OR json_extract(a.result_json,'$.awaitingTeacher')=1) AND instr(q.solution_images,?)>0 LIMIT 1`)
         .bind(actor.studentId, filename).first();
@@ -1206,7 +1257,7 @@ export async function handleArt120d(request, env, url, services, today = default
       let studyScope = null;
       if (studyImage && actor.role === 'student') {
         studyScope = quizTarget(url);
-        enforceLearningDate(startDate, today, studyScope.dayIndex);
+        await allowStudy(db,actor,startDate,today,studyScope.dayIndex);
         checkSubject(studyScope.subjectKey);
       }
       const kind = await authorizePicture(requestDatabase(), actor, filename, studyScope, today);
@@ -1238,7 +1289,7 @@ export async function handleArt120d(request, env, url, services, today = default
     if (action === 'quiz') {
       return reply(await startQuiz(db, actor.studentId, startDate, today, url, checkSubject), 200, PRIVATE_HEADERS);
     }
-    if (action === 'quiz/active') return reply(await activeQuizResponse(db, actor.studentId), 200, PRIVATE_HEADERS);
+    if (action === 'quiz/active') return reply(await activeQuizResponse(db, actor.studentId, today), 200, PRIVATE_HEADERS);
     if (action === 'result') {
       const result = await submittedQuiz(db, actor.studentId, today, url);
       return reply(await reviewedResult(db, env, actor.studentId, result, today, requestDatabase), 200, PRIVATE_HEADERS);
@@ -1257,10 +1308,10 @@ export async function handleArt120d(request, env, url, services, today = default
       const input = await readJsonBody(request, 4096);
       const dayIndex = validatedDay(input?.dayIndex);
       checkSubject(input.subjectKey);
-      enforceLearningDate(startDate, today, dayIndex);
+      await allowStudy(db,actor,startDate,today,dayIndex);
       await rejectOtherArtQuiz(db, actor.studentId);
-      const item = typeof input.itemId === 'string' && await db.prepare(`SELECT question_id AS id FROM art_120d_questions
-        WHERE day_index=? AND subject_key=? AND question_id=?`).bind(dayIndex, input.subjectKey, input.itemId).first();
+      const item = typeof input.itemId === 'string' && await db.prepare(`SELECT question_id AS id FROM ${TRAINING}
+        WHERE training_day=? AND subject_key=? AND question_id=?`).bind(dayIndex, input.subjectKey, input.itemId).first();
       const group = { key: input.subjectKey, items: item ? [item] : [] };
       return reply(await markStudyItem(db, QUIZ_COURSE, actor.studentId, dayIndex, group, input, today), 200, PRIVATE_HEADERS);
     }
@@ -1272,7 +1323,7 @@ export async function handleArt120d(request, env, url, services, today = default
         200, PRIVATE_HEADERS);
     }
     if (action === 'knowledge-preview') {
-      return reply(await knowledgePreview(db, actor.studentId, today, url, { startDate, checkSubject, requestDatabase }),
+      return reply(await knowledgePreview(db, actor, today, url, { startDate, checkSubject, requestDatabase }),
         200, PRIVATE_HEADERS);
     }
     if (action === 'day' || action === 'solutions') {
@@ -1287,6 +1338,23 @@ export async function handleArt120d(request, env, url, services, today = default
       const input = await readJsonBody(request, QUIZ_INPUT_BYTES);
       const result = await submitQuiz(request, env, db, actor.studentId, today, input, services);
       return reply(await reviewedResult(db, env, actor.studentId, result, today, requestDatabase), 200, PRIVATE_HEADERS);
+    }
+    if (action === 'self-check' || action === 'answer-feedback') {
+      const input = await readJsonBody(request, 64 * 1024);
+      const attempt = await getQuizAttempt(db, QUIZ_COURSE, actor.studentId, checkedAttemptId(input?.attemptId));
+      if (!attempt || attempt.state !== 'submitted') invalid('quiz_result_not_found','请先提交答卷。',404);
+      checkSubject(attempt.subjectKey);
+      if (action === 'answer-feedback') {
+        const reason = typeof input.reason === 'string' ? input.reason.trim() : '';
+        if (!reason || reason.length > 500 || !attempt.itemIds.includes(input.itemId)) invalid('invalid_feedback','请核对题号和反馈内容。');
+        await db.prepare(`INSERT INTO art_study_marks(student_id,course,day_index,subject_key,item_id,learned_at)
+          VALUES (?,?,?,?,?,?) ON CONFLICT(student_id,course,day_index,subject_key,item_id)
+          DO UPDATE SET learned_at=excluded.learned_at`).bind(actor.studentId,'120d:answer_feedback',
+            attempt.dayIndex,attempt.subjectKey,input.itemId,today+'|'+reason).run();
+        return reply({ recorded:true },200,PRIVATE_HEADERS);
+      }
+      const result = await savePointCheck(db,attempt,input,services.nowMs?.() ?? Date.now());
+      return reply(await reviewedResult(db,env,actor.studentId,result,today,requestDatabase),200,PRIVATE_HEADERS);
     }
     if (action === 'self-score') {
       const input = await readJsonBody(request, 256 * 1024);

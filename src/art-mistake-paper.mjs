@@ -5,6 +5,7 @@ import { readArt120dDetails } from './art-120d-explanations.mjs';
 import { autoGrade, needsSelfScore, wrongQuestionForReview } from './art-mock-data.mjs';
 import { gaokaoWeeklyWrongQuestion } from './art-gaokao-weekly-review.mjs';
 import { foundationQuestion, publicQuestion, recitationQuestion } from './art-weekly-exams.mjs';
+import { recomputeQbankNodeProgress } from '../qbank-practice.mjs';
 
 export const MISTAKE_SOURCES = ['recitation', 'practice', 'weekly', 'handout'];
 export const MISTAKE_SOURCE_LABELS = {
@@ -22,7 +23,8 @@ export const MISTAKE_KIND_LABELS = {
   gaokao: '全科周考',
   handout: '数学精品讲义',
   mock: '真题/手写模考',
-  backfill: '回填/靶向错题'
+  backfill: '回填/靶向错题',
+  qbank: '考点过关'
 };
 
 const ALIAS = { physics: 'phys', chemistry: 'chem', biology: 'bio' };
@@ -118,6 +120,23 @@ export async function syncFourthSourceMistakes(db, env, studentId, allowedSubjec
     if (!missingTable(error)) throw error;
   }
 
+  try {
+    const qbankWrongs = await all(db.prepare(`WITH ranked AS (
+        SELECT id, question_id, subject, submission_id, created_at, is_correct,
+          ROW_NUMBER() OVER (PARTITION BY question_id ORDER BY created_at DESC, rowid DESC) rn
+        FROM user_question_logs WHERE user_id=?
+      )
+      SELECT id, question_id, subject, submission_id, created_at
+      FROM ranked WHERE rn=1 AND is_correct=0`).bind(studentId));
+    for (const r of qbankWrongs) {
+      const subject = alias(r.subject);
+      if (!allowed.has(subject)) continue;
+      inserted.push(['qbank', subject, r.question_id, r.submission_id || r.id, shanghaiDay(r.created_at, today), 0]);
+    }
+  } catch (error) {
+    if (!missingTable(error)) throw error;
+  }
+
   if (inserted.length) {
     await db.batch(inserted.map(([kind, subject, item, attempt, day, slot]) =>
       db.prepare('INSERT INTO art_mistake_events VALUES (?,?,?,?,?,?,?) ON CONFLICT DO NOTHING')
@@ -129,7 +148,7 @@ export async function syncFourthSourceMistakes(db, env, studentId, allowedSubjec
     db.prepare(`UPDATE art_mistakes SET occurrences=? WHERE student_id=? AND kind='backfill'
       AND subject=? AND item=? AND occurrences<?`).bind(count,studentId,subject,item,count)));
   await db.prepare(`UPDATE art_mistakes SET source='handout'
-    WHERE student_id=? AND kind IN ('handout','mock','backfill') AND source<>'handout'`)
+    WHERE student_id=? AND kind IN ('handout','mock','backfill','qbank') AND source<>'handout'`)
     .bind(studentId).run().catch(error => { if (!missingTable(error)) throw error; });
 }
 
@@ -264,7 +283,12 @@ export async function loadMistakeQuestion(db, env, r, { staff = false } = {}) {
     q = parse(row.question, {});
     nodeId = q.nodeId || '';
     nodeTitle = q.module || '';
-    q.images = publicQuestion({ exam_id: r.attempt }, q, staff).images;
+    q.images = Array.isArray(q.images) ? publicQuestion({ exam_id: r.attempt }, q, staff).images : [];
+    if (Array.isArray(q.solutionImages)) {
+      solutionImages = q.solutionImages.map((_, index) => '/api/v1/art-weekly/images?' + new URLSearchParams({
+        attemptId: r.attempt, itemId: q.id, index: String(index), role: 'solution'
+      }));
+    }
     if (q.sourceType === '120d') {
       const details = await readArt120dDetails(db, [r.item]).catch(() => null);
       const cached = details?.get(r.item);
@@ -353,11 +377,14 @@ export async function loadMistakeQuestion(db, env, r, { staff = false } = {}) {
       blankCount: Array.isArray(ans) && ans.length > 1 && isFill ? ans.length : 0,
       multipleChoice: isMulti
     };
-  } else if (r.kind === 'backfill') {
+  } else if (r.kind === 'backfill' || r.kind === 'qbank') {
     bankRow = await db.prepare('SELECT * FROM question_bank WHERE q_id=?').bind(r.item).first().catch(() => null);
-    const wbRow = await db.prepare(`SELECT w.* FROM art_wrong_book w
-      JOIN art_student_profiles p ON p.profile_id=w.profile_id
-      WHERE p.student_id=? AND w.q_id=? ORDER BY w.updated_at DESC LIMIT 1`).bind(r.student_id, r.item).first().catch(() => null);
+    const wbRow = r.kind === 'backfill'
+      ? await db.prepare(`SELECT w.* FROM art_wrong_book w
+        JOIN art_student_profiles p ON p.profile_id=w.profile_id
+        WHERE p.student_id=? AND w.q_id=? ORDER BY w.updated_at DESC LIMIT 1`).bind(r.student_id, r.item).first().catch(() => null)
+      : null;
+    if (r.kind === 'qbank' && !bankRow) fail('未找到对应考点过关错题。', 404);
     if (!bankRow && !wbRow) fail('未找到对应回填错题。', 404);
     nodeId = bankRow?.manual_node_id || wbRow?.manual_node_id || '';
     nodeTitle = wbRow?.node_title || '';
@@ -368,7 +395,8 @@ export async function loadMistakeQuestion(db, env, r, { staff = false } = {}) {
       const isChoice = options.length > 0 || /选择/.test(qType);
       const isFill = !isChoice && /填空/.test(qType);
       q = {
-        stem: bankRow.stem_text || nodeTitle || '回填错题',
+        stage: bankRow.stage || '',
+        stem: bankRow.stem_text || nodeTitle || (r.kind === 'qbank' ? '考点过关错题' : '回填错题'),
         options,
         images: bankRow.image_url ? [bankRow.image_url] : [],
         expected: bankRow.answer_text || '',
@@ -437,6 +465,7 @@ export async function loadMistakeQuestion(db, env, r, { staff = false } = {}) {
     images: (q.images || []).filter(Boolean),
     blanks: inputType === 'cloze' ? (q.blankCount || (Array.isArray(q.expected) ? q.expected.length : 1)) : 0,
     expectedText,
+    stage: q.stage || '',
     nodeId,
     nodeTitle,
     detailAnalysis,
@@ -663,7 +692,7 @@ export async function createMistakePaper(db, env, scope, studentId, body, today)
   };
 }
 
-async function syncNodeLightsAfterPaper(db, studentId, items, today) {
+async function syncNodeLightsAfterPaper(db, studentId, items, today, paperId = '') {
   const updates = [];
   let profileId = null;
   try {
@@ -729,6 +758,33 @@ async function syncNodeLightsAfterPaper(db, studentId, items, today) {
             WHERE student_id=? AND node_id=?`).bind(studentId, item.nodeId).run()
             .catch(error => { if (!missingTable(error)) throw error; });
           updates.push({ nodeId: item.nodeId, nodeTitle: item.nodeTitle, light: 'green' });
+        }
+      }
+      if (item.kind === 'qbank') {
+        try {
+          const qRow = await db.prepare('SELECT stage, subject_key, manual_node_id FROM question_bank WHERE q_id=?')
+            .bind(item.itemKey).first().catch(() => null);
+          const qStage = qRow?.stage || item.stage || 'senior';
+          const qSubject = qRow?.subject_key || item.subject;
+          const qNodeId = qRow?.manual_node_id || item.nodeId || '';
+          const subId = paperId ? `mp:${paperId}` : `mp:${today}:${item.mistakeId}`;
+          await db.prepare(`INSERT INTO user_question_logs
+            (id, user_id, question_id, node_id, stage, subject, practice_mode, is_correct, created_at, submission_id, grading_method)
+            SELECT ?, ?, ?, ?, ?, ?, 'online', 1, strftime('%Y-%m-%dT%H:%M:%fZ','now'), ?, 'mistake_paper'
+            WHERE NOT EXISTS (SELECT 1 FROM user_question_logs WHERE user_id=? AND submission_id=? AND question_id=?)`)
+            .bind(crypto.randomUUID(), studentId, item.itemKey, qNodeId, qStage, qSubject, subId, studentId, subId, item.itemKey).run();
+          if (qNodeId) {
+            const progressRows = await recomputeQbankNodeProgress(db, studentId, [qNodeId]);
+            const realLight = progressRows[0]?.light;
+            if (realLight) {
+              const existingIdx = updates.findIndex(u => u.nodeId === qNodeId);
+              const entry = { nodeId: qNodeId, nodeTitle: item.nodeTitle, light: realLight };
+              if (existingIdx >= 0) updates[existingIdx] = entry;
+              else updates.push(entry);
+            }
+          }
+        } catch (error) {
+          if (!missingTable(error)) throw error;
         }
       }
     }
@@ -842,6 +898,7 @@ export async function submitMistakePaper(db, env, scope, studentId, body, today,
       kind: row.kind,
       kindLabel: MISTAKE_KIND_LABELS[row.kind] || row.kind,
       subject: row.subject,
+      stage: q.stage || '',
       nodeId: q.nodeId || '',
       nodeTitle: q.nodeTitle || '',
       stem: q.stem,
@@ -868,7 +925,7 @@ export async function submitMistakePaper(db, env, scope, studentId, body, today,
   const total = results.length;
   const gradedCount = results.filter(item => item.graded).length;
   const accuracy = gradedCount ? Math.round((1000 * score) / gradedCount) / 10 : null;
-  const nodeUpdates = await syncNodeLightsAfterPaper(db, studentId, results, today);
+  const nodeUpdates = await syncNodeLightsAfterPaper(db, studentId, results, today, paperId);
 
   const payload = {
     paperId,

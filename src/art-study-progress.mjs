@@ -87,6 +87,16 @@ function validDraft({ inputMode, answers, strokes, channels, sizes, inkSlots }, 
       }));
 }
 
+// Move only the last acknowledged recitation snapshot out of the live key.
+// Run in the same D1 batch as abandonment. A key collision must abort both.
+export function archiveRecitationDraft(db, studentId, course, attemptId) {
+  const table = course === '100d-review' ? 'art_100d_review_attempts' : 'art_quiz_attempts';
+  return db.prepare(`UPDATE art_quiz_drafts SET course='abandoned:' || course
+    WHERE student_id=? AND course=? AND attempt_id=? AND EXISTS (
+      SELECT 1 FROM ${table} WHERE student_id=? AND course=? AND attempt_id=? AND state='active'
+    )`).bind(studentId, course, attemptId, studentId, course, attemptId);
+}
+
 export function staleDraft() {
   fail('draft_conflict', '答卷已在其他设备更改或提交。本页输入仍保留，请先复制，再重新打开答卷核对。', 409);
 }
@@ -128,7 +138,11 @@ export async function saveDraft(db, studentId, course, attempt, input) {
 
 export async function submissionDigest(input) {
   const sorted = data => Object.entries(data ?? {}).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
-  const json = JSON.stringify([sorted(input.answers), sorted(input.handwritingImages)]);
+  const payload = [sorted(input.answers), sorted(input.handwritingImages)];
+  if (Array.isArray(input.gaveUpIds) && input.gaveUpIds.length) {
+    payload.push([...new Set(input.gaveUpIds)].sort());
+  }
+  const json = JSON.stringify(payload);
   const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(json));
   return Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, '0')).join('');
 }

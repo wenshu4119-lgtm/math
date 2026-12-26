@@ -10,6 +10,23 @@
   const imageSize = 1024 * 1024;
   const packets = new Map();
   const images = new Map();
+  // Bound background fan-out only. Explicit study actions never wait behind prefetches.
+  const backgroundQueue=[];
+  let running=0;
+  function drain(){
+    while(running<2 && backgroundQueue.length){
+      const job=backgroundQueue.shift();
+      if(job.owner!==cacheOwner){job.resolve();continue;}
+      running++;
+      Promise.resolve().then(job.run).then(job.resolve,job.reject).finally(()=>{running--;drain();});
+    }
+  }
+  function background(run){
+    return new Promise((resolve,reject)=>{
+      backgroundQueue.push({run,resolve,reject,owner:cacheOwner});
+      drain();
+    });
+  }
   let cacheOwner = '';
   let home;
 
@@ -44,7 +61,9 @@
     if (!cacheOwner || cacheOwner !== owner(api().getSessionAuth())) return api().requestJson(path, options);
     const previous = entryFor(path);
     if (previous && (!fresh || !previous.completed)) return previous.promise;
-    if (packets.size >= 16) packets.delete(packets.keys().next().value);
+    if (packets.size >= 16) {
+      for(const [key,record] of packets)if(record.completed){packets.delete(key);break;}
+    }
     const entry = { controller: new AbortController(), data: undefined, completed: 0 };
     entry.promise = api().requestJson(path, { ...options, signal: entry.controller.signal }).then(data => {
       entry.data = data;
@@ -229,6 +248,24 @@
     ['practice', '基础训练', 'pencil', 'yellow', '进度'],
     ['review', '错题复盘', 'rotate-ccw', 'red', '待消']
   ];
+  function lightsCard() {
+    return `<article class="student-today-card student-lights-card" data-tone="green" data-lights-card aria-labelledby="student-lights-title">
+      <div class="student-today-card-main">
+        <span class="student-today-card-icon">${icon('list-checks', 24)}</span>
+        <div class="student-lights-copy">
+          <h2 id="student-lights-title">考点过关</h2>
+          <small class="student-lights-sub">按章节逐个过关消灯 · 灰未做 / 红&lt;80% / 黄80-89% / 绿≥90%</small>
+        </div>
+        <div class="student-lights-stats" data-lights-card-stats role="status">
+          <strong data-lights-card-ratio>读取中</strong>
+          <div class="student-lights-pills" data-lights-card-breakdown></div>
+        </div>
+        <div class="student-today-card-actions">
+          <button type="button" class="student-today-action" data-primary-action data-today-step="lights">进入考点过关</button>
+        </div>
+      </div>
+    </article>`;
+  }
   // The card names all 366 source files. The catalog shows its actual lesson count after pairing editions.
   const handouts = ['handouts', '高中数学精品', 'library-big', 'indigo', '已作答'];
   const handoutEntries = {
@@ -290,12 +327,13 @@
     retry.type = 'button';
     retry.className = 'v2-btn v2-btn-sm';
     retry.textContent = '读取失败，重试';
-    retry.onclick = () => {
-      if (!action && ui !== home) return;
-      setMetric(ui.root, key, null);
-      if (action) action();
-      else if (key === 'handouts') void refreshHandouts(ui);
-      else refreshOrdinary(ui, true);
+    retry.onclick = async () => {
+      if ((!action && ui!==home)||retry.disabled) return;
+      retry.disabled=true;
+      setMetric(ui.root,key,null);
+      if(action)return action();
+      if(key==='handouts')return refreshHandouts(ui);
+      if(key==='recitation')return readRecitationCount(ui,store().todayShanghaiIso(),true);
     };
     target.replaceChildren(retry);
   }
@@ -349,14 +387,7 @@
         if(!Array.isArray(data?.documents))throw new Error('精讲记录返回不完整');
         return data;
       };
-      let summary;
-      try {summary=await fetchSummary();}
-      catch(error){
-        if(request.signal.aborted || ui!==home || ui.handoutRequest!==request ||
-           (error.status && ![502,503,504].includes(error.status)))throw error;
-        summary=await fetchSummary();
-      }
-      const {documents,practiceId}=summary;
+      const {documents,practiceId}=await fetchSummary();
       if (home !== ui || ui.handoutRequest !== request) return;
       const readAction = ui.root.querySelector('#student-handouts-action');
       const quizAction = ui.root.querySelector('#student-handouts-action1');
@@ -544,6 +575,21 @@
     if (home && !home.art) void prepareOffline(home, false, true);
   });
 
+  async function readRecitationCount(ui,date,fresh){
+    const revision=ui.countRevision=(ui.countRevision||0)+1;
+    const current=()=>home===ui && ui.countRevision===revision;
+    try{
+      const data=await read(recitationQueue(date),{fresh});
+      if(!current())return;
+      if(!data?.ok||!Number.isInteger(data.total))return metricRetry(ui,'recitation');
+      setMetric(ui.root,'recitation',data.total?`${data.passed}/${data.total}`:'暂无内容');
+    }catch(error){
+      if(!current())return;
+      if([402,403].includes(error.status))setMetric(ui.root,'recitation','未开通');
+      else metricRetry(ui,'recitation');
+    }
+  }
+
   function refreshOrdinary(ui, fresh = false) {
     const { state, root } = ui;
     const date = store().todayShanghaiIso();
@@ -572,15 +618,7 @@
         // Preparing a first pack can assign today's material. Read the total afterwards.
         await prepareOffline(ui, fresh);
         if (!current()) return;
-        void read(recitationQueue(date), { fresh }).then(data => {
-          if (!current()) return;
-          if (!data?.ok || !Number.isInteger(data.total)) return metricRetry(ui, 'recitation');
-          setMetric(root, 'recitation', data.total ? `${data.passed}/${data.total}` : '暂无内容');
-        }).catch(error => {
-          if (!current()) return;
-          if ([402,403].includes(error.status)) setMetric(root, 'recitation', '未开通');
-          else metricRetry(ui, 'recitation');
-        });
+        void readRecitationCount(ui,date,fresh);
       }
       if (!navigator.connection?.saveData) {
         void window.MingshiV2Modules.ModuleSceneStudy?.prefetchTodayRecitation(ui.state, {
@@ -718,6 +756,8 @@
       (route?'data-resource="'+route+'"':'')+'>'+icon(symbol,22)+'<span><strong>'+title+'</strong><small>'+desc+'</small></span>'+icon('chevron-right',18)+'</a>';
     const resources=[
       link('knowledge','知识库','按教材和章节查概念、例题与方法。','book-open','/knowledge'),
+      link('','资料目录（全部资料 / 72篇古诗文）','查看全部整套资料、必背古诗文（72篇）原文与默写，点击即可在线阅读。','library-big','/content-library'),
+      link('','必背古诗文（72篇）','直达《劝学》《师说》等 72 篇必背古诗文全文与默写。','book-open','/content-library?q=72%E7%AF%87%E5%BF%85%E8%83%8C%E5%8F%A4%E8%AF%97%E6%96%87'),
       link('qbank','题库','选学科和考点，按题型完成练习。','library-big','/qbank'),
       link('handouts','高中数学精品','183 讲，每讲含学生版和教师版，共 366 份。','book-open','/student?view=handouts'),
       link('deeptutor','答疑','带着题目或步骤提问，查看之前的解答。','circle-help','/deeptutor')
@@ -750,10 +790,39 @@
     }
   }
 
+  function renderLightsScene(root, state) {
+    const key = `${cacheOwner}/lights/${state.stage}`;
+    const stats = store().getStageOverviewStats(state.stage, lightSubject(state));
+    const summaryText = `已绿 ${Number(stats.green) || 0} / ${Number(stats.total) || 0} · 红 ${Number(stats.red) || 0} · 黄 ${Number(stats.yellow) || 0} · 灰 ${Number(stats.gray) || 0}${stats.lockedGray ? ` · 战略暂缓 ${stats.lockedGray}` : ''}`;
+    if (home?.key !== key || home.root !== root || !root.querySelector('[data-student-lights-view]')) {
+      close();
+      root.innerHTML = `<section class="student-today student-lights-scene" data-student-lights-view aria-labelledby="v2WorkspaceTitle">
+        <header class="student-lights-scene-head">
+          <div class="student-lights-scene-nav">
+            <button type="button" class="v2-btn v2-btn-sm" data-lights-back>${icon('chevron-left', 18)}返回今日学习</button>
+            <h1 id="v2WorkspaceTitle" tabindex="-1">考点过关</h1>
+          </div>
+          <div class="student-lights-scene-summary" data-lights-scene-summary role="status"></div>
+        </header>
+        <div data-student-lights-host></div>
+      </section>`;
+      home = { root, key, state, hub: 'lights', owner: cacheOwner };
+      root.querySelector('[data-lights-back]')?.addEventListener('click', () => {
+        window.MingshiV2App.navigateStudentView('today');
+      });
+    }
+    home.state = state;
+    const summaryEl = root.querySelector('[data-lights-scene-summary]');
+    if (summaryEl && summaryEl.textContent !== summaryText) summaryEl.textContent = summaryText;
+    const host = root.querySelector('[data-student-lights-host]');
+    if (host) window.MingshiV2Modules?.Module1Lights?.render(host, state, { studentPassMode: true });
+  }
+
   function render(root, state, account, art) {
     sync(account);
     if (!root) return;
     const enrolled = Boolean(cacheOwner && account.accountId && !account.trial && !account.anonymousCourse);
+    if(enrolled&&state.studentView==='lights')return renderLightsScene(root,state);
     if(enrolled&&['resources','review'].includes(state.studentView))return learningHub(root,state,account,art,state.studentView);
     const source=home?.owner===cacheOwner&&state.studentView==='handouts'?home.hub:null;
     const transfer=source?home.handoutEntry:null;
@@ -784,8 +853,7 @@
             <small id="student-weekly-scope">随时练习本周的背诵卡和基础题</small></span>
           <span id="student-weekly-start">选择科目 ${icon('chevron-right', 18)}</span>
         </button>` : ''}
-        <div class="student-today-grid" ${artGrid?'data-art-grid':''} ${report ? 'hidden' : ''} ${enrolled ? 'data-modules' : ''}>${artGrid ? cards.slice(0,2).map(entry=>card(entry,true,true)).join('')+artGrid.cards() : (enrolled ? [...cards, handouts] : cards)
-          .map(entry => card(entry, Boolean(art), enrolled)).join('')}</div>
+        <div class="student-today-grid" ${artGrid?'data-art-grid':''} ${report ? 'hidden' : ''} ${enrolled ? 'data-modules' : ''}>${artGrid ? cards.slice(0,2).map(entry=>card(entry,true,true)).join('')+artGrid.cards()+lightsCard() : (enrolled ? [...cards, handouts].map(entry => card(entry, Boolean(art), enrolled)).join('') + lightsCard() : cards.map(entry => card(entry, Boolean(art), enrolled)).join(''))}</div>
         ${enrolled ? `<div class="student-personal-actions">
           <button type="button" class="student-today-tool" data-student-bind-code aria-haspopup="dialog">
             ${icon('user-round', 18)}<span>家庭绑定码<small>（供家长绑定查看学情）</small></span></button>
@@ -831,11 +899,19 @@
           home.handoutEntry={entry:control.dataset.reportHandouts,opener:control};
           return window.MingshiV2App.navigateStudentView('handouts');
         }
+        if (enrolled && control.dataset.lightsJump) {
+          store().setLightFilter(control.dataset.lightsJump);
+          return window.MingshiV2App.navigateStudentView('lights');
+        }
         const task = control.dataset.todayStep || control.dataset.todayTool;
         if (!task) return;
         if (enrolled && Object.hasOwn(handoutEntries, task)) {
           home.handoutEntry = { entry: handoutEntries[task], opener: control };
           return window.MingshiV2App.navigateStudentView('handouts');
+        }
+        if (enrolled && task === 'lights') {
+          store().setLightFilter('all');
+          return window.MingshiV2App.navigateStudentView('lights');
         }
         if(task==='review'&&enrolled&&window.StudentBlindPractice?.mountCycles)return openOrdinary(home,task,control);
         if (home.art) home.art.open(task, control);
@@ -863,6 +939,17 @@
       if (deferred) {
         deferred.hidden = !stats.lockedGray;
         deferred.textContent = stats.lockedGray ? `战略暂缓 ${stats.lockedGray} 个，未计入四色统计` : '';
+      }
+      const ratioEl = root.querySelector('[data-lights-card-ratio]');
+      if (ratioEl) ratioEl.textContent = `已绿 ${Number(stats.green) || 0} / ${Number(stats.total) || 0}`;
+      const breakdownEl = root.querySelector('[data-lights-card-breakdown]');
+      if (breakdownEl) {
+        const pills = [['red', '红', stats.red], ['yellow', '黄', stats.yellow], ['gray', '灰', stats.gray]]
+          .map(([tone, label, count]) => `<button type="button" class="student-lights-pill" data-tone="${tone}" data-lights-jump="${tone}">${label} <b>${Number(count) || 0}</b></button>`)
+          .join('');
+        const deferredChip = stats.lockedGray ? `<small class="student-lights-deferred">战略暂缓 ${Number(stats.lockedGray)}</small>` : '';
+        const nextHtml = pills + deferredChip;
+        if (breakdownEl.innerHTML !== nextHtml) breakdownEl.innerHTML = nextHtml;
       }
       if (home.light) filterLights(home, home.light);
     }
@@ -901,5 +988,5 @@
   }
 
   components.StudentToday = { render, close, setMetric, metricRetry, toolButton };
-  components.StudentTaskCache = { sync, read, peek, idle, warmImages, image, invalidate };
+  components.StudentTaskCache = { sync, read, peek, idle, background, warmImages, image, invalidate };
 })();

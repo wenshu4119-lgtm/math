@@ -1,3 +1,4 @@
+import { TRAINING } from './art-training-calendar.mjs';
 // The queue is a projection of durable student records. There is no second
 // write after grading that a navigation, lost response or retry could skip.
 import {addDaysIso, getIsoWeekday} from '../art-sprint-engine.mjs';
@@ -18,7 +19,21 @@ function extraAttempts(db, table, course, studentId) {
     json_extract(result_json,'$.awaitingTeacher') AS held,
     json_extract(result_json,'$.selfDecisions') AS decisions,
     json_extract(result_json,'$.wrongIds') AS autoWrong,
-    coalesce(json_extract(result_json,'$.reviewWrongIds'),json_extract(result_json,'$.wrongIds'),'[]') AS wrong
+    coalesce(json_extract(result_json,'$.reviewWrongIds'),json_extract(result_json,'$.wrongIds'),'[]') AS wrong,
+    CASE WHEN json_extract(result_json,'$.short')=1 OR json_extract(result_json,'$.queueOnly')=1 THEN
+      (SELECT json_group_array(json_object(
+        'id', json_extract(i.value,'$.id'),
+        'cardStatus', json_extract(i.value,'$.cardStatus'),
+        'statusSource', json_extract(i.value,'$.statusSource'),
+        'missedPoints', json(coalesce(json_extract(i.value,'$.missedPoints'),'[]')),
+        'missedPointIndexes', json(coalesce(json_extract(i.value,'$.missedPointIndexes'),'[]')),
+        'totalKeyPoints', json_extract(i.value,'$.totalCount'),
+        'studentAnswer', json_extract(i.value,'$.studentAnswer'),
+        'hasInk', CASE WHEN json_extract(i.value,'$.reviewInk') IS NOT NULL THEN 1 ELSE 0 END,
+        'blankIndexes', (SELECT json_group_array(cast(p.key as integer)) FROM json_each(i.value,'$.parts') p WHERE json_extract(p.value,'$.correct')=0)
+      )) FROM json_each(result_json,'$.items') i WHERE json_extract(i.value,'$.correct')=0
+        OR EXISTS (SELECT 1 FROM json_each(i.value,'$.parts') part WHERE json_extract(part.value,'$.correct')=0))
+      ELSE NULL END AS mistake_meta
     FROM ${table} a WHERE student_id=? AND course=? AND state<>'abandoned' AND result_json IS NOT NULL
     AND (json_extract(result_json,'$.awaitingTeacher') IS NOT 1 OR NOT EXISTS
       (SELECT 1 FROM ${table} b WHERE b.student_id=a.student_id AND b.course=a.course AND b.day_index=a.day_index
@@ -38,8 +53,8 @@ async function catalogIds(db, studentId, cards, pending) {
     JOIN art_100d_items i ON i.item_id=w.id AND i.subject_key=w.s
     LEFT JOIN art_100d_review_items r ON r.student_id=? AND r.day_index=w.d AND r.subject_key=w.s AND r.item_id=w.id
     WHERE i.day_index=w.d OR r.item_id IS NOT NULL` :
-    `SELECT w.d,w.s,w.id,i.sequence seq FROM wanted w JOIN art_120d_questions i
-      ON i.question_id=w.id AND i.subject_key=w.s AND i.day_index=w.d`;
+    `SELECT w.d,w.s,w.id,i.sequence seq FROM wanted w JOIN ${TRAINING} i
+      ON i.question_id=w.id AND i.subject_key=w.s AND i.training_day=w.d`;
   const statement = db.prepare(query + sql + ' ORDER BY w.d,w.s,seq');
   return (await statement.bind(JSON.stringify(refs), ...(cards ? [studentId] : [])).all()).results;
 }
@@ -58,7 +73,20 @@ export async function reviewQueue(db, course, studentId, today, subjects) {
     json_extract(last_submission_json,'$.pendingIds') AS pending_ids_json,
     (SELECT json_group_array(json_extract(i.value,'$.id')) FROM json_each(last_submission_json,'$.items') i
       WHERE json_extract(i.value,'$.correct')=0 ${cards ? `OR EXISTS (
-        SELECT 1 FROM json_each(i.value,'$.parts') part WHERE json_extract(part.value,'$.correct')=0)` : ''}) AS missed`;
+        SELECT 1 FROM json_each(i.value,'$.parts') part WHERE json_extract(part.value,'$.correct')=0)` : ''}) AS missed,
+    json_extract(last_submission_json,'$.cardStats') AS card_stats,
+    (SELECT json_group_array(json_object(
+      'id', json_extract(i.value,'$.id'),
+      'cardStatus', json_extract(i.value,'$.cardStatus'),
+      'statusSource', json_extract(i.value,'$.statusSource'),
+      'missedPoints', json(coalesce(json_extract(i.value,'$.missedPoints'),'[]')),
+      'missedPointIndexes', json(coalesce(json_extract(i.value,'$.missedPointIndexes'),'[]')),
+      'totalKeyPoints', json_extract(i.value,'$.totalKeyPoints'),
+      'studentAnswer', json_extract(i.value,'$.studentAnswer'),
+      'blankIndexes', (SELECT json_group_array(cast(p.key as integer)) FROM json_each(i.value,'$.parts') p WHERE json_extract(p.value,'$.correct')=0)
+    )) FROM json_each(last_submission_json,'$.items') i
+      WHERE json_extract(i.value,'$.correct')=0 OR EXISTS (
+        SELECT 1 FROM json_each(i.value,'$.parts') part WHERE json_extract(part.value,'$.correct')=0)) AS mistake_meta`;
   const progressSql = `SELECT ${fields} FROM ${progressTable} WHERE student_id=?` +
     (cards ? ` UNION ALL SELECT ${fields} FROM art_100d_review_progress WHERE student_id=?` : '');
   const [progress, marks, ...attempts] = await db.batch([
@@ -72,8 +100,33 @@ export async function reviewQueue(db, course, studentId, today, subjects) {
   function group(row) {
     const key = keyOf(row);
     if (!scopes.has(key)) scopes.set(key, {dayIndex:row.day_index, subjectKey:row.subject_key, progress:null,
-      wrong:new Set(), attemptId:null, last:'', holdReason:'', ids:[]});
+      wrong:new Set(), attemptId:null, last:'', holdReason:'', ids:[], meta:new Map()});
     return scopes.get(key);
+  }
+  function rememberMeta(g, rawJson, attemptId) {
+    if (!rawJson) return;
+    let list;
+    try { list = JSON.parse(rawJson); } catch { return; }
+    if (!Array.isArray(list)) return;
+    for (const entry of list) {
+      const id = String(entry?.id || '').replace(/^part:\d+:/u, '');
+      if (!id) continue;
+      let studentAnswer = entry.studentAnswer ?? null;
+      if (entry.hasInk) {
+        studentAnswer = { type: 'handwriting', attemptId, itemId: entry.id };
+      }
+      g.meta.set(id, {
+        cardStatus: entry.cardStatus || 'failed',
+        statusSource: entry.statusSource || 'rule',
+        missedPoints: Array.isArray(entry.missedPoints) ? entry.missedPoints : [],
+        missedPointIndexes: Array.isArray(entry.missedPointIndexes) ? entry.missedPointIndexes : [],
+        totalKeyPoints: Number.isFinite(entry.totalKeyPoints) ? entry.totalKeyPoints : null,
+        blankIndexes: Array.isArray(entry.blankIndexes) ? entry.blankIndexes : [],
+        studentAnswer, student_answer: studentAnswer,
+        missed_points: entry.missedPoints || [], status_source: entry.statusSource || 'rule',
+        attemptId: attemptId || null
+      });
+    }
   }
   function remember(g, id, day) {
     g.wrong.add(id);
@@ -89,6 +142,7 @@ export async function reviewQueue(db, course, studentId, today, subjects) {
     // Reconcile each definitive item of the current sheet only. An old
     // attempt must never resurrect a mistake cleared in a later version.
     for (const id of JSON.parse(p.missed)) g.wrong.add(id);
+    rememberMeta(g, p.mistake_meta, p.attempt_id);
   }
   for (const batch of attempts) for (const a of batch.results) {
     const g = group(a);
@@ -99,10 +153,12 @@ export async function reviewQueue(db, course, studentId, today, subjects) {
       if (day < (g.progress?.last_attempt_on || '')) continue;
       if (a.partial && !g.progress) {
         g.wrong.clear();
+        g.meta.clear();
         g.clearedOn = day;
         g.attemptId = a.attempt_id;
       }
       for (const id of JSON.parse(a.wrong)) remember(g, id.replace(/^part:\d+:/u,''), day);
+      rememberMeta(g, a.mistake_meta, a.attempt_id);
       if (a.partial && a.held && !JSON.parse(a.autoWrong || '[]').length && g.wrong.size) {
         g.holdReason = '已收录，待教师复核后开放复测。';
       }
@@ -131,7 +187,8 @@ export async function reviewQueue(db, course, studentId, today, subjects) {
         g.holdReason = '周一只复测本周错卡，较早的错卡周二可重测。';
       }
       result.push({dayIndex:d, subjectKey:s, ids:g.ids, progress:g.progress, attemptId:g.attemptId,
-        nextReviewAt, holdReason:g.holdReason, canGrade:!g.holdReason && nextReviewAt <= today});
+        nextReviewAt, holdReason:g.holdReason, canGrade:!g.holdReason && nextReviewAt <= today,
+        mistakes: Object.fromEntries([...g.meta.entries()].filter(([mid]) => g.wrong.has(mid)))});
     }
     g.ids.push(id);
   }
@@ -176,7 +233,7 @@ export async function saveReviewDecision(db, studentId, {attemptId, itemId, deci
 
 // A queue formed before the first full attempt (short practice or flagged
 // items) can be retested without awarding a score for unattempted questions.
-export async function commitQueueOnly(db, {attempt, day, items, answerDigest, revision, teacherReview}) {
+export async function commitQueueOnly(db, {attempt, day, items, answerDigest, revision, teacherReview, extraResult}) {
   const {attemptId,dayIndex,subjectKey,studentId,course,mode,itemIds} = attempt;
   const cards = course !== '120d';
   if (mode !== 'wrong_only' || attempt.progressVersion !== 0 || !items.length || items.length !== itemIds.length ||
@@ -185,7 +242,7 @@ export async function commitQueueOnly(db, {attempt, day, items, answerDigest, re
     fail('quiz_changed','本次复测内容已变化，请重新打开。');
   }
   const missedIds = items.filter(item => item.graded === false || missed(item, cards)).map(item => item.id);
-  const snapshot = {attemptId,dayIndex,subjectKey,mode,items,answerDigest,queueOnly:true,reviewedOn:day,
+  const snapshot = {...(extraResult || {}),attemptId,dayIndex,subjectKey,mode,items,answerDigest,queueOnly:true,reviewedOn:day,
     ...quizScoreSummary(items),reviewWrongIds:missedIds,canRetest:false,nextReviewAt:addDaysIso(day,1),
     ...(teacherReview ? {reviewSource:'teacher',reviewedBy:teacherReview,reviewedAt:new Date().toISOString()} : {})};
   const personal = course === '100d-review';

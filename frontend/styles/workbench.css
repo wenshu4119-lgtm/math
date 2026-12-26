@@ -174,11 +174,10 @@
   overflow: hidden;
 }
 .shell-sidebar-toggle { margin-bottom: 6px; color: var(--shell-blue); }
-.shell-sidebar-toggle:hover, .shell-student-nav .shell-product-nav a:hover { background: #f3f6fa; }
+.shell-sidebar-toggle:hover, .shell-student-nav .shell-product-nav a:hover { background: #f3f6fa; border-color: transparent; color: var(--shell-blue); }
 .shell-sidebar-toggle svg, .shell-student-nav .shell-product-nav svg { width: 20px; height: 20px; flex: none; }
 .shell-student-nav .shell-product-nav { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
-.shell-student-nav .shell-product-nav a[aria-current="page"] { color: var(--shell-blue); background: var(--site-tint); }
-.shell-student-nav .shell-product-nav:has(.wyj-sliding-pill.is-positioned) a:is(:hover, [aria-current="page"]),
+.shell-student-nav .shell-product-nav a[aria-current="page"] { color: var(--shell-blue); background: var(--site-tint); border-color: var(--site-line-strong); }
 .shell-step-nav:has(.wyj-sliding-pill.is-positioned) .shell-nav-item:is(:hover, .is-current),
 .workbench-admin-tabs .v2-seg-group:has(.wyj-sliding-pill.is-positioned) .v2-seg-btn:is(:hover, .active) {
   border-color: transparent;

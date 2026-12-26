@@ -65,9 +65,8 @@
   font-size: var(--site-small);
   font-weight: 550;
 }
-#v2TopNavRoot .shell-student-links { flex: 1; }
-#v2TopNavRoot .shell-student-links a.shell-library-link { color:var(--site-accent);font-weight:700;white-space:nowrap }
-@media(max-width:1099px){#v2TopNavRoot .shell-student-links a.shell-library-link{display:none}}
+#v2TopNavRoot .shell-student-links { flex: 1; display: flex; align-items: center; justify-content: center; gap: 3px; }
+#v2TopNavRoot .shell-student-links a.shell-library-link { color:var(--site-accent);font-weight:650;white-space:nowrap }
 #v2TopNavRoot .shell-student-links a {
   position: relative;
   background: transparent;
@@ -194,7 +193,17 @@
   #v2TopNavRoot .shell-account-name { max-width: 6em; }
 }
 @media (max-width: 1050px) {
-  #v2TopNavRoot .shell-student-links { flex: none; }
+  #v2TopNavRoot .shell-student-links { flex: none; gap: 4px; }
+  #v2TopNavRoot .shell-student-links a.shell-library-link {
+    min-height: 36px;
+    height: 36px;
+    padding-inline: 8px;
+    border: 1px solid #c3d6ed;
+    border-radius: var(--site-radius-sm);
+    background: var(--site-tint);
+    font-size: var(--site-caption);
+  }
+  #v2TopNavRoot .shell-student-links a.shell-library-link::after { display: none; }
   #v2TopNavRoot .shell-student-links nav {
     max-height: calc(100dvh - 72px);
     overflow: auto;
@@ -231,10 +240,12 @@
   #v2TopNavRoot [data-workspace-nav] .shell-download-button { display: none; }
   [data-compact-downloads] { display: block; }
   #v2TopNavRoot [data-workspace-nav] :is(.shell-student-logout, [data-student-menu]) { padding-inline: 7px; }
-  #v2TopNavRoot [data-workspace-nav] .shell-global-actions { gap: 3px; }
+  #v2TopNavRoot .shell-student-links a.shell-library-link { padding-inline: 6px; font-size: 12px; }
+  #v2TopNavRoot .shell-global-actions { gap: 3px; }
   #v2TopNavRoot [data-workspace-nav] .command-trigger { min-width: 34px; width: 34px; padding-inline: 0; }
   #v2TopNavRoot [data-workspace-nav] .shell-account { margin-inline-start: auto; }
-  #v2TopNavRoot .shell-account-name { max-width: 5.5em; }
+  #v2TopNavRoot .shell-account-name { max-width: 4.5em; }
+  #v2TopNavRoot [data-workspace-nav] .shell-brand-mark { display: none; }
 }
 @media (max-width: 374px) {
   #v2TopNavRoot [data-workspace-nav] .shell-brand-mark { display: none; }

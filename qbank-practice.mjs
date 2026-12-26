@@ -373,33 +373,11 @@ async function storedResults(db, userId, submissionId, ids = []) {
   return ids.map(questionId => byId.get(questionId)).filter(Boolean);
 }
 
-async function persistResults(db, userId, input, payloadDigest, grades, requireBlindRetest) {
-  const token = crypto.randomUUID();
-  // Keep a submission receipt for retry detection, but never turn an
-  // unassessed derivation into a scored attempt, a wrong answer or a light.
-  const batchRows = grades.filter(row => !row.grade?.pendingReview).map(row => ({
-    id: crypto.randomUUID(), questionId: row.q_id, nodeId: row.manual_node_id || '', stage: row.stage,
-    subject: row.subject_key, correct: row.is_correct, gradingMethod: row.grading_method
-  }));
-  const statements = [
-    db.prepare(`INSERT OR IGNORE INTO user_qbank_submissions (
-      user_id,submission_id,practice_mode,payload_hash,commit_token,created_at
-    ) VALUES (?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ','now'))`).bind(
-      userId, input.submissionId, input.mode, payloadDigest, token
-    ),
-    db.prepare(`INSERT INTO user_question_logs (
-        id,user_id,question_id,node_id,stage,subject,practice_mode,is_correct,created_at,submission_id,grading_method
-      )
-      SELECT j.value->>'$.id', s.user_id, j.value->>'$.questionId', j.value->>'$.nodeId', j.value->>'$.stage',
-             j.value->>'$.subject', s.practice_mode, j.value->>'$.correct', s.created_at, s.submission_id,
-             j.value->>'$.gradingMethod'
-      FROM user_qbank_submissions s JOIN json_each(?) j
-      WHERE s.user_id=? AND s.submission_id=? AND s.commit_token=?`
-    ).bind(JSON.stringify(batchRows), userId, input.submissionId, token),
-    db.prepare(`WITH changed AS (
-        SELECT DISTINCT l.node_id FROM user_question_logs l JOIN user_qbank_submissions s
-          ON l.user_id=s.user_id AND l.submission_id=s.submission_id
-        WHERE s.user_id=? AND s.submission_id=? AND s.commit_token=? AND l.node_id!=''
+const MISTAKE_SUBJECT_ALIAS = { physics: 'phys', chemistry: 'chem', biology: 'bio' };
+
+function upsertNodeProgressSql(changedCteSql) {
+  return `WITH changed AS (
+        ${changedCteSql}
       ), ranked AS (
         SELECT l.*, ROW_NUMBER() OVER (PARTITION BY l.node_id, l.question_id ORDER BY l.created_at DESC,l.rowid DESC) rn
         FROM user_question_logs l JOIN changed c ON l.node_id=c.node_id WHERE l.user_id=?
@@ -423,7 +401,51 @@ async function persistResults(db, userId, input, payloadDigest, grades, requireB
         first_green_at=COALESCE(NULLIF(user_qbank_node_progress.first_green_at,''),excluded.first_green_at),
         last_green_at=CASE WHEN excluded.light='green' AND user_qbank_node_progress.light<>'green'
           THEN excluded.last_green_at ELSE user_qbank_node_progress.last_green_at END,
-        last_attempt_at=excluded.last_attempt_at`
+        last_attempt_at=excluded.last_attempt_at`;
+}
+
+/**
+ * Recompute and upsert `user_qbank_node_progress` rows for the given node IDs from `user_question_logs`.
+ */
+export async function recomputeQbankNodeProgress(db, userId, nodeIds = []) {
+  const uniqueIds = [...new Set((nodeIds || []).map(v => String(v || '').trim()).filter(Boolean))];
+  if (!userId || !uniqueIds.length) return [];
+  const jsonIds = JSON.stringify(uniqueIds);
+  await db.prepare(upsertNodeProgressSql("SELECT value AS node_id FROM json_each(?) WHERE value != ''"))
+    .bind(jsonIds, userId).run();
+  const { results } = await db.prepare(
+    `SELECT node_id, stage, subject, attempts, correct, wrong, light, mastery_accuracy, first_green_at, last_green_at, last_attempt_at
+     FROM user_qbank_node_progress WHERE user_id=? AND node_id IN (SELECT value FROM json_each(?))`
+  ).bind(userId, jsonIds).all();
+  return results || [];
+}
+
+async function persistResults(db, userId, input, payloadDigest, grades, requireBlindRetest) {
+  const token = crypto.randomUUID();
+  // Keep a submission receipt for retry detection, but never turn an
+  // unassessed derivation into a scored attempt, a wrong answer or a light.
+  const batchRows = grades.filter(row => !row.grade?.pendingReview).map(row => ({
+    id: crypto.randomUUID(), questionId: row.q_id, nodeId: row.manual_node_id || '', stage: row.stage,
+    subject: row.subject_key, correct: row.is_correct, gradingMethod: row.grading_method
+  }));
+  const statements = [
+    db.prepare(`INSERT OR IGNORE INTO user_qbank_submissions (
+      user_id,submission_id,practice_mode,payload_hash,commit_token,created_at
+    ) VALUES (?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ','now'))`).bind(
+      userId, input.submissionId, input.mode, payloadDigest, token
+    ),
+    db.prepare(`INSERT INTO user_question_logs (
+        id,user_id,question_id,node_id,stage,subject,practice_mode,is_correct,created_at,submission_id,grading_method
+      )
+      SELECT j.value->>'$.id', s.user_id, j.value->>'$.questionId', j.value->>'$.nodeId', j.value->>'$.stage',
+             j.value->>'$.subject', s.practice_mode, j.value->>'$.correct', s.created_at, s.submission_id,
+             j.value->>'$.gradingMethod'
+      FROM user_qbank_submissions s JOIN json_each(?) j
+      WHERE s.user_id=? AND s.submission_id=? AND s.commit_token=?`
+    ).bind(JSON.stringify(batchRows), userId, input.submissionId, token),
+    db.prepare(upsertNodeProgressSql(`SELECT DISTINCT l.node_id FROM user_question_logs l JOIN user_qbank_submissions s
+          ON l.user_id=s.user_id AND l.submission_id=s.submission_id
+        WHERE s.user_id=? AND s.submission_id=? AND s.commit_token=? AND l.node_id!=''`)
     ).bind(userId, input.submissionId, token, userId)
   ];
   await ensureEvidence(db);
@@ -436,7 +458,22 @@ async function persistResults(db, userId, input, payloadDigest, grades, requireB
     if (cycle) {await ensureVariants(db);statements.push(cycle);}
   }
   const done = await db.batch(statements);
-  return Number(done?.[0]?.meta?.changes || 0) === 1;
+  const wrote = Number(done?.[0]?.meta?.changes || 0) === 1;
+  if (wrote) {
+    const wrongRows = grades.filter(row => !row.grade?.pendingReview && row.is_correct === 0 && row.q_id);
+    if (wrongRows.length) {
+      const day = dayShanghai();
+      try {
+        await db.batch(wrongRows.map(row =>
+          db.prepare('INSERT INTO art_mistake_events VALUES (?,?,?,?,?,?,?) ON CONFLICT DO NOTHING')
+            .bind(userId, 'qbank', MISTAKE_SUBJECT_ALIAS[row.subject_key] || row.subject_key, row.q_id, input.submissionId, day, 0)
+        ));
+      } catch (err) {
+        if (!/no such table/i.test(String(err?.message || ''))) throw err;
+      }
+    }
+  }
+  return wrote;
 }
 
 import { guardLessonAnswers } from './src/lesson-answer-guard.mjs';

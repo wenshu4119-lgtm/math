@@ -5,6 +5,37 @@
   const { title, subjects, defaultSubjects, kinds, esc, session, subjectKey, subjectName, fmt, request, button,
     choice, autoScore, options, questionNo, questionContent, answerText, solution, images, dialog, paperMeta, paperList,
     catalogFilters, formObject, math, authKey, artStudent, scoreable, sharedMaterial, authenticateImages } = mock;
+  // Capture the entry before the workspace normalizes /student?view=resources.
+  const incoming = new URLSearchParams(window.location?.search || '');
+  let placementLink = incoming.has('cpExam') && incoming.has('cpRef') && incoming.has('cpSubject');
+  async function enterPlacement(host, allowed) {
+    const params = new URLSearchParams({subject:incoming.get('cpSubject'),paperId:incoming.get('cpExam'),ref:incoming.get('cpRef')});
+    const opener = document.querySelector('[data-placement]') || host;
+    if (!allowed) { window.alert('请使用已开通该科摸底卷的学员本人账号打开链接。'); return; }
+    const ui = createExamSession(opener, '入学摸底卷', {purpose:'placement'});
+    if (!ui) return;
+    ui.status('正在核对试卷与学员…');
+    try {
+      const response = await fetch('/api/v1/cockpit/placement?' + params, {credentials:'same-origin',cache:'no-store'});
+      if (!response.ok) throw Error('请使用学员本人账号，并确认该科目和试卷仍然开放。');
+      const {data} = await response.json();
+      // Check the existing exam entitlement without creating an attempt or starting the clock.
+      await request('papers/' + encodeURIComponent(data.id));
+      if (!ui.element.open || ui.owner!==authKey()) return;
+      ui.status('');
+      ui.body.innerHTML = `<section class="art-mock-card"><h3>${esc(data.title)}</h3>
+        <p>${esc(subjectName(params.get('subject')))} · ${data.full} 分 · ${data.minutes} 分钟</p>
+        <p>首次开卷后开始计时，关闭页面也会继续计时。已有作答将继续原进度。</p>
+        ${button('进入摸底卷','data-start-placement',true)}</section>`;
+      ui.body.querySelector('[data-start-placement]').onclick = e => {
+        if (ui.owner!==authKey() || ui.loadingAttempt) return;
+        if (!window.confirm('确认进入本次摸底卷？首次开卷后开始计时。')) return;
+        e.currentTarget.disabled=true;
+        void loadAttempt(ui,undefined,{paperId:data.id,purpose:'placement'},e.currentTarget);
+      };
+    } catch (e) { if (ui.element.open) ui.status(e.message || '摸底卷暂时不可用。',true); }
+  }
+
   const studentMounts = new WeakMap();
   const recoverable = new Map();
   let studentOwner = '';
@@ -57,6 +88,10 @@
       mock.studentDialog?.element.close();
       recoverable.clear();
       studentOwner = owner;
+    }
+    if (placementLink && account?.role==='student' && account.studentId && !state?.scenePreview) {
+      placementLink=false;
+      void enterPlacement(host,allowed);
     }
     host.hidden = !allowed || !entry;
     if (!allowed || !entry) {

@@ -226,11 +226,27 @@ function withMetadata(directory, row) {
   return { ...metadata, chapter: legacyChapter, book: resolveKnowledgeBook(legacyChapter, row.textbook_ref), sortOrder: node?.sortOrder || 0 };
 }
 
+function canonicalLegacyBookId(stage, subjectKey, title) {
+  return resolveKnowledgeBook({ stage, subjectKey, group: title }).id;
+}
+
+async function resolveLegacyBookAlias(db, bookId) {
+  if (!bookId || !bookId.startsWith('kbbook_')) return '';
+  try {
+    const row = await db.prepare('SELECT stage, subject_key, title FROM knowledge_textbook_books WHERE book_id = ?')
+      .bind(bookId).first();
+    return row ? canonicalLegacyBookId(row.stage, row.subject_key, row.title) : '';
+  } catch (error) {
+    if (/no such table: (?:main\.)?knowledge_textbook_books/i.test(error.message)) return '';
+    throw error;
+  }
+}
+
 function filterMetadata(row, filters, directory) {
   const { chapter } = row;
   return (!filters.stage || chapter.stage === filters.stage)
     && (!filters.subjectKey || chapter.subjectKey === filters.subjectKey)
-    && (!filters.bookId || row.book.id === filters.bookId)
+    && (!filters.bookId || row.book.id === filters.bookId || (filters.legacyBookId && row.book.id === filters.legacyBookId))
     && (!filters.chapterId || chapter.id === filters.chapterId)
     && (!filters.sectionId || row.section?.id === filters.sectionId)
     && (!filters.nodeId || inSubtree(directory, row.node_id, filters.nodeId))
@@ -241,24 +257,54 @@ export async function getKnowledgeViewer(db, identity, membershipAccess = identi
   const deepAccess = ['student', 'teacher', 'admin'].includes(identity?.role) && !identity?.trial;
   const account = deepAccess && identity.role === 'student' ? await loadSceneAccount(db, identity.studentId) : null;
   const ownerId = deepAccess && !identity.shared ? identity.accountId || identity.studentId : '';
-  return { deepAccess, ownerId, account, role: identity?.role, membershipAccess };
+  return {
+    deepAccess, ownerId, account, role: identity?.role, membershipAccess,
+    gradeBand: identity?.gradeBand || '', membershipStatus: identity?.membershipStatus || ''
+  };
 }
 
-function cardAccess(viewer, row) {
-  if (!viewer.deepAccess) return null;
+function cardMembershipAllows(viewer, grant, stage, subjectKey) {
+  if (membershipAllows(grant, knowledgeContentStage(viewer, stage), subjectKey)) return true;
+  if (stage === 'senior') {
+    return membershipAllows(grant, 'senior', subjectKey) || membershipAllows(grant, 'art', subjectKey);
+  }
+  return false;
+}
+
+function cardAccessStatus(viewer, row) {
+  if (!viewer.deepAccess) {
+    if (['parent', 'market'].includes(viewer.role)) return { scope: null, accessReason: 'role_catalog_only' };
+    if (viewer.membershipStatus === 'archived') return { scope: null, accessReason: 'membership_archived' };
+    if (!viewer.role && !viewer.actorRole) return { scope: null, accessReason: 'login_required' };
+    return { scope: null, accessReason: 'membership_required' };
+  }
   const { stage, subjectKey } = row.chapter;
   const grant = viewer.role === 'student' ? viewer.membershipAccess : null;
-  if (row.section && grant && (!grant.premium || !membershipAllows(grant, knowledgeContentStage(viewer, stage), subjectKey))) return null;
+  if (row.section && grant && (!grant.premium || !cardMembershipAllows(viewer, grant, stage, subjectKey))) {
+    return { scope: null, accessReason: grant.premium ? 'membership_scope_required' : 'membership_required' };
+  }
   try {
-    return enforceSceneScope(viewer.account, stage, subjectKey, { bridge: Boolean(!row.section || row.legacyChapter), nodeId: row.node_id });
+    return {
+      scope: enforceSceneScope(viewer.account, stage, subjectKey, { bridge: Boolean(!row.section || row.legacyChapter), nodeId: row.node_id }),
+      accessReason: ''
+    };
   } catch (error) {
     if (error.status !== 403) throw error;
-    return null;
+    return { scope: null, accessReason: error.code === 'stage_not_allowed' ? 'stage_locked' : 'subject_not_bound' };
   }
 }
 
+function cardAccess(viewer, row) {
+  return cardAccessStatus(viewer, row).scope;
+}
+
 function knowledgeContentStage(viewer, stage) {
-  return stage === 'senior' && viewer.contentStage === 'art' ? 'art' : stage;
+  if (stage !== 'senior') return stage;
+  if (viewer.contentStage === 'art' || viewer.gradeBand === 'art' ||
+      viewer.account?.stage === 'art_culture' || viewer.account?.learnerCategory === 'art_full') {
+    return 'art';
+  }
+  return stage;
 }
 
 function readState(row) {
@@ -410,9 +456,34 @@ async function publishedKnowledgeSupplements(db, rows, viewer) {
   return new Map(published.filter(([, supplement]) => supplement));
 }
 
-async function loadRows(db, filters, { full = false, search = false, handbook = false } = {}) {
+async function loadRows(db, filters, { full = false, search = false, handbook = false, forCatalog = false } = {}) {
   const stage = filters.stage;
-  const placements = await loadTextbookPlacements(db, filters);
+  const queryPlacements = () => loadTextbookPlacements(db, filters);
+  let placements;
+  if (!stage && !filters.sectionId) {
+    const projection = forCatalog
+      ? `k.kb_id, k.subject_key, k.node_id, k.category, k.title,
+         CASE WHEN k.subject_key = 'en' THEN k.plain_definition ELSE '' END AS plain_definition,
+         k.textbook_ref, COALESCE(length(k.svg_diagram), 0) AS svg_diagram`
+      : `k.kb_id, k.subject_key, k.node_id, k.category, k.title, k.plain_definition, k.textbook_ref,
+         COALESCE(length(k.svg_diagram), 0) AS svg_diagram
+         ${search || handbook ? ', k.formula_or_template' : ''}
+         ${search ? ', k.trap_comparison' : ''}`;
+    const sqlScope = [];
+    const binds = [];
+    if (filters.subjectKey) {
+      sqlScope.push('k.subject_key = ?');
+      binds.push(filters.subjectKey);
+    }
+    const [loadedPlacements, { results = [] }] = await Promise.all([
+      queryPlacements(),
+      db.prepare(`SELECT ${full ? 'k.*' : projection} FROM knowledge_base k
+        ${sqlScope.length ? 'WHERE ' + sqlScope.join(' AND ') : ''}`).bind(...binds).all()
+    ]);
+    placements = loadedPlacements;
+    return results.map(row => ({ ...row, placement: placements.get(row.kb_id) }));
+  }
+  placements = await queryPlacements();
   const sqlScope = [];
   const binds = [];
   if (stage) {
@@ -449,7 +520,9 @@ async function loadStates(db, viewer) {
 const allFilters = () => readFilters({});
 
 export async function listKnowledgeCards(db, viewer, input) {
-  const filters = readFilters(input);
+  const baseFilters = readFilters(input);
+  const legacyBookId = await resolveLegacyBookAlias(db, baseFilters.bookId);
+  const filters = legacyBookId ? { ...baseFilters, legacyBookId } : baseFilters;
   const offset = numberParam(param(input, 'offset'), 0, 99999, 0);
   const limit = numberParam(param(input, 'limit'), 1, 120, 36);
   const handbook = viewer.deepAccess && filters.categories.some(label => ['二级结论', '答题模板'].includes(label));
@@ -517,8 +590,10 @@ function ensureCuratedSection(curated,stage,subjectKey,book,chapter,section) {
   return {chapter:chapterEntry,section:chapterEntry.sections.get(section.id)};
 }
 
-function officialTextbookBook(book, volumes) {
+function officialTextbookBook(book, volumes, stageKey, subjectKey) {
   const compatibleBook = volumes.get(book.id);
+  const legacyId = canonicalLegacyBookId(stageKey, subjectKey, book.title);
+  const legacyBook = compatibleBook || legacyId === book.id ? null : volumes.get(legacyId);
   const chapters = [...book.chapters.values()].map(chapter => {
     const stats = compatibleBook?.chapters.find(item => item.id === chapter.id);
     const sections = chapter.sections.map(section => {
@@ -532,18 +607,21 @@ function officialTextbookBook(book, volumes) {
   const {id,title,edition,sourceUrl} = book;
   const sectionCount = chapters.reduce((sum, chapter) => sum + chapter.sections.length, 0);
   const complete = hasCompleteTextbookDirectory(id,chapters.length,sectionCount);
+  const curatedCardCount = chapters.reduce((sum,chapter) => sum+chapter.cardCount,0);
+  const legacyCardCount = (legacyBook?.chapters || []).reduce((sum, chapter) => sum + (chapter.cardCount || 0), 0);
+  const legacyQuestionCount = legacyBook?.questionCount ?? (legacyBook?.chapters || []).reduce((sum, chapter) => sum + (chapter.relatedQuestionCount || 0), 0);
   return {id,title,edition,sourceUrl,chapters, ...chapterCoverage(chapters),
     chapterVerification:complete ? 'complete' : chapters.length ? 'partial' : 'unverified',
     ...(pendingSpring2027BookIds.includes(id) ? {publicationStatus:'pending_2027_spring'} : {}),
-    cardCount:chapters.reduce((sum,chapter) => sum+chapter.cardCount,0),
+    cardCount:curatedCardCount || legacyCardCount,
     lessonGuideCount:chapters.reduce((sum,chapter) => sum+chapter.lessonGuideCount,0),
-    relatedQuestionCount:compatibleBook?.questionCount || 0};
+    relatedQuestionCount:compatibleBook?.questionCount ?? legacyQuestionCount};
 }
 
-export async function getKnowledgeCatalog(db, viewer, input) {
+export async function getBaseKnowledgeCatalog(db, input) {
   const filters = readFilters(input);
-  const [cachedDirectory, rows, states, questionCounts, shelves, lessonRows] = await Promise.all([
-    loadDirectory(db), loadRows(db, allFilters()), loadStates(db, viewer),
+  const [cachedDirectory, rows, questionCounts, shelves, lessonRows] = await Promise.all([
+    loadDirectory(db), loadRows(db, allFilters(), { forCatalog: true }),
     db.prepare(`SELECT q.stage, q.subject_key, q.manual_node_id, count(*) AS total
       FROM question_bank q WHERE ${MOTHER_WHERE} GROUP BY q.stage, q.subject_key, q.manual_node_id`).all(),
     loadKnowledgeTextbookShelves(db), loadPublishedKnowledgeLessonSummaries(db)
@@ -564,16 +642,17 @@ export async function getKnowledgeCatalog(db, viewer, input) {
     placement.section.lessonGuideAvailable = true;
     curatedLessons.set(lesson.id,placement);
   }
-  let masteredCount = 0;
+  const catalogCardMeta = new Map();
   for (const item of rows) {
     const row = withMetadata(directory, item);
     if (!row) continue;
-    const mastered = Boolean(states.get(row.kb_id)?.mastered && cardAccess(viewer, row));
-    if (mastered) masteredCount++;
+    catalogCardMeta.set(row.kb_id, {
+      stage: row.chapter.stage, subjectKey: row.chapter.subjectKey,
+      section: Boolean(row.section), legacyChapter: Boolean(row.legacyChapter), nodeId: row.node_id
+    });
     if (row.section) {
       const {chapter,section} = ensureCuratedSection(curated,row.chapter.stage,row.chapter.subjectKey,row.book,row.chapter,row.section);
       section.cardCount++;
-      if (mastered) section.masteredCount++;
       curatedCards.set(row.kb_id, { row, chapter, section });
     } else {
       addPlacement(chapterBooks, row.chapter.id, row.book);
@@ -674,13 +753,15 @@ export async function getKnowledgeCatalog(db, viewer, input) {
           cardCount: sum(rows, 'cardCount'), relatedQuestionCount: questionCount ?? sum(rows, 'relatedQuestionCount')
         }));
       if ((!filters.stage || filters.stage === stage.key) && (!filters.subjectKey || filters.subjectKey === subject.key)) {
-        const rows = filters.bookId ? volumes.get(filters.bookId)?.chapters || [] : chapters;
+        const shelfBook = filters.bookId ? shelves.get(selectedScope)?.get(filters.bookId) : null;
+        const selectedVol = filters.bookId ? (volumes.get(filters.bookId) || (shelfBook && volumes.get(canonicalLegacyBookId(stage.key, subject.key, shelfBook.title)))) : null;
+        const rows = filters.bookId ? selectedVol?.chapters || [] : chapters;
         const matchingChapters = rows.filter(chapter => !filters.chapterId || filters.chapterId === chapter.id);
         selectedChapters.push(...(filters.sectionId
           ? matchingChapters.flatMap(chapter => (chapter.sections || []).filter(section => section.id === filters.sectionId))
           : matchingChapters));
       }
-      const textbookBooks = [...(shelves.get(selectedScope)?.values() || [])].map(book => officialTextbookBook(book,volumes));
+      const textbookBooks = [...(shelves.get(selectedScope)?.values() || [])].map(book => officialTextbookBook(book, volumes, stage.key, subject.key));
       stageChapters.push(...chapters);
       return {
         key: subject.key, title: subject.short, books, textbookBooks, ...chapterCoverage(chapters),
@@ -693,11 +774,41 @@ export async function getKnowledgeCatalog(db, viewer, input) {
     };
   });
   return {
-    ok: true, version: RELEASE, stages, totalCards: sum(stages, 'cardCount'),
-    masteredCount, ...chapterCoverage(selectedChapters),
-    relatedQuestionCount: sum(selectedChapters, 'relatedQuestionCount'),
-    deepAccess: viewer.deepAccess, canSaveState: Boolean(viewer.ownerId), categories: CATEGORIES
+    catalog: {
+      ok: true, version: RELEASE, stages, totalCards: sum(stages, 'cardCount'),
+      masteredCount: 0, ...chapterCoverage(selectedChapters),
+      relatedQuestionCount: sum(selectedChapters, 'relatedQuestionCount'),
+      deepAccess: false, canSaveState: false, categories: CATEGORIES
+    },
+    cardMeta: catalogCardMeta
   };
+}
+
+export async function applyViewerKnowledgeCatalog(db, baseSnapshot, viewer) {
+  const baseCatalog = baseSnapshot.catalog;
+  if (!viewer?.deepAccess) return baseCatalog;
+  let masteredCount = 0;
+  if (viewer.ownerId) {
+    const states = await loadStates(db, viewer);
+    for (const [kbId, state] of states) {
+      if (!state?.mastered) continue;
+      const meta = baseSnapshot.cardMeta?.get(kbId);
+      if (!meta) continue;
+      const fakeRow = { node_id: meta.nodeId, chapter: { stage: meta.stage, subjectKey: meta.subjectKey }, section: meta.section, legacyChapter: meta.legacyChapter };
+      if (cardAccess(viewer, fakeRow)) masteredCount++;
+    }
+  }
+  return {
+    ...baseCatalog,
+    masteredCount,
+    deepAccess: Boolean(viewer.deepAccess),
+    canSaveState: Boolean(viewer.ownerId)
+  };
+}
+
+export async function getKnowledgeCatalog(db, viewer, input) {
+  const baseSnapshot = await getBaseKnowledgeCatalog(db, input);
+  return applyViewerKnowledgeCatalog(db, baseSnapshot, viewer);
 }
 
 async function getCard(db, id) {
@@ -829,7 +940,7 @@ export function getKnowledgeQuestionReferences(db,viewer,input) {
 
 export async function getKnowledgeDetail(db, viewer, input) {
   const { directory, row } = await getCard(db, param(input, 'kbId'));
-  const scope = cardAccess(viewer, row);
+  const { scope, accessReason } = cardAccessStatus(viewer, row);
   const { stage, subjectKey } = row.chapter;
   const trial = !scope && Boolean(viewer.checkTrial) && (await viewer.checkTrial({
     stage: knowledgeContentStage(viewer, stage), subjectKey, module: 'knowledge_card', itemId: row.kb_id
@@ -854,6 +965,7 @@ export async function getKnowledgeDetail(db, viewer, input) {
   return {
     ok: true, card: { ...cardSummary(row, scope || trial, state, locator), ...detail },
     deepAccess: Boolean(scope || trial), ...(trial ? { trial: true } : {}),
+    ...(scope || trial || !accessReason ? {} : { accessReason }),
     canSaveState: Boolean(scope && viewer.ownerId), practiceAllowed,
     practiceStage: practiceAllowed ? scope.stage : '', relatedQuestions: related.questions, relatedQuestionCount: related.count,
     relatedQuestionOffset: questionOffset,
@@ -897,9 +1009,11 @@ function comparisonLines(template) {
 
 export async function buildKnowledgeChapterManual(db, viewer, input) {
   if (!viewer.deepAccess) fail(viewer.role ? 403 : 401, 'knowledge_login_required', '请登录后导出知识手册。');
-  const filters = readFilters({
+  const rawFilters = readFilters({
     stage: input.stage, subjectKey: input.subjectKey || input.subject, bookId: input.bookId, chapterId: input.chapterId, sectionId: input.sectionId
   });
+  const legacyBookId = await resolveLegacyBookAlias(db, rawFilters.bookId);
+  const filters = legacyBookId ? { ...rawFilters, legacyBookId } : rawFilters;
   if (!filters.stage || !filters.subjectKey) fail(400, 'knowledge_export_scope_required', '请选择学段和学科。');
   if (input.lessonGuide === true) return buildKnowledgeLessonManual(db,viewer,filters);
   const cardId = param(input, 'kbId');

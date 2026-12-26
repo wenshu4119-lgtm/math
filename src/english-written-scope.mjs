@@ -13,19 +13,25 @@ export function containsEnglishAudio(value) {
 }
 
 const text = "LOWER(COALESCE(q.stem_text, ''))";
-const guards = audioDirections.map(direction => `instr(${text}, '${direction}')=0`).join('\n    AND ');
+// The prefilters are necessary conditions for a match, never a replacement
+// for the original phrase rules. Skip dozens of LOWER scans on ordinary stems.
+const guards = audioDirections.map(direction => `instr(${text}, '${direction}')=0`).join(' AND ');
+const writtenStem = `CASE WHEN instr(coalesce(q.stem_text,''),'听')=0
+    AND instr(coalesce(q.stem_text,''),'录音')=0
+    AND instr(${text},'listen')=0 AND instr(${text},'hear')=0
+    THEN 1 ELSE (${guards}) END`;
 
 export const ENGLISH_WRITTEN_QUESTION_SQL = `(q.subject_key <> 'en' OR (
   COALESCE(q.manual_node_id, '') <> 'senior_en_c26'
   AND COALESCE(q.manual_node_id, '') NOT GLOB 'senior_en_c26_*'
   AND COALESCE(q.manual_node_id, '') NOT IN (
-    WITH RECURSIVE audio_nodes(node_id, stage) AS (
-      SELECT n.node_id, n.stage FROM manual_nodes n WHERE n.subject_key='en'
-        AND (n.title LIKE '%听力%' OR n.title LIKE '%听说考试%' OR lower(n.title) LIKE '%listening%')
+    WITH RECURSIVE english AS MATERIALIZED (
+      SELECT node_id,parent_id,stage,title FROM manual_nodes WHERE subject_key='en'
+    ), audio_nodes(node_id, stage) AS (
+      SELECT n.node_id, n.stage FROM english n WHERE (n.title LIKE '%听力%' OR n.title LIKE '%听说考试%' OR lower(n.title) LIKE '%listening%')
       UNION
-      SELECT n.node_id, n.stage FROM manual_nodes n JOIN audio_nodes a ON n.parent_id=a.node_id AND n.stage=a.stage
-        WHERE n.subject_key='en'
+      SELECT n.node_id, n.stage FROM audio_nodes a CROSS JOIN english n ON n.parent_id=a.node_id AND n.stage=a.stage
     ) SELECT node_id FROM audio_nodes
   )
-  AND ${guards}
+  AND ${writtenStem}
 ))`;

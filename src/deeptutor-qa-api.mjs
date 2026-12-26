@@ -8,6 +8,16 @@ import { retrieveTopKManualNodes } from '../question-ingestor.mjs';
 import { estimateCloudflareNeurons, getTaskRoute } from '../ai-config.mjs';
 import { classifyProviderError } from '../ai-service.mjs';
 import { recordAiUsageLog, reserveCloudflareBudget, settleCloudflareReservation } from '../ai-budget-store.mjs';
+import {
+  LIGHT_WORKERS_AI_MODEL,
+  buildNodeExplainCacheKey,
+  checkAndGuardUserAi,
+  checkUserRateLimit,
+  getEffectiveUserQuota,
+  readNodeExplainCache,
+  recordUserAiUsage,
+  writeNodeExplainCache
+} from './ai-user-guardrails.mjs';
 import { buildDeepTutorDocx } from './deeptutor-qa-docx.mjs';
 import { DEEPTUTOR_LISTENING_NOTICE as LISTENING_NOTICE, DEEPTUTOR_MAX_ATTACHMENTS, DEEPTUTOR_MAX_FILE_BYTES,
   filterEnglishListening, parseDeepTutorAttachment } from './deeptutor-attachments.mjs';
@@ -272,7 +282,9 @@ async function workbenchAccess(db, identity, checkScope, allowedTopics, membersh
   }));
   const label = trial ? '基础试用 · 每天 ' + TRIAL_DAILY_TURNS + ' 次'
     : membershipLabel || (topics.length === 1 ? topics[0].label : account.categoryLabel || '学员答疑权益');
-  return { ok: true, trial: Boolean(trial), topics, label: cleanBrand(label) };
+  const quota = trial || !identity?.studentId ? null
+    : await getEffectiveUserQuota(db, identity.studentId, { role: identity.role, membershipStatus: account.membershipStatus || '' }).catch(() => null);
+  return { ok: true, trial: Boolean(trial), topics, label: cleanBrand(label), ...(quota ? { quota } : {}) };
 }
 
 function upgradeScope(error, stage, subjectKey, text, node) {
@@ -690,13 +702,13 @@ async function readAiCompletion(payload, onDelta, signal, writtenEnglish) {
   }
 }
 
-async function callTeachingAi(env, messages, onDelta, signal, writtenEnglish, outputTokens = MAX_OUTPUT_TOKENS) {
+async function callTeachingAi(env, messages, onDelta, signal, writtenEnglish, outputTokens = MAX_OUTPUT_TOKENS, { modelId = AI_MODEL } = {}) {
   const requestId = `dt_${crypto.randomUUID()}`;
   const start = Date.now();
   const inputTokens = Math.ceil(Array.from(JSON.stringify(messages)).length * 0.7);
-  const estimatedNeurons = estimateCloudflareNeurons(AI_MODEL, { inputTokens, outputTokens });
+  const estimatedNeurons = estimateCloudflareNeurons(modelId, { inputTokens, outputTokens });
   const budget = await reserveCloudflareBudget(env.DB, env, {
-    requestId, attemptId: requestId, taskType: TASK_TYPE, modelId: AI_MODEL, estimatedNeurons
+    requestId, attemptId: requestId, taskType: TASK_TYPE, modelId, estimatedNeurons
   });
   if (!budget.ok) {
     const paused = budget.reason === 'ai_disabled_by_admin';
@@ -721,18 +733,18 @@ async function callTeachingAi(env, messages, onDelta, signal, writtenEnglish, ou
       timeout.signal.addEventListener('abort', abort, { once: true });
       unsubscribe = () => timeout.signal.removeEventListener('abort', abort);
     });
-    const pending = env.AI.run(AI_MODEL, {
+    const pending = env.AI.run(modelId, {
       messages, stream: Boolean(onDelta), max_tokens: outputTokens, temperature: 0.15
     });
     const payload = await Promise.race([pending, abortPromise]);
     const output = await readAiCompletion(payload, onDelta, timeout.signal, writtenEnglish);
     tokens = output.usage || {};
-    actualNeurons = estimateCloudflareNeurons(AI_MODEL, {
+    actualNeurons = estimateCloudflareNeurons(modelId, {
       inputTokens: tokens.prompt_tokens || inputTokens,
       outputTokens: tokens.completion_tokens || Math.ceil(Array.from(output.markdown).length * 0.7)
     });
     status = 'success';
-    return output.markdown;
+    return { markdown: output.markdown, actualNeurons, modelId };
   } catch (error) {
     if (error.status && error.code?.startsWith('ai_')) {
       errorCategory = error.code;
@@ -758,7 +770,7 @@ async function callTeachingAi(env, messages, onDelta, signal, writtenEnglish, ou
       failedNoCharge: status !== 'success' && !actualNeurons, errorCategory, httpStatus });
     await recordAiUsageLog(env.DB, {
       requestId, attemptId: requestId, endpoint: `${PREFIX}/ask`, taskType: TASK_TYPE, provider: 'cloudflare',
-      modelId: AI_MODEL, bucket: budget.bucket, status, errorCategory, httpStatus,
+      modelId, bucket: budget.bucket, status, errorCategory, httpStatus,
       inputTokens: tokens.prompt_tokens || inputTokens, outputTokens: tokens.completion_tokens || 0,
       neuronsUsed: actualNeurons, latencyMs: Date.now() - start
     });
@@ -817,6 +829,17 @@ async function prepareAsk(env, identity, body, signal, checkScope, workbench) {
   if (workbench && !identity.trial) checkContentScope(account, checkScope, scopeInput);
   if (env.PAPER_AI_ENABLED !== 'true' || !env.AI?.run) fail(503, 'ai_unavailable', '答疑服务暂未启用。');
   await limitQa(env, identity);
+  if (!identity.trial && identity.role === 'student') {
+    await checkUserRateLimit(db, { userId: identity.studentId, action: 'ai' });
+  }
+
+  const preQuestionId = textField(body, 'questionId') || textField(body, 'sourceQuestionId');
+  const candidateCacheKey = !identity.trial ? buildNodeExplainCacheKey({
+    stage, subjectKey, nodeId, questionId: preQuestionId, simplify, previous,
+    hasImage: image != null, hasFiles: files.length > 0,
+    studentPrompt, nodeTitle: node?.title || ''
+  }) : '';
+  const cachedAnswer = candidateCacheKey ? await readNodeExplainCache(db, candidateCacheKey).catch(() => null) : null;
 
   const attachmentText = [];
   const attachments = [];
@@ -830,7 +853,13 @@ async function prepareAsk(env, identity, body, signal, checkScope, workbench) {
   };
   if (image != null) {
     await chargeTrial();
+    if (!identity.trial) {
+      await checkAndGuardUserAi(db, { userId: identity.studentId, role: identity.role, membershipStatus: account.membershipStatus, action: 'vision', skipRateLimit: true });
+    }
     const { questionText: transcript, ...structured } = await recognizeTutorPhoto({ env, image, stage, subjectKey, signal });
+    if (!identity.trial) {
+      await recordUserAiUsage(db, { userId: identity.studentId, role: identity.role, action: 'vision' });
+    }
     if (subjectKey === 'en' && isListeningContent(transcript)) {
       fail(403, 'english_scope', '英语答疑支持阅读、语法、词汇和写作等笔试题型。');
     }
@@ -843,7 +872,13 @@ async function prepareAsk(env, identity, body, signal, checkScope, workbench) {
     const parsed = await parseDeepTutorAttachment(file, { english: subjectKey === 'en' });
     if (parsed.kind === 'image') {
       await chargeTrial();
+      if (!identity.trial) {
+        await checkAndGuardUserAi(db, { userId: identity.studentId, role: identity.role, membershipStatus: account.membershipStatus, action: 'vision', skipRateLimit: true });
+      }
       const recognition = await recognizeTutorPhoto({ env, image: file, stage, subjectKey, signal });
+      if (!identity.trial) {
+        await recordUserAiUsage(db, { userId: identity.studentId, role: identity.role, action: 'vision' });
+      }
       parsed.text = recognition.questionText;
     }
     removeListeningMaterial(parsed, subjectKey === 'en');
@@ -886,17 +921,69 @@ async function prepareAsk(env, identity, body, signal, checkScope, workbench) {
     questionId: sourceQuestionId || simplifySource?.sourceQuestionId || messages.at(-1)?.sourceQuestionId || '' };
   if (identity.role==='student' && input.questionId) await guardLessonAnswers(db,identity.studentId,[input.questionId]);
   const practice = identity.trial ? null : await findPractice(db, input, messages);
+  const guard = (!identity.trial && !cachedAnswer)
+    ? await checkAndGuardUserAi(db, {
+      userId: identity.studentId, role: identity.role, membershipStatus: account.membershipStatus,
+      action: 'ask', skipRateLimit: true
+    })
+    : null;
+  const cacheKey = candidateCacheKey || (!identity.trial ? buildNodeExplainCacheKey({
+    stage, subjectKey, nodeId: input.node?.nodeId || '', questionId: input.questionId, simplify, previous,
+    hasImage: image != null, hasFiles: files.length > 0,
+    studentPrompt, nodeTitle: input.node?.title || ''
+  }) : '');
   await chargeTrial();
-  return { input, messages, previous, cards, practice, photoRecognition, attachments, notice };
+  return { input, messages, previous, cards, practice, photoRecognition, attachments, notice,
+    cacheKey, cachedAnswer, guard, membershipStatus: account.membershipStatus || '' };
 }
 
 async function saveAnswer(env, identity, prepared, onDelta, signal) {
-  const { input, messages, previous, cards, practice, photoRecognition, attachments, notice } = prepared;
-  const outputTokens = identity.trial ? 1600 : input.workbench && !input.deepThink && !input.simplify ? 2100 : MAX_OUTPUT_TOKENS;
-  const response = await callTeachingAi(env, teachingPrompt(input, cards, messages, practice), onDelta, signal,
-    input.subjectKey === 'en', outputTokens);
-  const sections = parseSections(response, input.workbench);
-  if (signal.aborted) fail(499, 'request_cancelled', '答疑请求已取消。');
+  const { input, messages, previous, cards, practice, photoRecognition, attachments, notice,
+    cacheKey, cachedAnswer, guard, membershipStatus } = prepared;
+  const baseTokens = identity.trial ? 1600 : input.workbench && !input.deepThink && !input.simplify ? 2100 : MAX_OUTPUT_TOKENS;
+  const outputTokens = guard?.maxOutputTokensCap ? Math.min(baseTokens, guard.maxOutputTokensCap) : baseTokens;
+  const targetModel = guard?.preferLightModel ? LIGHT_WORKERS_AI_MODEL : AI_MODEL;
+
+  let sections;
+  let usedModel = AI_MODEL;
+  let fromCache = false;
+  if (cachedAnswer) {
+    fromCache = true;
+    sections = cachedAnswer.sections;
+    usedModel = cachedAnswer.modelId || 'cache';
+    if (onDelta && cachedAnswer.markdown) onDelta(cleanBrand(cachedAnswer.markdown));
+    if (!identity.trial) {
+      await recordUserAiUsage(env.DB, { userId: identity.studentId, role: identity.role, action: 'cache_hit' }).catch(() => {});
+    }
+  } else {
+    let aiResult;
+    try {
+      aiResult = await callTeachingAi(env, teachingPrompt(input, cards, messages, practice), onDelta, signal,
+        input.subjectKey === 'en', outputTokens, { modelId: targetModel });
+    } catch (error) {
+      if (targetModel !== AI_MODEL && !onDelta && error?.code === 'ai_unavailable') {
+        aiResult = await callTeachingAi(env, teachingPrompt(input, cards, messages, practice), onDelta, signal,
+          input.subjectKey === 'en', outputTokens, { modelId: AI_MODEL });
+      } else {
+        throw error;
+      }
+    }
+    sections = parseSections(aiResult.markdown, input.workbench);
+    usedModel = aiResult.modelId;
+    if (signal.aborted) fail(499, 'request_cancelled', '答疑请求已取消。');
+    if (!identity.trial) {
+      await recordUserAiUsage(env.DB, {
+        userId: identity.studentId, role: identity.role, action: 'ask', neuronsUsed: aiResult.actualNeurons
+      }).catch(() => {});
+      if (cacheKey) {
+        await writeNodeExplainCache(env.DB, {
+          cacheKey, stage: input.stage, subjectKey: input.subjectKey,
+          nodeId: input.node?.nodeId || '', questionKey: input.questionId || '',
+          simplify: input.simplify, markdown: aiResult.markdown, sections, modelId: usedModel
+        }).catch(() => {});
+      }
+    }
+  }
   const time = new Date().toISOString();
   const nodeId = input.node?.nodeId || null;
   const turn = {
@@ -904,7 +991,7 @@ async function saveAnswer(env, identity, prepared, onDelta, signal) {
     practice: publicPractice(practice), practiceResult: null,
     sources: cards.map(card => ({ kbId: card.kb_id, nodeId: card.node_id, title: cleanBrand(card.title),
       textbookRef: cleanBrand(card.textbook_ref) })),
-    aiModel: AI_MODEL, createdAt: time, sourceQuestionId: input.questionId,
+    aiModel: usedModel, ...(fromCache ? { cached: true } : {}), createdAt: time, sourceQuestionId: input.questionId,
     ...(photoRecognition ? { photoRecognition } : {}),
     nodeId,
     ...(input.workbench ? { studentPrompt: input.studentPrompt, insight: teachingInsight(sections, input.node, cards),
@@ -914,12 +1001,13 @@ async function saveAnswer(env, identity, prepared, onDelta, signal) {
   const stuck = Number(!identity.trial && count >= 2);
   const title = cleanBrand(input.node?.title || input.studentPrompt || attachments[0]?.name || input.questionText)
     .replace(/\s+/g, ' ').slice(0, 58);
+  const quota = !identity.trial ? await getEffectiveUserQuota(env.DB, identity.studentId, { role: identity.role, membershipStatus }).catch(() => null) : null;
   if (identity.trial) {
     const session = sessionView({ session_id: input.trialSessionId || 'dt_try_' + crypto.randomUUID(),
       user_id: '', role: 'student', stage: input.stage, subject_key: input.subjectKey, node_id: nodeId,
       title, followup_count: 0, is_stuck_hotspot: 0, created_at: time, updated_at: time,
       messages_json: JSON.stringify([turn]) });
-    return { ok: true, session };
+    return { ok: true, cached: fromCache, session };
   }
   const sessionId = previous?.session_id || `dt_${crypto.randomUUID()}`;
   const nextMessages = JSON.stringify([...messages, turn]);
@@ -938,7 +1026,7 @@ async function saveAnswer(env, identity, prepared, onDelta, signal) {
       VALUES (?,?,'student',?,?,?,?,?,?,?) RETURNING *`)
       .bind(sessionId, identity.studentId, input.stage, input.subjectKey, nodeId, title, nextMessages, time, time).first();
   }
-  return { ok: true, session: sessionView(row) };
+  return { ok: true, cached: fromCache, ...(guard?.softWarning ? { softWarning: true } : {}), ...(quota ? { quota } : {}), session: sessionView(row) };
 }
 
 async function updatePractice(db, sessionId, userId, turnId, transform) {
@@ -1080,7 +1168,8 @@ function streamAnswer(request, env, identity, prepared) {
       } catch (error) {
         if (!error.status) console.error('DeepTutor request failed', error?.stack || error);
         emit('error', { error: error.code || 'deeptutor_failed',
-          message: error.status ? error.message : '答疑暂时无法完成，请稍后重试。', status: error.status || 500 });
+          message: error.status ? error.message : '答疑暂时无法完成，请稍后重试。', status: error.status || 500,
+          ...(error.quota ? { quota: error.quota } : {}) });
       } finally {
         request.signal.removeEventListener('abort', forwardAbort);
         if (!canceled) controller.close();
@@ -1135,11 +1224,16 @@ async function recognizeQaPhoto(env, identity, body, signal, checkScope) {
   const account = await loadSceneAccount(env.DB, identity.studentId);
   subjectScope(account, stage, subjectKey, nodeId, Boolean(checkScope));
   await limitQa(env, identity, 'photo');
+  await checkAndGuardUserAi(env.DB, {
+    userId: identity.studentId, role: identity.role, membershipStatus: account.membershipStatus, action: 'vision'
+  });
   const result = await recognizeTutorPhoto({ env, image: body.imageDataUrl, stage, subjectKey, signal });
+  await recordUserAiUsage(env.DB, { userId: identity.studentId, role: identity.role, action: 'vision' }).catch(() => {});
   if (subjectKey === 'en' && isListeningContent(result.questionText)) {
     fail(403, 'english_scope', '英语答疑支持阅读、语法、词汇和写作等笔试题型。');
   }
-  return { ok: true, ...result };
+  const quota = await getEffectiveUserQuota(env.DB, identity.studentId, { role: identity.role, membershipStatus: account.membershipStatus }).catch(() => null);
+  return { ok: true, ...result, ...(quota ? { quota } : {}) };
 }
 
 export async function handleDeepTutorQa(request, env, url, services) {
@@ -1216,6 +1310,7 @@ export async function handleDeepTutorQa(request, env, url, services) {
     return reply({ error: error.code || 'deeptutor_failed',
       message: error.status ? error.message : '答疑暂时无法完成，请稍后重试。',
       ...(error.insight ? { insight: error.insight } : {}),
+      ...(error.quota ? { quota: error.quota } : {}),
       ...(error.upgrade ? { upgrade: error.upgrade } : {}) }, error.status || 500);
   }
 }

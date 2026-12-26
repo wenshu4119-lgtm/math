@@ -34,7 +34,8 @@ const accountTables = [
 
 const sharedOwnerTables = [
   'exam_photo_diagnoses:claimed_user_id', 'content_errata_reports:reporter_id', 'deeptutor_messages:user_id', 'deeptutor_sessions:user_id',
-  'deeptutor_trial_quota:quota_key', 'knowledge_card_state:owner_id'
+  'deeptutor_trial_quota:quota_key', 'knowledge_card_state:owner_id',
+  'ai_user_monthly_usage:user_id', 'ai_user_quota_overrides:user_id'
 ];
 
 const artProfileTables = ['art_daily_tasks', 'art_mock_exams', 'art_node_light_table', 'art_recitation_logs', 'art_wrong_book'];
@@ -215,6 +216,9 @@ export async function deleteAdminStudent(db, targetId, input, { actor, env } = {
 
   removeFrom(accountTables, `IN ${accountIds}`);
   removeFrom(sharedOwnerTables, `IN ${ownedIds}`);
+  if (tables.has('ai_user_rate_windows')) {
+    remove('ai_user_rate_windows', "rate_key LIKE ?1 || ':%' OR rate_key LIKE ?2 || ':%'");
+  }
   remove('referral_records', 'inviter_student_id=?1 OR invitee_student_id=?1');
   if (tables.has('student_profiles')) {
     add(`UPDATE student_profiles SET invited_by_code=NULL WHERE student_id<>?1 AND invited_by_code=(

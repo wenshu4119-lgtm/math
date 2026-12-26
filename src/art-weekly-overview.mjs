@@ -1,3 +1,4 @@
+import { weeklyTrainingSQL } from './art-training-calendar.mjs';
 import { addDaysIso } from '../art-sprint-engine.mjs';
 import { artStudyDayAt, artStudyWeek, getArtCycle } from './art-study-cycle.mjs';
 import { classroomLightForRate } from '../teacher-classroom-store.mjs';
@@ -5,7 +6,7 @@ import { courseTitle } from './reviewed-curriculum.mjs';
 
 const alias = { physics:'phys',chemistry:'chem',biology:'bio' };
 const rows = async statement => (await statement.all()).results;
-export async function weeklyOverview(db,{studentId,subjects},today,historyPage=0) {
+export async function weeklyOverview(db,{studentId,subjects},today,historyPage=0,{summary=false}={}) {
   const cycle=await getArtCycle(db,studentId,today);
   const week=cycle.week;
   const query=`SELECT week_index week,subject_key subject,exam_id attemptId,status,practice,
@@ -35,31 +36,40 @@ export async function weeklyOverview(db,{studentId,subjects},today,historyPage=0
     light:rs.length?classroomLightForRate(sum(rs,'points'),sum(rs,'total')):'gray'});
   const result={week,phase:cycle.phase,subjects:subjects.length,active,formal:score(graded),practice:score(practice),
     pending:formal.filter(r=>r.status==='awaiting_review').length,scope:[],guides:[]};
+  if(summary)return result;
   if(cycle.phase!=='round1')return result;
   const w=artStudyWeek(cycle.startDate,week);
   const days=start=>JSON.stringify(Array.from({length:5},(_,i)=>addDaysIso(w.startDate,i))
     .filter(d=>d<=today).map(d=>artStudyDayAt(start,d)).filter(Boolean));
   // Count actual chapter / module labels, never equate one question to one concept.
   const a=days(cycle.start100d), b=days(cycle.start120d);
+  const sourceSubjects=subjects.concat(Object.keys(alias).filter(k=>subjects.includes(alias[k])));
+  const trainingDays=JSON.parse(b);
   const [cards,base]=await Promise.all([
     rows(db.prepare(`SELECT DISTINCT subject_key k,chapter label FROM art_100d_items WHERE day_index IN (SELECT value FROM json_each(?))
       UNION SELECT DISTINCT i.subject_key,i.chapter FROM art_100d_review_items r JOIN art_100d_items i USING(item_id)
       WHERE r.student_id=? AND r.day_index IN (SELECT value FROM json_each(?))`).bind(a,studentId,a)),
-    rows(db.prepare(`SELECT DISTINCT subject_key k,module label FROM art_120d_questions
-      WHERE day_index IN (SELECT value FROM json_each(?))`).bind(b))]);
+    trainingDays.length?rows(db.prepare(weeklyTrainingSQL(trainingDays)).bind(JSON.stringify(sourceSubjects),b)):[]]);
   const scope=new Map();
   for(const row of [...cards,...base]){
     const subject=alias[row.k]||row.k, title=courseTitle(row.label||'').trim();
     if(subjects.includes(subject)&&title)scope.set(subject+':'+title,{subject,title});
   }
   result.scope=[...scope.values()];
+  // The JSON list contains only this week's authorized question keys. Keep it
+  // outermost so SQLite cannot expand all approved guides for every question.
   result.guides=await rows(db.prepare(`SELECT DISTINCT q.subject_key subject,g.section_id id,s.title
-    FROM art_120d_questions q JOIN art_120d_explanations e USING(question_id)
-    JOIN json_each(e.linked_guides_json) link JOIN knowledge_textbook_lesson_guides g ON g.section_id=link.value->>'$.id'
-    JOIN knowledge_textbook_sections s ON s.section_id=g.section_id
-    JOIN knowledge_textbook_chapters c ON c.chapter_id=s.chapter_id JOIN knowledge_textbook_books book ON book.book_id=c.book_id
-    WHERE q.day_index IN (SELECT value FROM json_each(?)) AND g.review_status='approved'
-    AND book.subject_key IN (q.subject_key,CASE q.subject_key WHEN 'physics' THEN 'phys' WHEN 'chemistry' THEN 'chem' WHEN 'biology' THEN 'bio' ELSE q.subject_key END)`).bind(b))
+    FROM json_each(?) chosen
+    CROSS JOIN art_120d_questions q ON q.question_id=chosen.value
+    CROSS JOIN art_120d_explanations e ON e.question_id=q.question_id
+    CROSS JOIN json_each(e.linked_guides_json) link
+    CROSS JOIN knowledge_textbook_lesson_guides g ON g.section_id=link.value->>'$.id'
+    CROSS JOIN knowledge_textbook_sections s ON s.section_id=g.section_id
+    CROSS JOIN knowledge_textbook_chapters c ON c.chapter_id=s.chapter_id
+    CROSS JOIN knowledge_textbook_books book ON book.book_id=c.book_id
+    WHERE g.review_status='approved'
+    AND book.subject_key IN (q.subject_key,CASE q.subject_key WHEN 'physics' THEN 'phys' WHEN 'chemistry' THEN 'chem' WHEN 'biology' THEN 'bio' ELSE q.subject_key END)`)
+    .bind(JSON.stringify(base.map(r=>r.question_id))))
     .then(list=>list.map(r=>({...r,subject:alias[r.subject]||r.subject})).filter(r=>subjects.includes(r.subject)))
     .catch(error=>{if(/no such table|no such column/.test(error.message))return null;throw error});
   if(result.guides){

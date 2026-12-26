@@ -76,9 +76,9 @@ export async function loadTextbookPractice(db, card, allowedNodes, offset, limit
   try {
     const [count, loaded] = await Promise.all([
       db.prepare(`SELECT count(*) AS total FROM knowledge_card_practice_links l
-        JOIN question_bank q ON q.q_id=l.q_id WHERE ${where}`).bind(...args).first(),
+        CROSS JOIN question_bank q ON q.q_id=l.q_id WHERE ${where}`).bind(...args).first(),
       db.prepare(`SELECT q.q_id, q.manual_node_id, q.question_type, substr(q.stem_text, 1, 120) AS preview
-        FROM knowledge_card_practice_links l JOIN question_bank q ON q.q_id=l.q_id
+        FROM knowledge_card_practice_links l CROSS JOIN question_bank q ON q.q_id=l.q_id
         WHERE ${where} ORDER BY l.sort_order,q.q_id LIMIT ? OFFSET ?`).bind(...args,limit,offset).all()
     ]);
     return {
@@ -93,13 +93,16 @@ export async function loadTextbookPractice(db, card, allowedNodes, offset, limit
 }
 
 export async function loadTextbookSectionPractice(db,section,cards,offset,limit) {
-  const from = `FROM knowledge_card_practice_links l JOIN question_bank q ON q.q_id=l.q_id
+  if (!cards.length) return {count:0,nodeIds:[],questions:[]};
+  // Start at the small, authorized list. Looking up each link by kb_id prevents
+  // a full scan of the link table for every usable question in the subject.
+  const from = `FROM json_each(?) AS access
+    CROSS JOIN knowledge_card_practice_links l ON l.kb_id=json_extract(access.value,'$.kbId')
+    CROSS JOIN question_bank q ON q.q_id=l.q_id
     WHERE q.stage=? AND q.subject_key=? AND ${verifiedPracticeSql}
-      AND EXISTS (SELECT 1 FROM json_each(?) AS access
-        WHERE json_extract(access.value,'$.kbId')=l.kb_id
-          AND (json_extract(access.value,'$.allowedNodeIds') IS NULL
-            OR q.manual_node_id IN (SELECT value FROM json_each(access.value,'$.allowedNodeIds'))))`;
-  const args = [section.stage,section.subjectKey,JSON.stringify(cards)];
+      AND (json_extract(access.value,'$.allowedNodeIds') IS NULL
+        OR q.manual_node_id IN (SELECT value FROM json_each(access.value,'$.allowedNodeIds')))`;
+  const args = [JSON.stringify(cards),section.stage,section.subjectKey];
   try {
     const [count,{results = []}] = await Promise.all([
       db.prepare(`SELECT count(DISTINCT q.q_id) AS total ${from}`).bind(...args).first(),
@@ -121,7 +124,7 @@ export async function countTextbookPractice(db, placements) {
   if (!placements.length) return [];
   try {
     const { results = [] } = await db.prepare(`SELECT l.kb_id, q.q_id, q.stage, q.subject_key
-      FROM knowledge_card_practice_links l JOIN question_bank q ON q.q_id=l.q_id
+      FROM knowledge_card_practice_links l CROSS JOIN question_bank q ON q.q_id=l.q_id
       WHERE l.kb_id IN (SELECT value FROM json_each(?)) AND ${verifiedPracticeSql}`)
       .bind(JSON.stringify(placements.map(row => row.kb_id))).all();
     return results;

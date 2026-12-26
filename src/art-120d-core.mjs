@@ -39,7 +39,7 @@ export function reviewedCoreQuestion(row) {
   const lesson=find(row.question_id);
   if (!lesson || row.gradeVersion===version) return row;
   const [day,subject,sequence,page,number,topic,grading_mode,count,origin,repeat,prompt,answer]=lesson;
-  if (row.subject_key && subject!==row.subject_key || row.day_index && day!==Number(row.day_index)) return row;
+  if (row.subject_key && subject!==row.subject_key || row.day_index && day!==Number(row.source_day ?? row.day_index)) return row;
   const provided=JSON.parse(row.images||'[]');
   const pictures=count<0?provided:provided.slice(0,count);
   const title=[origin==='adapted'?'同考点修订题':'原题', '学生卷 PDF 第 '+page+' 页','第 '+number+' 题',
