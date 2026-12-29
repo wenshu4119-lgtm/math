@@ -145,7 +145,8 @@ async function lesson(env,x,quantity,admin){
  AND instr(q.stem_json||q.options_json,'assetId')=0 AND instr(q.stem_json,'如图')=0
  ORDER BY d.ordinal<>?2,q.ordinal LIMIT 8`,json(r.docs),r.docs[0]),
  rows(env.DB,`SELECT question_id id,images,answer,module FROM art_120d_questions WHERE subject_key='math'
- AND module IN (SELECT value FROM json_each(?)) AND grading_mode='choice' AND json_array_length(images)>0
+ AND module IN (SELECT value FROM json_each(?)) AND grading_mode='choice'
+ AND question_id<>'art120d-math-84eaa776a1c1d5afca' /* incomplete option scan, preserve source */ AND json_array_length(images)>0
  AND answer NOT GLOB '*[^A-D]*' ORDER BY sequence`,json(r.modules)),
  rows(env.DB,`SELECT q_id id,stem_text text,options_json choices,answer_text answer,source_file_name source FROM question_bank
  WHERE stage='senior' AND subject_key='math' AND manual_node_id IN (SELECT value FROM json_each(?))
