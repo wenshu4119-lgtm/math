@@ -131,7 +131,7 @@ function shell(role,head,fiveEligible=false,teaching=false) {
   <body data-role="${role}"><header><div class="wrap mast"><a class="brand" href="/${role}"><i>考</i>考点消灯</a>
   <span class="subbrand">一对一学习规划</span><a class="back" href="/${role}">← 返回工作台</a><button type="button" data-switch-account>切换账号</button></div></header>
   <main class="wrap"><div class="heading"><h1>${titles[role]}</h1><span id="when"></span></div>
-  ${role==='admin'?'<a href="/target-plan" style="display:inline-block;background:#09675d;border-radius:10px;padding:10px 20px;color:white;font-weight:700;text-decoration:none;margin-bottom:12px">总规划师 ↗</a>':''}
+  ${role==='admin'?'<a href="/target-plan" style="display:inline-block;background:#09675d;border-radius:10px;padding:10px 20px;color:white;font-weight:700;text-decoration:none;margin-bottom:12px">总规划师 ↗</a> <a href="/admin/math-stage" style="color:#09675d;font-weight:700">数学阶段设置 ↗</a>':''}
   <nav id="tabs"></nav>${teaching?'<div id="teachFeed" hidden></div>':''}<div id="screen" aria-live="polite">正在读取学习计划…</div></main>
   <dialog id="modal" aria-labelledby="dialog-title"></dialog><div id="message" role="status" hidden></div>
   </body></html>`;

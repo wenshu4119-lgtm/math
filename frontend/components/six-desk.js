@@ -263,6 +263,9 @@ export function studentDesk(host){
  }
  function select(key,push=true){
    if(!live()||!catalog||!allowed(key))return;
+   if(key==='math' && (push || !new URL(location.href).searchParams.has('classic'))){
+     location.assign('/student/math-ledger');return;
+   }
    current=key;
    if(push){
     const url=new URL(location.href);
@@ -495,6 +498,7 @@ export function studentDesk(host){
      if(tagged)for(const [id,t] of tagged)if(!queue.pools.en?.some(x=>x.id===id&&x.prompt===t.prompt))tagged.delete(id);
      if(first){
        const k=new URL(location.href).searchParams.get('subject');
+       if(k==='math'&&allowed(k)&&!new URL(location.href).searchParams.has('classic')){location.replace('/student/math-ledger');return}
        current=allowed(k)?k:'home';
        if(k&&!allowed(k)){const u=new URL(location.href);u.searchParams.delete('subject');history.replaceState(history.state,'',u)}
        native=originalDesk(old,advice);
@@ -503,6 +507,10 @@ export function studentDesk(host){
      for(const key of state.keys())if(!allowed(key))state.delete(key);
      if(revoked)current='home';
      if(first||changed||revoked||!body.contains(document.activeElement))paint();
+     if(first&&current==='math'){
+       const step=new URL(location.href).searchParams.get('ledgerStep');
+       if(/^[0-4]$/.test(step||''))old.querySelector('.sc-path [data-step="'+step+'"]')?.click();
+     }
    }catch{
      if(!live()||seq!==id)return;
      native?.dispose();native=null;lastDrawn=null;catalog=null;old.replaceChildren();tabs.replaceChildren();area.replaceChildren();dayView.replaceChildren();extra.hidden=true;queue=null;body.hidden=false;

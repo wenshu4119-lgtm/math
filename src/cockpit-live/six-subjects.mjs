@@ -37,7 +37,7 @@ export function validReport(b,today){
     Number.isFinite(Date.parse(b.exam_day)) && new Date(b.exam_day).toISOString().slice(0,10)===b.exam_day;
 }
 
-async function scope(req,env,url){
+export async function scope(req,env,url){
   if(!isMainSiteHost(url))return null;
   const actor=await cookieSession(req,env.DB,{readOnly:true});
   if(!actor)return false;
