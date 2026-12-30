@@ -884,7 +884,7 @@ async function act(a,k){
     case 'task':return openTask(k);
     case 'grade-list':{
       const rows=[...jobs,...backlog].filter(t=>t.subject===subject&&t.track==='teacher'&&t.state==='released');
-      popup('收作业 · 评改',rows.sort((a,b)=>Number(b.pending)-Number(a.pending)).map(t=>taskLine(t)).join('')||empty('暂无作业'));return;
+      popup('收作业 · 评改',(subject==='math'&&coach?'<p><a class="primary" href="/teacher/math-review?sid='+enc(sid)+'">数学拍照评改 · 逐点统计 →</a></p>':'')+(rows.sort((a,b)=>Number(b.pending)-Number(a.pending)).map(t=>taskLine(t)).join('')||empty('暂无作业')));return;
     }
     case 'correction':return openCorrections(k);
     case 'variants':return variantForm(k);

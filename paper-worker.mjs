@@ -10635,7 +10635,7 @@ const worker = {
         if (denied) return denied;
       } catch (error) { return accountServiceFailure(reply,error); }
     }
-    if (['/student/math-ledger','/admin/math-stage','/api/v1/math-ledger','/api/v1/math-stage'].includes(url.pathname))
+    if (['/student/math-ledger','/admin/math-stage','/teacher/math-review','/api/v1/math-mark','/api/v1/math-ledger','/api/v1/math-stage'].includes(url.pathname))
       return mathLedger(request,env,url,readJsonBody);
     if (url.pathname===SIX_PATH) return handleSix(request,env,url,{readJsonBody,handleApiV1,ctx});
     if (/^\/student\/cockpit\/?$/.test(url.pathname) && request.method==='GET') {

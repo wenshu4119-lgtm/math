@@ -127,7 +127,7 @@ export async function readVisionFormData(request, maxBytes) {
   }
 }
 
-function imageDataUrl({ contentType, bytes }) {
+export function imageDataUrl({ contentType, bytes }) {
   if (typeof bytes.toBase64 === 'function') return `data:${contentType};base64,${bytes.toBase64()}`;
   const encoded = [];
   const chunkSize = 0x6000;
@@ -324,7 +324,7 @@ function validateScope(stage, subjectKey) {
   }
 }
 
-function visionService(env) {
+export function visionService(env) {
   const service = createAiService(env);
   if (!service.isAvailable()) fail(503, 'ai_unavailable', '照片识图服务暂未启用。');
   return service;
@@ -672,7 +672,7 @@ export async function deleteExamPhotos(env, imageKeys) {
   if (keys.length) await env.DOWNLOADS_BUCKET.delete(keys);
 }
 
-async function archivePhotos(env, diagId, cipher, images) {
+export async function archivePhotos(env, diagId, cipher, images) {
   const keys = [];
   try {
     for (const [index, image] of images.entries()) {

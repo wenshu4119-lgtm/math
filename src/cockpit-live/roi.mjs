@@ -388,7 +388,7 @@ async function boardFor(db,actor,sid,now,posting=false){
 }
 
 // Every mutation rechecks rollout, live ownership and actual authenticated role.
-const writeGate=`EXISTS(SELECT 1 FROM cp_subject z JOIN users u ON u.id=?2 AND u.status='active'
+export const writeGate=`EXISTS(SELECT 1 FROM cp_subject z JOIN users u ON u.id=?2 AND u.status='active'
  LEFT JOIN cp_rollout i ON i.student_id=z.student_id LEFT JOIN cp_rollout g ON g.student_id='*'
  WHERE z.student_id=?1 AND z.subject='math' AND coalesce(i.desk,g.desk,0)=1 AND u.role=?3 AND
  (u.role='admin' OR (u.role='student' AND u.student_id=?1) OR (u.role='teacher' AND u.id=(

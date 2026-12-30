@@ -1,3 +1,5 @@
+import {prepareUploadPhoto} from '/public/shared/photo-upload.mjs';
+import {daily,tables,mark} from './math-results.js?v=mark30b';
 import katex from '/public/vendor/katex-0.19.1/katex.min.js';
 (()=>{
 const $=s=>document.querySelector(s),app=$('#app'),dialog=$('dialog'),admin=location.pathname==='/admin/math-stage';
@@ -139,7 +141,7 @@ function overview(){
  ${stat(testing?'sheet:accuracy':'list:weak','综合准确率',attempts?pct(right,attempts)+'%':'待测评',pct(right,attempts),attempts?'答对 '+right+' 题':'完成真题后统计')}
  <div class="stat lamp-stat">${button('knowledge','四色考点灯分布')}<div class="lamp-buttons">${lamps}</div>${meter(pct(ok.length,xs.length))}<small>绿 / 黄 / 红 / 灰</small></div>
  ${stat('sheet:repair','有效靶点过关',ok.length+' / '+xs.length+' 项',pct(ok.length,xs.length),'黄灯与绿灯计入')}
- ${stat('sheet:stage','本阶段靶点进度',rate+'%',rate,testing?'稳拿分 / 目标 '+goal+' 分':done.length+' / '+covered.length+' 项')}
+ ${stat('sheet:stage','本阶段靶点进度',attempts?rate+'%':'待测评',rate,testing?'稳拿分 / 目标 '+goal+' 分':done.length+' / '+covered.length+' 项')}
  ${stat('sheet:repair','已稳拿分值',score+' / '+max+' 分',pct(score,max),testing?'距目标还差 '+Math.max(0,goal-score)+' 分':'全卷 150 分 · 已剔除放弃 17 分')}</div>
  ${sprint?`<p class="gain-note">覆盖基线 ${baseCount} 项 + 新增冲刺 ${added.length} 项（+${gain} 分）</p>`:''}</section></div>`
 }
@@ -184,7 +186,7 @@ function tasks(){
  ${list.map(t=>`<div class="task row"><span class="tag t${t.source}">${names[t.source]}</span>
  <div class="desc"><b>${esc(t.title)}</b>${t.span>1?'　第 '+t.part+' / '+t.span+' 天':''}
  ${t.late?'<mark>顺延 '+t.late+' 天</mark>':''}<small>${t.slot?'第 '+esc(t.slot)+' 题 · ':''}${t.day}${t.source===3?' · 轻验收不改灯色':''}</small></div>
- <span>${t.minutes} 分钟</span>${t.source===3?button('check:'+t.key,'轻验收打卡','soft'):t.legacy?'<a href="'+classic+'">原任务交付 →</a>':button('practice:'+t.slot,'进入攻克 →','primary')}</div>`).join('')||'<p class="empty">当前没有待完成的任务。</p>'}</section>`
+ <span>${t.minutes} 分钟</span>${t.point?admin?'只读预览':button('drill:'+t.point,'单点练习 →','primary'):t.source===3?button('check:'+t.key,'轻验收打卡','soft'):t.legacy?'<a href="'+classic+'">原任务交付 →</a>':button('practice:'+t.slot,'进入攻克 →','primary')}</div>`).join('')||'<p class="empty">当前没有待完成的任务。</p>'}</section>`
 }
 function time(){
  const days=Object.entries(s.daily).sort().reverse();
@@ -211,7 +213,7 @@ function list(){
 function tools(){
  return `<nav class="quickTools">${button('knowledge','考点过关表 ↗')}${['记 · 背诵','练 · 基础题','过 · 完整靶点','补 · 错题','验 · 交卷与考试对账'].map((v,i)=>`<a href="${classic}&ledgerStep=${i}">${v}</a>`).join('')}${button('archive','历次账本 ↗')}</nav>`
 }
-function draw(){app.innerHTML=nav()+'<main class="wrap">'+overview()+tasks()+time()+list()+tools()+'</main>'}
+function draw(){app.innerHTML=nav()+'<main class="wrap">'+overview()+tasks()+time()+daily(s,admin)+list()+tools()+'</main>'}
 function knowledge(){
  const xs=s.items.filter(x=>!x.locked&&(lamp==='all'||x.light===lamp));
  app.innerHTML=nav()+`<main class="wrap"><section class="panel"><div class="line"><h1>${icon(1)}考点过关表</h1>${button('back','← 返回账本','soft')}</div>
@@ -240,10 +242,10 @@ async function practice(id){
  <form id="practice"><section class="panel"><h2><em>01</em> 知识讲解</h2>${cards(p)}</section>
  <section class="panel"><h2><em>02</em> 基础题 · 精品讲义</h2>${basic(p.basic)}</section>
  <section class="panel"><h2><em>03</em> 高考真题 · 高考基础题 <em>${p.quantity} 题</em></h2>
- <p>可多选，按原题要求作答。${p.offset?'已完成 '+p.offset+' 题，本次追加 5 题。':''}${p.quantity>p.pool?'本考点有 '+p.pool+' 道不同题，含复练。':''}</p>
+ <p>可多选，按原题要求作答。${p.offset?'已完成 '+p.offset+' 题，本次追加 5 题。':''}${p.quantity>p.pool?'本考点有 '+p.pool+' 题，含复练。':''}</p>
  ${p.questions.map((q,i)=>`<div class="exam">${question(q,p.offset+i)}
  <div class="inline">${[...'ABCDX'].map(v=>`<label><input type="checkbox" name="q${i}" value="${v}">${v==='X'?'不会':v}</label>`).join('')}</div></div>`).join('')}</section>
- <section class="panel line"><label>本次用时 ${field('minutes',0,0,1440)} 分钟</label>
+ <section class="panel line"><label>总用时 ${field('minutes',0,0,1440)} 分钟</label><label>其中学知识 ${field('study',0,0,1440)} 分钟</label><label>其中基础 ${field('basicMinutes',0,0,1440)} 分钟</label><small>剩余用时计入真题</small>
  ${admin?'只读预览 · 不可提交':'<button class="primary">完成并提交 →</button>'}</section></form></main>`;
  $('#practice').onchange=e=>{
   const el=e.target;
@@ -257,7 +259,7 @@ async function practice(id){
   }
   if([...e.target.querySelectorAll('img')].some(img=>!img.complete||!img.naturalWidth))return notice('题面未完整加载，请检查网络。');
   safe(async()=>{
-   const f=await save({kind:'attempt',slot:id,minutes:Number(form.get('minutes')),basic:form.get('basic'),basicId:p.basic.id,ids:p.questions.map(q=>q.id),answers});
+   const f=await save({kind:'attempt',slot:id,markVersion:s.stats.version,study:+form.get('study'),basicMinutes:+form.get('basicMinutes'),minutes:Number(form.get('minutes')),basic:form.get('basic'),basicId:p.basic.id,ids:p.questions.map(q=>q.id),answers});
    location.hash='ledger';
    modal(f.passed?'达标 · 已清零':'继续攻克 · 追加 5 题',`<p>${dot(f.light)} 真题 ${f.ok} / ${f.n} · ${pct(f.ok,f.n)}%　${colors[f.light]}灯</p>
    <p>基础题答案 ${f.key} · ${f.key===form.get('basic')?'正确':'请复习讲义'}</p>
@@ -266,10 +268,63 @@ async function practice(id){
   });
  };
 }
+async function submitMark(body){
+ const result=await mark('',body);
+ dialog.close();s=await api();draw();$('#results').scrollIntoView({block:'center'});
+ const history=$('.mlHistory');if(history)history.open=true;
+ notice(result.phase==='pending'?'照片已保存，待初评。可重试或请老师核对。':'系统初评已保存，待老师复核。');
+}
+async function photo(){
+ modal('拍照评改',`<form id="photo"><p>请遮挡姓名、学校和考号，保留题干、作答和批注。每次上传 1 张，最多 25 题，支持 JPG、PNG、WebP，大图自动压缩。</p><div id="archivePick"></div>
+ <p><input type="file" name="image" accept="image/jpeg,image/png,image/webp" required></p>
+ <p><label>作答用时 ${field('minutes',0,0,1440)} 分钟</label></p><button class="primary">提交初评</button><p role="status"></p></form>`);
+ const f=$('#photo'),receipt=crypto.randomUUID();
+ const picker=$('#archivePick');
+ mark('?archive=1').then(({pages})=>{
+  if(!pages.length||!picker.isConnected)return;
+  picker.innerHTML=`<p><select aria-label="选择已归档试卷" name="archive"><option value="">上传新照片</option>${pages.map(p=>`<option value="${esc(p.id)}">${esc(p.title)}</option>`).join('')}</select></p>`;
+  picker.onchange=()=>{f.elements.image.disabled=!!f.elements.archive.value};
+ }).catch(()=>{});
+ f.onsubmit=e=>{
+  e.preventDefault();const body=new FormData(f);body.set('receipt',receipt);
+  const status=f.querySelector('[role=status]'),btn=f.querySelector('button');
+  const archive=body.get('archive');
+  safe(()=>write(async()=>{
+   btn.disabled=true;status.textContent='正在上传与初评…';
+   try{
+    if(archive)await submitMark({action:'archive',receipt:'archive_'+archive,archive,minutes:+body.get('minutes')});
+    else{
+     if(body.get('image').size>4194304)body.set('image',(await prepareUploadPhoto(body.get('image'))).upload);
+     await submitMark(body)
+    }
+   }catch(e){status.textContent=e.message;btn.disabled=false}
+  }));
+ };
+}
+async function drill(id){
+ const d=await mark('?point='+encodeURIComponent(id));
+ if(location.hash!=='#drill:'+id)return;
+ app.innerHTML=nav()+`<main class="wrap narrow"><section class="panel line"><h2>${esc(d.name)} · 单点过关 ${d.questions.length} 题</h2>${button('back','返回账本')}</section>
+ <form id="drill">${d.questions.map((q,i)=>`<section class="panel"><b>${i+1} · ${math(q.text)}</b>
+ ${q.choices.map((c,j)=>`<p><label><input type="radio" required name="q${i}" value="${'ABCD'[j]}">${math(c)}</label></p>`).join('')}
+ <p><label><input type="radio" name="q${i}" value="X">不会</label></p></section>`).join('')}
+ <div class="panel line"><label>用时 ${field('minutes',0,0,1440)} 分钟</label><button class="primary">提交单点练习</button></div></form></main>`;
+ const receipt=crypto.randomUUID();
+ $('#drill').onsubmit=e=>{
+  e.preventDefault();const f=new FormData(e.target);
+  safe(()=>write(async()=>{
+   const answers=d.questions.map((q,i)=>f.get('q'+i));
+   const r=await mark('',{action:'drill',point:id,receipt,version:d.version,minutes:+f.get('minutes'),ids:d.questions.map(q=>q.id),answers});
+   s=await api();location.hash='ledger';
+   const right=r.answers.filter((v,i)=>answers[i]===v).length;
+   modal('单点初评 / 待复核',`<p>${right} / ${answers.length} · ${pct(right,answers.length)}%</p><p>${r.answers.map((v,i)=>v===answers[i]?'':'第 '+(i+1)+' 题应选 '+v).filter(Boolean).join('，')||'全部答对'}</p>`)
+  }));
+ };
+}
 async function adminDraw(){
  const c=s.config;
  app.innerHTML=`<header><div class="wrap ledgerNav"><a href="/admin/cockpit">← 管理员总控台</a><h1>数学 · 管理员阶段设置</h1></div></header>
- <main class="wrap"><section class="panel line"><label>学生　<select id="student">${people.map(x=>`<option value="${esc(x.sid)}" ${sid===x.sid?'selected':''}>${esc(x.name)}</option>`).join('')}</select></label>${button('back','只读预览学生账本 →','soft')}</section>
+ <main class="wrap"><section class="panel line"><label>学生　<select id="student">${people.map(x=>`<option value="${esc(x.sid)}" ${sid===x.sid?'selected':''}>${esc(x.name)}</option>`).join('')}</select></label><a href="/teacher/math-review?sid=${encodeURIComponent(sid)}">数学评改与逐点统计 →</a>${button('back','只读预览学生账本 →','soft')}</section>
  <div class="duo"><section class="panel"><h2>${icon(0)}阶段日期与目标</h2>
  <form id="stage" class="gridform"><label>开始日期<input name="start" required type="date" value="${c.start}"></label>
  <label>结束日期<input name="end" required type="date" value="${c.end}"></label>
@@ -302,16 +357,18 @@ async function showLesson(){
 }
 function editor(key,id){
  const x=find(id);
- modal(key==='time'?'编辑用时':'编辑排期分钟数',`<form id="editor" class="inline" data-kind="${key}" data-slot="${id||''}"><label>${x?'预计':'今日追加'} ${field('value',x?.estimate??null,1,x?600:1440)} 分钟</label><button class="primary">保存</button></form>`)
+ modal(key==='time'?'编辑用时':'编辑排期分钟数',`<form id="editor" class="inline" data-kind="${key}" data-slot="${id||''}">${x?'':'<select name="bucket" aria-label="用时类别"><option value="study">学知识</option><option value="basic">基础</option><option value="exam">真题</option></select>'}<label>${x?'预计':'今日追加'} ${field('value',x?.estimate??null,1,x?600:1440)} 分钟</label><button class="primary">保存</button></form>`)
 }
 async function route(){
  if(!s)return;
  const [key,id]=location.hash.slice(1).split(':');
- preview=admin&&['ledger','practice','knowledge'].includes(key);
+ preview=admin&&['ledger','practice','knowledge','points'].includes(key);
  window.scrollTo(0,0);
  if(admin&&!preview){trial=null;return adminDraw()}
  if(key==='practice'&&find(id)&&!find(id).locked)return practice(id);
  if(key==='knowledge')return knowledge();
+ if(key==='points'){app.innerHTML=nav()+'<main class="wrap">'+button('back','← 返回账本','soft')+tables(s.stats)+'</main>';return}
+ if(key==='drill'&&!admin)return drill(id);
  draw()
 }
 const safe=async fn=>{try{await fn()}catch(e){notice(e.message)}};
@@ -324,6 +381,8 @@ document.addEventListener('click',e=>safe(async()=>{
  const [k,id]=el.dataset.do.split(':');
  if(k==='close')return dialog.close();
  if(k==='archive')return archive();
+ if(k==='photo'&&!admin)return photo();
+ if(k==='retry'&&!admin)return write(()=>submitMark({action:'retry',receipt:id}));
  if(k==='daily')return modal('逐日累积账本',Object.entries(s.daily).sort().reverse().map(([d,m])=>`<p class="line">${d}<b>${m} 分钟</b></p>`).join('')||'<p>尚未登记用时</p>',true);
  if(k==='trial')return calculate(false);
  if(k==='sheet')return linkSheet(id);
@@ -340,12 +399,12 @@ document.addEventListener('click',e=>safe(async()=>{
 }));
 document.addEventListener('submit',e=>{
  e.preventDefault();
- const f=e.target;if(f.id==='practice')return;
+ const f=e.target;if(['practice','photo','drill'].includes(f.id))return;
  if(f.id==='goal')return calculate(true);
  const data=Object.fromEntries(new FormData(f));
  safe(()=>write(async()=>{
   if(f.id==='editor'){
-   const kind=f.dataset.kind;await save({kind,slot:f.dataset.slot,[kind==='time'?'minutes':'value']:+data.value})
+   const kind=f.dataset.kind;await save({kind,slot:f.dataset.slot,bucket:data.bucket,[kind==='time'?'minutes':'value']:+data.value})
   }else if(f.id==='stage'){
    await save({...data,kind:'stage',baseline:+data.baseline,quantity:+data.quantity})
   }else if(f.id==='push'){
