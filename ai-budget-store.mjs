@@ -313,7 +313,7 @@ export async function getOrInitPolicyState(db, env = {}, nowDate = new Date()) {
       envVersion !== row.budget_version &&
       envSiteBudget !== null &&
       envSiteBudget > 0 &&
-      row.balance_source !== 'admin_manual_override'
+      !['admin_manual_override','provider_credit'].includes(row.balance_source)
     ) {
       const seed = buildSeedFromEnv(env, nowIso);
       await db.prepare(
@@ -412,7 +412,10 @@ export async function reserveOpenAiBudget(
     return { ok: false, reason: 'openai_budget_unverified_or_zero' };
   }
 
-  if (state.grant_expires_at && nowIso >= state.grant_expires_at) {
+  // Only the explicitly selected provider-credit policy follows the API's funding decision.
+  // Keep all legacy budget checks for manual policies, and never mint a new billing period.
+  const providerCredit = state.balance_source === 'provider_credit';
+  if (!providerCredit && state.grant_expires_at && nowIso >= state.grant_expires_at) {
     await db.prepare(
       `UPDATE ai_policy_state
        SET openai_status = 'grant_expired',
@@ -420,7 +423,7 @@ export async function reserveOpenAiBudget(
            last_switch_reason = 'openai_grant_expired',
            last_switch_at = ?,
            updated_at = ?
-       WHERE id = 'primary' AND openai_status != 'grant_expired'`
+       WHERE id = 'primary' AND openai_status != 'grant_expired' AND balance_source <> 'provider_credit'`
     ).bind(nowIso, nowIso).run();
     return { ok: false, reason: 'openai_grant_expired' };
   }
@@ -433,7 +436,9 @@ export async function reserveOpenAiBudget(
     'config_error',
     'disabled_by_admin'
   ]);
-  if (hardStoppedStatuses.has(state.openai_status)) {
+  const probe = providerCredit && state.openai_status === 'quota_exhausted' &&
+    state.openai_cooldown_until && state.openai_cooldown_until <= nowIso;
+  if (!probe && hardStoppedStatuses.has(state.openai_status)) {
     return { ok: false, reason: state.openai_paused_reason || state.openai_status };
   }
 
@@ -469,24 +474,30 @@ export async function reserveOpenAiBudget(
 
   const safeReserve = Math.max(0.0001, Number(Number(reservedUsd || 0.01).toFixed(6)));
   const astraFlag = isAstra ? 1 : 0;
+  // Claim exactly one normal request after cooldown. A failed or lost probe expires on its own.
+  const probeUntil = probe ? new Date(Date.parse(nowIso) + 15 * 60000).toISOString() : null;
 
   const upd = await db.prepare(
     `UPDATE ai_policy_state
      SET site_reserved_usd = ROUND(site_reserved_usd + ?, 6),
          astra_reserved_usd = ROUND(astra_reserved_usd + ?, 6),
+         openai_cooldown_until = COALESCE(?, openai_cooldown_until),
          updated_at = ?
      WHERE id = 'primary'
        AND routing_mode = 'openai_first'
-       AND openai_status = 'active'
-       AND budget_version = ?
+       AND ((openai_status = 'active' AND ? IS NULL)
+         OR (balance_source = 'provider_credit' AND openai_status = 'quota_exhausted'
+             AND ? IS NOT NULL AND openai_cooldown_until <= ?))
+       AND budget_version = ? AND balance_source = ?
        AND site_allocated_budget_usd > 0
-       AND (grant_expires_at IS NULL OR grant_expires_at > ?)
+       AND (balance_source = 'provider_credit' OR (
+         (grant_expires_at IS NULL OR grant_expires_at > ?)
        AND (site_spent_usd + site_reserved_usd + site_unconfirmed_usd + reserve_buffer_usd + ?) <= site_allocated_budget_usd
        AND (
          grant_verified_remaining_usd IS NULL
          OR ((CASE WHEN site_spent_usd > site_spent_at_verify_usd THEN site_spent_usd - site_spent_at_verify_usd ELSE 0 END)
              + site_reserved_usd + site_unconfirmed_usd + other_projects_spend_usd + reserve_buffer_usd + ?) <= grant_verified_remaining_usd
-       )
+       )))
        AND (
          ? = 0
          OR (allow_astra = 1 AND (astra_spent_usd + astra_reserved_usd + ?) <= astra_budget_usd)
@@ -494,8 +505,9 @@ export async function reserveOpenAiBudget(
   ).bind(
     safeReserve,
     isAstra ? safeReserve : 0,
-    nowIso,
-    state.budget_version,
+    probeUntil, nowIso,
+    probeUntil, probeUntil, nowIso,
+    state.budget_version, state.balance_source,
     nowIso,
     safeReserve,
     safeReserve,
@@ -509,6 +521,9 @@ export async function reserveOpenAiBudget(
       if (isAstra && (Number(fresh.astra_spent_usd || 0) + Number(fresh.astra_reserved_usd || 0) + safeReserve > Number(fresh.astra_budget_usd || 0))) {
         return { ok: false, reason: 'astra_budget_exhausted' };
       }
+      if (fresh.balance_source === 'provider_credit') {
+        return { ok: false, reason: fresh.openai_paused_reason || 'policy_changed' };
+      }
       const rem = computeEstimatedRemainingOpenAiUsd(fresh);
       // 当已花费+未确认+安全余量已无法容纳下一次请求（无在途预留虚占）时，锁定本周期停止探测 OpenAI
       if (Number(fresh.site_reserved_usd || 0) <= 0.000001 && rem.effectiveRemaining < safeReserve) {
@@ -519,7 +534,7 @@ export async function reserveOpenAiBudget(
                last_switch_reason = 'openai_budget_exhausted',
                last_switch_at = ?,
                updated_at = ?
-           WHERE id = 'primary' AND openai_status = 'active'`
+           WHERE id = 'primary' AND openai_status = 'active' AND balance_source <> 'provider_credit'`
         ).bind(nowIso, nowIso).run();
       }
     }
@@ -533,7 +548,7 @@ export async function reserveOpenAiBudget(
     ) VALUES (?, ?, ?, 'openai', 'openai_site_grant', ?, ?, ?, ?, 'reserved', ?)`
   ).bind(attemptId, requestId, state.budget_version, taskType, modelId, astraFlag, safeReserve, nowIso).run();
 
-  return { ok: true, budgetVersion: state.budget_version, reservedUsd: safeReserve };
+  return { ok: true, budgetVersion: state.budget_version, reservedUsd: safeReserve, probeUntil };
 }
 
 export async function settleOpenAiReservation(
@@ -638,13 +653,14 @@ export async function markOpenAiStopped(
   await db.prepare(
     `UPDATE ai_policy_state
      SET openai_status = ?,
+         openai_cooldown_until = CASE WHEN balance_source='provider_credit' AND ?='quota_exhausted' THEN ? ELSE NULL END,
          openai_paused_reason = ?,
          last_switch_reason = ?,
          last_switch_at = ?,
          last_config_error = CASE WHEN ? != '' THEN ? ELSE last_config_error END,
          updated_at = ?
      WHERE id = 'primary'`
-  ).bind(status, reason, reason, nowIso, configErrorMessage, configErrorMessage, nowIso).run();
+  ).bind(status, status, new Date(Date.parse(nowIso) + 15 * 60000).toISOString(), reason, reason, nowIso, configErrorMessage, configErrorMessage, nowIso).run();
 }
 
 export async function recordOpenAiTransientFailure(
@@ -684,18 +700,21 @@ export async function recordOpenAiTransientFailure(
   };
 }
 
-export async function resetOpenAiTransientCounter(db, nowDate = new Date()) {
+export async function resetOpenAiTransientCounter(db, nowDate = new Date(), probeUntil = null) {
   if (!db) return;
   const nowIso = (nowDate instanceof Date ? nowDate : new Date(nowDate)).toISOString();
   await db.prepare(
     `UPDATE ai_policy_state
      SET consecutive_transient_errors = 0,
          openai_cooldown_until = NULL,
-         openai_paused_reason = CASE WHEN openai_status = 'circuit_open' THEN '' ELSE openai_paused_reason END,
-         openai_status = CASE WHEN openai_status = 'circuit_open' THEN 'active' ELSE openai_status END,
+         openai_paused_reason = '',
+         openai_status = 'active',
+         last_switch_reason = CASE WHEN openai_status='quota_exhausted' THEN 'openai_credit_restored' ELSE last_switch_reason END,
+         last_switch_at = CASE WHEN openai_status='quota_exhausted' THEN ? ELSE last_switch_at END,
          updated_at = ?
-     WHERE id = 'primary'`
-  ).bind(nowIso).run();
+     WHERE id = 'primary' AND (openai_status IN ('active','circuit_open')
+       OR (balance_source='provider_credit' AND openai_status='quota_exhausted' AND openai_cooldown_until=?))`
+  ).bind(nowIso, nowIso, probeUntil).run();
 }
 
 /**
@@ -1121,6 +1140,7 @@ export async function getAdminAiStatus(db, env = {}, nowDate = new Date()) {
     activeProvider,
     budgetVersion: state.budget_version,
     balanceSource: state.balance_source,
+    followsProviderCredit: state.balance_source === 'provider_credit',
     balanceIsEstimate: state.balance_source !== 'openai_costs_api_reconciled',
     openAiKeyConfigured: Boolean(env.OPENAI_API_KEY),
     openAiAdminKeyConfigured: Boolean(env.OPENAI_ADMIN_KEY),
@@ -1146,7 +1166,7 @@ export async function getAdminAiStatus(db, env = {}, nowDate = new Date()) {
       reserveBufferUsd: Number(state.reserve_buffer_usd || 0),
       estimatedSiteRemainingUsd: rem.siteRemaining,
       estimatedOrgGrantRemainingUsd: rem.orgGrantRemaining,
-      estimatedEffectiveRemainingUsd: rem.effectiveRemaining,
+      estimatedEffectiveRemainingUsd: state.balance_source === 'provider_credit' ? null : rem.effectiveRemaining,
       lastSwitchReason: state.last_switch_reason || '',
       lastSwitchAtUtc: state.last_switch_at || null,
       lastSwitchAtShanghai: formatShanghaiTime(state.last_switch_at),
@@ -1267,6 +1287,12 @@ export async function updateAdminAiConfig(db, env, updates = {}, nowDate = new D
   let nextCooldown = current.openai_cooldown_until;
   let nextErrCount = Number(current.consecutive_transient_errors || 0);
 
+  const fundingChanged = versionChanged || grantVerifiedProvided || updates.siteAllocatedBudgetUsd !== undefined ||
+    updates.grantExpiresAt !== undefined || updates.reserveBufferUsd !== undefined;
+  const nextBalanceSource = current.balance_source === 'provider_credit' && !fundingChanged
+    ? 'provider_credit'
+    : ((updates.balanceSource && updates.balanceSource !== 'provider_credit' ? updates.balanceSource : null) ||
+       (siteAllocated > 0 || grantVerified !== null ? 'admin_manual_override' : current.balance_source));
   const shouldRestoreOpenAi = Boolean(
     versionChanged ||
     updates.restoreOpenAiPriority === true ||
@@ -1280,7 +1306,7 @@ export async function updateAdminAiConfig(db, env, updates = {}, nowDate = new D
     nextSwitchReason = 'admin_disabled_ai';
     nextSwitchAt = nowIso;
   } else if (shouldRestoreOpenAi) {
-    const expired = grantExpiresAt && nowIso >= grantExpiresAt;
+    const expired = nextBalanceSource !== 'provider_credit' && grantExpiresAt && nowIso >= grantExpiresAt;
     if (siteAllocated <= 0) {
       nextOpenAiStatus = 'budget_exhausted';
       nextPausedReason = 'openai_budget_unverified_or_zero';
@@ -1297,7 +1323,7 @@ export async function updateAdminAiConfig(db, env, updates = {}, nowDate = new D
     }
   }
 
-  const nextBalanceSource = updates.balanceSource || (siteAllocated > 0 || grantVerified !== null ? 'admin_manual_override' : current.balance_source);
+
 
   await db.prepare(
     `UPDATE ai_policy_state

@@ -127,6 +127,7 @@ export function classifyProviderError(provider, err, { httpStatus = null, errorB
   if (provider === 'openai') {
     const quotaCodes = new Set([
       'insufficient_quota',
+      'credit_balance_exhausted',
       'billing_hard_limit_reached',
       'organization_spend_limit_exceeded',
       'project_spend_limit_exceeded',
@@ -134,7 +135,7 @@ export function classifyProviderError(provider, err, { httpStatus = null, errorB
       'billing_not_active',
       'account_deactivated'
     ]);
-    const isRateLimitCode = errCode === 'rate_limit_exceeded' || errType === 'rate_limit_error';
+    const isRateLimitCode = !quotaCodes.has(errCode) && (errCode === 'rate_limit_exceeded' || errType === 'rate_limit_error');
     const isHardLimit =
       !isRateLimitCode && (
         ['billing_hard_limit_reached', 'organization_spend_limit_exceeded', 'project_spend_limit_exceeded', 'spend_limit_exceeded'].includes(errCode) ||
@@ -144,7 +145,7 @@ export function classifyProviderError(provider, err, { httpStatus = null, errorB
       !isRateLimitCode && (
         httpStatus === 402 ||
         quotaCodes.has(errCode) ||
-        errType === 'insufficient_quota' ||
+        errType === 'insufficient_quota' || errType === 'credit_balance_exhausted' ||
         /insufficient[_\s]?quota|exceeded your current quota|you exceeded your current quota|credit balance is too low|grant.*expired/i.test(lower)
       );
 
@@ -588,6 +589,12 @@ export async function callOpenAiResponses({
     }
 
     const data = await resp.json();
+    if (data?.status === 'incomplete' && data.incomplete_details?.reason === 'content_filter') {
+      throw Object.assign(new Error('filtered'), {code:'content_policy_refusal'});
+    }
+    if (data?.status === 'failed' && data.error) {
+      throw Object.assign(new Error('OpenAI response failed'), { errorBody: {error:data.error}, httpStatus:502 });
+    }
     return extractOpenAiResponseTextAndTools(data);
   } catch (err) {
     if (sig.isCallerAborted()) {
@@ -694,6 +701,12 @@ function estimateTokensRough(normalized) {
     chars += typeof t.content === 'string' ? t.content.length : JSON.stringify(t.content || '').length;
   }
   return Math.max(80, Math.ceil(chars * 0.7));
+}
+
+function fallbackModels(route, policy) {
+  if (route.cfFallbacks?.length) return route.cfFallbacks;
+  return policy.balance_source === 'provider_credit' && !route.requiresVision
+    ? ['@cf/meta/llama-3.3-70b-instruct-fp8-fast'] : [];
 }
 
 export function createAiService(env = {}, { fetchImpl = null, nowFn = () => new Date(), sleepFn = null } = {}) {
@@ -853,7 +866,7 @@ export function createAiService(env = {}, { fetchImpl = null, nowFn = () => new 
     if (policy.routing_mode === 'cloudflare_only') {
       needCloudflareFallback = true;
       lastSwitchReason = 'admin_forced_cloudflare';
-    } else if (route.cloudflareOnly) {
+    } else if (route.cloudflareOnly && policy.balance_source !== 'provider_credit') {
       needCloudflareFallback = true;
       lastSwitchReason = 'task_cloudflare_only';
     } else if (!env.OPENAI_API_KEY) {
@@ -956,7 +969,7 @@ export function createAiService(env = {}, { fetchImpl = null, nowFn = () => new 
           const actualUsd = estimateOpenAiCostUsd(modelSpec, out.usage);
           totalRequestOpenAiUsd += actualUsd;
           await settleOpenAiReservation(db, { attemptId, actualUsd, nowDate: nowFn() });
-          await resetOpenAiTransientCounter(db, nowFn());
+          await resetOpenAiTransientCounter(db, nowFn(), resBudget.probeUntil);
 
           if (typeof validateFn === 'function') {
             const check = await validateFn(out.text, out);
@@ -1206,7 +1219,7 @@ export function createAiService(env = {}, { fetchImpl = null, nowFn = () => new 
         });
       }
 
-      const cfCandidates = (route.cfFallbacks || []).filter(id => {
+      const cfCandidates = fallbackModels(route, policy).filter(id => {
         const spec = CLOUDFLARE_MODELS[id];
         if (!spec) return false;
         if (hasImages && !spec.capabilities.vision) return false;
@@ -1534,6 +1547,7 @@ export function createAiService(env = {}, { fetchImpl = null, nowFn = () => new 
     });
     const estimatedInputTokens = estimateTokensRough(normalized);
     const encoder = new TextEncoder();
+    const accounting = {};
 
     const stream = new ReadableStream({
       async start(controller) {
@@ -1548,8 +1562,8 @@ export function createAiService(env = {}, { fetchImpl = null, nowFn = () => new 
         try {
           const policy = await getOrInitPolicyState(db, env, nowFn());
           const adminCloudflareOnly = policy.routing_mode === 'cloudflare_only';
-          let tryCloudflare = adminCloudflareOnly || route.cloudflareOnly || !env.OPENAI_API_KEY;
-          let switchReason = adminCloudflareOnly ? 'admin_forced_cloudflare' : (route.cloudflareOnly ? 'task_cloudflare_only' : '');
+          let tryCloudflare = adminCloudflareOnly || (route.cloudflareOnly && policy.balance_source !== 'provider_credit') || !env.OPENAI_API_KEY;
+          let switchReason = adminCloudflareOnly ? 'admin_forced_cloudflare' : (route.cloudflareOnly && policy.balance_source !== 'provider_credit' ? 'task_cloudflare_only' : '');
 
           if (policy.routing_mode === 'disabled') {
             const taskId = await savePendingAiTask(db, { requestId, endpoint, taskType, callerRole: role, reason: 'ai_disabled_by_admin', payloadSummary, nowDate: nowFn() });
@@ -1624,7 +1638,7 @@ export function createAiService(env = {}, { fetchImpl = null, nowFn = () => new 
                 const reader = resp.body.getReader();
                 const decoder = new TextDecoder();
                 let buf = '';
-                let completedUsage = null;
+                let completedUsage = null, receivedCompletion = false;
                 let fullText = '';
 
                 while (true) {
@@ -1640,11 +1654,17 @@ export function createAiService(env = {}, { fetchImpl = null, nowFn = () => new 
                     if (!dataStr || dataStr === '[DONE]') continue;
                     let evt;
                     try { evt = JSON.parse(dataStr); } catch (_) { continue; }
+                    if (evt.type === 'response.refusal.delta' || evt.type === 'response.refusal.done' ||
+                        (evt.type === 'response.incomplete' && evt.response?.incomplete_details?.reason === 'content_filter')) {
+                      throw Object.assign(new Error('filtered'), {code:'content_policy_refusal'});
+                    }
                     if (evt.type === 'response.output_text.delta' && typeof evt.delta === 'string' && evt.delta.length > 0) {
                       emittedChars += evt.delta.length;
                       fullText += evt.delta;
                       emit({ type: 'delta', text: evt.delta, provider: 'openai', model: modelSpec.id, requestId, attemptId: currentAttemptId });
-                    } else if (evt.type === 'response.completed' && evt.response?.usage) {
+                    } else if (evt.type === 'response.completed') {
+                      receivedCompletion = true;
+                      if (!evt.response?.usage) continue;
                       completedUsage = {
                         inputTokens: Number(evt.response.usage.input_tokens || 0),
                         cachedInputTokens: Number(evt.response.usage.input_tokens_details?.cached_tokens || 0),
@@ -1655,12 +1675,15 @@ export function createAiService(env = {}, { fetchImpl = null, nowFn = () => new 
                       const errMsg = evt.error?.message || evt.response?.error?.message || 'stream_upstream_failed';
                       throw Object.assign(new Error(errMsg), {
                         httpStatus: 502,
-                        errorBody: { error: evt.error || evt.response?.error || { message: errMsg } }
+                        errorBody: { error: evt.error || evt.response?.error || { message: errMsg, code: evt.code } }
                       });
                     }
                   }
                 }
 
+                if (options.requireComplete && (!receivedCompletion || !emittedChars)) {
+                  throw new Error('incomplete_stream');
+                }
                 const finalUsage = completedUsage || {
                   inputTokens: estimatedInputTokens,
                   cachedInputTokens: 0,
@@ -1669,6 +1692,7 @@ export function createAiService(env = {}, { fetchImpl = null, nowFn = () => new 
                 };
                 const actualUsd = estimateOpenAiCostUsd(modelSpec, finalUsage);
                 await settleOpenAiReservation(db, { attemptId: currentAttemptId, actualUsd, nowDate: nowFn() });
+                await resetOpenAiTransientCounter(db, nowFn(), resBudget.probeUntil);
                 await recordAiUsageLog(db, {
                   requestId,
                   attemptId: currentAttemptId,
@@ -1686,6 +1710,7 @@ export function createAiService(env = {}, { fetchImpl = null, nowFn = () => new 
                   latencyMs: Date.now() - attemptStart,
                   budgetVersion: resBudget.budgetVersion
                 }, nowFn());
+                Object.assign(accounting, {model:modelSpec.id, estimatedCostUsd:actualUsd});
                 emit({ type: 'done', provider: 'openai', model: modelSpec.id, requestId, attemptId: currentAttemptId });
                 controller.close();
                 return;
@@ -1757,7 +1782,7 @@ export function createAiService(env = {}, { fetchImpl = null, nowFn = () => new 
           }
 
           if (tryCloudflare && emittedChars === 0) {
-            const cfModelId = (route.cfFallbacks || []).find(id => {
+            const cfModelId = fallbackModels(route, policy).find(id => {
               const s = CLOUDFLARE_MODELS[id];
               return s && (!hasImages || s.capabilities.vision) && (!hasTools || s.capabilities.tools);
             });
@@ -1809,6 +1834,7 @@ export function createAiService(env = {}, { fetchImpl = null, nowFn = () => new 
               switchReason,
               neuronsUsed: estNeurons
             }, nowFn());
+            Object.assign(accounting, {model:cfModelId, neuronsUsed:estNeurons});
             emittedChars += cfOut.text.length;
             emit({ type: 'delta', text: cfOut.text, provider: 'cloudflare', model: cfModelId, requestId, attemptId: cfAttemptId });
             emit({ type: 'done', provider: 'cloudflare', model: cfModelId, switchReason, requestId, attemptId: cfAttemptId });
@@ -1826,7 +1852,7 @@ export function createAiService(env = {}, { fetchImpl = null, nowFn = () => new 
       }
     });
 
-    return { stream, requestId };
+    return { stream, requestId, accounting };
   }
 
   /**
@@ -1873,7 +1899,7 @@ export function createAiService(env = {}, { fetchImpl = null, nowFn = () => new 
       const nowIso = now.toISOString();
       await db.prepare(
         `UPDATE ai_policy_state
-         SET balance_source = 'openai_costs_api_reconciled',
+         SET balance_source = CASE WHEN balance_source='provider_credit' THEN balance_source ELSE 'openai_costs_api_reconciled' END,
              verified_at = ?,
              updated_at = ?
          WHERE id = 'primary'`

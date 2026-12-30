@@ -308,6 +308,8 @@ export const TASK_ROUTES = Object.freeze({
     requiresVision: true,
     requiresTools: false,
     cloudflareOnly: true,
+    primaryModel: 'gpt-6-luna',
+    reasoningEffort: 'none',
     outputTokenLimit: 50,
     cfFallbacks: Object.freeze(['@cf/mistralai/mistral-small-3.1-24b-instruct']),
     cacheable: false,
@@ -435,6 +437,14 @@ export const TASK_ROUTES = Object.freeze({
     timeoutMs: 22000,
     maxAttempts: 1,
     maxRequestCostUsd: 0.08
+  }),
+  tutor_light: Object.freeze({
+    taskType: 'tutor_light',
+    primaryModel: 'gpt-6-luna', reasoningEffort: 'low', astraEligible: false,
+    requiresVision: false, requiresTools: false, escalateTo: Object.freeze([]),
+    cfFallbacks: Object.freeze(['@cf/meta/llama-3.1-8b-instruct-fp8','@cf/meta/llama-3.3-70b-instruct-fp8-fast']),
+    cacheable: false, cacheScope: 'private', cacheTtlSeconds: 0,
+    timeoutMs: 60000, maxAttempts: 3, maxRequestCostUsd: 0.05
   }),
   question_solve_complex: Object.freeze({
     taskType: 'question_solve_complex',
@@ -606,7 +616,7 @@ export function getTaskRoute(taskType) {
  */
 export function buildModelPlan(taskType, policyState = null, env = {}) {
   const route = getTaskRoute(taskType);
-  if (route.cloudflareOnly) return [];
+  if (route.cloudflareOnly && policyState?.balance_source !== 'provider_credit') return [];
   const plan = [
     {
       modelKey: route.primaryModel,

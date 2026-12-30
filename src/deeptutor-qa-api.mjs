@@ -6,8 +6,8 @@ import { QBANK_MOTHER_SQL, QBANK_USABLE_SQL } from '../qbank-library.mjs';
 import { gradeQbankExactAnswer, submitQbankPractice } from '../qbank-practice.mjs';
 import { retrieveTopKManualNodes } from '../question-ingestor.mjs';
 import { estimateCloudflareNeurons, getTaskRoute } from '../ai-config.mjs';
-import { classifyProviderError } from '../ai-service.mjs';
-import { recordAiUsageLog, reserveCloudflareBudget, settleCloudflareReservation } from '../ai-budget-store.mjs';
+import { classifyProviderError, createAiService } from '../ai-service.mjs';
+import { getOrInitPolicyState, recordAiUsageLog, reserveCloudflareBudget, settleCloudflareReservation } from '../ai-budget-store.mjs';
 import {
   LIGHT_WORKERS_AI_MODEL,
   buildNodeExplainCacheKey,
@@ -621,7 +621,7 @@ function assertEnglishScope(text, writtenEnglish) {
   }
 }
 
-async function readAiCompletion(payload, onDelta, signal, writtenEnglish) {
+async function readAiCompletion(payload, onDelta, signal, writtenEnglish, routed = false) {
   const source = payload?.body ?? payload;
   if (typeof source?.getReader !== 'function') {
     const response = completionText(payload);
@@ -677,6 +677,12 @@ async function readAiCompletion(payload, onDelta, signal, writtenEnglish) {
         }
         let event;
         try { event = JSON.parse(data); } catch { continue; }
+        if (routed) {
+          if (event.type === 'done') { complete = true; break; }
+          if (event.type === 'error' || event.type === 'incomplete') fail(502,'ai_stream_failed','AI 解答暂时中断，请重新提问。');
+          if (event.type !== 'delta') continue;
+          event = { response: event.text };
+        }
         if (event.error) fail(502, 'ai_stream_failed', 'AI 解答暂时中断，请重新提问。');
         const finish = event.choices?.[0]?.finish_reason ?? event.finish_reason;
         if (finish === 'content_filter') fail(403, 'ai_content_filter', '请把问题调整为当前学科的学习内容。');
@@ -703,6 +709,25 @@ async function readAiCompletion(payload, onDelta, signal, writtenEnglish) {
 }
 
 async function callTeachingAi(env, messages, onDelta, signal, writtenEnglish, outputTokens = MAX_OUTPUT_TOKENS, { modelId = AI_MODEL } = {}) {
+  if (env.OPENAI_API_KEY && (await getOrInitPolicyState(env.DB,env)).balance_source === 'provider_credit') {
+    const service = createAiService(env);
+    const opts = {endpoint:PREFIX+'/ask', taskType:modelId===LIGHT_WORKERS_AI_MODEL?'tutor_light':TASK_TYPE,
+      messages, signal, maxOutputTokens:outputTokens, cacheScope:'private', requireComplete:true};
+    try {
+      if (onDelta) {
+        const {stream,accounting} = await service.generateStream(opts);
+        const result = await readAiCompletion(stream,onDelta,signal,writtenEnglish,true);
+        return {markdown:result.markdown,modelId:accounting.model,actualNeurons:accounting.neuronsUsed||0,estimatedCostUsd:accounting.estimatedCostUsd};
+      }
+      const out = await service.generate(opts);
+      const result = await readAiCompletion({response:out.text},null,signal,writtenEnglish);
+      return {markdown:result.markdown,modelId:out.model,actualNeurons:out.neuronsUsed||0,estimatedCostUsd:out.estimatedCostUsd};
+    } catch(error) {
+      if (error.status && error.code?.startsWith('ai_')) throw error;
+      if (signal.aborted) fail(499,'request_cancelled','答疑请求已取消。');
+      fail(502,'ai_routing_failed','AI 答疑暂不可用，请稍后重试。');
+    }
+  }
   const requestId = `dt_${crypto.randomUUID()}`;
   const start = Date.now();
   const inputTokens = Math.ceil(Array.from(JSON.stringify(messages)).length * 0.7);
@@ -973,7 +998,7 @@ async function saveAnswer(env, identity, prepared, onDelta, signal) {
     if (signal.aborted) fail(499, 'request_cancelled', '答疑请求已取消。');
     if (!identity.trial) {
       await recordUserAiUsage(env.DB, {
-        userId: identity.studentId, role: identity.role, action: 'ask', neuronsUsed: aiResult.actualNeurons
+        userId: identity.studentId, role: identity.role, action: 'ask', neuronsUsed: aiResult.actualNeurons, estimatedCostUsd:aiResult.estimatedCostUsd
       }).catch(() => {});
       if (cacheKey) {
         await writeNodeExplainCache(env.DB, {
