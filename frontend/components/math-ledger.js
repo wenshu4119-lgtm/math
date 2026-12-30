@@ -55,29 +55,127 @@ function nav(){
  <div class="anchors">${e?'第 '+(s.exams.length+1)+' 期 · 上次实考 <b>'+real+' 分</b> → 本期目标':'首次未考 · 预估目标'} <b>${s.target?s.target+' 分':'待定标'}</b>${e&&s.target?'（差 '+fmt(Math.max(0,s.target-real))+' 分）':''}</div>
  ${button('archive','历次账本（共 '+s.exams.length+' 期） ↗','bookBtn')}</div></header>`
 }
+// The planner assigns complete questions in rank order. A target can fall inside a row.
+function coverage(ranked,goal){
+ let total=0,limit=0;
+ while(limit<ranked.length&&total<goal)total+=ranked[limit++].points;
+ return ranked.slice(0,limit)
+}
+const tierIndex=x=>x.rank<8?0:x.rank<14?1:2;
+const tiers=[['基础保底','#197765'],['中档提分','#68b99f'],['解答攻坚','#efb95f']];
+function trialSheet(items,extra,points){
+ const {color,order,stage,expanded}=trial;
+ const priority={red:0,gray:1,yellow:2,green:2};
+ const visible=items.filter(x=>color==='all'||x.light===color);
+ if(order==='repair')visible.sort((a,b)=>priority[a.light]-priority[b.light]||a.rank-b.rank);
+ if(order==='accuracy')visible.sort((a,b)=>(a.count?a.correct/a.count:2)-(b.count?b.correct/b.count:2)||a.rank-b.rank);
+ if(order==='attempts')visible.sort((a,b)=>b.count-a.count||a.rank-b.rank);
+ const label={rank:'从易到难',repair:'红灯优先补漏',accuracy:'准确率由低到高',attempts:'做题量由多到少'}[order];
+ let running=0;
+ const body=visible.map((x,i)=>{
+  running+=x.points;
+  const target='第'+x.id.replace('(','题(')+(x.id.includes('(')?'':'题');
+  const tier=tiers[tierIndex(x)][0];
+  return `<tr data-slot="${esc(x.id)}" data-light="${x.light}">
+   <td>${i+1}</td><td>${target}<small>${esc(x.type)}</small></td>
+   <td>${dot(x.light)}<span class="sr-lamp">${colors[x.light]}灯</span>${esc(x.name)}
+    ${stage&&x.day?'<span class="stage-badge">本阶段</span>':''}</td>
+   <td>${x.points} 分</td><td>${running} 分</td><td><span class="tier">${tier}</span>
+    ${extra.has(x.id)?'<span class="extra-badge">新增冲刺</span>':''}</td>
+   <td>${button('practice:'+x.id,'进入攻克 →','sheet-link')}</td></tr>`
+ }).join('');
+ return `<div class="trial-sheet"><div class="line"><h3>从易到难得分靶点试算明细表</h3>
+ <button type="button" data-do="sheet:toggle" aria-expanded="${expanded}" aria-controls="trial-rows">${expanded?'收起 ↑':'展开 ↓'}</button></div>
+ <div id="trial-rows" ${expanded?'':'hidden'}>
+ <div class="sheet-tools">${button('sheet:all','全部',color==='all'?'chosen':'')}
+ ${color==='all'?'':button('sheet:'+color,dot(color)+colors[color]+'灯 · '+visible.length+' 项 ×','chosen')}
+ <span>${label}</span>${order==='rank'?'':button('sheet:rank','恢复顺位')}
+ ${stage?button('sheet:stage','本阶段标记 ×','chosen'):''}<span class="swipe-tip">左右滑动查看 →</span></div>
+ <div class="sheet-scroll" tabindex="0" role="region" aria-label="试算明细，可滚动查看">
+ <table><thead><tr>${['顺位','得分靶点','对应考点','分值','累计得分','层级标签','操作'].map(t=>'<th scope="col">'+t+'</th>').join('')}</tr></thead>
+ <tbody>${body||'<tr><td colspan="7">当前清单没有'+colors[color]+'灯题位</td></tr>'}</tbody>
+ ${color==='all'?'':`<tfoot><tr><td colspan="4">完整清单合计 · ${items.length} 项</td><td>${points} 分</td><td colspan="2"></td></tr></tfoot>`}</table></div>
+ <small class="sheet-foot">已自动跳过第 19 题战略放弃 17 分${admin?' · 管理员只读预览':''}</small>
+ </div></div>`
+}
 function overview(){
- const xs=s.items.filter(x=>!x.locked),ok=xs.filter(passed),covered=xs.filter(x=>x.day),done=covered.filter(passed);
- const attempts=sum(xs,'count'),right=sum(xs,'correct'),score=sum(ok,'points'),max=sum(xs,'points'),rate=pct(done.length,covered.length);
- const lamps=Object.keys(colors).map(k=>dot(k)+xs.filter(x=>x.light===k).length).join(' ');
- const stat=(key,name,value,n,sub)=>`<button class="stat" data-do="${key}"><span>${name}</span><strong>${value}</strong>${meter(n)}<small>${sub}</small></button>`;
- const groups=[['基础保底',40,'#197765'],['中档提分',33,'#68b99f'],['解答攻坚',60,'#efb95f'],['战略放弃',17,'#778787']];
- const goal=trial??s.target;
- let total=0;
- const suggested=xs.slice().sort((a,b)=>a.rank-b.rank).filter(x=>{const pick=total<(goal||5);total+=x.points;return pick});
- return `<div class="duo"><section class="panel ladder"><h1>${icon(0)}150分试卷性价比天梯 · 目标分智能定标</h1>
- <div class="ladderTrack">${groups.map(([t,n,c])=>`<div style="flex:${n};--segment:${c}">${n}</div>`).join('')}</div>
- <div class="legend">${groups.map(([t,n,c])=>`<span><i style="background:${c}"></i>${t} ${n}分</span>`).join('')}</div>
- <div class="line baseline"><span>${s.config.revision?'管理员锁定基线':'当前计划基线'}　<b>${s.config.baseline?s.config.baseline+' 分':'待设置'}</b></span><small>第 19 题锁定 · 不排时间</small></div>
- <form id="goal" class="inline"><label>目标分 ${field('value',goal,1,150)}</label>${button('trial','个人试算','soft')}${admin?'':'<button class="primary">向上冲刺 →</button>'}</form>
- <p class="recommend">${trial!==null?'试算 · 不修改阶段目标':goal?'由易到难 · 本期覆盖':'建议先测'} <b>${suggested.length} 项 / ${sum(suggested,'points')} 分</b>　${suggested.slice(0,3).map(x=>esc(x.name)).join(' → ')}${suggested.length>3?' …':''}
- ${goal>max?'<small>超过可排上限 133 分，请与老师确认放弃策略。</small>':''}</p></section>
- <section class="panel"><h2>${icon(1)}考点过关与得分靶点总览 <em>实时联动</em></h2><div class="stats">
- ${stat('list:done','累计做题量',attempts+' 题',pct(xs.filter(x=>x.count).length,xs.length),'真题作答 · 含复练')}
- ${stat('list:weak','综合准确率',attempts?pct(right,attempts)+'%':'待测评',pct(right,attempts),attempts?'答对 '+right+' 题':'完成真题后统计')}
- ${stat('knowledge','四色考点灯分布',lamps,pct(ok.length,xs.length),'绿 / 黄 / 红 / 灰')}
- ${stat('list:passed','有效靶点过关',ok.length+' / '+xs.length+' 项',pct(ok.length,xs.length),'黄灯与绿灯计入')}
- ${stat('list:stage','本阶段靶点进度',rate+'%',rate,done.length+' / '+covered.length+' 项')}
- ${stat('list:score','已稳拿分值',score+' / '+max+' 分',pct(score,max),'全卷 150 分 · 已剔除放弃 17 分')}</div></section></div>`
+ const ranked=s.items.filter(x=>!x.locked).sort((a,b)=>a.rank-b.rank);
+ const baseline=s.config.baseline,goal=trial?.goal??s.target;
+ const testing=trial?.goal!=null;
+ const suggested=trial&&!testing?ranked:coverage(ranked,goal||5);
+ const xs=testing?suggested:ranked,ok=xs.filter(passed),covered=xs.filter(x=>x.day),done=covered.filter(passed);
+ const attempts=sum(xs,'count'),right=sum(xs,'correct'),score=sum(ok,'points'),max=sum(xs,'points');
+ const rate=testing?Math.min(100,pct(score,goal)):pct(done.length,covered.length);
+ const baseCount=baseline?coverage(ranked,baseline).length:0;
+ const sprint=testing&&baseline>0&&goal>baseline&&ranked.length>0;
+ const added=sprint?xs.slice(baseCount):[],extra=new Set(added.map(x=>x.id)),gain=sum(added,'points');
+ const stat=(key,name,value,n,sub)=>`<button type="button" class="stat" data-do="${key}"><span>${name}</span><strong>${value}</strong>${meter(n)}<small>${sub}</small></button>`;
+ const lamps=Object.keys(colors).map(k=>{
+  const count=xs.filter(x=>x.light===k).length;
+  return `<button type="button" data-do="sheet:${k}" aria-label="${colors[k]}灯 ${count} 项" aria-pressed="${trial?.color===k}">${dot(k)}${count}</button>`
+ }).join('');
+ // Split out only added slots, keeping the sum of all segments at 150.
+ const groups=tiers.map(([name,c],i)=>[name,sum(ranked.filter(x=>!extra.has(x.id)&&tierIndex(x)===i),'points'),c]);
+ if(sprint){
+  const index=tierIndex(ranked[baseCount-1])+1;
+  groups.splice(index,0,['冲刺增量',gain,'#cc5713',true]);
+ }
+ groups.push(['战略放弃',sum(s.items.filter(x=>x.locked),'points'),'#778787']);
+ const segments=groups.filter(([,n,,boost])=>n>0||boost);
+ const summary=testing?(trial.push?'冲刺试算':'试算')+' · 不修改阶段目标':trial?'全卷有效靶点':goal?'由易到难 · 本期覆盖':'建议先测';
+ return `<div class="duo${trial?' linked':''}"><section class="panel ladder"><h1>${icon(0)}150分试卷性价比天梯 · 目标分智能定标</h1>
+ <div class="ladderTrack">${segments.map(([t,n,c,boost])=>`<div title="${t} ${n} 分" class="${boost?'boost':''}" style="flex:${n};--segment:${c}">${n}</div>`).join('')}</div>
+ <div class="legend">${segments.map(([t,n,c,boost])=>`<span><i class="${boost?'boost':''}" style="background-color:${c}"></i>${t} ${n}分</span>`).join('')}</div>
+ <div class="line baseline"><span>${s.config.revision?'管理员锁定基线':'当前计划基线'}　<b>${baseline?baseline+' 分':'待设置'}</b></span><small>第 19 题锁定 · 不排时间</small></div>
+ <form id="goal" class="inline"><label>目标分 ${field('value',goal,1,150)}</label>${button('trial','个人试算','soft')}<button type="submit" class="primary">向上冲刺 →</button></form>
+ <p class="recommend">${summary} <b>${suggested.length} 项 / ${sum(suggested,'points')} 分</b>
+ ${goal>sum(ranked,'points')?'<small>超过可排上限 133 分，请与老师确认放弃策略。</small>':''}</p>
+ ${trial?trialSheet(xs,extra,max):''}</section>
+ <section class="panel overview-stats${testing?' testing':''}"><h2>${icon(1)}考点过关与得分靶点总览 <em>${testing?'试算视角 · '+goal+'分':'实时联动'}</em>
+ ${trial?button('sheet:reset','切回基线','restore'):''}</h2>
+ ${testing?`<small class="trial-note">${baseline?'不修改管理员基线 '+baseline+' 分':'管理员基线待设置'}${sprint?' · 目标提高 '+fmt(goal-baseline)+' 分':''}</small>`:''}
+ <div class="stats">
+ ${stat(testing?'sheet:attempts':'list:done','累计做题量',attempts+' 题',pct(xs.filter(x=>x.count).length,xs.length),'真题作答 · 含复练')}
+ ${stat(testing?'sheet:accuracy':'list:weak','综合准确率',attempts?pct(right,attempts)+'%':'待测评',pct(right,attempts),attempts?'答对 '+right+' 题':'完成真题后统计')}
+ <div class="stat lamp-stat">${button('knowledge','四色考点灯分布')}<div class="lamp-buttons">${lamps}</div>${meter(pct(ok.length,xs.length))}<small>绿 / 黄 / 红 / 灰</small></div>
+ ${stat('sheet:repair','有效靶点过关',ok.length+' / '+xs.length+' 项',pct(ok.length,xs.length),'黄灯与绿灯计入')}
+ ${stat('sheet:stage','本阶段靶点进度',rate+'%',rate,testing?'稳拿分 / 目标 '+goal+' 分':done.length+' / '+covered.length+' 项')}
+ ${stat('sheet:repair','已稳拿分值',score+' / '+max+' 分',pct(score,max),testing?'距目标还差 '+Math.max(0,goal-score)+' 分':'全卷 150 分 · 已剔除放弃 17 分')}</div>
+ ${sprint?`<p class="gain-note">覆盖基线 ${baseCount} 项 + 新增冲刺 ${added.length} 项（+${gain} 分）</p>`:''}</section></div>`
+}
+function sheetState(goal=null,push=false){
+ return {goal,push,expanded:true,order:'rank',color:'all',stage:false}
+}
+function updateOverview(action){
+ const old=$('.duo'),focus=document.activeElement?.dataset.do;
+ old.outerHTML=overview();
+ const next=$('.duo');
+ if(focus)next.querySelector('[data-do="'+CSS.escape(focus)+'"]')?.focus({preventScroll:true});
+ if(action==='reset')$('#goal input').focus({preventScroll:true});
+ const target=action==='reset'?next:next.querySelector('.trial-sheet');
+ if(target&&action!=='toggle'&&matchMedia('(max-width:1130px)').matches)target.scrollIntoView({block:'nearest'});
+}
+function calculate(push){
+ const form=$('#goal');
+ if(!form.reportValidity())return;
+ const goal=Number(form.elements.value.value);
+ if(push&&s.config.baseline&&goal<s.config.baseline)return notice('低于当前基线，请使用个人试算。');
+ trial=sheetState(goal,push&&goal>s.config.baseline);
+ updateOverview('calculate')
+}
+function linkSheet(action){
+ if(action==='reset')trial=null;
+ else{
+  trial??=sheetState();
+  trial.expanded=action==='toggle'?!trial.expanded:true;
+  if(Object.hasOwn(colors,action))trial.color=trial.color===action?'all':action;
+  if(action==='all')trial.color='all';
+  if(action==='stage')trial.stage=!trial.stage;
+  if(['rank','repair','accuracy','attempts'].includes(action)){
+   trial.color='all';trial.order=action
+  }
+ }
+ updateOverview(action)
 }
 function tasks(){
  const list=s.tasks.filter(t=>filter<0||t.source===filter);
@@ -185,7 +283,7 @@ async function adminDraw(){
  <section class="panel" id="lesson">正在读取题目…</section></div>
  <section class="panel"><h2>已布置 · 待完成</h2>${s.tasks.filter(x=>x.source===0).map(t=>`<p>${esc(t.title)}　${t.minutes} 分钟 · ${t.day}</p>`).join('')||'<p>暂无布置</p>'}</section></main>`;
  $('#student').onchange=e=>safe(async()=>{
-  const prior=sid;sid=e.target.value;
+  const prior=sid;trial=null;sid=e.target.value;
   app.querySelectorAll('button,input,select').forEach(x=>x.disabled=true);
   try{s=await api()}catch(error){sid=prior;await adminDraw();throw error}
   await adminDraw()
@@ -211,7 +309,7 @@ async function route(){
  const [key,id]=location.hash.slice(1).split(':');
  preview=admin&&['ledger','practice','knowledge'].includes(key);
  window.scrollTo(0,0);
- if(admin&&!preview)return adminDraw();
+ if(admin&&!preview){trial=null;return adminDraw()}
  if(key==='practice'&&find(id)&&!find(id).locked)return practice(id);
  if(key==='knowledge')return knowledge();
  draw()
@@ -227,10 +325,8 @@ document.addEventListener('click',e=>safe(async()=>{
  if(k==='close')return dialog.close();
  if(k==='archive')return archive();
  if(k==='daily')return modal('逐日累积账本',Object.entries(s.daily).sort().reverse().map(([d,m])=>`<p class="line">${d}<b>${m} 分钟</b></p>`).join('')||'<p>尚未登记用时</p>',true);
- if(k==='trial'){
-  const f=$('#goal');if(!f.reportValidity())return;
-  trial=Number(f.elements.value.value);draw();return
- }
+ if(k==='trial')return calculate(false);
+ if(k==='sheet')return linkSheet(id);
  if(k==='filter'){filter=Number(id);$('#today').outerHTML=tasks();return}
  if(k==='list'){tab=id==='stage'?'stage':'all';mode=id;$('#targets').outerHTML=list();$('#targets').scrollIntoView();return}
  if(k==='lamp'){lamp=id;knowledge();return}
@@ -245,12 +341,10 @@ document.addEventListener('click',e=>safe(async()=>{
 document.addEventListener('submit',e=>{
  e.preventDefault();
  const f=e.target;if(f.id==='practice')return;
+ if(f.id==='goal')return calculate(true);
  const data=Object.fromEntries(new FormData(f));
  safe(()=>write(async()=>{
-  if(f.id==='goal'){
-   if(+data.value<(s.config.baseline||1))return notice('低于锁定基线，仅可个人试算。');
-   await save({kind:'goal',value:+data.value});trial=null
-  }else if(f.id==='editor'){
+  if(f.id==='editor'){
    const kind=f.dataset.kind;await save({kind,slot:f.dataset.slot,[kind==='time'?'minutes':'value']:+data.value})
   }else if(f.id==='stage'){
    await save({...data,kind:'stage',baseline:+data.baseline,quantity:+data.quantity})
