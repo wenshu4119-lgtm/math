@@ -218,6 +218,7 @@ import {
 } from './scene-routing.mjs';
 import { assignSceneRecitation, syncScenePracticeWrongs } from './scene-recitation.mjs';
 import { mathLedger } from './src/cockpit-live/math-ledger.mjs';
+import { englishPath,englishRoute,decorateEnglish } from './src/english-a/routes.mjs';
 import { handleSix, SIX_PATH, pilotShell } from './src/cockpit-live/six-subjects.mjs';
 import { checkAction, submissions, submitPending } from './src/ai403.mjs';
 import { submitTrainingResult, TRAINING_QUESTION_SQL } from './src/training-results.mjs';
@@ -10637,9 +10638,11 @@ const worker = {
     }
     if (['/student/math-ledger','/admin/math-stage','/teacher/math-review','/api/v1/math-mark','/api/v1/math-ledger','/api/v1/math-stage'].includes(url.pathname))
       return mathLedger(request,env,url,readJsonBody);
+    if (englishPath(url.pathname)) return url.hostname==='mrxu.uk'?englishRoute(request,env,url):new Response(null,{status:404});
     if (url.pathname===SIX_PATH) return handleSix(request,env,url,{readJsonBody,handleApiV1,ctx});
     if (/^\/student\/cockpit\/?$/.test(url.pathname) && request.method==='GET') {
-      return pilotShell(request,env,url,await cockpitRoute(request,env,url));
+      const shell=await pilotShell(request,env,url,await cockpitRoute(request,env,url));
+      return url.hostname==='mrxu.uk'?decorateEnglish(request,env,shell,'student'):shell;
     }
     // Check this GET-only preview with a read-only session before membership maintenance.
     if (url.pathname === '/api/v1/cockpit/five/preview') return cockpitRoute(request,env,url);
@@ -10691,7 +10694,9 @@ const worker = {
     }
     if (GLOBAL_SEARCH_PATHS.has(url.pathname)) return handleGlobalSearch(request, env, url, ctx);
     if (url.pathname.startsWith('/api/v1/cockpit/') || /^\/(admin|teacher|student)\/cockpit\/?$/.test(url.pathname)) {
-      return cockpitRoute(request,env,url);
+      const shell=await cockpitRoute(request,env,url);
+      const staff=url.hostname==='mrxu.uk'&&/^\/(admin|teacher)\/cockpit\/?$/.exec(url.pathname);
+      return staff?decorateEnglish(request,env,shell,staff[1]):shell;
     }
     const workspace = await guardWorkspace(request, env, url).catch(error=>accountServiceFailure(reply,error));
     if (workspace) return workspaceLink(request,env,url,workspace);
