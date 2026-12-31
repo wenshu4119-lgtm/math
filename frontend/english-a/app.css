@@ -1,6 +1,6 @@
 *{box-sizing:border-box}
-:root{--teal:#145b54;--dark:#103f3a;--line:#dedfd6;--muted:#596965;--mint:#e7f3ed;--amber:#9a4d0b;--warm:#fff2dd;--paper:#f6f5ef}
-body{background:var(--paper);color:#1f312e;margin:0;font:15px/1.6 "Segoe UI","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+:root,:host{--teal:#145b54;--dark:#103f3a;--line:#dedfd6;--muted:#596965;--mint:#e7f3ed;--amber:#9a4d0b;--warm:#fff2dd;--paper:#f6f5ef}
+body,:host{background:var(--paper);color:#1f312e;margin:0;font:15px/1.6 "Segoe UI","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
 a{color:var(--teal);text-decoration:none}
 button,input{font:inherit;color:inherit}
 button,.btn{cursor:pointer;border:1px solid #cddad4;border-radius:10px;background:white;padding:9px 15px;font-weight:600;color:var(--teal);min-height:42px;transition:background .15s,box-shadow .15s}
@@ -97,6 +97,17 @@ details{margin-top:14px}summary{cursor:pointer;color:var(--teal);font-weight:600
 .over{grid-template-columns:1fr 1fr 2fr;padding:20px;gap:13px}.over>div+div{padding-left:13px}
 .grid,.vgrid{grid-template-columns:1fr}.card:not(.hero){padding:18px}
 }
+
+:host .subjects{justify-content:flex-start}
+:host .links{flex-wrap:wrap}
+@media(max-width:760px){
+ :host .top{gap:7px}
+ :host .return{border:none;padding-right:0;font-size:14px}
+ :host .subjects{gap:20px}
+ :host .subjects a{min-width:44px;justify-content:center}
+ :host .links a:first-child{padding:8px 12px}
+ :host .over>div:nth-child(2) small:last-child{display:block;white-space:normal;text-wrap:balance}
+}
 @media(max-width:640px){
 nav,main,footer{width:calc(100% - 28px)}nav{height:58px;gap:10px;justify-content:space-between}
 .logo{gap:6px;font-size:16px;letter-spacing:0}.logo svg{width:27px}.tabs{gap:12px;font-size:14px}
@@ -116,3 +127,39 @@ small,.muted{font-size:12px}.stats{gap:7px;margin:15px 0}.stats div{padding:10px
 #quiz .row button{flex-shrink:0;white-space:nowrap}
 #quiz .row input{flex:1}
 @media(max-width:640px){.line .info small{line-height:1.7}.line{gap:7px}.line .btn{white-space:nowrap;padding:9px 11px;font-size:14px}}
+:host{display:block;min-height:100vh;--paper:#f6f7f3;--teal:#137564;--line:#dce6df;--mint:#eaf5f0;--muted:#607571;color:#182f30;font:15px/1.55 "Noto Sans SC","Microsoft YaHei",sans-serif}
+:host([hidden]){display:none}
+:host header{position:sticky;top:0;z-index:4;background:white}
+:host .top,:host main,:host footer{width:min(1256px,94%);margin:auto}
+:host .top,:host .subjects,:host .links,:host .subjects a{display:flex;align-items:center;gap:20px}
+:host .top{min-height:70px}:host .return{padding-right:18px;border-right:1px solid var(--line);font-weight:600;color:#182f30}
+:host .subjects{width:auto;height:70px;margin:0;gap:22px}
+:host .subjects a{color:#607571;height:100%;border-bottom:3px solid transparent;font-weight:500}
+:host .subjects [aria-current]{color:var(--teal);font-weight:700;border-color:var(--teal)}
+:host .subjects a:hover{color:var(--teal)}
+:host .links{margin-left:auto;font-weight:600}
+:host .links a:first-child{background:var(--mint);border-radius:10px;padding:9px 15px}
+:host .links a[aria-current]{color:white;background:var(--teal)}
+:host main{padding-top:20px}:host h1{font-size:22px;letter-spacing:.01em}
+:host .kicker{font-size:12px}
+:host .card{border-radius:18px}
+:host .hero{margin:16px 0}
+:host .over{background:white;color:#182f30;border-bottom:1px solid var(--line)}
+:host .over .big{color:#137564}
+:host .over small,:host .over .muted,:host .over input::placeholder{color:#607571}
+:host .over input{background:#f6f7f3;color:#182f30;border:1px solid #cbdcd4}
+:host .over button{background:#137564;color:white}
+:host .over>div+div{border-color:var(--line)}
+:host .gray,:host .tag{font-size:13px}
+:host .placeholder{padding-top:15px;border-top:1px solid var(--line);font-size:14px;color:#607571}
+:host .stats div{border-radius:16px}
+:host .dot.gray{background:#a3b3ad}
+@media(max-width:760px){
+ :host header{position:static}:host .top{gap:8px;flex-wrap:wrap;padding:10px 0}
+ :host .return{font-size:14px;padding-right:10px}
+ :host .subjects{order:3;width:100%;height:36px;gap:24px}
+ :host .links{gap:8px;font-size:13px}:host .links a:first-child{padding:7px 10px}
+ :host h1{font-size:20px}:host .meta{gap:6px}
+ :host main{padding-top:15px}
+ :host .placeholder{font-size:13px}
+}

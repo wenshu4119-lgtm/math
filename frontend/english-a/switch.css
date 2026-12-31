@@ -1,0 +1,5 @@
+#app[hidden],#english-view[hidden]{display:none!important}
+.ledgerNav .tabs a[data-switch]{font-weight:650;color:#137564}
+.ledgerNav .tabs a[data-switch]::after{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:#19856f;margin-left:5px}
+.ledgerNav .tabs a[data-switch]:focus-visible{outline-offset:-2px}
+@media(max-width:760px){.ledgerNav .tabs{gap:0}.ledgerNav .tabs a{font-size:14px}}

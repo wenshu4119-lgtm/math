@@ -1,6 +1,11 @@
-import {prepareUploadPhoto} from '/public/shared/photo-upload.mjs';
 import {daily,tables,mark} from './math-results.js?v=mark30b';
-import katex from '/public/vendor/katex-0.19.1/katex.min.js';
+// Only exercise and lesson views render formulae. Fetch their data and renderer together.
+let katex;
+async function withFormulae(request){
+ const [data,renderer]=await Promise.all([request,import('/public/vendor/katex-0.19.1/katex.min.js')]);
+ katex=renderer.default;
+ return data;
+}
 (()=>{
 const $=s=>document.querySelector(s),app=$('#app'),dialog=$('dialog'),admin=location.pathname==='/admin/math-stage';
 const home='/student/cockpit',classic=home+'?subject=math&classic=1';
@@ -52,8 +57,8 @@ function archive(){
 function nav(){
  const e=s.exams[0],real=e?fmt(e.score*150/e.total):null;
  return `${admin?'<div class="preview">'+button('admin','← 返回管理员阶段设置')+'　学生视图 · 只读预览</div>':''}
- <header><div class="wrap ledgerNav"><a class="return" href="${admin?'#admin':home}">← 全科总控台</a>
- <nav class="tabs">${Object.entries({math:'数学',cn:'语文',en:'英语',politics:'政治',geo:'地理',hist:'历史'}).map(([k,v])=>`<a class="${k==='math'?'active':''}" href="${k==='math'?'#ledger':home+'?subject='+k}">${v}</a>`).join('')}</nav>
+ <header><div class="wrap ledgerNav" data-view-sid="${admin?esc(sid):''}"><a class="return" href="${admin?'#admin':home}">← 全科总控台</a>
+ <nav class="tabs">${Object.entries({math:'数学',cn:'语文',politics:'政治',geo:'地理',hist:'历史'}).map(([k,v])=>`<a class="${k==='math'?'active':''}" href="${k==='math'?'#ledger':home+'?subject='+k}">${v}</a>`).join('')}</nav>
  <div class="anchors">${e?'第 '+(s.exams.length+1)+' 期 · 上次实考 <b>'+real+' 分</b> → 本期目标':'首次未考 · 预估目标'} <b>${s.target?s.target+' 分':'待定标'}</b>${e&&s.target?'（差 '+fmt(Math.max(0,s.target-real))+' 分）':''}</div>
  ${button('archive','历次账本（共 '+s.exams.length+' 期） ↗','bookBtn')}</div></header>`
 }
@@ -236,7 +241,7 @@ function basic(b){
  return `<small>${esc(b.title)}</small><p>${runs(b.stem)}</p><div class="options">${b.options.map(o=>`<label><input required type="radio" name="basic" value="${esc(o.label)}">${esc(o.label)}. ${runs(o.runs)}</label>`).join('')}</div>`
 }
 async function practice(id){
- const x=find(id),p=await api(id);
+ const x=find(id),p=await withFormulae(api(id));
  if(location.hash!=='#practice:'+id)return;
  app.innerHTML=nav()+`<main class="wrap narrow"><div class="line"><h1>三步精准攻克 · 第 ${x.id} 题　${x.name}</h1>${button('back','← 返回账本','soft')}</div>
  <form id="practice"><section class="panel"><h2><em>01</em> 知识讲解</h2>${cards(p)}</section>
@@ -294,7 +299,10 @@ async function photo(){
    try{
     if(archive)await submitMark({action:'archive',receipt:'archive_'+archive,archive,minutes:+body.get('minutes')});
     else{
-     if(body.get('image').size>4194304)body.set('image',(await prepareUploadPhoto(body.get('image'))).upload);
+     if(body.get('image').size>4194304){
+       const {prepareUploadPhoto}=await import('/public/shared/photo-upload.mjs');
+       body.set('image',(await prepareUploadPhoto(body.get('image'))).upload);
+     }
      await submitMark(body)
     }
    }catch(e){status.textContent=e.message;btn.disabled=false}
@@ -302,7 +310,7 @@ async function photo(){
  };
 }
 async function drill(id){
- const d=await mark('?point='+encodeURIComponent(id));
+ const d=await withFormulae(mark('?point='+encodeURIComponent(id)));
  if(location.hash!=='#drill:'+id)return;
  app.innerHTML=nav()+`<main class="wrap narrow"><section class="panel line"><h2>${esc(d.name)} · 单点过关 ${d.questions.length} 题</h2>${button('back','返回账本')}</section>
  <form id="drill">${d.questions.map((q,i)=>`<section class="panel"><b>${i+1} · ${math(q.text)}</b>
@@ -349,7 +357,7 @@ async function adminDraw(){
 async function showLesson(){
  const id=selected,host=$('#lesson');
  $('#push button').disabled=true;
- const p=await api(id);if(id!==selected||!host.isConnected)return;
+ const p=await withFormulae(api(id));if(id!==selected||!host.isConnected)return;
  host.innerHTML=`<h2>知识点与题目预览 · 第 ${id} 题</h2>${cards(p)}
  <h3>精品讲义</h3>${basic(p.basic)}<h3>高考基础题 · ${p.quantity} 题</h3>${question(p.questions[0],p.offset)}
  <details><summary>查看其余题面</summary>${p.questions.slice(1).map((q,i)=>question(q,p.offset+i+1)).join('')}</details>`;
@@ -413,12 +421,16 @@ document.addEventListener('submit',e=>{
   const y=scrollY;await route();window.scrollTo(0,y);notice(f.id==='push'?'已推送到今日任务':'已保存')
  }))
 });
-window.addEventListener('hashchange',()=>safe(route));
+window.addEventListener('hashchange',()=>{if(!app.hidden)safe(route)});
 async function load(){
  if(admin){
   people=(await api()).people;
   if(!people.length){app.innerHTML='<p>当前没有已开通数学总控台的学生。</p>';return}
-  sid=people[0].sid;
+  // An explicit administrator preview must stay on the requested student.
+  const viewId=location.hash==='#ledger'&&new URLSearchParams(location.search).get('preview')
+  const person=viewId?people.find(x=>x.sid===viewId):people[0]
+  if(!person)throw Error('该学生不在数学预览范围内。')
+  sid=person.sid;
  }
  s=await api();await route()
 }

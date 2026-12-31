@@ -1,6 +1,8 @@
-const $=s=>document.querySelector(s),root=$('#app')
+export async function mountEnglish(scope,exited,initialResponse){
+const $=s=>scope.querySelector(s),root=$('#app')
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
-const endpoint='/api/v1/english-ledger', vocab=location.pathname.endsWith('vocab')
+const endpoint='/api/v1/english-ledger'
+let vocab=location.pathname.endsWith('vocab')
 const sid=new URLSearchParams(location.search).get('sid')
 const query=sid?'?sid='+encodeURIComponent(sid):''
 const modes={flash:'认读翻卡',pair:'形近辨析',spell:'拼写与变形',pool:'生词池',sentence:'每日句子',phrase:'搭配辨义'}
@@ -39,7 +41,7 @@ function ledger(){
  return title('英语 150 分提分账本','高考英语　/　卷面与任务')+`
  <section class="hero card"><div class="over">
  <div><small>最近已核全卷</small><div class="big">${d.full?.value??'待测评'}<span> / 150</span></div><small>笔试折算单独列示</small></div>
- <div><small>今日常规</small><div class="big">${count()} / 4</div><small>听力待开放 · 今日作业　${assignments.filter(x=>x.day===d.day&&x.state==='done').length} / ${assignments.filter(x=>x.day===d.day).length}</small></div>
+ <div><small>今日常规</small><div class="big">${count()} / 4</div><small>今日作业　${assignments.filter(x=>x.day===d.day&&x.state==='done').length} / ${assignments.filter(x=>x.day===d.day).length}</small></div>
  <div><label for="goal"><small>阶段目标 · 仅个人试算</small></label><div class="row"><input type="number" id="goal" min="1" max="150" step="0.5" placeholder="输入目标分" value="${d.stage?.goal_m!=null?d.stage.goal_m/1000:''}"><button data-act="trial">试算目标</button></div><small id="trial">试算不保存，不改变成绩或任务</small></div>
  </div><div class="slots">${slots}</div></section>
  <div class="grid"><section class="card"><div class="between heading"><h2>每日常规</h2>${tag(count()+' / 4（听力待开放）','green')}</div>
@@ -49,7 +51,7 @@ function ledger(){
  <div class="scroller"><table><thead><tr><th>日期</th><th>作业 / 考试</th><th>口径</th><th>对 / 错</th><th>原始记录</th><th>复核</th></tr></thead><tbody>
  ${d.exams.map(r=>`<tr><td>${esc(r.day)}</td><td>${esc(r.title)}</td><td>${r.label}</td><td>${r.correct??'—'} / ${r.wrong??'—'}</td><td>${r.value} / ${r.max}${r.reference!=null?'<small>笔试折算 '+r.reference+' / 150</small>':''}</td><td>${r.confirmed?'已核':'待复核'}</td></tr>`).join('')}</tbody></table></div>
  ${!d.exams.length?'<div class="empty">待测评 · 暂无作业或考试成绩</div>':''}</section>
- <div id="trialResult"></div>`
+ <div class="between placeholder"><b>作文拍照复核</b><span>应用文与读后续写 · 待开放</span></div>`
 }
 function trial(){
  const input=$('#goal'),g=input.valueAsNumber
@@ -115,8 +117,10 @@ function draw(){
  root.innerHTML=(pending?'<div class="result bad">提交回执待确认　'+btn('retry','重试原提交','primary')+'</div>':'')+(vocab?cabin():ledger())
 }
 async function load(){
- const r=await fetch(endpoint+query,{cache:'no-store'}),x=await r.json()
- if(!r.ok)throw Error(x.message)
+ const r=initialResponse||await fetch(endpoint+query,{cache:'no-store'})
+ initialResponse=null
+ const x=await r.json()
+ if(!r.ok){if(r.status===401||r.status===403)exited();throw Error(x.message)}
  d=x;draw()
 }
 const storage=()=> 'english-a-pending:'+d.student
@@ -131,7 +135,7 @@ async function save(kind,track,id,answer='',retry=false){
  const x=await r.json()
  if(!r.ok&&r.status>=500)throw Error(x.message)
  localStorage.removeItem(storage());pending=null;flipped=false
- if(!r.ok){if(r.status===403||r.status===401){root.textContent=x.message;return}await load();notify(x.message);return}
+ if(!r.ok){if(r.status===403||r.status===401){root.textContent=x.message;exited();return}await load();notify(x.message);return}
  const msgs={slash:'已免测，可撤销',undo:'已撤销免测',forget:'已加入组尾，明天再测',fuzzy:'已安排次日复习',known:'已保存认读记录'}
  if(['quiz','poolQuiz'].includes(b.kind))feedback=x.result
  if(b.kind==='poolAdd'&&vocab&&mode()==='flash')location.hash='pool'
@@ -162,13 +166,12 @@ root.addEventListener('click',e=>{
  if(a==='retry')save(null,null,null,'',true)
  if(a==='next'||a==='again'){feedback=null;if(idx||a==='again')idx++;draw()}
 })
-window.addEventListener('keydown',e=>{if(e.code==='Space'&&e.target===document.body&&$('[data-act=flip]')){e.preventDefault();$('[data-act=flip]').click()}})
-window.addEventListener('hashchange',()=>{feedback=null;idx=0;flipped=false;if(d)draw()})
-window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
-document.querySelectorAll('.tabs a').forEach(a=>{a.classList.toggle('on',a.pathname===location.pathname);a.search=query})
-if(sid){
- document.querySelector('.old').remove()
- document.querySelector('.logo').href='/student/english-ledger'+query
+const reset=()=>{flipped=false;feedback=null;idx=0;vocab=location.pathname.endsWith('vocab')}
+const show=async()=>{
+ reset()
+ await load()
+ if(!d.readOnly){pending=JSON.parse(localStorage.getItem(storage())||'null');draw()}
 }
-try{await load();if(!d.readOnly){pending=JSON.parse(localStorage.getItem(storage())||'null');draw()}}
-catch(e){root.textContent=e.message||'读取失败，请刷新重试'}
+await show()
+return {show,reset(){reset();draw()},busy:()=>busy,key(){if(vocab&&mode()==='flash')$('[data-act=flip]')?.click()}}
+}

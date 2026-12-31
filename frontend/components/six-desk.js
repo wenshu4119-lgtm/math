@@ -219,7 +219,10 @@ export function studentDesk(host){
    const k=current,c=content[k],s=get(k),row=catalog.rows.find(r=>r.subject===k);
    tabs.innerHTML=nav(allowed,k);
    dayView.hidden=!row;
-   dayView.innerHTML=row?subjectDay(row,data):'';
+   // The paired ledger links are mounted separately for students in the English pilot.
+   const mathLink=k==='math'&&row&&!document.querySelector('script[data-double]')
+     ?'<a href="/student/math-ledger">数学提分账本 →</a>':'';
+   dayView.innerHTML=row?mathLink+subjectDay(row,data):'';
    extra.hidden=area.hidden=k==='home'||!!row?.value_plan;
    if(host.dataset.subject!==k)extra.open=false;
    area.innerHTML=area.hidden?'':topCards(queue.bySubject[k],availability(data,k),s.valueId,queue.pools[k],s)+retryList(k,s,esc);
@@ -263,9 +266,6 @@ export function studentDesk(host){
  }
  function select(key,push=true){
    if(!live()||!catalog||!allowed(key))return;
-   if(key==='math' && (push || !new URL(location.href).searchParams.has('classic'))){
-     location.assign('/student/math-ledger');return;
-   }
    current=key;
    if(push){
     const url=new URL(location.href);
@@ -498,7 +498,6 @@ export function studentDesk(host){
      if(tagged)for(const [id,t] of tagged)if(!queue.pools.en?.some(x=>x.id===id&&x.prompt===t.prompt))tagged.delete(id);
      if(first){
        const k=new URL(location.href).searchParams.get('subject');
-       if(k==='math'&&allowed(k)&&!new URL(location.href).searchParams.has('classic')){location.replace('/student/math-ledger');return}
        current=allowed(k)?k:'home';
        if(k&&!allowed(k)){const u=new URL(location.href);u.searchParams.delete('subject');history.replaceState(history.state,'',u)}
        native=originalDesk(old,advice);

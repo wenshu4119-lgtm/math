@@ -1,0 +1,22 @@
+.ledger-doors{width:min(1256px,94%);margin:16px auto;display:grid;grid-template-columns:1fr 1fr;gap:14px;box-sizing:border-box;font-family:"Noto Sans SC","Microsoft YaHei",sans-serif}
+.ledger-doors a{min-width:0;display:flex;gap:12px;align-items:center;box-sizing:border-box;color:#183f38;text-decoration:none;border:1px solid #cbded5;border-radius:16px;background:white;padding:16px 20px;box-shadow:0 3px 8px #11382a06}
+.ledger-doors a:hover,.ledger-doors a:focus-visible{border-color:#147563;background:#f4fbf7}
+.ledger-doors em{display:grid;place-items:center;flex-shrink:0;width:42px;height:42px;font:600 20px Georgia,serif;border-radius:12px;color:#137564;background:#eaf5f0}
+.ledger-doors a+a em{background:#fff0d8;color:#98530b}
+.ledger-doors b{font-size:17px;display:block;line-height:1.55}
+.ledger-doors small{display:block;font-size:13px;color:#54706b}
+.ledger-doors i{margin-left:auto;font:20px system-ui;color:#137564}
+@media(max-width:640px){.ledger-doors{gap:8px;margin:10px auto}.ledger-doors a{display:grid;grid-template-columns:auto 1fr;gap:5px 7px;padding:10px}.ledger-doors em{width:28px;height:28px;font-size:16px;border-radius:8px}.ledger-doors b{font-size:14px}.ledger-doors i{display:none}.ledger-doors span{display:contents}.ledger-doors small{font-size:12px;grid-column:1/-1}}
+
+.fd-desk .sx .ledger-doors{width:100%;margin:12px 0 16px}
+.fd-desk .sx .ledger-doors>a{display:flex!important;gap:14px!important;align-items:center!important;border-radius:16px!important;border:1px solid #cbded5!important;background:white!important;padding:15px 20px!important;text-align:left!important;color:#163e37!important}
+.fd-desk .sx .ledger-doors>a:hover{border-color:#137564!important;background:#f1f8f4!important}
+.fd-desk .sx .ledger-doors>a small{color:#597069;font-weight:400;margin:1px 0 0!important}
+@media(max-width:640px){
+ .fd-desk .sx .ledger-doors{gap:9px;margin:10px 0 12px}
+ .fd-desk .sx .ledger-doors>a{display:grid!important;grid-template-columns:29px minmax(0,1fr);gap:6px!important;padding:12px 9px!important}
+ .fd-desk .sx .ledger-doors>a span{display:contents}
+ .fd-desk .sx .ledger-doors>a b{white-space:nowrap;font-size:14px!important;font-weight:650}
+ .fd-desk .sx .ledger-doors>a small{grid-column:1/-1;font-size:12px!important;white-space:nowrap}
+ .fd-desk .sx .ledger-doors>a i{display:none}
+}

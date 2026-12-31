@@ -20,16 +20,18 @@ export async function assignments(db,sid,day){
  WHERE t.student_id=? AND t.subject='en' AND t.track='teacher' AND t.state='released' AND t.day<=?
  ORDER BY t.day DESC LIMIT 30`).bind(sid,day).all()).results
 }
-export function bindings(env,{cookieSession,getMembershipAccess,membershipAllows,origin,controlAccess,access}){
- return {origin,history,assignments,session:req=>cookieSession(req,env.DB,{readOnly:true}),
-  adminAllowed:async actor=>!!(await access(env.DB,actor))&&controlAccess(actor,env),
-  hasEnglish:async(studentId,accountId)=>{
+export function bindings(env,{cookieSession,getMembershipAccess,membershipAllows,origin,controlAccess,access,inPilot}){
+ const hasSubject=async(studentId,accountId,subject)=>{
    const row=await env.DB.prepare("SELECT membership_status, membership_expires_at FROM users WHERE id=? AND student_id=? AND role='student' AND status='active'").bind(accountId,studentId).first()
    if(!row)return false
    const active=row.membership_status==='active'&&(!row.membership_expires_at||row.membership_expires_at>new Date().toISOString())
    const rights=await getMembershipAccess(env.DB,{role:'student',sessionAccount:true,studentId,accountId,membershipStatus:active?'active':'free',membershipExpiresAt:row.membership_expires_at},{refresh:true})
-   return !!rights?.premium&&membershipAllows(rights,'art','en')
-  }}
+   return !!rights?.premium&&membershipAllows(rights,'art',subject)
+  }
+ return {origin,history,assignments,session:req=>cookieSession(req,env.DB,{readOnly:true}),
+  adminAllowed:async actor=>!!(await access(env.DB,actor))&&controlAccess(actor,env),
+  hasEnglish:async(sid,id)=>!!(await inPilot?.(sid,id))&&hasSubject(sid,id,'en'),
+  hasMath:(sid,id)=>hasSubject(sid,id,'math')}
 }
 export function handleEnglishA(request,env,deps){
  if(deps.enabled!==true)return new Response(null,{status:404})
